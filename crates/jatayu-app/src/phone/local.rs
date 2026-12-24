@@ -142,13 +142,7 @@ async fn unlock_held(app: &AppHandle, service: &Arc<Service>) {
     }
     let started = service.clone();
     let ran = tauri::async_runtime::spawn_blocking(move || {
-        // Held across the start, like the unlock command.
-        let _gate = started.lock_gate_blocking();
-        if was_locked {
-            started.unlocked();
-        } else {
-            started.start_refreshers();
-        }
+        started.opened(|| was_locked);
     })
     .await;
     if let Err(e) = ran {

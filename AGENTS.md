@@ -18,10 +18,12 @@ Search for the part you need: `docs/design.md` alone is over 200 KB.
 |---|---|
 | How a feature works and why | its section of `docs/design.md` (`grep -n '^## '`) |
 | What was decided when it was built | `docs/plans/README.md`, the index of every design note by area |
+| Adding a command, tool, worker, record, model provider, outside service, platform, card or app; where a file goes and what it is called | its section of `docs/plans/adding-things.md` |
 | Adding or moving a setting | `docs/plans/settings.md`: which page, which control, how long the words, how it saves |
 | A button, dialog, tooltip or keyboard shortcut | `docs/plans/consistency.md`: which shared part, what it says, what each key means |
 | Anything drawn on a phone; Android and iOS builds | `docs/mobile.md` |
 | The push relay | `docs/relay.md` |
+| Code that differs by operating system | "Platforms: the convention" in `docs/plans/architecture-review.md`; `crates/jatayu-os/tests/platform_convention.rs` holds you to it |
 | Which crate or folder holds what | "Project layout" in `README.md` |
 | Commits, tests, generated files, seal labels, platform code | "Building" and "Contributing" in `README.md` |
 | The extensions, the website, the launch film | the `README.md` in that folder |

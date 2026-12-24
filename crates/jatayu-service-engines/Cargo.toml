@@ -1,0 +1,31 @@
+[package]
+name = "jatayu-service-engines"
+description = "How Jatayu talks to a model: the connection, the quick ask and the streamed answer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+jatayu-core.workspace = true
+jatayu-service-base.workspace = true
+rig-agent = "0.42"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# A sight's marker is a fresh id -- see `sights.rs`.
+uuid.workspace = true
+futures = "0.3.34"
+tokio = { version = "1.53.1", features = ["sync", "rt", "time", "macros"] }
+reqwest = { version = "0.13", features = ["gzip", "multipart"] }
+# The body of a request rig hands its HTTP client, which `llm::CacheMarks`
+# rewrites to mark prompt-cache breakpoints. Already in the tree under rig.
+bytes = "1"
+http = "1"
+# A picture sent with a quick ask goes as base64 -- see `quick.rs`.
+base64 = "0.22"
+
+[dev-dependencies]
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "net", "io-util"] }

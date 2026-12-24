@@ -34,7 +34,7 @@ stubBrowser({
 const {
   modules: [storeModule, mirrorModule],
   close,
-} = await load(['/src/lib/mirror.svelte.ts', '/src/lib/mirror.ts'], { svelte: true })
+} = await load(['/src/lib/files/mirror.svelte.ts', '/src/lib/files/mirror.ts'], { svelte: true })
 const { mirror } = storeModule
 const { mirrorState } = mirrorModule
 

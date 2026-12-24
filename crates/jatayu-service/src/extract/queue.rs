@@ -65,6 +65,7 @@ use crate::documents::DocumentsState;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker;
 
 /// The supervised task's key.
 pub const TASK_KEY: &str = "extract";
@@ -736,21 +737,7 @@ pub(crate) fn can_run(vault: &Vault) -> bool {
 /// catalog: what is kept is written beside the vault, and a second window
 /// that merely reads must not listen to hours of sound it cannot keep.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !can_run(vault) {
-        return;
-    }
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.is_writable() && vault.supports_files() => {
-                    run(svc, vault, stop).await
-                }
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, can_run, run);
 }
 
 async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<bool>) -> TaskResult {
@@ -758,6 +745,8 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
     let mut running: JoinSet<Lane> = JoinSet::new();
     let mut busy = [false; 2];
     let mut retry_at = Instant::now() + RETRY;
+    // Its own wait rather than `worker::rest`: a job ending wakes it too, and
+    // the jobs in hand are drained after it.
     loop {
         if *stop.borrow() || !crate::files::still_open(&svc, &vault) {
             break;

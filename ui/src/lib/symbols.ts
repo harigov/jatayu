@@ -139,7 +139,7 @@ export const SYMBOLS: Partial<Record<SymbolName, SymbolArt>> = {
     back: '<path d="m18.2 14.6 1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1Z"/>',
     front: '<path d="M10.5 2.5 12.6 7.9 18 10 12.6 12.1 10.5 17.5 8.4 12.1 3 10 8.4 7.9Z"/>',
   },
-  // The wing of the application icon (from src/lib/wing.ts): the long front
+  // The wing of the application icon (from src/lib/ui/wing.ts): the long front
   // feather is `front`, the eight shorter ones behind it `back`.
   wing: {
     back:

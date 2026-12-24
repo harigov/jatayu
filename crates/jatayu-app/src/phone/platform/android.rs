@@ -3,6 +3,7 @@
 use jatayu_phone::Permission;
 
 pub const NAME: &str = "android";
+pub const RENDERER: &str = "android-webview";
 pub const CONNECTOR: &str = "healthConnect";
 pub const USAGE_PERMISSION: Permission = Permission::UsageAccess;
 pub const USAGE_UNAVAILABLE: &str = "This phone cannot share its app usage";

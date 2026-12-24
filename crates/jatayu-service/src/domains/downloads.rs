@@ -68,6 +68,10 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "cancel_download", scope: News, effect: Write,
+        // Stops an episode's download, which is a note in this process's memory
+        // until it lands; `list_downloads` is polled while any is under way, and a
+        // finished one announces its story.
+        unannounced: true,
         args: EpisodeRef, returns: "void",
         signature: &[("id", "StoryId", true)],
         run: cancel_download,

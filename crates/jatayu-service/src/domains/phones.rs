@@ -282,6 +282,10 @@ async fn ringing_calls(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandRe
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "push_public_key", scope: Agent, effect: Write,
+        // Pushes to the person's phones: the signing key is made the first time it
+        // is asked for, and a test push only sends. Nothing anybody draws changes;
+        // Settings asks `list_push_phones`.
+        unannounced: true,
         args: Nothing, returns: "string", signature: &[],
         run: push_public_key,
     },
@@ -336,6 +340,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "hold_phone_reminders", scope: Agent, effect: Write,
+        // Which reminders a phone shows by itself, as it says each time it is
+        // opened: only a push asks.
+        unannounced: true,
         args: HoldPhoneReminders, returns: "boolean",
         signature: &[("endpoint", "string", true), ("held", "HeldReminder[]", true)],
         run: hold_phone_reminders,
@@ -373,24 +380,34 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "test_push", scope: Agent, effect: Write,
+        // A test push only sends: see `push_public_key`.
+        unannounced: true,
         args: TestPush, returns: "number",
         signature: &[("id", "string", false)],
         run: test_push,
     },
     command! {
         name: "answer_call", scope: Agent, effect: Write,
+        // A ringing call is this process's memory: answering or declining it ends
+        // the ring, which every open app is told by its own `ring` event rather than
+        // a change. See `crate::push::calls`.
+        unannounced: true,
         args: CallArgs, returns: "AnsweredCall",
         signature: &[("call", "string", true)],
         run: answer_call,
     },
     command! {
         name: "hold_call", scope: Agent, effect: Write,
+        // As `answer_call`: the ring is this process's memory.
+        unannounced: true,
         args: CallArgs, returns: "void",
         signature: &[("call", "string", true)],
         run: hold_call,
     },
     command! {
         name: "decline_call", scope: Agent, effect: Write,
+        // As `answer_call`: the ring is this process's memory.
+        unannounced: true,
         args: CallArgs, returns: "void",
         signature: &[("call", "string", true)],
         run: decline_call,

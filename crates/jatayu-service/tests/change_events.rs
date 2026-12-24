@@ -963,7 +963,7 @@ async fn every_write() {
     let probe_message = vault.thread(probe).unwrap().1[0].id;
     run(&svc, &h, "vouch_for_sender", json!({ "messageId": probe_message.to_string() })).await;
     // Both real, local sweeps over what is already stored -- neither talks
-    // to a server -- and both are `INVISIBLE` in `command.rs`: their own
+    // to a server -- and both are `unannounced` in the table: their own
     // `change:` is `None`, so an empty `events` array below is the correct
     // recording, not a gap in one.
     run(&svc, &h, "recategorize_mail", json!({})).await;
@@ -1879,7 +1879,7 @@ async fn every_write() {
     //
     // The person's half -- standing requests, choices per source, being away
     // -- announces `notice`. Marking notices seen writes only the router's
-    // log, which announces nothing (INVISIBLE in `command.rs`); it runs here
+    // log, which announces nothing (it is `unannounced`); it runs here
     // against a notice recorded the way today's paths record one, through
     // `notice_delivered`, which itself raises nothing. Answering one is
     // skipped above: only a helper's notice takes an answer, and that answer

@@ -47,165 +47,83 @@ pub mod notes;
 pub mod practice;
 pub mod tasks;
 
-use crate::id::TrashId;
+use crate::id::{BlobId, TrashId};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-/// What kind of thing a [`TrashEntry`] holds. In the sealed summary, never in
-/// the clear.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub enum TrashKind {
-    Note,
-    Template,
-    WritingAssist,
-    Entry,
-    Journal,
-    Project,
-    Task,
-    Block,
-    Goal,
-    Area,
-    Tracker,
-    Reading,
-    Memory,
-    Skill,
-    Routine,
-    Conversation,
-    Shelf,
-    Item,
-    Log,
-    Album,
-    Medication,
-    Dose,
-    Allergy,
-    Condition,
-    Lab,
-    Meal,
-    BodyCheckin,
-    Food,
-    Workout,
-    HealthEntry,
-    MoneyCategory,
-    MoneyRule,
-    Event,
-    PracticeTopic,
-    PracticeItem,
+/// Writes [`TrashKind`], [`TrashKind::ALL`], its label and its domain from
+/// one table, a row a kind, so that the list of them is never counted by hand.
+macro_rules! trash_kinds {
+    ($($kind:ident => $label:literal, $domain:ident;)*) => {
+        /// What kind of thing a [`TrashEntry`] holds. In the sealed summary, never in
+        /// the clear.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+        #[serde(rename_all = "camelCase")]
+        pub enum TrashKind {
+            $($kind,)*
+        }
+
+        impl TrashKind {
+            /// Every kind, for a test that means "every kind".
+            pub const ALL: &'static [TrashKind] = &[$(TrashKind::$kind),*];
+
+            /// What a person calls one of these, for the Recently deleted list.
+            pub fn label(self) -> &'static str {
+                match self {
+                    $(TrashKind::$kind => $label,)*
+                }
+            }
+
+            /// The domain a caller must be allowed to see this kind's entries --
+            /// the same domain its live records answer to. What a list of Recently
+            /// deleted shows a caller of narrower scope, and what it may restore.
+            pub fn domain(self) -> crate::domain::Domain {
+                match self {
+                    $(TrashKind::$kind => crate::domain::Domain::$domain,)*
+                }
+            }
+        }
+    };
 }
 
-impl TrashKind {
-    /// Every kind, for a test that means "every kind".
-    pub const ALL: [TrashKind; 35] = [
-        TrashKind::Note,
-        TrashKind::Template,
-        TrashKind::WritingAssist,
-        TrashKind::Entry,
-        TrashKind::Journal,
-        TrashKind::Project,
-        TrashKind::Task,
-        TrashKind::Block,
-        TrashKind::Goal,
-        TrashKind::Area,
-        TrashKind::Tracker,
-        TrashKind::Reading,
-        TrashKind::Memory,
-        TrashKind::Skill,
-        TrashKind::Routine,
-        TrashKind::Conversation,
-        TrashKind::Shelf,
-        TrashKind::Item,
-        TrashKind::Log,
-        TrashKind::Album,
-        TrashKind::Medication,
-        TrashKind::Dose,
-        TrashKind::Allergy,
-        TrashKind::Condition,
-        TrashKind::Lab,
-        TrashKind::Meal,
-        TrashKind::BodyCheckin,
-        TrashKind::Food,
-        TrashKind::Workout,
-        TrashKind::HealthEntry,
-        TrashKind::MoneyCategory,
-        TrashKind::MoneyRule,
-        TrashKind::Event,
-        TrashKind::PracticeTopic,
-        TrashKind::PracticeItem,
-    ];
-
-    /// What a person calls one of these, for the Recently deleted list.
-    pub fn label(self) -> &'static str {
-        match self {
-            TrashKind::Note => "Note",
-            TrashKind::Template => "Template",
-            TrashKind::WritingAssist => "Writing help",
-            TrashKind::Entry => "Journal entry",
-            TrashKind::Journal => "Journal",
-            TrashKind::Project => "Project",
-            TrashKind::Task => "Task",
-            TrashKind::Block => "Time block",
-            TrashKind::Goal => "Goal",
-            TrashKind::Area => "Area",
-            TrashKind::Tracker => "Tracker",
-            TrashKind::Reading => "Reading",
-            TrashKind::Memory => "Memory",
-            TrashKind::Skill => "Skill",
-            TrashKind::Routine => "Routine",
-            TrashKind::Conversation => "Conversation",
-            TrashKind::Shelf => "Shelf",
-            TrashKind::Item => "Library item",
-            TrashKind::Log => "Library log",
-            TrashKind::Album => "Album",
-            TrashKind::Medication => "Medication",
-            TrashKind::Dose => "Dose",
-            TrashKind::Allergy => "Allergy",
-            TrashKind::Condition => "Condition",
-            TrashKind::Lab => "Lab result",
-            TrashKind::Meal => "Meal",
-            TrashKind::BodyCheckin => "Body check-in",
-            TrashKind::Food => "Food",
-            TrashKind::Workout => "Workout",
-            TrashKind::HealthEntry => "Health entry",
-            TrashKind::MoneyCategory => "Money category",
-            TrashKind::MoneyRule => "Money rule",
-            TrashKind::Event => "Event",
-            TrashKind::PracticeTopic => "Practice topic",
-            TrashKind::PracticeItem => "Practice card or case",
-        }
-    }
-
-    /// The domain a caller must be allowed to see this kind's entries --
-    /// the same domain its live records answer to. What a list of Recently
-    /// deleted shows a caller of narrower scope, and what it may restore.
-    pub fn domain(self) -> crate::agent::tools::Domain {
-        use crate::agent::tools::Domain;
-        match self {
-            TrashKind::Note | TrashKind::Template => Domain::Notes,
-            TrashKind::WritingAssist => Domain::Agent,
-            TrashKind::Entry | TrashKind::Journal => Domain::Journals,
-            TrashKind::Project | TrashKind::Task | TrashKind::Block => Domain::Tasks,
-            TrashKind::Goal | TrashKind::Area => Domain::Purpose,
-            TrashKind::Tracker | TrashKind::Reading => Domain::Trackers,
-            TrashKind::Memory | TrashKind::Skill | TrashKind::Conversation => Domain::Agent,
-            TrashKind::Routine => Domain::Routines,
-            TrashKind::Shelf | TrashKind::Item | TrashKind::Log => Domain::Library,
-            TrashKind::Album => Domain::Files,
-            TrashKind::Medication
-            | TrashKind::Dose
-            | TrashKind::Allergy
-            | TrashKind::Condition
-            | TrashKind::Lab
-            | TrashKind::Meal
-            | TrashKind::BodyCheckin
-            | TrashKind::Food
-            | TrashKind::Workout
-            | TrashKind::HealthEntry => Domain::Health,
-            TrashKind::MoneyCategory | TrashKind::MoneyRule => Domain::Money,
-            TrashKind::Event => Domain::Calendars,
-            TrashKind::PracticeTopic | TrashKind::PracticeItem => Domain::Practice,
-        }
-    }
+// variant => label, domain
+trash_kinds! {
+    Note => "Note", Notes;
+    Template => "Template", Notes;
+    WritingAssist => "Writing help", Agent;
+    Entry => "Journal entry", Journals;
+    Journal => "Journal", Journals;
+    Project => "Project", Tasks;
+    Task => "Task", Tasks;
+    Block => "Time block", Tasks;
+    Goal => "Goal", Purpose;
+    Area => "Area", Purpose;
+    Tracker => "Tracker", Trackers;
+    Reading => "Reading", Trackers;
+    Memory => "Memory", Agent;
+    Skill => "Skill", Agent;
+    Routine => "Routine", Routines;
+    Conversation => "Conversation", Agent;
+    Shelf => "Shelf", Library;
+    Item => "Library item", Library;
+    Log => "Library log", Library;
+    Album => "Album", Files;
+    Medication => "Medication", Health;
+    Dose => "Dose", Health;
+    Allergy => "Allergy", Health;
+    Condition => "Condition", Health;
+    Lab => "Lab result", Health;
+    Meal => "Meal", Health;
+    BodyCheckin => "Body check-in", Health;
+    Food => "Food", Health;
+    Workout => "Workout", Health;
+    HealthEntry => "Health entry", Health;
+    MoneyCategory => "Money category", Money;
+    MoneyRule => "Money rule", Money;
+    Event => "Event", Calendars;
+    PracticeTopic => "Practice topic", Practice;
+    PracticeItem => "Practice card or case", Practice;
 }
 
 /// One thing in Recently deleted, as a list shows it. Sealed on its own,
@@ -325,6 +243,64 @@ impl Trashed {
             Trashed::Event(_) => TrashKind::Event,
             Trashed::PracticeTopic(_) => TrashKind::PracticeTopic,
             Trashed::PracticeItem(_) => TrashKind::PracticeItem,
+        }
+    }
+
+    /// Every blob the records in this payload point at. While the entry is
+    /// here nothing else may point at them, so
+    /// [`collect_garbage`](crate::store::JournalStore::collect_garbage) reads
+    /// this to leave them for a restore to find.
+    ///
+    /// No `_` arm, on purpose: a new kind of payload has to say here what it
+    /// holds. A picture kept in the files catalog is not a blob of the
+    /// record's: the catalog's own walk keeps it.
+    pub fn blob_refs(&self) -> Vec<BlobId> {
+        fn note(note: &crate::note::Note) -> Vec<BlobId> {
+            let attached = note.attachments.iter().map(|a| a.blob);
+            note.body.blob_refs().into_iter().chain(attached).collect()
+        }
+        fn entry(entry: &crate::model::Entry) -> Vec<BlobId> {
+            let attached = entry.attachments.iter().map(|a| a.blob);
+            entry.body.blob_refs().into_iter().chain(attached).collect()
+        }
+        match self {
+            Trashed::Note(p) => note(&p.note),
+            Trashed::Entry(p) => entry(&p.entry),
+            Trashed::Journal(p) => p.entries.iter().flat_map(entry).collect(),
+            Trashed::Conversation(p) => {
+                p.messages.iter().flat_map(|m| &m.attachments).map(|a| a.blob).collect()
+            }
+            Trashed::Shelf(p) => p.items.iter().filter_map(|i| i.cover).collect(),
+            Trashed::Item(p) => p.item.cover.into_iter().collect(),
+            Trashed::Workout(p) => p.workout.route.into_iter().collect(),
+            Trashed::Template(_)
+            | Trashed::WritingAssist(_)
+            | Trashed::Project(_)
+            | Trashed::Task(_)
+            | Trashed::Block(_)
+            | Trashed::Goal(_)
+            | Trashed::Area(_)
+            | Trashed::Tracker(_)
+            | Trashed::Reading(_)
+            | Trashed::Memory(_)
+            | Trashed::Skill(_)
+            | Trashed::Routine(_)
+            | Trashed::Log(_)
+            | Trashed::Album(_)
+            | Trashed::Medication(_)
+            | Trashed::Dose(_)
+            | Trashed::Allergy(_)
+            | Trashed::Condition(_)
+            | Trashed::Lab(_)
+            | Trashed::Meal(_)
+            | Trashed::BodyCheckin(_)
+            | Trashed::Food(_)
+            | Trashed::HealthEntry(_)
+            | Trashed::MoneyCategory(_)
+            | Trashed::MoneyRule(_)
+            | Trashed::Event(_)
+            | Trashed::PracticeTopic(_)
+            | Trashed::PracticeItem(_) => Vec::new(),
         }
     }
 }

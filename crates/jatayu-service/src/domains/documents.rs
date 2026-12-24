@@ -218,7 +218,7 @@ async fn save_reader_position(
     })
     .await?;
     // The place itself is the reader's own bookkeeping and announces nothing
-    // (see `INVISIBLE` in `command.rs`); an item whose progress moved is
+    // (its entry is `unannounced`); an item whose progress moved is
     // something a shelf draws, and a record made in the Feed's memory is
     // something its History and In progress lists draw.
     if placed.items_moved {
@@ -481,8 +481,8 @@ async fn file_contents(
 /// queue to be listened to or looked at, whatever the switches in Settings
 /// → Files say and whether or not it is in an indexed folder (a person asked
 /// for this one), forgetting an earlier failure; a document is parsed now.
-/// Answers with where it then stands. Session work, not a record: listed in
-/// `command::INVISIBLE`.
+/// Answers with where it then stands. Session work, not a record: its entry
+/// is `unannounced`.
 async fn extract_file(
     svc: Arc<Service>,
     ctx: Ctx,
@@ -527,28 +527,44 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "save_reader_position", scope: Files, effect: Write,
+        // Where somebody is in a document, kept in the file's properties every few
+        // seconds while they read. Nothing anybody else draws; an item whose
+        // progress it moves is announced by the command itself, and only then.
+        unannounced: true,
         args: SaveReaderPosition, returns: "void",
         signature: &[("id", "FileId", true), ("page", "number", true), ("block", "number", false)],
         run: save_reader_position,
     },
     command! {
         name: "documents_status", scope: Files, effect: Read,
+        // Polled by Settings → Files while the index or the queue is at work.
+        idle: true,
         args: Nothing, returns: "DocIndexStatus", signature: &[],
         run: documents_status,
     },
     command! {
         name: "reindex_documents", scope: Files, effect: Write,
+        // Empties the documents' search index, which is derived and read again by
+        // the background pass; nothing drawn changes, and Settings asks
+        // `documents_status` how the pass is going.
+        unannounced: true,
         args: Nothing, returns: "DocIndexStatus", signature: &[],
         run: reindex_documents,
     },
     command! {
         name: "file_contents", scope: Files, effect: Read,
+        // Polled by a file's inspector while its recording is transcribed.
+        idle: true,
         args: DocumentRef, returns: "FileContents",
         signature: &[("id", "FileId", true)],
         run: file_contents,
     },
     command! {
         name: "extract_file", scope: Files, effect: Write,
+        // Puts a file at the front of the listening or looking queue, which is this
+        // process's memory; what it makes is kept beside the vault (derived, like
+        // the index), and the inspector asks `file_contents` how it is going.
+        unannounced: true,
         args: DocumentRef, returns: "FileContents",
         signature: &[("id", "FileId", true)],
         run: extract_file,

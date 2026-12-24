@@ -37,12 +37,12 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/mail.svelte.ts',
-    '/src/lib/undo.svelte.ts',
-    '/src/lib/mailhome.svelte.ts',
-    '/src/lib/mail-api.ts',
+    '/src/lib/mail/mail.svelte.ts',
+    '/src/lib/ui/undo.svelte.ts',
+    '/src/lib/mail/mailhome.svelte.ts',
+    '/src/lib/mail/mail-api.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/mailhome.ts',
+    '/src/lib/mail/mailhome.ts',
     '/src/lib/api.ts',
   ],
   { svelte: true },

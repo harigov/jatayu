@@ -16,7 +16,7 @@ import { load } from './harness.mjs'
 const {
   modules: [autosaveModule, types],
   close,
-} = await load(['/src/lib/autosave.ts', '/src/lib/types.ts'])
+} = await load(['/src/lib/store/autosave.ts', '/src/lib/types.ts'])
 const { Autosave, AUTOSAVE_MS } = autosaveModule
 const { VaultError } = types
 

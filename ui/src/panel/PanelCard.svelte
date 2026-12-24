@@ -32,8 +32,8 @@
   // Cancel, the level or what is being done, Stop, and the button that opens
   // the card with the words as they are heard.
   import { onMount } from 'svelte'
-  import Logo from '../components/Logo.svelte'
-  import Symbol from '../components/Symbol.svelte'
+  import Logo from '../components/ui/Logo.svelte'
+  import Symbol from '../components/ui/Symbol.svelte'
   import Glyph from './Glyph.svelte'
   import LevelMeter from './LevelMeter.svelte'
   import ActivityBlock from './blocks/ActivityBlock.svelte'

@@ -38,6 +38,17 @@ source-libre = ["dep:jatayu-source-libre"]
 
 [dependencies]
 jatayu-os.workspace = true
+# Errors, the caller, events, the supervisor and the HTTP client, re-exported
+# from this crate's root.
+jatayu-service-base.workspace = true
+# The engine workers' protocol and pool, re-exported as `infer`.
+jatayu-service-infer.workspace = true
+# How a model is talked to (`llm`, `quick`, `textstream`, `sights`),
+# re-exported under the same names.
+jatayu-service-engines.workspace = true
+# The documents' readers, writers, cache and parse worker, re-exported as
+# `documents::{formats, making, cache}` and `infer::parse`.
+jatayu-service-docs.workspace = true
 jatayu-core.workspace = true
 # The contract sources are written to, and the sources this build carries
 # (see the `source-*` features).
@@ -58,15 +69,8 @@ jatayu-mail.workspace = true
 jatayu-mailindex.workspace = true
 # The documents' search index -- see `documents::task`.
 jatayu-docindex.workspace = true
-# Reading a PDF's text page by page (`documents::parse::pdf`): pure Rust,
-# MIT, on lopdf -- chosen over PDFium (C++, a native library to ship and a
-# crash that would take the process with it) for being reliable to build
-# and to run, at the price of a less perfect reading of some files. lopdf
-# itself, at the version pdf-extract is built on, reads the outline and the
-# information dictionary. Every parse runs under `catch_unwind`. Pinned
-# exactly, per the house rule for pre-1.0 crates; see THIRD-PARTY-NOTICES.md,
-# entry 67.
-pdf-extract = "=0.12.1"
+# A page printed as a PDF has its pages numbered -- see `host::pages` -- and a
+# health report's pages are counted. Pinned as `jatayu-service-docs` pins it.
 lopdf = "=0.42.0"
 jatayu-connect.workspace = true
 # A Gmail thread id (`X-GM-THRID`) is hashed into a deterministic `ThreadId`
@@ -125,8 +129,8 @@ ogg = { version = "0.9", optional = true }
 # An attached text file read in the encoding it was written in -- see
 # `mailpreview::decode`. Already in the tree under reqwest.
 encoding_rs = "0.8"
-# The body of a request rig hands its HTTP client, which `llm::CacheMarks`
-# rewrites to mark prompt-cache breakpoints. Already in the tree under rig.
+# The bytes of an upload, a download and an archive's part. Already in the
+# tree under rig and reqwest.
 bytes = "1"
 rig-agent = "0.42"
 # A cover made the size it is drawn at: decoded, shrunk and re-encoded as a
@@ -209,11 +213,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tower-http = { version = "0.6", features = ["auth"] }
 tower-service = "0.3"
 roxmltree = "0.21"
-# A spreadsheet's sheets (`.xlsx`, `.ods`) read as a stream: a sheet's XML can
-# run to hundreds of megabytes, which `roxmltree` would hold whole. The same
-# release `jatayu-core` reads Apple Health's export with. See
-# `documents::parse::xlsx`.
-quick-xml = "0.41"
 # The Feed: RSS 0.9x/1.0/2.0, Atom and JSON Feed through one lenient parser,
 # and a Readability port for "fetch the full article". See
 # `src/news/mod.rs`. feed-rs's own `sanitize` feature stays off: every body
@@ -374,6 +373,10 @@ cc = { version = "1", optional = true }
 
 [dev-dependencies]
 base64 = "0.22"
+# A test's own server speaks http, to `http::keyed_client` too.
+jatayu-service-base = { workspace = true, features = ["test-http"] }
+# The parse pool's tests run this program's own worker: `infer/parse_tests.rs`.
+jatayu-service-docs = { workspace = true, features = ["test-support"] }
 # `FakeNet` and the conformance checks every source this build carries must
 # pass (`health::connectors`'s tests, `tests/sources.rs`).
 jatayu-sources = { workspace = true, features = ["testing"] }

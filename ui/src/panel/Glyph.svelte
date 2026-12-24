@@ -4,7 +4,7 @@
   // join a call, send. Drawn to the same rules as `Icon.svelte` (24-unit
   // grid, round caps, a stroke that keeps its weight at any size), so the
   // three sit beside the rest as one family.
-  import Icon from '../components/Icon.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import type { IconName } from '../lib/icons'
   import type { GlyphName } from './cards'
 

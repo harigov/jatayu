@@ -29,6 +29,21 @@ use serde::Serialize;
 use tauri::{AppHandle, Url};
 use tokio::sync::watch;
 
+// How this device shows the provider's page, picked once. Each file supplies:
+//
+// * `show`, whether the page could be shown;
+// * `back_to_the_app`, once the wait is over.
+#[cfg(desktop)]
+mod desktop;
+#[cfg(desktop)]
+use desktop as platform;
+#[cfg(mobile)]
+mod mobile;
+#[cfg(mobile)]
+use mobile as platform;
+
+use platform::{back_to_the_app, show};
+
 /// How long a sign-in may take the person: the provider's page, its
 /// consent, their second factor.
 const WAIT: Duration = Duration::from_secs(10 * 60);
@@ -137,52 +152,6 @@ pub async fn oauth_open(app: AppHandle, catch_id: String, url: String) -> Comman
             CommandError::new(codes::INVALID, "A sign-in page is a web address starting https://")
         })?;
     Ok(show(&app, parsed.as_str()).await)
-}
-
-#[cfg(desktop)]
-async fn show(app: &AppHandle, url: &str) -> bool {
-    use tauri_plugin_opener::OpenerExt;
-    match app.opener().open_url(url, None::<&str>) {
-        Ok(()) => true,
-        Err(e) => {
-            tracing::warn!(error = %e, "oauth: could not hand the sign-in page to the system browser");
-            false
-        }
-    }
-}
-
-#[cfg(mobile)]
-async fn show(app: &AppHandle, url: &str) -> bool {
-    use jatayu_phone::PhoneExt;
-
-    use crate::phone::native::{NATIVE_LIMIT, ask};
-    let url = url.to_string();
-    let shown = ask(app, Some(NATIVE_LIMIT), move |app| async move {
-        app.phone().auth_session_open(&url).await
-    })
-    .await;
-    shown.unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "oauth: the phone could not show the sign-in page");
-        false
-    })
-}
-
-/// Close the phone's sheet or notification and bring the app to the front.
-/// Nothing on a desktop, whose page the person closes.
-#[cfg(desktop)]
-async fn back_to_the_app(_app: &AppHandle) {}
-
-#[cfg(mobile)]
-async fn back_to_the_app(app: &AppHandle) {
-    use jatayu_phone::PhoneExt;
-
-    use crate::phone::native::{NATIVE_LIMIT, ask};
-    let closed =
-        ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().auth_session_close().await })
-            .await;
-    if let Err(e) = closed {
-        tracing::warn!(error = %e, "oauth: the phone did not close the sign-in page");
-    }
 }
 
 /// Wait for the provider's redirect to reach the loopback `catch_id` bound,

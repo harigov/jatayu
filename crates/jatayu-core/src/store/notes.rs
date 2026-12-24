@@ -22,6 +22,7 @@
 use crate::Result;
 use crate::id::{NoteId, TemplateId};
 use crate::note::{Note, NoteSummary};
+pub use crate::record::aad::notes::{note_aad, template_aad};
 use crate::template::Template;
 use serde::{Deserialize, Serialize};
 
@@ -208,16 +209,6 @@ pub trait NoteStore: Send + Sync {
 
     /// Deleting a template that is not there is not an error.
     fn delete_template(&self, id: TemplateId) -> Result<()>;
-}
-
-/// Additional authenticated data for a sealed note payload.
-pub fn note_aad(id: NoteId) -> Vec<u8> {
-    format!("jatayu.note.v1:{id}").into_bytes()
-}
-
-/// Additional authenticated data for a sealed template.
-pub fn template_aad(id: TemplateId) -> Vec<u8> {
-    format!("jatayu.template.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

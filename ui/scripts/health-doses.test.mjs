@@ -1,4 +1,4 @@
-// `lib/health-doses.ts`: what was due, counted here rather than asked of the
+// `lib/health/health-doses.ts`: what was due, counted here rather than asked of the
 // vault, so a list of medicines does not make a read each.
 //
 // The count has to agree with the vault's own (`schedule::due_times`): a
@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: d, close } = await load('/src/lib/health-doses.ts')
+const { module: d, close } = await load('/src/lib/health/health-doses.ts')
 const { expectedDoses, lastDueDay, steadiness } = d
 
 /** A twice-daily medication, changed at noon UTC on `changed`. */

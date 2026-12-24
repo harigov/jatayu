@@ -31,7 +31,7 @@ stubBrowser({
 const {
   modules: [sleepModule, stateModule],
   close,
-} = await load(['/src/lib/sleep.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
+} = await load(['/src/lib/player/sleep.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
 const { sleep, remainingLabel, minutesLabel, FADE_MS, SLEEP_MAX_MINUTES } = sleepModule
 const { app } = stateModule
 

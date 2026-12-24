@@ -37,9 +37,9 @@
 //! see <https://developers.google.com/calendar/api/guides/errors>.
 //! `rateLimitExceeded`, `userRateLimitExceeded` and `quotaExceeded` mean
 //! "you are asking too fast", the same as a 429 everywhere else, and
-//! [`get_bytes`] retries those with a short backoff, honouring `Retry-After`
-//! when Google sends one, before giving up and asking the next scheduled
-//! poll to try again. Every other 403 reason (`accessNotConfigured`,
+//! [`get_bytes`] retries those, a 429 and a 503 with a short backoff,
+//! honouring `Retry-After` when Google sends one, before giving up and asking
+//! the next scheduled poll to try again. Every other 403 reason (`accessNotConfigured`,
 //! `insufficientPermissions`, and the rest) means this account can reach
 //! Google fine but the calendar itself refused the request -- not a
 //! credential problem, so it must not move the account to `NeedsSignIn` the
@@ -58,7 +58,9 @@
 //! and repeated on every page of `events.list`, which is how [`sync`] keeps
 //! a calendar's `read_only` current without asking again.
 
+use std::borrow::Cow;
 use std::sync::Arc;
+use std::time::Duration;
 
 use jatayu_core::Vault;
 use jatayu_core::account::Account;
@@ -68,18 +70,37 @@ use jatayu_core::calendar::{
 };
 use jatayu_core::id::CalendarId;
 use serde::Deserialize;
-use tokio::time::sleep;
 
-use super::tokens::{self, Credential, Resource};
+use super::rest::{RestApi, Step, waiting_out_limits};
+use super::tokens::Resource;
 use super::{
-    MAX_API_BYTES, RemoteCalendar, calendar_after_retry_after, deterministic_event_id,
-    retry_after_delay, sync_window_on,
+    MAX_API_BYTES, RemoteCalendar, deterministic_event_id, retry_after_delay, sync_window_on,
 };
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
 use crate::service::{Service, blocking};
 
-const API: &str = "https://www.googleapis.com/calendar/v3";
+pub(super) const GOOGLE: RestApi = RestApi {
+    base: Cow::Borrowed("https://www.googleapis.com/calendar/v3"),
+    name: "Google Calendar",
+    possessive: "Google's",
+    writer: "Google",
+    product: "Google",
+    signer: "Google",
+    place: "on Google",
+    resource: Resource::Native,
+    needs_oauth: "a Google account must sign in with OAuth",
+    headers: &[],
+    // Its own "too many requests", the outage that passes, and the 403 it
+    // also spends on a rate limit.
+    rate_limited: |status, answer| {
+        matches!(status, 429 | 503) || (status == 403 && is_rate_limit_reason(answer))
+    },
+    gave_up: |_| {
+        "Google Calendar is turning this account's requests away for now; try again in a minute"
+            .to_string()
+    },
+};
 
 #[derive(Deserialize)]
 struct CalendarListResponse {
@@ -122,8 +143,8 @@ pub async fn discover(
     vault: &Arc<Vault>,
     account: &Account,
 ) -> CommandResult<Vec<RemoteCalendar>> {
-    let token = bearer(svc, vault, account).await?;
-    let url = format!("{API}/users/me/calendarList");
+    let token = GOOGLE.bearer(svc, vault, account).await?;
+    let url = format!("{}/users/me/calendarList", GOOGLE.base);
     let body: CalendarListResponse = get_json(&url, &token).await?;
     Ok(body
         .items
@@ -286,30 +307,22 @@ impl GoogleAttendee {
     }
 }
 
-pub async fn sync(
+/// Bring `calendar` up to date from `api`, which is [`GOOGLE`] but under
+/// test, where the whole conversation (events, and the diff a full resync
+/// has to compute) is with a mock server, the same way [`list_events`]
+/// already lets its own tests choose `base`.
+async fn sync(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     calendar: &Calendar,
-) -> CommandResult<SyncReport> {
-    sync_with_base(svc, vault, account, calendar, API).await
-}
-
-/// [`sync`]'s own body, over `base` rather than the hardcoded [`API`] --
-/// split out so a test can point the whole conversation (events, and the
-/// diff a full resync now has to compute) at a mock server, the same way
-/// [`list_events`] already lets its own tests choose `base`.
-async fn sync_with_base(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    calendar: &Calendar,
-    base: &str,
 ) -> CommandResult<SyncReport> {
     let CalendarOrigin::Account { remote_id, .. } = &calendar.origin else {
         return Err(CommandError::new(codes::INVALID, "not an account calendar"));
     };
-    let token = bearer(svc, vault, account).await?;
+    let base: &str = &api.base;
+    let token = api.bearer(svc, vault, account).await?;
     let encoded = urlencoding_light(remote_id);
 
     let (events, next_token, access_role, full_resync_window) = match &calendar.account_sync.token {
@@ -400,7 +413,7 @@ enum IncrementalOrFull<'a> {
 /// `nextSyncToken`, and the `accessRole` the pages named (the last one, should
 /// it somehow change mid-list).
 ///
-/// `base` is [`API`] in production and a mock server's own address under
+/// `base` is [`GOOGLE`]'s in production and a mock server's own address under
 /// test -- see this module's tests -- so the paging loop, the 410 fallback
 /// and the JSON shapes can be checked without reaching Google at all.
 async fn list_events(
@@ -612,19 +625,6 @@ fn rfc3339_start(d: jiff::civil::Date) -> String {
     format!("{d}T00:00:00Z")
 }
 
-async fn bearer(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-) -> CommandResult<String> {
-    match tokens::credential(svc, vault, account, Resource::Native).await? {
-        Credential::Bearer(token) => Ok(token),
-        Credential::Basic(_) => {
-            Err(CommandError::new(codes::INVALID, "a Google account must sign in with OAuth"))
-        }
-    }
-}
-
 async fn get_json<T: serde::de::DeserializeOwned>(url: &str, token: &str) -> CommandResult<T> {
     let bytes = get_bytes(url, token).await?;
     serde_json::from_slice(&bytes).map_err(|e| {
@@ -632,13 +632,22 @@ async fn get_json<T: serde::de::DeserializeOwned>(url: &str, token: &str) -> Com
     })
 }
 
-/// A GET with a bearer token, retrying a rate-limited 403 with a short
-/// backoff before giving up -- see the module doc's "403 is not always a bad
-/// credential".
+/// Told to slow down on a read: wait and ask again, or say it has gone on
+/// too long to wait out inside this sync.
+fn slow_down<T>(after: Option<Duration>) -> Step<T> {
+    let gave_up = CommandError::new(
+        codes::RATE_LIMITED,
+        "Google Calendar is rate-limiting this account; it will be tried again on the \
+         next sync",
+    );
+    Step::Wait { after, gave_up }
+}
+
+/// A GET with a bearer token, retrying a 429, a 503 or a rate-limited 403
+/// with a short backoff before giving up -- see the module doc's "403 is not
+/// always a bad credential".
 async fn get_bytes(url: &str, token: &str) -> CommandResult<Vec<u8>> {
-    let mut attempt = 0u32;
-    loop {
-        attempt += 1;
+    waiting_out_limits(|| async move {
         let response = http::client()?.get(url).bearer_auth(token).send().await.map_err(|e| {
             // `reqwest`'s own text names the address it was asking.
             CommandError::new(
@@ -653,6 +662,11 @@ async fn get_bytes(url: &str, token: &str) -> CommandResult<Vec<u8>> {
                 "Google refused this account's credential",
             ));
         }
+        // Google's own "too many requests", and the outage that passes:
+        // waited out as a rate-limited 403 is below.
+        if matches!(status, 429 | 503) {
+            return Ok(slow_down(retry_after_delay(response.headers())));
+        }
         if status == 403 {
             let retry_after = retry_after_delay(response.headers());
             // Capped: a 403's body is read in full to look for a reason, and
@@ -662,16 +676,7 @@ async fn get_bytes(url: &str, token: &str) -> CommandResult<Vec<u8>> {
                 .await
                 .unwrap_or_default();
             if is_rate_limit_reason(&body) {
-                let policy = calendar_after_retry_after();
-                if policy.gives_up_after(attempt) {
-                    return Err(CommandError::new(
-                        codes::RATE_LIMITED,
-                        "Google Calendar is rate-limiting this account; it will be tried again \
-                         on the next sync",
-                    ));
-                }
-                sleep(retry_after.unwrap_or_else(|| policy.delay_for(attempt))).await;
-                continue;
+                return Ok(slow_down(retry_after));
             }
             // A 403 for any other reason: this account's credential is
             // fine, but this calendar specifically refused the request.
@@ -689,11 +694,13 @@ async fn get_bytes(url: &str, token: &str) -> CommandResult<Vec<u8>> {
                 format!("Google Calendar answered {status}"),
             ));
         }
-        return http::read_capped(response, MAX_API_BYTES, || {
+        http::read_capped(response, MAX_API_BYTES, || {
             "Google's answer was larger than this app will read".to_string()
         })
-        .await;
-    }
+        .await
+        .map(Step::Done)
+    })
+    .await
 }
 
 /// The most of a 403's body that is read.
@@ -803,7 +810,7 @@ impl super::CalendarProtocol for GoogleProvider {
         account: &'a Account,
         calendar: &'a Calendar,
     ) -> super::BoxFuture<'a, CommandResult<SyncReport>> {
-        Box::pin(sync(svc, vault, account, calendar))
+        Box::pin(sync(&GOOGLE, svc, vault, account, calendar))
     }
 
     fn create<'a>(
@@ -814,7 +821,7 @@ impl super::CalendarProtocol for GoogleProvider {
         calendar: &'a Calendar,
         draft: &'a jatayu_core::calendar::EventDraft,
     ) -> super::BoxFuture<'a, CommandResult<()>> {
-        Box::pin(write::create(svc, vault, account, calendar, draft))
+        Box::pin(write::create(&GOOGLE, svc, vault, account, calendar, draft))
     }
 
     fn load<'a>(
@@ -825,7 +832,7 @@ impl super::CalendarProtocol for GoogleProvider {
         calendar: &'a Calendar,
         event: &'a jatayu_core::calendar::Event,
     ) -> super::BoxFuture<'a, CommandResult<jatayu_core::calendar::EditableEvent>> {
-        Box::pin(write::load(svc, vault, account, calendar, event))
+        Box::pin(write::load(&GOOGLE, svc, vault, account, calendar, event))
     }
 
     fn update<'a>(
@@ -838,7 +845,7 @@ impl super::CalendarProtocol for GoogleProvider {
         draft: &'a jatayu_core::calendar::EventDraft,
         scope: jatayu_core::calendar::EventScope,
     ) -> super::BoxFuture<'a, CommandResult<()>> {
-        Box::pin(write::update(svc, vault, account, calendar, event, draft, scope))
+        Box::pin(write::update(&GOOGLE, svc, vault, account, calendar, event, draft, scope))
     }
 
     fn delete<'a>(
@@ -850,7 +857,7 @@ impl super::CalendarProtocol for GoogleProvider {
         event: &'a jatayu_core::calendar::Event,
         scope: jatayu_core::calendar::EventScope,
     ) -> super::BoxFuture<'a, CommandResult<()>> {
-        Box::pin(write::delete(svc, vault, account, calendar, event, scope))
+        Box::pin(write::delete(&GOOGLE, svc, vault, account, calendar, event, scope))
     }
 }
 
@@ -863,6 +870,7 @@ mod write;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accountcal::calendar_after_retry_after;
     use axum::Json;
     use axum::extract::Query;
     use axum::response::IntoResponse;
@@ -1064,7 +1072,7 @@ mod tests {
         );
         vault.save_calendar(&calendar).unwrap();
 
-        sync_with_base(&svc, &vault, &account, &calendar, &base).await.expect("first sync");
+        sync(&GOOGLE.at(&base), &svc, &vault, &account, &calendar).await.expect("first sync");
         let after_first = vault
             .events(&EventQuery { calendar_id: Some(calendar.id), ..Default::default() })
             .unwrap();
@@ -1077,7 +1085,7 @@ mod tests {
             "the first sync's own token is what the second sync tries incrementally"
         );
 
-        sync_with_base(&svc, &vault, &account, &calendar, &base)
+        sync(&GOOGLE.at(&base), &svc, &vault, &account, &calendar)
             .await
             .expect("second sync, after the 410 fallback");
         let after_second = vault
@@ -1090,6 +1098,62 @@ mod tests {
              Google never said it was cancelled"
         );
         assert_eq!(after_second[0].uid, "evt-a");
+    }
+
+    /// An `events.list` that answers `status` the first `refusals` times
+    /// and then with one empty page.
+    async fn mock_turned_away(
+        status: axum::http::StatusCode,
+        refusals: u32,
+    ) -> (String, std::sync::Arc<AtomicU32>) {
+        let calls = std::sync::Arc::new(AtomicU32::new(0));
+        let calls_for_route = calls.clone();
+        let app = axum::Router::new().route(
+            "/calendars/cal-1/events",
+            get(move || {
+                let call = calls_for_route.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    if call < refusals {
+                        (status, [(axum::http::header::RETRY_AFTER, "0")]).into_response()
+                    } else {
+                        Json(serde_json::json!({ "items": [], "nextSyncToken": "next" }))
+                            .into_response()
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        (format!("http://127.0.0.1:{port}"), calls)
+    }
+
+    #[tokio::test]
+    async fn a_429_or_a_503_is_waited_out_and_the_list_then_read() {
+        use axum::http::StatusCode;
+        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::SERVICE_UNAVAILABLE] {
+            let (base, calls) = mock_turned_away(status, 1).await;
+            let (_, next, _) =
+                list_events(&base, "cal-1", "tok", IncrementalOrFull::Incremental("sync-1"))
+                    .await
+                    .unwrap_or_else(|e| panic!("{status}: {e}"));
+            assert_eq!(next.as_deref(), Some("next"));
+            assert_eq!(calls.load(Ordering::SeqCst), 2);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_429_that_never_stops_is_reported_as_a_rate_limit() {
+        let (base, calls) =
+            mock_turned_away(axum::http::StatusCode::TOO_MANY_REQUESTS, u32::MAX).await;
+        let err = get_bytes(&format!("{base}/calendars/cal-1/events"), "tok").await.unwrap_err();
+        assert_eq!(err.code, codes::RATE_LIMITED);
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            calendar_after_retry_after().max_attempts().unwrap()
+        );
     }
 
     // ---- finding 2: 403 is not always a bad credential --------------------

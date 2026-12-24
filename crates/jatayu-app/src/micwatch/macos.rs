@@ -398,11 +398,7 @@ fn safari_running() -> bool {
 /// older systems' answer needs this, as they cannot tell whose it is.
 fn own_recording(app: &AppHandle) -> bool {
     let state = app.state::<crate::state::AppState>();
-    state.capture().lock().is_ok_and(|s| s.is_some())
-        || state.voice().lock().is_ok_and(|s| s.is_some())
-        || state.dictation().lock().is_ok_and(|s| s.is_some())
-        || state.listen().lock().is_ok_and(|s| s.is_some())
-        || crate::wake::hearing()
+    state.floor().holders().next().is_some() || crate::wake::hearing()
 }
 
 /// One reading of who has the microphone, or `None` when this moment cannot

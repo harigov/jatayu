@@ -1,7 +1,7 @@
 //! Who is asking for a number, and whether anybody did.
 
 use super::MeasureInfo;
-use crate::agent::tools::Domain;
+use crate::domain::Domain;
 use crate::tracker::{Tracker, TrackerSource};
 
 /// What a caller may read of what is measured: the domains kept from them,

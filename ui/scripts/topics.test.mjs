@@ -1,5 +1,5 @@
-// `lib/topics.ts`, the pure rules behind an episode's topics and ads in the
-// player, and the mock's half of them (`lib/mock-feed.ts`): the topics the
+// `lib/player/topics.ts`, the pure rules behind an episode's topics and ads in the
+// player, and the mock's half of them (`lib/mock/mock-feed.ts`): the topics the
 // demo's episodes have, and Find landing as `story.topics`.
 //
 // None of these rules throws when it is wrong. A topic named a second early,
@@ -13,7 +13,7 @@ import { load } from './harness.mjs'
 const {
   modules: [rules, mock],
   close,
-} = await load(['/src/lib/topics.ts', '/src/lib/mock-feed.ts'])
+} = await load(['/src/lib/player/topics.ts', '/src/lib/mock/mock-feed.ts'])
 
 const {
   adAt,

@@ -11,13 +11,13 @@
   // wizard leaves it out when neither was picked), and a new account starts
   // with just those ticked. Mail's categories are pruned here too, once there
   // is a mailbox for them to sort.
-  import { accounts } from '../../lib/accounts.svelte'
+  import { accounts } from '../../lib/accounts/accounts.svelte'
   import { app } from '../../lib/state.svelte'
   import { errorMessage } from '../../lib/errors'
-  import { panels } from '../../lib/panels.svelte'
-  import { onboarding, type StepProps } from '../../lib/onboarding.svelte'
-  import AddAccount from '../AddAccount.svelte'
-  import Icon from '../Icon.svelte'
+  import { panels } from '../../lib/ui/panels.svelte'
+  import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
+  import AddAccount from '../accounts/AddAccount.svelte'
+  import Icon from '../ui/Icon.svelte'
   import MailCategories from './MailCategories.svelte'
 
   let { done }: StepProps = $props()

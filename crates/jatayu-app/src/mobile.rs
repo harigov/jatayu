@@ -37,8 +37,9 @@
 //!
 //! See `docs/mobile.md` for building and testing it.
 
-// What only this system's window needs, picked once: the Android context cpal
-// asks for, or an iPhone's edge-to-edge layout.
+// What only this system needs, picked once: for its window, the Android
+// context cpal asks for or an iPhone's edge-to-edge layout; and for backups,
+// the folder a person picks, which only Android hands out.
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_os = "android")]
@@ -101,10 +102,7 @@ pub fn run() {
             jatayu_service::host::pages::set_renderer(Arc::new(phone::pages::PhoneRenderer::new(
                 app.handle().clone(),
             )));
-            #[cfg(target_os = "android")]
-            jatayu_service::host::folders::set_folder_access(Arc::new(
-                phone::folders::PhoneFolders::new(app.handle().clone()),
-            ));
+            platform::install_folder_access(app.handle());
 
             // The connection's events task re-raises the server's remarks
             // through this, as the desktop's does; a vault this phone keeps
@@ -221,7 +219,7 @@ pub fn run() {
             device_speech::say_on_device,
             // The phone's own half, for its settings page: its app usage,
             // the focus guard and its health data. A phone's alone -- see
-            // `PHONE_COMMANDS` in `build.rs` -- and `phone`.
+            // `build.rs` -- and `phone`.
             phone::commands::phone_status,
             phone::commands::phone_enable,
             phone::commands::phone_permission,

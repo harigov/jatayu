@@ -21,7 +21,7 @@ stubBrowser({
 const {
   modules: [assistant, mock],
   close,
-} = await load(['/src/lib/assistant.svelte.ts', '/src/lib/mock.ts'], {
+} = await load(['/src/lib/assistant/assistant.svelte.ts', '/src/lib/mock/mock.ts'], {
   svelte: { compilerOptions: { hmr: false } },
 })
 const { PANES, PANE_LABELS } = assistant

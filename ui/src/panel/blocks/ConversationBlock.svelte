@@ -6,8 +6,8 @@
   // the person was typing, is neither: a quiet running line with a mark of
   // which it is. The newest is at the bottom, and a screen reader hears each
   // as it comes.
-  import Symbol from '../../components/Symbol.svelte'
-  import WingPulse from '../../components/WingPulse.svelte'
+  import Symbol from '../../components/ui/Symbol.svelte'
+  import WingPulse from '../../components/ui/WingPulse.svelte'
   import Glyph from '../Glyph.svelte'
   import Markdown from '../Markdown.svelte'
   import { lastTurns, showsName } from '../cards'

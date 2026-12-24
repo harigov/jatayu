@@ -1,4 +1,4 @@
-// `lib/reading.ts`: how the Feed sets an article.
+// `lib/feed/reading.ts`: how the Feed sets an article.
 //
 // What the type checker cannot see here is a setting that quietly does
 // nothing: a stored value from an older build read back as something else, a
@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: reading, close } = await load('/src/lib/reading.ts')
+const { module: reading, close } = await load('/src/lib/feed/reading.ts')
 const {
   DEFAULT_READING,
   FONT_STACKS,

@@ -39,9 +39,12 @@ stubBrowser({
 const {
   modules: [libraryModule, stateModule, apiModule],
   close,
-} = await load(['/src/lib/library.svelte.ts', '/src/lib/state.svelte.ts', '/src/lib/api.ts'], {
-  svelte: true,
-})
+} = await load(
+  ['/src/lib/library/library.svelte.ts', '/src/lib/state.svelte.ts', '/src/lib/api.ts'],
+  {
+    svelte: true,
+  },
+)
 const { library } = libraryModule
 const { app } = stateModule
 const { api } = apiModule

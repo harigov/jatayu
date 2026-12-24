@@ -986,6 +986,10 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "list_file_index", scope: Files, effect: Read,
+        // The desktop mirror's look at the server's files, repeated on a timer
+        // while the mirror is on. A change the mirror sends back
+        // (`replace_file_content`) is the person's own edit, and does touch.
+        idle: true,
         args: ListFileIndex, returns: "MirrorPage",
         signature: &[("after", "string", false), ("limit", "number", false)],
         run: list_file_index,
@@ -1029,6 +1033,10 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "begin_upload", scope: Files, effect: Write,
+        // An upload in progress is a staging file and a note in this process's
+        // memory; nothing anybody draws exists until `finish_upload`, which
+        // announces the file it makes.
+        unannounced: true,
         args: BeginUpload, returns: "UploadTicket",
         signature: &[
             ("name", "string", true),
@@ -1054,6 +1062,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "cancel_upload", scope: Files, effect: Write,
+        // Drops an upload that made nothing anybody draws: see `begin_upload`.
+        unannounced: true,
         args: UploadRef, returns: "void",
         signature: &[("upload", "string", true)],
         run: cancel_upload,

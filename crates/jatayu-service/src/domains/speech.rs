@@ -309,7 +309,7 @@ mod tests {
     #[test]
     fn the_interface_flags_the_same_recognisers_as_on_llama_cpp() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../ui/src/lib/meetings-format.ts");
+            .join("../../ui/src/lib/meetings/meetings-format.ts");
         let text = std::fs::read_to_string(&path).expect("meetings-format.ts is in the tree");
         let start = text.find("export const LOCAL_RECOGNISERS").expect("LOCAL_RECOGNISERS");
         let list = &text[start..start + text[start..].find("\n]").expect("the list ends")];
@@ -319,5 +319,29 @@ mod tests {
             let entry = &list[at..list[at..].find('}').map_or(list.len(), |end| at + end)];
             assert_eq!(entry.contains("llama: true"), model.on_llama(), "{id}");
         }
+    }
+
+    /// The interface spells the providers' addresses itself, in one table; a
+    /// key is filed under an address, so it must spell them as this does.
+    #[test]
+    fn the_interface_spells_the_providers_addresses_as_the_service_does() {
+        use jatayu_core::llm::{DecisionApi, Provider};
+        use jatayu_core::speech::GOOGLE_ENDPOINT;
+        // The quoted address of `const {name} = '...'`, wherever the formatter
+        // put the line break.
+        fn listed<'a>(text: &'a str, name: &str) -> &'a str {
+            let at = text.find(&format!("const {name} =")).unwrap_or_else(|| panic!("no {name}"));
+            text[at..].split('\'').nth(1).unwrap_or_else(|| panic!("{name} has no address"))
+        }
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ui/src/lib/models/vendors.ts");
+        let text = std::fs::read_to_string(&path).expect("vendors.ts is in the tree");
+        assert_eq!(listed(&text, "OPENAI_BASE_URL"), Provider::OpenAi.default_base_url());
+        assert_eq!(Some(listed(&text, "OPENAI_DECISIONS_URL")), DecisionApi::OpenAi.default_url());
+        assert_eq!(listed(&text, "GOOGLE_API_URL"), GOOGLE_ENDPOINT);
+        assert_eq!(
+            Some(listed(&text, "TYPESAFE_DECISIONS_URL")),
+            DecisionApi::TypeSafe.default_url()
+        );
     }
 }

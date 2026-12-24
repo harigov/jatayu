@@ -23,6 +23,8 @@
 //! money or minutes each, and more drawings, which cost neither. A model
 //! that loops is stopped there rather than at the person's bill.
 
+use crate::agent::service_tools::{Gate, ServiceTool};
+use jatayu_core::agent::tools::Effect;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU32;
 
@@ -51,6 +53,39 @@ pub const DRAWN_PER_TURN: u32 = 8;
 /// The most interactive infographics one turn may make: each runs a browser
 /// twice as long as a drawing, and a conversation is not a dashboard.
 pub const INFOGRAPHICS_PER_TURN: u32 = 4;
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(crate) const SPECS: &[ServiceTool] = &[
+    ServiceTool::new(GENERATE_IMAGE, Effect::Write, Gate::Runs, |_, result| summarise(result)),
+    ServiceTool::new(DRAW_ILLUSTRATION, Effect::Write, Gate::Runs, |_, result| summarise(result)),
+    ServiceTool::new(DRAW_INFOGRAPHIC, Effect::Write, Gate::Runs, |_, result| summarise(result)),
+];
+
+/// The picture tools for one turn, over one allowance. `painter` is whether
+/// there is an image model to paint with, and if so whether it is local.
+pub(crate) fn for_turn(
+    service: &Arc<Service>,
+    origin: FileOrigin,
+    painter: Option<bool>,
+    reply_only: bool,
+) -> Vec<PortableDynamicTool> {
+    let allowance = Allowance::new();
+    let mut made = Vec::new();
+    if let Some(local) = painter {
+        made.push(generate_image_tool(service.clone(), origin, allowance.clone(), local));
+    }
+    let html = crate::illustrate::can_draw_html();
+    made.push(draw_illustration_tool(service.clone(), origin, allowance.clone(), html));
+    // An interactive page is shown live in the app's own
+    // conversations -- the panel, the phone, a voice session, and
+    // what a routine's or a job's run left there -- and drawn into
+    // a still by the browser. Not where the reply is all that is
+    // drawn, as the writing popup's is, and not without a browser.
+    if html && !reply_only {
+        made.push(draw_infographic_tool(service.clone(), origin, allowance));
+    }
+    made
+}
 
 /// Whether `name` is one of these tools.
 pub fn is_tool(name: &str) -> bool {

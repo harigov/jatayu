@@ -10,7 +10,7 @@ import { load, makeCheck, stubBrowser } from './harness.mjs'
 // `dueBucket` names a weekday in the reader's locale.
 stubBrowser({ navigator: true })
 
-const { module: lib, close } = await load('/src/lib/tasklist.ts')
+const { module: lib, close } = await load('/src/lib/todo/tasklist.ts')
 const {
   byManualOrder,
   planDrop,

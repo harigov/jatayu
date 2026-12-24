@@ -12,7 +12,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: quickadd, close } = await load('/src/lib/quickadd.ts')
+const { module: quickadd, close } = await load('/src/lib/todo/quickadd.ts')
 const { parseQuickAdd, parseDueDate, parseTime, parseEstimate } = quickadd
 
 // A fixed Sunday, so "next Wednesday" is a fact rather than a coin toss.

@@ -7,6 +7,7 @@
 //! keeps in the clear, what it seals, and which schema versions it opens.
 
 use super::{DB_FILENAME, MEDIA_DIRNAME, SqliteFactory, SqliteStore};
+use jatayu_core::TrashId;
 use jatayu_core::calendar::Event;
 use jatayu_core::crypto::{AeadCipher, Cipher, NullCipher, SecretKey};
 use jatayu_core::id::{AccountId, MailMessageId, TemplateId, ThreadId, TranscriptId};
@@ -32,6 +33,8 @@ use jatayu_core::store::trackers::{ReadingQuery, TrackerStore};
 use jatayu_core::store::{EntryQuery, JournalStore, SortOrder, StoreContext};
 use jatayu_core::task::{Project, Task, TimeBlock};
 use jatayu_core::tracker::{Aggregate, Reading, Tracker, TrackerKind};
+use jatayu_core::trash::agent::TrashedMemory;
+use jatayu_core::trash::{TrashEntry, TrashKind, TrashSummary, Trashed};
 use jatayu_core::{NoteId, Vault, VaultConfig, VoiceprintId};
 use jatayu_core::{PackId, RichDoc, model::Journal};
 use jatayu_store_sql::packs::TablePacks;
@@ -1060,6 +1063,39 @@ fn a_snapshot_refuses_to_land_on_an_existing_database() {
     store.snapshot(dest.path()).unwrap();
     let err = store.snapshot(dest.path()).expect_err("a second snapshot must refuse");
     assert_eq!(err.code(), "invalid");
+}
+
+/// What an entry in Recently deleted points at cannot be known if the entry
+/// cannot be read, so the sweep must stop rather than go on without it.
+#[test]
+fn garbage_collection_stops_at_a_deleted_entry_it_cannot_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let orphan = {
+        let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+        let memory = jatayu_core::agent::Memory::new("Prefers tea");
+        store
+            .put_trashed(&TrashEntry {
+                summary: TrashSummary {
+                    id: TrashId::new(),
+                    kind: TrashKind::Memory,
+                    record_id: memory.id.to_string(),
+                    title: "Prefers tea".into(),
+                    detail: None,
+                    deleted_at: jiff::Timestamp::now(),
+                    purge_at: None,
+                },
+                payload: Trashed::Memory(TrashedMemory { memory }),
+            })
+            .unwrap();
+        store.put_blob(b"pixels").unwrap()
+    };
+    // Its summary too, so that the list leaves it out altogether.
+    raw(dir.path()).execute("UPDATE trash SET summary = x'00', data = x'00'", []).unwrap();
+
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    assert!(store.list_trashed().unwrap().is_empty());
+    assert!(store.collect_garbage(std::time::Duration::ZERO).is_err());
+    assert!(store.has_blob(orphan).unwrap(), "nothing is deleted once the sweep stops");
 }
 
 #[test]

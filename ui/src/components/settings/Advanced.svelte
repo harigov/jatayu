@@ -3,7 +3,7 @@
   // addresses, budgets, protocols.
 
   import type { Snippet } from 'svelte'
-  import Icon from '../Icon.svelte'
+  import Icon from '../ui/Icon.svelte'
 
   let {
     label = 'Advanced',

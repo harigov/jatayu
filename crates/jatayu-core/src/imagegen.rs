@@ -23,8 +23,7 @@
 //! where a key may be kept: [`crate::llm::ModelSettings::all_endpoints`].
 
 use crate::error::{Error, Result};
-use crate::llm::{LLMProviderConfig, Provider, is_loopback};
-use crate::speech::GOOGLE_ENDPOINT;
+use crate::reach::{Reach, validate_server};
 use serde::{Deserialize, Serialize};
 
 /// The everyday OpenAI image model: fast generation.
@@ -142,25 +141,24 @@ pub enum ImageGeneratorConfig {
 }
 
 impl ImageGeneratorConfig {
-    /// Where the prompt goes, and what the key is filed under. `None` on
-    /// this computer.
-    pub fn endpoint(&self) -> Option<&str> {
+    /// Which of the places a card can point at this is.
+    pub fn reach(&self) -> Reach<'_> {
         match self {
-            ImageGeneratorConfig::Local { .. } => None,
-            ImageGeneratorConfig::OpenAi { .. } => Some(Provider::OpenAi.default_base_url()),
-            ImageGeneratorConfig::Google { .. } => Some(GOOGLE_ENDPOINT),
-            ImageGeneratorConfig::Compatible { base_url, .. } => {
-                Some(base_url.trim_end_matches('/')).filter(|u| !u.is_empty())
-            }
+            ImageGeneratorConfig::Local { .. } => Reach::Here,
+            ImageGeneratorConfig::OpenAi { .. } => Reach::OpenAi,
+            ImageGeneratorConfig::Google { .. } => Reach::Google,
+            ImageGeneratorConfig::Compatible { base_url, .. } => Reach::Server(base_url),
         }
     }
 
+    /// Where the prompt goes, and what the key is filed under. `None` on
+    /// this computer.
+    pub fn endpoint(&self) -> Option<&str> {
+        self.reach().endpoint()
+    }
+
     pub fn needs_key(&self) -> bool {
-        match self {
-            ImageGeneratorConfig::Local { .. } => false,
-            ImageGeneratorConfig::OpenAi { .. } | ImageGeneratorConfig::Google { .. } => true,
-            ImageGeneratorConfig::Compatible { base_url, .. } => !is_loopback(base_url),
-        }
+        self.reach().needs_key()
     }
 
     pub fn local_model(&self) -> Option<LocalImageModel> {
@@ -182,11 +180,7 @@ impl ImageGeneratorConfig {
                 Ok(())
             }
             ImageGeneratorConfig::Compatible { base_url, model } => {
-                if base_url.trim().is_empty() {
-                    return Err(Error::Invalid("a compatible server needs a base URL".into()));
-                }
-                LLMProviderConfig { provider: Provider::OpenAi, base_url: Some(base_url.clone()) }
-                    .validate()?;
+                validate_server(base_url)?;
                 if model.trim().is_empty() {
                     return Err(Error::Invalid("a model name is required".into()));
                 }
@@ -246,6 +240,7 @@ impl std::fmt::Debug for ImageAccess {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::llm::Provider;
 
     #[test]
     fn openai_shares_the_language_models_address() {

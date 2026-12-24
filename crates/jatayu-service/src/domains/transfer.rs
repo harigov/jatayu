@@ -380,6 +380,10 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "run_import", scope: All, effect: Destructive,
+        // The one write that touches many kinds at once. A single `change:` would
+        // name one of them and leave every other list stale, so it emits one event
+        // per kind an imported app could have moved. See `kinds_of` here.
+        unannounced: true,
         args: RunImport, returns: "ImportResult",
         signature: &[
             ("handle", "string", true),

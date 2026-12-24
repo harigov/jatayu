@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: box, close } = await load('/src/lib/boxsize.ts')
+const { module: box, close } = await load('/src/lib/ui/boxsize.ts')
 const { growingBoxHeight } = box
 
 assert.equal(growingBoxHeight(20, 48, 160, 0, false), 48, 'never under the resting height')

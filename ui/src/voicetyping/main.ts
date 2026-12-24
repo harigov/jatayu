@@ -7,6 +7,6 @@ import '../styles/fonts.css'
 import '../styles/theme.css'
 import '../styles/themes.css'
 import VoiceTypingPill from './VoiceTypingPill.svelte'
-import { bootWindow } from '../lib/window-boot'
+import { bootWindow } from '../lib/shell/window-boot'
 
 export default bootWindow('voice-typing', VoiceTypingPill, { follow: true })

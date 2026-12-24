@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: screenerLib, close } = await load('/src/lib/screener.ts')
+const { module: screenerLib, close } = await load('/src/lib/mail/screener.ts')
 const {
   isFadedReason,
   screenerSenderName,

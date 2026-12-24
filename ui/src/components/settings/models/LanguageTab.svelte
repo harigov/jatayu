@@ -1,0 +1,245 @@
+<script lang="ts">
+  import { endpointOf, KNOWN_LLM_ENDPOINTS, providerLabel } from '../../../lib/accounts/accounts'
+  import { isLoopback } from '../../../lib/assistant/agent'
+  import { CARDS, type Card, type LangTier } from '../../../lib/models/language-cards'
+  import {
+    atOpenRouter,
+    namesAt,
+    sharedNote,
+    type ModelsDraft,
+  } from '../../../lib/models/models-draft.svelte'
+  import { models } from '../../../lib/models/models.svelte'
+  import {
+    OPENROUTER_CREDITS_URL,
+    OPENROUTER_PRIVACY,
+    openRouterModelRefusal,
+  } from '../../../lib/models/openrouter'
+  import { openExternal } from '../../../lib/shell/open-external'
+  import type { OpenRouterAccount, ReasoningEffort } from '../../../lib/types'
+  import Advanced from '../Advanced.svelte'
+  import ChoiceRow from '../ChoiceRow.svelte'
+  import LinkRow from '../LinkRow.svelte'
+  import SettingRow from '../SettingRow.svelte'
+  import SettingsSection from '../SettingsSection.svelte'
+  import SwitchRow from '../SwitchRow.svelte'
+  import TextRow from '../TextRow.svelte'
+  import CardKey from './CardKey.svelte'
+  import NameRow from './NameRow.svelte'
+  import { serverBadge } from './ServerBadge.svelte'
+
+  let { form }: { form: ModelsDraft } = $props()
+  // The pane draws a tab only once there is a draft.
+  const draft = $derived(form.draft!)
+  const routerKeyed = $derived(form.routerKeyed)
+  const account = $derived(form.account)
+  const accountError = $derived(form.accountError)
+  const routerBusy = $derived(form.routerBusy)
+  const canConnect = $derived(form.canConnect)
+
+  /** What is left to spend: the key's own limit, else the account's credit. */
+  function creditLeft(a: OpenRouterAccount): number | null {
+    if (a.limitRemaining != null) return a.limitRemaining
+    if (a.totalCredits != null && a.totalUsage != null) return a.totalCredits - a.totalUsage
+    return null
+  }
+
+  function dollars(amount: number): string {
+    return `$${Math.max(0, amount).toFixed(2)}`
+  }
+
+  async function addCredit() {
+    if (!(await openExternal(OPENROUTER_CREDITS_URL))) {
+      form.say(`Add credit at ${OPENROUTER_CREDITS_URL}.`)
+    }
+  }
+
+  /**
+   * Turning Large or Small on and off.
+   *
+   * Off writes `null` rather than an empty model name, because those mean
+   * different things: null is "do not do this work on a model of its own"
+   * (Large falls back to Medium; Small's work is simply not done), and an
+   * empty name is a configuration that fails at the endpoint. On starts at
+   * Medium's address, so it shares the key that is already there.
+   */
+  function toggle(card: Card, on: boolean) {
+    const tier = card.tier
+    if (!draft || !card.fresh || tier === 'medium') return
+    if (tier === 'voiceMode') {
+      draft.voiceMode = on
+        ? {
+            provider: 'openAi',
+            baseUrl: draft.medium.baseUrl,
+            ...card.fresh,
+            model: draft.medium.model || card.fresh.model,
+          }
+        : null
+      return
+    }
+    draft[tier] = on ? { provider: 'openAi', baseUrl: draft.medium.baseUrl, ...card.fresh } : null
+  }
+
+  /** Where the tier points as saved -- what a key command acts on. */
+  function savedEndpoint(tier: LangTier): string | null {
+    const saved = models.settings?.[tier]
+    return saved ? endpointOf(saved.baseUrl) : null
+  }
+
+  /** The other cards at the same address as this tier, which share its key. */
+  function sharing(card: Card): string[] {
+    const mine = form.configOf(card.tier)
+    return mine ? form.cardsAt(endpointOf(mine.baseUrl), card.title) : []
+  }
+
+  /** The providers a language model can be at, and "Custom" for an address
+   *  typed under Advanced, so that the row never stands empty. */
+  function providersFor(url: string) {
+    const known = KNOWN_LLM_ENDPOINTS.map((p) => ({ value: p.url, label: p.label }))
+    return known.some((p) => p.value === url) ? known : [...known, { value: url, label: 'Custom' }]
+  }
+</script>
+
+<SettingsSection title="OpenRouter">
+  {#if routerKeyed}
+    {@const left = account ? creditLeft(account) : null}
+    <SettingRow
+      label={account && left == null ? 'Credit used' : 'Credit left'}
+      hint={account
+        ? [
+            account.label ? `On the key “${account.label}”.` : '',
+            account.isFreeTier ? 'This account is on the free tier.' : '',
+          ]
+            .join(' ')
+            .trim()
+        : accountError
+          ? `The account could not be read: ${accountError}`
+          : 'Reading the account…'}
+    >
+      {#if account}
+        <span class="set-value">{dollars(left ?? account.usage)}</span>
+      {/if}
+      <button class="btn btn-sm btn-outline" onclick={() => void addCredit()}>Add credit</button>
+    </SettingRow>
+    <SettingRow
+      label="Use OpenRouter for everything"
+      hint="Large, Medium, Small and pictures will send your data there. Saves at once."
+    >
+      <button
+        class="btn btn-sm btn-outline"
+        disabled={routerBusy}
+        onclick={() => (form.confirmEverywhere = true)}>Use everywhere</button
+      >
+    </SettingRow>
+    {#if canConnect}
+      <SettingRow label="Connection">
+        <button
+          class="btn btn-sm btn-outline"
+          disabled={routerBusy}
+          onclick={() => void form.connectRouter()}
+        >
+          {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
+        </button>
+      </SettingRow>
+    {/if}
+  {:else if canConnect}
+    <SettingRow label="One account for every model" hint="No key to copy.">
+      <button
+        class="btn btn-primary"
+        disabled={routerBusy}
+        onclick={() => void form.connectRouter()}
+      >
+        {routerBusy ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
+      </button>
+    </SettingRow>
+  {/if}
+  <p class="set-pad">{OPENROUTER_PRIVACY}</p>
+</SettingsSection>
+
+{#each CARDS as card (card.tier)}
+  {@const config = form.configOf(card.tier)}
+  <SettingsSection
+    title={card.title}
+    note={card.note}
+    info={card.info}
+    aside={models.serverOwns(card.tier) ? serverBadge : undefined}
+  >
+    {#if card.fresh}
+      <SwitchRow
+        label="Use its own model"
+        hint={config ? null : card.off}
+        checked={config != null}
+        onchange={(on: boolean) => toggle(card, on)}
+      />
+    {/if}
+    {#if config}
+      {@const local = isLoopback(config.baseUrl)}
+      {@const keyed = models.hasKey(config)}
+      {@const shared = sharing(card)}
+      {@const url = config.baseUrl ?? ''}
+      <ChoiceRow
+        label="Provider"
+        hint={local
+          ? 'Runs on your own machine, so nothing is sent.'
+          : 'What you ask it about is sent to this provider.'}
+        value={url}
+        options={providersFor(url)}
+        onchange={(v: string) => (config.baseUrl = v || null)}
+      />
+      <NameRow
+        id={`model-${card.tier}`}
+        value={config.model}
+        placeholder={card.placeholder}
+        names={namesAt('chat', endpointOf(config.baseUrl))}
+        set={(v: string) => (config.model = v)}
+      />
+      {#if atOpenRouter(config.baseUrl) && openRouterModelRefusal(config.model)}
+        <p class="set-pad set-problem" role="alert">{openRouterModelRefusal(config.model)}</p>
+      {/if}
+      <CardKey
+        {form}
+        card={card.tier}
+        address={url}
+        hint={!keyed && !local && shared.length
+          ? `One key serves ${card.title} and ${shared.join(' and ')}.`
+          : null}
+        stored={keyed}
+        storedNote={sharedNote(providerLabel(config.baseUrl), shared)}
+        placeholder={local ? 'Not needed for a model on this machine' : 'sk-…'}
+        removable={savedEndpoint(card.tier) === endpointOf(config.baseUrl)}
+      />
+    {/if}
+    {#if card.tier === 'small'}
+      <LinkRow
+        label="What uses the Small model"
+        hint="Chosen app by app in AI features, each switch saying what it sends."
+        tab="ai"
+      />
+    {/if}
+    {#if config}
+      <!-- Rarely changed, so folded away -- but open when the card
+             already points somewhere custom or has an effort set, so a
+             custom endpoint is never hidden from the person who made it. -->
+      <Advanced
+        open={config.reasoningEffort != null ||
+          !KNOWN_LLM_ENDPOINTS.some((p) => p.url === (config.baseUrl ?? ''))}
+      >
+        <TextRow
+          label="Server address"
+          hint="Any OpenAI-compatible server. Empty means OpenAI itself."
+          info="Anything that speaks the OpenAI chat API works. Google’s and Anthropic’s do, at the addresses their provider choice fills in."
+          value={config.baseUrl ?? ''}
+          placeholder="https://api.openai.com/v1"
+          oninput={(v: string) => (config.baseUrl = v.trim() || null)}
+        />
+        <ChoiceRow
+          label="Reasoning effort"
+          hint="Higher is slower and costs more."
+          info={`${card.effortHint} The provider’s default can be no thinking at all.`}
+          value={config.reasoningEffort ?? ''}
+          options={[{ value: '', label: 'Provider’s default' }, ...card.efforts]}
+          onchange={(v: string) => (config.reasoningEffort = (v || null) as ReasoningEffort | null)}
+        />
+      </Advanced>
+    {/if}
+  </SettingsSection>
+{/each}

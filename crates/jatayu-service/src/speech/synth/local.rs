@@ -487,14 +487,14 @@ mod tests {
     fn the_settings_pane_lists_the_speakers_in_this_order() {
         use jatayu_core::speech::{KOKORO_SPEAKERS, LocalVoice};
         let pane = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../ui/src/components/ModelsPanel.svelte");
+            .join("../../ui/src/lib/models/local-voices.ts");
         let text = std::fs::read_to_string(&pane).expect("the settings pane is in the tree");
         // The `['name', 'accent', ...]` lines of the list that starts at
         // `const {list}: Speaker[]`, up to the end of that list.
         let listed = |list: &str| -> Vec<(String, String)> {
             let start = text
                 .find(&format!("const {list}: Speaker[]"))
-                .unwrap_or_else(|| panic!("ModelsPanel.svelte has no {list}"));
+                .unwrap_or_else(|| panic!("local-voices.ts has no {list}"));
             text[start..]
                 .lines()
                 .skip(1)
@@ -511,14 +511,14 @@ mod tests {
 
         let phonon = listed("PHONON_SPEAKERS");
         let names: Vec<&str> = phonon.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, PHONON_SPEAKERS, "ModelsPanel.svelte's PHONON_SPEAKERS");
+        assert_eq!(names, PHONON_SPEAKERS, "local-voices.ts's PHONON_SPEAKERS");
         let american = phonon.iter().take_while(|(_, accent)| accent == "American").count();
         assert_eq!(american, 12, "the American voices come first, then the British");
         assert!(phonon[american..].iter().all(|(_, accent)| accent == "British"));
 
         let kokoro = listed("KOKORO_SPEAKERS");
         let names: Vec<&str> = kokoro.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, KOKORO_SPEAKERS, "ModelsPanel.svelte's KOKORO_SPEAKERS");
+        assert_eq!(names, KOKORO_SPEAKERS, "local-voices.ts's KOKORO_SPEAKERS");
         for (name, accent) in &kokoro {
             let british = name.starts_with('b');
             assert_eq!(accent == "British", british, "{name} is listed as {accent}");

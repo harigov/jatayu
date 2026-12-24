@@ -1,11 +1,11 @@
-// `lib/push-keys.ts`: the vault's public key as the bytes a push subscription
+// `lib/phone/push-keys.ts`: the vault's public key as the bytes a push subscription
 // is made with. A wrong byte is a phone that never gets a notification and no
 // error anywhere to say why.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/push-keys.ts')
+const { module, close } = await load('/src/lib/phone/push-keys.ts')
 const { keyBytes } = module
 
 try {

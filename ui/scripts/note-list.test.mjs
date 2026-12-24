@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: noteList, close } = await load('/src/lib/note-list.ts')
+const { module: noteList, close } = await load('/src/lib/notes/note-list.ts')
 const {
   toNoteRows,
   sortNotes,

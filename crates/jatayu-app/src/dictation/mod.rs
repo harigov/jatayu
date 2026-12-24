@@ -17,7 +17,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use jatayu_service::error::{CommandError, CommandResult, codes};
+use jatayu_service::error::CommandResult;
 use jatayu_service::speech::dictate::{
     DictationEnd, DictationEvent, DictationInput, DictationLink,
 };
@@ -25,15 +25,13 @@ use tauri::{AppHandle, Manager, State};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::audio::engine::{AudioEngine, EngineEvent, EngineOptions, EngineSink};
+use crate::audio::floor::{Floor, Use};
 use crate::state::AppState;
-use crate::voice::VoiceHandle;
 
 // What differs between the desktop shell and the phone's, picked once.
 //
 // Each shell's file supplies, with these names and signatures:
 //
-// * `reserve`, the right to start dictating: a desktop has a meeting being
-//   recorded to refuse it for, a phone only a conversation;
 // * `voice_check`, whether what the microphone hears is checked for the
 //   owner's voice, and how strictly: this computer's setting, told to the
 //   session that has it;
@@ -108,34 +106,13 @@ impl Held {
     }
 }
 
-/// Take the one dictation slot, or say why it cannot be had: a conversation
-/// has the microphone, and there is one dictation at a time.
-///
-/// Lock order is capture, voice, dictation, as in `voice::reserve`; the
-/// shell's `reserve` holds capture, if it has one, around this.
-fn claim(
-    dictation: &Mutex<Option<DictationHandle>>,
-    voice: &Mutex<Option<VoiceHandle>>,
-    window: &str,
-) -> CommandResult<()> {
-    // Dictation's slot is held while the conversation's is looked at, and a
-    // conversation's start takes them in the same order (`voice::mobile`):
-    // a phone has no capture lock to keep two taps apart.
-    let mut slot = dictation.lock().unwrap();
-    if voice.lock().unwrap().is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "You are talking to the assistant, which has the microphone. End the conversation to dictate.",
-        ));
-    }
-    if slot.is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "You are already dictating, or the last dictation has not quite ended.",
-        ));
-    }
-    *slot = Some(DictationHandle::Starting(Held { window: window.to_string(), ..Held::default() }));
-    Ok(())
+/// Take the one dictation slot for `window`, or say why it cannot be had: see
+/// `audio::floor`.
+fn reserve(floor: &Floor<'_>, window: &str) -> CommandResult<()> {
+    floor.take(Use::Dictation, |held| {
+        *held.dictation() =
+            Some(DictationHandle::Starting(Held { window: window.to_string(), ..Held::default() }));
+    })
 }
 
 /// Hand `message` to whatever is on the other end of the slot: the session, if
@@ -186,7 +163,7 @@ pub async fn dictation_start(
     state: State<'_, AppState>,
     channel: tauri::ipc::Channel<DictationEvent>,
 ) -> CommandResult<()> {
-    shell::reserve(&state, webview.label())?;
+    reserve(&state.floor(), webview.label())?;
     // The microphone would hear the speakers.
     crate::listen::stop_listening(&state);
 
@@ -361,7 +338,10 @@ pub fn window_closing(app: &AppHandle, label: &str) {
 
 #[cfg(test)]
 mod tests {
+    use jatayu_service::error::codes;
+
     use super::*;
+    use crate::voice::VoiceHandle;
 
     fn slot() -> Mutex<Option<DictationHandle>> {
         Mutex::new(None)
@@ -369,6 +349,16 @@ mod tests {
 
     fn no_voice() -> Mutex<Option<VoiceHandle>> {
         Mutex::new(None)
+    }
+
+    /// [`reserve`] with no recording to refuse it.
+    fn claim(
+        dictation: &Mutex<Option<DictationHandle>>,
+        voice: &Mutex<Option<VoiceHandle>>,
+        window: &str,
+    ) -> CommandResult<()> {
+        let floor = Floor { voice: Some(voice), dictation: Some(dictation), ..Floor::default() };
+        reserve(&floor, window)
     }
 
     #[test]

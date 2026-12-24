@@ -1,4 +1,4 @@
-// `lib/screentime.ts`: Screen time's rules that need no store.
+// `lib/screentime/screentime.ts`: Screen time's rules that need no store.
 //
 // The type checker covers the shape of these; what it cannot cover is a
 // rule whose failure is quiet. A week that starts on the wrong day, a month
@@ -20,7 +20,7 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 })
 
-const { module: st, close } = await load('/src/lib/screentime.ts')
+const { module: st, close } = await load('/src/lib/screentime/screentime.ts')
 const {
   CATEGORY_COLORS,
   CONNECTION_PREFIX,

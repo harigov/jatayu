@@ -9,7 +9,7 @@
 //! Each verb is one small request, answered one of two ways. When the server
 //! is running it owns the directory and the device list, so the request goes
 //! to it over a local socket ([`control_socket`], served by
-//! `serve_multi.rs`) and the server also stops the runtime of anybody it
+//! `serve_multi/control.rs`) and the server also stops the runtime of anybody it
 //! switches off. When it is not, the same request is applied to the same
 //! files directly ([`apply`] is the one function both ends call, so the two
 //! paths cannot disagree about what a verb means).

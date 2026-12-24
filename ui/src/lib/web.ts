@@ -45,8 +45,8 @@ import {
   setBrowserVoiceMuted,
   setBrowserVoiceScreen,
   stopBrowserVoice,
-} from './web-voice'
-import { openBrowserDictation } from './web-dictation'
+} from './voice/web-voice'
+import { openBrowserDictation } from './voice/web-dictation'
 
 type Args = Record<string, unknown> | Uint8Array
 

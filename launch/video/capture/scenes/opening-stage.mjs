@@ -53,7 +53,7 @@ export async function stage(page, data) {
   return page.evaluate(async ({ events = [], tasks = [], briefs = [], glance = null, weather = null, areas = [] }) => {
     const mod = window.__jl.mod
     const { api } = await mod('/src/lib/api.ts')
-    const { mockBriefRun } = await mod('/src/lib/mock-brief.ts')
+    const { mockBriefRun } = await mod('/src/lib/mock/mock-brief.ts')
     const film = (window.__film ??= {
       events: new Set(),
       tasks: new Set(),
@@ -144,11 +144,11 @@ export async function stage(page, data) {
 export async function refreshStores(page) {
   await page.evaluate(async () => {
     const mod = window.__jl.mod
-    const { proposals } = await mod('/src/lib/proposals.svelte.ts')
-    const { assistant } = await mod('/src/lib/assistant.svelte.ts')
-    const { jobs } = await mod('/src/lib/jobs.svelte.ts')
-    const { briefs } = await mod('/src/lib/brief.svelte.ts')
-    const { glance: glances } = await mod("/src/lib/glance.svelte.ts")
+    const { proposals } = await mod('/src/lib/assistant/proposals.svelte.ts')
+    const { assistant } = await mod('/src/lib/assistant/assistant.svelte.ts')
+    const { jobs } = await mod('/src/lib/assistant/jobs.svelte.ts')
+    const { briefs } = await mod('/src/lib/brief/brief.svelte.ts')
+    const { glance: glances } = await mod("/src/lib/shell/glance.svelte.ts")
     await proposals.refresh(true)
     proposals.pending = []
     proposals.unseen = 0

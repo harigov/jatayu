@@ -3,7 +3,7 @@
   // changes who can reach it, where prompts go, or where copies are kept.
   // Names the operation, so the person knows what they are agreeing to.
 
-  import type { AdminOp } from '../lib/admin'
+  import type { AdminOp } from '../lib/admin/admin'
 
   let {
     op,

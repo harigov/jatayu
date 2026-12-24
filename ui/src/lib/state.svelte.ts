@@ -8,12 +8,12 @@
 
 import { tick } from 'svelte'
 import { api, callCommand, hasShell, isMock, isWeb, mobileShell, newRequestId } from './api'
-import { appLock } from './applock.svelte'
-import { details, inTheHand, tellShellTheme } from './phone.svelte'
+import { appLock } from './phone/applock.svelte'
+import { details, inTheHand, tellShellTheme } from './phone/phone.svelte'
 import { signOut } from './web'
 import { APP_ORDER, APPS, BAR_ORDER, type Section } from './apps'
-import { pinned } from './appwindow'
-import { AUTOSAVE_MS } from './autosave'
+import { pinned } from './shell/appwindow'
+import { AUTOSAVE_MS } from './store/autosave'
 import {
   errorMessage,
   gapOf,
@@ -24,9 +24,9 @@ import {
   setPolicy,
   type VersionGap,
 } from './errors'
-import { notify } from './notify.svelte'
-import { seen, type Showing } from './onscreen'
-import { panels } from './panels.svelte'
+import { notify } from './ui/notify.svelte'
+import { seen, type Showing } from './shell/onscreen'
+import { panels } from './ui/panels.svelte'
 import { pref } from './prefs'
 import {
   parseThemeChoice,
@@ -37,12 +37,12 @@ import {
   type Frame,
   type ThemeChoice,
   type ThemeId,
-} from './themes'
-import { windowControls } from './window.svelte'
+} from './ui/themes'
+import { windowControls } from './shell/window.svelte'
 import { views, whenIdle } from './views.svelte'
 import { debounce } from './store/debounce'
 import { DocBinding } from './store/doc-binding'
-import { mergeTags } from './tags'
+import { mergeTags } from './ui/tags'
 import { todayIso } from './time'
 import { VaultError } from './types'
 import type {
@@ -1525,7 +1525,7 @@ class AppState {
    * Whether a turn of the wheel is worth hearing now, as `touch`: a lock
    * timer is running and half of it has gone by since anything in any window
    * of this app here deferred it. Only then does `App.svelte` listen for the
-   * wheel at all -- see `lib/wheel.ts` for what a wheel listener costs every
+   * wheel at all -- see `lib/ui/wheel.ts` for what a wheel listener costs every
    * scroll -- and half is early enough that reading with the wheel alone, a
    * turn every so often, still never reaches the lock or the key's own
    * clock, which `touch` pings at most `TOUCH_MS` apart.

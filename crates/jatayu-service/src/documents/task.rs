@@ -82,6 +82,7 @@ use tokio::time::Instant;
 use super::{DocumentsState, LoadError};
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 
 /// The supervisor's key for this task.
 pub const TASK_KEY: &str = "documents";
@@ -141,24 +142,12 @@ pub fn wake(svc: &Service) {
 /// write the index the first is writing, and has no folder to index without
 /// a catalog.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.is_writable() || !vault.supports_files() {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one: see
-    // `calendar_refresh::ensure_task` for why a vault held by a factory the
-    // supervisor keeps for good would be wrong.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.is_writable() && vault.supports_files() => {
-                    run(svc, vault, stop).await
-                }
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, serves, run);
+}
+
+/// Whether `vault` is one this task may work on.
+fn serves(vault: &Vault) -> bool {
+    vault.is_writable() && vault.supports_files()
 }
 
 /// The supervised loop: a pass [`FIRST`] after it starts, then every
@@ -171,16 +160,12 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
         if *stop.borrow() {
             return Ok(Outcome::Done);
         }
-        tokio::select! {
-            stopping = stop.changed() => {
-                if stopping.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
-            () = wake.notified() => {
+        match worker::rest(&mut stop, Some(&wake), Some(pass_at)).await {
+            Woke::Stop => return Ok(Outcome::Done),
+            Woke::Rung => {
                 pass_at = pass_at.min(Instant::now() + SOON);
             }
-            () = tokio::time::sleep_until(pass_at) => {
+            Woke::Due => {
                 if !vault.is_unlocked() {
                     pass_at = Instant::now() + EVERY;
                     continue;

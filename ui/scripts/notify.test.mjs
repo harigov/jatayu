@@ -22,7 +22,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { load } from './harness.mjs'
 
-const { module: notifyPolicy, close } = await load('/src/lib/notify-policy.ts')
+const { module: notifyPolicy, close } = await load('/src/lib/ui/notify-policy.ts')
 const { channelFor, push, toToast, DWELL, MAX_TOASTS } = notifyPolicy
 
 const AWAY = { focused: false, osReady: true }
@@ -218,7 +218,7 @@ assert.equal(stack[0].id, 2, 'and the oldest sticky one is what makes room for i
 // The plugin's own `sendNotification` reports success and delivers nothing on
 // Linux -- see `crates/jatayu-app/src/notice.rs` -- and fails in no way a
 // test here could see, so the one thing to check is that it is not called.
-const service = readFileSync(new URL('../src/lib/notify.svelte.ts', import.meta.url), 'utf8')
+const service = readFileSync(new URL('../src/lib/ui/notify.svelte.ts', import.meta.url), 'utf8')
 assert.ok(!/\.sendNotification\(/.test(service), 'post through the shell, not the plugin')
 assert.ok(service.includes('api.postNotification('), 'through the shell')
 // The key goes through unchanged on the phone too: it is what makes the

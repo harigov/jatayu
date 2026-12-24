@@ -2,10 +2,10 @@
   // The setup wizard's shell: where you are, the step itself, and the three
   // ways out of it -- Back, "Skip this step", "Skip setup". Each step draws
   // its own primary button, because only it knows when what it set is kept.
-  import { onboarding, type StepId } from '../../lib/onboarding.svelte'
-  import { phone, back } from '../../lib/phone.svelte'
-  import Logo from '../Logo.svelte'
-  import Icon from '../Icon.svelte'
+  import { onboarding, type StepId } from '../../lib/onboarding/onboarding.svelte'
+  import { phone, back } from '../../lib/phone/phone.svelte'
+  import Logo from '../ui/Logo.svelte'
+  import Icon from '../ui/Icon.svelte'
   import AiStep from './AiStep.svelte'
   import YouStep from './YouStep.svelte'
   import AccountsStep from './AccountsStep.svelte'

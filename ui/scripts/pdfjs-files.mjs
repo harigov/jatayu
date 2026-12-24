@@ -9,7 +9,7 @@
 // it loads one of them as a module, so they cannot be anything but real files.
 // This serves them from `node_modules` in development and copies them into the
 // build for production, under one fixed path the viewer points pdf.js at
-// (`src/lib/pdf.ts`).
+// (`src/lib/reader/pdf.ts`).
 //
 // Not `quickjs-eval`, which runs a document's own JavaScript: the viewer never
 // does that.

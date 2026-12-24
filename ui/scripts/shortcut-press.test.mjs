@@ -1,4 +1,4 @@
-// `lib/shortcut-press.ts`: what a key press is called when a shortcut is
+// `lib/shell/shortcut-press.ts`: what a key press is called when a shortcut is
 // chosen by pressing it. The names have to be ones the shell reads, and the
 // differences between engines are only seen on the machine that has them.
 
@@ -8,7 +8,7 @@ import { load } from './harness.mjs'
 const {
   modules: [press],
   close,
-} = await load(['/src/lib/shortcut-press.ts'])
+} = await load(['/src/lib/shell/shortcut-press.ts'])
 const { ShortcutPresses, keyNameOf, modifierOf, writtenModifiers } = press
 
 const key = (code, key, more = {}) => ({

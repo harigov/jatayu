@@ -16,7 +16,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: menuLib, close } = await load('/src/lib/menu.ts')
+const { module: menuLib, close } = await load('/src/lib/ui/menu.ts')
 const { MENU_MARGIN, SEP, placeMenu, placeSubmenu, tidyMenu } = menuLib
 
 const SCREEN = { width: 1000, height: 800 }

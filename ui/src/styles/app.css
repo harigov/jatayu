@@ -765,7 +765,7 @@ textarea.field {
 }
 
 /* ── Empty states ──────────────────────────────────────────────────────
-   See `components/EmptyState.svelte`, which is what should be reached for.
+   See `components/ui/EmptyState.svelte`, which is what should be reached for.
    The class is here rather than in that component because two places draw
    an empty list inside something too small for the component's proportions
    -- a rail, a dropdown -- and still want the same voice. */
@@ -1053,12 +1053,10 @@ kbd {
 
 /* A choice of two to five, all on show, one of them on -- a segmented
    control. For a page's own sections use `SubTabs` instead (chips, arrow
-   keys); this is for a value inside a form:
+   keys); this is for a value inside a form. `components/ui/Segmented.svelte`
+   draws it, and nothing else writes these two classes on an element:
 
-     <div class="seg-group" role="radiogroup" aria-label="…">
-       <button class="seg-opt" class:on={v === 'a'} role="radio"
-               aria-checked={v === 'a'} onclick={…}>A</button> …
-     </div> */
+     <Segmented label="…" value={v} options={…} onchange={(v) => …} /> */
 .seg-group {
   display: flex;
   gap: 3px;
@@ -1152,6 +1150,21 @@ kbd {
 .card-page {
   background: var(--bg);
 }
+
+/* A page's one column: its cards one under another, centred at the reading
+   width and scrolled clear of the floating button. Put `page-column` beside
+   the screen's own class, inside its `.scroll`. A screen that wants the cards
+   closer says `gap` in its own rule. Not for a page that is wider, a grid, or
+   one that fills the pane's height: those write their own. */
+.page-column {
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding: var(--sp-2) var(--sp-6) var(--fab-clear);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
 .page-card {
   padding: var(--sp-4) var(--sp-5) var(--sp-5);
   border: 1px solid var(--border);
@@ -1227,7 +1240,7 @@ kbd {
 }
 
 /* ── Phones ─────────────────────────────────────────────────────────────
-   `data-phone` on <html> is the one breakpoint -- `lib/phone.svelte.ts` sets
+   `data-phone` on <html> is the one breakpoint -- `lib/phone/phone.svelte.ts` sets
    it, and every rule a phone needs, here and in components
    (`:global([data-phone]) .thing`), keys off it. The frame on a phone is
    the top bar, the open app, and the bar along the bottom (`BottomBar`);
@@ -1378,7 +1391,7 @@ kbd {
   pointer-events: none;
 }
 
-/* A list that is pulled down to refresh (`lib/pull-refresh.ts`): it answers a
+/* A list that is pulled down to refresh (`lib/ui/pull-refresh.ts`): it answers a
    pull itself, so the browser's own stretch is off, and the round arrow
    comes out from over its top. */
 [data-phone] .pulls {

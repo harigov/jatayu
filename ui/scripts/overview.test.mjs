@@ -22,7 +22,11 @@ import { load, makeCheck } from './harness.mjs'
 const {
   modules: [habits, balance, dashboard],
   close,
-} = await load(['/src/lib/habits.ts', '/src/lib/balance.ts', '/src/lib/dashboard.ts'])
+} = await load([
+  '/src/lib/trackers/habits.ts',
+  '/src/lib/overview/balance.ts',
+  '/src/lib/boards/dashboard.ts',
+])
 const {
   DAILY,
   boundsFor,

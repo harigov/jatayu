@@ -2,7 +2,7 @@
 //! library on Android, the Swift package on iOS, nothing on a computer.
 //!
 //! Each system's file has the same three: `Native`, which a command is sent
-//! to; `register`, which makes one as the plugin starts; and [`THIS`].
+//! to; `register`, which makes one as the plugin starts; [`THIS`] and `APP_WORDS_ALL`.
 
 #[cfg(target_os = "android")]
 mod android;
@@ -21,6 +21,10 @@ use none as platform;
 mod plugin;
 
 pub use platform::{Native, register};
+
+/// Whether the app words and posts every notification itself, so there is
+/// nothing to tell the system about how much to show: Android.
+pub const APP_WORDS_ALL: bool = platform::APP_WORDS_ALL;
 
 use crate::Platform;
 

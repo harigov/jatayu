@@ -9,9 +9,9 @@ const {
   modules: [fmt, mock, meetings],
   close,
 } = await load([
-  '/src/lib/speaking-format.ts',
-  '/src/lib/mock-speaking.ts',
-  '/src/lib/mock-meetings.ts',
+  '/src/lib/meetings/speaking-format.ts',
+  '/src/lib/mock/mock-speaking.ts',
+  '/src/lib/mock/mock-meetings.ts',
 ])
 
 // ── pace ──────────────────────────────────────────────────────────────

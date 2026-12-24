@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::service_tools::{Gate, ServiceTool, title_line};
 
 /// What `summarize_thread` and `read_aloud` take: a mail thread, or a Feed
 /// story -- a newsletter's being its mail.
@@ -88,6 +89,18 @@ pub(in crate::agent) fn readable(
         .with_assistant_provider(provider.to_string());
     tools::readable_thread(&ctx, id, tool).map_err(|e| ToolExecutionError::other(e.to_string()))
 }
+
+/// The meeting's title, which is an invitation's writing.
+fn meeting_line(_: &str, result: &Value) -> String {
+    let title = result.pointer("/untrusted_text/title").and_then(Value::as_str);
+    title.unwrap_or_default().trim().chars().take(120).collect()
+}
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(in crate::agent) const BRIEF_SPECS: &[ServiceTool] = &[
+    ServiceTool::new(SUMMARIZE_THREAD, Effect::Read, Gate::Runs, title_line),
+    ServiceTool::new(MEETING_BRIEF, Effect::Read, Gate::Runs, meeting_line),
+];
 
 /// Summarise a mail thread or a newsletter as the Mail app's Summarise does
 /// -- the same prompt, the same model, the same per-account switch and the

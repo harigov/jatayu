@@ -114,10 +114,6 @@ use linux as platform;
 mod macos;
 #[cfg(target_os = "macos")]
 use macos as platform;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-mod none;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-use none as platform;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
@@ -534,7 +530,7 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
         return Ok(window);
     }
     let builder =
-        crate::overlay::popup_builder(app, LABEL, "panel.html", "Jatayu", (WIDTH, asked()))
+        crate::overlay::popup_builder(app, &crate::overlay::PANEL, "Jatayu", (WIDTH, asked()))
             .always_on_top(true)
             // A card that is not seen is no use on another desktop or Space.
             .visible_on_all_workspaces(true)

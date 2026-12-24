@@ -30,7 +30,7 @@ use std::sync::{Arc, OnceLock};
 use resvg::tiny_skia;
 use resvg::usvg::{self, fontdb};
 
-use super::{MAX_PIXELS, MAX_SIDE, Rendered};
+use super::{MAX_PIXELS, MAX_SIDE, Rendered, fonts};
 use crate::error::{CommandError, CommandResult, codes};
 
 /// Draw `source` `width` pixels wide -- its own width when `None` -- keeping
@@ -214,12 +214,7 @@ fn fonts() -> &'static Arc<fontdb::Database> {
     FONTS.get_or_init(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
-        // fontdb looks in no folder at all on Android, and in Linux's on an
-        // iPhone: there, text in a drawing came out as nothing.
-        #[cfg(target_os = "android")]
-        db.load_fonts_dir("/system/fonts");
-        #[cfg(target_os = "ios")]
-        db.load_fonts_dir("/System/Library/Fonts");
+        fonts::load_more(&mut db);
         let has = |family: &str| {
             db.faces().any(|face| face.families.iter().any(|(name, _)| name == family))
         };

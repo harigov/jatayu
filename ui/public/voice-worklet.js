@@ -2,7 +2,7 @@
 // thread: the microphone, brought down to what the computer listens to, and
 // the speaker, playing what the computer says back.
 //
-// Loaded by `src/lib/web-voice.ts` with `audioWorklet.addModule`, once into
+// Loaded by `src/lib/voice/web-voice.ts` with `audioWorklet.addModule`, once into
 // each of its two AudioContexts. A plain file in `public/` rather than a
 // module in the bundle because a worklet is fetched by address, and the
 // page's policy (`script-src 'self'`) refuses one made from a blob: URL --

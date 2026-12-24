@@ -16,7 +16,7 @@ import { load } from './harness.mjs'
 const {
   modules: [entryRows, timeModule],
   close,
-} = await load(['/src/lib/entry-rows.ts', '/src/lib/time.ts'])
+} = await load(['/src/lib/journal/entry-rows.ts', '/src/lib/time.ts'])
 const { toRows, pieces } = entryRows
 const { todayIso, addDays } = timeModule
 

@@ -1,9 +1,9 @@
 //! The settings page's way in: the `phone_*` shell commands.
 //!
 //! Registered in `mobile.rs` alone -- a desktop has no phone half -- and
-//! declared in `build.rs`'s `PHONE_COMMANDS`, granted in
+//! so declared by `build.rs` as the phone's own, granted in
 //! `capabilities/default.json` and listed in `PHONE_SHELL_COMMANDS` in
-//! `ui/src/lib/api.ts`. Each answers the [`Status`] afterwards, so the page
+//! `ui/src/lib/api/transport.ts`. Each answers the [`Status`] afterwards, so the page
 //! redraws from one answer.
 //!
 //! A call that asks the person something -- a permission, Apple's app picker

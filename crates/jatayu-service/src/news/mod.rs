@@ -66,6 +66,7 @@ mod xpath;
 
 use crate::events::{Change, Kind, Op};
 use crate::service::Service;
+use crate::worker;
 use jatayu_core::Vault;
 use jatayu_core::id::NewsSourceId;
 use jatayu_core::news::{BodyOrigin, Enclosure};
@@ -158,6 +159,7 @@ pub(crate) async fn first_wait(
     if opened.at.lock().unwrap().is_some_and(|at| at.elapsed() < delay) {
         return *stop.borrow();
     }
+    // Its own wait rather than `worker::rest`: the opening's ring ends it too.
     let own = async {
         match also {
             Some(wake) => wake.notified().await,
@@ -314,24 +316,7 @@ pub struct RefreshReport {
 /// [`crate::supervisor::Supervisor::ensure`] -- so it is called from every
 /// unlock and costs nothing when the task is already there.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.supports_news() {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one: the
-    // supervisor keeps this for as long as the process runs, and a vault held
-    // here would keep its write lock through a close, so opening it again would
-    // come up read-only, and a restart after switching would be refreshing the
-    // wrong vault.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.supports_news() => refresh::run(svc, vault, stop).await,
-                _ => Ok(crate::supervisor::Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, Vault::supports_news, refresh::run);
 }
 
 #[cfg(test)]

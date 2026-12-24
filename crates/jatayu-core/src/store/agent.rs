@@ -44,6 +44,9 @@ use crate::agent::topics::MemoryTopic;
 use crate::agent::{AgentSettings, Conversation, Memory, Message, Skill};
 use crate::error::Result;
 use crate::id::{ChangeId, ConversationId, MemoryId, MemoryTopicId, MessageId, SkillId};
+pub use crate::record::aad::agent::{
+    change_aad, conversation_aad, memory_aad, memory_topic_aad, message_aad, skill_aad,
+};
 use serde::{Deserialize, Serialize};
 
 /// Filter for [`AgentStore::list_conversations`].
@@ -283,32 +286,6 @@ pub trait AgentStore: Send + Sync {
 
     /// Removes every change made before `before`; returns how many.
     fn purge_changes(&self, before: jiff::Timestamp) -> Result<u64>;
-}
-
-/// Associated data binding a conversation's ciphertext to its row. See
-/// [`entry_aad`](super::entry_aad).
-pub fn conversation_aad(id: ConversationId) -> Vec<u8> {
-    format!("jatayu.conversation.v1:{id}").into_bytes()
-}
-
-pub fn message_aad(id: MessageId) -> Vec<u8> {
-    format!("jatayu.message.v1:{id}").into_bytes()
-}
-
-pub fn memory_aad(id: MemoryId) -> Vec<u8> {
-    format!("jatayu.memory.v1:{id}").into_bytes()
-}
-
-pub fn skill_aad(id: SkillId) -> Vec<u8> {
-    format!("jatayu.skill.v1:{id}").into_bytes()
-}
-
-pub fn memory_topic_aad(id: MemoryTopicId) -> Vec<u8> {
-    format!("jatayu.memory_topic.v1:{id}").into_bytes()
-}
-
-pub fn change_aad(id: ChangeId) -> Vec<u8> {
-    format!("jatayu.change.v1:{id}").into_bytes()
 }
 
 /// Associated data for the settings record.

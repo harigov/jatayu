@@ -667,6 +667,10 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "begin_connection_sign_in", scope: All, effect: Write,
+        // Signing a connection in: starting keeps a sign-in in this process's
+        // memory and cancelling forgets one; what lands is written, and announced, by
+        // `await_connection_sign_in`.
+        unannounced: true,
         args: BeginConnectionSignInArgs, returns: "BegunConnectionSignIn",
         signature: &[("id", "ConnectionId", true), ("redirect", "string", false)],
         run: begin_connection_sign_in,
@@ -680,6 +684,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "cancel_connection_sign_in", scope: All, effect: Write,
+        // Forgets a sign-in held in memory: see `begin_connection_sign_in`.
+        unannounced: true,
         args: ConnectionSignInRef, returns: "void",
         signature: &[("signInId", "string", true)],
         run: cancel_connection_sign_in,

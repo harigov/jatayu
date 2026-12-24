@@ -67,6 +67,7 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 use futures::StreamExt;
 use jatayu_core::Vault;
 use jatayu_core::account::Account;
@@ -1202,20 +1203,10 @@ async fn look(
 
 /// Start the ranking task if it is not already running.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.supports_news() {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one, as the
-    // refresher does: see `super::ensure_task`.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.supports_news() => run(svc, stop).await,
-                _ => Ok(Outcome::Done),
-            }
-        })
+    worker::ensure(svc, vault, TASK_KEY, Vault::supports_news, |svc, vault, stop| async move {
+        // Held for as long as the loop runs, as the other workers hold theirs.
+        let _held = vault;
+        run(svc, stop).await
     });
 }
 
@@ -1278,16 +1269,10 @@ async fn run(svc: Arc<Service>, mut stop: watch::Receiver<bool>) -> TaskResult {
         if rest == Rest::Straight {
             continue;
         }
-        tokio::select! {
-            _ = svc.listening.ranker.wake.notified() => {}
-            _ = tokio::time::sleep(rest.sleep()) => {}
-            changed = stop.changed() => {
-                // The sender is gone: nobody is left to ask this to stop, or
-                // to want what it does.
-                if changed.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
+        let wake = Some(&svc.listening.ranker.wake);
+        let until = tokio::time::Instant::now() + rest.sleep();
+        if worker::rest(&mut stop, wake, Some(until)).await == Woke::Stop {
+            return Ok(Outcome::Done);
         }
     }
 }

@@ -24,7 +24,7 @@
 //!   what, and this copy is about to be sent to whoever provides the model.
 //!   Encoding it again is how none of that goes with it, however small the
 //!   picture was.
-//! - **As a JPEG** at [`crate::covers::QUALITY`] when it arrived as one, and
+//! - **As a JPEG** at [`jatayu_service_base::imaging::QUALITY`] when it arrived as one, and
 //!   otherwise as whichever of PNG and JPEG comes out smaller. A screenshot's
 //!   flat colour and lettering is smaller as a PNG, and sharper -- a JPEG
 //!   blurs the edges of text -- while a photograph saved as a PNG is many
@@ -51,27 +51,18 @@
 //! typed their question and waited for an answer. Said now, while they are
 //! still choosing what to send, it is something they can act on.
 
-use std::io::Cursor;
 use std::sync::Arc;
 
-use image::{DynamicImage, ImageFormat};
 use jatayu_core::Vault;
 use jatayu_core::files::{FileEntry, FileKind};
 use jatayu_core::id::FileId;
 use jatayu_core::model::{Attachment, MediaKind};
 
-use crate::covers;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::blocking;
 
-/// The longest side a picture for the assistant keeps, in pixels: the box
-/// OpenAI fits every picture into before looking at it.
-pub const MAX_SIDE: u32 = 2048;
-
-/// The largest picture taken, in bytes, before anything is done to it.
-/// Roomy: a phone's photograph is a few megabytes, and a large PNG
-/// screenshot of a wide display not much more.
-pub const MAX_BYTES: usize = 32 * 1024 * 1024;
+use jatayu_service_base::imaging::UNREADABLE;
+pub use jatayu_service_base::imaging::{MAX_BYTES, MAX_SIDE, Prepared, prepare, prepare_within};
 
 /// How many pictures one message may carry. Each is a thousand tokens or
 /// more on every turn it is replayed in, and a question about more than a
@@ -82,73 +73,6 @@ pub const MAX_PER_MESSAGE: usize = 4;
 /// on every turn the message is replayed in, so the number is kept to what a
 /// person could mean by "these".
 pub const MAX_FILES_PER_MESSAGE: usize = 20;
-
-/// A picture made ready for the model, not yet stored.
-#[derive(Debug)]
-pub struct Prepared {
-    pub bytes: Vec<u8>,
-    pub mime: &'static str,
-    pub width: u32,
-    pub height: u32,
-}
-
-/// Why a picture was refused, in words for the person who sent it.
-const UNREADABLE: &str = "That picture could not be read. JPEG, PNG, WebP, GIF and BMP \
-                          pictures can be sent to the assistant.";
-
-/// `bytes` made into a picture for the model -- see the module doc -- or the
-/// reason it cannot be.
-///
-/// Synchronous and not cheap: decoding a phone's photograph and encoding it
-/// again is a good part of a second. [`store`] runs it on the blocking pool;
-/// so must anything else that calls it.
-pub fn prepare(bytes: &[u8]) -> CommandResult<Prepared> {
-    prepare_within(bytes, MAX_SIDE)
-}
-
-/// [`prepare`] with the longer side held to `max_side` pixels instead of
-/// [`MAX_SIDE`]: a model asked to describe a picture needs far less of it
-/// than one asked a question about it (see `extract::picture`). Everything
-/// else is as [`prepare`] -- turned upright, encoded again, nothing of where
-/// it was taken left in it.
-pub fn prepare_within(bytes: &[u8], max_side: u32) -> CommandResult<Prepared> {
-    if bytes.len() > MAX_BYTES {
-        return Err(CommandError::new(
-            codes::TOO_LARGE,
-            format!("That picture is over {} MB.", MAX_BYTES / (1024 * 1024)),
-        ));
-    }
-    let Some((image, _)) = covers::decoded_upright(bytes) else {
-        return Err(CommandError::new(codes::NOT_AN_IMAGE, UNREADABLE));
-    };
-    let fits = image.width().max(image.height()) <= max_side;
-    let image = if fits { image } else { covers::scaled_down(&image, max_side) };
-    let (width, height) = (image.width(), image.height());
-
-    let unreadable = || CommandError::new(codes::NOT_AN_IMAGE, UNREADABLE);
-    let as_jpeg = covers::jpeg(&covers::flattened(&image)).ok_or_else(unreadable)?;
-    let photograph = jatayu_core::media::sniff_mime(bytes) == "image/jpeg";
-    let (bytes, mime) = match (photograph, png(&image)) {
-        (false, Some(as_png)) if as_png.len() <= as_jpeg.len() => (as_png, "image/png"),
-        _ => (as_jpeg, "image/jpeg"),
-    };
-    Ok(Prepared { bytes, mime, width, height })
-}
-
-/// `image` as a PNG, carrying nothing but its pixels. `None` if the encoder
-/// will not take it, which leaves the JPEG.
-fn png(image: &DynamicImage) -> Option<Vec<u8>> {
-    let mut out = Cursor::new(Vec::new());
-    // Eight bits a channel: a sixteen-bit PNG is twice the bytes for depth
-    // no model looks at.
-    let image = if image.has_alpha() {
-        DynamicImage::ImageRgba8(image.to_rgba8())
-    } else {
-        DynamicImage::ImageRgb8(image.to_rgb8())
-    };
-    image.write_to(&mut out, ImageFormat::Png).ok()?;
-    Some(out.into_inner())
-}
 
 /// Make `bytes` a picture for the model and put it in the vault: [`prepare`],
 /// then `put_blob`, both on the blocking pool. `filename` is what it was
@@ -331,6 +255,7 @@ pub fn checked(vault: &Vault, attachments: Vec<Attachment>) -> CommandResult<Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::DynamicImage;
     use image::codecs::jpeg::JpegEncoder;
     use image::{ImageEncoder, Rgb, RgbImage, Rgba, RgbaImage};
 

@@ -3,7 +3,7 @@
 // WebKitGTK scrolls a pane on its own thread only while nothing in the window
 // listens for `wheel` -- one listener anywhere, passive or not, and every
 // pane scrolls only as fast as the page's script comes free (see
-// `src/lib/wheel.ts`). Nothing fails when somebody adds an `onwheel` to a
+// `src/lib/ui/wheel.ts`). Nothing fails when somebody adds an `onwheel` to a
 // component; the window just goes back to scrolling in fits. So this file
 // fails instead: no wheel listener in the interface but `hearWheelWhen`'s,
 // and that one on the window only while its caller wants it.
@@ -16,7 +16,7 @@ import { load, makeCheck } from './harness.mjs'
 const { check, finish } = makeCheck()
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'src')
-const OWN = 'lib/wheel.ts'
+const OWN = 'lib/ui/wheel.ts'
 const LISTENS =
   /\bon(?:mouse)?wheel\s*[={]|addEventListener\(\s*['"`](?:mouse)?wheel|\bon\([^,()]+,\s*['"`]wheel/
 
@@ -38,7 +38,7 @@ for (const path of files(src)) {
       if (LISTENS.test(line)) offenders.push(`${name}:${i + 1}`)
     })
 }
-check('no wheel listener outside lib/wheel.ts', offenders, [])
+check('no wheel listener outside lib/ui/wheel.ts', offenders, [])
 
 // The pattern itself, on the spellings it has to catch and the comment it
 // must not.
@@ -57,7 +57,7 @@ globalThis.window ??= new EventTarget()
 const {
   module: { hearWheelWhen },
   close,
-} = await load('/src/lib/wheel.ts')
+} = await load('/src/lib/ui/wheel.ts')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const turn = () => window.dispatchEvent(new Event('wheel'))
 

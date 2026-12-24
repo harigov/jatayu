@@ -12,6 +12,7 @@ use jatayu_service::Scope;
 use jatayu_service::error::CommandResult;
 
 use super::{Prompt, WORD_LIMIT, ask, plain};
+use crate::overlay::POPUPS;
 use crate::remote::Remote;
 
 /// The windows that are neither the main window nor an app window, and the
@@ -30,11 +31,18 @@ use crate::remote::Remote;
 ///
 /// `acl::` tests read those pages and fail if this table and what they
 /// name come apart.
-pub(super) const NARROW_WINDOWS: &[(&str, &[&str])] = &[
-    (crate::writing::LABEL, &["rewrite_selection", "ask_assistant", "settle_writing_assist"]),
-    (crate::voicetyping::pill::LABEL, &[]),
-    (crate::panel::window::LABEL, &[]),
-];
+pub(super) const NARROW_WINDOWS: &[(&str, &[&str])] = &narrow_windows();
+
+/// The table, from the floating windows' own rows ([`POPUPS`]).
+const fn narrow_windows() -> [(&'static str, &'static [&'static str]); POPUPS.len()] {
+    let mut table: [(&str, &[&str]); POPUPS.len()] = [("", &[]); POPUPS.len()];
+    let mut row = 0;
+    while row < POPUPS.len() {
+        table[row] = (POPUPS[row].label, POPUPS[row].service_calls);
+        row += 1;
+    }
+    table
+}
 
 /// The main window and the windows opened on a single app.
 pub(super) fn is_own_window(label: &str) -> bool {

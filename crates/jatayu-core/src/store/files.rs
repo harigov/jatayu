@@ -66,6 +66,7 @@ use crate::files::{
     RefOwner,
 };
 use crate::id::{AlbumId, BlobId, FileId};
+pub use crate::record::aad::files::{album_aad, file_aad};
 use std::collections::{BTreeMap, BTreeSet};
 
 // `FileSort` is named in the docs above.
@@ -149,20 +150,6 @@ pub trait FilesStore: Send + Sync {
     /// [`FilesSettings::default`] when never saved.
     fn files_settings(&self) -> Result<FilesSettings>;
     fn put_files_settings(&self, settings: &FilesSettings) -> Result<()>;
-}
-
-/// Associated data bound into a record's ciphertext. See
-/// [`entry_aad`](super::entry_aad) for why records are bound to their id.
-/// Every record kind's label is in the `jatayu.<word>.v1` family -- see
-/// [`RecordKind::aad_word`].
-///
-/// [`RecordKind::aad_word`]: crate::record::RecordKind::aad_word
-pub fn file_aad(id: FileId) -> Vec<u8> {
-    format!("jatayu.file.v1:{id}").into_bytes()
-}
-
-pub fn album_aad(id: AlbumId) -> Vec<u8> {
-    format!("jatayu.album.v1:{id}").into_bytes()
 }
 
 /// The settings singleton.

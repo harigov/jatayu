@@ -4,7 +4,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: brief, close } = await load('/src/lib/brief.ts')
+const { module: brief, close } = await load('/src/lib/brief/brief.ts')
 const {
   DEFAULT_SECTIONS,
   KIND_INFO,

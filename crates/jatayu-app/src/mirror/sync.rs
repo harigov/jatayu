@@ -39,6 +39,7 @@ use futures_util::StreamExt;
 use jatayu_core::files::disk::{self, Folder};
 use jatayu_core::files::{FileEntry, FileOrigin, INTERNAL_DIR, MirrorPage, MirrorRow};
 use jatayu_core::id::FileId;
+use jatayu_os::file;
 use jatayu_server::client::Connection;
 use jatayu_service::blocking;
 use jatayu_service::ctx::Ctx;
@@ -72,9 +73,6 @@ const TRASH_KEEP: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// report.
 const MAX_SKIPPED: usize = 200;
 const MAX_ERRORS: usize = 20;
-
-/// Whether this disk treats `A.txt` and `a.txt` as one name.
-const CASE_INSENSITIVE: bool = cfg!(any(target_os = "macos", windows));
 
 /// A file kept both ways: the server's version at `path`, ours beside it.
 #[derive(Clone, Debug, Serialize)]
@@ -813,7 +811,8 @@ impl Run {
     ) {
         let mut at = local_path.to_string();
         if let Some(server) = server_path
-            && PathKey::new(&server, CASE_INSENSITIVE) != PathKey::new(local_path, CASE_INSENSITIVE)
+            && PathKey::new(&server, file::CASE_INSENSITIVE)
+                != PathKey::new(local_path, file::CASE_INSENSITIVE)
         {
             let folder = self.env.folder.clone();
             let (from, to) = (local_path.to_string(), server.clone());
@@ -1008,7 +1007,7 @@ pub(crate) async fn run_pass(
         include: &settings.include,
         exclude: &settings.exclude,
         max_bytes: settings.max_bytes(),
-        case_insensitive: CASE_INSENSITIVE,
+        case_insensitive: file::CASE_INSENSITIVE,
         confirm_held_back,
         device: &device,
         date: &date,

@@ -119,6 +119,7 @@
 //! | `prompt.rs` | what a turn is built from: its meta, its tools, its system prompt and agent |
 //! | `own_tools/` | the tools declared here rather than in the core, grouped by subject |
 //! | `turn.rs` | `run_tool`, [`Turn`], [`JobTurn`], and the loop that runs one |
+//! | `host.rs` | the service's hooks in a tool's context, for a turn and for the `run_tool` command |
 //! | `notes.rs` | the notes a turn is handed about what else is going on |
 //! | `replay.rs` | the thread, turned back into the history a model is given |
 //! | `stream.rs` | the streamed step loop, its retries and its last-word nudge |
@@ -143,7 +144,6 @@ use jatayu_core::agent::{
 };
 use jatayu_core::id::ThreadId;
 use jatayu_core::llm::{ModelAccess, ModelTier};
-use jatayu_core::mail::Origin as MailOrigin;
 use jatayu_core::model::{Attachment, system_tz};
 use jatayu_core::proposal::{ProposalKind, ProposalSource};
 use jatayu_core::quick::{ExtractAnswer, QuickContext, RESEARCH_EXTRACT};
@@ -163,7 +163,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{oneshot, watch};
 
-use crate::error::{CommandError, CommandResult, codes, mail_rate_limit_error};
+use crate::error::{CommandError, CommandResult, codes};
 
 // Which tools a turn is offered, and `load_tools`: see the module's own doc.
 mod kits;
@@ -171,12 +171,14 @@ mod kits;
 mod confirm;
 mod gate;
 pub mod growth;
+mod host;
 mod notes;
 mod own_tools;
 pub mod page;
 pub mod proactive;
 mod prompt;
 mod replay;
+pub(crate) mod service_tools;
 mod stream;
 mod summary;
 mod trust;
@@ -184,6 +186,7 @@ mod turn;
 mod vetting;
 
 pub use confirm::*;
+pub(crate) use host::ToolHost;
 use notes::*;
 use own_tools::*;
 pub use page::PageContext;
@@ -426,5 +429,7 @@ pub enum AgentEvent {
     Failed { message: String },
 }
 
+#[cfg(test)]
+mod offered_tests;
 #[cfg(test)]
 mod tests;

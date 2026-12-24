@@ -52,29 +52,6 @@ mod synth;
 #[cfg(unix)]
 mod vad;
 
-std::thread_local! {
-    /// What a request's thread runs when its engine's own lock is in hand --
-    /// say `Started`, for the requests that may wait for it. See
-    /// [`engine_entered`].
-    static ENTERED: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Called by an engine the moment the request on this thread has the engine
-/// to itself: the decision model's turn and lock, a recogniser's lock. On a
-/// shared server requests queue for those, sometimes for a long while, and a
-/// request's hard limit must measure the work, not the wait -- otherwise a
-/// queue behind somebody's long transcription gets the whole worker killed.
-/// Does nothing on a thread that did not ask for it (every personal install,
-/// and every request that is not queued).
-// Called from the engines, which a build without them (the phone's) has not.
-#[cfg_attr(not(any(feature = "speech", feature = "decisions")), allow(dead_code))]
-pub(crate) fn engine_entered() {
-    if let Some(started) = ENTERED.with(|e| e.borrow_mut().take()) {
-        started();
-    }
-}
-
 // The entry `jatayu __infer` runs, which returns when the server has gone.
 #[cfg(unix)]
 mod unix;

@@ -1,4 +1,4 @@
-// `lib/health.ts`: Health's rules that need no store.
+// `lib/health/health.ts`: Health's rules that need no store.
 //
 // The type checker covers the shape of these; what it cannot cover is a rule
 // whose failure is quiet. A glucose of 5.5 read as mg/dL is a reading eighteen
@@ -23,7 +23,7 @@ function speak(language) {
 }
 speak('en-GB')
 
-const { module: h, close } = await load('/src/lib/health.ts')
+const { module: h, close } = await load('/src/lib/health/health.ts')
 const {
   DEFAULT_UNITS,
   GLUCOSE_BANDS,

@@ -1,4 +1,4 @@
-// `lib/body.ts`: the body's pure arithmetic -- profile to shape, BMI and lean
+// `lib/health/body.ts`: the body's pure arithmetic -- profile to shape, BMI and lean
 // mass to the weight and muscle sliders, height matching against the mesh's
 // measured heights, the muscle tint table, and injuries against exercises.
 // Also checks the built body.json and the glb's size against the plan.
@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { load, makeCheck } from './harness.mjs'
 
 const { check, ok, finish } = makeCheck()
-const { module: body, close } = await load('/src/lib/body.ts')
-const { module: health } = await load('/src/lib/health.ts')
+const { module: body, close } = await load('/src/lib/health/body.ts')
+const { module: health } = await load('/src/lib/health/health.ts')
 
 const {
   GROWTH_PERIODS,

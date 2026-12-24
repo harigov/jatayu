@@ -50,10 +50,10 @@
 //! calendar's own `last_error` and leaves the account alone, the same as a
 //! timeout would. 429 (Graph's own rate limit) and 503 (a transient outage)
 //! are retried with a short backoff, honouring `Retry-After` when Graph
-//! sends one -- see [`get_json_full_url`], which shares its retry loop and
-//! backoff with `google.rs`'s own (`super::retry_after_delay`,
-//! `super::calendar_after_retry_after`).
+//! sends one -- see [`get_json_full_url`], which shares its wait and backoff
+//! with `google.rs`'s own (`rest.rs`'s `waiting_out_limits`).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use jatayu_core::Vault;
@@ -64,18 +64,40 @@ use jatayu_core::calendar::{
 };
 use jatayu_core::id::CalendarId;
 use serde::Deserialize;
-use tokio::time::sleep;
 
-use super::tokens::{self, Credential, Resource};
+use super::rest::{RestApi, Step, waiting_out_limits};
+use super::tokens::Resource;
 use super::{
-    MAX_API_BYTES, RemoteCalendar, calendar_after_retry_after, deterministic_event_id,
-    require_same_origin, retry_after_delay, sync_window,
+    MAX_API_BYTES, RemoteCalendar, deterministic_event_id, require_same_origin, retry_after_delay,
+    sync_window,
 };
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
 use crate::service::{Service, blocking};
 
-const API: &str = "https://graph.microsoft.com/v1.0";
+pub(super) const GRAPH: RestApi = RestApi {
+    base: Cow::Borrowed("https://graph.microsoft.com/v1.0"),
+    name: "Microsoft Graph",
+    possessive: "Microsoft Graph's",
+    writer: "Graph",
+    product: "Outlook",
+    signer: "Microsoft Graph",
+    place: "in Outlook",
+    resource: Resource::Graph,
+    needs_oauth: "a Microsoft account must sign in with OAuth",
+    // A write's two preferences, see `graph_write.rs`: `timezone="UTC"`, the
+    // reads' own, so a time read back is a plain instant; and
+    // `body-content-type="text"`, so a description read back is what a
+    // textarea can show rather than an Outlook HTML document.
+    headers: &[
+        ("Prefer", "outlook.timezone=\"UTC\""),
+        ("Prefer", "outlook.body-content-type=\"text\""),
+    ],
+    rate_limited: |status, _| matches!(status, 429 | 503),
+    gave_up: |status| {
+        format!("Microsoft Graph answered {status} too many times in a row; try again in a minute")
+    },
+};
 /// Graph's own alias for the account's default calendar, used as
 /// `remote_id` so [`sync`] can tell "read this one with delta" from "read
 /// this one with a windowed poll" without a second field on the record.
@@ -110,8 +132,9 @@ pub async fn discover(
     vault: &Arc<Vault>,
     account: &Account,
 ) -> CommandResult<Vec<RemoteCalendar>> {
-    let token = graph_bearer(svc, vault, account).await?;
-    let body: CalendarListResponse = get_json(&format!("{API}/me/calendars"), &token).await?;
+    let token = GRAPH.bearer(svc, vault, account).await?;
+    let url = format!("{}/me/calendars", GRAPH.base);
+    let body: CalendarListResponse = get_json(&url, &token).await?;
     Ok(body
         .value
         .into_iter()
@@ -128,28 +151,20 @@ pub async fn discover(
         .collect())
 }
 
-pub async fn sync(
+/// Bring `calendar` up to date from `api`, which is [`GRAPH`] but under
+/// test -- see `google.rs`'s `sync`.
+async fn sync(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     calendar: &Calendar,
-) -> CommandResult<SyncReport> {
-    sync_with_base(svc, vault, account, calendar, API).await
-}
-
-/// [`sync`]'s own body, over `base` rather than the hardcoded [`API`] -- see
-/// `google.rs`'s `sync_with_base` for why this split exists.
-async fn sync_with_base(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    calendar: &Calendar,
-    base: &str,
 ) -> CommandResult<SyncReport> {
     let CalendarOrigin::Account { remote_id, .. } = &calendar.origin else {
         return Err(CommandError::new(codes::INVALID, "not an account calendar"));
     };
-    let token = graph_bearer(svc, vault, account).await?;
+    let base: &str = &api.base;
+    let token = api.bearer(svc, vault, account).await?;
 
     // `full_resync_window` is `Some` exactly when this sync's list cannot be
     // trusted to have mentioned a deletion on its own -- a primary
@@ -332,7 +347,7 @@ impl GraphAttendeeWrap {
 /// which resumes from exactly where the last sync left off and needs no
 /// window at all -- delta already knows what it has told this vault before.
 ///
-/// `base` is [`API`] in production and a mock server's own address under
+/// `base` is [`GRAPH`]'s in production and a mock server's own address under
 /// test -- see this module's tests -- so `since: None`'s own request, the
 /// paging loop and the `@removed` handling can all be checked without
 /// reaching Graph at all. Ignored when `since` already names a full
@@ -510,19 +525,6 @@ fn parse_graph_datetime(raw: &str, zone: &jiff::tz::TimeZone) -> Option<jiff::Ti
     dt.to_zoned(zone.clone()).ok().map(|z| z.timestamp())
 }
 
-async fn graph_bearer(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-) -> CommandResult<String> {
-    match tokens::credential(svc, vault, account, Resource::Graph).await? {
-        Credential::Bearer(token) => Ok(token),
-        Credential::Basic(_) => {
-            Err(CommandError::new(codes::INVALID, "a Microsoft account must sign in with OAuth"))
-        }
-    }
-}
-
 fn rfc3339_start(d: jiff::civil::Date) -> String {
     format!("{d}T00:00:00Z")
 }
@@ -538,9 +540,7 @@ async fn get_json_full_url<T: serde::de::DeserializeOwned>(
     url: &str,
     token: &str,
 ) -> CommandResult<T> {
-    let mut attempt = 0u32;
-    loop {
-        attempt += 1;
+    waiting_out_limits(|| async move {
         let response = http::client()?
             .get(url)
             .bearer_auth(token)
@@ -574,19 +574,14 @@ async fn get_json_full_url<T: serde::de::DeserializeOwned>(
             ));
         }
         if status == 429 || status == 503 {
-            let policy = calendar_after_retry_after();
-            if policy.gives_up_after(attempt) {
-                return Err(CommandError::new(
-                    codes::RATE_LIMITED,
-                    format!(
-                        "Microsoft Graph answered {status} too many times in a row; it will be \
-                         tried again on the next sync"
-                    ),
-                ));
-            }
-            let retry_after = retry_after_delay(response.headers());
-            sleep(retry_after.unwrap_or_else(|| policy.delay_for(attempt))).await;
-            continue;
+            let gave_up = CommandError::new(
+                codes::RATE_LIMITED,
+                format!(
+                    "Microsoft Graph answered {status} too many times in a row; it will be \
+                     tried again on the next sync"
+                ),
+            );
+            return Ok(Step::Wait { after: retry_after_delay(response.headers()), gave_up });
         }
         if status == 410 {
             // Graph's own token-expiry signal for a delta link, same idea as
@@ -609,13 +604,14 @@ async fn get_json_full_url<T: serde::de::DeserializeOwned>(
             "Microsoft Graph's answer was larger than this app will read".to_string()
         })
         .await?;
-        return serde_json::from_slice(&body).map_err(|e| {
+        serde_json::from_slice(&body).map(Step::Done).map_err(|e| {
             CommandError::new(
                 codes::NETWORK,
                 format!("could not read Microsoft Graph's answer: {e}"),
             )
-        });
-    }
+        })
+    })
+    .await
 }
 
 /// This source's [`super::CalendarProtocol`] -- see `caldav.rs`'s own
@@ -639,7 +635,7 @@ impl super::CalendarProtocol for GraphProvider {
         account: &'a Account,
         calendar: &'a Calendar,
     ) -> super::BoxFuture<'a, CommandResult<SyncReport>> {
-        Box::pin(sync(svc, vault, account, calendar))
+        Box::pin(sync(&GRAPH, svc, vault, account, calendar))
     }
 
     fn create<'a>(
@@ -650,7 +646,7 @@ impl super::CalendarProtocol for GraphProvider {
         calendar: &'a Calendar,
         draft: &'a jatayu_core::calendar::EventDraft,
     ) -> super::BoxFuture<'a, CommandResult<()>> {
-        Box::pin(write::create(svc, vault, account, calendar, draft))
+        Box::pin(write::create(&GRAPH, svc, vault, account, calendar, draft))
     }
 
     fn load<'a>(
@@ -658,10 +654,10 @@ impl super::CalendarProtocol for GraphProvider {
         svc: &'a Arc<Service>,
         vault: &'a Arc<Vault>,
         account: &'a Account,
-        calendar: &'a Calendar,
+        _calendar: &'a Calendar,
         event: &'a jatayu_core::calendar::Event,
     ) -> super::BoxFuture<'a, CommandResult<jatayu_core::calendar::EditableEvent>> {
-        Box::pin(write::load(svc, vault, account, calendar, event))
+        Box::pin(write::load(&GRAPH, svc, vault, account, event))
     }
 
     fn update<'a>(
@@ -669,12 +665,12 @@ impl super::CalendarProtocol for GraphProvider {
         svc: &'a Arc<Service>,
         vault: &'a Arc<Vault>,
         account: &'a Account,
-        calendar: &'a Calendar,
+        _calendar: &'a Calendar,
         event: &'a jatayu_core::calendar::Event,
         draft: &'a jatayu_core::calendar::EventDraft,
         scope: jatayu_core::calendar::EventScope,
     ) -> super::BoxFuture<'a, CommandResult<()>> {
-        Box::pin(write::update(svc, vault, account, calendar, event, draft, scope))
+        Box::pin(write::update(&GRAPH, svc, vault, account, event, draft, scope))
     }
 
     fn delete<'a>(
@@ -682,11 +678,11 @@ impl super::CalendarProtocol for GraphProvider {
         svc: &'a Arc<Service>,
         vault: &'a Arc<Vault>,
         account: &'a Account,
-        calendar: &'a Calendar,
+        _calendar: &'a Calendar,
         event: &'a jatayu_core::calendar::Event,
         scope: jatayu_core::calendar::EventScope,
     ) -> super::BoxFuture<'a, CommandResult<()>> {
-        Box::pin(write::delete(svc, vault, account, calendar, event, scope))
+        Box::pin(write::delete(&GRAPH, svc, vault, account, event, scope))
     }
 }
 
@@ -1147,7 +1143,7 @@ mod tests {
         );
         vault.save_calendar(&calendar).unwrap();
 
-        sync_with_base(&svc, &vault, &account, &calendar, &base).await.expect("first sync");
+        sync(&GRAPH.at(&base), &svc, &vault, &account, &calendar).await.expect("first sync");
         let after_first = vault
             .events(&EventQuery { calendar_id: Some(calendar.id), ..Default::default() })
             .unwrap();
@@ -1160,7 +1156,7 @@ mod tests {
             calendar.account_sync.token
         );
 
-        sync_with_base(&svc, &vault, &account, &calendar, &base)
+        sync(&GRAPH.at(&base), &svc, &vault, &account, &calendar)
             .await
             .expect("second sync, after the 410 fallback");
         let after_second = vault

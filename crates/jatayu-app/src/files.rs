@@ -3,7 +3,7 @@
 //!
 //! What the vault does with files -- the catalog, the folder, the reconciler --
 //! is [`jatayu_service`]'s, reached through the same `call` every other
-//! command goes through, and the bytes of a file are `protocol.rs`'s
+//! command goes through, and the bytes of a file are `protocol/files.rs`'s
 //! (`jatayu://files/file/{id}`). What is here is only what needs this
 //! machine: a path somebody just picked, a program to open a file with, a
 //! folder to save copies in. They are the shell's own commands, by name, and

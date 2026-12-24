@@ -872,7 +872,7 @@ impl Tool {
 ///
 /// The browser's tools are matched by their `browser_` prefix instead, in
 /// [`kit_of`]: there are nine, and a tenth should not need a line here.
-const SERVICE_TOOLS: &[(&str, Kit)] = &[
+pub const SERVICE_TOOLS: &[(&str, Kit)] = &[
     ("search_places", Kit::Places),
     ("get_directions", Kit::Places),
     ("look_up_item", Kit::Library),

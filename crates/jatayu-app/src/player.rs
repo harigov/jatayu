@@ -44,6 +44,17 @@ use jatayu_core::id::FileId;
 use jatayu_core::media;
 use tauri::Manager;
 
+// Whether the player needs a server of its own here, picked once. Each file
+// supplies `SERVES_OVER_HTTP`.
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(not(target_os = "linux"))]
+mod other;
+#[cfg(not(target_os = "linux"))]
+use other as platform;
+
 use crate::protocol::{self, FilePart, FileRoute, Refusal};
 use crate::state::AppState;
 
@@ -58,7 +69,7 @@ impl Player {
     /// `None` where the files route plays, or when no port could be had -- the
     /// player then tries the files route, which says what went wrong.
     pub fn address(&self, app: &tauri::AppHandle) -> Option<String> {
-        if !cfg!(target_os = "linux") {
+        if !platform::SERVES_OVER_HTTP {
             return None;
         }
         let mut address = self.address.lock().unwrap();

@@ -30,6 +30,7 @@
 use crate::calendar::{Calendar, Event};
 use crate::error::Result;
 use crate::id::{CalendarId, EventId};
+pub use crate::record::aad::calendars::{calendar_aad, event_aad};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
@@ -157,16 +158,6 @@ pub trait CalendarStore: Send + Sync {
     /// How many events are held for one calendar. For the line under its
     /// name in the sidebar; must not decrypt anything to answer.
     fn count_events(&self, calendar: CalendarId) -> Result<u64>;
-}
-
-/// Associated data bound into a calendar's ciphertext. See
-/// [`entry_aad`](super::entry_aad) for why records are bound to their id.
-pub fn calendar_aad(id: CalendarId) -> Vec<u8> {
-    format!("jatayu.calendar.v1:{id}").into_bytes()
-}
-
-pub fn event_aad(id: EventId) -> Vec<u8> {
-    format!("jatayu.event.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-// `lib/feed.ts`: the Feed's rules that need no store.
+// `lib/feed/feed.ts`: the Feed's rules that need no store.
 //
 // The type checker covers the shape of all this; what it cannot cover is a
 // rule whose failure is quiet. A folder in the wrong place, a search that
@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: feed, close } = await load('/src/lib/feed.ts')
+const { module: feed, close } = await load('/src/lib/feed/feed.ts')
 const {
   FEED_KINDS,
   KIND_LABELS,

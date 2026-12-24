@@ -1,7 +1,7 @@
 //! Capture and restore for `crate::trash::health`'s payloads. See the parent
 //! module's contract.
 //!
-//! Capture happens in each delete (`vault/health/care.rs`, `vault/health/data.rs`,
+//! Capture happens in each delete (`vault/health/care/`, `vault/health/data/workouts.rs`,
 //! `vault/money.rs`), which read what the delete is about to take; the puts
 //! back live beside them too, where the domain's write gate and store handles
 //! are in reach. This file only says which put back each payload makes, and

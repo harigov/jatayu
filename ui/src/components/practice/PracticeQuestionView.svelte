@@ -5,14 +5,15 @@
   // is theirs to settle either way.
 
   import { untrack, type Snippet } from 'svelte'
-  import { focusOnMount } from '../../lib/focus'
-  import { GRADES, gradeLabel } from '../../lib/practice'
-  import { practice, type Answering } from '../../lib/practice.svelte'
+  import { focusOnMount } from '../../lib/ui/focus'
+  import { GRADES, gradeLabel } from '../../lib/practice/practice'
+  import { practice, type Answering } from '../../lib/practice/practice.svelte'
   import type { PracticeGrade, PracticeQuestion, PracticeSource } from '../../lib/types'
   import PracticeAnswerBox from './PracticeAnswerBox.svelte'
   import PracticeContentView from './PracticeContentView.svelte'
   import PracticeSourceLink from './PracticeSourceLink.svelte'
   import PracticeTurns from './PracticeTurns.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   let {
     question,
@@ -77,18 +78,6 @@
 
   function ask() {
     if (answering.asked.trim() && !answering.asking) void onask?.()
-  }
-
-  /** The arrows move through the three, as in any group of radios. */
-  function arrows(e: KeyboardEvent) {
-    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-    if (!by) return
-    e.preventDefault()
-    const at = GRADES.findIndex((g) => g.grade === answering.grade)
-    const next = at < 0 ? 0 : (at + by + GRADES.length) % GRADES.length
-    choose(GRADES[next]!.grade)
-    const group = e.currentTarget as HTMLElement
-    group.querySelectorAll('button')[next]?.focus()
   }
 
   function choose(grade: PracticeGrade) {
@@ -169,29 +158,15 @@
       </section>
 
       <div class="settle">
-        <!-- The radios inside take the focus. -->
-        <!-- svelte-ignore a11y_interactive_supports_focus -->
-        <div
-          class="seg-group grades"
-          role="radiogroup"
-          aria-label="How did it go?"
-          onkeydown={arrows}
-        >
-          {#each GRADES as { grade, label }, i (grade)}
-            {@const on = answering.grade === grade}
-            <button
-              type="button"
-              class="seg-opt"
-              class:on
-              role="radio"
-              aria-checked={on}
-              tabindex={on || (!answering.grade && i === 0) ? 0 : -1}
-              onclick={() => choose(grade)}
-            >
-              {label}
-            </button>
-          {/each}
-        </div>
+        <Segmented
+          value={answering.grade}
+          options={GRADES.map(({ grade, label }) => ({ value: grade, label }))}
+          onchange={(grade: PracticeGrade | null) => choose(grade!)}
+          label="How did it go?"
+          class="grades"
+          type="button"
+          keys="first"
+        />
         <button
           type="button"
           class="btn btn-primary"
@@ -319,13 +294,13 @@
     align-items: center;
     gap: var(--sp-3);
   }
-  .grades {
+  :global(.seg-group.grades) {
     flex: 1;
     min-width: min(100%, 260px);
     max-width: 360px;
   }
   /* The chosen grade is also the heavier one: a shade is not enough to tell. */
-  .grades .on {
+  :global(.seg-group.grades .on) {
     font-weight: 700;
     box-shadow: inset 0 0 0 2px var(--accent);
   }

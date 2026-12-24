@@ -19,6 +19,10 @@ use std::fs::{DirBuilder, Metadata, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// Whether this system's disks treat `A.txt` and `a.txt` as one name, as
+/// they are set up to unless somebody chose otherwise.
+pub const CASE_INSENSITIVE: bool = platform::CASE_INSENSITIVE;
+
 /// Have the files `options` creates be their owner's alone, from the moment
 /// they exist: made wide and narrowed after, one could be opened by somebody
 /// else in between. Says nothing about a file that is already there, so it

@@ -4,7 +4,7 @@
 import { load, makeCheck, stubBrowser } from './harness.mjs'
 
 stubBrowser({ window: {}, localStorage: true, navigator: { userAgent: 'node' } })
-const { module: m, close } = await load('/src/lib/mailwrite.svelte.ts', { svelte: true })
+const { module: m, close } = await load('/src/lib/mail/mailwrite.svelte.ts', { svelte: true })
 const { mailwrite, WRITE_WAITS_MS } = m
 const { check, ok, finish } = makeCheck()
 

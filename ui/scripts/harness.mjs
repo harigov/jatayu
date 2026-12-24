@@ -22,7 +22,8 @@
 import { createServer } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { readdirSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -51,13 +52,29 @@ export async function load(paths, opts = {}) {
     configFile: false,
     root,
     plugins: opts.svelte ? [svelte(opts.svelte === true ? undefined : opts.svelte)] : [],
-    server: { middlewareMode: true, watch: null },
+    // No reload socket: nothing here reloads, and its fixed port would let
+    // only one of these run at a time.
+    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
     appType: 'custom',
     logLevel: 'error',
   })
   const list = Array.isArray(paths) ? paths : [paths]
   const modules = await Promise.all(list.map((p) => server.ssrLoadModule(p)))
   return { module: modules[0], modules, close: () => server.close() }
+}
+
+/**
+ * Where a component is, by its file name alone: which folder of
+ * `src/components` it is in is for the reader, not for a test that means the
+ * component. Fails when there is none, or two.
+ */
+export function componentFile(name) {
+  const components = join(root, 'src', 'components')
+  const found = readdirSync(components, { recursive: true }).filter(
+    (f) => f.split(/[\\/]/).pop() === name,
+  )
+  if (found.length !== 1) throw new Error(`${name}: ${found.length} in src/components`)
+  return join(components, found[0])
 }
 
 /**
@@ -174,17 +191,35 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     .filter((f) => f.endsWith('.test.mjs'))
     .sort()
 
-  let passed = 0
-  const failedFiles = []
-  for (const file of files) {
-    // Each file gets its own process, not just its own Vite server: a dozen
-    // of them stub `globalThis` with `??=`, which only keeps a file safe on
-    // its own if nothing before it in the same process has already set the
-    // same key.
-    const result = spawnSync(process.execPath, [join(here, file)], { stdio: 'inherit' })
-    if (result.status === 0) passed += 1
-    else failedFiles.push(file)
+  // Each file gets its own process, not just its own Vite server: a dozen of
+  // them stub `globalThis` with `??=`, which only keeps a file safe on its own
+  // if nothing before it in the same process has already set the same key.
+  // Several run at once, since most of a file's time is that server starting,
+  // and what each prints is kept together and shown in the files' order.
+  const run = (file) =>
+    new Promise((done) => {
+      const child = spawn(process.execPath, [join(here, file)], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      const said = []
+      child.stdout.on('data', (d) => said.push(d))
+      child.stderr.on('data', (d) => said.push(d))
+      child.on('close', (status) => done({ file, status, said: Buffer.concat(said) }))
+    })
+  const results = new Array(files.length)
+  let next = 0
+  let shown = 0
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++
+      results[i] = await run(files[i])
+      while (results[shown]) process.stdout.write(results[shown++].said)
+    }
   }
+  const atOnce = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2)))
+  await Promise.all(Array.from({ length: atOnce }, worker))
+  const failedFiles = results.filter((r) => r.status !== 0).map((r) => r.file)
+  const passed = files.length - failedFiles.length
 
   console.log(`\n${passed}/${files.length} test files passed`)
   if (failedFiles.length > 0) {

@@ -452,7 +452,7 @@ impl Vault {
         };
         let own = self.model_settings()?;
         let server = shared.model_settings()?;
-        let slots = ALL_SLOTS
+        let slots = ModelSlot::ALL
             .into_iter()
             .filter(|slot| own.is_unset(*slot) && served_by(&server, *slot, &own))
             .collect();
@@ -544,18 +544,6 @@ fn own_voice_mode_access(models: &Models) -> Result<ModelAccess> {
         }
     }
 }
-
-/// Every slot, in the order the pane draws them.
-const ALL_SLOTS: [ModelSlot; 8] = [
-    ModelSlot::Large,
-    ModelSlot::Medium,
-    ModelSlot::Small,
-    ModelSlot::VoiceMode,
-    ModelSlot::Decision,
-    ModelSlot::Speech,
-    ModelSlot::Voice,
-    ModelSlot::Image,
-];
 
 /// Whether the server answers for `tier`: the person has not set it. Large
 /// unset follows Medium, so it is the server's only when Medium is too --

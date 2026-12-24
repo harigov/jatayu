@@ -43,11 +43,11 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/listen.svelte.ts',
+    '/src/lib/player/listen.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/mock-listen.ts',
+    '/src/lib/mock/mock-listen.ts',
     '/src/lib/api.ts',
-    '/src/lib/listen-stream.ts',
+    '/src/lib/player/listen-stream.ts',
   ],
   { svelte: true },
 )

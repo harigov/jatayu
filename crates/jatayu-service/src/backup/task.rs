@@ -31,6 +31,7 @@ use super::{BackupError, Claim, Plan, Trigger};
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::service::Service;
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 
 /// The supervisor's key for this task.
 pub const TASK_KEY: &str = "backup";
@@ -55,19 +56,7 @@ pub fn wake(svc: &Service) {
 /// Start the scheduler if it is not already running. Idempotent; called
 /// from every unlock.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.is_writable() {
-        return;
-    }
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.is_writable() => run(svc, vault, stop).await,
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, Vault::is_writable, run);
 }
 
 async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<bool>) -> TaskResult {
@@ -77,18 +66,14 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
         if *stop.borrow() {
             return Ok(Outcome::Done);
         }
-        tokio::select! {
-            stopping = stop.changed() => {
-                if stopping.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
-            () = slot.wake.notified() => {
+        match worker::rest(&mut stop, Some(&slot.wake), Some(look)).await {
+            Woke::Stop => return Ok(Outcome::Done),
+            Woke::Rung => {
                 // A save that turned backups on: look soon, not at once, so
                 // somebody still choosing settings is not overtaken by a run.
                 look = look.min(tokio::time::Instant::now() + Duration::from_secs(5));
             }
-            () = tokio::time::sleep_until(look) => {
+            Woke::Due => {
                 look = tokio::time::Instant::now() + LOOK_EVERY;
                 if !vault.is_unlocked() || slot.running() {
                     continue;

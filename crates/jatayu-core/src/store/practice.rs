@@ -16,6 +16,7 @@
 use crate::Result;
 use crate::id::{PracticeItemId, PracticeTopicId};
 use crate::practice::{PracticeItem, PracticeKind, PracticeTopic};
+pub use crate::record::aad::practice::{practice_item_aad, practice_topic_aad};
 use serde::{Deserialize, Serialize};
 
 /// Which items. Everything by default.
@@ -76,14 +77,4 @@ pub trait PracticeStore: Send + Sync {
     fn put_practice_item(&self, item: &PracticeItem) -> Result<()>;
     /// Deleting one that is not there is not an error.
     fn delete_practice_item(&self, id: PracticeItemId) -> Result<()>;
-}
-
-/// The label a topic is sealed under.
-pub fn practice_topic_aad(id: PracticeTopicId) -> Vec<u8> {
-    format!("jatayu.practice_topic.v1:{id}").into_bytes()
-}
-
-/// The label an item is sealed under.
-pub fn practice_item_aad(id: PracticeItemId) -> Vec<u8> {
-    format!("jatayu.practice_item.v1:{id}").into_bytes()
 }

@@ -299,29 +299,42 @@ async fn flush(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<()
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "status", scope: Journals, effect: Read,
+        // Polled by the connection banner and read on every reconnect.
+        idle: true,
         args: Nothing, returns: "VaultStatus", signature: &[],
         run: status,
     },
     command! {
         name: "unlock", scope: Journals, effect: Write,
+        secret: AnyFailureGuesses,
+        // Answered by the `lockState` event instead, which every client has to act
+        // on rather than merely reload a list for.
+        unannounced: true,
         args: Unlock, returns: "VaultStatus",
         signature: &[("password", "string", true)],
         run: unlock,
     },
     command! {
         name: "verify_password", scope: Journals, effect: Write,
+        secret: AnyFailureGuesses,
+        // Answers a question -- is this the right password -- and changes nothing at
+        // all, including the lock state.
+        unannounced: true,
         args: Unlock, returns: "void",
         signature: &[("password", "string", true)],
         run: verify_password,
     },
     command! {
         name: "lock", scope: Journals, effect: Write,
+        // Answered by the `lockState` event, as `unlock` is.
+        unannounced: true,
         args: Nothing, returns: "VaultStatus", signature: &[],
         run: lock,
     },
     command! {
         name: "change_password", scope: Journals, effect: Write,
         change: Settings / Updated,
+        secret: OnlyBadPassword,
         args: ChangePassword, returns: "void",
         signature: &[("current", "string", true), ("next", "string", true)],
         run: change_password,
@@ -329,6 +342,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "set_recovery_code", scope: Journals, effect: Write,
         change: Settings / Updated,
+        secret: OnlyBadPassword,
         args: Unlock, returns: "RecoveryIssued",
         signature: &[("password", "string", true)],
         run: set_recovery_code,
@@ -336,6 +350,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "clear_recovery_code", scope: Journals, effect: Write,
         change: Settings / Updated,
+        secret: OnlyBadPassword,
         args: Unlock, returns: "void",
         signature: &[("password", "string", true)],
         run: clear_recovery_code,
@@ -343,6 +358,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "reset_password_with_recovery", scope: Journals, effect: Write,
         change: Settings / Updated,
+        secret: AllButInvalid,
         args: ResetWithRecovery, returns: "RecoveryIssued",
         signature: &[("code", "string", true), ("next", "string", true)],
         run: reset_password_with_recovery,
@@ -363,11 +379,19 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "touch", scope: Journals, effect: Write,
+        // Defers the moment the key is dropped. Changes nothing anybody draws.
+        // Not `idle`: its entire job is to say somebody is here, and the interface
+        // sends it on real interaction.
+        unannounced: true,
         args: Nothing, returns: "void", signature: &[],
         run: touch,
     },
     command! {
         name: "poll_auto_lock", scope: Journals, effect: Write,
+        // This *is* the idle check. It must not reset what it reads.
+        idle: true,
+        // Changes no record; a lock it causes is told by the `lockState` event.
+        unannounced: true,
         args: Nothing, returns: "boolean", signature: &[],
         run: poll_auto_lock,
     },
@@ -390,11 +414,15 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "collect_garbage", scope: Journals, effect: Destructive,
+        // Housekeeping over storage, not over records.
+        unannounced: true,
         args: Nothing, returns: "number", signature: &[],
         run: collect_garbage,
     },
     command! {
         name: "flush", scope: Journals, effect: Write,
+        // Housekeeping over storage, not over records.
+        unannounced: true,
         args: Nothing, returns: "void", signature: &[],
         run: flush,
     },

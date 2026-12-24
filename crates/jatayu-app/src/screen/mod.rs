@@ -35,10 +35,6 @@ use linux as platform;
 mod direct;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use direct as platform;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-mod none;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-use none as platform;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};

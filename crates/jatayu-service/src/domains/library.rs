@@ -696,6 +696,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "shrink_cover", scope: Library, effect: Write,
+        // The same as `fetch_image`, for a file chosen as a cover: a smaller blob,
+        // which nothing names until the item is saved with it.
+        unannounced: true,
         args: ShrinkCover, returns: "string",
         signature: &[("blob", "string", true)],
         run: shrink_cover,
@@ -769,6 +772,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "run_keep_in_touch", scope: Library, effect: Write,
         change: Log / Updated,
+        // Declares `Log/Updated` because a pass usually logs catch-ups, but one that
+        // found none may still write only proposals -- a suggestion to get in touch,
+        // an occasion, a follow-up the journal read turned up -- and leave the logs
+        // alone. The log list reloading for nothing is harmless.
+        unchecked_change: true,
         args: Nothing, returns: "PassReport", signature: &[],
         run: run_keep_in_touch,
     },

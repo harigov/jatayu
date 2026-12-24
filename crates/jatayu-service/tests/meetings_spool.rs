@@ -1,7 +1,7 @@
 //! The spool's commands, end to end, through [`Service::call`] -- the same
 //! door the shell's `capture::RecordingSink` and `meeting.rs` knock on, with
 //! JSON shaped exactly the way they send it (see
-//! `jatayu-app/src/capture.rs`'s `RecordingSink::send_once` and
+//! `jatayu-app/src/capture/sink.rs`'s `RecordingSink::send_once` and
 //! `jatayu-app/src/meeting.rs`'s `begin`).
 //!
 //! # Why `begin_recording` is not driven to a *successful* end here

@@ -44,6 +44,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
+pub use jatayu_service_base::blocking;
+
 /// The version of the command surface this build speaks.
 ///
 /// A client and a server are the same binary, so skew is a matter of time
@@ -1056,6 +1058,26 @@ impl Service {
         self.lock_gate.blocking_lock()
     }
 
+    /// Say a shell has just opened a vault by itself -- at start, from a key
+    /// this machine kept -- and start what runs on it.
+    ///
+    /// `just_unlocked` answers whether the vault went from locked to unlocked.
+    /// It is called with [`Service::lock_gate`] held, so a shell that unlocks
+    /// inside it cannot have a lock (or the idle auto-lock) land between the
+    /// unlock and the tasks starting, as with the unlock command. A vault that
+    /// was already usable is never unlocked, so it only has its refreshers
+    /// started.
+    ///
+    /// Blocks: never call it from async code. See [`Service::lock_gate_blocking`].
+    pub fn opened(self: &Arc<Self>, just_unlocked: impl FnOnce() -> bool) {
+        let _gate = self.lock_gate_blocking();
+        if just_unlocked() {
+            self.unlocked();
+        } else {
+            self.start_refreshers();
+        }
+    }
+
     /// Say the vault has unlocked, and act on it.
     ///
     /// The other half of [`Service::locked`]: every task that was running
@@ -2047,84 +2069,6 @@ impl Service {
         let vault = self.require()?;
         Ok(vault.with_store(|s| s.get_blob_range(id, offset, len))?)
     }
-}
-
-/// Run blocking vault work off the async runtime.
-///
-/// Every command that touches storage goes through here. Vault operations
-/// touch disk and, when unlocking, deliberately burn ~64 MiB of memory in
-/// Argon2; doing that on the runtime's async threads would stall every other
-/// task, and in the desktop shell doing it inline would freeze the window
-/// mid-keystroke.
-///
-/// What stays off it is only what never touches storage -- reading a status
-/// word, stamping activity against an atomic, or minting a record in memory
-/// for a caller to fill in -- where a hop to another thread and back would cost
-/// more than the work.
-///
-/// Also where every [`jatayu_core::vault::touched::touch`] call `f` makes
-/// is collected and handed to [`crate::touched::merge`] -- see that module's
-/// doc for why the collecting has to happen here, on the blocking-pool
-/// thread, rather than around the `.await` below.
-///
-/// The closure and its return value are both boxed before they reach
-/// [`spawn_erased`]. `spawn_blocking` is generic over the closure it runs,
-/// and Tokio's task type brings a drop glue -- and a mangled name the length
-/// of that type -- for every distinct closure. This function is the one path
-/// a command takes to the vault, so that was one copy per call site,
-/// hundreds of them, and erasing only the closure still left one copy per
-/// return type, which is most of them. The string tables and the incremental
-/// query cache, not the machine code, were most of a debug build of this
-/// crate, and a few days of those builds is what fills `target/` by the
-/// hundred gigabytes. One shared instantiation, and two allocations, against
-/// a call that was already crossing onto another thread.
-pub async fn blocking<T, F>(f: F) -> CommandResult<T>
-where
-    F: FnOnce() -> CommandResult<T> + Send + 'static,
-    T: Send + 'static,
-{
-    let work: Box<dyn FnOnce() -> BlockingProduct + Send> = Box::new(move || {
-        let (result, touched) = jatayu_core::vault::touched::collect(f);
-        (
-            match result {
-                Ok(value) => Ok(Box::new(value)),
-                Err(error) => Err(error),
-            },
-            touched,
-        )
-    });
-    let (result, touched) = spawn_erased(work)
-        .await
-        .map_err(|e| CommandError::new(codes::PANIC, format!("background task failed: {e}")))?;
-    crate::touched::merge(touched);
-    match result {
-        Ok(value) => match value.downcast::<T>() {
-            Ok(value) => Ok(*value),
-            // Boxed as `T` just above. A miss means this function boxed one
-            // type and asked for another, which is a bug here.
-            Err(_) => {
-                Err(CommandError::new(codes::PANIC, "background task returned an unexpected type"))
-            }
-        },
-        Err(error) => Err(error),
-    }
-}
-
-/// What [`spawn_erased`] carries back: the closure's result with its `Ok`
-/// type erased, and whatever the vault reported it had written.
-type BlockingProduct =
-    (CommandResult<Box<dyn std::any::Any + Send>>, Vec<(jatayu_core::record::RecordKind, String)>);
-
-/// The one `spawn_blocking` this crate's vault calls compile.
-///
-/// Not generic, and not inlined. A generic caller that inlined this would
-/// build the task type again for every closure, which is the cost the box
-/// was meant to remove.
-#[inline(never)]
-fn spawn_erased(
-    f: Box<dyn FnOnce() -> BlockingProduct + Send>,
-) -> tokio::task::JoinHandle<BlockingProduct> {
-    tokio::task::spawn_blocking(f)
 }
 
 /// A run this process has taken, released when it is dropped.

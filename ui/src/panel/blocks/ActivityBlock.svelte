@@ -6,8 +6,8 @@
   // work, with the symbol of the app it touches: the mail symbol and
   // "Searching your mail…". The motion is CSS on transform and opacity, and
   // stops under reduced motion, where the word alone says it.
-  import Symbol from '../../components/Symbol.svelte'
-  import WingPulse from '../../components/WingPulse.svelte'
+  import Symbol from '../../components/ui/Symbol.svelte'
+  import WingPulse from '../../components/ui/WingPulse.svelte'
   import Glyph from '../Glyph.svelte'
   import { modeLook, toolLook } from '../cards'
   import type { PanelBlock } from '../panel'

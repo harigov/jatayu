@@ -15,6 +15,8 @@ use jatayu_phone::Permission;
 /// `"android"` or `"ios"`: the platform in the status, and the collector
 /// this phone's usage is filed under in Screen time.
 pub const NAME: &str = words::NAME;
+/// The web view that draws this phone's pages.
+pub const RENDERER: &str = words::RENDERER;
 /// The Health connector a source bound to this phone is.
 pub const CONNECTOR: &str = words::CONNECTOR;
 /// What reading app usage needs on this phone.

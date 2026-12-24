@@ -3,6 +3,7 @@
 use jatayu_phone::Permission;
 
 pub const NAME: &str = "ios";
+pub const RENDERER: &str = "webkit";
 pub const CONNECTOR: &str = "appleHealth";
 pub const USAGE_PERMISSION: Permission = Permission::FamilyControls;
 pub const USAGE_UNAVAILABLE: &str = "Sharing app usage needs iOS 26.4 or later, and a \

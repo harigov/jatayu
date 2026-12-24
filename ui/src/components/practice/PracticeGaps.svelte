@@ -5,8 +5,8 @@
   // draws what they say.
 
   import { plural } from '../../lib/format'
-  import { gapsOf, gradeLabel, nextGap } from '../../lib/practice'
-  import { practice } from '../../lib/practice.svelte'
+  import { gapsOf, gradeLabel, nextGap } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
   import type { PracticeGapPart, PracticeItem } from '../../lib/types'
   import PracticeContentView from './PracticeContentView.svelte'
   import PracticeOffers from './PracticeOffers.svelte'

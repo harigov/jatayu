@@ -1,4 +1,4 @@
-// `lib/show-notes.ts`: an episode's show notes read into words, links and
+// `lib/player/show-notes.ts`: an episode's show notes read into words, links and
 // times. What it lets through is drawn in the app's own page, so the first
 // thing held here is that nothing but words and web addresses comes out.
 
@@ -8,7 +8,7 @@ import { load } from './harness.mjs'
 const {
   modules: [notes],
   close,
-} = await load(['/src/lib/show-notes.ts'])
+} = await load(['/src/lib/player/show-notes.ts'])
 const { notesFrom, safeHref } = notes
 
 const text = (value) => ({ nodeType: 3, nodeName: '#text', nodeValue: value, childNodes: [] })

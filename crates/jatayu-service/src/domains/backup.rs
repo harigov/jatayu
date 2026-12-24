@@ -295,11 +295,19 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "run_backup", scope: All, effect: Write,
+        // Starting or stopping a backup writes session state (the one run a person
+        // may have; see `crate::backup::BackupSlot::claim`), not a record. The pane
+        // follows a run through `backup_settings`' `running`, and the run raises
+        // `Settings` itself when it lands, having written its status. See
+        // `crate::backup::task`.
+        unannounced: true,
         args: Nothing, returns: "BackupView", signature: &[],
         run: run_backup,
     },
     command! {
         name: "cancel_backup", scope: All, effect: Write,
+        // Session state, not a record: see `run_backup`.
+        unannounced: true,
         args: Nothing, returns: "BackupView", signature: &[],
         run: cancel_backup,
     },

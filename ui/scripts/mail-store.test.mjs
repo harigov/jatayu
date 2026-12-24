@@ -44,14 +44,14 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/mail.svelte.ts',
+    '/src/lib/mail/mail.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/live-apply.ts',
-    '/src/lib/mail-api.ts',
+    '/src/lib/mail/mail-api.ts',
     '/src/lib/api.ts',
-    '/src/lib/mock-mail.ts',
+    '/src/lib/mock/mock-mail.ts',
     '/src/lib/types.ts',
-    '/src/lib/mail.ts',
+    '/src/lib/mail/mail.ts',
   ],
   { svelte: true },
 )

@@ -3,11 +3,16 @@
 //! phone so it opens in the background too. See
 //! `docs/plans/phone-own-vault.md`.
 
+use std::sync::Arc;
+
+use jatayu_phone::PhoneExt;
 use jatayu_service::agent::AgentEvent;
 use jatayu_service::error::CommandResult;
+use serde_json::Value;
 use tauri::{Manager, State};
 
 use crate::commands::Bootstrap;
+use crate::remote::Remote;
 use crate::remotes;
 use crate::state::AppState;
 
@@ -42,16 +47,95 @@ pub(super) async fn opening() -> Option<tokio::sync::MutexGuard<'static, ()>> {
     Some(crate::phone::local::hold_opening().await)
 }
 
-/// Before this phone stops looking at computer `id`, or forgets it: take the
-/// phone off that computer's list, so it does not go on pushing to one that no
-/// longer shows it. The answer is held until the connection is gone: a
-/// registration under way would otherwise put the phone back. See
-/// `phone::notify_shell::leave`.
-pub(super) async fn leaving<'a>(
+/// Before this phone stops looking at computer `id`: drop the keyboard's
+/// connection to it, and take the phone off that computer's list, so it does
+/// not go on pushing to one that no longer shows it. The answer is held until
+/// the connection is gone: a registration under way would otherwise put the
+/// phone back. See `phone::notify_shell::leave`.
+pub(super) async fn disconnecting<'a>(
     app: &'a tauri::AppHandle,
     id: &str,
 ) -> Option<tokio::sync::MutexGuard<'a, ()>> {
+    let _ = crate::phone::keyboard::leave(app, |of| of == id).await;
     Some(crate::phone::notify_shell::leave(app, id).await)
+}
+
+/// Remember that the person asked for this, and that there is nothing to
+/// come back for.
+pub(super) async fn disconnected(app: &tauri::AppHandle) {
+    crate::phone::sync::set_disconnected(app, true);
+    crate::phone::background::reschedule(app).await;
+}
+
+/// [`disconnecting`], for a pairing being forgotten, connected or not: the
+/// computer is told first.
+pub(super) async fn forgetting<'a>(
+    app: &'a tauri::AppHandle,
+    id: &str,
+) -> Option<tokio::sync::MutexGuard<'a, ()>> {
+    let left = crate::phone::notify_shell::leave(app, id).await;
+    let _ = crate::phone::keyboard::leave(app, |of| of == id).await;
+    Some(left)
+}
+
+/// Drop what the phone noted about computer `id`, before its pairing goes.
+pub(super) fn forgotten(app: &tauri::AppHandle, id: &str) {
+    crate::phone::sync::note_forgotten(app, id);
+}
+
+/// What the system was asked to wake the app for may have gone with it.
+pub(super) async fn after_forget(app: &tauri::AppHandle) {
+    crate::phone::background::reschedule(app).await;
+}
+
+/// A phone has no hand of the assistant's to press with.
+pub(super) fn refuse_own_click(_name: &str, _args: &Value) -> CommandResult<()> {
+    Ok(())
+}
+
+/// The password a vault this phone keeps is being unlocked with.
+pub(super) fn password_to_keep(name: &str, args: &Value) -> Option<String> {
+    (name == "unlock")
+        .then(|| args.get("password").and_then(Value::as_str).map(str::to_owned))
+        .flatten()
+}
+
+/// A vault this phone keeps, unlocked with its password: the phone keeps the
+/// key again, so it opens by itself next time. See `phone::local`.
+pub(super) async fn unlocked_with(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    password: Option<String>,
+) {
+    if !state.is_remote() {
+        crate::phone::local::unlocked_with(app, password).await;
+    }
+}
+
+/// Switching to a different computer drops the keyboard's old connection and
+/// revokes its child token there.
+pub(super) async fn attaching(app: &tauri::AppHandle, connection_id: &str) {
+    let _ = crate::phone::keyboard::leave(app, |id| id != connection_id).await;
+}
+
+/// On a phone a background launch can build the window too; do not send the
+/// key or clear a deliberate Disconnect unless the app is actually in front.
+pub(super) async fn may_unlock(app: &tauri::AppHandle) -> bool {
+    let foreground = app.phone().app_foreground().await.unwrap_or(false);
+    crate::phone::plan::attach_unlocks(true, foreground)
+}
+
+/// The window is looking at a computer again.
+pub(super) fn unlocked_on_attach(app: &tauri::AppHandle) {
+    crate::phone::sync::set_disconnected(app, false);
+}
+
+/// Behind the connection being made: the keyboard is no part of it.
+pub(super) fn attached(app: &tauri::AppHandle, remote: &Arc<Remote>) {
+    let (app, remote) = (app.clone(), remote.clone());
+    tauri::async_runtime::spawn(async move {
+        crate::phone::keyboard::settle(&app, &remote.client).await;
+    });
 }
 
 pub(super) async fn bootstrap_local(

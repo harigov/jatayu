@@ -1,0 +1,52 @@
+//! The portal's half of the keys, for a system with no portal: every system
+//! but Linux.
+
+use jatayu_service::error::{CommandError, CommandResult};
+use tauri::AppHandle;
+use tauri_plugin_global_shortcut::Shortcut;
+
+use super::{Binding, Inner, KeyStatus};
+
+/// There is no portal to keep track of.
+#[derive(Default)]
+pub struct Portal;
+
+pub fn status(_: &Inner, _: Binding) -> Option<KeyStatus> {
+    None
+}
+
+/// Only a portal answers later than the call itself.
+pub fn answer(_: &Portal) -> impl std::future::Future<Output = ()> + Send + 'static + use<> {
+    std::future::ready(())
+}
+
+pub fn reports_releases(_: &Portal) -> bool {
+    true
+}
+
+pub fn through_plugin(_: &Portal) -> bool {
+    true
+}
+
+pub fn plan(_: &mut Inner) -> bool {
+    false
+}
+
+/// No key here is the desktop's to change.
+pub async fn choose(_: &AppHandle, _: Binding, _: &str) -> CommandResult<()> {
+    Err(CommandError::new("unsupported", "this system keeps no shortcuts of its own"))
+}
+
+pub fn raise_main(app: &AppHandle, token: Option<String>) {
+    let _ = token;
+    crate::tray::raise_window(app);
+}
+
+pub fn install(
+    _: &AppHandle,
+    _: Option<Shortcut>,
+    _: Option<Shortcut>,
+    _: Option<Shortcut>,
+) -> bool {
+    false
+}

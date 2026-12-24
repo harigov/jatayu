@@ -723,7 +723,7 @@ mod run {
         ) -> CommandResult<String> {
             let _person = Person::new(self);
             let mut copy = self.copy();
-            crate::infer::worker::engine_entered();
+            crate::infer::engine_entered();
             let mut said = Vec::new();
             for window in windows(samples, SAMPLE_RATE as usize) {
                 let exactly = tokens_a_second.map(|n| n * window.len() / SAMPLE_RATE as usize);
@@ -847,7 +847,7 @@ mod run {
         /// to be heard, or there is nothing left to hear.
         fn lead(&self, ticket: u64) {
             let mut copy = self.copy();
-            crate::infer::worker::engine_entered();
+            crate::infer::engine_entered();
             loop {
                 let (clip, singly) = {
                     let mut line = self.line();

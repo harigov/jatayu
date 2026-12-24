@@ -101,9 +101,9 @@ are unchanged apart from doc comments naming moved modules.
   and window events as named functions.
 
 **Interface**
-- `lib/platform.ts`, `lib/mock-registry.ts` (with a coverage test),
-  `components/Sheet.svelte` (five dialogs), `lib/settings-pages.ts`,
-  `lib/window-boot.ts`, the Health sidebar on the shared symbols, and a few
+- `lib/platform.ts`, `lib/mock/mock-registry.ts` (with a coverage test),
+  `components/ui/Sheet.svelte` (five dialogs), `lib/settings/settings-pages.ts`,
+  `lib/shell/window-boot.ts`, the Health sidebar on the shared symbols, and a few
   utility copies merged. Every changed surface was compared before and after
   in a headless browser: the markup is identical but for Svelte's comment
   anchors, attribute order and two empty `<g>` groups no longer drawn.
@@ -111,10 +111,9 @@ are unchanged apart from doc comments naming moved modules.
 ## What was left, and why
 
 - **macOS, Windows and iOS bodies** were not moved into per-platform
-  modules: nothing here compiles them and CI builds Linux only, so a broken
-  relative path would ship. `badge.rs`, `hotkey.rs`, `writing/` and the
-  `device_name` trio are the candidates, for a session with a Mac or a
-  cross-compiling check.
+  modules: nothing here compiled them and CI built Linux only. Since done, once
+  `platforms.yml` could prove it: see
+  [architecture-third-pass.md](architecture-third-pass.md).
 - **Trimming the phone build's dependencies** (`jatayu-vault`'s backends
   and keychain on Android/iOS): a Cargo feature change that wants a phone
   build to prove it.
@@ -129,12 +128,13 @@ are unchanged apart from doc comments naming moved modules.
   ways a merge would change.
 - **`Service`'s session state** was not regrouped: `locked()` and `close()`
   clear different things on purpose, and the order matters.
-- **Large components** (`MailCompose`, `OverviewWidget`, `ModelsPanel`) and
-  the 34 hand-rolled modal skeletons beyond the five moved to `Sheet`: each
-  wants screenshots per theme and phone, one at a time.
+- **Large components** (`MailCompose`, `ModelsPanel`, `OverviewWidget`,
+  `ChatThread`, `MailView`) and the 34 hand-rolled modal skeletons beyond the
+  five moved to `Sheet`: each wants screenshots per theme and phone, one at a
+  time. The components have since been split, in the third pass.
 - **Grouping `components/` and `lib/` into folders per app**: thousands of
   import lines for no change in behaviour, and a merge conflict with every
-  branch open at the time.
+  branch open at the time. Since done, by script, in the third pass.
 
 ## Ownership while the work was in flight
 
@@ -159,7 +159,7 @@ the same file. The shared pieces were laid first, on the branch:
 | server | `jatayu-server`, `jatayu-mcp`, `jatayu-connect/src/sse.rs`, `jatayu-cli/src/mcp_pipe.rs` |
 | app | `jatayu-app`, `jatayu-focus` |
 | ui-data | `ui/src/lib` (not the three files below), and the platform checks in the components that sniff |
-| ui-components | `Sheet.svelte` and the dialogs moved onto it, `SettingsView.svelte`, `HealthNav.svelte`, `lib/symbols.ts`, `lib/settings-pages.ts`, `lib/window-boot.ts`, the secondary windows' `main.ts` |
+| ui-components | `Sheet.svelte` and the dialogs moved onto it, `SettingsView.svelte`, `HealthNav.svelte`, `lib/symbols.ts`, `lib/settings/settings-pages.ts`, `lib/shell/window-boot.ts`, the secondary windows' `main.ts` |
 
 ## Platforms: the convention
 
@@ -194,6 +194,10 @@ Every implementation answers the same functions, so there is no trait where a
 module will do, and what they answer is documented once, at the pick or at the
 function that calls it. A platform with nothing to offer gets a `none` that
 says so, rather than a compile error or an arm in the caller.
+
+A test, `crates/jatayu-os/tests/platform_convention.rs`, reads every crate's
+source and fails on a `cfg` about the system anywhere but on a `mod x;` or a
+`use`, in a system's own file, or in the short list it carries.
 
 - **What several crates ask of the system** is in `jatayu-os`, a crate with no
   dependency on the rest: `file` (owner-only files and folders, whether others

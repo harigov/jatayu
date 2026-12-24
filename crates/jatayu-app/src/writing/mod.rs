@@ -35,19 +35,13 @@
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
 pub(crate) mod desktop;
 #[cfg(target_os = "linux")]
-mod linux;
+pub(crate) mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
-#[cfg(target_os = "linux")]
-pub(crate) use linux::remember_restore_token;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 use macos as platform;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-mod none;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-use none as platform;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
@@ -234,7 +228,7 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(LABEL) {
         return Ok(window);
     }
-    crate::overlay::popup_builder(app, LABEL, "writing.html", "Writing help", desktop_size())
+    crate::overlay::popup_builder(app, &crate::overlay::WRITING, "Writing help", desktop_size())
         .always_on_top(true)
         .visible(false)
         .focused(true)

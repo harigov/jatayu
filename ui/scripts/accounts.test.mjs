@@ -1,10 +1,10 @@
 // Behaviour checks for the pure rules behind Settings → Accounts -- see
-// `src/lib/accounts.ts`.
+// `src/lib/accounts/accounts.ts`.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: accounts, close } = await load('/src/lib/accounts.ts')
+const { module: accounts, close } = await load('/src/lib/accounts/accounts.ts')
 const {
   DEFAULT_AGENT_ACCESS,
   NO_AGENT_ACCESS,

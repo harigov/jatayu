@@ -11,7 +11,7 @@ use crate::{MAIN_WINDOW, talk};
 use crate::{
     askcard, browserext, clipboard, commands, desk, device_speech, dictation, events, files, frame,
     health, hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, oauth_catch,
-    offers, panel, player, protocol, remote, screentime, transfer, tray, updates, voice,
+    offers, overlay, panel, player, protocol, remote, screentime, transfer, tray, updates, voice,
     voicetyping, wake, windows, writing,
 };
 
@@ -156,7 +156,7 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
     // Writing help's popup is not the application: closing it is
     // dismissing it, and it goes when the main window does, or a
     // hidden popup would keep the process alive with no way back.
-    if [writing::LABEL, voicetyping::pill::LABEL, panel::window::LABEL].contains(&window.label()) {
+    if overlay::is_popup(window.label()) {
         if let WindowEvent::CloseRequested { api, .. } = event {
             api.prevent_close();
             // The panel is taken down through what keeps it in step with
@@ -176,7 +176,7 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
         return;
     }
     if let WindowEvent::Destroyed = event {
-        for label in [writing::LABEL, voicetyping::pill::LABEL, panel::window::LABEL] {
+        for overlay::Popup { label, .. } in overlay::POPUPS {
             if let Some(popup) = window.app_handle().get_webview_window(label) {
                 let _ = popup.destroy();
             }
@@ -459,8 +459,10 @@ pub fn run() {
             talk::talk_settings,
             talk::set_talk_settings,
             talk::talk_toggle,
+            // Calling the assistant by name instead of pressing the talk key.
             wake::wake_settings,
             wake::set_wake_settings,
+            // What is taken out of the microphone before anything listens.
             microphone::microphone_settings,
             microphone::set_microphone_settings,
             // What this device hears and speaks with. See `device_speech`.
@@ -484,7 +486,7 @@ pub fn run() {
             panel::settings::set_panel_settings,
             // The two that are not JSON in and JSON out: one takes a raw
             // body, the other answers with a stream. Reading bytes back is
-            // neither -- that is the `jatayu://` handler in `protocol.rs`.
+            // neither -- that is the `jatayu://` handler in `protocol/mod.rs`.
             commands::put_blob,
             commands::send_message,
             // A save dialog and a file picker. The archive between them never
@@ -527,7 +529,7 @@ pub fn run() {
             windows::open_app_window,
             windows::keep::reopen_app_windows,
             windows::show_in_main,
-            // Meeting notes: hearing a call. See `capture.rs` and
+            // Meeting notes: hearing a call. See `capture/` and
             // `meeting.rs`.
             meeting::meeting_start,
             meeting::meeting_stop,
@@ -549,6 +551,7 @@ pub fn run() {
             dictation::dictation_start,
             dictation::dictation_stop,
             dictation::dictation_cancel,
+            // Meeting offers.
             offers::meeting_offer_answer,
             offers::meeting_offers,
             // New versions of the app. See `updates`.

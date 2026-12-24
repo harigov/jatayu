@@ -366,8 +366,8 @@ async function captureNote() {
   const { page, errors, close } = await openMain('thursdayAfter', 'notes', { 'jatayu:assistant-open': '0' })
   await page.evaluate(async (note) => {
     const { api } = await window.__jl.mod('/src/lib/api.ts')
-    const { notes } = await window.__jl.mod('/src/lib/notes.svelte.ts')
-    const { meetings } = await window.__jl.mod('/src/lib/meetings.svelte.ts')
+    const { notes } = await window.__jl.mod('/src/lib/notes/notes.svelte.ts')
+    const { meetings } = await window.__jl.mod('/src/lib/meetings/meetings.svelte.ts')
     await api.saveNote(note, null)
     // The mock's "Planning with Sam" is a note about a meeting with the
     // person themself; it is somebody else's in this film.
@@ -462,7 +462,7 @@ const ANA_MSG = 'msg-film-ana'
 async function stageMail(page) {
   return page.evaluate(
     async ({ ANA_ADDR, ANA_HTML, SUBJECT, ANA_THREAD, ANA_MSG }) => {
-      const mm = await window.__jl.mod('/src/lib/mock-mail.ts')
+      const mm = await window.__jl.mod('/src/lib/mock/mock-mail.ts')
       const { seed, ME, mailboxId } = mm.__film
       // Nothing waiting on a reply or a nudge above her: those groups are the
       // follow-up pass's, and today it has nothing to say.
@@ -525,10 +525,10 @@ async function stageMail(page) {
         week.some((e) => !e.allDay && new Date(e.start) < new Date(`${d}T${h}:30:00Z`) && new Date(e.end) > new Date(`${d}T${h}:00:00Z`))
 
       // A fresh conversation in the rail.
-      const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+      const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
       await agent.startThread()
 
-      const { mockRaiseChange } = await window.__jl.mod('/src/lib/mock-jobs.ts')
+      const { mockRaiseChange } = await window.__jl.mod('/src/lib/mock/mock-jobs.ts')
       mockRaiseChange({ kind: 'thread', op: 'updated', origin: 'mock-sync' })
       return {
         week: week.map((e) => `${e.start.slice(0, 16)} ${e.allDay ? '(all day) ' : ''}${e.title}`),
@@ -571,14 +571,14 @@ function turnPlan(weekCount) {
 async function saveDraft(page) {
   await page.evaluate(
     async ({ ANA_MSG, LINES }) => {
-      const mm = await window.__jl.mod('/src/lib/mock-mail.ts')
-      const mw = await window.__jl.mod('/src/lib/mailwrite.ts')
+      const mm = await window.__jl.mod('/src/lib/mock/mock-mail.ts')
+      const mw = await window.__jl.mod('/src/lib/mail/mailwrite.ts')
       const d = mm.mockNewDraft({ account: 'acct-google', inReplyTo: ANA_MSG, signatureHtml: '' })
       const { own, quoted } = mw.splitQuoted(d.bodyHtml)
       d.bodyHtml = mw.joinQuoted(mw.withOwnWords(own, LINES), quoted)
       d.origin = { type: 'assistant', conversation: 'film-thursday' }
       mm.mockSaveDraft(d)
-      const { mockRaiseChange } = await window.__jl.mod('/src/lib/mock-jobs.ts')
+      const { mockRaiseChange } = await window.__jl.mod('/src/lib/mock/mock-jobs.ts')
       mockRaiseChange({ kind: 'thread', op: 'updated', origin: 'mock-sync' })
     },
     { ANA_MSG, LINES: paragraphsAsLines(DRAFT_HTML) },
@@ -644,7 +644,7 @@ async function captureMail() {
   const at = new Map(plan.map(([f, events, extra]) => [f, { events, extra }]))
   await box.fill('')
   await page.evaluate(async (ask) => {
-    const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+    const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
     agent.beginSpoken(ask)
     agent.applySpoken({ type: 'started', messageId: 'film-thu-reply' })
   }, ASK)
@@ -660,7 +660,7 @@ async function captureMail() {
       // seconds climb to the 19 s the finished turn reports.
       if (!step || step.extra !== 'finished') {
         await page.evaluate(async (ms) => {
-          const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           const t = agent.turns.at(-1)
           if (t && t.role === 'assistant' && t.phase !== 'done') t.startedAt = Date.now() - ms
         }, Math.round((Math.min(i, turnFrames - 17) / (turnFrames - 17)) * 18_400))
@@ -668,13 +668,13 @@ async function captureMail() {
       if (step) {
         if (step.extra === 'draft') await saveDraft(page)
         await page.evaluate(async (events) => {
-          const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           for (const e of events) agent.applySpoken(e)
         }, step.events)
         if (step.extra === 'finished') {
           // The clock is pinned: give the turn the 19 s it took.
           await page.evaluate(async () => {
-            const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+            const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
             const t = agent.turns.at(-1)
             if (t) {
               t.endedAt = Date.now()

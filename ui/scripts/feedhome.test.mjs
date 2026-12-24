@@ -1,4 +1,4 @@
-// Behaviour checks for the Feed home's pure figures -- see `lib/feedhome.ts`.
+// Behaviour checks for the Feed home's pure figures -- see `lib/feed/feedhome.ts`.
 //
 // What goes quietly wrong here is a day: a record at 23:30 counted on the
 // next day, a week that is eight days long, a show counted twice because its
@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: lib, close } = await load('/src/lib/feedhome.ts')
+const { module: lib, close } = await load('/src/lib/feed/feedhome.ts')
 const {
   activityDays,
   activitySentence,

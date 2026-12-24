@@ -2,11 +2,9 @@
 // spec (`list-bar.ts`), and that no app's list draws a header of its own.
 
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { load, makeCheck } from './harness.mjs'
+import { componentFile, load, makeCheck } from './harness.mjs'
 
-const { module: m, close } = await load('/src/lib/list-bar.ts')
+const { module: m, close } = await load('/src/lib/ui/list-bar.ts')
 const { check, finish } = makeCheck()
 
 const act = (id, extra = {}) => ({ id, label: id, icon: 'plus', run: () => {}, ...extra })
@@ -169,9 +167,8 @@ const OWN = [
   /only-toggle/,
   /class="filters/,
 ]
-const here = join(dirname(fileURLToPath(import.meta.url)), '../src/components')
 for (const name of LISTS) {
-  const src = readFileSync(join(here, `${name}.svelte`), 'utf8')
+  const src = readFileSync(componentFile(`${name}.svelte`), 'utf8')
   check(`${name} uses the list bar`, /<ListBar\b/.test(src), true)
   check(
     `${name} draws no header of its own (docs/mobile.md, "The list bar")`,

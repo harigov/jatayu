@@ -3,7 +3,7 @@
 
 import { isMock, mobileShell } from '../api'
 import type { EnclosureKind, FileId } from '../types'
-import { upnext } from '../upnext.svelte'
+import { upnext } from '../feed/upnext.svelte'
 import { NativeAudioPlayer, shellBridge } from './native'
 import type { AudioPlayer } from './player'
 import { WebAudioPlayer } from './web'

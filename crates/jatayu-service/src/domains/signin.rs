@@ -213,6 +213,12 @@ async fn household_registrations(
 pub static COMMANDS: &[Command] = &[
     command! {
         name: "begin_oauth_sign_in", scope: Accounts, effect: Write,
+        // OAuth sign-in. Its writes are entirely inside `crate::signin::SignIns` --
+        // a loopback socket, a background task, a map of tokens waiting to be
+        // claimed -- none of which is a vault record any list is drawn from. The
+        // moment that changes something a list can show is `save_account`, in the
+        // accounts domain, and that command names its own `change:`.
+        unannounced: true,
         args: BeginOAuthSignIn, returns: "BegunSignIn",
         signature: &[
             ("authUrl", "string", true),
@@ -246,6 +252,8 @@ pub static COMMANDS: &[Command] = &[
     },
     command! {
         name: "cancel_oauth_sign_in", scope: Accounts, effect: Write,
+        // Forgets a sign-in held in memory: see `begin_oauth_sign_in`.
+        unannounced: true,
         args: SignInRef, returns: "void",
         signature: &[("signInId", "string", true)],
         run: cancel_oauth_sign_in,

@@ -32,8 +32,8 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/memory-topics.ts',
-    '/src/lib/assistant.svelte.ts',
+    '/src/lib/assistant/memory-topics.ts',
+    '/src/lib/assistant/assistant.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
   ],

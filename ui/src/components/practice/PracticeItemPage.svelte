@@ -3,16 +3,23 @@
   // ready or under way, being marked, or done. What a model is still doing is
   // said here in words, since it takes a minute or two and nobody has to stay.
 
-  import type { ActionPaneSpec } from '../../lib/action-pane'
-  import type { MenuItem } from '../../lib/menu'
-  import { phone } from '../../lib/phone.svelte'
-  import { cardOf, caseOf, gapsOf, gaveUp, importOf, MODE_LABELS } from '../../lib/practice'
-  import { practice } from '../../lib/practice.svelte'
-  import type { TopBarAction } from '../../lib/topbar'
-  import { inTopBar } from '../../lib/topbar.svelte'
-  import ActionPane from '../ActionPane.svelte'
-  import EmptyState from '../EmptyState.svelte'
-  import Loading from '../Loading.svelte'
+  import type { ActionPaneSpec } from '../../lib/ui/action-pane'
+  import type { MenuItem } from '../../lib/ui/menu'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import {
+    cardOf,
+    caseOf,
+    gapsOf,
+    gaveUp,
+    importOf,
+    MODE_LABELS,
+  } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
+  import type { TopBarAction } from '../../lib/ui/topbar'
+  import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import ActionPane from '../ui/ActionPane.svelte'
+  import EmptyState from '../ui/EmptyState.svelte'
+  import Loading from '../ui/Loading.svelte'
   import PracticeCase from './PracticeCase.svelte'
   import PracticeContentView from './PracticeContentView.svelte'
   import PracticeGaps from './PracticeGaps.svelte'

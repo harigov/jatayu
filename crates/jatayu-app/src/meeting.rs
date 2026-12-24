@@ -1,7 +1,7 @@
 //! The three commands the interface calls to record a meeting, and the
 //! hooks later wiring uses to start or watch one without a press.
 //!
-//! Everything about *how* a call is heard is `capture.rs`; this is the
+//! Everything about *how* a call is heard is `capture/`; this is the
 //! Tauri-facing glue around it, in the shape `commands.rs` uses for
 //! everything else: a small function per verb, `State<'_, AppState>` for
 //! what this process holds, and `crate::remote::Session::call` for the one
@@ -21,6 +21,7 @@ use jatayu_service::events::EventSink;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager, State};
 
+use crate::audio::floor::{Floor, Use};
 use crate::capture::{
     self, CaptureHandle, CaptureSlot, CaptureStatus, RecordingHandle, RecordingSink,
 };
@@ -206,7 +207,7 @@ pub(crate) async fn begin(
 /// written to it, both go on to call `begin_recording` and open the
 /// microphone, and whichever finished last would overwrite the slot, silently
 /// dropping the first `CaptureHandle` -- and, before that handle grew a
-/// `Drop` impl of its own (see `capture.rs`), leaking its capture thread
+/// `Drop` impl of its own (see `capture/`), leaking its capture thread
 /// forever, still recording to a row nothing would ever call `finish` on.
 ///
 /// The fix is to reserve the slot -- write [`CaptureSlot::Starting`] into
@@ -224,7 +225,7 @@ pub(crate) async fn begin(
 /// auto-stop past the event's end, a microphone that dies and cannot be
 /// reopened, or a sink erroring out all end the capture thread from inside
 /// itself. Production clears the slot for that case too -- see
-/// `capture.rs`'s `clear_stale_slot`, run from the capture thread's own
+/// `capture/run.rs`'s `clear_stale_slot`, run from the capture thread's own
 /// exit once `app` is `Some` -- but that push has nowhere to land for a
 /// window-free caller, and even with a window there is a gap between the
 /// thread exiting and that cleanup running. [`reclaim_if_ended`] below is
@@ -274,31 +275,18 @@ pub(crate) async fn begin_headless_as(
     app: Option<AppHandle>,
 ) -> CommandResult<Recording> {
     {
-        let mut slot = capture_slot.lock().unwrap();
-        reclaim_if_ended(&mut slot);
-        if slot.is_some() {
-            return Err(CommandError::new("already_running", "a recording is already in progress"));
-        }
-        // One microphone, one listener: see `crate::voice`. Checked under the
-        // capture lock, in the order `voice` and `dictation` take theirs
-        // (capture, voice, dictation), so a conversation or a dictation that
-        // starts at the same moment either sees this recording or is seen.
-        if let Some(app) = app.as_ref() {
-            let state = app.state::<AppState>();
-            if state.voice().lock().unwrap().is_some() {
-                return Err(CommandError::new(
-                    "conflict",
-                    "Stop talking to the assistant before recording a meeting.",
-                ));
-            }
-            if state.dictation().lock().unwrap().is_some() {
-                return Err(CommandError::new(
-                    "conflict",
-                    "Finish dictating before recording a meeting.",
-                ));
-            }
-        }
-        *slot = Some(CaptureSlot::Starting);
+        // One microphone, one listener: see `crate::audio::floor`, which
+        // checks under the capture lock, so a conversation or a dictation
+        // that starts at the same moment either sees this recording or is
+        // seen. Without a window there are no such things to look at.
+        let state = app.as_ref().map(|app| app.state::<AppState>());
+        let floor = Floor {
+            capture: Some(capture_slot),
+            voice: state.as_ref().map(|state| state.voice()),
+            dictation: state.as_ref().map(|state| state.dictation()),
+            listen: state.as_ref().map(|state| state.listen()),
+        };
+        floor.take(Use::Meeting, |held| *held.capture() = Some(CaptureSlot::Starting))?;
     }
 
     let result = try_begin(
@@ -401,7 +389,7 @@ async fn try_begin(
 }
 
 /// If `slot` holds a [`CaptureSlot::Recording`] whose capture thread has
-/// already ended on its own (see `capture.rs`'s
+/// already ended on its own (see `capture/`'s
 /// `CaptureHandle::ended_on_its_own`), take it out and reap its thread --
 /// leaving `slot` empty, as if nothing had ever been recording. A slot that
 /// is `Starting`, empty already, or genuinely still recording is left

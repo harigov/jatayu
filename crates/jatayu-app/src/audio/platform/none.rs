@@ -20,6 +20,10 @@ pub fn session_in_use() -> bool {
 /// Whether an engine left paused gives its [`Hold`] back until it goes on.
 pub const RESTS: bool = false;
 
+/// Whether nothing but exact zeros means the microphone was taken. Not here:
+/// see `android`.
+pub const ZEROS_MEAN_TAKEN: bool = false;
+
 /// What an engine holds while it runs. Here, nothing.
 pub struct Hold(());
 

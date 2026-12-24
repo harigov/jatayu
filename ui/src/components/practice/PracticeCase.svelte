@@ -5,11 +5,11 @@
   // A conversation and a lesson are simply had, and ended when they are done.
 
   import { tick, untrack } from 'svelte'
-  import { caseOf } from '../../lib/practice'
-  import { practice } from '../../lib/practice.svelte'
-  import { closesOnBack } from '../../lib/phone.svelte'
+  import { caseOf } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
+  import { closesOnBack } from '../../lib/phone/phone.svelte'
   import type { PracticeItem } from '../../lib/types'
-  import Icon from '../Icon.svelte'
+  import Icon from '../ui/Icon.svelte'
   import PracticeAnswerBox from './PracticeAnswerBox.svelte'
   import PracticeContentView from './PracticeContentView.svelte'
   import PracticeTurns from './PracticeTurns.svelte'

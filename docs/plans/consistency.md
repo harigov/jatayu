@@ -13,7 +13,7 @@ a great deal in Mail and nothing at all in Notes or Files.
 
 ## Tooltips
 
-One host, `components/Tooltips.svelte`, draws every tooltip in the window. A
+One host, `components/ui/Tooltips.svelte`, draws every tooltip in the window. A
 component never draws one, and the browser's own never appears: the host takes
 an element's `title` while the pointer is on it. It shows after half a second,
 at once when moving along a row of buttons, on Tab as well as the pointer, and
@@ -64,6 +64,44 @@ The same meaning has the same icon and the same words everywhere:
 | Narrow             | `filter`  | Filter                             |
 | Order              | `sort`    | Sort                               |
 
+## A few choices
+
+`<Segmented value={…} options={…} onchange={…} label="…" />`,
+`components/ui/Segmented.svelte`, is the one segmented control: two to five
+choices of a word or two, all on show, one of them on. A settings page uses
+`Choice`, which draws it or a menu by how many there are. A page's own sections
+are `SubTabs`, and choices that carry facts or buttons of their own are cards.
+`keys` makes the arrows move the choice, as in `Choice` and the grades in
+Practice; the others do not have it yet.
+
+## Sidebars
+
+`components/ui/sidebar/` draws what `app.css`'s "Sidebars" styles.
+
+- `<SideRow label="Inbox" icon="inbox" selected={…} count={…} onclick={…} />`
+  is a row that is one button. An emoji or a picture goes in `leading`, a dot or
+  a badge is a child. `current` says `aria-current` too; only the sidebars that
+  said it before pass it. A row with controls of its own (a note with a
+  proposal on it, a calendar with its switch, a checkbox for picking sources)
+  writes itself.
+- `<SideHead label="Shelves" add={{ label: 'New shelf', run }} />` is a heading
+  and its add button. Other buttons are children, before it.
+- `<SideName bind:value placeholder="Shelf name" oncommit={…} oncancel={…} />`
+  names a new or renamed thing where its row will be.
+- The row is another component's element, so a sidebar styles it as
+  `.side-nav :global(.side-row.x)`.
+
+## Popovers and pickers
+
+- `components/ui/Popover.svelte` is a panel hung from what opened it: a press
+  elsewhere closes it, a phone can put a scrim under it (`scrim`) and back puts
+  it away (`back={false}` where the screen answers back for several at once).
+  Its button and its positioned box are the screen's. Not a menu (`MenuPanel`),
+  nor a dialog that holds the focus.
+- `components/ui/SearchList.svelte` is a field that narrows the list under it,
+  with the arrows, Enter and Escape. The two category pickers are its rows in a
+  `Popover`. Not for suggestions under a field that keeps what is typed.
+
 ## Dialogs
 
 `<Sheet title="Add a calendar" size="medium" onclose={…}>`. The sheet draws the
@@ -87,18 +125,31 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
 - `ConfirmDialog` asks yes or no and `ChoiceDialog` asks which. Neither has a
   close button: Cancel is there. Ask only for what cannot be undone; for the
   rest act, and offer Undo in the toast. Mail that moves offers it in the pill
-  a sent message has (`undo.offer`, `lib/undo.svelte.ts`), for ten seconds.
+  a sent message has (`undo.offer`, `lib/ui/undo.svelte.ts`), for ten seconds.
 
 ## Pages and lists
 
 - A list has a `ListBar`; an open thing has an `ActionPane`; a form has a footer.
+- A pane that goes above the thing beside a pointer and at its foot on a phone
+  is written once, around the thing, with `components/ui/DetailShell.svelte`.
+- A plain header, a name with a few words under it, is
+  `components/ui/PaneHeader.svelte`. One that is edited in place or carries
+  menus writes its own with `.pane-titles`.
 - **A page says its bar once.** What it put in a phone's top bar (`inTopBar`,
   and `alsoInTopBar` for a pane of a page) is what a desktop's `ListBar` draws
   too: `fromTopBar` turns the one into the other, and `withAdded` puts a pane's
   buttons in its page's bar. No row of buttons of its own under the bar.
 - In a menu, what deletes is last, also when a bar had no room for it.
+- A row of the Feed's queues (Up Next, In progress, History) is
+  `components/feed/MediaRow.svelte`.
+- A health chart's words about the point under the pointer are
+  `components/ui/charts/ChartTip.svelte`, and its axis is
+  `lib/ui/chart-scale.ts`.
 - Nothing to show is `EmptyState`: one sentence for what is not here, one for what
   to do about it, at most one button. Loading is `Loading`, never a blank pane.
+- A page of cards in one column takes `page-column` (`app.css`); a screen that
+  wants them closer sets `gap` itself. Words only a screen reader hears are
+  `.sr-only`.
 - A section label is `.eyebrow`. A page's column is `--page-w` or `--page-w-wide`,
   a rail beside a list `--detail-w`, a list beside a page `--list-w`.
 - Sizes and colours come from the tokens in `theme.css`. No pixel font sizes, no
@@ -119,7 +170,7 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
 
 ## Keys
 
-Every key is a row in `lib/shortcuts.svelte.ts`, and the same letter means the
+Every key is a row in `lib/shell/shortcuts.svelte.ts`, and the same letter means the
 same kind of thing in every app that has it. The model is Superhuman's, which
 Gmail, Linear and Things readers already half know, with Slack's, Claude's and
 the platform's for the chords.
@@ -170,7 +221,7 @@ A browser keeps `Ctrl/Cmd 1`–`9` and `[` `]` for itself, so web access has
 neither.
 
 **In text**: the platform's `Ctrl/Cmd B`, `I`, `U`, and Slack's for the rest.
-They are the editor's own, listed for the help sheet in `lib/editor-keys.ts`.
+They are the editor's own, listed for the help sheet in `lib/editor/editor-keys.ts`.
 
 ### Adding a key
 
@@ -181,7 +232,7 @@ They are the editor's own, listed for the help sheet in `lib/editor-keys.ts`.
 - Give it an `id` of `app:action`. That puts it in the button's tooltip and the
   menus.
 - Where a bar already has the button, use `pressKeys`: the key presses whichever
-  one is on screen (`lib/offers.ts`), so its question, its Undo and its being
+  one is on screen (`lib/ui/offers.ts`), so its question, its Undo and its being
   disabled are the button's own and are not written twice.
 
 ## What checks this
@@ -189,6 +240,8 @@ They are the editor's own, listed for the help sheet in `lib/editor-keys.ts`.
 - `scripts/consistency.test.mjs` fails on a `title` that repeats its
   `aria-label`, a tooltip that is too long or spells out a key, an icon button
   with no name, a dialog that is not a `Sheet`, a local copy of a shared control,
+  a segmented control, a sidebar row or heading, a popover or a picker's list
+  written out by hand,
   a scoped `> *` that misses the shared parts, and a font size or colour that is
   not a token. Exceptions are listed there by
   file, each with its reason; `--list` prints what it finds.

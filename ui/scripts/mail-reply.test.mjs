@@ -1,8 +1,8 @@
-// Which way a phone's reply bar answers by default -- `src/lib/mail-reply.ts`.
+// Which way a phone's reply bar answers by default -- `src/lib/mail/mail-reply.ts`.
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: m, close } = await load('/src/lib/mail-reply.ts')
+const { module: m, close } = await load('/src/lib/mail/mail-reply.ts')
 const { defaultReplyAll } = m
 const { check, finish } = makeCheck()
 

@@ -13,7 +13,7 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 })
 
-const { module: plans, close } = await load('/src/lib/plans.ts')
+const { module: plans, close } = await load('/src/lib/goals/plans.ts')
 const { periodChoices, periodEnd, periodStart, periodText, planStatus, readyToReview, shortDay } =
   plans
 

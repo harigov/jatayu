@@ -70,7 +70,7 @@
     type Sent,
   } from './cards'
   import { MOCK, openSource, type PanelSource } from './source'
-  import { showTheme } from '../lib/themes'
+  import { showTheme } from '../lib/ui/themes'
   import { macPlatform, userAgentWindows } from '../lib/platform'
   import {
     DISMISS,

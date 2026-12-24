@@ -39,12 +39,12 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/overview.svelte.ts',
+    '/src/lib/overview/overview.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/todo.svelte.ts',
-    '/src/lib/tracking.svelte.ts',
-    '/src/lib/purpose.svelte.ts',
+    '/src/lib/todo/todo.svelte.ts',
+    '/src/lib/trackers/tracking.svelte.ts',
+    '/src/lib/goals/purpose.svelte.ts',
   ],
   { svelte: true },
 )

@@ -1,11 +1,11 @@
-// `lib/healthpanels.ts`: when a Health card has something to show, the
+// `lib/health/healthpanels.ts`: when a Health card has something to show, the
 // sleep and activity arithmetic behind the cards, and which day a card on the
 // Overview owns up to.
 
 import { load, makeCheck } from './harness.mjs'
 
 const { check, ok, finish } = makeCheck()
-const { module: hp, close } = await load('/src/lib/healthpanels.ts')
+const { module: hp, close } = await load('/src/lib/health/healthpanels.ts')
 
 const {
   DAY_PANELS,

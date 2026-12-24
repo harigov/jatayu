@@ -37,7 +37,7 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/calendar.svelte.ts',
+    '/src/lib/calendar/calendar.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
     '/src/lib/time.ts',

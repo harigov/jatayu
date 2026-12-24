@@ -4,7 +4,7 @@
   // soul changes nothing else. What the sheet saved is told to `onapplied`, so
   // the panel behind can take it in rather than send a stale record over it.
 
-  import Sheet from '../Sheet.svelte'
+  import Sheet from '../ui/Sheet.svelte'
   import type { Applied } from './apply'
   import InterviewFlow from './InterviewFlow.svelte'
 

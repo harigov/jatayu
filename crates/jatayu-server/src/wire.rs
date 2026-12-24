@@ -548,6 +548,62 @@ mod tests {
         );
     }
 
+    /// The `/v1/` paths a source file names outside its comments.
+    fn paths_named(source: &str) -> std::collections::BTreeSet<&str> {
+        source
+            .lines()
+            .map(str::trim_start)
+            .filter(|line| !["//", "/*", "*"].iter().any(|comment| line.starts_with(comment)))
+            .flat_map(|line| line.match_indices("/v1/").map(move |(at, _)| &line[at..]))
+            .map(|rest| rest.split(['"', '`', '\'', '?', ' ']).next().unwrap_or(rest))
+            .collect()
+    }
+
+    /// The clients written by hand in other languages copy the protocol
+    /// number and the paths, and nothing else would say when a copy goes
+    /// stale: the phone keyboards were refused by every computer that way.
+    #[test]
+    fn hand_written_clients_speak_this_protocol_and_these_paths() {
+        let protocol = jatayu_service::PROTOCOL;
+        let kotlin = include_str!(
+            "../../jatayu-phone/android/src/main/java/app/jatayu/phone/KeyboardClient.kt"
+        );
+        let swift = include_str!("../../jatayu-app/gen/apple/JatayuKeyboard/KeyboardClient.swift");
+        assert!(kotlin.contains(&format!("const val PROTOCOL = \"{protocol}\"")), "Kotlin");
+        assert!(swift.contains(&format!("static let protocolVersion = \"{protocol}\"")), "Swift");
+
+        // The extensions call routes that take no protocol header, so only
+        // their paths are held to this file.
+        let clients: [(&str, &str, Vec<String>); 6] = [
+            ("KeyboardClient.kt", kotlin, vec![path::call("$name"), path::DICTATION.into()]),
+            ("KeyboardClient.swift", swift, vec![path::call("\\(name)"), path::DICTATION.into()]),
+            (
+                "gnome/extension.js",
+                include_str!("../../../extensions/gnome/screentime@jatayu.app/extension.js"),
+                vec![path::SCREENTIME_HELLO.into(), path::SCREENTIME_HEARTBEATS.into()],
+            ),
+            (
+                "browser/background.js",
+                include_str!("../../../extensions/browser/background.js"),
+                vec![path::SCREENTIME_HELLO.into(), path::SCREENTIME_HEARTBEATS.into()],
+            ),
+            (
+                "browser/clip.js",
+                include_str!("../../../extensions/browser/clip.js"),
+                vec![path::EXTENSION_LINK.into(), path::EXTENSION_NOTE.into()],
+            ),
+            (
+                "browser/sidepanel.js",
+                include_str!("../../../extensions/browser/sidepanel.js"),
+                vec![path::EXTENSION_ASK.into(), path::EXTENSION_RESULT.into()],
+            ),
+        ];
+        for (name, source, expected) in &clients {
+            let expected = expected.iter().map(String::as_str).collect();
+            assert_eq!(paths_named(source), expected, "{name}");
+        }
+    }
+
     #[test]
     fn a_contact_is_camel_case_and_reads_from_an_older_answer() {
         let view = ContactView {

@@ -29,6 +29,7 @@
 
 use crate::error::Result;
 use crate::id::{BlockId, GoalId, ProjectId, TaskId};
+pub use crate::record::aad::tasks::{block_aad, project_aad, task_aad};
 use crate::task::{Assignee, BlockKind, Priority, Project, Task, TaskStats, TaskStatus, TimeBlock};
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -398,20 +399,6 @@ pub trait TaskStore: Send + Sync {
     /// the clock: "overdue" depends on the author's time zone, which is a
     /// question for the layer that knows what platform it is on.
     fn task_stats(&self, today: Date) -> Result<TaskStats>;
-}
-
-/// Associated data bound into a project's ciphertext. See
-/// [`entry_aad`](super::entry_aad) for why records are bound to their id.
-pub fn project_aad(id: ProjectId) -> Vec<u8> {
-    format!("jatayu.project.v1:{id}").into_bytes()
-}
-
-pub fn task_aad(id: TaskId) -> Vec<u8> {
-    format!("jatayu.task.v1:{id}").into_bytes()
-}
-
-pub fn block_aad(id: BlockId) -> Vec<u8> {
-    format!("jatayu.block.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

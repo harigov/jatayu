@@ -3,7 +3,7 @@
   // server of several people itself: that is the `jatayu` program, run beside
   // the app, so this is a guide with the exact commands for this vault, and
   // nothing here changes anything until they are run.
-  import { notify } from '../../lib/notify.svelte'
+  import { notify } from '../../lib/ui/notify.svelte'
   import { householdCommands } from './setup-helpers'
 
   /** The vault's folder or file, as the app knows it; empty when it does not. */

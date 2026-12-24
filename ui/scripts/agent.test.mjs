@@ -28,7 +28,7 @@ import { load } from './harness.mjs'
 const {
   modules: [agent, svelteInternal],
   close,
-} = await load(['/src/lib/agent.ts', 'svelte/internal/client'])
+} = await load(['/src/lib/assistant/agent.ts', 'svelte/internal/client'])
 const {
   activity,
   applyEvent,

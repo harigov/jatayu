@@ -230,7 +230,7 @@ export default {
       section: 'todo',
       run: async ({ page, settle }) => {
         await inPage(page, async () => {
-          const { money } = await import('/src/lib/money.svelte.ts')
+          const { money } = await import('/src/lib/money/money.svelte.ts')
           const noop = () => {}
           money.question = {
             title: 'Delete "Monzo Current Account"?',
@@ -251,7 +251,7 @@ export default {
       section: 'todo',
       run: async ({ page, settle }) => {
         await inPage(page, async () => {
-          const { notify } = await import('/src/lib/notify.svelte.ts')
+          const { notify } = await import('/src/lib/ui/notify.svelte.ts')
           notify.success('Marked 12 conversations read', { body: 'Inbox' })
           notify.info('Draft saved', {
             body: 'It is in Drafts.',
@@ -306,7 +306,7 @@ export default {
       section: 'todo',
       run: async ({ page, settle }) => {
         await inPage(page, async () => {
-          const { panels } = await import('/src/lib/panels.svelte.ts')
+          const { panels } = await import('/src/lib/ui/panels.svelte.ts')
           panels.shortcuts = true
         })
         await settle()

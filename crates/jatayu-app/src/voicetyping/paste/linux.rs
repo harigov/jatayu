@@ -127,7 +127,7 @@ mod wayland {
         // As in [`paste`]: kept whatever came of the copy, but never in place
         // of one with nothing.
         if copied.restore_token.is_some() {
-            crate::writing::remember_restore_token(copied.restore_token);
+            crate::writing::linux::remember_restore_token(copied.restore_token);
         }
         if let Err(e) = &copied.result {
             tracing::info!(error = %e, "could not read what was selected through the portal");
@@ -141,7 +141,7 @@ mod wayland {
         // The session's token is new whatever came of the paste, and the old
         // one may be spent: keep it, but never in place of one with nothing.
         if pasted.restore_token.is_some() {
-            crate::writing::remember_restore_token(pasted.restore_token);
+            crate::writing::linux::remember_restore_token(pasted.restore_token);
         }
         match pasted.result {
             Ok(()) => Ok(()),
@@ -188,7 +188,7 @@ mod wayland {
 
         let restore = crate::writing::load_config().restore_token;
         let token = crate::portal::paste(restore, SETTLE).await?;
-        crate::writing::remember_restore_token(token);
+        crate::writing::linux::remember_restore_token(token);
         Ok(())
     }
 

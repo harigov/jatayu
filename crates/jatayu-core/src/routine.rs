@@ -25,7 +25,7 @@
 //! running six hours late or saying nothing at all. A laptop shut for a week
 //! shows one honest row per morning instead of seven briefs at once.
 
-use crate::brief::{Brief, BriefKind, BriefSpec};
+use crate::brief::spec::{Brief, BriefKind, BriefSpec};
 use crate::id::{AccountId, AreaId, RoutineId, RoutineRunId};
 use crate::timestamped::Timestamped;
 use crate::{ConversationId, Error, Result};

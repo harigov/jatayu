@@ -11,7 +11,7 @@ tried: see [native-player.md](native-player.md).)
 ## Notes in the player
 
 A third tab, Topics, Notes, Up Next. The notes come from the story already in
-the vault. `ui/src/lib/show-notes.ts` reads the words, links and times out of
+the vault. `ui/src/lib/player/show-notes.ts` reads the words, links and times out of
 their HTML and `PlayerNotes.svelte` draws those itself, so none of the feed's
 markup reaches the page. The story pane's sandboxed frame could not be used: a
 time in the notes has to tell the player to go there, and that frame may not
@@ -70,7 +70,7 @@ for one piece at a time, as before.
 
 ## Shortcuts
 
-- The page hears the keys (`ui/src/lib/shortcut-press.ts`) and names each as the
+- The page hears the keys (`ui/src/lib/shell/shortcut-press.ts`) and names each as the
   system claims it: a letter by the keyboard's layout on Windows and Linux, and by
   where the key is on a Mac.
 - It cannot hear a key Jatayu has already claimed, since the system gives that

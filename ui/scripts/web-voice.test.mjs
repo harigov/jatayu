@@ -1,4 +1,4 @@
-// `lib/web-voice.ts` and `public/voice-worklet.js`: talking to the assistant
+// `lib/voice/web-voice.ts` and `public/voice-worklet.js`: talking to the assistant
 // from a plain browser.
 //
 // Nothing here has a browser to run in, so the audio is checked where it can
@@ -654,7 +654,7 @@ const near = (a, b, within) => Math.abs(a - b) <= within
 
 // ── web-voice.ts ─────────────────────────────────────────────────────────
 
-const { module: voice, close } = await load('/src/lib/web-voice.ts')
+const { module: voice, close } = await load('/src/lib/voice/web-voice.ts')
 const {
   browserCanTalk,
   browserVoiceActive,

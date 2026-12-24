@@ -3,7 +3,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: kit, close } = await load('/src/lib/keepintouch.ts')
+const { module: kit, close } = await load('/src/lib/library/keepintouch.ts')
 const { lateness, every, lastLine, span, choose, catchUpSource, isContactShelf } = kit
 const { check, finish } = makeCheck()
 

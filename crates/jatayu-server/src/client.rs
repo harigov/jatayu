@@ -558,7 +558,7 @@ impl RemoteClient {
     /// A rendered message body, and whether it hid remote images -- the
     /// remote counterpart of [`jatayu_service::mail::view::BodyDocument`],
     /// fetched from `/v1/mail/body/{id}` rather than built locally. Read by
-    /// `jatayu-app/src/protocol.rs`'s `mail/body` route when this window
+    /// `jatayu-app/src/protocol/mail.rs`'s `mail/body` route when this window
     /// is looking at a vault on another machine.
     pub async fn mail_body(&self, id: &str) -> CommandResult<MailBody> {
         let response = self
@@ -608,7 +608,7 @@ impl RemoteClient {
     /// shape: `jatayu-server`'s route answers a given `(message_id,
     /// token)` pair identically no matter which shape asked for it, so
     /// there is nothing for this client to preserve by choosing one over
-    /// the other. See `routes.rs`'s `get_mail_image_legacy` for why the
+    /// the other. See `routes/mail.rs`'s `get_mail_image_legacy` for why the
     /// server still keeps the older route at all.
     ///
     /// Kept in memory once fetched -- see the module doc for what is and is

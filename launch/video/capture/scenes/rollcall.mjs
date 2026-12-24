@@ -181,7 +181,7 @@ async function rollCalendar() {
   // time Sam moves: a task with a block of time set aside for it.
   await page.evaluate(async () => {
     const { api } = await window.__jl.mod('/src/lib/api.ts')
-    const { calendar } = await window.__jl.mod('/src/lib/calendar.svelte.ts')
+    const { calendar } = await window.__jl.mod('/src/lib/calendar/calendar.svelte.ts')
     await api.createEvent('c-google-work', {
       title: 'Studio plans',
       description: 'Spring schedule, the new studio, and what comes after the book.',
@@ -364,8 +364,8 @@ async function rollNotes() {
   const noteId = await page.evaluate(
     async ({ m, draft, transcript }) => {
       const { api } = await window.__jl.mod('/src/lib/api.ts')
-      const { notes } = await window.__jl.mod('/src/lib/notes.svelte.ts')
-      const { meetings } = await window.__jl.mod('/src/lib/meetings.svelte.ts')
+      const { notes } = await window.__jl.mod('/src/lib/notes/notes.svelte.ts')
+      const { meetings } = await window.__jl.mod('/src/lib/meetings/meetings.svelte.ts')
       const ended = '2026-12-07T12:00:40Z'
       const note = await api.newNote(null)
       Object.assign(note, { title: m.title, body: draft, tags: ['meeting'], origin: 'meeting', createdAt: ended, updatedAt: ended })
@@ -444,8 +444,8 @@ async function rollNotes() {
         await page.evaluate(
           async ({ id, body }) => {
             const { api } = await window.__jl.mod('/src/lib/api.ts')
-            const { meetings } = await window.__jl.mod('/src/lib/meetings.svelte.ts')
-            const { mockRaiseChange } = await window.__jl.mod('/src/lib/mock-jobs.ts')
+            const { meetings } = await window.__jl.mod('/src/lib/meetings/meetings.svelte.ts')
+            const { mockRaiseChange } = await window.__jl.mod('/src/lib/mock/mock-jobs.ts')
             const fm = globalThis.__filmMeetings
             fm.setRecordings(fm.recordings().map((r) => (r.id === 'rec-cover-review' ? { ...r, stage: { type: 'done' }, updatedAt: '2026-12-07T12:03:00Z' } : r)))
             const note = await api.note(id)
@@ -509,13 +509,13 @@ async function rollPodcast() {
   })
   // Play it with a real click, 12:40 in, then open the player.
   await page.evaluate(async (start) => {
-    const { player } = await window.__jl.mod('/src/lib/player.svelte.ts')
+    const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
     window.__filmStart = start
     void player
   }, START_MS)
   await page.locator('button.btn.btn-primary', { hasText: 'Play' }).first().click()
   await page.waitForFunction(async () => {
-    const { player } = await window.__jl.mod('/src/lib/player.svelte.ts')
+    const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
     return player.playing && player.durationMs > 0
   }, null, { timeout: 8000 })
   // The mock's audio is a silent stand-in (capped at 20 min) and a frame
@@ -525,7 +525,7 @@ async function rollPodcast() {
   await page.locator('button[aria-label="Up Next and the picture"]').click()
   await settle(page, 900)
   await page.evaluate(async ({ start, dur }) => {
-    const { player } = await window.__jl.mod('/src/lib/player.svelte.ts')
+    const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
     player.durationMs = dur
     const el = document.querySelector('audio, video')
     if (el) {
@@ -537,13 +537,13 @@ async function rollPodcast() {
   // What the rest of the app knows of where it is (Up Next, the Feed row).
   const report = async (ms) =>
     page.evaluate(async ({ ms, dur }) => {
-      const { upnext } = await window.__jl.mod('/src/lib/upnext.svelte.ts')
+      const { upnext } = await window.__jl.mod('/src/lib/feed/upnext.svelte.ts')
       await upnext.report({ what: { type: 'story', id: 'st-17' }, mode: 'listen', positionMs: ms, durationMs: dur, heard: null })
     }, { ms, dur: LANTERN.durationMs })
   await report(START_MS)
   const setAt = async (ms) =>
     page.evaluate(async ({ ms, dur }) => {
-      const { player } = await window.__jl.mod('/src/lib/player.svelte.ts')
+      const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
       player.positionMs = ms
       player.durationMs = dur
       player.playing = true
@@ -599,7 +599,7 @@ async function rollPodcast() {
       if (i === 47) {
         await page.mouse.up()
         await page.waitForTimeout(150)
-        at = await page.evaluate(async () => (await window.__jl.mod('/src/lib/player.svelte.ts')).player.positionMs)
+        at = await page.evaluate(async () => (await window.__jl.mod('/src/lib/player/player.svelte.ts')).player.positionMs)
         await setAt(at)
         await report(at)
         return { cursor: { ...cur, down: false } }
@@ -639,7 +639,7 @@ async function rollRead() {
     await settle(page, 800)
     await page.evaluate(async () => {
       const { api } = await window.__jl.mod('/src/lib/api.ts')
-      const { reader } = await window.__jl.mod('/src/lib/reader.svelte.ts')
+      const { reader } = await window.__jl.mod('/src/lib/reader/reader.svelte.ts')
       const { files: found } = await api.listFiles({ text: 'Hound', kinds: ['document'] })
       await reader.openFile(found[0].id)
     })
@@ -839,7 +839,7 @@ async function rollFiles() {
   await settle(page, 800)
   await page.evaluate(async (list) => {
     globalThis.__filmFiles.add(list)
-    const { files } = await window.__jl.mod('/src/lib/files.svelte.ts')
+    const { files } = await window.__jl.mod('/src/lib/files/files.svelte.ts')
     await files.reload()
   }, projectFiles())
   await settle(page, 900)

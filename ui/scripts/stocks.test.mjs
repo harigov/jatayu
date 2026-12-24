@@ -1,4 +1,4 @@
-// `lib/stocks.ts`: shares and prices read and written without a float, the
+// `lib/money/stocks.ts`: shares and prices read and written without a float, the
 // words for a change, and the order of the list. A share count a millionth
 // out, or a price read a hundred times too big, throws nothing.
 
@@ -9,7 +9,7 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 })
 
-const { module: s, close } = await load('/src/lib/stocks.ts')
+const { module: s, close } = await load('/src/lib/money/stocks.ts')
 const { check, ok, finish } = makeCheck()
 
 check('whole shares', s.parseScaled('3', 6), 3_000_000)

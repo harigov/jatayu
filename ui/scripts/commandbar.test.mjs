@@ -1,12 +1,12 @@
 // The order the bar at the top of the window offers things in.
 //
-// Coarse tiers rather than a fuzzy distance -- see `lib/commandbar.ts` --
+// Coarse tiers rather than a fuzzy distance -- see `lib/shell/commandbar.ts` --
 // so these pin the tiers and the tie-break, which is what decides which row
 // Enter takes.
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: bar, close } = await load('/src/lib/commandbar.ts')
+const { module: bar, close } = await load('/src/lib/shell/commandbar.ts')
 const { score, rankActions, headingOf, keyOf, mentionsWhen } = bar
 const { check, finish } = makeCheck()
 

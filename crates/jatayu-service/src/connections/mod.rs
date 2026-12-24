@@ -175,10 +175,10 @@ pub(crate) enum Reach {
 
 impl OAuthHttp {
     /// For a connection whose server is at `server_url`, as typed.
-    pub(crate) fn for_server(server_url: &str) -> Self {
-        static PUBLIC: LazyLock<reqwest::Client> =
+    pub(crate) fn for_server(server_url: &str) -> Result<Self, HubError> {
+        static PUBLIC: LazyLock<Result<reqwest::Client, String>> =
             LazyLock::new(|| oauth_client(Reach::PublicOnly));
-        static ANYWHERE: LazyLock<reqwest::Client> =
+        static ANYWHERE: LazyLock<Result<reqwest::Client, String>> =
             LazyLock::new(|| oauth_client(Reach::Anywhere));
         // On a server holding several people the network is everybody's: a
         // private address typed for a connection is never a place its OAuth
@@ -192,11 +192,12 @@ impl OAuthHttp {
             Reach::PublicOnly => PUBLIC.clone(),
             Reach::Anywhere => ANYWHERE.clone(),
         };
-        Self { client, reach }
+        let client = client.map_err(cannot_start)?;
+        Ok(Self { client, reach })
     }
 
     /// For `connection`, wherever its server is.
-    pub(crate) fn for_connection(connection: &Connection) -> Self {
+    pub(crate) fn for_connection(connection: &Connection) -> Result<Self, HubError> {
         match &connection.transport {
             Transport::Http { url, .. } => Self::for_server(url),
             Transport::Stdio { .. } => Self::for_server(""),
@@ -217,7 +218,7 @@ impl OAuthHttp {
     }
 }
 
-fn oauth_client(reach: Reach) -> reqwest::Client {
+fn oauth_client(reach: Reach) -> Result<reqwest::Client, String> {
     let builder = reqwest::Client::builder().timeout(Duration::from_secs(30)).user_agent("Jatayu");
     let builder = match reach {
         // No proxy: one resolves names itself, and would be a way round the
@@ -231,7 +232,12 @@ fn oauth_client(reach: Reach) -> reqwest::Client {
             )),
         Reach::Anywhere => builder.redirect(reqwest::redirect::Policy::limited(OAUTH_REDIRECTS)),
     };
-    builder.build().unwrap_or_else(|_| reqwest::Client::new())
+    built(builder)
+}
+
+/// The client `builder` describes, or why there is none.
+fn built(builder: reqwest::ClientBuilder) -> Result<reqwest::Client, String> {
+    builder.build().map_err(|e| e.to_string())
 }
 
 /// The client an HTTP connection's own requests go out on, when the server
@@ -240,18 +246,29 @@ fn oauth_client(reach: Reach) -> reqwest::Client {
 /// no redirects (the transport's own rule, since a POST sent elsewhere would
 /// take its headers along). `None` on a personal installation, where the
 /// transport builds its own and a person's home network is theirs to reach.
-fn mcp_http_client() -> Option<reqwest::Client> {
-    static PUBLIC: LazyLock<reqwest::Client> = LazyLock::new(|| {
-        reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(30))
-            .no_proxy()
-            .dns_resolver(Arc::new(crate::http::PublicOrHome))
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!("jatayu-connect/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .unwrap_or_default()
+/// An error rather than `None` when the guarded client cannot be built, which
+/// would otherwise read as leave to connect without the guard.
+fn mcp_http_client() -> Result<Option<reqwest::Client>, HubError> {
+    static PUBLIC: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+        built(
+            reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(30))
+                .no_proxy()
+                .dns_resolver(Arc::new(crate::http::PublicOrHome))
+                .redirect(reqwest::redirect::Policy::none())
+                .user_agent(concat!("jatayu-connect/", env!("CARGO_PKG_VERSION"))),
+        )
     });
-    jatayu_core::host::is_multi_user().then(|| PUBLIC.clone())
+    if !jatayu_core::host::is_multi_user() {
+        return Ok(None);
+    }
+    PUBLIC.clone().map(Some).map_err(cannot_start)
+}
+
+/// What the person is told when no client could be built. A plain client in
+/// its place would have none of the guards above, so nothing is sent.
+fn cannot_start(why: String) -> HubError {
+    HubError::coded(codes::NETWORK, format!("could not start the fetcher: {why}"))
 }
 
 /// How many redirects one OAuth request may follow.
@@ -620,7 +637,7 @@ impl Hub {
                 ..ClientOptions::default()
             };
             let generation = self.generation.load(Ordering::SeqCst);
-            match Client::connect_with(endpoint, options, mcp_http_client()).await {
+            match Client::connect_with(endpoint, options, mcp_http_client()?).await {
                 Ok(client) => {
                     let client = Arc::new(client);
                     let mut live = self.live.lock().unwrap();
@@ -679,8 +696,9 @@ impl Hub {
             client_secret: grant.client_secret.clone(),
             auth: connect_token_auth(grant.token_auth),
         };
+        let net = OAuthHttp::for_connection(connection)?;
         let renewed = match oauth::refresh(
-            OAuthHttp::for_connection(connection).client(),
+            net.client(),
             &grant.token_endpoint,
             &creds,
             &refresh_token,
@@ -1176,6 +1194,12 @@ mod tests {
     }
 
     #[test]
+    fn a_client_that_cannot_be_built_is_not_replaced_by_a_plain_one() {
+        let failed = built(reqwest::Client::builder().user_agent("\n"));
+        assert!(failed.is_err(), "a plain client has none of the address guards");
+    }
+
+    #[test]
     fn a_server_typed_as_a_private_place_may_name_private_places_and_no_other_may() {
         let url = |s: &str| reqwest::Url::parse(s).unwrap();
         for typed in [
@@ -1188,15 +1212,15 @@ mod tests {
             "http://2130706433/mcp",
         ] {
             assert!(names_a_private_place(typed), "{typed}");
-            assert_eq!(OAuthHttp::for_server(typed).reach, Reach::Anywhere, "{typed}");
+            assert_eq!(OAuthHttp::for_server(typed).unwrap().reach, Reach::Anywhere, "{typed}");
         }
         for typed in ["https://mcp.linear.app/mcp", "https://8.8.8.8/mcp", "", "nonsense"] {
             assert!(!names_a_private_place(typed), "{typed}");
-            assert_eq!(OAuthHttp::for_server(typed).reach, Reach::PublicOnly, "{typed}");
+            assert_eq!(OAuthHttp::for_server(typed).unwrap().reach, Reach::PublicOnly, "{typed}");
         }
 
         // What a public server's metadata may point at.
-        let gate = OAuthHttp::for_server("https://mcp.linear.app/mcp").gate();
+        let gate = OAuthHttp::for_server("https://mcp.linear.app/mcp").unwrap().gate();
         for refused in [
             "http://127.0.0.1:6379/token",
             "https://localhost/token",
@@ -1213,7 +1237,7 @@ mod tests {
             assert!(gate(&url(allowed)).is_ok(), "{allowed}");
         }
         // A private server's own may be anywhere.
-        let gate = OAuthHttp::for_server("http://127.0.0.1:3000/mcp").gate();
+        let gate = OAuthHttp::for_server("http://127.0.0.1:3000/mcp").unwrap().gate();
         assert!(gate(&url("http://127.0.0.1:3001/token")).is_ok());
         assert!(gate(&url("https://login.example/token")).is_ok());
     }

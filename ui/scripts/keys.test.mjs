@@ -30,7 +30,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: keys, close } = await load('/src/lib/keys.ts')
+const { module: keys, close } = await load('/src/lib/ui/keys.ts')
 const { chord, chordLabel, chordOf, isTyping, keysLabel, match, sequence, withoutShift } = keys
 
 /** A key event, with the four flags defaulted off. */

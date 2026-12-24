@@ -32,6 +32,7 @@
 use crate::account::Account;
 use crate::error::Result;
 use crate::id::AccountId;
+pub use crate::record::aad::accounts::account_aad;
 
 /// The persistence contract for accounts.
 pub trait AccountStore: Send + Sync {
@@ -58,12 +59,6 @@ pub trait AccountStore: Send + Sync {
     /// an account, are each a cascade of their own domain's and belong to
     /// whichever store owns that domain, not to this one.
     fn delete_account(&self, id: AccountId) -> Result<()>;
-}
-
-/// Associated data an account's sealed payload is bound to. See
-/// [`entry_aad`](super::entry_aad) for why records are bound to their own id.
-pub fn account_aad(id: AccountId) -> Vec<u8> {
-    format!("jatayu.account.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

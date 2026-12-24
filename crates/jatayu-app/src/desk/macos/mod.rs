@@ -187,6 +187,12 @@ pub(super) fn script(line: &str) -> Result<Ran, String> {
     run(OSASCRIPT, &["-e", line])
 }
 
+/// The audio library's name for the default input is the microphone's own
+/// here. See [`super::microphone_name`].
+pub(super) fn microphone_name(device: Option<String>) -> Option<String> {
+    device
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

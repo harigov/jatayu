@@ -294,6 +294,15 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "mark_proposals_seen", scope: Agent, effect: Write,
         change: Proposal / Updated,
         ids: |a: &SeenProposals| a.ids.iter().map(|id| id.to_string()).collect(),
+        // "An empty list means every pending one" -- `Vault::mark_proposals_seen`
+        // takes the same `&[ProposalId]` its `ids:` closure reads straight off the
+        // args, so calling it with none named touches every pending proposal in the
+        // store but records nothing here: there is no id in hand to `wrote` for "all
+        // of them" without a second read this method has no reason to make otherwise.
+        // `run_routine`'s `mark_runs_seen` shares the exact shape (see that command's
+        // own doc) but happens not to be exercised empty by any test that also
+        // asserts here.
+        unchecked_change: true,
         args: SeenProposals, returns: "void",
         signature: &[("ids", "ProposalId[]", false)],
         run: mark_proposals_seen,

@@ -1,7 +1,7 @@
 <script lang="ts">
   // A note, as a tile in the notes app's colour with its symbol: the title,
   // the first lines, and a quieter line of where it is or what it holds.
-  import Symbol from '../../components/Symbol.svelte'
+  import Symbol from '../../components/ui/Symbol.svelte'
   import Markdown from '../Markdown.svelte'
   import { repeats } from '../cards'
   import type { PanelBlock } from '../panel'

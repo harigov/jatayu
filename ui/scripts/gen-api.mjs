@@ -6,7 +6,8 @@
 // a type error here rather than a call that silently sends `undefined`.
 //
 // What it does *not* generate is the record types -- `Entry`, `Task`, `Item`.
-// Those stay hand-written in `types.ts`, and this file only references them.
+// Those stay hand-written in `types.ts` and `types/`, and this file only
+// references them.
 // Deriving them would mean a JSON-schema implementation on every type in the
 // core, which is a large dependency in a crate that is deliberately small; the
 // drift that actually bites is in the *call*, and that is what this covers.
@@ -14,22 +15,27 @@
 //   npm --prefix ui run gen:api
 //
 // The output is committed, so a change to either side shows up in review.
+// It is `commands.ts`, the typed table, and `api.ts`, the calls of `api` that
+// only name their arguments (see "Calls that take their arguments in order").
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { typeFiles } from './types-files.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..', '..')
 const surface = JSON.parse(
   readFileSync(join(root, 'crates', 'jatayu-service', 'surface.json'), 'utf8'),
 )
-const typesSource = readFileSync(join(here, '..', 'src', 'lib', 'types.ts'), 'utf8')
+const typesSource = typeFiles()
+  .map((file) => file.text)
+  .join('\n')
 
 /** Names TypeScript already has, so they are never imported. */
 const BUILTIN = new Set(['string', 'number', 'boolean', 'void', 'unknown', 'null', 'undefined'])
 
-/** Every type `types.ts` exports, so an unknown one is caught here. */
+/** Every type the types files export, so an unknown one is caught here. */
 const declared = new Set(
   [...typesSource.matchAll(/^export (?:type|interface|const enum) (\w+)/gm)].map((m) => m[1]),
 )
@@ -53,7 +59,7 @@ for (const command of surface.commands) {
 if (unknownTypes.size > 0) {
   const lines = [...unknownTypes].map(([type, cmd]) => `  ${type}  (used by ${cmd})`)
   console.error(
-    `gen-api: these types are on the wire but not exported from ui/src/lib/types.ts:\n` +
+    `gen-api: these types are on the wire but not exported from ui/src/lib/types.ts or ui/src/lib/types/:\n` +
       lines.join('\n') +
       `\n\nAdd them there, or correct the signature in the Rust command table.`,
   )
@@ -151,6 +157,84 @@ ${sorted
 export type ChangeKind = (typeof CHANGE_KINDS)[keyof typeof CHANGE_KINDS]
 `
 
+// ── Calls that take their arguments in order ──────────────────────────────
+//
+// Most of `api` only turns `api.x(a, b)` into `{ a, b }`, so those are written
+// here rather than by hand. `positional.json` names them, each with the order
+// its arguments were in when last written. A call passes them by position, so
+// two of one type that changed places in the Rust would swap silently: that is
+// refused until somebody has looked at the callers.
+//
+// To generate another, add `"name": null` to the file and run this again. One
+// that needs a doc comment or a default is written by hand in `api/` instead.
+
+const positionalPath = join(here, '..', 'src', 'lib', 'generated', 'positional.json')
+const positional = JSON.parse(readFileSync(positionalPath, 'utf8'))
+const byMethod = new Map(surface.commands.map((c) => [camel(c.name), c]))
+const refused = []
+for (const [method, order] of Object.entries(positional)) {
+  const command = byMethod.get(method)
+  if (!command) {
+    refused.push(`  ${method}: no longer a command. Remove its entry, and move its callers.`)
+    continue
+  }
+  const now = command.args.map((a) => a.name)
+  // Arguments added or dropped at the end leave every other one where it was.
+  if (order?.some((name, i) => i < now.length && now[i] !== name)) {
+    refused.push(`  ${method}: was (${order.join(', ')}), is (${now.join(', ')})`)
+  }
+  positional[method] = now
+}
+if (refused.length > 0) {
+  console.error(
+    `gen-api: these calls pass their arguments by position, and the positions changed:\n` +
+      refused.join('\n') +
+      `\n\nCheck every \`api.name(...)\` call, then set the entry in ` +
+      `ui/src/lib/generated/positional.json to null and run again.`,
+  )
+  process.exit(1)
+}
+
+const generated = Object.keys(positional).sort((a, b) => a.localeCompare(b))
+
+/** An optional argument is `?`, unless a required one follows it, which TypeScript refuses. */
+const parameter = (a, i, args) => {
+  if (a.required) return `${a.name}: ${a.type}`
+  if (args.slice(i + 1).some((later) => later.required)) return `${a.name}: ${a.type} | undefined`
+  return `${a.name}?: ${a.type}`
+}
+
+const wrapper = (method) => {
+  const { args } = byMethod.get(method)
+  const sent = args.length === 0 ? '{}' : `{ ${args.map((a) => a.name).join(', ')} }`
+  return `  ${method}: (${args.map(parameter).join(', ')}) => call('${method}', ${sent}),`
+}
+
+const passed = new Set(
+  generated.flatMap((method) => byMethod.get(method).args.flatMap((a) => referenced(a.type))),
+)
+
+const wrappers = `// GENERATED by ui/scripts/gen-api.mjs. Do not edit.
+//
+// The calls of \`api\` that only name their arguments. Which they are, and the
+// order each takes them in, is \`positional.json\` beside this file.
+
+import { call } from '../api/transport'
+import type {
+${[...passed]
+  .sort()
+  .map((n) => `  ${n},`)
+  .join('\n')}
+} from '../types'
+
+export const commandApi = {
+${generated.map(wrapper).join('\n')}
+}
+`
+
 mkdirSync(join(here, '..', 'src', 'lib', 'generated'), { recursive: true })
 writeFileSync(join(here, '..', 'src', 'lib', 'generated', 'commands.ts'), out)
+writeFileSync(join(here, '..', 'src', 'lib', 'generated', 'api.ts'), wrappers)
+writeFileSync(positionalPath, `${JSON.stringify(positional, null, 2)}\n`)
 console.log(`gen-api: ${sorted.length} commands -> ui/src/lib/generated/commands.ts`)
+console.log(`gen-api: ${generated.length} of them -> ui/src/lib/generated/api.ts`)

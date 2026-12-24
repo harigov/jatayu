@@ -1,4 +1,4 @@
-// `lib/story-tabs.ts`: which tabs a story's pane has, which one it opens on,
+// `lib/feed/story-tabs.ts`: which tabs a story's pane has, which one it opens on,
 // and what a tab says when its document is not there yet.
 //
 // The type checker covers the shape of all this; what it cannot cover is a
@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: tabs, close } = await load('/src/lib/story-tabs.ts')
+const { module: tabs, close } = await load('/src/lib/feed/story-tabs.ts')
 
 const {
   TABS,

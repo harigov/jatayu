@@ -18,7 +18,7 @@
 //!   report reconciles a browser's sites with its app only within one
 //!   device -- the old name would count every browsing second twice.
 //! - **The sharing server**, the same two routes on its TLS router (see
-//!   `routes.rs`), for a collector on a machine with no copy of this
+//!   `routes/`), for a collector on a machine with no copy of this
 //!   application running. There the body must name its device, and the
 //!   batch goes through `record_screen_time` under the token's own [`Ctx`].
 //!
@@ -41,7 +41,7 @@
 //! # What the answers are
 //!
 //! Every refusal is the `{"code", "message"}` every other route answers
-//! with, and its status is the one `routes.rs` gives that code, except where
+//! with, and its status is the one `routes/mod.rs` gives that code, except where
 //! the collectors' contract (`docs/plans/screentime.md`, "The ingest
 //! routes") says otherwise:
 //!
@@ -55,7 +55,7 @@
 //!
 //! `409` for both is what lets a collector have one rule: keep the queue
 //! and try again later. A vault that is locked and a window that has no
-//! vault open yet are the same thing to an extension, and `routes.rs`'s
+//! vault open yet are the same thing to an extension, and `routes/mod.rs`'s
 //! `422` for them would read as "this request is wrong", which tempts a
 //! collector to drop what it holds.
 //!
@@ -88,7 +88,7 @@ use jatayu_core::screentime::{
     CollectorConfig, Heartbeat, HeartbeatBatch, IngestReport, SiteLimit,
 };
 use jatayu_service::error::codes;
-use jatayu_service::{Caller, CommandError, CommandResult, Ctx, Scope};
+use jatayu_service::{CommandError, CommandResult, Ctx, Scope};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -215,7 +215,7 @@ pub(crate) fn refused(e: CommandError) -> Response {
     (status_of(&e.code), Json(e)).into_response()
 }
 
-/// `routes.rs`'s status for a code, except the two that mean "not now".
+/// `routes/mod.rs`'s status for a code, except the two that mean "not now".
 fn status_of(code: &str) -> StatusCode {
     match code {
         codes::LOCKED | codes::NO_VAULT => StatusCode::CONFLICT,
@@ -300,15 +300,7 @@ pub(crate) async fn shared_caller(
                 .host
                 .sole()
                 .ok_or_else(|| CommandError::new("unauthorized", "no vault is served here"))?;
-            let ctx = Ctx {
-                caller: Caller::Socket,
-                scopes: vec![Scope::All],
-                proved_at: None,
-                request_id: None,
-                window: None,
-                user: None,
-            };
-            Ok((ctx, rt))
+            Ok((crate::routes::socket_ctx(), rt))
         }
         Transport::Network => {
             let token = bearer(headers, Leniency::Trimmed).ok_or_else(|| {

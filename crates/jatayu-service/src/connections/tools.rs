@@ -16,6 +16,8 @@
 //! tool itself, so a call that somehow skipped the gate is refused rather
 //! than trusted.
 
+use crate::agent::service_tools::{Gate, ServiceTool};
+use jatayu_core::agent::tools::Effect;
 use std::sync::Arc;
 
 use jatayu_core::Vault;
@@ -54,6 +56,12 @@ const SCHEMA_CHARS: usize = 8_000;
 const STRUCTURED_CHARS: usize = jatayu_connect::MAX_RESULT_CHARS;
 /// How many tool names an unknown-tool error lists.
 const NAMES_LISTED: usize = 15;
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(crate) const SPECS: &[ServiceTool] = &[
+    ServiceTool::new(FIND, Effect::Read, Gate::Runs, summarise),
+    ServiceTool::new(USE, Effect::Outward, Gate::Connection, summarise),
+];
 
 /// Whether `name` is one of the two.
 pub fn is_tool(name: &str) -> bool {

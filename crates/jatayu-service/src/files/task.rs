@@ -44,6 +44,7 @@ use super::{probe_and_store, still_open};
 use crate::events::{Change, Kind, Op};
 use crate::service::Service;
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 
 /// The supervisor's key for this task.
 pub const TASK_KEY: &str = "files";
@@ -123,24 +124,12 @@ fn handles(vault: &Vault) -> (Arc<Mutex<()>>, Arc<AtomicBool>) {
 /// window that merely reads must not move somebody's files into the catalog
 /// twice -- and only for a vault that keeps a catalog at all.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.is_writable() || !vault.supports_files() {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one: see
-    // `calendar_refresh::ensure_task` for why a vault held by a factory the
-    // supervisor keeps for good would be wrong.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.is_writable() && vault.supports_files() => {
-                    run(svc, vault, stop).await
-                }
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, serves, run);
+}
+
+/// Whether `vault` is one this task may work on.
+fn serves(vault: &Vault) -> bool {
+    vault.is_writable() && vault.supports_files()
 }
 
 /// Ask for a pass soon: after a change the watcher saw, or a write that
@@ -184,18 +173,14 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
         if *stop.borrow() {
             return Ok(Outcome::Done);
         }
-        tokio::select! {
-            stopping = stop.changed() => {
-                if stopping.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
-            () = wake.notified() => {
+        match worker::rest(&mut stop, Some(&wake), Some(pass_at)).await {
+            Woke::Stop => return Ok(Outcome::Done),
+            Woke::Rung => {
                 let now = tokio::time::Instant::now();
                 let first = *burst.get_or_insert(now);
                 pass_at = after_wake(now, first);
             }
-            () = tokio::time::sleep_until(pass_at) => {
+            Woke::Due => {
                 let now = tokio::time::Instant::now();
                 burst = None;
                 pass_at = now + EVERY;

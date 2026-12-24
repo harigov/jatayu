@@ -248,7 +248,7 @@ mod mail_route_tests {
     /// document's `src="..."` and turns it into the path
     /// `jatayu-server`'s own routes answer -- `jatayu://mail/...`
     /// becomes `/v1/mail/...`, the same address family under a different
-    /// transport. See `jatayu-app/src/protocol.rs`'s own tests for the
+    /// transport. See `jatayu-app/src/protocol/`'s own tests for the
     /// desktop half of this.
     fn request_path_from(html: &str) -> String {
         let start = html.find("src=\"jatayu://mail").expect("a rewritten src") + "src=\"".len();
@@ -294,7 +294,7 @@ mod mail_route_tests {
     /// The image address's first shape -- the message id in `?m=`, not the
     /// path -- still resolves: a body sanitised before that shape existed
     /// is sealed in the vault exactly as it was, and this route is what
-    /// keeps its remote images working. See `routes.rs`'s own docs on
+    /// keeps its remote images working. See `routes/mail.rs`'s docs on
     /// `get_mail_image_legacy`.
     #[tokio::test]
     async fn the_old_query_parameter_shaped_image_route_still_resolves() {
@@ -620,6 +620,66 @@ mod refusal_tests {
         let app = router(server, Transport::Socket);
         let (status, answer) = post(app, "/v1/call/list_journals", None, padded).await;
         assert_ne!(status, StatusCode::PAYLOAD_TOO_LARGE, "{answer}");
+    }
+
+    /// The order a request is looked at in: what is wrong with its address,
+    /// or with a body read into a type, then the protocol it speaks, then who
+    /// is asking. An extractor moved ahead of another changes which of these a
+    /// person is told, so the order is written down here.
+    #[tokio::test]
+    async fn what_is_refused_first_does_not_change() {
+        let (server, _dir) = server(true);
+        let protocol = PROTOCOL.to_string();
+        let ask = async |method: &str, path: &str, said: Option<&str>, body: &str| {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header("content-type", "application/json");
+            if let Some(said) = said {
+                request = request.header("x-jatayu-protocol", said);
+            }
+            let app = router(server.clone(), Transport::Network);
+            let request = request.body(axum::body::Body::from(body.to_string())).unwrap();
+            app.oneshot(request).await.unwrap().status()
+        };
+        let said = Some(protocol.as_str());
+
+        // Addresses and bodies that cannot be read, with no token and with no
+        // protocol either.
+        for (method, path, body) in [
+            ("GET", "/v1/mail/img/token", ""),
+            ("GET", "/v1/listen/audio?from=x", ""),
+            ("GET", "/v1/listen/timeline", ""),
+            ("GET", "/v1/blob/abc?w=1&w=2", ""),
+            ("GET", "/v1/files/file/abc?v=1&v=2", ""),
+            ("POST", "/v1/files/upload/abc?offset=1&offset=2", ""),
+            ("GET", "/v1/news/body/%FF", ""),
+            ("POST", "/v1/keyboard/token", "{"),
+            ("GET", "/v1/voice", ""),
+            ("GET", "/v1/desk", ""),
+        ] {
+            for said in [None, said] {
+                let status = ask(method, path, said, body).await;
+                assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {path} {said:?}");
+            }
+        }
+
+        // One that can be read is asked its protocol before its token.
+        for (method, path, body) in [
+            ("POST", "/v1/call/list_journals", "{}"),
+            ("GET", "/v1/events", ""),
+            ("GET", "/v1/blob/abc", ""),
+            ("GET", "/v1/mail/body/abc", ""),
+            ("POST", "/v1/keyboard/token", "{}"),
+            ("DELETE", "/v1/keyboard/token", ""),
+        ] {
+            for silent_or_old in [None, Some("1")] {
+                let status = ask(method, path, silent_or_old, body).await;
+                assert_eq!(status, StatusCode::UPGRADE_REQUIRED, "{method} {path}");
+            }
+            let status = ask(method, path, said, body).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        }
     }
 
     #[tokio::test]
@@ -1387,40 +1447,50 @@ mod personal_stays_personal_tests {
         }
     }
 
-    /// The commands that derive a key from something the caller sent go
-    /// through the unlock gate, whatever else they do.
+    /// A command that takes a password declares what is derived from it,
+    /// which is what puts it behind the unlock gate. Read off the argument
+    /// names, so that a new one cannot be added without saying.
     #[test]
-    fn every_command_that_derives_a_key_is_on_the_gates_list() {
-        for name in [
-            "unlock",
-            "verify_password",
-            "change_password",
-            "set_recovery_code",
-            "clear_recovery_code",
-            "reset_password_with_recovery",
-        ] {
-            assert!(derives_a_key(name), "{name}");
+    fn every_command_that_takes_a_password_is_behind_the_gate() {
+        // A mail account's own password, kept to sign in to its provider with:
+        // nothing of the vault's is derived from it or checked against it.
+        const NOT_THE_VAULTS: &[&str] = &["save_account_password"];
+        let mut declared = 0;
+        for command in jatayu_service::command::catalog() {
+            declared += usize::from(command.secret.is_some());
+            let takes = command.signature.args.iter().any(|(name, _, _)| {
+                name.to_lowercase().contains("password") || matches!(*name, "current" | "next")
+            });
+            if takes && !NOT_THE_VAULTS.contains(&command.name) {
+                assert!(
+                    command.secret.is_some(),
+                    "{} takes a password and does not declare `secret`",
+                    command.name
+                );
+            }
         }
-        for name in ["status", "lock", "enable_device_unlock", "unlock_device", "list_journals"] {
-            assert!(!derives_a_key(name), "{name}");
-        }
+        assert!(declared > 0, "nothing is behind the gate");
     }
 
     #[test]
     fn a_failure_counts_as_a_guess_only_when_it_judged_the_secret() {
         use jatayu_service::error::codes;
+        let judged = |name: &str, code: &str| {
+            let secret = jatayu_service::command::find(name).and_then(|c| c.secret);
+            is_a_guess(secret.expect(name), code)
+        };
         // A wrong password at unlock is a guess whatever way it is worded.
-        assert!(is_a_guess("unlock", codes::BAD_PASSWORD));
-        assert!(is_a_guess("verify_password", codes::INTERNAL));
+        assert!(judged("unlock", codes::BAD_PASSWORD));
+        assert!(judged("verify_password", codes::INTERNAL));
         // Changing it: only a verdict on `current`.
-        assert!(is_a_guess("change_password", codes::BAD_PASSWORD));
-        assert!(!is_a_guess("change_password", codes::INVALID));
-        assert!(!is_a_guess("set_recovery_code", codes::IO));
-        assert!(is_a_guess("clear_recovery_code", codes::BAD_PASSWORD));
+        assert!(judged("change_password", codes::BAD_PASSWORD));
+        assert!(!judged("change_password", codes::INVALID));
+        assert!(!judged("set_recovery_code", codes::IO));
+        assert!(judged("clear_recovery_code", codes::BAD_PASSWORD));
         // A recovery code that was the wrong shape judged nothing; any other
         // refusal of one is a wrong code.
-        assert!(!is_a_guess("reset_password_with_recovery", codes::INVALID));
-        assert!(is_a_guess("reset_password_with_recovery", codes::BAD_PASSWORD));
+        assert!(!judged("reset_password_with_recovery", codes::INVALID));
+        assert!(judged("reset_password_with_recovery", codes::BAD_PASSWORD));
     }
 }
 
@@ -1440,4 +1510,45 @@ fn a_page_is_served_sandboxed_with_scripts_and_no_way_out() {
     }
     assert!(FILE_PAGE_POLICY.contains("frame-ancestors 'self'"));
     assert!(!FILE_PAGE_POLICY.contains("http"));
+}
+
+mod media_route_tests {
+    use crate::routes::*;
+
+    /// A handler that takes [`Media`] answers a browser's media token only if
+    /// its route is in [`MEDIA_ROUTES`], which the gatekeeper reads. So every
+    /// such handler is looked for in the list, and nothing else is in it.
+    #[test]
+    fn every_media_route_is_one_a_browsers_media_token_reaches() {
+        for media in MEDIA_ROUTES {
+            assert!(media.path.starts_with(media.under), "{}", media.path);
+        }
+
+        let routes = include_str!("mod.rs");
+        let list = routes.split_once("const MEDIA_ROUTES").unwrap().1;
+        let list = list.split_once("\n];").unwrap().0;
+        let mut taking = 0;
+        for source in [
+            routes,
+            include_str!("blobs.rs"),
+            include_str!("command.rs"),
+            include_str!("files.rs"),
+            include_str!("mail.rs"),
+            include_str!("news.rs"),
+            include_str!("pairing.rs"),
+            include_str!("sockets.rs"),
+        ] {
+            for handler in source.split("async fn ").skip(1) {
+                let (name, rest) = handler.split_once('(').unwrap();
+                if rest.split_once(") ->").is_some_and(|(taken, _)| taken.contains("Media(")) {
+                    assert!(
+                        list.contains(&format!("get({name})")),
+                        "{name} is not in MEDIA_ROUTES"
+                    );
+                    taking += 1;
+                }
+            }
+        }
+        assert_eq!(taking, MEDIA_ROUTES.len());
+    }
 }

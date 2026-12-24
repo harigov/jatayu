@@ -36,7 +36,9 @@ stubBrowser({
 const {
   modules: [quickModule, modelsModule],
   close,
-} = await load(['/src/lib/quick.svelte.ts', '/src/lib/models.svelte.ts'], { svelte: true })
+} = await load(['/src/lib/assistant/quick.svelte.ts', '/src/lib/models/models.svelte.ts'], {
+  svelte: true,
+})
 const { ask, quick, slot } = quickModule
 const { models } = modelsModule
 

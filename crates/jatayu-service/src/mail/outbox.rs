@@ -1492,7 +1492,7 @@ impl Lookups for VaultLookups {
 /// telling them it failed.
 ///
 /// Not merged with `meeting::pipeline::retry::is_transient` -- see
-/// `crate::retry::tests::pipeline_and_outbox_classifiers_disagree_by_design`
+/// `crate::meeting::pipeline::retry::tests::pipeline_and_outbox_classifiers_disagree_by_design`
 /// for the decision, checked directly against both functions.
 pub(crate) fn is_transient_local_failure(code: &str) -> bool {
     matches!(code, codes::LOCKED | codes::IO | codes::BACKEND)

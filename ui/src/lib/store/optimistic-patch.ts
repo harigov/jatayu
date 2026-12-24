@@ -14,7 +14,7 @@
 // bag of changes -- toggling a favourite or turning a plan into a record
 // mutates one field directly and then has to do exactly what `patch` would
 // have done after its own `Object.assign`.
-import { Autosave } from '../autosave'
+import { Autosave } from './autosave'
 
 export interface Stamped {
   updatedAt: string

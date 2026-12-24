@@ -286,7 +286,7 @@ where
         + Send
         + 'static,
 {
-    // Unbounded, as `routes.rs`'s stream is: if the client stops reading, the
+    // Unbounded, as `routes/command.rs`'s stream is: if the client stops reading, the
     // vault's work is not what gets dropped.
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Item>();
     let (here, there) = watch::channel(());

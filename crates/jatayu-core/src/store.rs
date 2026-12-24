@@ -29,6 +29,7 @@ use crate::crypto::Cipher;
 use crate::error::{Error, Result};
 use crate::id::{BlobId, EntryId, JournalId};
 use crate::model::{Entry, EntrySummary, Journal};
+pub use crate::record::aad::{entry_aad, journal_aad};
 use crate::store::accounts::AccountStore;
 use crate::store::agent::AgentStore;
 use crate::store::calendars::CalendarStore;
@@ -917,20 +918,23 @@ pub trait JournalStore: Send + Sync {
     /// application's, not one domain's. One singleton with two sealed
     /// halves, so a run writing [`put_backup_status`](Self::put_backup_status)
     /// and a person saving settings never overwrite one another.
-    fn backup_settings(&self) -> Result<Option<crate::backup::BackupSettings>> {
+    fn backup_settings(&self) -> Result<Option<crate::backup::settings::BackupSettings>> {
         Ok(None)
     }
 
-    fn put_backup_settings(&self, settings: &crate::backup::BackupSettings) -> Result<()> {
+    fn put_backup_settings(
+        &self,
+        settings: &crate::backup::settings::BackupSettings,
+    ) -> Result<()> {
         let _ = settings;
         Err(Error::Unsupported("storing backup settings"))
     }
 
-    fn backup_status(&self) -> Result<Option<crate::backup::BackupStatus>> {
+    fn backup_status(&self) -> Result<Option<crate::backup::settings::BackupStatus>> {
         Ok(None)
     }
 
-    fn put_backup_status(&self, status: &crate::backup::BackupStatus) -> Result<()> {
+    fn put_backup_status(&self, status: &crate::backup::settings::BackupStatus) -> Result<()> {
         let _ = status;
         Err(Error::Unsupported("storing backup settings"))
     }
@@ -1088,7 +1092,7 @@ pub trait JournalStore: Send + Sync {
     }
 
     /// What a backup needs from this store, as a job to run *outside* the
-    /// vault's lock -- see [`crate::backup::BackupJob`].
+    /// vault's lock -- see [`crate::backup::settings::BackupJob`].
     ///
     /// The job copies every database this store keeps into the staging
     /// directory it is given, consistently and on a connection of its own,
@@ -1101,7 +1105,7 @@ pub trait JournalStore: Send + Sync {
     ///
     /// The default refuses, as [`snapshot`](Self::snapshot) does: a database
     /// on a server is backed up by whoever runs the server.
-    fn backup_job(&self) -> Result<crate::backup::BackupJob> {
+    fn backup_job(&self) -> Result<crate::backup::settings::BackupJob> {
         Err(Error::Unsupported("backing up this storage backend"))
     }
 
@@ -1378,6 +1382,15 @@ pub trait JournalStore: Send + Sync {
         if let Some(health) = self.health() {
             live.extend(health.blob_refs()?);
         }
+        // And Recently deleted: what a delete removed is held by its entry
+        // and by nothing above, and Restore expects its pictures back. The
+        // ids are read from `trashed_before`, not `list_trashed`, which
+        // leaves out an entry it cannot open; one that cannot be read ends
+        // the sweep here, before anything is deleted, because what it holds
+        // cannot be known.
+        for id in self.trashed_before(jiff::Timestamp::MAX)? {
+            live.extend(self.get_trashed(id)?.payload.blob_refs());
+        }
         let mut removed = 0;
         for id in self.list_blobs()? {
             if live.contains(&id) {
@@ -1394,19 +1407,6 @@ pub trait JournalStore: Send + Sync {
         }
         Ok(removed)
     }
-}
-
-/// Associated data bound into an entry's ciphertext.
-///
-/// Binding the id means a sealed payload only ever decrypts in the row it
-/// was written to; copying entry A's bytes over entry B yields a decryption
-/// failure instead of silently swapped content.
-pub fn entry_aad(id: EntryId) -> Vec<u8> {
-    format!("jatayu.entry.v1:{id}").into_bytes()
-}
-
-pub fn journal_aad(id: JournalId) -> Vec<u8> {
-    format!("jatayu.journal.v1:{id}").into_bytes()
 }
 
 /// Blobs are content-addressed, so the address is the natural binding.
@@ -1456,7 +1456,7 @@ pub trait StoreFactory: Send + Sync {
     fn at_rest_backup_job(
         &self,
         root: &std::path::Path,
-    ) -> Result<Option<crate::backup::BackupJob>> {
+    ) -> Result<Option<crate::backup::settings::BackupJob>> {
         let _ = root;
         Ok(None)
     }

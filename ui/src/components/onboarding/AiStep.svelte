@@ -16,15 +16,15 @@
   import { onMount } from 'svelte'
   import { api, mobileShell } from '../../lib/api'
   import { app } from '../../lib/state.svelte'
-  import { isLoopback } from '../../lib/agent'
+  import { isLoopback } from '../../lib/assistant/agent'
   import { errorMessage } from '../../lib/errors'
-  import { models } from '../../lib/models.svelte'
+  import { models } from '../../lib/models/models.svelte'
   import {
     canConnectOpenRouter,
     connectOpenRouter,
     openRouterModelRefusal,
-  } from '../../lib/openrouter'
-  import { onboarding, type StepProps } from '../../lib/onboarding.svelte'
+  } from '../../lib/models/openrouter'
+  import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
   import {
     OLLAMA_URL,
     PROVIDERS,
@@ -46,7 +46,7 @@
     withSlotModel,
     type ProviderId,
     type SlotId,
-  } from '../../lib/providers'
+  } from '../../lib/models/providers'
   import type {
     DecisionConfig,
     MachineInfo,
@@ -54,8 +54,8 @@
     ModelKind,
     ModelSettings,
   } from '../../lib/types'
-  import Loading from '../Loading.svelte'
-  import ModelsPanel from '../ModelsPanel.svelte'
+  import Loading from '../ui/Loading.svelte'
+  import ModelsPanel from '../settings/pages/ModelsPanel.svelte'
 
   let { done }: StepProps = $props()
 

@@ -1298,7 +1298,7 @@ DEALINGS IN THE SOFTWARE.
 
 ## 28. cpal
 
-`crates/jatayu-app/src/capture.rs` opens the microphone and, through the
+`crates/jatayu-app/src/capture/devices.rs` opens the microphone and, through the
 same call on the default output device, the system's audio loopback, using
 `cpal` (https://github.com/RustAudio/cpal), Apache-2.0 licensed -- the
 library chosen in `docs/plans/meeting-notes.md`'s "The libraries" for
@@ -1515,7 +1515,7 @@ SOFTWARE.
 
 ## 30. hound
 
-`capture.rs`'s `FileSink` -- used by the capture spike and by its own tests,
+`capture/sink.rs`'s `FileSink` -- used by the capture spike and by its own tests,
 never by the shipped sink that sends chunks to the service -- writes WAV
 through `hound` (https://github.com/ruuda/hound), Apache-2.0 licensed.
 
@@ -1701,7 +1701,7 @@ through `hound` (https://github.com/ruuda/hound), Apache-2.0 licensed.
 
 ## 31. audioadapter-buffers
 
-`capture.rs` and its resampling code hand rubato's `Fft` resampler buffers
+`speech/resample.rs` in `jatayu-service` hands rubato's `Fft` resampler buffers
 through `InterleavedSlice`, from `audioadapter-buffers`
 (https://github.com/HEnquist/audioadapter-rs), the buffer-adapter crate
 rubato's own author publishes for `process_into_buffer`'s `Adapter`/
@@ -2586,8 +2586,8 @@ THE SOFTWARE.
 
 ## 42. image
 
-`crates/jatayu-service/src/covers.rs` reads a cover -- JPEG, PNG, WebP,
-GIF or BMP -- and shrinks it to the size a cover is drawn at with `image`
+`crates/jatayu-service-base/src/imaging.rs` reads a picture -- JPEG, PNG,
+WebP, GIF or BMP -- and shrinks it to the size a cover is drawn at with `image`
 (https://github.com/image-rs/image), dual-licensed MIT or Apache-2.0, used
 here under MIT. Reproduced below.
 
@@ -2615,8 +2615,8 @@ SOFTWARE.
 
 ## 43. jpeg-encoder
 
-`crates/jatayu-service/src/covers.rs` encodes every stored cover as a JPEG
-with `jpeg-encoder` (https://github.com/vstroebel/jpeg-encoder), licensed
+`crates/jatayu-service-base/src/imaging.rs` encodes every stored cover as a
+JPEG with `jpeg-encoder` (https://github.com/vstroebel/jpeg-encoder), licensed
 "(MIT OR Apache-2.0) AND IJG", used here under MIT and the IJG terms.
 
 This software is based in part on the work of the Independent JPEG Group:
@@ -4135,7 +4135,7 @@ It embeds, and so this application's binary carries:
 
 ## 66. pdf-extract and lopdf
 
-`jatayu-service`'s `documents::parse::pdf` reads a PDF's text page by page
+`jatayu-service-docs`'s `formats::pdf` reads a PDF's text page by page
 with `pdf-extract` (https://github.com/jrmuizel/pdf-extract, by Jeff
 Muizelaar), and its outline and information dictionary with `lopdf`
 (https://github.com/J-F-Liu/lopdf), on which pdf-extract is built -- pure

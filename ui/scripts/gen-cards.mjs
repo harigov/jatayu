@@ -14,7 +14,7 @@ import { render } from './cards.mjs'
 const here = dirname(fileURLToPath(import.meta.url))
 const out = join(here, '..', '..', 'crates', 'jatayu-core', 'src', 'board', 'cards.json')
 
-const { module: dashboard, close } = await load('/src/lib/dashboard.ts')
+const { module: dashboard, close } = await load('/src/lib/boards/dashboard.ts')
 try {
   writeFileSync(out, render(dashboard))
 } finally {

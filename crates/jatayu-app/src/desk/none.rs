@@ -66,3 +66,9 @@ pub(super) fn set_input_muted(_muted: bool) -> Result<(), String> {
 pub(super) fn input_muted() -> Result<bool, String> {
     Err("Muting the microphone isn't available on this computer yet.".into())
 }
+
+/// The audio library's name for the default input is the microphone's own
+/// here. See [`super::microphone_name`].
+pub(super) fn microphone_name(device: Option<String>) -> Option<String> {
+    device
+}

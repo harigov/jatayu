@@ -401,7 +401,7 @@ impl Shared {
     /// query string. That used to be exactly what it was --
     /// `{scheme}://mail/img/{token}?m={message id}` -- until a token alone
     /// in the path turned out to need a second question answered
-    /// (`protocol.rs`'s router and `jatayu-server`'s equivalent route
+    /// (`protocol/mail.rs`'s router and `jatayu-server`'s equivalent route
     /// both had to read a query parameter neither of the other two mail
     /// addresses needs) before either could look anything up. Both routes
     /// still answer the old shape too, because a body already sanitised
@@ -1422,8 +1422,8 @@ mod tests {
 
     #[test]
     fn a_remote_images_address_carries_the_message_id_in_its_path() {
-        // The shape `jatayu-app/src/protocol.rs` and
-        // `jatayu-server/src/routes.rs` both parse without a `?m=` query
+        // The shape `jatayu-app/src/protocol/mail.rs` and
+        // `jatayu-server/src/routes/mail.rs` both parse without a `?m=` query
         // parameter -- see `Shared::proxy`'s own docs for why the message id
         // moved into the path.
         let out = sanitize(r#"<img src="https://cdn.example.com/a.png">"#, &rewrite());

@@ -7,7 +7,7 @@ import { load } from './harness.mjs'
 const {
   modules: [info],
   close,
-} = await load(['/src/lib/infographic.ts'])
+} = await load(['/src/lib/assistant/infographic.ts'])
 const { frameHeight, infographicOf, pagePath } = info
 
 const card = (name, state, files) => ({ name, state, files })

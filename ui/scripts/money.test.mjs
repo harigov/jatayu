@@ -1,4 +1,4 @@
-// `lib/money.ts`: Money's rules that need no store.
+// `lib/money/money.ts`: Money's rules that need no store.
 //
 // The type checker covers the shape of all this; what it cannot cover is a
 // rule whose failure is quiet. A cent lost to a float, a typed budget read
@@ -22,7 +22,7 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 })
 
-const { module: money, close } = await load('/src/lib/money.ts')
+const { module: money, close } = await load('/src/lib/money/money.ts')
 const {
   ACCOUNT_KIND_LABELS,
   VIEW_ICONS,
