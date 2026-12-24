@@ -22,7 +22,6 @@
   // Add and Arrange belong to the page and stay the same whatever is open.
 
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
-  import { dismissable } from '../../lib/ui/dismiss'
   import { boardActions } from '../../lib/boards/boardbar'
   import { specOf } from '../../lib/boards/dashboard'
   import { friendlyDate } from '../../lib/format'
@@ -31,7 +30,7 @@
   import { overview } from '../../lib/overview/overview.svelte'
   import { rereadPanels } from '../../lib/boards/panelreads'
   import { panels } from '../../lib/ui/panels.svelte'
-  import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import { purpose } from '../../lib/goals/purpose.svelte'
@@ -43,6 +42,7 @@
   import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import LogReading from '../trackers/LogReading.svelte'
+  import Popover from '../ui/Popover.svelte'
   import NeedsAttention from './NeedsAttention.svelte'
   import SetupChecklist from '../onboarding/SetupChecklist.svelte'
 
@@ -55,13 +55,6 @@
   let logging = $state(false)
   /** The catalogue dialog is open: bound to the grid, which draws it. */
   let adding = $state(false)
-
-  // A phone's back button closes the reading field. The grid closes the
-  // catalogue and a card waiting for somewhere to go itself.
-  closesOnBack(
-    () => logging,
-    () => (logging = false),
-  )
 
   // A tray action can ask for the reading field before this view exists to
   // give it.
@@ -209,31 +202,21 @@
     <ListBar spec={listSpec} />
   {/if}
 
-  {#if !phone.on && logging}
-    <div
-      class="logpop"
-      role="dialog"
-      aria-label="Log a habit"
-      style:top={logAt ? `${logAt.top}px` : undefined}
-      style:right={logAt ? `${logAt.right}px` : undefined}
-      use:dismissable={{ onaway: () => (logging = false), within: '[data-action="log"]' }}
-    >
-      <LogReading date={today} onclose={() => (logging = false)} />
-    </div>
-  {/if}
-
-  {#if phone.on && logging}
-    <!-- The reading field, which the top bar's menu raises: a phone has no
-         button for it to hang from. -->
-    <div
-      class="logpop"
-      role="dialog"
-      aria-label="Log a habit"
-      use:dismissable={{ onaway: () => (logging = false) }}
-    >
-      <LogReading date={today} onclose={() => (logging = false)} />
-    </div>
-  {/if}
+  <!-- The reading field. Beside a pointer it hangs from the bar's button; a
+       phone has no button for it to hang from, so the top bar's menu raises
+       it. A phone's back button closes it (`Popover`); the grid closes the
+       catalogue and a card waiting for somewhere to go itself. -->
+  <Popover
+    open={logging}
+    onclose={() => (logging = false)}
+    within={phone.on ? undefined : '[data-action="log"]'}
+    class="logpop"
+    role="dialog"
+    aria-label="Log a habit"
+    style={phone.on ? undefined : logAt ? `top: ${logAt.top}px; right: ${logAt.right}px;` : ''}
+  >
+    <LogReading date={today} onclose={() => (logging = false)} />
+  </Popover>
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -295,7 +278,7 @@
     padding: var(--sp-5) var(--sp-5) var(--fab-clear);
   }
 
-  .logpop {
+  .overview :global(.logpop) {
     position: fixed;
     top: calc(var(--header-h) + var(--sp-4));
     right: var(--sp-4);
@@ -327,25 +310,25 @@
   /* ── A phone ────────────────────────────────────────────────────────
      The header is in the top bar: see `inTopBar`. */
   /* The reading field, under the top bar and as wide as the screen. */
-  :global([data-phone]) .logpop {
+  :global([data-phone]) .overview :global(.logpop) {
     position: fixed;
     top: calc(var(--safe-top) + var(--topbar-h) + var(--sp-2));
     right: var(--sp-3);
     left: var(--sp-3);
     width: auto;
   }
-  :global([data-phone]) .logpop :global(.log) {
+  :global([data-phone]) .overview :global(.logpop .log) {
     min-width: 0;
     max-width: none;
   }
   /* The field and its tick, and the trackers beneath it, a finger's size. */
-  :global([data-phone]) .logpop :global(.line) {
+  :global([data-phone]) .overview :global(.logpop .line) {
     height: 46px;
   }
-  :global([data-phone]) .logpop :global(.line input) {
+  :global([data-phone]) .overview :global(.logpop .line input) {
     align-self: stretch;
   }
-  :global([data-phone]) .logpop :global(.chip) {
+  :global([data-phone]) .overview :global(.logpop .chip) {
     min-height: 40px;
     padding-right: var(--sp-3);
   }

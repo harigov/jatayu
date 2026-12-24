@@ -14,12 +14,12 @@
   import { CATEGORY_COLORS } from '../../lib/screentime/screentime'
   import { screentime } from '../../lib/screentime/screentime.svelte'
   import { plural } from '../../lib/format'
-  import { dismissable } from '../../lib/ui/dismiss'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import type { ScreenCategory, ScreenCategoryId } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import Popover from '../ui/Popover.svelte'
 
   const categories = $derived([...screentime.categories].sort((a, b) => a.sortOrder - b.sortOrder))
 
@@ -126,26 +126,27 @@
                 title="Change the colour"
                 onclick={() => (choosing = choosing === c.id ? null : c.id)}
               ></button>
-              {#if choosing === c.id}
-                {#if phone.on}<div class="scrim" aria-hidden="true"></div>{/if}
-                <div
-                  class="palette"
-                  role="group"
-                  aria-label="Colours"
-                  use:dismissable={{ onaway: () => (choosing = null), within: `.${uid}` }}
-                >
-                  {#each CATEGORY_COLORS as color, n (color)}
-                    <button
-                      class="chip"
-                      class:on={color.toLowerCase() === c.color.toLowerCase()}
-                      style:background={color}
-                      aria-label="Colour {n + 1}"
-                      aria-pressed={color.toLowerCase() === c.color.toLowerCase()}
-                      onclick={() => pickColor(c, color)}
-                    ></button>
-                  {/each}
-                </div>
-              {/if}
+              <Popover
+                open={choosing === c.id}
+                onclose={() => (choosing = null)}
+                within=".{uid}"
+                scrim="quiet"
+                back={false}
+                class="palette"
+                role="group"
+                aria-label="Colours"
+              >
+                {#each CATEGORY_COLORS as color, n (color)}
+                  <button
+                    class="chip"
+                    class:on={color.toLowerCase() === c.color.toLowerCase()}
+                    style:background={color}
+                    aria-label="Colour {n + 1}"
+                    aria-pressed={color.toLowerCase() === c.color.toLowerCase()}
+                    onclick={() => pickColor(c, color)}
+                  ></button>
+                {/each}
+              </Popover>
             </div>
 
             <input
@@ -274,7 +275,7 @@
     opacity: 0.5;
   }
 
-  .palette {
+  .swatch-host :global(.palette) {
     position: absolute;
     z-index: 40;
     top: calc(100% + 6px);
@@ -400,7 +401,7 @@
     flex: 1 1 8em;
     min-height: 44px;
   }
-  :global([data-phone]) .palette {
+  :global([data-phone]) .swatch-host :global(.palette) {
     position: fixed;
     z-index: 68;
     top: calc(var(--safe-top) + var(--sp-4));

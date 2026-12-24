@@ -20,7 +20,6 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { Reading, Tracker } from '../../lib/types'
-  import { dismissable } from '../../lib/ui/dismiss'
   import { focusOnMount } from '../../lib/ui/focus'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import { todayIso } from '../../lib/time'
@@ -29,6 +28,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import TrackerIcon from './TrackerIcon.svelte'
   import LogReading from './LogReading.svelte'
+  import Popover from '../ui/Popover.svelte'
 
   let { journalId, date }: { journalId: string; date: string } = $props()
 
@@ -237,118 +237,116 @@
           {/if}
         </button>
 
-        {#if open === tracker.id}
-          {#if phone.on}<div class="scrim" aria-hidden="true"></div>{/if}
+        <!-- Dismissed by a listener rather than by a sheet of glass over
+             the window: the glass caught the click that dismissed it, so
+             with a chip open the next press on anything -- the app bar
+             most of all -- did nothing. See `lib/ui/dismiss.ts`. -->
+        <Popover
+          open={open === tracker.id}
+          onclose={() => (open = null)}
+          within=".chip"
+          scrim="quiet"
+          back={false}
+          role="dialog"
+          class={['panel', flip && 'flip', up && 'up']}
+          aria-label={tracker.name}
+          style="--c: {tracker.color}"
+          onmount={fitVertically}
+        >
           <!-- Today in the *local* calendar, not in UTC. `toISOString()`
                here would put someone at UTC+5:30 on tomorrow's date from
                18:30, so a reading made on yesterday's page would be stamped
                with the current clock -- the pin at an hour nothing happened
                that this whole design exists to avoid. -->
           {@const timed = date === todayIso()}
-          <!-- Dismissed by a listener rather than by a sheet of glass over
-               the window: the glass caught the click that dismissed it, so
-               with a chip open the next press on anything -- the app bar
-               most of all -- did nothing. See `lib/ui/dismiss.ts`. -->
-          <div
-            class="panel"
-            class:flip
-            class:up
-            role="dialog"
-            aria-label={tracker.name}
-            style="--c: {tracker.color}"
-            use:dismissable={{ onaway: () => (open = null), within: '.chip' }}
-            use:fitVertically
-          >
-            {#if tracker.kind === 'scale'}
-              <p class="lead">How bad, out of {tracker.scaleMax}?</p>
-              <div class="scale">
-                {#each Array.from({ length: tracker.scaleMax + 1 }, (_, i) => i) as n (n)}
-                  <button
-                    class="notch"
-                    style="--w: {n / tracker.scaleMax}"
-                    onclick={() => {
-                      draft = String(n)
-                      commit(tracker, timed ? clockValue(null) : null)
-                    }}>{n}</button
-                  >
-                {/each}
-              </div>
-            {:else}
-              <p class="lead">
-                {tracker.kind === 'dose' ? 'How much did you take?' : 'How much?'}
-              </p>
-              <div class="amount">
-                <button class="step" aria-label="Less" onclick={() => step(tracker, -1)}>
-                  <Icon name="minus" size={15} />
-                </button>
-                <label class="field">
-                  <input
-                    type="number"
-                    inputmode="decimal"
-                    min="0"
-                    step="any"
-                    bind:value={draft}
-                    use:focusOnMount
-                    onkeydown={(e) => {
-                      if (e.key === 'Enter') commit(tracker, timed ? clockValue(null) : null)
-                      if (e.key === 'Escape') open = null
-                    }}
-                  />
-                  {#if tracker.unit}<span class="unit">{tracker.unit}</span>{/if}
-                </label>
-                <button class="step" aria-label="More" onclick={() => step(tracker, 1)}>
-                  <Icon name="plus" size={15} />
-                </button>
-                <button class="add" onclick={() => commit(tracker, timed ? clockValue(null) : null)}
-                  >Add</button
+          {#if tracker.kind === 'scale'}
+            <p class="lead">How bad, out of {tracker.scaleMax}?</p>
+            <div class="scale">
+              {#each Array.from({ length: tracker.scaleMax + 1 }, (_, i) => i) as n (n)}
+                <button
+                  class="notch"
+                  style="--w: {n / tracker.scaleMax}"
+                  onclick={() => {
+                    draft = String(n)
+                    commit(tracker, timed ? clockValue(null) : null)
+                  }}>{n}</button
                 >
-              </div>
-            {/if}
+              {/each}
+            </div>
+          {:else}
+            <p class="lead">
+              {tracker.kind === 'dose' ? 'How much did you take?' : 'How much?'}
+            </p>
+            <div class="amount">
+              <button class="step" aria-label="Less" onclick={() => step(tracker, -1)}>
+                <Icon name="minus" size={15} />
+              </button>
+              <label class="field">
+                <input
+                  type="number"
+                  inputmode="decimal"
+                  min="0"
+                  step="any"
+                  bind:value={draft}
+                  use:focusOnMount
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') commit(tracker, timed ? clockValue(null) : null)
+                    if (e.key === 'Escape') open = null
+                  }}
+                />
+                {#if tracker.unit}<span class="unit">{tracker.unit}</span>{/if}
+              </label>
+              <button class="step" aria-label="More" onclick={() => step(tracker, 1)}>
+                <Icon name="plus" size={15} />
+              </button>
+              <button class="add" onclick={() => commit(tracker, timed ? clockValue(null) : null)}
+                >Add</button
+              >
+            </div>
+          {/if}
 
-            {#if !timed}
-              <p class="hint">
-                Filed under {date} with no time, because this page is not today's.
-              </p>
-            {/if}
+          {#if !timed}
+            <p class="hint">
+              Filed under {date} with no time, because this page is not today's.
+            </p>
+          {/if}
 
-            {#if readings.length}
-              <ul class="log">
-                {#each readings as r (r.id)}
-                  <li>
-                    {#if r.at}
-                      <input
-                        class="time"
-                        type="time"
-                        value={clockValue(r.at)}
-                        aria-label="Time recorded"
-                        onchange={(e) => {
-                          const at = instantAt(e.currentTarget.value)
-                          if (at) void tracking.save({ ...r, at })
-                        }}
-                      />
-                    {:else}
-                      <button
-                        class="time untimed"
-                        title="Give this a time"
-                        onclick={() =>
-                          void tracking.save({ ...r, at: instantAt(clockValue(null)) })}
-                        >no time</button
-                      >
-                    {/if}
-                    <span class="amt">{formatValue(tracker, r.value)}</span>
-                    <IconButton
-                      size="small"
-                      icon="close"
-                      label="Remove this reading"
-                      danger
-                      onclick={() => void tracking.remove(r)}
+          {#if readings.length}
+            <ul class="log">
+              {#each readings as r (r.id)}
+                <li>
+                  {#if r.at}
+                    <input
+                      class="time"
+                      type="time"
+                      value={clockValue(r.at)}
+                      aria-label="Time recorded"
+                      onchange={(e) => {
+                        const at = instantAt(e.currentTarget.value)
+                        if (at) void tracking.save({ ...r, at })
+                      }}
                     />
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
-        {/if}
+                  {:else}
+                    <button
+                      class="time untimed"
+                      title="Give this a time"
+                      onclick={() => void tracking.save({ ...r, at: instantAt(clockValue(null)) })}
+                      >no time</button
+                    >
+                  {/if}
+                  <span class="amt">{formatValue(tracker, r.value)}</span>
+                  <IconButton
+                    size="small"
+                    icon="close"
+                    label="Remove this reading"
+                    danger
+                    onclick={() => void tracking.remove(r)}
+                  />
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </Popover>
       </div>
     {/each}
 
@@ -368,24 +366,24 @@
         <Icon name="plus" size={15} />
       </button>
 
-      {#if logging}
-        {#if phone.on}<div class="scrim" aria-hidden="true"></div>{/if}
-        <div
-          class="panel wide"
-          class:up
-          role="dialog"
-          aria-label="Log a habit"
-          use:dismissable={{ onaway: () => (logging = false), within: '.add' }}
-          use:fitVertically
-        >
-          <LogReading
-            {journalId}
-            {date}
-            entryId={app.storedEntryId}
-            onclose={() => (logging = false)}
-          />
-        </div>
-      {/if}
+      <Popover
+        open={logging}
+        onclose={() => (logging = false)}
+        within=".add"
+        scrim="quiet"
+        back={false}
+        role="dialog"
+        aria-label="Log a habit"
+        class={['panel wide', up && 'up']}
+        onmount={fitVertically}
+      >
+        <LogReading
+          {journalId}
+          {date}
+          entryId={app.storedEntryId}
+          onclose={() => (logging = false)}
+        />
+      </Popover>
     </div>
   </div>
 {/if}
@@ -408,7 +406,7 @@
     color: var(--fg);
   }
 
-  .panel.wide {
+  .slot :global(.panel.wide) {
     padding: 0;
   }
 
@@ -493,7 +491,7 @@
 
   /* ── The panel ─────────────────────────────────────────────────────── */
 
-  .panel {
+  .slot :global(.panel) {
     position: absolute;
     z-index: 21;
     top: calc(100% + 6px);
@@ -506,12 +504,12 @@
     box-shadow: var(--shadow-lg);
   }
 
-  .panel.flip {
+  .slot :global(.panel.flip) {
     left: auto;
     right: 0;
   }
 
-  .panel.up {
+  .slot :global(.panel.up) {
     top: auto;
     bottom: calc(100% + 6px);
   }
@@ -689,9 +687,9 @@
     background: none;
     color: var(--fg-muted);
   }
-  :global([data-phone]) .panel,
-  :global([data-phone]) .panel.flip,
-  :global([data-phone]) .panel.up {
+  :global([data-phone]) .slot :global(.panel),
+  :global([data-phone]) .slot :global(.panel.flip),
+  :global([data-phone]) .slot :global(.panel.up) {
     position: fixed;
     z-index: 68;
     top: auto;
@@ -704,11 +702,11 @@
     );
     overflow-y: auto;
   }
-  :global(:root[data-phone][data-keyboard]) .panel {
+  :global(:root[data-phone][data-keyboard]) .slot :global(.panel) {
     bottom: var(--sp-3);
     max-height: calc(100dvh - var(--safe-top) - var(--sp-8));
   }
-  :global([data-phone]) .panel.wide :global(.log) {
+  :global([data-phone]) .slot :global(.panel.wide .log) {
     min-width: 0;
     max-width: none;
   }
