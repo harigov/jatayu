@@ -783,9 +783,11 @@ impl Message {
 pub struct Conversation {
     pub id: ConversationId,
     /// Drawn in the history list. Starts empty and is filled from the first
-    /// user message rather than by asking the model to name it — a title is
-    /// not worth a second round trip, and the first thing someone typed is a
-    /// better label than a model's summary of it anyway.
+    /// user message ([`Conversation::title_of`]), so a thread is never without
+    /// a name; the small model then gives a chat a short one of its own
+    /// (`jatayu_service::agent::title`), and the person may write another.
+    /// Only a title that is still the first message's is ever replaced by the
+    /// model's.
     pub title: String,
     pub created_at: Timestamp,
     /// Bumped on every message, so the history list sorts by recency of use
@@ -864,6 +866,52 @@ impl Conversation {
             _ => cut.trim_end(),
         };
         format!("{}\u{2026}", trimmed.trim_end())
+    }
+
+    /// The name a thread takes from `message` when it opens the thread: its
+    /// own words, without the fenced line naming a web page that may follow
+    /// them, or the file name of a picture sent with nothing said.
+    pub fn title_of(message: &Message) -> String {
+        let own = crate::prompt::own_words(&message.content);
+        let words = if own.trim().is_empty() { message.content.as_str() } else { own };
+        let title = Self::title_from(words);
+        match message.attachments.first() {
+            Some(picture) if title.is_empty() => Self::title_from(&picture.filename),
+            _ => title,
+        }
+    }
+
+    /// Longest a title somebody writes may be: room for a sentence, and no
+    /// more than a list can show.
+    pub const MAX_NAME_CHARS: usize = 120;
+
+    /// A title as somebody wrote it, on one line and no longer than
+    /// [`Self::MAX_NAME_CHARS`]. Empty when there is nothing in it.
+    pub fn written_title(text: &str) -> String {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let cut: String = flat.chars().take(Self::MAX_NAME_CHARS).collect();
+        cut.trim_end().to_string()
+    }
+
+    /// A title as a model wrote it: on one line, without the quotation marks
+    /// or the full stop it was told to leave out, and cut like
+    /// [`Self::title_from`]. Empty when it had none to give.
+    pub fn model_title(text: &str) -> String {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let full_stop = |t: &str| -> usize {
+            // One full stop goes; an ellipsis is part of the name.
+            if t.ends_with('.') && !t.ends_with("..") { t.len() - 1 } else { t.len() }
+        };
+        let mut bare = flat.trim_matches(['#', '*', '`', ' ']);
+        bare = &bare[..full_stop(bare)];
+        for (open, close) in [('"', '"'), ('\u{201c}', '\u{201d}'), ('\'', '\'')] {
+            let inner = bare.strip_prefix(open).and_then(|t| t.strip_suffix(close));
+            // Quotes around the whole of it, not `"Dune" and "Emma"`.
+            if let Some(inner) = inner.filter(|t| !t.contains([open, close])) {
+                bare = &inner[..full_stop(inner)];
+            }
+        }
+        Self::title_from(bare)
     }
 }
 

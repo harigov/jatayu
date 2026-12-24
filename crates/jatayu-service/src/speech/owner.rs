@@ -497,6 +497,10 @@ mod checked {
         fn may_hang(&self) -> bool {
             self.inner.may_hang()
         }
+
+        fn hears_early(&self) -> bool {
+            self.inner.hears_early()
+        }
     }
 }
 

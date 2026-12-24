@@ -111,6 +111,7 @@ export const desktopApi = {
     mode: VoiceTypingKeyMode | null = null,
     clean: boolean | null = null,
     finishAfterPause: number | null = null,
+    live: boolean | null = null,
   ) =>
     invoke<VoiceTypingSettings>('set_voice_typing_settings', {
       enabled,
@@ -118,6 +119,7 @@ export const desktopApi = {
       mode,
       clean,
       finishAfterPause,
+      live,
     }),
 
   /**

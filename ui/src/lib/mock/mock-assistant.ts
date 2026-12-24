@@ -128,6 +128,7 @@ export const MOCK_ASSISTANT_COMMANDS: ReadonlySet<string> = new Set([
   'list_conversations',
   'new_conversation',
   'conversation_messages',
+  'rename_conversation',
   'delete_conversation',
   'confirm_tool_call',
   'cancel_turn',
@@ -172,6 +173,14 @@ export function mockAssistant(cmd: string, args: Record<string, unknown>): unkno
 
     case 'conversation_messages':
       return agentMessages.filter((m) => m.conversationId === args.id)
+
+    case 'rename_conversation': {
+      const thread = conversations.find((c) => c.id === args.id)
+      if (!thread) throw new VaultError('not_found', 'no such conversation')
+      thread.title = str(args.title).split(/\s+/).filter(Boolean).join(' ')
+      if (!thread.title) throw new VaultError('invalid', 'a conversation needs a name')
+      return thread
+    }
 
     case 'delete_conversation': {
       const i = conversations.findIndex((c) => c.id === args.id)

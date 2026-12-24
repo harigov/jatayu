@@ -265,6 +265,40 @@ impl Vault {
         Ok(())
     }
 
+    /// Give a conversation the title somebody wrote for it, and hand it back
+    /// as stored. When it was last spoken in stays as it was: a thread
+    /// renamed is not a thread that moved.
+    pub fn rename_conversation(&self, id: ConversationId, title: &str) -> Result<Conversation> {
+        let title = Conversation::written_title(title);
+        if title.is_empty() {
+            return Err(Error::Invalid("a conversation needs a name".into()));
+        }
+        let _editing = self.editing_conversations();
+        let mut conversation = self.conversation(id)?;
+        conversation.title = title;
+        self.save_conversation(&conversation)?;
+        Ok(conversation)
+    }
+
+    /// Call a conversation `title`, if it is still called `was`: whether it
+    /// was. For a title nobody wrote, which must not replace one somebody did.
+    pub fn name_conversation(&self, id: ConversationId, was: &str, title: &str) -> Result<bool> {
+        let _editing = self.editing_conversations();
+        let mut conversation = self.conversation(id)?;
+        if conversation.title != was {
+            return Ok(false);
+        }
+        conversation.title = title.to_string();
+        self.save_conversation(&conversation)?;
+        Ok(true)
+    }
+
+    /// Held from reading a conversation to writing it back, so that a turn
+    /// being saved and somebody renaming its thread do not undo each other.
+    fn editing_conversations(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.edit_locks.conversations.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// Delete a conversation and its messages. Kept in Recently deleted
     /// first, unless it is the transcript of a routine run or a background
     /// job: those are housekeeping that cleans itself up with the run or job,
@@ -339,8 +373,8 @@ impl Vault {
     /// The two go together because they are never wanted apart: a message
     /// that did not move its conversation to the top of the history list is
     /// a message somebody will fail to find again. The thread is also named
-    /// here, from the first thing the person typed -- see
-    /// [`Conversation::title_from`] for why that beats asking the model.
+    /// here, from the first thing the person typed ([`Conversation::title_of`]),
+    /// until the small model or the person gives it a better name.
     ///
     /// A failure to update the conversation is not allowed to lose the
     /// message: the touch is best-effort. See [`Vault::save_messages`].
@@ -362,6 +396,7 @@ impl Vault {
         let Some(first) = messages.first() else { return Ok(()) };
         let thread = first.conversation_id;
         debug_assert!(messages.iter().all(|m| m.conversation_id == thread), "one thread at a time");
+        let _editing = self.editing_conversations();
         let touched = match self.conversation(thread) {
             Ok(mut conversation) => {
                 for message in messages.iter().filter(|m| m.conversation_id == thread) {
@@ -646,13 +681,6 @@ impl Vault {
 fn touch(conversation: &mut Conversation, message: &Message) {
     conversation.updated_at = message.created_at.max(conversation.updated_at);
     if conversation.title.is_empty() && message.role == crate::agent::Role::User {
-        conversation.title = Conversation::title_from(&message.content);
-        // A picture sent with nothing said is named by its file, rather than
-        // leaving a thread with no name at all.
-        if conversation.title.is_empty()
-            && let Some(picture) = message.attachments.first()
-        {
-            conversation.title = Conversation::title_from(&picture.filename);
-        }
+        conversation.title = Conversation::title_of(message);
     }
 }

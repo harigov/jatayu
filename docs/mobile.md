@@ -591,8 +591,12 @@ them.
 - **Using it.** Dictate streams 16 kHz audio over `/v1/dictation`; Rewrite
   sends the selection (or the text before the cursor) to `rewrite_selection`;
   Ask sends the spoken instruction to read-only `ask_assistant`. All three
-  send bounded text around the cursor as context and show a preview before
-  inserting anything, with Undo. Ask never sees Money or Health.
+  send bounded text around the cursor as context, and have Undo. Rewrite and Ask
+  show a preview before inserting anything. What is dictated goes in the field
+  as it is said, as marked text (`InField`; composing text on Android), and the
+  written-up text takes its place; a request to Ask stays in the bar. Pressing a
+  key or moving the cursor leaves the words as they are and stops the
+  dictation. Ask never sees Money or Health.
 - **iOS microphone.** iOS gives a keyboard extension no microphone of its
   own. A web page inside one can have it, under the app's permission, so a
   `WKWebView` too small to see captures it with `getUserMedia` and passes PCM

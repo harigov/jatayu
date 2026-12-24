@@ -324,6 +324,7 @@ impl Service {
         from: HeardFrom,
         client: &ClientSpeech,
     ) -> CommandResult<LiveTranscription> {
+        let early = matches!(occasion, Occasion::Dictation);
         let (detector, transcriber) = self.listening_parts(tuning, occasion, from, client).await?;
         // Loading a recogniser on this computer takes seconds -- 2.4 on a
         // quiet 12-core desktop, 6.7 on a busy one -- and used to begin with
@@ -332,7 +333,13 @@ impl Service {
         // here can refuse any more, it loads while the person is still
         // talking, and the first utterance waits only for what is left.
         transcriber.warm();
-        Ok(LiveTranscription::start(detector, transcriber))
+        // Dictated words are watched as they are said. A conversation answers
+        // whole turns and has no use for half of one.
+        Ok(if early {
+            LiveTranscription::start_hearing_early(detector, transcriber)
+        } else {
+            LiveTranscription::start(detector, transcriber)
+        })
     }
 
     /// What [`Self::client_transcription`] listens with, apart: the detector

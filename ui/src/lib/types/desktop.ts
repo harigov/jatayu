@@ -49,6 +49,9 @@ export interface VoiceTypingSettings {
   /** Listening hands-free, stop and type after this many seconds of quiet
    *  following what was said; 0 waits for the key. */
   finishAfterPause: number
+  /** Put the words in the field while they are being said, where the desktop
+   *  allows it; off, they are typed when it ends. */
+  live: boolean
   key: KeyStatus
   /** How the answer is pasted on this desktop. */
   platform: 'wayland' | 'x11' | 'windows' | 'macos'

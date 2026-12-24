@@ -255,7 +255,7 @@ pub fn link_over(
                     Some(Frame::Text(raw)) => match serde_json::from_str::<ServerMessage>(&raw) {
                         Ok(ServerMessage::Event { event }) => {
                             match &event {
-                                DictationEvent::Heard { text } => heard.clone_from(text),
+                                DictationEvent::Heard { text, .. } => heard.clone_from(text),
                                 DictationEvent::Ended { .. } => ended = true,
                                 _ => {}
                             }
@@ -368,14 +368,16 @@ mod tests {
         assert!(matches!(w.session_in.recv().await, Some(DictationInput::Stop)));
 
         w.session_out.send(DictationEvent::State { state: DictationState::Listening }).unwrap();
-        w.session_out.send(DictationEvent::Heard { text: "hello there".into() }).unwrap();
+        w.session_out
+            .send(DictationEvent::Heard { text: "hello there".into(), pending: String::new() })
+            .unwrap();
         assert!(matches!(
             w.client.events.recv().await,
             Some(DictationEvent::State { state: DictationState::Listening })
         ));
         assert!(matches!(
             w.client.events.recv().await,
-            Some(DictationEvent::Heard { text }) if text == "hello there"
+            Some(DictationEvent::Heard { text, .. }) if text == "hello there"
         ));
     }
 
@@ -411,7 +413,7 @@ mod tests {
         let mut client = link_over(down_rx, up_tx);
         down_tx
             .send(text(&ServerMessage::Event {
-                event: DictationEvent::Heard { text: "half".into() },
+                event: DictationEvent::Heard { text: "half".into(), pending: "half".into() },
             }))
             .unwrap();
         drop(down_tx);

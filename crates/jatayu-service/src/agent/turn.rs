@@ -929,11 +929,8 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     if prompt.trim().is_empty()
         && pictures.is_empty()
         && let Some(first) = files.first().and_then(|id| vault.file(*id).ok())
-        && let Ok(mut thread) = vault.conversation(conversation)
-        && thread.title.is_empty()
     {
-        thread.title = Conversation::title_from(&first.name);
-        let _ = vault.save_conversation(&thread);
+        let _ = vault.name_conversation(conversation, "", &Conversation::title_from(&first.name));
     }
 
     let thread = vault.messages(conversation)?;

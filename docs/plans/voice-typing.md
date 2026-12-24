@@ -12,6 +12,9 @@ heard since November 2026, when the pill at the bottom of the screen gave way
 to the panel:
 listening, with a level meter, then working out the words, writing, done.
 
+Since December 2026 the words are in the field while they are being said, where
+the desktop allows it: see [words-as-you-speak.md](words-as-you-speak.md).
+
 It is writing help ([writing-tools.md](writing-tools.md)) with a microphone
 where the selection was, listening through the same dictation session as
 mail's write-by-voice ([listen.md](listen.md)), and it reuses all of it.
@@ -29,7 +32,7 @@ dictation", and its record is `WritingAction::Dictate`.
 | Speech | `speech::dictate` (`Service::dictation_open`) | Mail's write-by-voice session: voice mode's detector and recogniser, cut at pauses so most of it is worked out while the person is still talking; it ends on Stop, after 15 s of quiet or after 3 minutes, and feeds silence after somebody cut off mid-sentence so their last words are kept. |
 | Shell | `jatayu-app/src/voicetyping/{mod,pill,paste}.rs`, `hotkey.rs`, `portal.rs` | The key (press and release), the work (mic → dictation session → `dictate` → paste), the card in the panel, the paste window, the paste. |
 | Paste window | `ui/voice-typing.html`, `ui/src/voicetyping/` | A page that draws nothing, in a window shown only for the moment of a paste on Wayland. |
-| Setting | `~/.config/jatayu/voice-typing.json` | On/off, the shortcut, toggle or hold, write-up on or off, the pause that finishes it (`finishAfterPause`, seconds, 0 = the key only). Per machine. The RemoteDesktop restore token stays in `writing.json` and is shared. |
+| Setting | `~/.config/jatayu/voice-typing.json` | On/off, the shortcut, toggle or hold, write-up on or off, the pause that finishes it (`finishAfterPause`, seconds, 0 = the key only), whether the words go in as they are said (`live`). Per machine. The RemoteDesktop restore token stays in `writing.json` and is shared. |
 
 ## A dictation, start to finish
 

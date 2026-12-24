@@ -2357,6 +2357,12 @@ characters of them), and the model is told when the start has been left out.
 What has to survive longer than that is what its [memory](#who-it-works-for)
 is for. The vault keeps every word either way; this is only what is read back.
 
+A new conversation is called by the start of its first question, and a moment
+after the first answer the small model gives it a short name (`agent/title.rs`).
+It is sent what you said, and never the answer, which may quote your journal or
+your mail. You can rename a conversation from its title, or its menu in the
+list, and a name you gave is never written over.
+
 ### What it can see
 
 With every message from the rail goes **what is on screen**: which app, what

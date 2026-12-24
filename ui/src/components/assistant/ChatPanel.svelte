@@ -29,13 +29,16 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import { pref } from '../../lib/prefs'
   import { app } from '../../lib/state.svelte'
+  import type { ConversationSummary } from '../../lib/types'
   import AssistantCompanion from './AssistantCompanion.svelte'
   import ChatThread from './ChatThread.svelte'
+  import RenameConversation from './RenameConversation.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   let showHistory = $state(false)
+  let renaming = $state<ConversationSummary | null>(null)
 
   // ── The bird ────────────────────────────────────────────────────────
   //
@@ -251,6 +254,12 @@
               <span class="count">{thread.messages}</span>
             </button>
             <IconButton
+              icon="pencil"
+              label="Rename {thread.title || 'Untitled'}"
+              size="small"
+              onclick={() => (renaming = thread)}
+            />
+            <IconButton
               icon="trash"
               label="Delete {thread.title || 'Untitled'}"
               size="small"
@@ -285,6 +294,10 @@
     <ChatThread variant="rail" />
   {/if}
 </aside>
+
+{#if renaming}
+  <RenameConversation thread={renaming} onclose={() => (renaming = null)} />
+{/if}
 
 <style>
   .panel {
