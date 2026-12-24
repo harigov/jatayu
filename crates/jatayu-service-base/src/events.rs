@@ -297,429 +297,297 @@ pub enum Op {
     Deleted,
 }
 
-/// What a write touched.
+/// The one place a kind is written down: its name, the scope that may be told
+/// of it, and the [`RecordKind`] it is, where it is either.
 ///
-/// Coarser than a table on purpose. A listener uses this to decide which list
-/// to reload, and the lists in the interface are per app, not per table -- so
-/// "something in the task domain moved" is the useful granularity and "row
-/// 4f3a of `time_blocks` was updated" is not.
-///
-/// Adding an app adds a variant here, and the interface's router gains one
-/// arm. That is the whole cost of a new domain on this side.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Kind {
-    Journal,
-    Entry,
-    /// Writing that is not a day. See `jatayu_core::note`.
-    Note,
-    /// A shape an entry, a note or a meeting's notes start from. See
-    /// `jatayu_core::template`.
-    Template,
-    Project,
-    Task,
-    Block,
-    Calendar,
-    Event,
-    Shelf,
-    Item,
-    Log,
-    Tracker,
-    Reading,
-    /// A part of a life. The axis every balance chart is drawn against.
-    Area,
-    /// An outcome under an area.
-    Goal,
-    /// A mailbox provider signed in to. See `jatayu_core::account`.
-    Account,
-    /// A folder or a Gmail label, synced from an account. See
-    /// `jatayu_core::mail`.
-    Mailbox,
-    /// A conversation of mail messages -- not to be confused with
-    /// [`Kind::Conversation`], the assistant's own.
-    Thread,
-    /// A message being written -- by a person, by the assistant, or by the
-    /// auto-draft pass phase 7 adds.
-    Draft,
-    Conversation,
-    /// The assistant's standing work.
-    Routine,
-    /// One run of it. What the count on the app bar is drawn from.
-    RoutineRun,
-    /// Work the assistant took on in the background. See
-    /// `jatayu_core::job`.
-    Job,
-    /// Work the assistant prepared and did not do. See
-    /// `jatayu_core::proposal`.
-    Proposal,
-    Memory,
-    /// A process the assistant was given for a certain kind of request. See
-    /// `jatayu_core::agent::Skill`.
-    Skill,
-    /// A topic in the tree the assistant's memories are filed under. See
-    /// `jatayu_core::agent::topics`.
-    MemoryTopic,
-    /// Something the assistant changed on its own, kept to be undone. See
-    /// `jatayu_core::agent::changes`.
-    Change,
-    /// A call being recorded, or the history row of one that was. See
-    /// `jatayu_core::meeting`.
-    Recording,
-    /// What was said in a call, kept beside its note.
-    Transcript,
-    /// A voice the meetings feature can recognise.
-    Voiceprint,
-    /// What was measured of an event. Raised by what writes them on their own
-    /// -- past meetings worked out, an import; one that came of saving a
-    /// transcript is announced as the transcript.
-    Observation,
-    /// Something followed in the Feed.
-    NewsSource,
-    /// A story in the Feed. A refresh raises one with no id, meaning
-    /// "reload the list", as a mail sync pass does for threads.
-    Story,
-    /// Up Next changed. Something added in the background (a show's new
-    /// episode, a top-up from Recommended) raises one with no id.
-    Queue,
-    /// Something was read, heard or watched -- progress recorded or
-    /// forgotten.
-    Consumption,
-    /// A linked bank. Its sync state is not announced on its own: a sync
-    /// that changed anything raises [`Kind::Txn`].
-    BankLink,
-    /// An account a bank brought, or one kept by hand.
-    BankAccount,
-    /// A transaction. A sync raises one with no id, meaning "reload".
-    Txn,
-    /// A spending or income category, with its budget.
-    MoneyCategory,
-    /// A rule that sorts transactions as they arrive.
-    MoneyRule,
-    /// A stock, or the prices of any. New prices raise one with no id. No
-    /// `RecordKind`: all the stocks are one sealed record. See
-    /// `jatayu_core::money::stocks`.
-    Stock,
-    /// What was said about a subscription. No id and no `RecordKind`, for
-    /// the same reason.
-    Subscription,
-    /// A person's label for an app or a site in Screen time.
-    ScreenApp,
-    /// A category screen time is filed under.
-    ScreenCategory,
-    /// Screen time was recorded or forgotten. Never with an id: heartbeats
-    /// arrive every half minute from every collector, and what a listener
-    /// does about any of them is reload what it shows.
-    ScreenSpan,
-    /// A file in the files catalog. The reconciler raises one with no id,
-    /// meaning "reload", after a pass that changed anything.
-    File,
-    /// An album of files.
-    Album,
-    /// A connection health data arrives through -- the Apple export, this
-    /// app on a phone, a fetched service.
-    HealthSource,
-    Workout,
-    /// A medication or supplement.
-    Medication,
-    /// A dose taken or skipped.
-    Dose,
-    /// A condition and its care plan.
-    Condition,
-    LabResult,
-    /// A clinical document.
-    HealthDocument,
-    Allergy,
-    Food,
-    Meal,
-    /// A body check-in.
-    BodyCheckin,
-    /// A mood, check-in, pain or injury in Mind.
-    HealthEntry,
-    /// Health samples arrived or were deleted. Never with an id, for
-    /// [`Kind::ScreenSpan`]'s reason: a phone pushes every hour, and what a
-    /// listener does about any of it is reload what it shows.
-    HealthSample,
-    /// Something to get better at. See `jatayu_core::practice`.
-    PracticeTopic,
-    /// A card, a case, a round of questions or a chapter waiting to be read.
-    PracticeItem,
-    /// An arranged page of cards -- the Overview, Health's dashboard, the
-    /// mail home or the Feed's home. See `jatayu_core::board`.
-    Board,
-    /// The vault's own settings: auto-lock, the assistant's configuration.
-    Settings,
-    /// The assistant's book: the person's priorities and pauses, the
-    /// picture, each time it reached them. Never with an id. See
-    /// `jatayu_service::agent::proactive`.
-    AssistantBook,
-    /// One of [`crate::supervisor::Supervisor`]'s long-lived keyed tasks --
-    /// today nothing but the tests, since phase 0 registers no factories;
-    /// later, one IMAP account's sync.
-    ///
-    /// Not tied to any command's `change:` -- see `command.rs`'s module
-    /// doc -- because nothing calls one yet. `ui/scripts/gen-api.mjs`
-    /// therefore leaves it out of the generated `ChangeKind` union until a
-    /// command exposes a task's status; the event still carries the string
-    /// correctly over the wire in the meantime, a client simply has nothing
-    /// typed to switch on. This is deliberate groundwork, not an oversight:
-    /// the variant has to exist before the first task does, and the first
-    /// task is mail's, not phase 0's.
-    BackgroundTask,
-    /// Something went into, came out of, or left Recently deleted -- see
-    /// `jatayu_core::trash`. Raised beside the restored record's own change.
-    Trash,
-    /// The person's notices settings changed: a standing request made or
-    /// ended, a source's choice, being away -- see `jatayu_core::notice`.
-    /// Never raised by the router's own log, which is bookkeeping beside
-    /// whatever raised a notice and is read by polling.
-    Notice,
-}
+/// A macro rather than a `const` table beside the enum, because it keeps what
+/// the hand-written matches gave: a kind with a row missing, or a
+/// [`RecordKind`] with none, does not compile. A table searched at run time
+/// would answer "no scope" for a forgotten row, and the enum would still have
+/// to be typed a second time.
+macro_rules! kinds {
+    (
+        $(#[$meta:meta])*
+        pub enum Kind {
+            $(
+                $(#[$doc:meta])*
+                $variant:ident { $(scope: $scope:ident)? $(, record: $record:ident)? },
+            )*
+        }
+    ) => {
+        $(#[$meta])*
+        pub enum Kind {
+            $($(#[$doc])* $variant,)*
+        }
 
-impl Kind {
-    /// The scope a client must hold to be told about a change of this kind,
-    /// or `None` for a kind no single scope covers.
-    ///
-    /// A change names no content -- a kind, an operation, perhaps an id --
-    /// but "a transaction was written" and "a dose was taken" are still
-    /// things a token that may read neither has no business learning, and an
-    /// id is something to ask for by. The answer is the scope of the
-    /// commands that raise the kind, from the command table.
-    ///
-    /// `Settings` and `BackgroundTask` are `None`: the first is raised under
-    /// a dozen different scopes, the second is a supervisor task's status
-    /// (a mailbox's sync, a bank link's) that no client other than a whole
-    /// copy of the application draws. A `None` kind reaches only a client
-    /// holding [`Scope::All`]. An exhaustive match with no wildcard, so a
-    /// kind added without an answer here does not compile.
-    pub fn scope(self) -> Option<Scope> {
-        match self {
-            Kind::Journal | Kind::Entry => Some(Scope::Journals),
-            Kind::Note => Some(Scope::Notes),
-            Kind::Template => Some(Scope::Templates),
-            Kind::Project | Kind::Task | Kind::Block => Some(Scope::Tasks),
-            Kind::Calendar | Kind::Event => Some(Scope::Calendars),
-            Kind::Shelf | Kind::Item | Kind::Log => Some(Scope::Library),
-            Kind::Tracker | Kind::Reading => Some(Scope::Trackers),
-            Kind::Area | Kind::Goal => Some(Scope::Purpose),
-            Kind::Account => Some(Scope::Accounts),
-            Kind::Mailbox | Kind::Thread | Kind::Draft => Some(Scope::Mail),
-            Kind::Conversation
-            | Kind::Routine
-            | Kind::RoutineRun
-            | Kind::Job
-            | Kind::Proposal
-            | Kind::Memory
-            | Kind::Skill
-            | Kind::MemoryTopic
-            | Kind::Change
-            | Kind::AssistantBook
-            | Kind::Notice => Some(Scope::Agent),
-            // An observation is of a meeting: whoever may not read one has no
-            // use for hearing that its numbers changed.
-            Kind::Recording | Kind::Transcript | Kind::Voiceprint | Kind::Observation => {
-                Some(Scope::Meetings)
+        impl Kind {
+            /// Every kind, in the order declared.
+            pub const ALL: &[Kind] = &[$(Kind::$variant),*];
+
+            /// The scope a client must hold to be told about a change of this
+            /// kind, or `None` for a kind no single scope covers.
+            ///
+            /// A change names no content -- a kind, an operation, perhaps an
+            /// id -- but "a transaction was written" and "a dose was taken"
+            /// are still things a token that may read neither has no business
+            /// learning, and an id is something to ask for by. The answer is
+            /// the scope of the commands that raise the kind, from the command
+            /// table.
+            ///
+            /// `Settings` and `BackgroundTask` are `None`: the first is raised
+            /// under a dozen different scopes, the second is a supervisor
+            /// task's status (a mailbox's sync, a bank link's) that no client
+            /// other than a whole copy of the application draws. A `None` kind
+            /// reaches only a client holding [`Scope::All`].
+            pub fn scope(self) -> Option<Scope> {
+                match self {
+                    $(Kind::$variant => maybe!($(Scope::$scope)?),)*
+                }
             }
-            Kind::NewsSource | Kind::Story | Kind::Queue | Kind::Consumption => Some(Scope::News),
-            Kind::BankLink
-            | Kind::BankAccount
-            | Kind::Txn
-            | Kind::MoneyCategory
-            | Kind::MoneyRule
-            | Kind::Stock
-            | Kind::Subscription => Some(Scope::Money),
-            Kind::ScreenApp | Kind::ScreenCategory | Kind::ScreenSpan => Some(Scope::ScreenTime),
-            Kind::File | Kind::Album => Some(Scope::Files),
-            Kind::HealthSource
-            | Kind::Workout
-            | Kind::Medication
-            | Kind::Dose
-            | Kind::Condition
-            | Kind::LabResult
-            | Kind::HealthDocument
-            | Kind::Allergy
-            | Kind::Food
-            | Kind::Meal
-            | Kind::BodyCheckin
-            | Kind::HealthEntry
-            | Kind::HealthSample => Some(Scope::Health),
-            Kind::PracticeTopic | Kind::PracticeItem => Some(Scope::Practice),
-            // Pages of cards are arranged by commands every whole copy of
-            // the app may call.
-            Kind::Board => Some(Scope::All),
-            // Entries of every domain: only a whole copy of the app is told.
-            Kind::Settings | Kind::BackgroundTask | Kind::Trash => None,
         }
-    }
+
+        /// [`Kind`] is coarser than [`RecordKind`] on the mail side (a mail
+        /// message or a mail op never gets its own change event -- both are
+        /// reported as `Kind::Thread`, see `domains::mail`) and has kinds that
+        /// are not records at all (`Settings`, `BackgroundTask`). So neither
+        /// direction is total; both are still an exhaustive match with no
+        /// wildcard, so a variant added to either enum without a row in the
+        /// table fails to compile rather than silently falling through.
+        impl TryFrom<Kind> for RecordKind {
+            type Error = ();
+
+            fn try_from(kind: Kind) -> Result<RecordKind, ()> {
+                match kind {
+                    $(Kind::$variant => maybe!($(RecordKind::$record)?).ok_or(()),)*
+                }
+            }
+        }
+
+        /// The reverse of [`TryFrom<Kind> for RecordKind`]. `Err(())` for the
+        /// record kinds no `Change` is ever raised for by their own name: a
+        /// mail message and a mail op are both folded into `Kind::Thread`, and
+        /// the assistant's own message is folded into `Kind::Conversation` --
+        /// see `agent.rs`'s `written` and `domains::mail`.
+        impl TryFrom<RecordKind> for Kind {
+            type Error = ();
+
+            fn try_from(kind: RecordKind) -> Result<Kind, ()> {
+                match kind {
+                    $($(RecordKind::$record => Ok(Kind::$variant),)?)*
+                    // Folded into `Kind::Thread` -- see this impl's docs.
+                    RecordKind::MailMessage | RecordKind::Op => Err(()),
+                    // Folded into `Kind::Conversation` -- see this impl's docs.
+                    RecordKind::Message => Err(()),
+                    // Never announced: nothing on screen lists writing help
+                    // yet. See `domains::writing`'s command table.
+                    RecordKind::WritingAssist => Err(()),
+                }
+            }
+        }
+    };
 }
 
-/// [`Kind`] is coarser than [`RecordKind`] on the mail side (a mail message
-/// or a mail op never gets its own change event -- both are reported as
-/// `Kind::Thread`, see `domains::mail`) and carries two things that are not
-/// records at all (`Settings`, `BackgroundTask`). So neither direction is
-/// total; both are still an exhaustive match with no wildcard, so a variant
-/// added to either enum without a line here fails to compile rather than
-/// silently falling through.
-impl TryFrom<Kind> for RecordKind {
-    type Error = ();
-
-    fn try_from(kind: Kind) -> Result<RecordKind, ()> {
-        match kind {
-            Kind::Journal => Ok(RecordKind::Journal),
-            Kind::Entry => Ok(RecordKind::Entry),
-            Kind::Note => Ok(RecordKind::Note),
-            Kind::Template => Ok(RecordKind::Template),
-            Kind::Project => Ok(RecordKind::Project),
-            Kind::Task => Ok(RecordKind::Task),
-            Kind::Block => Ok(RecordKind::Block),
-            Kind::Calendar => Ok(RecordKind::Calendar),
-            Kind::Event => Ok(RecordKind::Event),
-            Kind::Shelf => Ok(RecordKind::Kind),
-            Kind::Item => Ok(RecordKind::Item),
-            Kind::Log => Ok(RecordKind::Log),
-            Kind::Tracker => Ok(RecordKind::Tracker),
-            Kind::Reading => Ok(RecordKind::Reading),
-            Kind::Area => Ok(RecordKind::Area),
-            Kind::Goal => Ok(RecordKind::Goal),
-            Kind::Account => Ok(RecordKind::Account),
-            Kind::Mailbox => Ok(RecordKind::Mailbox),
-            Kind::Thread => Ok(RecordKind::Thread),
-            Kind::Draft => Ok(RecordKind::Draft),
-            Kind::Conversation => Ok(RecordKind::Conversation),
-            Kind::Routine => Ok(RecordKind::Routine),
-            Kind::RoutineRun => Ok(RecordKind::RoutineRun),
-            Kind::Job => Ok(RecordKind::Job),
-            Kind::Proposal => Ok(RecordKind::Proposal),
-            Kind::Memory => Ok(RecordKind::Memory),
-            Kind::Skill => Ok(RecordKind::Skill),
-            Kind::MemoryTopic => Ok(RecordKind::MemoryTopic),
-            Kind::Change => Ok(RecordKind::Change),
-            Kind::Recording => Ok(RecordKind::Recording),
-            Kind::Transcript => Ok(RecordKind::Transcript),
-            Kind::Voiceprint => Ok(RecordKind::Voiceprint),
-            Kind::Observation => Ok(RecordKind::Observation),
-            Kind::NewsSource => Ok(RecordKind::NewsSource),
-            Kind::Story => Ok(RecordKind::Story),
-            Kind::Queue | Kind::Consumption => Err(()),
-            Kind::BankLink => Ok(RecordKind::BankLink),
-            Kind::BankAccount => Ok(RecordKind::BankAccount),
-            Kind::Txn => Ok(RecordKind::Txn),
-            Kind::MoneyCategory => Ok(RecordKind::MoneyCategory),
-            Kind::MoneyRule => Ok(RecordKind::MoneyRule),
-            Kind::ScreenApp => Ok(RecordKind::ScreenApp),
-            Kind::ScreenCategory => Ok(RecordKind::ScreenCategory),
-            Kind::File => Ok(RecordKind::File),
-            Kind::Album => Ok(RecordKind::Album),
-            // Not a record kind: spans are written by the thousand and
-            // never one at a time by a person.
-            Kind::HealthSource => Ok(RecordKind::HealthSource),
-            Kind::Workout => Ok(RecordKind::Workout),
-            Kind::Medication => Ok(RecordKind::Medication),
-            Kind::Dose => Ok(RecordKind::Dose),
-            Kind::Condition => Ok(RecordKind::Condition),
-            Kind::LabResult => Ok(RecordKind::LabResult),
-            Kind::HealthDocument => Ok(RecordKind::HealthDocument),
-            Kind::Allergy => Ok(RecordKind::Allergy),
-            Kind::Food => Ok(RecordKind::Food),
-            Kind::Meal => Ok(RecordKind::Meal),
-            Kind::BodyCheckin => Ok(RecordKind::BodyCheckin),
-            Kind::HealthEntry => Ok(RecordKind::HealthEntry),
-            Kind::PracticeTopic => Ok(RecordKind::PracticeTopic),
-            Kind::PracticeItem => Ok(RecordKind::PracticeItem),
-            Kind::ScreenSpan => Err(()),
-            // Not a record kind either: samples are filed by the thousand
-            // into series days.
-            Kind::HealthSample => Err(()),
-            // Not a record: the vault's own settings.
-            Kind::Settings => Err(()),
-            // Not a record either: the assistant's book is one sealed row.
-            Kind::AssistantBook => Err(()),
-            // Not a record: a supervisor task's status.
-            Kind::BackgroundTask => Err(()),
-            Kind::Trash => Err(()),
-            // Not a record: the notices row is one sealed singleton.
-            Kind::Notice => Err(()),
-            // Not a record: the pages of cards are one sealed singleton.
-            Kind::Board | Kind::Stock | Kind::Subscription => Err(()),
-        }
-    }
+/// `Some` of what a row named, `None` where it named nothing.
+macro_rules! maybe {
+    () => {
+        None
+    };
+    ($value:expr) => {
+        Some($value)
+    };
 }
 
-/// The reverse of [`TryFrom<Kind> for RecordKind`]. `Err(())` for the three
-/// kinds no `Change` is ever raised for by their own name: a mail message
-/// and a mail op are both folded into `Kind::Thread`, and the assistant's
-/// own message is folded into `Kind::Conversation` -- see `agent.rs`'s
-/// `written` and `domains::mail`.
-impl TryFrom<RecordKind> for Kind {
-    type Error = ();
-
-    fn try_from(kind: RecordKind) -> Result<Kind, ()> {
-        match kind {
-            RecordKind::Journal => Ok(Kind::Journal),
-            RecordKind::Entry => Ok(Kind::Entry),
-            RecordKind::Note => Ok(Kind::Note),
-            RecordKind::Template => Ok(Kind::Template),
-            RecordKind::Project => Ok(Kind::Project),
-            RecordKind::Task => Ok(Kind::Task),
-            RecordKind::Block => Ok(Kind::Block),
-            RecordKind::Calendar => Ok(Kind::Calendar),
-            RecordKind::Event => Ok(Kind::Event),
-            RecordKind::Kind => Ok(Kind::Shelf),
-            RecordKind::Item => Ok(Kind::Item),
-            RecordKind::Log => Ok(Kind::Log),
-            RecordKind::Tracker => Ok(Kind::Tracker),
-            RecordKind::Reading => Ok(Kind::Reading),
-            RecordKind::Area => Ok(Kind::Area),
-            RecordKind::Goal => Ok(Kind::Goal),
-            RecordKind::Account => Ok(Kind::Account),
-            RecordKind::Mailbox => Ok(Kind::Mailbox),
-            RecordKind::Thread => Ok(Kind::Thread),
-            RecordKind::Draft => Ok(Kind::Draft),
-            RecordKind::Conversation => Ok(Kind::Conversation),
-            RecordKind::Routine => Ok(Kind::Routine),
-            RecordKind::RoutineRun => Ok(Kind::RoutineRun),
-            RecordKind::Job => Ok(Kind::Job),
-            RecordKind::Proposal => Ok(Kind::Proposal),
-            RecordKind::Memory => Ok(Kind::Memory),
-            RecordKind::Skill => Ok(Kind::Skill),
-            RecordKind::MemoryTopic => Ok(Kind::MemoryTopic),
-            RecordKind::Change => Ok(Kind::Change),
-            RecordKind::Recording => Ok(Kind::Recording),
-            RecordKind::Transcript => Ok(Kind::Transcript),
-            RecordKind::Voiceprint => Ok(Kind::Voiceprint),
-            RecordKind::Observation => Ok(Kind::Observation),
-            RecordKind::NewsSource => Ok(Kind::NewsSource),
-            RecordKind::Story => Ok(Kind::Story),
-            RecordKind::BankLink => Ok(Kind::BankLink),
-            RecordKind::BankAccount => Ok(Kind::BankAccount),
-            RecordKind::Txn => Ok(Kind::Txn),
-            RecordKind::MoneyCategory => Ok(Kind::MoneyCategory),
-            RecordKind::MoneyRule => Ok(Kind::MoneyRule),
-            RecordKind::ScreenApp => Ok(Kind::ScreenApp),
-            RecordKind::ScreenCategory => Ok(Kind::ScreenCategory),
-            RecordKind::File => Ok(Kind::File),
-            RecordKind::Album => Ok(Kind::Album),
-            RecordKind::HealthSource => Ok(Kind::HealthSource),
-            RecordKind::Workout => Ok(Kind::Workout),
-            RecordKind::Medication => Ok(Kind::Medication),
-            RecordKind::Dose => Ok(Kind::Dose),
-            RecordKind::Condition => Ok(Kind::Condition),
-            RecordKind::LabResult => Ok(Kind::LabResult),
-            RecordKind::HealthDocument => Ok(Kind::HealthDocument),
-            RecordKind::Allergy => Ok(Kind::Allergy),
-            RecordKind::Food => Ok(Kind::Food),
-            RecordKind::Meal => Ok(Kind::Meal),
-            RecordKind::BodyCheckin => Ok(Kind::BodyCheckin),
-            RecordKind::HealthEntry => Ok(Kind::HealthEntry),
-            RecordKind::PracticeTopic => Ok(Kind::PracticeTopic),
-            RecordKind::PracticeItem => Ok(Kind::PracticeItem),
-            // Folded into `Kind::Thread` -- see this impl's docs.
-            RecordKind::MailMessage | RecordKind::Op => Err(()),
-            // Folded into `Kind::Conversation` -- see this impl's docs.
-            RecordKind::Message => Err(()),
-            // Never announced: nothing on screen lists writing help yet. See
-            // `domains::writing`'s command table.
-            RecordKind::WritingAssist => Err(()),
-        }
+kinds! {
+    /// What a write touched.
+    ///
+    /// Coarser than a table on purpose. A listener uses this to decide which list
+    /// to reload, and the lists in the interface are per app, not per table -- so
+    /// "something in the task domain moved" is the useful granularity and "row
+    /// 4f3a of `time_blocks` was updated" is not.
+    ///
+    /// Adding an app adds a variant here, and the interface's router gains one
+    /// arm. That is the whole cost of a new domain on this side.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    pub enum Kind {
+        Journal { scope: Journals, record: Journal },
+        Entry { scope: Journals, record: Entry },
+        /// Writing that is not a day. See `jatayu_core::note`.
+        Note { scope: Notes, record: Note },
+        /// A shape an entry, a note or a meeting's notes start from. See
+        /// `jatayu_core::template`.
+        Template { scope: Templates, record: Template },
+        Project { scope: Tasks, record: Project },
+        Task { scope: Tasks, record: Task },
+        Block { scope: Tasks, record: Block },
+        Calendar { scope: Calendars, record: Calendar },
+        Event { scope: Calendars, record: Event },
+        Shelf { scope: Library, record: Kind },
+        Item { scope: Library, record: Item },
+        Log { scope: Library, record: Log },
+        Tracker { scope: Trackers, record: Tracker },
+        Reading { scope: Trackers, record: Reading },
+        /// A part of a life. The axis every balance chart is drawn against.
+        Area { scope: Purpose, record: Area },
+        /// An outcome under an area.
+        Goal { scope: Purpose, record: Goal },
+        /// A mailbox provider signed in to. See `jatayu_core::account`.
+        Account { scope: Accounts, record: Account },
+        /// A folder or a Gmail label, synced from an account. See
+        /// `jatayu_core::mail`.
+        Mailbox { scope: Mail, record: Mailbox },
+        /// A conversation of mail messages -- not to be confused with
+        /// [`Kind::Conversation`], the assistant's own.
+        Thread { scope: Mail, record: Thread },
+        /// A message being written -- by a person, by the assistant, or by the
+        /// auto-draft pass phase 7 adds.
+        Draft { scope: Mail, record: Draft },
+        Conversation { scope: Agent, record: Conversation },
+        /// The assistant's standing work.
+        Routine { scope: Agent, record: Routine },
+        /// One run of it. What the count on the app bar is drawn from.
+        RoutineRun { scope: Agent, record: RoutineRun },
+        /// Work the assistant took on in the background. See
+        /// `jatayu_core::job`.
+        Job { scope: Agent, record: Job },
+        /// Work the assistant prepared and did not do. See
+        /// `jatayu_core::proposal`.
+        Proposal { scope: Agent, record: Proposal },
+        Memory { scope: Agent, record: Memory },
+        /// A process the assistant was given for a certain kind of request. See
+        /// `jatayu_core::agent::Skill`.
+        Skill { scope: Agent, record: Skill },
+        /// A topic in the tree the assistant's memories are filed under. See
+        /// `jatayu_core::agent::topics`.
+        MemoryTopic { scope: Agent, record: MemoryTopic },
+        /// Something the assistant changed on its own, kept to be undone. See
+        /// `jatayu_core::agent::changes`.
+        Change { scope: Agent, record: Change },
+        /// A call being recorded, or the history row of one that was. See
+        /// `jatayu_core::meeting`.
+        Recording { scope: Meetings, record: Recording },
+        /// What was said in a call, kept beside its note.
+        Transcript { scope: Meetings, record: Transcript },
+        /// A voice the meetings feature can recognise.
+        Voiceprint { scope: Meetings, record: Voiceprint },
+        /// What was measured of an event. Raised by what writes them on their own
+        /// -- past meetings worked out, an import; one that came of saving a
+        /// transcript is announced as the transcript.
+        // Under Meetings because an observation is of one: whoever may not
+        // read a meeting has no use for hearing that its numbers changed.
+        Observation { scope: Meetings, record: Observation },
+        /// Something followed in the Feed.
+        NewsSource { scope: News, record: NewsSource },
+        /// A story in the Feed. A refresh raises one with no id, meaning
+        /// "reload the list", as a mail sync pass does for threads.
+        Story { scope: News, record: Story },
+        /// Up Next changed. Something added in the background (a show's new
+        /// episode, a top-up from Recommended) raises one with no id.
+        Queue { scope: News },
+        /// Something was read, heard or watched -- progress recorded or
+        /// forgotten.
+        Consumption { scope: News },
+        /// A linked bank. Its sync state is not announced on its own: a sync
+        /// that changed anything raises [`Kind::Txn`].
+        BankLink { scope: Money, record: BankLink },
+        /// An account a bank brought, or one kept by hand.
+        BankAccount { scope: Money, record: BankAccount },
+        /// A transaction. A sync raises one with no id, meaning "reload".
+        Txn { scope: Money, record: Txn },
+        /// A spending or income category, with its budget.
+        MoneyCategory { scope: Money, record: MoneyCategory },
+        /// A rule that sorts transactions as they arrive.
+        MoneyRule { scope: Money, record: MoneyRule },
+        /// A stock, or the prices of any. New prices raise one with no id. No
+        /// `RecordKind`: all the stocks are one sealed record. See
+        /// `jatayu_core::money::stocks`.
+        Stock { scope: Money },
+        /// What was said about a subscription. No id and no `RecordKind`, for
+        /// the same reason.
+        Subscription { scope: Money },
+        /// A person's label for an app or a site in Screen time.
+        ScreenApp { scope: ScreenTime, record: ScreenApp },
+        /// A category screen time is filed under.
+        ScreenCategory { scope: ScreenTime, record: ScreenCategory },
+        /// Screen time was recorded or forgotten. Never with an id: heartbeats
+        /// arrive every half minute from every collector, and what a listener
+        /// does about any of them is reload what it shows.
+        // Not a record kind: spans are written by the thousand and never one
+        // at a time by a person.
+        ScreenSpan { scope: ScreenTime },
+        /// A file in the files catalog. The reconciler raises one with no id,
+        /// meaning "reload", after a pass that changed anything.
+        File { scope: Files, record: File },
+        /// An album of files.
+        Album { scope: Files, record: Album },
+        /// A connection health data arrives through -- the Apple export, this
+        /// app on a phone, a fetched service.
+        HealthSource { scope: Health, record: HealthSource },
+        Workout { scope: Health, record: Workout },
+        /// A medication or supplement.
+        Medication { scope: Health, record: Medication },
+        /// A dose taken or skipped.
+        Dose { scope: Health, record: Dose },
+        /// A condition and its care plan.
+        Condition { scope: Health, record: Condition },
+        LabResult { scope: Health, record: LabResult },
+        /// A clinical document.
+        HealthDocument { scope: Health, record: HealthDocument },
+        Allergy { scope: Health, record: Allergy },
+        Food { scope: Health, record: Food },
+        Meal { scope: Health, record: Meal },
+        /// A body check-in.
+        BodyCheckin { scope: Health, record: BodyCheckin },
+        /// A mood, check-in, pain or injury in Mind.
+        HealthEntry { scope: Health, record: HealthEntry },
+        /// Health samples arrived or were deleted. Never with an id, for
+        /// [`Kind::ScreenSpan`]'s reason: a phone pushes every hour, and what a
+        /// listener does about any of it is reload what it shows.
+        // Not a record kind either: samples are filed by the thousand into
+        // series days.
+        HealthSample { scope: Health },
+        /// Something to get better at. See `jatayu_core::practice`.
+        PracticeTopic { scope: Practice, record: PracticeTopic },
+        /// A card, a case, a round of questions or a chapter waiting to be read.
+        PracticeItem { scope: Practice, record: PracticeItem },
+        /// An arranged page of cards -- the Overview, Health's dashboard, the
+        /// mail home or the Feed's home. See `jatayu_core::board`.
+        // Pages of cards are arranged by commands every whole copy of the
+        // app may call. Not a record either: they are one sealed singleton.
+        Board { scope: All },
+        /// The vault's own settings: auto-lock, the assistant's configuration.
+        // No scope: entries of every domain, so only a whole copy of the app
+        // is told. Not a record: the vault's own settings.
+        Settings {},
+        /// The assistant's book: the person's priorities and pauses, the
+        /// picture, each time it reached them. Never with an id. See
+        /// `jatayu_service::agent::proactive`.
+        // Not a record: the assistant's book is one sealed row.
+        AssistantBook { scope: Agent },
+        /// One of [`crate::supervisor::Supervisor`]'s long-lived keyed tasks --
+        /// today nothing but the tests, since phase 0 registers no factories;
+        /// later, one IMAP account's sync.
+        ///
+        /// Not tied to any command's `change:` -- see `command.rs`'s module
+        /// doc -- because nothing calls one yet. `ui/scripts/gen-api.mjs`
+        /// therefore leaves it out of the generated `ChangeKind` union until a
+        /// command exposes a task's status; the event still carries the string
+        /// correctly over the wire in the meantime, a client simply has nothing
+        /// typed to switch on. This is deliberate groundwork, not an oversight:
+        /// the variant has to exist before the first task does, and the first
+        /// task is mail's, not phase 0's.
+        // No scope, as `Settings`. Not a record: a supervisor task's status.
+        BackgroundTask {},
+        /// Something went into, came out of, or left Recently deleted -- see
+        /// `jatayu_core::trash`. Raised beside the restored record's own change.
+        // No scope, as `Settings`.
+        Trash {},
+        /// The person's notices settings changed: a standing request made or
+        /// ended, a source's choice, being away -- see `jatayu_core::notice`.
+        /// Never raised by the router's own log, which is bookkeeping beside
+        /// whatever raised a notice and is read by polling.
+        // Not a record: the notices row is one sealed singleton.
+        Notice { scope: Agent },
     }
 }
 
@@ -915,91 +783,39 @@ impl EventSink for Silent {}
 
 #[cfg(test)]
 mod tests {
-    //! Phase 6's `Kind` <-> `RecordKind` conversions. Both `TryFrom` impls
-    //! are exhaustive matches with no wildcard, so the compiler already
-    //! proves every variant is accounted for; these tests pin *where* each
-    //! one goes, and that the exceptions on both sides are exactly the ones
-    //! the docs on those impls name.
+    //! What the table says of `Kind` <-> `RecordKind`. The compiler already
+    //! proves every variant of both is accounted for; these tests pin that a
+    //! record kind goes there and back, and that the exceptions on both sides
+    //! are exactly the ones the docs on those impls name.
     use super::*;
 
-    const RECORD_KINDS: [Kind; 56] = [
-        Kind::Journal,
-        Kind::Entry,
-        Kind::Note,
-        Kind::Template,
-        Kind::Project,
-        Kind::Task,
-        Kind::Block,
-        Kind::Calendar,
-        Kind::Event,
-        Kind::Shelf,
-        Kind::Item,
-        Kind::Log,
-        Kind::Tracker,
-        Kind::Reading,
-        Kind::Area,
-        Kind::Goal,
-        Kind::Account,
-        Kind::Mailbox,
-        Kind::Thread,
-        Kind::Draft,
-        Kind::Conversation,
-        Kind::Routine,
-        Kind::RoutineRun,
-        Kind::Job,
-        Kind::Proposal,
-        Kind::Memory,
-        Kind::Recording,
-        Kind::Transcript,
-        Kind::Voiceprint,
-        Kind::NewsSource,
-        Kind::Story,
-        Kind::BankLink,
-        Kind::BankAccount,
-        Kind::Txn,
-        Kind::MoneyCategory,
-        Kind::MoneyRule,
-        Kind::ScreenApp,
-        Kind::ScreenCategory,
-        Kind::File,
-        Kind::Album,
-        Kind::HealthSource,
-        Kind::Workout,
-        Kind::Medication,
-        Kind::Dose,
-        Kind::Condition,
-        Kind::LabResult,
-        Kind::HealthDocument,
-        Kind::Allergy,
-        Kind::Food,
-        Kind::Meal,
-        Kind::BodyCheckin,
-        Kind::HealthEntry,
-        Kind::MemoryTopic,
-        Kind::Change,
-        Kind::PracticeTopic,
-        Kind::PracticeItem,
+    /// The kinds that name no record.
+    const NOT_RECORDS: &[Kind] = &[
+        Kind::Queue,
+        Kind::Consumption,
+        Kind::Stock,
+        Kind::Subscription,
+        Kind::ScreenSpan,
+        Kind::HealthSample,
+        Kind::Board,
+        Kind::Settings,
+        Kind::AssistantBook,
+        Kind::BackgroundTask,
+        Kind::Trash,
+        Kind::Notice,
     ];
 
     #[test]
     fn every_record_backed_change_kind_round_trips_through_record_kind() {
-        for kind in RECORD_KINDS {
-            let record = RecordKind::try_from(kind).unwrap_or_else(|()| {
-                panic!("{kind:?} is one of the 56 record-backed kinds and should convert")
-            });
+        for &kind in Kind::ALL {
+            if NOT_RECORDS.contains(&kind) {
+                assert_eq!(RecordKind::try_from(kind), Err(()), "{kind:?}");
+                continue;
+            }
+            let record = RecordKind::try_from(kind)
+                .unwrap_or_else(|()| panic!("{kind:?} is not in NOT_RECORDS and should convert"));
             assert_eq!(Kind::try_from(record), Ok(kind), "{kind:?}");
         }
-    }
-
-    #[test]
-    fn settings_and_background_task_name_no_record() {
-        assert_eq!(RecordKind::try_from(Kind::Settings), Err(()));
-        assert_eq!(RecordKind::try_from(Kind::BackgroundTask), Err(()));
-    }
-
-    #[test]
-    fn a_board_names_no_record() {
-        assert_eq!(RecordKind::try_from(Kind::Board), Err(()));
     }
 
     #[test]
