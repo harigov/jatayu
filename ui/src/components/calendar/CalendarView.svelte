@@ -222,7 +222,9 @@
   const listSpec = $derived<ListBarSpec>({
     // Where this is comes first, as in every app; the steps follow it.
     title: heading,
-    detail: calendar.syncNote ?? summary,
+    // What the last save or sync said takes the totals' place on a phone; beside
+    // a pointer it has a line of its own under the bar, read whole.
+    detail: (phone.on && calendar.syncNote) || summary,
     views: VIEWS.map((v) => ({
       id: v.id,
       label: v.label,
@@ -329,6 +331,7 @@
       {#if calendar.timer}<TrackNow />{/if}
     {:else}
       <ListBar spec={listSpec} />
+      {#if calendar.syncNote}<p class="note" role="status">{calendar.syncNote}</p>{/if}
     {/if}
 
     {#if calendar.view === 'month'}
@@ -405,6 +408,14 @@
     flex: 1;
     min-height: 0;
     border-top: none;
+  }
+
+  .note {
+    flex: none;
+    margin: 0;
+    padding: 0 var(--sp-4) var(--sp-2);
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */

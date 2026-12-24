@@ -33,6 +33,7 @@
        `.shell-stage` in app.css. */
     height: 100%;
     flex: 1;
-    min-width: 0;
+    /* In a narrow window the list gives way before the page being written. */
+    min-width: min(320px, 100%);
   }
 </style>

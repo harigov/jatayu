@@ -414,7 +414,6 @@
   .bar {
     display: flex;
     align-items: center;
-    justify-content: center;
     height: 44px;
     padding: 0 var(--sp-3);
     flex: none;
@@ -425,6 +424,13 @@
   }
   .bar::-webkit-scrollbar {
     display: none;
+  }
+  /* In the middle where there is room. Not `justify-content`, which puts the
+     first tools out of reach of the scroll where there is not. */
+  .bar::before,
+  .bar::after {
+    content: '';
+    flex: 1 1 0;
   }
 
   .group {
@@ -475,12 +481,14 @@
   /* A strip that scrolls sideways, from its left end: centred, as above, the
      part of a row wider than the screen is cut off on both sides and the
      left half of it can never be scrolled to. */
+  :global([data-phone]) .bar::before {
+    content: none;
+  }
   :global([data-phone]) .bar {
     /* The boundary of what is absolutely placed in it -- the live region at
        its end -- so that a strip wider than the screen does not carry that
        span off past the edge and widen the whole page. */
     position: relative;
-    justify-content: flex-start;
     height: 48px;
     padding: 0 var(--sp-2);
     overscroll-behavior-x: contain;

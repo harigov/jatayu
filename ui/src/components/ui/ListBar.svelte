@@ -7,7 +7,9 @@
   // layout, the rest, the ⋯ and last the main action -- always in that order.
   // Second line: the views as chips, and the filters in force -- or, where the
   // pane is wide enough to hold both and nothing is filtered, the views on the
-  // first line after the title, so a page starts one row sooner.
+  // first line after the title, so a page starts one row sooner. In a narrow
+  // pane the title and the buttons keep the first line, and a step there is no
+  // room for goes under them.
 
   import { barActions, type ListBarSpec, type ListBarView } from '../../lib/ui/list-bar'
   import { menu } from '../../lib/ui/menu.svelte'
@@ -30,7 +32,7 @@
   /** Drawn as buttons: the fixed ones, and the main one. The app's extra
    *  actions too, up to two; more than that are the ⋯'s. */
   const fixed = new Set(['filter', 'sort'])
-  const shown = $derived.by(() => {
+  const buttons = $derived.by(() => {
     let extra = 0
     const kept = actions.filter((a) => {
       if (a.primary || fixed.has(a.id) || a.id === spec.layout?.id) return true
@@ -43,7 +45,30 @@
     return [...lead, ...kept.filter((a) => !a.primary && !lead.includes(a))]
   })
   const main = $derived(actions.filter((a) => a.primary))
+  /** How wide the pane is, and what a button and the padding take of it. */
+  let width = $state(0)
+  const BUTTON = 38
+  const PADDING = 32
+  const STEP = 150
+  /** The name of the list comes before a row of icons: where it could not be
+   *  read, the others go in the ⋯ and only the main one is drawn. */
+  const tight = $derived.by(() => {
+    if (!width || !spec.title || buttons.length === 0) return false
+    const all = buttons.length + main.length + (spec.more ? 1 : 0)
+    return width - PADDING - all * BUTTON < Math.min(110, spec.title.length * 10)
+  })
+  const shown = $derived(tight ? [] : buttons)
   const rest = $derived(actions.filter((a) => !a.primary && !shown.includes(a)))
+  /** What the buttons take of the title's line. */
+  const taken = $derived(
+    (shown.length + main.length + (rest.length > 0 || spec.more ? 1 : 0)) * BUTTON,
+  )
+  const stepUnder = $derived(
+    !!width &&
+      !!spec.step &&
+      width < 720 &&
+      width - PADDING - taken - STEP < (spec.title?.length ?? 0) * 10,
+  )
   const views = $derived(spec.views && spec.views.length > 1 ? spec.views : null)
   /** More views than fit in one row with their numbers: those not open say
    *  only that there is something new, and the tooltip says how much. */
@@ -84,7 +109,13 @@
   {#if views || active.length > 0}
     <div class="chips">
       {#if views}
-        <div class="filters" class:slim role="tablist" aria-label={spec.viewsLabel ?? 'Views'}>
+        <div
+          class="filters"
+          class:slim
+          class:words={!spec.compact}
+          role="tablist"
+          aria-label={spec.viewsLabel ?? 'Views'}
+        >
           {#each views as v (v.id)}
             <button
               class="filter"
@@ -134,9 +165,11 @@
 {/snippet}
 
 {#if !phone.on}
-  <div class="bar-room">
+  <div class="bar-room" bind:clientWidth={width}>
     <div
       class="listbar"
+      class:step-under={stepUnder}
+      style:--acts="{taken}px"
       class:own-line={active.length > 0 || (views?.length ?? 0) > 6}
       role="toolbar"
       aria-label="{spec.title ?? 'List'} controls"
@@ -205,6 +238,7 @@
         {#if rest.length > 0 || spec.more}
           <button
             class="slot"
+            class:on={rest.some((a) => a.on)}
             data-action="more"
             aria-label="More"
             aria-haspopup="menu"
@@ -391,6 +425,40 @@
   .chips .filters {
     justify-content: flex-start;
   }
+  @container listbar (max-width: 460px) {
+    .titles {
+      max-width: calc(100% - var(--acts) - var(--sp-2));
+      margin-right: 0;
+    }
+    .gap {
+      display: none;
+    }
+    .acts {
+      margin-left: auto;
+    }
+  }
+  .step-under .titles {
+    flex: 1 1 calc(100% - var(--acts) - var(--sp-2));
+    max-width: none;
+    margin-right: 0;
+  }
+  .step-under .gap {
+    display: none;
+  }
+  .step-under .step {
+    order: 1;
+    margin-left: calc(var(--sp-2) * -1);
+  }
+  .step-under .chips {
+    flex: 0 1 auto;
+    order: 2;
+  }
+  /* Words side by side in a narrow list stay on one line. */
+  @container listbar (max-width: 300px) {
+    .words .filter {
+      padding: 0 6px;
+    }
+  }
   @container listbar (min-width: 720px) {
     .listbar:not(.own-line) {
       flex-wrap: nowrap;
@@ -424,13 +492,21 @@
     min-width: 0;
   }
   .slim .filter.icon-only {
-    flex: 0 1 30px;
+    /* A width, not a basis: the strip is as wide as its marks ask to be. */
+    flex: 0 1 auto;
+    width: 30px;
     justify-content: center;
     padding: 0;
   }
   .slim .filter.on > span:not(.n) {
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* In the narrowest list the open one says its name, not its number too. */
+  @container listbar (max-width: 260px) {
+    .slim .filter.on .n {
+      display: none;
+    }
   }
   /* Something new in it, where there is no room to say how much. */
   .mark {

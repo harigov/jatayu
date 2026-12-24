@@ -1025,6 +1025,12 @@
       padding-left: var(--sp-1);
     }
   }
+  /* Narrower still, they would run into the next day's. */
+  @container (max-width: 56px) {
+    .tally {
+      display: none;
+    }
+  }
 
   /* ── The all-day band ───────────────────────────────────────────────── */
 

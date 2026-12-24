@@ -691,7 +691,9 @@
     /* Its own variable, so a drag here leaves Mail's and the journal's lists
        alone. The fallback is the width it opens at before anything is stored. */
     width: var(--feed-list-w, 380px);
-    flex: none;
+    /* Gives way in a narrow window, so what is open keeps its room. */
+    flex: 0 1 auto;
+    min-width: 270px;
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--border);

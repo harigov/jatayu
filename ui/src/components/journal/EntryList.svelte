@@ -495,7 +495,8 @@
        `.shell-stage` in app.css. */
     height: 100%;
     width: var(--list-w);
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 250px;
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--border);

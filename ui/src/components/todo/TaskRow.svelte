@@ -35,9 +35,8 @@
   import { lateLabel, nextReminder, reminderLabel, zoneAt } from '../../lib/todo/tasklist'
   import { addDays, todayIso } from '../../lib/time'
   import type { SwipeAction } from '../../lib/ui/swipe'
-  import { onDestroy, tick } from 'svelte'
+  import { tick } from 'svelte'
   import { slide } from 'svelte/transition'
-  import { reducedMotion } from '../../lib/ui/back-swipe'
   import { leaving } from '../../lib/ui/leaving'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -131,41 +130,20 @@
       ? `${PRIORITY_LABELS[task.priority]} priority`
       : '',
   )
-  /** Ticked a moment ago and not yet written: the ring fills and the row
-   *  stays put long enough to be seen done, and to be pressed again by
-   *  somebody whose finger slipped. Then it is written, and goes. */
-  let ticked = $state(false)
-  let writing: { id: TaskId; timer: ReturnType<typeof setTimeout> } | null = null
-  const done = $derived(ticked || task.status === 'done')
+  const done = $derived(task.status === 'done')
   const tickName = $derived(
     `${done ? 'Mark as not done' : 'Mark as done'}${priorityName ? `, ${priorityName}` : ''}`,
   )
 
-  function write() {
-    if (!writing) return
-    const { id, timer } = writing
-    clearTimeout(timer)
-    writing = null
-    // Done meanwhile by a shortcut or in another window: leave it done.
-    if (todo.tasks.find((t) => t.id === id)?.status !== 'done') todo.toggleDone(id)
-  }
+  /** Ticked here, just now: the row is seen done before it folds away. In a
+   *  list that shows what is done it stays, and is simply done. */
+  let ticked = $state(false)
   function press() {
-    if (writing) {
-      clearTimeout(writing.timer)
-      writing = null
-      ticked = false
-    } else if (task.status === 'done' || reducedMotion()) {
-      todo.toggleDone(task.id)
-    } else {
-      ticked = true
-      writing = { id: task.id, timer: setTimeout(write, 700) }
-    }
+    todo.tick(task.id)
+    ticked = todo.isHeld(task.id)
   }
-  // Not lost by going somewhere else in that moment.
-  onDestroy(write)
-  // In a list that shows what is done the row stays, and is simply done.
   $effect(() => {
-    if (task.status === 'done') ticked = false
+    if (!todo.isHeld(task.id)) ticked = false
   })
 
   /** Swiping right: done, or not done again. It leaves the list when the
@@ -956,16 +934,16 @@
   @container taskrow (min-width: 720px) {
     .body.desk {
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
-      gap: var(--sp-3);
+      column-gap: var(--sp-3);
     }
+    /* A long title has the line to itself, and the facts go under it whole. */
     .body.desk .title {
-      flex: 1;
-      min-width: 0;
+      flex: 1 1 auto;
+      max-width: 100%;
     }
     .body.desk .meta {
-      justify-content: flex-end;
-      max-width: 62%;
       margin-top: 0;
       font-size: var(--text-xs);
     }

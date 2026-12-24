@@ -51,7 +51,7 @@
         : { key: 'none', label: 'No goal or area', order: 9 }
     }
     if (todo.groupBy === 'status') {
-      const key = task.status
+      const key = todo.listedStatus(task)
       return {
         key,
         label: STATUS_LABELS[key] ?? key,

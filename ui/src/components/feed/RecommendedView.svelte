@@ -384,7 +384,9 @@
     /* The Feed's list width, shared with `StoryList`: dragging it in one is
        dragging it in both, and the column does not jump between them. */
     width: var(--feed-list-w, 380px);
-    flex: none;
+    /* Gives way in a narrow window, so what is open keeps its room. */
+    flex: 0 1 auto;
+    min-width: 270px;
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--border);

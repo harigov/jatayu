@@ -1238,7 +1238,7 @@
   }
   .tmeta {
     display: flex;
-    flex-wrap: wrap;
+    white-space: nowrap;
     font-size: var(--text-xs);
     line-height: 16px;
     color: var(--fg-subtle);
@@ -1247,9 +1247,14 @@
     content: '·';
     margin: 0 var(--sp-1);
   }
-  .tmeta .pname {
+  .tmeta > span {
     flex: none;
-    max-width: 100%;
+  }
+  .tmeta .pname {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .tmeta .pname::before {
     content: '';

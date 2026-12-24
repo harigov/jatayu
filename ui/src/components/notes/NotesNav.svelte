@@ -669,18 +669,16 @@
      section headings, rows two lines tall with a gutter for the mark, the
      proposed-deletion chip on a row, and the record-a-call sheet. */
 
-  /* The sidebar is narrow and already padded, so the list's bar takes its
-     padding back: without this the ⋯ was cut off at the edge, and the five
-     kinds wrapped onto two lines. */
   /* Narrower sides than the shared sidebar's, so that the rows' words and
      their marks start under the bar's title while a row's fill reaches a
      little further left. */
   .side-nav:not(.home) {
     padding-inline: var(--sp-2);
   }
+  /* The list's bar has sides of its own: it takes the sidebar's back. */
   .side-nav :global(.listbar) {
     margin-inline: calc(var(--sp-2) * -1);
-    padding-inline: var(--sp-4) var(--sp-2);
+    padding-inline: var(--sp-4);
   }
   .side-nav :global(.listbar .filter) {
     gap: 6px;

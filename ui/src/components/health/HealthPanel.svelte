@@ -428,7 +428,10 @@
     {/if}
 
     {#if type === 'healthGlance'}
-      <div class="top-strip">
+      <div
+        class="top-strip"
+        style="--n: {stripTiles.length}; --half: {Math.ceil(stripTiles.length / 2)}"
+      >
         {#each stripTiles as tile (tile.key)}
           <div class="strip-tile">
             <StatTile
@@ -810,7 +813,12 @@
      padding to the left and clips the first line of every row. */
   .top-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    /* All in one line where they fit, or else in two even ones: never one
+       left over on a line of its own. */
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(8rem, min(100% / var(--half) - 1px, (8rem * var(--n) - 100%) * 999)), 1fr)
+    );
     row-gap: var(--sp-4);
     margin-left: calc(-1 * var(--sp-3) - 1px);
     clip-path: inset(0 0 0 1px);

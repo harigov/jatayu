@@ -218,15 +218,6 @@ button {
   opacity: 1;
 }
 
-/* What deletes or ends something says so in its word, before it is pointed at. */
-.btn-ghost-danger {
-  color: var(--danger);
-}
-.btn-ghost-danger:hover {
-  background: color-mix(in oklab, var(--danger) 12%, transparent);
-  color: var(--danger);
-}
-
 .btn-danger {
   background: var(--danger);
   color: var(--fg-on-danger);
@@ -250,6 +241,17 @@ button {
 }
 .btn-outline:hover {
   background: color-mix(in oklab, var(--fg) 12%, transparent);
+}
+
+/* What deletes or ends something says so in its word, before it is pointed at.
+   After `.btn-outline`, which many of them also are: the red is the one to
+   win. */
+.btn-ghost-danger {
+  color: var(--danger);
+}
+.btn-ghost-danger:hover {
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+  color: var(--danger);
 }
 
 /* A size down, for a row of them under something that is the point -- a

@@ -2090,6 +2090,21 @@
     flex: none;
     white-space: nowrap;
   }
+  /* A narrow card: the lenses have a line to themselves. */
+  @container body-card (max-width: 620px) {
+    .head-actions {
+      display: contents;
+    }
+    .head-actions :global(.lenses) {
+      order: 1;
+      flex: 1 0 100%;
+      flex-wrap: nowrap;
+    }
+    .head-actions :global(.lens) {
+      flex: 1 1 auto;
+      padding-inline: var(--sp-2);
+    }
+  }
   /* A phone: the lenses are one row that scrolls, with Check in beside the
      card's name, so the body is not pushed down the screen. */
   :global([data-phone]) .head-actions {
