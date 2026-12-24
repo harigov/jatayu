@@ -1,0 +1,1089 @@
+{
+ "areas": [
+  {
+   "id": "work",
+   "name": "Ashcombe & Thorne",
+   "notes": "Litigation. Calloway first."
+  },
+  {
+   "id": "home",
+   "name": "Home",
+   "notes": "Jo, the apartment, Kevin and the parents."
+  },
+  {
+   "id": "probono",
+   "name": "Pro bono",
+   "notes": "Tremont clinic referrals."
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-opp",
+   "area": "work",
+   "title": "File the Calloway opposition cleanly",
+   "why": "A sloppy filing is the thing Victor would enjoy most.",
+   "notes": "",
+   "by": "2026-11-20",
+   "attention": "push"
+  },
+  {
+   "id": "g-hours",
+   "area": "work",
+   "title": "Bill 1,900 hours this year",
+   "why": "Compensation committee reads the number before anything else.",
+   "notes": "1,671 through Nov 13.",
+   "by": "2026-12-31",
+   "attention": "nudge"
+  },
+  {
+   "id": "g-home",
+   "area": "home",
+   "title": "Finish the home study by December",
+   "why": "Nothing else can start until it is signed.",
+   "notes": "",
+   "by": "2026-12-01",
+   "attention": "push"
+  },
+  {
+   "id": "g-font",
+   "area": "probono",
+   "title": "Keep Marisa in her apartment if it can be done",
+   "why": "She has nowhere else.",
+   "notes": "",
+   "by": null,
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-opp",
+   "name": "Calloway opposition",
+   "goal": "g-opp",
+   "area": null,
+   "notes": "Dkt. 58 motion. Opposition due Nov 20, reply Dec 1.",
+   "due": "2026-11-20"
+  },
+  {
+   "id": "p-home",
+   "name": "Home study",
+   "goal": "g-home",
+   "area": null,
+   "notes": "Harbor Bridge. Benedetta Oyelaran.",
+   "due": "2026-12-01"
+  },
+  {
+   "id": "p-font",
+   "name": "Font housing case",
+   "goal": "g-font",
+   "area": null,
+   "notes": "Hearing Nov 19.",
+   "due": "2026-11-19"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t1",
+   "title": "File Calloway opposition to motion to compel",
+   "notes": "",
+   "due": "2026-11-20",
+   "priority": "urgent",
+   "tags": [],
+   "project": "p-opp",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-06T17:40",
+   "done": null,
+   "time": "17:00"
+  },
+  {
+   "id": "t2",
+   "title": "Ben: section II draft (proportionality)",
+   "notes": "Asked Thursday 12th. He said tonight on Monday's call.",
+   "due": "2026-11-16",
+   "priority": "high",
+   "tags": [
+    "delegated"
+   ],
+   "project": "p-opp",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-12T17:50",
+   "done": null
+  },
+  {
+   "id": "t3",
+   "title": "Custodian declaration from Calloway (Yvette Amundsen)",
+   "notes": "Sent Howard the draft on the 9th.",
+   "due": "2026-11-18",
+   "priority": "high",
+   "tags": [
+    "waiting"
+   ],
+   "project": "p-opp",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-09T10:15",
+   "done": null
+  },
+  {
+   "id": "t4",
+   "title": "Rosalind: cite check and exhibit binder",
+   "notes": "",
+   "due": "2026-11-19",
+   "priority": "high",
+   "tags": [
+    "delegated"
+   ],
+   "project": "p-opp",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-13T09:20",
+   "done": null
+  },
+  {
+   "id": "t5",
+   "title": "Calloway: edit sections I and III",
+   "notes": "",
+   "due": "2026-11-18",
+   "priority": "high",
+   "tags": [],
+   "project": "p-opp",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-09T08:30",
+   "done": null
+  },
+  {
+   "id": "t6",
+   "title": "Exhibit folder for Marisa's hearing",
+   "notes": "Lease, money order stubs, photos of ceiling, the landlord's letters.",
+   "due": "2026-11-18",
+   "priority": "high",
+   "tags": [],
+   "project": "p-font",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-05T18:10",
+   "done": null
+  },
+  {
+   "id": "t7",
+   "title": "Answer Eleanor on hiring committee",
+   "notes": "See note.",
+   "due": "2026-11-30",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-11-12T14:40",
+   "done": null
+  },
+  {
+   "id": "t8",
+   "title": "Dr. Sutter to send physician letter to the agency",
+   "notes": "",
+   "due": "2026-11-17",
+   "priority": "high",
+   "tags": [],
+   "project": "p-home",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-11T09:00",
+   "done": null
+  },
+  {
+   "id": "t9",
+   "title": "Sign and upload financial statement for home study",
+   "notes": "",
+   "due": "2026-11-15",
+   "priority": "high",
+   "tags": [],
+   "project": "p-home",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-02T21:00",
+   "done": "2026-11-14T11:20"
+  },
+  {
+   "id": "t10",
+   "title": "Smoke detector batteries, outlet covers",
+   "notes": "",
+   "due": "2026-11-18",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-home",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-08T11:00",
+   "done": null
+  },
+  {
+   "id": "t11",
+   "title": "Fingerprints for background check",
+   "notes": "",
+   "due": "2026-11-10",
+   "priority": "high",
+   "tags": [],
+   "project": "p-home",
+   "goal": null,
+   "area": null,
+   "created": "2026-10-20T20:00",
+   "done": "2026-11-04T08:40"
+  },
+  {
+   "id": "t12",
+   "title": "Release time for week of November 9",
+   "notes": "",
+   "due": "2026-11-13",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": "g-hours",
+   "area": null,
+   "created": "2026-11-13T18:00",
+   "done": "2026-11-13T19:30"
+  },
+  {
+   "id": "t13",
+   "title": "Review Penhallow October pre-bill",
+   "notes": "",
+   "due": "2026-11-13",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": "g-hours",
+   "area": null,
+   "created": "2026-11-04T10:00",
+   "done": null
+  },
+  {
+   "id": "t14",
+   "title": "Serve responses to Brightline's second document requests",
+   "notes": "",
+   "due": "2026-11-10",
+   "priority": "high",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-10-12T09:00",
+   "done": "2026-11-10T16:30"
+  },
+  {
+   "id": "t15",
+   "title": "Deposition outline: Oduya",
+   "notes": "",
+   "due": "2026-12-04",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-11-06T12:00",
+   "done": null
+  },
+  {
+   "id": "t16",
+   "title": "Calloway expert disclosures",
+   "notes": "",
+   "due": "2026-12-04",
+   "priority": "high",
+   "tags": [
+    "court"
+   ],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-10-06T11:00",
+   "done": null
+  },
+  {
+   "id": "t17",
+   "title": "Ben's mid-year feedback, written up",
+   "notes": "",
+   "due": "2026-10-30",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-10-01T09:00",
+   "done": null
+  },
+  {
+   "id": "t18",
+   "title": "Attorney registration renewal",
+   "notes": "",
+   "due": "2026-11-30",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-09-14T09:00",
+   "done": null
+  },
+  {
+   "id": "t19",
+   "title": "Two more CLE credits before the year ends",
+   "notes": "",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-09-02T09:00",
+   "done": null
+  },
+  {
+   "id": "t20",
+   "title": "Order pie for Thanksgiving",
+   "notes": "",
+   "due": "2026-11-23",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "home",
+   "created": "2026-11-09T21:30",
+   "done": null
+  },
+  {
+   "id": "t21",
+   "title": "Pay Jo back for the agency fee",
+   "notes": "",
+   "due": "2026-11-13",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "home",
+   "created": "2026-11-06T22:00",
+   "done": "2026-11-13T22:15"
+  },
+  {
+   "id": "t22",
+   "title": "Meet and confer letter on Brightline's requests",
+   "notes": "",
+   "due": "2026-11-05",
+   "priority": "high",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-10-28T10:00",
+   "done": "2026-11-04T18:00"
+  }
+ ],
+ "calendars": [
+  {
+   "id": "work",
+   "name": "Calendar",
+   "account": "work"
+  }
+ ],
+ "events": [
+  {
+   "id": "e1",
+   "calendar": "work",
+   "title": "Calloway team",
+   "start": "2026-11-02T09:30",
+   "end": "2026-11-02T10:00",
+   "location": "Conf 14B",
+   "with": [
+    "ben",
+    "rosalind"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e2",
+   "calendar": "work",
+   "title": "Docket review",
+   "start": "2026-11-02T10:00",
+   "end": "2026-11-02T10:30",
+   "location": "Grace's office",
+   "with": [
+    "rosalind"
+   ],
+   "organizer": "rosalind",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e3",
+   "calendar": "work",
+   "title": "Calloway team",
+   "start": "2026-11-09T09:30",
+   "end": "2026-11-09T10:00",
+   "location": "Conf 14B",
+   "with": [
+    "ben",
+    "rosalind"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e4",
+   "calendar": "work",
+   "title": "Docket review",
+   "start": "2026-11-09T10:00",
+   "end": "2026-11-09T10:30",
+   "location": "Grace's office",
+   "with": [
+    "rosalind"
+   ],
+   "organizer": "rosalind",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e5",
+   "calendar": "work",
+   "title": "Calloway team",
+   "start": "2026-11-16T09:30",
+   "end": "2026-11-16T10:00",
+   "location": "Conf 14B",
+   "with": [
+    "ben",
+    "rosalind"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e6",
+   "calendar": "work",
+   "title": "Docket review",
+   "start": "2026-11-16T10:00",
+   "end": "2026-11-16T10:30",
+   "location": "Grace's office",
+   "with": [
+    "rosalind"
+   ],
+   "organizer": "rosalind",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e7",
+   "calendar": "work",
+   "title": "Calloway team",
+   "start": "2026-11-23T09:30",
+   "end": "2026-11-23T10:00",
+   "location": "Conf 14B",
+   "with": [
+    "ben",
+    "rosalind"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e8",
+   "calendar": "work",
+   "title": "Docket review",
+   "start": "2026-11-23T10:00",
+   "end": "2026-11-23T10:30",
+   "location": "Grace's office",
+   "with": [
+    "rosalind"
+   ],
+   "organizer": "rosalind",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e9",
+   "calendar": "work",
+   "title": "Litigation group lunch",
+   "start": "2026-11-04T12:30",
+   "end": "2026-11-04T13:30",
+   "location": "28th floor",
+   "with": [
+    "eleanor",
+    "wendell"
+   ],
+   "organizer": "eleanor",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e10",
+   "calendar": "work",
+   "title": "Litigation group lunch",
+   "start": "2026-11-11T12:30",
+   "end": "2026-11-11T13:30",
+   "location": "28th floor",
+   "with": [
+    "eleanor",
+    "wendell"
+   ],
+   "organizer": "eleanor",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e11",
+   "calendar": "work",
+   "title": "Litigation group lunch",
+   "start": "2026-11-18T12:30",
+   "end": "2026-11-18T13:30",
+   "location": "28th floor",
+   "with": [
+    "eleanor",
+    "wendell"
+   ],
+   "organizer": "eleanor",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e12",
+   "calendar": "work",
+   "title": "Litigation group lunch",
+   "start": "2026-11-25T12:30",
+   "end": "2026-11-25T13:30",
+   "location": "28th floor",
+   "with": [
+    "eleanor",
+    "wendell"
+   ],
+   "organizer": "eleanor",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e13",
+   "calendar": "work",
+   "title": "Call: Howard Stroud / Calloway",
+   "start": "2026-11-03T15:00",
+   "end": "2026-11-03T15:45",
+   "location": "Phone",
+   "with": [
+    "howard"
+   ],
+   "organizer": "howard",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e14",
+   "calendar": "work",
+   "title": "Call: Dr. Bhattacharya, report outline",
+   "start": "2026-11-04T15:00",
+   "end": "2026-11-04T16:00",
+   "location": "Video",
+   "with": [
+    "anil",
+    "ben"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e15",
+   "calendar": "work",
+   "title": "Partners' meeting",
+   "start": "2026-11-05T08:30",
+   "end": "2026-11-05T09:30",
+   "location": "Boardroom",
+   "with": [
+    "eleanor",
+    "wendell"
+   ],
+   "organizer": "eleanor",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e16",
+   "calendar": "work",
+   "title": "Marisa Font",
+   "start": "2026-11-05T17:00",
+   "end": "2026-11-05T18:00",
+   "location": "Conf 9A",
+   "with": [
+    "marisa"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Go through receipts and photos."
+  },
+  {
+   "id": "e17",
+   "calendar": "work",
+   "title": "Call: Penhallow Foods",
+   "start": "2026-11-06T11:00",
+   "end": "2026-11-06T11:45",
+   "location": "Phone",
+   "with": [
+    "rufus"
+   ],
+   "organizer": "rufus",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e18",
+   "calendar": "work",
+   "title": "Judging moot court, final rounds",
+   "start": "2026-11-07T09:00",
+   "end": "2026-11-07T13:00",
+   "location": "Harrowgate Law, Room 101",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e19",
+   "calendar": "work",
+   "title": "Run",
+   "start": "2026-11-08T09:00",
+   "end": "2026-11-08T10:00",
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e20",
+   "calendar": "work",
+   "title": "Call: Howard Stroud / Calloway",
+   "start": "2026-11-09T16:00",
+   "end": "2026-11-09T16:45",
+   "location": "Phone",
+   "with": [
+    "howard"
+   ],
+   "organizer": "howard",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e21",
+   "calendar": "work",
+   "title": "Lunch with Wendell",
+   "start": "2026-11-10T13:00",
+   "end": "2026-11-10T14:00",
+   "location": "Marrow & Salt",
+   "with": [
+    "wendell"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e22",
+   "calendar": "work",
+   "title": "Dr. Sutter, physical",
+   "start": "2026-11-11T08:00",
+   "end": "2026-11-11T08:45",
+   "location": "Sutter Internal Medicine, 14th Street",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e23",
+   "calendar": "work",
+   "title": "Eleanor, 1:1",
+   "start": "2026-11-12T14:00",
+   "end": "2026-11-12T14:30",
+   "location": "Eleanor's office",
+   "with": [
+    "eleanor"
+   ],
+   "organizer": "eleanor",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e24",
+   "calendar": "work",
+   "title": "Meet and confer: Lanza Whitmore",
+   "start": "2026-11-13T11:00",
+   "end": "2026-11-13T11:45",
+   "location": "Phone",
+   "with": [
+    "victor",
+    "ben"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e25",
+   "calendar": "work",
+   "title": "Call: Howard Stroud / Calloway",
+   "start": "2026-11-13T16:00",
+   "end": "2026-11-13T16:30",
+   "location": "Phone",
+   "with": [
+    "howard"
+   ],
+   "organizer": "howard",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e26",
+   "calendar": "work",
+   "title": "Run",
+   "start": "2026-11-15T09:30",
+   "end": "2026-11-15T10:30",
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e27",
+   "calendar": "work",
+   "title": "Call: Penhallow Foods",
+   "start": "2026-11-16T14:00",
+   "end": "2026-11-16T15:00",
+   "location": "Phone",
+   "with": [
+    "rufus"
+   ],
+   "organizer": "rufus",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e28",
+   "calendar": "work",
+   "title": "Calloway: argument session",
+   "start": "2026-11-17T09:30",
+   "end": "2026-11-17T10:30",
+   "location": "Conf 14B",
+   "with": [
+    "ben",
+    "rosalind"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e29",
+   "calendar": "work",
+   "title": "Compensation committee lunch",
+   "start": "2026-11-17T12:30",
+   "end": "2026-11-17T13:30",
+   "location": "Boardroom",
+   "with": [
+    "eleanor",
+    "wendell"
+   ],
+   "organizer": "eleanor",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e30",
+   "calendar": "work",
+   "title": "Call: Howard Stroud / Calloway",
+   "start": "2026-11-17T16:00",
+   "end": "2026-11-17T16:30",
+   "location": "Phone",
+   "with": [
+    "howard"
+   ],
+   "organizer": "howard",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e31",
+   "calendar": "work",
+   "title": "Call: Penhallow Foods",
+   "start": "2026-11-18T10:00",
+   "end": "2026-11-18T10:45",
+   "location": "Phone",
+   "with": [
+    "rufus"
+   ],
+   "organizer": "rufus",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e32",
+   "calendar": "work",
+   "title": "Home study - agency",
+   "start": "2026-11-18T17:30",
+   "end": "2026-11-18T19:30",
+   "location": "Home",
+   "with": [
+    "jo",
+    "benedetta"
+   ],
+   "organizer": "benedetta",
+   "response": "accepted",
+   "description": "Private."
+  },
+  {
+   "id": "e33",
+   "calendar": "work",
+   "title": "Hearing: Kestrel Court Management v. Font",
+   "start": "2026-11-19T10:00",
+   "end": "2026-11-19T12:00",
+   "location": "Housing Court, Part C, Room 412",
+   "with": [
+    "marisa"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e34",
+   "calendar": "work",
+   "title": "Litigation group drinks",
+   "start": "2026-11-19T18:00",
+   "end": "2026-11-19T19:00",
+   "location": "The Alder Room",
+   "with": [
+    "eleanor",
+    "wendell"
+   ],
+   "organizer": "eleanor",
+   "response": "tentative",
+   "description": ""
+  },
+  {
+   "id": "e35",
+   "calendar": "work",
+   "title": "Calloway team",
+   "start": "2026-11-20T09:00",
+   "end": "2026-11-20T09:30",
+   "location": "Conf 14B",
+   "with": [
+    "ben",
+    "rosalind"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e36",
+   "calendar": "work",
+   "title": "Calloway opposition: final cite check and filing",
+   "start": "2026-11-20T13:00",
+   "end": "2026-11-20T17:00",
+   "location": "Conf 14B",
+   "with": [
+    "ben",
+    "rosalind"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Due today. File on ECF."
+  },
+  {
+   "id": "e37",
+   "calendar": "work",
+   "title": "Dinner with Jo",
+   "start": "2026-11-20T19:30",
+   "end": "2026-11-20T21:00",
+   "location": "Ostra",
+   "with": [
+    "jo"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e38",
+   "calendar": "work",
+   "title": "Run",
+   "start": "2026-11-22T09:00",
+   "end": "2026-11-22T10:00",
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e39",
+   "calendar": "work",
+   "title": "Call: Howard Stroud / Calloway",
+   "start": "2026-11-23T16:00",
+   "end": "2026-11-23T16:45",
+   "location": "Phone",
+   "with": [
+    "howard"
+   ],
+   "organizer": "howard",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e40",
+   "calendar": "work",
+   "title": "Expert report review: Dr. Bhattacharya",
+   "start": "2026-11-24T11:00",
+   "end": "2026-11-24T12:00",
+   "location": "Video",
+   "with": [
+    "anil",
+    "ben"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e-thanks",
+   "calendar": "work",
+   "title": "Thanksgiving, office closed",
+   "start": "2026-11-26",
+   "end": "2026-11-27",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e42",
+   "calendar": "work",
+   "title": "Dinner at Jo's mother's",
+   "start": "2026-11-28T18:00",
+   "end": "2026-11-28T21:00",
+   "location": "Maplewood",
+   "with": [
+    "jo"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "e43",
+   "calendar": "work",
+   "title": "Run",
+   "start": "2026-11-29T09:00",
+   "end": "2026-11-29T10:00",
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "Opposition: sections I and III",
+   "start": "2026-11-17T10:30",
+   "minutes": 120,
+   "task": "t5"
+  },
+  {
+   "id": "b2",
+   "title": "Opposition: section II edit",
+   "start": "2026-11-18T08:00",
+   "minutes": 120,
+   "task": "t1"
+  },
+  {
+   "id": "b3",
+   "title": "Marisa: exhibit folder",
+   "start": "2026-11-18T16:00",
+   "minutes": 30,
+   "task": "t6"
+  },
+  {
+   "id": "b4",
+   "title": "Opposition: full read, start to finish",
+   "start": "2026-11-19T13:30",
+   "minutes": 180,
+   "task": "t1"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "title": "Hiring committee",
+   "created": "2026-11-12T21:15",
+   "body": "Say no. Gracefully, and in writing, before the slate on December 1.\n\nThe real reason is 2027 and a child, possibly. She does not get the reason yet.\n\nOffer: two interview days in the fall, and I keep mentoring the first years."
+  },
+  {
+   "id": "n2",
+   "title": "Calloway, where I actually am",
+   "created": "2026-11-14T10:40",
+   "body": "- Proportionality on the 2021 and 2022 complaint files is our good argument. The relevance fight on 2023 onward is not.\n- No numbers to Howard in writing. He forwards things.\n- His floor is in his email of October 14. Do not copy it anywhere else.\n- Board meets December 9. I should be on that call or in the room."
+  },
+  {
+   "id": "n3",
+   "title": "Home study: what the agency still needs",
+   "created": "2026-11-08T11:05",
+   "body": "- Physician letters, both of us (Jo's is in; mine from Dr. Sutter is not)\n- Financial statement (done)\n- Fingerprints (done, results pending)\n- Three references (in)\n- Visit: Wednesday the 18th, 5:30. Leave the office by 4:45."
+  },
+  {
+   "id": "n4",
+   "title": "Hours",
+   "created": "2026-11-16T08:10",
+   "body": "1,671.4 billable through Friday the 13th. 228.6 to go, about 34 a week, with Thanksgiving in the middle."
+  },
+  {
+   "id": "n5",
+   "title": "Marisa, Thursday",
+   "created": "2026-11-05T18:30",
+   "body": "She owes September and October, $1,450 each. Heat was out most of October and the back ceiling leaks. Money order stubs for everything through August.\n\nAsk for an adjournment if the landlord's lawyer shows up without a ledger.\n\nMeet her 9:15 outside Part C."
+  },
+  {
+   "id": "n6",
+   "title": "Roof",
+   "created": "2026-11-09T22:00",
+   "body": "Half, not more. Kevin gets a second quote. Do not let him 'handle it'."
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m1",
+   "event": "e24",
+   "body": "Victor still wants every complaint file back to 2021. Offered nothing on search terms.\n\nHe mentioned in passing that his expert has a 'scheduling problem' in December. I did not bite.\n\n## Next steps\n- Opposition goes forward as planned\n- Victor still owes dates for Oduya"
+  },
+  {
+   "id": "m2",
+   "event": "e25",
+   "body": "Howard nervous about the motion. Asked twice whether the board needs to hear about it. Yvette Amundsen is back from leave Monday and can sign the custodian declaration then.\n\n## Next steps\n- Howard to get Yvette's signature by Wednesday\n- Me: short written read on settlement before the board meets December 9"
+  },
+  {
+   "id": "m3",
+   "event": "e5",
+   "body": "Ben: section II will be with me tonight. Rosalind: exhibits A through H assembled, F is Brightline's price schedule, which they marked Confidential. Cite check Thursday.\n\n## Next steps\n- Ben: section II tonight\n- Rosalind: binder and cite check by Thursday\n- Me: I and III by Wednesday"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "agreed": true,
+   "body": "- Calloway opposition filed Friday, not at 11:58\n- Section II from Ben on Monday; edit Wednesday morning\n- Custodian declaration from Howard by Wednesday\n- Marisa: folder Wednesday, hearing Thursday at 10\n- Home by 5:00 Wednesday for the visit\n- 34 billable hours"
+  }
+ ]
+}

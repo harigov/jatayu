@@ -1,0 +1,913 @@
+{
+ "areas": [
+  {
+   "id": "studio",
+   "name": "Studio",
+   "notes": "Client work."
+  },
+  {
+   "id": "money",
+   "name": "Money",
+   "notes": ""
+  },
+  {
+   "id": "home",
+   "name": "Home and people",
+   "notes": ""
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-museum",
+   "area": "studio",
+   "title": "Win the museum job",
+   "why": "It's the kind of work I want more of, and it would carry me into spring.",
+   "notes": "",
+   "by": "2026-11-23",
+   "attention": "push"
+  },
+  {
+   "id": "g-savings",
+   "area": "money",
+   "title": "Have three months of expenses saved",
+   "why": "So one late client isn't a crisis.",
+   "notes": "At about a month and a half.",
+   "by": "2027-06-30",
+   "attention": "nudge"
+  },
+  {
+   "id": "g-weekends",
+   "area": "home",
+   "title": "No weekend work",
+   "why": "I was a wreck by August.",
+   "notes": "Markets count as fun. Client files do not.",
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-museum",
+   "name": "Alder Street Museum proposal",
+   "goal": "g-museum",
+   "notes": "",
+   "due": "2026-11-23"
+  },
+  {
+   "id": "p-owl",
+   "name": "Little Owl refresh",
+   "area": "studio",
+   "notes": "Two rounds included."
+  },
+  {
+   "id": "p-market",
+   "name": "November maker market",
+   "area": "studio",
+   "notes": "Sat Nov 21, table 14.",
+   "due": "2026-11-21"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t1",
+   "title": "Send Nadia my questions on the RFP",
+   "notes": "",
+   "priority": "high",
+   "tags": [],
+   "created": "2026-11-04T16:00",
+   "due": "2026-11-18",
+   "project": "p-museum"
+  },
+  {
+   "id": "t2",
+   "title": "Alder Street proposal: finish and send",
+   "notes": "5pm. PDF, one file.",
+   "priority": "urgent",
+   "tags": [],
+   "created": "2026-11-04T16:05",
+   "due": "2026-11-23",
+   "project": "p-museum"
+  },
+  {
+   "id": "t3",
+   "title": "Pull two or three accessibility examples for Alder Street",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-09T15:10",
+   "due": "2026-11-19",
+   "project": "p-museum"
+  },
+  {
+   "id": "t4",
+   "title": "Chase Fernhill for a pay date on 1047",
+   "notes": "",
+   "priority": "high",
+   "tags": [],
+   "created": "2026-11-12T10:00",
+   "due": "2026-11-16",
+   "goal": "g-savings"
+  },
+  {
+   "id": "t5",
+   "title": "Price tags and table sign for the market",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-08T11:00",
+   "due": "2026-11-19",
+   "project": "p-market"
+  },
+  {
+   "id": "t6",
+   "title": "Charge the card reader, get $60 in small bills",
+   "notes": "",
+   "priority": "low",
+   "tags": [],
+   "created": "2026-11-08T11:02",
+   "due": "2026-11-20",
+   "project": "p-market"
+  },
+  {
+   "id": "t7",
+   "title": "Pick up prints from Hank",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-10T11:40",
+   "due": "2026-11-20",
+   "time": "11:00",
+   "project": "p-market"
+  },
+  {
+   "id": "t8",
+   "title": "Send Little Owl round two",
+   "notes": "",
+   "priority": "high",
+   "tags": [],
+   "created": "2026-11-05T12:15",
+   "due": "2026-11-10",
+   "done": "2026-11-10T15:42",
+   "project": "p-owl"
+  },
+  {
+   "id": "t9",
+   "title": "Invoice Larkspur for the autumn labels",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-09T09:30",
+   "due": "2026-11-11",
+   "done": "2026-11-11T11:20",
+   "area": "money"
+  },
+  {
+   "id": "t10",
+   "title": "Put the transit map case study on Quarry",
+   "notes": "",
+   "priority": "low",
+   "tags": [],
+   "created": "2026-10-19T10:00",
+   "due": "2026-11-12",
+   "area": "studio"
+  },
+  {
+   "id": "t11",
+   "title": "Move tax money over from the October payments",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-01T18:00",
+   "due": "2026-11-06",
+   "area": "money"
+  },
+  {
+   "id": "t12",
+   "title": "Stillwater estimate",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-06T14:35",
+   "due": "2026-11-09",
+   "done": "2026-11-09T16:50",
+   "area": "studio"
+  },
+  {
+   "id": "t13",
+   "title": "Label specs to Teodor",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-11T11:05",
+   "due": "2026-11-16",
+   "done": "2026-11-16T11:30",
+   "area": "studio"
+  },
+  {
+   "id": "t14",
+   "title": "Sort October receipts",
+   "notes": "",
+   "priority": "low",
+   "tags": [],
+   "created": "2026-11-01T18:05",
+   "due": "2026-11-13",
+   "done": "2026-11-13T11:50",
+   "area": "money"
+  },
+  {
+   "id": "t15",
+   "title": "Sort out how I get to Salem for Thanksgiving",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-07T20:00",
+   "due": "2026-11-20",
+   "area": "home"
+  },
+  {
+   "id": "t16",
+   "title": "Redo my own business cards",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-08-24T21:10",
+   "area": "studio"
+  },
+  {
+   "id": "t17",
+   "title": "Read the contract template again, add a kill fee",
+   "notes": "",
+   "priority": "low",
+   "tags": [],
+   "created": "2026-09-14T17:00",
+   "area": "money"
+  },
+  {
+   "id": "t18",
+   "title": "Order more kraft mailers",
+   "notes": "",
+   "priority": "low",
+   "tags": [],
+   "created": "2026-11-08T11:05",
+   "project": "p-market"
+  },
+  {
+   "id": "t19",
+   "title": "Renew samwhitlock.example",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-02T09:05",
+   "due": "2026-11-14",
+   "done": "2026-11-14T12:10",
+   "area": "studio"
+  },
+  {
+   "id": "t20",
+   "title": "Dad's birthday card (29th)",
+   "notes": "",
+   "priority": "low",
+   "tags": [],
+   "created": "2026-11-01T18:10",
+   "due": "2026-11-25",
+   "area": "home"
+  }
+ ],
+ "calendars": [
+  {
+   "id": "work",
+   "name": "Work",
+   "account": "work"
+  },
+  {
+   "id": "personal",
+   "name": "Personal",
+   "account": "personal"
+  }
+ ],
+ "events": [
+  {
+   "id": "e5",
+   "calendar": "work",
+   "title": "Imani check-in",
+   "start": "2026-11-02T10:00",
+   "end": "2026-11-02T10:30",
+   "location": "Video call",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "imani"
+   ]
+  },
+  {
+   "id": "e12",
+   "calendar": "work",
+   "title": "Fernhill: cup sleeve proofs",
+   "start": "2026-11-03T10:00",
+   "end": "2026-11-03T11:00",
+   "location": "Fernhill Coffee, Division St",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "bryce"
+   ]
+  },
+  {
+   "id": "e1",
+   "calendar": "personal",
+   "title": "T.",
+   "start": "2026-11-03T16:00",
+   "end": "2026-11-03T17:00",
+   "location": "2210 NE Sandy Blvd, Suite 3",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e13",
+   "calendar": "work",
+   "title": "Coffee with Imani",
+   "start": "2026-11-04T09:00",
+   "end": "2026-11-04T09:45",
+   "location": "Tin Kettle Cafe",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "imani"
+   ]
+  },
+  {
+   "id": "e37",
+   "calendar": "personal",
+   "title": "Lunch with Anouk",
+   "start": "2026-11-04T12:30",
+   "end": "2026-11-04T13:30",
+   "location": "Pine Street Kitchen",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "anouk"
+   ]
+  },
+  {
+   "id": "e-owl1",
+   "calendar": "work",
+   "title": "Little Owl: round one",
+   "start": "2026-11-05T11:00",
+   "end": "2026-11-05T12:00",
+   "location": "Little Owl Books",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "odette"
+   ]
+  },
+  {
+   "id": "e9",
+   "calendar": "personal",
+   "title": "Climbing with Wren",
+   "start": "2026-11-05T18:30",
+   "end": "2026-11-05T20:00",
+   "location": "Basalt Bouldering",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "wren"
+   ]
+  },
+  {
+   "id": "e34",
+   "calendar": "work",
+   "title": "Invoicing hour",
+   "start": "2026-11-06T09:00",
+   "end": "2026-11-06T10:00",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e15",
+   "calendar": "work",
+   "title": "Stillwater Yoga intro call",
+   "start": "2026-11-06T14:00",
+   "end": "2026-11-06T14:30",
+   "location": "Video call",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "greta"
+   ]
+  },
+  {
+   "id": "e16",
+   "calendar": "personal",
+   "title": "Jules: apartment deep clean",
+   "start": "2026-11-07T11:00",
+   "end": "2026-11-07T13:00",
+   "location": "Home",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "jules"
+   ]
+  },
+  {
+   "id": "e6",
+   "calendar": "work",
+   "title": "Imani check-in",
+   "start": "2026-11-09T10:00",
+   "end": "2026-11-09T10:30",
+   "location": "Video call",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "imani"
+   ]
+  },
+  {
+   "id": "e-museum",
+   "calendar": "work",
+   "title": "Alder Street walkthrough",
+   "start": "2026-11-09T13:00",
+   "end": "2026-11-09T14:30",
+   "location": "Alder Street Museum, front desk",
+   "organizer": "nadia",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "nadia"
+   ]
+  },
+  {
+   "id": "e18",
+   "calendar": "work",
+   "title": "Drop files at Rose City Press",
+   "start": "2026-11-10T11:00",
+   "end": "2026-11-10T11:30",
+   "location": "Rose City Press",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "hank"
+   ]
+  },
+  {
+   "id": "e2",
+   "calendar": "personal",
+   "title": "T.",
+   "start": "2026-11-10T16:00",
+   "end": "2026-11-10T17:00",
+   "location": "2210 NE Sandy Blvd, Suite 3",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e19",
+   "calendar": "work",
+   "title": "Larkspur: label colors",
+   "start": "2026-11-11T10:00",
+   "end": "2026-11-11T11:00",
+   "location": "Video call",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "teodor"
+   ]
+  },
+  {
+   "id": "e-sorrel",
+   "calendar": "work",
+   "title": "Imani: Sorrel & Rye, first look",
+   "start": "2026-11-12T13:00",
+   "end": "2026-11-12T14:00",
+   "location": "Imani's studio",
+   "organizer": "imani",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "imani"
+   ]
+  },
+  {
+   "id": "e38",
+   "calendar": "work",
+   "title": "Design meetup",
+   "start": "2026-11-12T17:00",
+   "end": "2026-11-12T18:15",
+   "location": "The Foundry Room, SE Water Ave",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e10",
+   "calendar": "personal",
+   "title": "Climbing with Wren",
+   "start": "2026-11-12T18:30",
+   "end": "2026-11-12T20:00",
+   "location": "Basalt Bouldering",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "wren"
+   ]
+  },
+  {
+   "id": "e21",
+   "calendar": "personal",
+   "title": "Dentist",
+   "start": "2026-11-13T08:30",
+   "end": "2026-11-13T09:30",
+   "location": "Laurel Park Dental",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e35",
+   "calendar": "work",
+   "title": "Invoicing hour",
+   "start": "2026-11-13T11:00",
+   "end": "2026-11-13T12:00",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e22",
+   "calendar": "personal",
+   "title": "Dinner at Wren's",
+   "start": "2026-11-14T19:00",
+   "end": "2026-11-14T21:30",
+   "location": "Wren's place",
+   "organizer": "wren",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "wren",
+    "jules"
+   ]
+  },
+  {
+   "id": "e7",
+   "calendar": "work",
+   "title": "Imani check-in",
+   "start": "2026-11-16T10:00",
+   "end": "2026-11-16T10:30",
+   "location": "Video call",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "imani"
+   ]
+  },
+  {
+   "id": "e3",
+   "calendar": "personal",
+   "title": "T.",
+   "start": "2026-11-17T16:00",
+   "end": "2026-11-17T17:00",
+   "location": "2210 NE Sandy Blvd, Suite 3",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e23",
+   "calendar": "personal",
+   "title": "Eye exam",
+   "start": "2026-11-18T14:00",
+   "end": "2026-11-18T14:45",
+   "location": "Hawthorne Optical",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e24",
+   "calendar": "work",
+   "title": "Little Owl: at the shop",
+   "start": "2026-11-19T14:00",
+   "end": "2026-11-19T15:00",
+   "location": "Little Owl Books",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "odette"
+   ]
+  },
+  {
+   "id": "e11",
+   "calendar": "personal",
+   "title": "Climbing with Wren",
+   "start": "2026-11-19T18:30",
+   "end": "2026-11-19T20:00",
+   "location": "Basalt Bouldering",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "wren"
+   ]
+  },
+  {
+   "id": "e36",
+   "calendar": "work",
+   "title": "Invoicing hour",
+   "start": "2026-11-20T09:00",
+   "end": "2026-11-20T10:00",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e25",
+   "calendar": "work",
+   "title": "Pick up market prints",
+   "start": "2026-11-20T11:00",
+   "end": "2026-11-20T11:30",
+   "location": "Rose City Press",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "hank"
+   ]
+  },
+  {
+   "id": "e26",
+   "calendar": "personal",
+   "title": "Market vendor briefing",
+   "start": "2026-11-20T14:00",
+   "end": "2026-11-20T14:45",
+   "location": "Alberta Arts Hall",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e33",
+   "calendar": "work",
+   "title": "Alder Street proposal: final read",
+   "start": "2026-11-20T15:30",
+   "end": "2026-11-20T17:00",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e27",
+   "calendar": "personal",
+   "title": "Maker market (table 14)",
+   "start": "2026-11-21T10:00",
+   "end": "2026-11-21T16:00",
+   "location": "Alberta Arts Hall",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e8",
+   "calendar": "work",
+   "title": "Imani check-in",
+   "start": "2026-11-23T10:00",
+   "end": "2026-11-23T10:30",
+   "location": "Video call",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "imani"
+   ]
+  },
+  {
+   "id": "e28",
+   "calendar": "personal",
+   "title": "Haircut",
+   "start": "2026-11-24T11:00",
+   "end": "2026-11-24T11:45",
+   "location": "Shears & Co, Mississippi Ave",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e4",
+   "calendar": "personal",
+   "title": "T.",
+   "start": "2026-11-24T16:00",
+   "end": "2026-11-24T17:00",
+   "location": "2210 NE Sandy Blvd, Suite 3",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e29",
+   "calendar": "work",
+   "title": "Little Owl: tote samples",
+   "start": "2026-11-25T10:00",
+   "end": "2026-11-25T10:45",
+   "location": "Little Owl Books",
+   "organizer": "me",
+   "response": "tentative",
+   "description": "",
+   "with": [
+    "odette"
+   ]
+  },
+  {
+   "id": "e30",
+   "calendar": "personal",
+   "title": "Thanksgiving at Dad's",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true,
+   "location": "Salem",
+   "organizer": "rick",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "rick"
+   ]
+  },
+  {
+   "id": "e31",
+   "calendar": "personal",
+   "title": "Off",
+   "start": "2026-11-27",
+   "end": "2026-11-27",
+   "all_day": true,
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e32",
+   "calendar": "personal",
+   "title": "Jules's work thing (plus one)",
+   "start": "2026-11-28T18:00",
+   "end": "2026-11-28T21:00",
+   "location": "The Alder Room",
+   "organizer": "jules",
+   "response": "tentative",
+   "description": "",
+   "with": [
+    "jules"
+   ]
+  },
+  {
+   "id": "e39",
+   "calendar": "personal",
+   "title": "Laundry + long walk",
+   "start": "2026-11-29T10:00",
+   "end": "2026-11-29T12:00",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "Alder Street: research and structure",
+   "start": "2026-11-16T13:00",
+   "minutes": 180,
+   "task": "t2"
+  },
+  {
+   "id": "b2",
+   "title": "Alder Street: proposal draft",
+   "start": "2026-11-17T09:00",
+   "minutes": 150,
+   "task": "t2"
+  },
+  {
+   "id": "b3",
+   "title": "Alder Street: questions",
+   "start": "2026-11-18T09:00",
+   "minutes": 45,
+   "task": "t1"
+  },
+  {
+   "id": "b4",
+   "title": "Market: tags and sign",
+   "start": "2026-11-19T10:30",
+   "minutes": 90,
+   "task": "t5"
+  },
+  {
+   "id": "b5",
+   "title": "Alder Street: budget and timeline",
+   "start": "2026-11-19T15:15",
+   "minutes": 90,
+   "task": "t2"
+  },
+  {
+   "id": "b6",
+   "title": "Alder Street: layout and send",
+   "start": "2026-11-23T10:30",
+   "minutes": 240,
+   "task": "t2"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "title": "Rates",
+   "body": "- Day rate: **$680**\n- Extra rounds / hourly: $85\n- 50% up front on anything over $1,000\n- Net 14\n- No unpaid work. No spec work.",
+   "created": "2026-09-02T17:30"
+  },
+  {
+   "id": "n2",
+   "title": "Money, November",
+   "body": "Thin month. So far only the Larkspur autumn labels, $740 (paid today).\n\nFernhill 1047 ($3,400, due Oct 23) is most of November. If it doesn't land by the 30th I move money out of savings for rent.\n\nSavings: about 1.5 months.",
+   "created": "2026-11-13T17:40"
+  },
+  {
+   "id": "n3",
+   "title": "Accessibility work (for proposals)",
+   "body": "- Lane County transit map, 2025: color-blind safe line colors plus patterns, 12pt minimum, tested with a low-vision riders group, plain-language legend, large print version\n- Bakery sign on Woodstock: high contrast, readable from across the street\n\nThe transit map is the one to lead with.",
+   "created": "2026-10-06T10:00"
+  },
+  {
+   "id": "n4",
+   "title": "Little Owl extras",
+   "body": "Round three + the little icons (events, kids corner, staff picks, new in): about 4 hours. $340. Tell her before doing it.",
+   "created": "2026-11-16T12:05"
+  },
+  {
+   "id": "n5",
+   "title": "Market checklist",
+   "body": "Table cloth (green one), 2 crates, price tags, card reader, cash, tape, 1 chair + borrow another, snacks, the 5x7s and postcards from Hank.",
+   "created": "2026-11-08T11:10"
+  },
+  {
+   "id": "n6",
+   "title": "Alder Street questions (draft)",
+   "body": "- Who signs off, and is it the board?\n- Is wayfinding in scope or a later phase?\n- Is the budget figure inclusive of print?\n- Bilingual signage?",
+   "created": "2026-11-09T15:20"
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m1",
+   "event": "e-museum",
+   "body": "Walked the building with Nadia. Current mark is from 1998 and nobody likes the serif. Wayfinding is the real pain: visitors miss the second floor. The board votes in January. She cares a lot about access (older members, school groups).\n\n## Next steps\n- Me: send questions by the 18th\n- Me: proposal by the 23rd\n- Nadia: floor plans"
+  },
+  {
+   "id": "m2",
+   "event": "e-owl1",
+   "body": "Odette likes the owl with the bent page. Wants warmer orange. Not the all-caps.\n\n## Next steps\n- Me: round two, about the 10th\n- Odette: confirm the tote supplier"
+  },
+  {
+   "id": "m3",
+   "event": "e-sorrel",
+   "body": "Sorrel & Rye: new site and a light identity refresh, two owners who disagree about everything. Imani would run it and do the build, I'd do identity and page design.\n\n## Next steps\n- Imani: put a split and dates in writing\n- Me: look at their current menu"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "body": "- Alder Street is the week. Questions Wed, draft by Fri.\n- Get an answer out of Fernhill\n- Market prints Friday, tags Thursday\n- Saturday is the market, Sunday is nothing",
+   "agreed": true
+  }
+ ]
+}

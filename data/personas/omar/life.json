@@ -1,0 +1,1187 @@
+{
+ "areas": [
+  {
+   "id": "work",
+   "name": "Parcelwise",
+   "notes": ""
+  },
+  {
+   "id": "next",
+   "name": "Next move",
+   "notes": "Keep off the work laptop."
+  },
+  {
+   "id": "admin",
+   "name": "Paperwork + flat",
+   "notes": ""
+  },
+  {
+   "id": "life",
+   "name": "People and climbing",
+   "notes": ""
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-job",
+   "area": "next",
+   "title": "New job by January",
+   "why": "I've stopped learning things and I'm on call every third week.",
+   "notes": "",
+   "by": "2027-01-11",
+   "attention": "push"
+  },
+  {
+   "id": "g-pr",
+   "area": "admin",
+   "title": "PR application submitted by 30 November",
+   "why": "So I'm not tied to one employer's paperwork ever again.",
+   "notes": "",
+   "by": "2026-11-30",
+   "attention": "push"
+  },
+  {
+   "id": "g-climb",
+   "area": "life",
+   "title": "Climb a clean 5.11",
+   "why": "Been stuck at 5.10+ since spring.",
+   "notes": "",
+   "by": "2027-03-31",
+   "attention": "quiet"
+  },
+  {
+   "id": "g-wedding",
+   "area": "life",
+   "title": "Actually be useful at Lina's wedding",
+   "why": "I missed the engagement.",
+   "notes": "",
+   "by": "2027-01-02",
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-job",
+   "name": "Job search",
+   "goal": "g-job",
+   "area": null,
+   "notes": "",
+   "due": "2026-11-30"
+  },
+  {
+   "id": "p-pr",
+   "name": "PR application",
+   "goal": "g-pr",
+   "area": null,
+   "notes": "Farida's file. Her deadline for the last documents is 23 Nov.",
+   "due": "2026-11-30"
+  },
+  {
+   "id": "p-wedding",
+   "name": "Lina's wedding",
+   "goal": "g-wedding",
+   "area": null,
+   "notes": "",
+   "due": "2027-01-02"
+  },
+  {
+   "id": "p-demo",
+   "name": "Sprint demo 19 Nov",
+   "goal": null,
+   "area": "work",
+   "notes": "",
+   "due": "2026-11-19"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t01",
+   "title": "Ask Harbourline for another week",
+   "notes": "Offer dies Wed 18 at 5pm. Don't name Lumen.",
+   "due": "2026-11-17",
+   "priority": "urgent",
+   "tags": [],
+   "project": "p-job",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-13T22:10",
+   "done": null
+  },
+  {
+   "id": "t02",
+   "title": "Sign or decline Harbourline",
+   "notes": "",
+   "due": "2026-11-18",
+   "priority": "high",
+   "tags": [],
+   "project": "p-job",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-04T13:20",
+   "done": null,
+   "time": "17:00"
+  },
+  {
+   "id": "t03",
+   "title": "Give Naomi a time for the final round",
+   "notes": "",
+   "due": "2026-11-17",
+   "priority": "high",
+   "tags": [],
+   "project": "p-job",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-16T17:20",
+   "done": null
+  },
+  {
+   "id": "t04",
+   "title": "System design prep: backpressure + outbox",
+   "notes": "",
+   "due": "2026-11-19",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-job",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-10T13:30",
+   "done": null
+  },
+  {
+   "id": "t05",
+   "title": "Scan police certificate and upload to Farida",
+   "notes": "Envelope is on the kitchen table.",
+   "due": "2026-11-18",
+   "priority": "high",
+   "tags": [],
+   "project": "p-pr",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-13T18:05",
+   "done": null
+  },
+  {
+   "id": "t06",
+   "title": "Chase payroll for the T4s",
+   "notes": "Asked 10 Nov. 2024 and 2025.",
+   "due": "2026-11-16",
+   "priority": "high",
+   "tags": [],
+   "project": "p-pr",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-10T09:30",
+   "done": null
+  },
+  {
+   "id": "t07",
+   "title": "PR file complete to Farida",
+   "notes": "",
+   "due": "2026-11-23",
+   "priority": "high",
+   "tags": [],
+   "project": "p-pr",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-06T17:35",
+   "done": null
+  },
+  {
+   "id": "t08",
+   "title": "Tell Gord about the lease",
+   "notes": "",
+   "due": "2026-11-30",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "admin",
+   "created": "2026-11-12T20:00",
+   "done": null
+  },
+  {
+   "id": "t09",
+   "title": "Book flights to Amman",
+   "notes": "Waiting on a start date.",
+   "due": "2026-11-15",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-wedding",
+   "goal": null,
+   "area": null,
+   "created": "2026-10-07T21:00",
+   "done": null
+  },
+  {
+   "id": "t10",
+   "title": "Write the wedding speech",
+   "notes": "Under 3 min. The bike on the roof in Weibdeh. The time she took the blame for the window. No exes.",
+   "due": "2026-12-15",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-wedding",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-15T13:40",
+   "done": null
+  },
+  {
+   "id": "t11",
+   "title": "Buy Lina and Sami a present",
+   "notes": "",
+   "due": "2026-12-20",
+   "priority": "none",
+   "tags": [],
+   "project": "p-wedding",
+   "goal": null,
+   "area": null,
+   "created": "2026-10-11T12:00",
+   "done": null
+  },
+  {
+   "id": "t12",
+   "title": "Dead-letter view ready for demo",
+   "notes": "",
+   "due": "2026-11-19",
+   "priority": "high",
+   "tags": [],
+   "project": "p-demo",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-09T14:05",
+   "done": null
+  },
+  {
+   "id": "t13",
+   "title": "Review Devon's retry PR (#431)",
+   "notes": "",
+   "due": "2026-11-18",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-demo",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-16T17:35",
+   "done": null
+  },
+  {
+   "id": "t14",
+   "title": "Write up the webhook backlog page",
+   "notes": "",
+   "due": "2026-11-13",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-11-12T09:00",
+   "done": "2026-11-12T22:40"
+  },
+  {
+   "id": "t15",
+   "title": "Rotate staging DB password",
+   "notes": "",
+   "due": "2026-11-06",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-11-02T10:20",
+   "done": "2026-11-11T16:00"
+  },
+  {
+   "id": "t16",
+   "title": "Send Piotr a thank-you",
+   "notes": "",
+   "due": "2026-11-10",
+   "priority": "none",
+   "tags": [],
+   "project": "p-job",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-10T13:05",
+   "done": "2026-11-10T18:20"
+  },
+  {
+   "id": "t17",
+   "title": "Idempotency notes for the LG call",
+   "notes": "",
+   "due": "2026-11-09",
+   "priority": "none",
+   "tags": [],
+   "project": "p-job",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-05T21:00",
+   "done": "2026-11-09T23:15"
+  },
+  {
+   "id": "t18",
+   "title": "Pay Lakeshore Power",
+   "notes": "",
+   "due": "2026-11-20",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "admin",
+   "created": "2026-11-06T08:00",
+   "done": "2026-11-13T12:30"
+  },
+  {
+   "id": "t19",
+   "title": "Fill in the PR work history form",
+   "notes": "",
+   "due": "2026-11-15",
+   "priority": "none",
+   "tags": [],
+   "project": "p-pr",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-06T17:40",
+   "done": "2026-11-14T17:50"
+  },
+  {
+   "id": "t20",
+   "title": "Hangboard, 3 sets",
+   "notes": "",
+   "due": "2026-11-16",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": "g-climb",
+   "area": null,
+   "created": "2026-11-16T08:00",
+   "done": "2026-11-16T21:30"
+  },
+  {
+   "id": "t21",
+   "title": "Cancel the Streamly trial",
+   "notes": "",
+   "due": "2026-11-11",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "admin",
+   "created": "2026-10-28T22:00",
+   "done": null
+  },
+  {
+   "id": "t22",
+   "title": "Renew library card",
+   "notes": "",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "admin",
+   "created": "2026-09-14T19:00",
+   "done": null
+  },
+  {
+   "id": "t23",
+   "title": "Return the monitor arm that doesn't fit",
+   "notes": "",
+   "due": "2026-10-30",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "admin",
+   "created": "2026-10-02T11:00",
+   "done": null
+  },
+  {
+   "id": "t24",
+   "title": "Rebase the tidepool PR",
+   "notes": "#88, needs a test too.",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "life",
+   "created": "2026-11-14T11:30",
+   "done": null
+  },
+  {
+   "id": "t25",
+   "title": "Ask Theo if he still has my belay device",
+   "notes": "",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "life",
+   "created": "2026-11-12T09:15",
+   "done": null
+  }
+ ],
+ "calendars": [
+  {
+   "id": "personal",
+   "name": "Omar",
+   "account": "personal"
+  },
+  {
+   "id": "work",
+   "name": "Parcelwise",
+   "account": "work"
+  }
+ ],
+ "events": [
+  {
+   "id": "su-02",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-02T10:00",
+   "end": "2026-11-02T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-03",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-03T10:00",
+   "end": "2026-11-03T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-04",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-04T10:00",
+   "end": "2026-11-04T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-05",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-05T10:00",
+   "end": "2026-11-05T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-09",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-09T10:00",
+   "end": "2026-11-09T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-10",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-10T10:00",
+   "end": "2026-11-10T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-11",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-11T10:00",
+   "end": "2026-11-11T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-12",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-12T10:00",
+   "end": "2026-11-12T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-16",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-16T10:00",
+   "end": "2026-11-16T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-17",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-17T10:00",
+   "end": "2026-11-17T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-18",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-18T10:00",
+   "end": "2026-11-18T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-19",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-19T10:00",
+   "end": "2026-11-19T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-23",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-23T10:00",
+   "end": "2026-11-23T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-24",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-24T10:00",
+   "end": "2026-11-24T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-25",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-25T10:00",
+   "end": "2026-11-25T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "su-26",
+   "calendar": "work",
+   "title": "Stand-up",
+   "start": "2026-11-26T10:00",
+   "end": "2026-11-26T10:15",
+   "location": "",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "oo-05",
+   "calendar": "work",
+   "title": "1:1 Steph / Omar",
+   "start": "2026-11-05T11:00",
+   "end": "2026-11-05T11:30",
+   "location": "Fishbowl",
+   "with": [
+    "steph"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "oo-12",
+   "calendar": "work",
+   "title": "1:1 Steph / Omar",
+   "start": "2026-11-12T11:00",
+   "end": "2026-11-12T11:30",
+   "location": "Fishbowl",
+   "with": [
+    "steph"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "oo-19",
+   "calendar": "work",
+   "title": "1:1 Steph / Omar",
+   "start": "2026-11-19T11:00",
+   "end": "2026-11-19T11:30",
+   "location": "Fishbowl",
+   "with": [
+    "steph"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "oo-26",
+   "calendar": "work",
+   "title": "1:1 Steph / Omar",
+   "start": "2026-11-26T11:00",
+   "end": "2026-11-26T11:30",
+   "location": "Fishbowl",
+   "with": [
+    "steph"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sp-09",
+   "calendar": "work",
+   "title": "Sprint planning",
+   "start": "2026-11-09T13:00",
+   "end": "2026-11-09T14:00",
+   "location": "Big room",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sp-23",
+   "calendar": "work",
+   "title": "Sprint planning",
+   "start": "2026-11-23T13:00",
+   "end": "2026-11-23T14:00",
+   "location": "Big room",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "demo-05",
+   "calendar": "work",
+   "title": "Sprint demo",
+   "start": "2026-11-05T14:00",
+   "end": "2026-11-05T15:00",
+   "location": "Big room, 3rd floor",
+   "with": [
+    "steph",
+    "devon",
+    "hollis"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "demo-19",
+   "calendar": "work",
+   "title": "Sprint demo",
+   "start": "2026-11-19T14:00",
+   "end": "2026-11-19T15:00",
+   "location": "Big room, 3rd floor",
+   "with": [
+    "steph",
+    "devon",
+    "hollis"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "retro-06",
+   "calendar": "work",
+   "title": "Retro",
+   "start": "2026-11-06T15:00",
+   "end": "2026-11-06T15:45",
+   "location": "Big room",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "retro-20",
+   "calendar": "work",
+   "title": "Retro",
+   "start": "2026-11-20T15:00",
+   "end": "2026-11-20T15:45",
+   "location": "Big room",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "oncall-09",
+   "calendar": "work",
+   "title": "On-call: primary (me)",
+   "start": "2026-11-09",
+   "end": "2026-11-15",
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Pager is mine this week.",
+   "all_day": true
+  },
+  {
+   "id": "oncall-23",
+   "calendar": "work",
+   "title": "On-call: secondary (me)",
+   "start": "2026-11-23",
+   "end": "2026-11-29",
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Backup only.",
+   "all_day": true
+  },
+  {
+   "id": "shard-17",
+   "calendar": "work",
+   "title": "Design review: queue sharding",
+   "start": "2026-11-17T14:00",
+   "end": "2026-11-17T15:00",
+   "location": "Fishbowl",
+   "with": [
+    "devon"
+   ],
+   "organizer": "devon",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "allhands-18",
+   "calendar": "work",
+   "title": "All-hands",
+   "start": "2026-11-18T15:00",
+   "end": "2026-11-18T16:00",
+   "location": "Big room",
+   "with": [
+    "hollis",
+    "steph",
+    "devon"
+   ],
+   "organizer": "hollis",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "ics-12",
+   "calendar": "work",
+   "title": "Pager review: 12 Nov webhook backlog",
+   "start": "2026-11-13T11:00",
+   "end": "2026-11-13T11:30",
+   "location": "Fishbowl",
+   "with": [
+    "steph",
+    "devon"
+   ],
+   "organizer": "steph",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "tess-04",
+   "calendar": "personal",
+   "title": "Call w/ Tess",
+   "start": "2026-11-04T12:30",
+   "end": "2026-11-04T13:00",
+   "location": "phone",
+   "with": [
+    "tess"
+   ],
+   "organizer": "tess",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "farida-06",
+   "calendar": "personal",
+   "title": "Farida (PR file)",
+   "start": "2026-11-06T17:00",
+   "end": "2026-11-06T17:30",
+   "location": "phone",
+   "with": [
+    "farida"
+   ],
+   "organizer": "farida",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "dentist-10",
+   "calendar": "personal",
+   "title": "Dentist (LG call)",
+   "start": "2026-11-10T12:00",
+   "end": "2026-11-10T13:00",
+   "location": "",
+   "with": [
+    "piotr"
+   ],
+   "organizer": "naomi",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "climb-04",
+   "calendar": "personal",
+   "title": "Climbing w/ Theo",
+   "start": "2026-11-04T19:00",
+   "end": "2026-11-04T21:00",
+   "location": "Slab Yard",
+   "with": [
+    "theo"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "climb-11",
+   "calendar": "personal",
+   "title": "Climbing w/ Theo",
+   "start": "2026-11-11T19:00",
+   "end": "2026-11-11T21:00",
+   "location": "Slab Yard",
+   "with": [
+    "theo"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "climb-14",
+   "calendar": "personal",
+   "title": "Climb, project the orange one",
+   "start": "2026-11-14T13:00",
+   "end": "2026-11-14T15:00",
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "fit-21",
+   "calendar": "personal",
+   "title": "Suit fitting",
+   "start": "2026-11-21T10:00",
+   "end": "2026-11-21T11:00",
+   "location": "Corvo Tailoring, 88 Harbord St",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Bring the shoes."
+  },
+  {
+   "id": "mama-08",
+   "calendar": "personal",
+   "title": "Call Mama + Lina",
+   "start": "2026-11-08T09:00",
+   "end": "2026-11-08T09:45",
+   "location": "",
+   "with": [
+    "samira",
+    "lina"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "mama-22",
+   "calendar": "personal",
+   "title": "Call Mama + Lina",
+   "start": "2026-11-22T09:00",
+   "end": "2026-11-22T09:45",
+   "location": "",
+   "with": [
+    "samira",
+    "lina"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "mama-29",
+   "calendar": "personal",
+   "title": "Call Mama + Lina",
+   "start": "2026-11-29T09:00",
+   "end": "2026-11-29T09:45",
+   "location": "",
+   "with": [
+    "samira",
+    "lina"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "meetup-25",
+   "calendar": "personal",
+   "title": "Backend Toronto meetup",
+   "start": "2026-11-25T18:30",
+   "end": "2026-11-25T20:30",
+   "location": "Rowan Hall, 2nd floor",
+   "with": [
+    "rui"
+   ],
+   "organizer": "rui",
+   "response": "tentative",
+   "description": ""
+  },
+  {
+   "id": "dinner-27",
+   "calendar": "personal",
+   "title": "Dinner at Theo's",
+   "start": "2026-11-27T19:30",
+   "end": "2026-11-27T22:30",
+   "location": "Theo's place",
+   "with": [
+    "theo"
+   ],
+   "organizer": "theo",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hair-28",
+   "calendar": "personal",
+   "title": "Haircut",
+   "start": "2026-11-28T12:00",
+   "end": "2026-11-28T12:45",
+   "location": "Fade House",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "lease-29",
+   "calendar": "personal",
+   "title": "Decide about the flat (really)",
+   "start": "2026-11-29T17:00",
+   "end": "2026-11-29T18:00",
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "Scan police cert + upload",
+   "start": "2026-11-17T18:30",
+   "minutes": 30,
+   "task": "t05"
+  },
+  {
+   "id": "b2",
+   "title": "System design: outbox, backpressure",
+   "start": "2026-11-17T20:00",
+   "minutes": 75,
+   "task": "t04"
+  },
+  {
+   "id": "b3",
+   "title": "Dead-letter view polish",
+   "start": "2026-11-18T10:30",
+   "minutes": 120,
+   "task": "t12"
+  },
+  {
+   "id": "b4",
+   "title": "Speech, first go",
+   "start": "2026-11-22T15:00",
+   "minutes": 60,
+   "task": "t10"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "title": "Offers (not on the work laptop)",
+   "created": "2026-11-04T13:25",
+   "body": "**Harbourline**: 132k base, start Mon 11 Jan, 3 weeks vacation, office is in Mississauga. Expires **Wed 18 Nov 17:00**.\n\nAsk them for one more week. Say I need the time, don't say who else.\n\n**Lumen Grid**: target 145k. Do NOT say a number first, ask for their band. Downtown office."
+  },
+  {
+   "id": "n2",
+   "title": "Rent",
+   "created": "2026-11-12T20:05",
+   "body": "Paying $2,050. Gord wants +6% = $2,173.\n\nOntario guideline for 2027 is 1.9% (about $2,089). Building is from the 70s so the guideline applies to my unit. Lease ends 31 Jan.\n\nDon't answer yes/no until I know which office I'm commuting to."
+  },
+  {
+   "id": "n3",
+   "title": "Lina's wedding",
+   "created": "2026-11-01T16:00",
+   "body": "- 2 Jan, Amman. Work leave is 28 Dec to 8 Jan (approved).\n- Flights: roughly out 27 Dec, back 9 Jan. Don't book until a start date is fixed."
+  },
+  {
+   "id": "n4",
+   "title": "PR checklist (Farida)",
+   "created": "2026-11-06T17:45",
+   "body": "- [x] passport scans\n- [x] work history form\n- [ ] police certificate, Jordan. Arrived Fri 13th, still to scan and upload\n- [ ] T4 2024 and T4 2025, asked payroll 10 Nov"
+  },
+  {
+   "id": "n5",
+   "title": "tidepool #88",
+   "created": "2026-11-14T11:35",
+   "body": "Rebase on main (bjarke moved the lease code into `claim.go`). Add a test for the empty batch: cursor must not advance."
+  },
+  {
+   "id": "n6",
+   "title": "Climbing log",
+   "created": "2026-10-03T21:00",
+   "body": "Orange 5.11a in the cave: falling at the crimp after the third clip. Feet higher, stop campusing it."
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m1",
+   "event": "dentist-10",
+   "body": "Piotr Zielinski, 55 min. Idempotency keys, outbox pattern, how I'd drain a backed up queue. Team is six. He doesn't do take-homes.\n\nFinal round would be system design with him plus two team conversations.\n\n## Next steps\n- Naomi sends times\n- send Piotr a short thanks"
+  },
+  {
+   "id": "m2",
+   "event": "oo-12",
+   "body": "Steph sounded wiped. Hiring freeze until Q1, so on-call stays between me, Devon and her. Asked if I'd think about leading the December rotation. Said I'd think. I'm on leave from the 28th anyway.\n\n## Next steps\n- me: answer on December before the month ends\n- me: write up last night's page"
+  },
+  {
+   "id": "m3",
+   "event": "sp-09",
+   "body": "Demo on the 19th: Devon shows retry backoff, I show the dead-letter view.\n\n## Next steps\n- me: dead-letter view and requeue button (#412)\n- Devon: retries with jitter (#431), wants a review from me before the demo"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-09",
+   "agreed": true,
+   "body": "- on-call, assume nothing gets done\n- LG call Tuesday\n- ask payroll for T4s"
+  },
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "agreed": true,
+   "body": "- Harbourline: get one more week\n- LG final: lock a slot\n- police cert + T4s to Farida before the 23rd\n- demo Thursday, don't phone it in\n- climb Wednesday"
+  }
+ ]
+}

@@ -8,6 +8,7 @@ crates/jatayu-phone/**/build
 crates/jatayu-phone/ios/build
 launch/
 site/
+data/
 secrets/
 .env
 *.log

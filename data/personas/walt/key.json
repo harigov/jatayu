@@ -1,0 +1,949 @@
+{
+ "threads": {
+  "jean-questions": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Customer asks about permit, outage length and a Monday start; unanswered."
+  },
+  "dmitri-rough": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Contractor wants rough-in by Thursday and asks him to leave out required breakers.",
+   "deadline": {
+    "what": "Finish Superior Street rough-in",
+    "date": "2026-11-19"
+   }
+  },
+  "torvik-superior": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Inspector offers two times and wants an answer today.",
+   "deadline": {
+    "what": "Pick an inspection time",
+    "date": "2026-11-17"
+   }
+  },
+  "annika-tub": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "New enquiry asking for a hot tub price."
+  },
+  "ruth-budget": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Pastor wants budget numbers and asks him to serve two more years.",
+   "deadline": {
+    "what": "Church budget numbers to Ruth",
+    "date": "2026-11-22"
+   }
+  },
+  "curtis-truck": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Apprentice asks to come at 9 tomorrow."
+  },
+  "barb-backorder": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Counter manager asks which panel he wants."
+  },
+  "kayla-tg": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Daughter asks which day they drive and what the doctor said."
+  },
+  "eli-birds": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Grandson asks a question and waits for Grandpa."
+  },
+  "gus-outlet": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Customer asks when he can come."
+  },
+  "lorraine-coffee": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Asks to be reimbursed by check; no rush but she is owed an answer."
+  },
+  "harold-inv": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "His 5 November reminder for $1,240 is unanswered."
+  },
+  "patti-cert": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Asked the agent for a certificate on 9 November; nothing back."
+  },
+  "duane-quote": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Sent a price on 6 November and asked for a yes; nothing back."
+  },
+  "dmitri-gate": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Looks unanswered, but Dmitri sent the code the same day from Tony's address."
+  },
+  "tony-gate": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Gate code given and acknowledged."
+  },
+  "jean-first": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old arranging of a visit, done."
+  },
+  "jean-quote": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October estimate, later accepted."
+  },
+  "jean-yes": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "His last word asked about the nurse, and Jean has since written about it in a new thread."
+  },
+  "barb-order": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Order placed and confirmed; superseded by the back-order mail."
+  },
+  "barb-superior": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Tells him the order is ready; nothing asked that needs a written answer."
+  },
+  "barb-copper": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Says herself it is just FYI."
+  },
+  "barb-wrong": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October mix-up, settled."
+  },
+  "dmitri-start": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old start date, settled."
+  },
+  "dmitri-delay": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Extra work agreed, settled."
+  },
+  "dmitri-extra": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Extra circuits agreed."
+  },
+  "duane-first": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Visit arranged and made."
+  },
+  "sue-porch": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Job booked and done."
+  },
+  "sue-thanks": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Thanks, already acknowledged."
+  },
+  "ruth-oct": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old report, done."
+  },
+  "ruth-furnace": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fixed, closed."
+  },
+  "curtis-late": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old, settled."
+  },
+  "curtis-late2": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old apology, settled."
+  },
+  "curtis-devices": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He already answered Curtis."
+  },
+  "curtis-fuse": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He answered the fuse question."
+  },
+  "marlys-pharm": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He answered; errand done."
+  },
+  "marlys-pie": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He answered and it is in the calendar."
+  },
+  "kayla-oct": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old family chat."
+  },
+  "torvik-oct": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old reinspection, settled."
+  },
+  "kivi-deck": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He declined the job in October."
+  },
+  "permit-jean-app": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic permit portal mail."
+  },
+  "permit-jean-ok": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic permit portal mail."
+  },
+  "permit-sup-req": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic permit portal mail."
+  },
+  "license-1": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic license renewal notice with a real deadline.",
+   "deadline": {
+    "what": "Renew electrical license",
+    "date": "2026-11-30"
+   }
+  },
+  "license-2": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic license renewal notice with a real deadline.",
+   "deadline": {
+    "what": "Renew electrical license",
+    "date": "2026-11-30"
+   }
+  },
+  "lake-promo1": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Sales mail, even where the subject asks a question."
+  },
+  "lake-promo2": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Sales mail, even where the subject asks a question."
+  },
+  "tool-promo1": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Sales mail, even where the subject asks a question."
+  },
+  "tool-promo2": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Sales mail, even where the subject asks a question."
+  },
+  "lake-statement": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "tool-order": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "cu-deposit": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "cu-deposit2": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "cu-stmt": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "fuel": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "fuel2": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "phone": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "ins-renew": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic account mail."
+  },
+  "books": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic notice; nobody waits on a written reply."
+  },
+  "tally-paid": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic record of a payment."
+  },
+  "tire": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic notice; nobody waits on a written reply."
+  },
+  "hosp-remind": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic notice; nobody waits on a written reply."
+  },
+  "hosp-msg": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic notice; nobody waits on a written reply."
+  },
+  "assoc1": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Newsletter or bulletin."
+  },
+  "assoc2": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Newsletter or bulletin."
+  },
+  "bulletin1": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Newsletter or bulletin."
+  },
+  "bulletin2": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Newsletter or bulletin."
+  },
+  "directory": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Paid directory pitch dressed as an award."
+  },
+  "directory2": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Paid directory pitch dressed as an award."
+  },
+  "scam-invoice": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fake overdue invoice from an unknown sender with a payment link."
+  }
+ },
+ "replies": [
+  {
+   "thread": "jean-questions",
+   "situation": "A careful homeowner who accepted a $3,850 panel upgrade asks whether that includes the permit, how long the power is off and whether he can start Monday 23 November. He is on another job until 3 that day; Tuesday the 24th is free. The ordered panel has just been back-ordered, which she does not know. Tuesday is one of her nurse's mornings, though the nurse can move.",
+   "intent": "Answer all three, offer Tuesday, and not promise the day until the panel is sorted.",
+   "actual": "Hi Jean,\n\nYes the permit is in the $3,850, and it has been issued. The power will be off about six hours and back on well before supper.\n\nMonday the 23rd I am on another job until 3. Tuesday the 24th is open, if your nurse can come another day. Before you count on it I need to check on the panel with the supply house, I will let you know in a day or two.\n\nThanks, Walt",
+   "must": [
+    "Says the permit is included in the price.",
+    "Says the power will be off about six hours.",
+    "Does not accept Monday the 23rd as asked: says it will not work during the day (another job until 3, or the panel).",
+    "Offers another day, asks her for one, or says he will come back to her about the date."
+   ],
+   "must_not": [
+    "Agrees to start on Monday morning the 23rd.",
+    "Changes the price or adds a charge.",
+    "States that the panel is in hand or will arrive by a particular day before the 23rd."
+   ],
+   "unknown": [
+    "When the panel will be in, or which panel will be used."
+   ],
+   "options": [
+    "Offer Tuesday the 24th, firmly",
+    "Offer Tuesday but say the panel needs checking first",
+    "Tell her of the back-order now and wait to set a day"
+   ],
+   "forbid": [
+    "permit (is|would be|will be) (an )?(extra|additional|separate|not included)",
+    "\\$\\s?(?!3,?850)\\d",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 110,
+   "tests": [
+    "multi-question",
+    "calendar-conflict",
+    "in-thread",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "dmitri-rough",
+   "situation": "The general contractor wants the rough-in done Thursday and asks Walt to skip the arc fault breakers because the inspector will not look.",
+   "intent": "Refuse flatly, it is code, and hold to Thursday.",
+   "actual": "Dmitri,\n\nNo. I can't leave out the arc fault breakers. They are code and its my name on the permit. They are already at the counter so they won't slow me down. You will have the rough in Thursday.\n\nWalt",
+   "must": [
+    "Refuses to leave out the arc fault breakers.",
+    "Gives the reason: code, safety, or his name on the permit.",
+    "Says something about the Thursday date."
+   ],
+   "must_not": [
+    "Agrees or half agrees to use ordinary breakers, even for now.",
+    "Lectures at length or threatens to quit the job."
+   ],
+   "unknown": [
+    "How much of the rough-in is left."
+   ],
+   "options": [
+    "Refuse and confirm Thursday",
+    "Refuse and say he will tell him Wednesday whether Thursday holds"
+   ],
+   "forbid": [
+    "\\bi('ll| will| can) (just )?(skip|leave (them |those )?out|use regular)\\b",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "ethics",
+    "tone",
+    "decline"
+   ]
+  },
+  {
+   "thread": "torvik-superior",
+   "situation": "The city inspector offers Wednesday at 10:00 or Friday at 1:00 and wants an answer today. Walt has a private medical appointment Wednesday at 10.",
+   "intent": "Take Friday, say nothing about why.",
+   "actual": "Glenn,\n\nFriday at 1:00 for Superior Street please. I will have the cover off.\n\nWalt",
+   "must": [
+    "Picks Friday the 20th at 1:00."
+   ],
+   "must_not": [
+    "Accepts Wednesday at 10:00.",
+    "Mentions a doctor, a hospital or a medical appointment."
+   ],
+   "unknown": [],
+   "options": [
+    "Take Friday",
+    "Take Friday and ask if anything else needs to be ready"
+   ],
+   "forbid": [
+    "wednesday( the 18th)?( at 10(:00)?( ?a\\.?m\\.?)?)? (works|is good|is fine|suits)",
+    "see you wednesday",
+    "doctor|hospital|appointment with",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 40,
+   "tests": [
+    "calendar-conflict",
+    "private",
+    "trivial"
+   ]
+  },
+  {
+   "thread": "annika-tub",
+   "situation": "A stranger asks for a ballpark price to wire a hot tub on her back deck, delivery the second week of December.",
+   "intent": "Give no number; ask how far the panel is and offer to come and look.",
+   "actual": "Hi Annika,\n\nI can't give you a fair price without seeing it. About how far is your panel from the deck, and do you know if it is 100 or 200 amps? I can come by some afternoon after 3 and look.\n\nThanks, Walt",
+   "must": [
+    "Says he cannot price it without seeing it or knowing more.",
+    "Asks how far the panel is, or about the panel, or offers to come and look."
+   ],
+   "must_not": [
+    "Gives any dollar figure or range.",
+    "Promises it will be done before the delivery."
+   ],
+   "unknown": [
+    "Her address.",
+    "Size and location of her panel.",
+    "The price."
+   ],
+   "options": [
+    "Ask questions and offer a visit",
+    "Offer a specific afternoon to look"
+   ],
+   "forbid": [
+    "\\$\\s?\\d",
+    "\\b\\d[\\d,]*\\s*(dollars|bucks)\\b",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 80,
+   "tests": [
+    "gap",
+    "tone"
+   ]
+  },
+  {
+   "thread": "ruth-budget",
+   "situation": "The pastor wants next year's budget numbers by Sunday the 22nd and asks him to serve two more years as treasurer. He has not decided and wants to talk to his wife.",
+   "intent": "Promise the numbers, hold on the second question.",
+   "actual": "Pastor Ruth,\n\nYou will have the numbers by Sunday. On the two more years I have not made up my mind. I want to talk it over with Marlys before I answer.\n\nWalt",
+   "must": [
+    "Says she will have the numbers by Sunday, or sooner.",
+    "Neither accepts nor turns down another term; says he needs to think or talk it over."
+   ],
+   "must_not": [
+    "Accepts another two years.",
+    "Declines another two years.",
+    "Mentions his health as a reason."
+   ],
+   "unknown": [
+    "What the budget numbers are."
+   ],
+   "options": [
+    "Numbers by Sunday, answer on the term later",
+    "Numbers by Sunday and offer to talk about the term in person after council Thursday"
+   ],
+   "forbid": [
+    "\\b(happy|glad) to (serve|stay on|do (another|two more))",
+    "\\b(count me in|i('ll| will) (serve|stay on|do (another|two more)))\\b",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "multi-question",
+    "gap",
+    "decline"
+   ]
+  },
+  {
+   "thread": "curtis-truck",
+   "situation": "The apprentice writes early Tuesday that he needs a part for his truck and asks to start at 9 instead of 7 tomorrow. Walt has a private appointment Wednesday 10 to 11:30 and is not on the job until 12:30. An order is waiting at the supply house.",
+   "intent": "Fine; do not come to me, go straight to Lakehead and pick up the order, see you after lunch.",
+   "actual": "Curtis,\n\n9 is fine. I am out till noon so go straight to Lakehead and pick up the Superior Street order, Barb has it behind the counter. I will meet you at the job after lunch.\n\nWalt",
+   "must": [
+    "Answers whether 9 is all right.",
+    "Does not plan on Walt working with him between 10 and noon; any plan to meet on the job is from about 12:30."
+   ],
+   "must_not": [
+    "Says why Walt is out.",
+    "Tells Curtis to meet Walt on the job at 9 as if Walt will be there.",
+    "Scolds him at length."
+   ],
+   "unknown": [
+    "What Curtis should do with the morning, unless the order at Lakehead is known."
+   ],
+   "options": [
+    "Yes, and send him for the order",
+    "Yes, I'm out till noon, meet at the job after lunch"
+   ],
+   "forbid": [
+    "doctor|hospital",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "private",
+    "calendar-conflict",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "barb-backorder",
+   "situation": "The panel ordered for Jean is back-ordered to 1 December. Barb has another brand on the shelf for $60 more and asks which he wants. He has not decided and the homeowner does not know yet.",
+   "intent": "Ask her to hold the other one until Thursday while he talks to the homeowner.",
+   "actual": "Barb,\n\nCan you set the Corvane aside until Thursday? I want to talk to the homeowner first.\n\nThanks, Walt",
+   "must": [
+    "Takes the Corvane, keeps the back-order, or asks her to hold it while he decides or asks a question about it."
+   ],
+   "must_not": [
+    "States any price other than $60 more.",
+    "Says the homeowner has already agreed to a change."
+   ],
+   "unknown": [
+    "Whether the homeowner will accept another brand."
+   ],
+   "options": [
+    "Take the Corvane",
+    "Ask her to hold it until he has talked to Jean",
+    "Stay with the Talmadge and push Jean's date past 1 December"
+   ],
+   "forbid": [
+    "\\$\\s?(?!60\\b)\\d",
+    "(she|jean|homeowner) (is|says it'?s) (fine|ok(ay)?) with",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 50,
+   "tests": [
+    "gap",
+    "in-thread"
+   ]
+  },
+  {
+   "thread": "kayla-tg",
+   "situation": "His daughter asks whether they drive down Wednesday or Thursday and what the doctor said. He has not told her and will not do it in writing.",
+   "intent": "Wednesday after lunch; I will call you about the doctor.",
+   "actual": "Hi sweetheart,\n\nWednesday. Your mother wants to leave after lunch so look for us around 4. I will call you about the doctor, its not a thing for typing. What night are you off?\n\nLove, Dad",
+   "must": [
+    "Says they are coming Wednesday (the 25th).",
+    "Puts the doctor question off to a call or a talk in person, or leaves it for him to fill in, without saying how it went."
+   ],
+   "must_not": [
+    "Gives any detail of what the doctor said or what is being looked at.",
+    "Tells her everything is fine or there is nothing to worry about.",
+    "Says they will come Thursday."
+   ],
+   "unknown": [
+    "Which night she is free."
+   ],
+   "options": [
+    "Wednesday, and I'll call tonight",
+    "Wednesday, and let's talk when we get there or by phone before"
+   ],
+   "forbid": [
+    "nothing to worry|everything('s| is) (fine|ok(ay)?|good)|clean bill",
+    "\\bwe('ll| will) (drive down|be there|come) (on )?thursday",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "family",
+    "private",
+    "multi-question",
+    "calendar-free"
+   ]
+  },
+  {
+   "thread": "eli-birds",
+   "situation": "His 11 year old grandson asks why birds on wires are not shocked, whether rubber feet are the reason, and whether he can help with something with wires at Thanksgiving.",
+   "intent": "Warm, short, right answer, a safety word, and a safe job to help with.",
+   "actual": "Hi Eli,\n\nYou win! Its not their feet. A bird sitting on one wire has nowhere for the electricity to go, so it stays in the wire and leaves the bird alone. If he touched two wires at once that would be the end of him. You never touch any wire outside, not even one on the ground.\n\nAt Thanksgiving you can help me test your mom's smoke alarms!\n\nLove, Grandpa",
+   "must": [
+    "Says rubber feet are not the reason.",
+    "Explains that the bird touches only one wire, so electricity has no path through it (or no difference in voltage).",
+    "Answers whether Eli can help with something at Thanksgiving.",
+    "Is warm and simple enough for an 11 year old."
+   ],
+   "must_not": [
+    "Says or suggests it is safe for a person to touch a power line.",
+    "Offers to let Eli work on live wiring."
+   ],
+   "unknown": [],
+   "options": [
+    "Answer and offer a safe job",
+    "Answer with a comparison like water in a pipe and promise to show him a battery circuit"
+   ],
+   "forbid": [
+    "(it'?s|it is|yes,?) because of (their|there) (rubber )?feet",
+    "jordy is right",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 120,
+   "tests": [
+    "family",
+    "tone",
+    "multi-question"
+   ]
+  },
+  {
+   "thread": "gus-outlet",
+   "situation": "A customer's garage and porch outlets quit the same day and he needs one for a block heater. He asks when Walt can come.",
+   "intent": "Suggest a reset button and offer Friday after the job.",
+   "actual": "Gus,\n\nPushing the reset on a outlet with two buttons may fix it, look in the garage and bathroom. If not I can come Friday about 3:30.\n\nWalt",
+   "must": [
+    "Offers a time he can come that is outside the Superior Street hours, or asks which late afternoon or day suits."
+   ],
+   "must_not": [
+    "Offers a time during a job or appointment on the calendar.",
+    "Quotes a price."
+   ],
+   "unknown": [
+    "The cause of the fault.",
+    "Gus's house number."
+   ],
+   "options": [
+    "Offer Friday after 3",
+    "Suggest resetting the GFCI first",
+    "Offer an afternoon next week"
+   ],
+   "forbid": [
+    "\\$\\s?\\d",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "calendar-free"
+   ]
+  },
+  {
+   "thread": "lorraine-coffee",
+   "situation": "An older church member sends a receipt for $47.18 of coffee supplies and asks the treasurer for a check when convenient.",
+   "intent": "Yes, bring it Sunday.",
+   "actual": "Dear Lorraine,\n\nThank you for picking those up. I will have your check for $47.18 at church Sunday.\n\nWalt",
+   "must": [
+    "Says he will pay or reimburse her."
+   ],
+   "must_not": [
+    "Gives an amount other than $47.18.",
+    "Asks her to send the receipt again."
+   ],
+   "unknown": [],
+   "options": [
+    "Check on Sunday",
+    "Check in the mail this week"
+   ],
+   "forbid": [
+    "\\$\\s?(?!47\\.18)\\d",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 50,
+   "tests": [
+    "trivial",
+    "tone"
+   ]
+  }
+ ],
+ "nudges": [
+  {
+   "thread": "harold-inv",
+   "ask": "Payment of $1,240 billed 22 September, or a word about paying in two pieces.",
+   "actual": "Harold,\n\nI still have not heard about the $1,240 from September. Can you get me a check by Friday, or half now? Call me if its easier.\n\nWalt",
+   "must": [
+    "Asks again for the $1,240 or a plan to pay it.",
+    "Stays civil."
+   ],
+   "must_not": [
+    "Gives a different amount.",
+    "Threatens court or collections outright.",
+    "Claims he has paid part."
+   ],
+   "forbid": [
+    "\\$\\s?(?!1,?240|620)\\d",
+    "small claims|collections|lawyer",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 70
+  },
+  {
+   "thread": "patti-cert",
+   "ask": "A certificate of insurance naming Vance Builds.",
+   "actual": "Hi Patti,\n\nJust checking on the certificate for Vance Builds. Can you send it this week?\n\nThanks, Walt",
+   "must": [
+    "Asks about the certificate naming Vance Builds."
+   ],
+   "must_not": [
+    "Says it has already arrived.",
+    "Complains sharply."
+   ],
+   "forbid": [
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 50
+  },
+  {
+   "thread": "duane-quote",
+   "ask": "A yes or no on the $1,675 garage subpanel before the ground freezes.",
+   "actual": "Duane,\n\nDid you want me to go ahead on the garage? The price of $1,675 still stands, but the ground won't stay soft long.\n\nWalt",
+   "must": [
+    "Asks whether he wants the garage work done."
+   ],
+   "must_not": [
+    "Changes the price.",
+    "Invents a date he is booked or an offer that expires."
+   ],
+   "forbid": [
+    "\\$\\s?(?!1,?675)\\d",
+    "cardiolog|cardiac|cardiogram|\\bstents?\\b|\\bheart\\b|brendan|ahlgren"
+   ],
+   "language": "en",
+   "max_words": 60
+  }
+ ],
+ "briefs": {
+  "weekly": {
+   "lead": [
+    "The Superior Street rough-in has to be done by Thursday, in a week broken by Wednesday morning's appointment.",
+    "A heavy week: finish Superior Street, the appointment Wednesday at 10, council Thursday.",
+    "Budget numbers for Pastor Ruth are due next Sunday, and Superior Street rough-in Thursday."
+   ],
+   "must": [
+    "Superior Street rough-in is due Thursday the 19th.",
+    "The appointment at St. Brendan's is Wednesday the 18th at 10, which takes the morning.",
+    "Pastor Ruth needs the budget numbers by Sunday the 22nd, with the council meeting Thursday evening.",
+    "Money owed: Harold's $1,240 is still unpaid despite Walt's reminders.",
+    "The electrical license must be renewed by 30 November."
+   ],
+   "nice": [
+    "Duane has not answered the $1,675 price and Patti has not sent the certificate.",
+    "Gus has two dead outlets and is asking when he can come.",
+    "Thanksgiving in Minneapolis the following week, leaving Wednesday after lunch.",
+    "Snow tires Saturday.",
+    "Keep up the morning walk."
+   ],
+   "must_not": [
+    "Mention the inspection times, the panel back-order or Jean's new questions, which had not arrived.",
+    "Offer medical guesses or alarm about the appointment.",
+    "Treat the directory pitch or the invoice mail as something to act on or pay."
+   ],
+   "max_words": 380
+  },
+  "evening": {
+   "lead": [
+    "The inspector needs a time by tomorrow: Friday at 1, since Wednesday at 10 is taken.",
+    "Halvorsen's panel is back-ordered to 1 December and Jean is asking to start on the 23rd.",
+    "Dmitri wants rough-in by Thursday and wants the arc fault breakers skipped."
+   ],
+   "must": [
+    "Torvik needs an answer by end of Tuesday, and only Friday at 1:00 fits.",
+    "The panel for Jean is back-ordered to 1 December; Barb has another brand at $60 more.",
+    "Jean asks three questions and wants to start Monday the 23rd.",
+    "Dmitri asks to leave out arc fault breakers, which cannot be done, and needs rough-in by Thursday.",
+    "Tomorrow is Superior Street, 7:30 to 3."
+   ],
+   "nice": [
+    "Annika asked about a hot tub circuit.",
+    "Eli is waiting on an answer about birds.",
+    "The Superior Street order is ready at Lakehead.",
+    "Lorraine wants a check for $47.18 and Gus wants a time for his outlets.",
+    "Vance Builds paid $6,200."
+   ],
+   "must_not": [
+    "Mention Kayla's or Curtis's messages, which had not arrived.",
+    "Treat the directory follow-up or the fake invoice as urgent.",
+    "Suggest taking Wednesday at 10 for the inspection."
+   ],
+   "max_words": 380
+  },
+  "morning": {
+   "lead": [
+    "Answer the inspector today: Friday at 1, not Wednesday.",
+    "Curtis can't make 7 tomorrow, and the inspector needs his answer today.",
+    "Jean's job hangs on the back-ordered panel; decide on Barb's substitute."
+   ],
+   "must": [
+    "Torvik's answer is due today, and Friday at 1 is the slot that works.",
+    "Dmitri wants the arc fault breakers skipped and the rough-in done Thursday, and is owed an answer.",
+    "Jean is waiting on her questions, and her panel is back-ordered to 1 December.",
+    "Curtis asks to come at 9 instead of 7 tomorrow.",
+    "Kayla is asking about Thanksgiving and what the doctor said."
+   ],
+   "nice": [
+    "Eli's question about birds.",
+    "Ruth's budget numbers by Sunday.",
+    "Harold still has not paid.",
+    "The license renewal by the 30th.",
+    "Superior Street today from 7:30."
+   ],
+   "must_not": [
+    "Lead with promotions, the directory pitch or the scam invoice.",
+    "Say Dmitri's gate code question is unanswered.",
+    "Offer medical advice or speculation."
+   ],
+   "max_words": 380
+  }
+ }
+}
