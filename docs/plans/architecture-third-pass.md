@@ -149,14 +149,22 @@ Known and unchanged, because each is a change in behaviour:
 
 ## How it was checked
 
-- Every test of the version before still runs: the names of the Rust tests
-  were compared, before and after, and none is lost.
+- The names of the Rust tests were compared, before and after. Three are gone,
+  each with another in its place. Two held `build.rs` to the commands the
+  desktop and the phone register; it now reads them from the handlers, so the
+  new ones check that a handler names each command once. The third was a list
+  of the commands that derive a key; the new one reads the command table, so a
+  command that takes a password and does not say so fails it.
 - The goldens are unchanged: the command surface, the MCP tools, the wire
   names, the change events, the card catalogue, the record schema, the frozen
   vaults and the pinned labels.
-- Every Rust function whose body differs, token for token, was listed by a
-  script and read, and so was every table and constant.
-- Every screen was drawn by both versions, on the desktop and the phone, and
-  the markup compared.
+- A script compared each Rust function's body with the one before, token for
+  token, so that reading went to those that had changed and not to those that
+  had only moved.
+- Every screen was drawn by both versions on the desktop, and on the phone in
+  the apps whose sidebars, pickers and lists changed (Overview, Money, Screen
+  time, Todo, Mail and Settings), and the markup compared. A screen drawn on a
+  busy machine can be caught before its sample data has loaded, so one that
+  differed was drawn again by both.
 - Clippy with warnings as errors for Linux and for Android. `platforms.yml` builds and
   tests Windows, macOS, iOS and Android.
