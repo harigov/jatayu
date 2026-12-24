@@ -55,16 +55,16 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="card" class:selected style="--tint: {color}" oncontextmenu={onmenu}>
+<div class="card" class:selected style="--tint: {color}; --ratio: {ratio}" oncontextmenu={onmenu}>
   <button class="hit" data-row={item.id} onclick={onopen} aria-label={item.title}>
     <div class="art">
-      <Cover blob={item.cover} title={item.title} icon={kind?.icon ?? ''} {color} {ratio} {drawn} />
+      <Cover blob={item.cover} title={item.title} creator={item.creator} {color} {ratio} {drawn} />
 
       {#if item.status !== 'wishlist'}
         <!-- The status rides on the cover rather than under the title,
              because on a shelf of forty the question is "which of these am I
              in the middle of" and that has to be answerable without reading. -->
-        <span class="chip" class:done={item.status === 'done'}>
+        <span class="chip">
           {library.label(kind, item.status)}
         </span>
       {/if}
@@ -100,12 +100,12 @@
     {#if person}
       <!-- A person is not rated; any stars left on the card stay stored. -->
     {:else if item.rating !== null && item.rating !== undefined}
-      <Rating value={item.rating} size={12} readonly />
+      <Rating value={item.rating} size={11} readonly />
     {:else if item.external.length > 0}
       <!-- Somebody else's score, drawn faintly, so an unrated card is not a
            blank row -- and so the two are never mistaken for each other. -->
       <span class="external" title="{item.external[0]!.source}: not your rating">
-        <Rating value={item.external[0]!.score} size={12} readonly muted />
+        <Rating value={item.external[0]!.score} size={11} readonly muted />
       </span>
     {/if}
     <span class="spacer"></span>
@@ -122,21 +122,41 @@
 </div>
 
 <style>
+  /* Every card in a grid is one height, so that the grid can be drawn a
+     window at a time (`library-grid.ts`): the cover, two lines of title, a
+     byline and the stars. An unseen sizer holds that height, and what a card
+     does not have is left empty under it rather than between its lines. */
   .card {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
     min-width: 0;
+    --byline-line: 16px;
+  }
+  .card::after {
+    content: '';
+    grid-area: 1 / 1 / -1 / 2;
+    /* The frame's height is its width over its ratio, and a padding's
+       percentage is of the width. */
+    padding-top: calc(100% / (var(--ratio)) + var(--sp-2) + 40px + 1px + var(--byline-line) + 22px);
+    pointer-events: none;
+  }
+  .hit {
+    grid-area: 1 / 1;
+  }
+  .foot {
+    grid-area: 2 / 1;
   }
 
   .hit {
     display: block;
     width: 100%;
     text-align: left;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-sm);
     padding: 0;
   }
   .hit:focus-visible {
-    outline: 2px solid var(--tint);
+    outline: 2px solid var(--accent);
     outline-offset: 3px;
   }
 
@@ -154,7 +174,7 @@
     transition:
       transform var(--med) var(--ease),
       box-shadow var(--med) var(--ease);
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
   }
   .card:hover .art {
     transform: translateY(-3px);
@@ -162,45 +182,35 @@
   }
   .selected .art {
     box-shadow:
-      0 0 0 2px var(--tint),
+      0 0 0 2px var(--fg-muted),
       var(--shadow);
   }
 
-  .chip {
+  .chip,
+  .filed {
     position: absolute;
     top: var(--sp-2);
+    color: var(--fg);
+    background: var(--float);
+  }
+  .chip {
     left: var(--sp-2);
     max-width: calc(100% - var(--sp-4));
-    padding: 2px 7px;
-    border-radius: var(--radius-pill);
-    font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    color: #fff;
-    background: color-mix(in oklab, var(--tint) 88%, black);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+    font-size: var(--text-2xs);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .filed {
-    position: absolute;
-    top: var(--sp-2);
     right: var(--sp-2);
     display: grid;
     place-items: center;
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    color: #fff;
-    background: color-mix(in oklab, var(--tint) 88%, black);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
-  }
-  /* Finished is the one status that should recede: it is the resting state
-     of a shelf, and forty bright chips would be a shelf you cannot read. */
-  .chip.done {
-    color: var(--fg);
-    background: color-mix(in oklab, var(--bg-raised) 82%, var(--tint));
   }
 
   .bar {
@@ -210,7 +220,7 @@
     bottom: 0;
     height: 3px;
     background: rgb(0 0 0 / 0.28);
-    border-radius: 0 0 var(--radius) var(--radius);
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
     overflow: hidden;
   }
   .bar span {
@@ -226,19 +236,11 @@
     gap: 1px;
     padding: var(--sp-2) 2px 0;
     min-width: 0;
-    /* Room for two lines of title and a byline whether a card has them or
-       not, so every card in the grid is one height and the grid can be drawn
-       a window at a time (`library-grid.ts`). The byline inherits the body's
-       leading. */
-    --title-line: calc(var(--text-md) * var(--leading-tight));
-    --byline-line: calc(var(--text-sm) * var(--leading-snug));
-    height: calc(var(--sp-2) + 2 * var(--title-line) + 1px + var(--byline-line));
   }
   .title {
-    font-family: var(--font-read);
-    font-size: var(--text-md);
-    font-weight: 600;
-    line-height: var(--leading-tight);
+    font-size: var(--text-base);
+    font-weight: 500;
+    line-height: 20px;
     color: var(--fg);
     /* Two lines, then ellipsis. One is too few for a real book title and
        three lets a long one push its neighbours' baselines out of line. */
@@ -248,33 +250,26 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .due {
-    font-size: var(--text-sm);
+  .due,
+  .byline {
+    font-size: var(--text-xs);
+    line-height: var(--byline-line);
     color: var(--fg-subtle);
-    /* One line, as the byline it stands in for is. */
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .due.late {
-    color: color-mix(in oklab, var(--tint) 70%, var(--fg));
+    color: var(--danger);
     font-weight: 500;
-  }
-
-  .byline {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .foot {
     display: flex;
     align-items: center;
     gap: var(--sp-1);
-    min-height: 22px;
-    padding: 2px 2px 0;
+    height: 22px;
+    padding: 0 2px;
   }
   .spacer {
     flex: 1;
@@ -288,7 +283,7 @@
      lines are measured, and a button must not stretch them. */
   .card :global(.fave) {
     margin: -3px -4px -3px 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     /* Hidden until wanted: a grid with forty grey stars in it reads as forty
        things you have already rated. */
     opacity: 0;
@@ -304,7 +299,7 @@
     color: var(--star);
   }
 
-  /* A phone has no hover, so the star is always there -- as faint as it is
+  /* A phone has no hover, so the star is always there -- as quiet as it is
      on a card not yet picked up -- and answers to a finger, at the foot of
      the card where the thumb already is. The lift on hover would stick to
      whichever card was pressed last. */
@@ -312,8 +307,13 @@
     margin: -5px -5px -5px 0;
     opacity: 1;
   }
-  :global([data-phone]) .foot {
-    min-height: 22px;
+  :global([data-phone]) .card {
+    --byline-line: 18px;
+  }
+  :global([data-phone]) .due,
+  :global([data-phone]) .byline,
+  :global([data-phone]) .chip {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .card:hover .art {
     transform: none;

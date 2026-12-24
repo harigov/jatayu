@@ -428,12 +428,16 @@
     {/if}
 
     {#if type === 'healthGlance'}
-      <div class="top-strip">
+      <div
+        class="top-strip"
+        style="--n: {stripTiles.length}; --half: {Math.ceil(stripTiles.length / 2)}"
+      >
         {#each stripTiles as tile (tile.key)}
           <div class="strip-tile">
             <StatTile
               label={tile.label}
               value={tile.value}
+              units
               note={tile.note}
               onpick={() => inHealth(() => health.setView(tile.view))}
             />
@@ -485,7 +489,7 @@
               {#if !d.dose}
                 <span class="acts">
                   <button
-                    class="btn btn-sm btn-primary"
+                    class="btn btn-sm btn-outline"
                     disabled={pending[slot(d)]}
                     aria-label="Mark {d.name} taken"
                     onclick={() => void mark(d, 'taken')}>Taken</button
@@ -759,8 +763,6 @@
     min-width: 0;
     /* Sentence-case labels, which are narrower than capitals, for every tile
        on a health card. */
-    --tile-label-case: none;
-    --tile-label-track: 0;
   }
 
   .quiet,
@@ -794,15 +796,51 @@
   .host :global(.page-card > .card-head > h2.eyebrow) {
     display: none;
   }
+  /* Beside the card's name rather than on a line under it. Not while the page
+     is being arranged, when the card's own handles are there. */
+  :global(.card:not(.editing)) .host {
+    margin-top: calc(-28px - var(--sp-4));
+  }
+  :global(.card:not(.editing)) .host :global(.page-card > .card-head) {
+    min-height: 28px;
+    padding-left: 6rem;
+  }
+  :global([data-phone] .card:not(.editing)) .host :global(.page-card > .card-head) {
+    padding-left: 0;
+  }
 
+  /* One band, a hairline between its cells. The strip stands a cell's
+     padding to the left and clips the first line of every row. */
   .top-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-    gap: var(--sp-4) var(--sp-5);
+    /* All in one line where they fit, or else in two even ones: never one
+       left over on a line of its own. */
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(8rem, min(100% / var(--half) - 1px, (8rem * var(--n) - 100%) * 999)), 1fr)
+    );
+    row-gap: var(--sp-4);
+    margin-left: calc(-1 * var(--sp-3) - 1px);
+    clip-path: inset(0 0 0 1px);
   }
   .strip-tile {
     min-width: 0;
     display: flex;
+    padding-inline: var(--sp-3);
+    border-left: 1px solid var(--border);
+    --unit-size: var(--text-sm);
+  }
+  .strip-tile :global(.label) {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
+  .strip-tile :global(.value) {
+    font-size: var(--text-2xl);
+    font-variant-numeric: tabular-nums;
+  }
+  .strip-tile :global(.note) {
+    font-size: var(--text-xs);
   }
   .insight-list {
     display: flex;
@@ -915,7 +953,7 @@
   }
   .doses li + li,
   .notes li + li {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .at {
     flex: none;
@@ -939,15 +977,22 @@
     white-space: nowrap;
   }
   .state,
-  .when,
   .why {
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .when {
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
-  /* Late is said in words and in the warning colour, never in colour alone. */
+  /* Under a name it is the row's second line, not a time at the row's end. */
+  .what .when {
+    font-size: var(--text-sm);
+  }
+  /* Late is said in words and in red, never in colour alone. */
   .late {
-    color: var(--warning);
-    font-weight: 600;
+    color: var(--danger);
+    font-weight: 500;
   }
   .acts {
     flex: none;
@@ -1004,8 +1049,8 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     A workout's figures go under its name, readings go two to a row, and the
-     strip scrolls sideways rather than wrapping into a tall block. */
+     A workout's figures go under its name, and readings and the glance go
+     two to a row. */
   :global([data-phone]) .workout {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-1);
@@ -1020,17 +1065,11 @@
     gap: var(--sp-3) var(--sp-4);
   }
   :global([data-phone]) .top-strip {
-    display: flex;
-    gap: var(--sp-3);
-    overflow-x: auto;
-    padding-bottom: var(--sp-2);
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  :global([data-phone]) .strip-tile {
-    flex: 0 0 auto;
-    width: 9rem;
-    scroll-snap-align: start;
+  :global([data-phone]) .strip-tile :global(.label),
+  :global([data-phone]) .strip-tile :global(.note) {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .card-link {
     display: inline-flex;

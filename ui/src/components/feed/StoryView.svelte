@@ -685,13 +685,13 @@
                     onerror={() => (artBroken = true)}
                   />
                 {:else if source}
-                  <SourceIcon source={source.source} size={88} />
+                  <SourceIcon source={source.source} size={phone.on ? 72 : 88} />
                 {/if}
               </span>
             {/if}
             <div class="head-text">
               <h1>{story.title.trim() || host || 'Untitled'}</h1>
-              <p class="meta">
+              <p class="meta dotted">
                 {#if source}
                   <span class="from">
                     <SourceIcon source={source.source} size={18} />
@@ -699,31 +699,24 @@
                   </span>
                 {/if}
                 {#if author || pageByline}
-                  <span class="sep">·</span>
                   <span>{author || pageByline}</span>
                 {/if}
                 {#if published}
-                  <span class="sep">·</span>
                   <span>{published}</span>
                 {/if}
                 {#if length}
-                  <span class="sep">·</span>
                   <span>{formatDuration(length)}</span>
                 {/if}
                 {#if numbering}
-                  <span class="sep">·</span>
                   <span>{numbering}</span>
                 {/if}
                 {#if minutes}
-                  <span class="sep">·</span>
                   <span>{minutes} min read</span>
                 {/if}
                 {#if site && !media}
-                  <span class="sep">·</span>
                   <span>{site}</span>
                 {/if}
                 {#if host && !media}
-                  <span class="sep">·</span>
                   <span class="host" title={story.url}>{host}</span>
                 {/if}
               </p>
@@ -839,9 +832,9 @@
   }
   h1 {
     margin: 0;
-    font-size: var(--text-xl);
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    letter-spacing: var(--track-title);
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
     user-select: text;
@@ -897,20 +890,22 @@
   .bar > span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
   .along-label {
     flex: none;
   }
   .meta,
   .also {
+    margin: 6px 0 0;
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+  }
+  .also {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin: 6px 0 0;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
   }
   .also b {
     font-weight: 600;
@@ -921,10 +916,10 @@
     align-items: center;
     gap: 6px;
     color: var(--fg-muted);
-    font-weight: 560;
+    font-weight: 500;
   }
   .host {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   /* A small round dot between the facts, drawn rather than typed: the
      middle-dot glyph sits on whatever baseline the font gives it. */
@@ -942,7 +937,7 @@
   }
   .loading {
     padding: var(--sp-3) 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -968,6 +963,12 @@
   }
   :global([data-phone]) .reading {
     padding: var(--sp-2) var(--sp-3) var(--sp-8);
+  }
+
+  /* The facts wrap often here, and a wrapped line would leave a dot dangling
+     at its end: the gap alone separates them. */
+  :global([data-phone]) .sep {
+    display: none;
   }
 
   :global([data-phone]) .link {

@@ -394,9 +394,11 @@
                   >
                     <span class="text">
                       <span class="name">{row.title}</span>
-                      <span class="line" class:failed={gaveUp(row)}>{rowLine(row)}</span>
+                      <span class="line" class:failed={gaveUp(row)}>
+                        {#if row.unseen}<span class="state">New</span> ·
+                        {/if}{rowLine(row)}
+                      </span>
                     </span>
-                    {#if row.unseen}<span class="tag">New</span>{/if}
                   </button>
                 </li>
               {/each}
@@ -481,7 +483,8 @@
   }
   h1 {
     margin: 0;
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
+    letter-spacing: var(--track-title);
     overflow-wrap: anywhere;
   }
   header p {
@@ -528,6 +531,9 @@
   .buttons {
     justify-content: flex-end;
   }
+  li + li {
+    border-top: 1px solid var(--border);
+  }
   ul {
     margin: 0 calc(var(--sp-2) * -1);
     padding: 0;
@@ -550,6 +556,7 @@
     width: 100%;
     min-width: 0;
     min-height: 44px;
+    margin: 0;
     padding: var(--sp-2);
     text-align: left;
     user-select: none;
@@ -560,6 +567,13 @@
     min-width: 0;
     flex-direction: column;
     gap: 1px;
+  }
+  .name {
+    font-weight: 500;
+  }
+  .state {
+    color: var(--fg-muted);
+    font-weight: 500;
   }
   .name,
   .line {

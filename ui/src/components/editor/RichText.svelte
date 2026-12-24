@@ -494,7 +494,7 @@
   .prose :global(h1),
   .prose :global(h2),
   .prose :global(h3) {
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
     letter-spacing: -0.012em;
   }
@@ -509,7 +509,7 @@
   }
 
   .prose :global(strong) {
-    font-weight: 700;
+    font-weight: 600;
   }
   .prose :global(em) {
     font-style: italic;
@@ -521,13 +521,13 @@
     padding: 0 2px;
   }
   .prose :global(a) {
-    color: var(--journal-accent, var(--accent));
+    color: var(--accent);
   }
 
   .prose :global(blockquote) {
     margin-left: 0;
     padding-left: 1.1em;
-    border-left: 2px solid var(--journal-accent, var(--accent));
+    border-left: 2px solid var(--accent);
     color: var(--fg-muted);
     font-style: italic;
   }
@@ -535,15 +535,13 @@
   .prose :global(code) {
     font-family: var(--font-mono);
     font-size: 0.86em;
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    background: var(--bg-hover);
+    border-radius: var(--radius-xs);
     padding: 0.1em 0.35em;
     font-variant-numeric: lining-nums;
   }
   .prose :global(pre) {
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
+    background: var(--bg-hover);
     border-radius: var(--radius);
     padding: var(--sp-3) var(--sp-4);
     overflow-x: auto;
@@ -552,7 +550,6 @@
   }
   .prose :global(pre code) {
     background: none;
-    border: none;
     padding: 0;
     font-size: inherit;
   }
@@ -581,7 +578,7 @@
   }
   .prose :global(ul[data-type='taskList'] input) {
     margin-top: 0.32em;
-    accent-color: var(--journal-accent, var(--accent));
+    accent-color: var(--accent);
   }
 
   /* ── Tables ─────────────────────────────────────────────────────────── */
@@ -605,8 +602,8 @@
     vertical-align: top;
   }
   .prose :global(th) {
-    background: var(--bg-sunken);
-    font-weight: 650;
+    background: var(--bg-hover);
+    font-weight: 600;
   }
   .prose :global(th p),
   .prose :global(td p) {
@@ -618,7 +615,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: color-mix(in oklab, var(--journal-accent, var(--accent)) 14%, transparent);
+    background: color-mix(in oklab, var(--fg) 9%, transparent);
     pointer-events: none;
   }
 
@@ -646,7 +643,6 @@
     overflow: hidden;
     border-radius: var(--radius-lg);
     background: var(--bg-sunken);
-    box-shadow: var(--shadow-sm);
     line-height: 0;
   }
   .prose :global(.ed-media img),
@@ -673,7 +669,7 @@
     width: 100%;
     border: 0;
     background: none;
-    color: var(--journal-accent, var(--accent));
+    color: var(--accent);
     text-align: left;
     cursor: pointer;
   }
@@ -694,7 +690,7 @@
     color: var(--fg-faint);
   }
   .prose :global(.ed-media.ProseMirror-selectednode .ed-media-frame) {
-    outline: 2px solid var(--journal-accent, var(--accent));
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 </style>

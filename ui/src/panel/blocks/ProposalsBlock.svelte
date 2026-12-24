@@ -83,34 +83,17 @@
   ul {
     padding: 0;
     list-style: none;
-    border-radius: var(--radius-lg);
-    box-shadow: inset 0 0 0 1px var(--border);
   }
 
   li {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 8px 8px 12px;
-    transition:
-      background var(--fast) var(--ease),
-      opacity var(--fast) var(--ease);
+    padding: 8px 0;
   }
 
   li + li {
     border-top: 1px solid var(--border);
-  }
-
-  li:first-child {
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  }
-
-  li:last-child {
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-  }
-
-  li:only-child {
-    border-radius: var(--radius-lg);
   }
 
   .words {
@@ -124,7 +107,7 @@
 
   .title {
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     line-height: var(--leading-snug);
   }
 
@@ -138,12 +121,8 @@
   }
 
   .due {
-    padding: 0 7px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--app-todo) 15%, transparent);
-    color: color-mix(in oklab, var(--app-todo) 68%, var(--fg));
-    font-weight: 650;
-    line-height: 18px;
+    color: var(--fg-muted);
+    font-weight: 500;
   }
 
   .choose {
@@ -163,8 +142,7 @@
     cursor: pointer;
     transition:
       background var(--fast) var(--ease),
-      color var(--fast) var(--ease),
-      box-shadow var(--fast) var(--ease);
+      color var(--fast) var(--ease);
   }
 
   .round svg {
@@ -182,45 +160,35 @@
     cursor: default;
   }
 
+  .reject,
+  .accept {
+    background: var(--bg-active);
+    color: var(--fg);
+  }
+
   .reject {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px var(--border-strong);
     color: var(--fg-muted);
   }
 
   .reject:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 40%, transparent);
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
     color: var(--danger);
   }
 
-  .accept {
-    background: color-mix(in oklab, var(--success) 15%, transparent);
-    color: color-mix(in oklab, var(--success) 75%, var(--fg));
-  }
-
   .accept:hover {
-    background: var(--success);
-    color: var(--float);
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
   }
 
   /* Decided. */
-  li.accepted {
-    background: color-mix(in oklab, var(--success) 9%, transparent);
-  }
-
-  li.rejected {
-    opacity: 0.55;
-  }
-
   li.rejected .title {
+    color: var(--fg-subtle);
     text-decoration: line-through;
     text-decoration-color: color-mix(in oklab, var(--fg-muted) 70%, transparent);
   }
 
   /* Sent, and not yet answered: decided in look, a touch faint. */
   li.locked .verdict {
-    opacity: 0.6;
+    color: var(--fg-subtle);
   }
 
   .verdict {
@@ -230,7 +198,7 @@
     gap: 4px;
     padding-right: 4px;
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 500;
     color: var(--fg-muted);
   }
 

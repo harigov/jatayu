@@ -239,6 +239,10 @@
       }
     }}
   />
+  <!-- Inside the field's own line, so it moves nothing when it shows. -->
+  {#if !compact && !value}
+    <span class="hint">{QUICK_ADD_HINT}</span>
+  {/if}
 </div>
 
 <!-- After the task exists, never before. A suggestion that delayed the Enter
@@ -274,24 +278,27 @@
       <span class="bit">#{tag}</span>
     {/each}
   </div>
-{:else if !compact}
-  <p class="hint">{QUICK_ADD_HINT}</p>
 {/if}
 
 <style>
+  /* A quiet field: words on the page until it is pointed at or typed in. It
+     reaches 8px past its column, so the plus stands where the rows' rings do
+     and the words where their titles do. */
   .quickadd {
     position: relative;
     display: flex;
     align-items: center;
     flex: none;
+    margin-inline: calc(-1 * var(--sp-2));
   }
   .mark {
     position: absolute;
-    left: var(--sp-3);
+    left: var(--sp-2);
     display: flex;
-    color: var(--fg-faint);
+    justify-content: center;
+    width: 18px;
+    color: var(--fg-subtle);
     pointer-events: none;
-    transition: color var(--fast) var(--ease);
   }
   .quickadd:focus-within .mark {
     color: var(--accent);
@@ -299,77 +306,103 @@
 
   .field {
     width: 100%;
-    height: 36px;
-    padding: 0 var(--sp-3) 0 34px;
-    border: 1px solid var(--border);
+    height: 40px;
+    padding: 0 var(--sp-3) 0 36px;
+    border: 1px solid transparent;
     border-radius: var(--radius);
-    background: var(--bg-raised);
+    background: transparent;
     color: var(--fg);
-    font-size: var(--text-md);
+    font-size: var(--text-base);
     user-select: text;
     transition:
+      background var(--fast) var(--ease),
       border-color var(--fast) var(--ease),
       box-shadow var(--fast) var(--ease);
   }
   .field::placeholder {
     color: var(--fg-faint);
   }
+  .field:hover {
+    background: var(--bg-hover);
+  }
   .field:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
+    background: var(--bg-raised);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
   }
 
+  /* In a column or under a task there is no edge to reach past. */
+  .compact {
+    margin-inline: 0;
+  }
   .compact .field {
-    height: 30px;
+    height: var(--ctl);
     padding-left: 30px;
-    font-size: var(--text-base);
-    background: var(--bg-panel);
-  }
-  .compact .mark {
-    left: var(--sp-2);
   }
 
+  /* The shorthand, said only while the field is being used and is empty. */
   .hint {
-    margin-top: 5px;
+    display: none;
+    position: absolute;
+    right: var(--sp-3);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
-    font-family: var(--font-mono);
-    letter-spacing: -0.01em;
+    color: var(--fg-subtle);
+    pointer-events: none;
+  }
+  .quickadd:focus-within .hint {
+    display: block;
   }
 
   .parsed {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-1);
-    margin-top: 5px;
+    margin-top: var(--sp-1);
   }
   .bit {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-    font-size: var(--text-2xs);
-    font-weight: 550;
-    color: var(--fg-muted);
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .bit + .bit::before {
+    content: '·';
+    margin-inline: 2px;
   }
   .bit.p-high,
   .bit.p-urgent {
-    color: var(--danger);
+    color: var(--warning);
   }
 
-  /* A phone: a line to type in that a thumb can aim at. */
+  /* A phone: a line to type in that a thumb can aim at, filled since nothing
+     is pointed at there. The shorthand goes under it, where there is room. */
   :global([data-phone]) .field {
     height: 44px;
-    padding-left: 38px;
+    background: var(--bg-sunken);
+    font-size: var(--text-md);
+  }
+  :global([data-phone]) .field:focus {
+    background: var(--bg-raised);
   }
   :global([data-phone]) .compact .field {
     height: 40px;
     padding-left: 34px;
   }
+  :global([data-phone]) .quickadd {
+    flex-wrap: wrap;
+  }
   :global([data-phone]) .mark {
-    left: var(--sp-3);
+    top: 0;
+    height: 44px;
+    align-items: center;
+  }
+  :global([data-phone]) .compact .mark {
+    height: 40px;
+  }
+  :global([data-phone]) .hint {
+    position: static;
+    width: 100%;
+    padding: var(--sp-1) var(--sp-2) 0;
   }
 </style>

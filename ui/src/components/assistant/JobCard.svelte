@@ -356,7 +356,7 @@
     <footer class="acts">
       {#if active}
         <button
-          class="btn act btn-ghost-danger"
+          class="btn btn-sm btn-outline btn-ghost-danger"
           disabled={pending}
           onclick={() => (stepped ? void run(() => jobs.cancel(job.id)) : (asking = 'cancel'))}
         >
@@ -365,7 +365,7 @@
       {/if}
       {#if owed}
         <button
-          class="btn act btn-outline"
+          class="btn btn-sm btn-outline"
           disabled={pending}
           onclick={() => void run(() => jobs.answer(job.id))}
         >
@@ -373,14 +373,14 @@
         </button>
       {/if}
       {#if noteId && app.canShow('notes')}
-        <button class="btn act btn-outline" onclick={() => void openNote()}>Open note</button>
+        <button class="btn btn-sm btn-outline" onclick={() => void openNote()}>Open note</button>
       {/if}
       {#if job.conversationId}
         <!-- Opening a thread is refused while a reply is being written into
              the one on screen, so the button says it cannot rather than
              doing nothing when pressed. -->
         <button
-          class="btn act"
+          class="btn btn-sm btn-outline"
           disabled={agent.busy}
           title={agent.busy ? 'Available when the reply has finished' : undefined}
           onclick={() => void openTranscript()}
@@ -390,7 +390,9 @@
       {/if}
       {#if onremove && !active}
         <span class="spacer"></span>
-        <button class="btn act btn-ghost-danger" onclick={() => (asking = 'delete')}>Delete</button>
+        <button class="btn btn-sm btn-ghost-danger" onclick={() => (asking = 'delete')}
+          >Delete</button
+        >
       {/if}
     </footer>
   {/if}
@@ -428,20 +430,22 @@
     min-width: 0;
     padding: var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
   }
-  .job.unseen {
-    border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+  /* A result not looked at yet has the dot of something unread. */
+  .job.unseen .head::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: calc(-1 * var(--sp-1));
+    border-radius: 50%;
+    background: var(--accent);
   }
-  .job.bad {
-    border-color: color-mix(in oklab, var(--danger) 45%, var(--border));
-  }
-  /* The thread's size: a tool card's, so it sits among them. */
+  /* The thread's size. */
   .job.compact {
     gap: var(--sp-1);
-    padding: var(--sp-2);
-    background: var(--bg-raised);
     font-size: var(--text-sm);
   }
 
@@ -454,7 +458,7 @@
     flex: 1;
   }
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -470,7 +474,7 @@
     -webkit-line-clamp: 3;
     line-clamp: 3;
     overflow: hidden;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
   }
 
   .status {
@@ -479,7 +483,7 @@
     align-items: baseline;
     column-gap: var(--sp-2);
     margin: 0;
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
@@ -487,10 +491,7 @@
     color: var(--danger);
   }
   .more {
-    color: var(--fg-faint);
-  }
-  .compact .status {
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
   }
 
   /* What a watch was asked to do, a line each: quieter than the status, which
@@ -507,23 +508,19 @@
     line-height: var(--leading-snug);
     overflow-wrap: anywhere;
   }
-  .compact .fact {
-    font-size: var(--text-xs);
-  }
   .fact.trouble {
     color: var(--danger);
   }
 
-  /* What it has told them. The last one set off on a sunken ground, as a
-     quotation is; the rest folded beneath it. */
+  /* What it has told them: the last one under a hairline, the rest folded
+     beneath it. */
   .update,
   .log li {
     display: grid;
     gap: var(--sp-1);
     min-width: 0;
-    padding: var(--sp-1) var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--border);
   }
   .when {
     display: flex;
@@ -553,11 +550,11 @@
   }
   .sent {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .earlier summary {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     cursor: pointer;
     user-select: none;
@@ -622,12 +619,5 @@
     align-items: center;
     gap: var(--sp-2);
     margin-top: var(--sp-1);
-  }
-  /* The shared pill, tightened: a thirty-four pixel button is the right size
-     for a page and a lot of button for a card in a column. */
-  .act {
-    height: 28px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
   }
 </style>

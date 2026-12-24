@@ -665,16 +665,25 @@
      "Sidebars". What is the Feed's own: a source that is paused. */
 
   /* The kind chips are four, set as two rows of two: at the sidebar's width
-     they used to wrap with the last one alone on a row of its own. */
+     they used to wrap with the last one alone on a row of its own. No track
+     under them, or the two rows read as a slab. */
   .kinds {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
+    gap: 2px;
     margin: var(--sp-1) 0 var(--sp-2);
+    padding: 0;
+    background: none;
   }
   .kinds .filter {
     justify-content: center;
     padding: 0 6px;
     font-size: var(--text-xs);
+  }
+
+  .kinds .filter.on {
+    background: var(--bg-active);
+    box-shadow: none;
   }
 
   /* The shared field, one row high like the rows it finds. */
@@ -687,12 +696,12 @@
   /* Paused is quiet, not gone: it can still be opened, refreshed by hand and
      read. */
   .side-nav :global(.side-row.paused) {
-    opacity: 0.55;
+    color: var(--fg-subtle);
   }
 
   .hint {
     padding: var(--sp-3);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -706,8 +715,8 @@
     padding: 0 var(--sp-2);
     border-radius: 999px;
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-faint);
+    font-weight: 500;
+    color: var(--fg-subtle);
     transition:
       background var(--fast) var(--ease),
       color var(--fast) var(--ease);
@@ -717,11 +726,12 @@
     color: var(--fg);
   }
   .side-pick.on {
-    color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
 
-  /* The picked sources' bar, in Mail's tint for picked threads. Nearly solid
-     where it is held over the rows scrolling under it. */
+  /* The picked sources' bar. Solid, since it is held over the rows scrolling
+     under it. */
   .pick {
     position: sticky;
     top: 0;
@@ -731,8 +741,9 @@
     gap: var(--sp-2);
     margin-bottom: var(--sp-2);
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: color-mix(in oklab, var(--accent) 10%, var(--bg-raised));
+    background: var(--float);
   }
   .pick-line {
     display: flex;
@@ -745,7 +756,7 @@
     align-items: center;
     gap: var(--sp-2);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
   }
   .pick-all input,

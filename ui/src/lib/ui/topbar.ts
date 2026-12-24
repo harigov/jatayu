@@ -22,6 +22,9 @@ export interface TopBarAction {
   id: string
   /** Said aloud for an icon, and the row's words in the ⋯ menu. */
   label: string
+  /** The row's words in the ⋯ menu, where the label also says a state ("Sort:
+   *  Newest"): there the state is the quiet text on the right. */
+  row?: { label: string; hint?: string }
   /** Its row in the shortcut table, where that is not the app and the `id`:
    *  an `archive` in Mail finds `mail:archive` by itself. */
   shortcut?: string
@@ -107,6 +110,15 @@ export function actionWidth(action: TopBarAction): number {
   return action.icon ? BUTTON : Math.max(BUTTON, Math.round(action.label.length * 8.5) + 28)
 }
 
+/** How many buttons a phone's bar draws at most: the search and the ⋯ are one
+ *  each, and so is the pair of chevrons. A row of six round icons is six
+ *  guesses: the thing the screen is for is drawn, and what is left over has
+ *  its name, in the menu. */
+const SLOTS = 3
+/** And the fewest it is given, however much else is up there: the main button
+ *  and the ⋯. */
+const SLOTS_LEAST = 2
+
 /** The least a title is left with: a short name, or the start of a long one. */
 const TITLE_LEAST = 72
 /** And the most it may keep from the actions, however long it is. */
@@ -161,8 +173,8 @@ export interface Fitted {
 }
 
 /**
- * Which actions are drawn in `width` pixels: the way back, the title and the
- * chevrons have their share of it first.
+ * Which actions are drawn in `width` pixels: the way back, the title, the
+ * search button and the chevrons have their share of it first.
  *
  * In the order given, and none skipped for a later, narrower one: the list
  * is the app's own order of importance, and a button that stays put while
@@ -173,14 +185,21 @@ export interface Fitted {
  */
 export function fit(spec: TopBarSpec, width: number): Fitted {
   const actions = told(spec)
-  const room = width - titleRoom(spec) - (spec.step ? STEP * 2 : 0) - (spec.back ? BUTTON : 0)
+  const room =
+    width -
+    titleRoom(spec) -
+    (spec.step ? STEP * 2 : 0) -
+    (spec.back ? BUTTON : 0) -
+    (spec.search ? BUTTON : 0)
   const wide = (list: TopBarAction[]) => list.reduce((sum, a) => sum + actionWidth(a), 0)
   const always = !!spec.more || spec.search === false
-  if (wide(actions) + (always ? BUTTON : 0) <= room) {
+  const slots = Math.max(SLOTS_LEAST, SLOTS - (spec.step ? 1 : 0) - (spec.search ? 1 : 0))
+  if (actions.length + (always ? 1 : 0) <= slots && wide(actions) + (always ? BUTTON : 0) <= room) {
     return { shown: actions, rest: [], more: always }
   }
   let count = 0
-  while (count < actions.length && wide(actions.slice(0, count + 1)) + BUTTON <= room) count++
+  const most = Math.min(actions.length, slots - 1)
+  while (count < most && wide(actions.slice(0, count + 1)) + BUTTON <= room) count++
   if (count === 0 && actions[0]?.primary) {
     const least = room + titleRoom(spec) - Math.min(TITLE_LEAST, titleRoom(spec))
     if (actionWidth(actions[0]) + BUTTON <= least) count = 1
@@ -197,11 +216,12 @@ export function fit(spec: TopBarSpec, width: number): Fitted {
 /** An action as a row of the ⋯ menu. */
 export function asMenuItem(action: TopBarAction, section?: string): MenuItem {
   return {
-    label: action.label,
+    label: action.row?.label ?? action.label,
     icon: action.icon,
     shortcut: section ? shortcutOf(action, section) : action.shortcut,
-    checked: action.on || undefined,
-    hint: action.count ? String(action.count) : undefined,
+    // One that opens a menu keeps its icon: the tick is inside, on the choice.
+    checked: (!action.menu && action.on) || undefined,
+    hint: action.row?.hint ?? (action.count ? String(action.count) : undefined),
     danger: action.danger,
     disabled: action.disabled || undefined,
     ...(action.menu ? { items: tidyMenu(action.menu()) } : { run: () => action.run?.() }),
@@ -212,6 +232,13 @@ export function asMenuItem(action: TopBarAction, section?: string): MenuItem {
  *  A plus is what every app draws for making something new. */
 export function startsNew(action: TopBarAction): boolean {
   return !!action.primary && (action.icon ?? 'plus') === 'plus'
+}
+
+/** Is this the one filled button of its screen? Making something new is, and
+ *  writing a message; anything else that leads a bar -- mark all read, log a
+ *  habit -- is drawn neutral, so the eye is not sent to it first. */
+export function isFilled(action: TopBarAction): boolean {
+  return startsNew(action) || (!!action.primary && action.id === 'compose')
 }
 
 /** The row of the shortcut table for what `action` does in `section`: its own

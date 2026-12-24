@@ -172,8 +172,8 @@
     padding: var(--sp-1) var(--sp-3) var(--sp-2);
   }
   .top .field {
-    height: 34px;
-    padding-right: 34px;
+    height: var(--ctl-lg);
+    padding-right: var(--ctl-lg);
   }
   /* A search in progress: turning, and quiet under reduced motion, where the
      status label still says so. */
@@ -216,7 +216,7 @@
   .page {
     flex: none;
     font-variant-numeric: tabular-nums;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .where {
@@ -245,7 +245,7 @@
   .note {
     padding: var(--sp-3) var(--sp-5);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* On a phone: a field and hits a finger can use. */

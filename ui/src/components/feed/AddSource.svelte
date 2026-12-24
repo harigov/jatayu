@@ -521,9 +521,7 @@
   }
   .opt {
     font-weight: 400;
-    color: var(--fg-faint);
-    text-transform: none;
-    letter-spacing: 0;
+    color: var(--fg-subtle);
   }
   .under {
     margin-top: var(--sp-2);
@@ -567,7 +565,6 @@
     align-items: flex-start;
     gap: var(--sp-3);
     padding: var(--sp-2) var(--sp-3);
-    border: 1px solid transparent;
     border-radius: var(--radius);
     cursor: pointer;
   }
@@ -575,8 +572,7 @@
     background: var(--bg-hover);
   }
   .choice.on {
-    border-color: color-mix(in oklab, var(--accent) 45%, transparent);
-    background: color-mix(in oklab, var(--accent) 8%, transparent);
+    background: var(--bg-active);
   }
   .choice input {
     flex: none;
@@ -591,12 +587,10 @@
   }
   .text b {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .text small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font-size: var(--text-sm);
     color: var(--fg-subtle);
     user-select: text;
@@ -636,7 +630,7 @@
   }
   .who b {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .who small {
     font-size: var(--text-sm);

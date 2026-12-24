@@ -62,13 +62,13 @@
     <section class="page-card part" aria-label={part.name}>
       <header>
         <h2 class="eyebrow">{part.name}</h2>
-        <span class="tag">{standing(part)}</span>
+        <span class="state">{standing(part)}</span>
       </header>
       {#each part.questions as asked, q (q)}
         <details>
           <summary>
             <span class="words">{asked.statement || asked.question.ask.text}</span>
-            <span class="tag">{asked.grade ? gradeLabel(asked.grade) : 'Not asked'}</span>
+            <span class="state">{asked.grade ? gradeLabel(asked.grade) : 'Not asked'}</span>
           </summary>
           <div class="opened">
             <h3 class="eyebrow">Question</h3>
@@ -129,8 +129,14 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  summary .tag {
+  .state {
     flex: none;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  :global([data-phone]) .state {
+    font-size: var(--text-sm);
   }
   .opened {
     display: flex;

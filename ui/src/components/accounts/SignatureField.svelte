@@ -69,7 +69,7 @@
     padding: var(--sp-2) var(--sp-3);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg);
+    background: var(--bg-raised);
     font-size: var(--text-base);
     line-height: var(--leading-normal);
     user-select: text;
@@ -77,7 +77,7 @@
   }
   .signature-field:focus-within {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
   }
   .signature-field :global(.ed-content) {
     min-height: 48px;

@@ -194,14 +194,14 @@
   }
   .title {
     font-size: var(--text-base);
-    font-weight: 570;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .since {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* Tabular, and wide enough for `1:02:03`, so the strip does not jitter as
@@ -212,7 +212,6 @@
     font-size: var(--text-md);
     font-weight: 600;
     letter-spacing: -0.01em;
-    color: var(--c);
   }
 
   /* ── Idle ───────────────────────────────────────────────────────────── */
@@ -223,21 +222,24 @@
     gap: var(--sp-2);
   }
 
+  /* An offer, so a quiet fill: the glyph says what pressing it does. */
   .start {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     width: 100%;
-    padding: 6px var(--sp-2);
-    border-radius: var(--radius-sm);
-    border: 1px solid color-mix(in oklab, var(--c) 35%, transparent);
-    background: color-mix(in oklab, var(--c) 10%, transparent);
-    color: color-mix(in oklab, var(--c) 66%, var(--fg));
+    padding: 6px var(--sp-3);
+    border-radius: var(--radius);
+    background: var(--bg-sunken);
     text-align: left;
     min-width: 0;
   }
+  .start :global(svg) {
+    flex: none;
+    color: var(--fg-muted);
+  }
   .start:hover {
-    background: color-mix(in oklab, var(--c) 18%, transparent);
+    background: var(--bg-active);
   }
   .startlabel {
     display: flex;
@@ -246,19 +248,24 @@
   }
   .hint {
     font-size: var(--text-xs);
-    opacity: 0.75;
+    color: var(--fg-subtle);
   }
 
+  /* The play button sits inside the field's right edge. */
   .noterow {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: var(--sp-1);
+  }
+  .noterow :global(.icon-button) {
+    position: absolute;
+    right: 2px;
   }
   .notefield {
     flex: 1;
     min-width: 0;
-    height: 28px;
-    padding: 0 var(--sp-2);
+    height: var(--ctl);
+    padding: 0 36px 0 var(--sp-2);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: var(--bg-sunken);
@@ -277,7 +284,7 @@
   .tally {
     margin-top: var(--sp-2);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
 
@@ -297,7 +304,13 @@
   }
   :global([data-phone]) .notefield {
     height: 44px;
+    padding-right: 48px;
     font-size: var(--text-md);
+  }
+  :global([data-phone]) .since,
+  :global([data-phone]) .hint,
+  :global([data-phone]) .tally {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .start {
     min-height: 52px;

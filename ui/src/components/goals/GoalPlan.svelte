@@ -126,7 +126,7 @@
     </p>
     {#if agent.supported}
       <button
-        class="btn btn-primary ask"
+        class="btn btn-sm btn-outline ask"
         disabled={!writable}
         onclick={() => void talkAbout(planMessage(goal))}
       >
@@ -142,6 +142,7 @@
     <label class="eyebrow lab" for="plan-prose">The plan</label>
     <textarea
       id="plan-prose"
+      class="field"
       rows="12"
       bind:value={prose}
       placeholder="Plain words, or Markdown. What you will do, how often, and why."
@@ -149,6 +150,7 @@
     <label class="eyebrow lab" for="plan-limits">Never more than</label>
     <textarea
       id="plan-limits"
+      class="field"
       rows="2"
       bind:value={guardrails}
       placeholder="The limits the assistant keeps to: no more than 3 runs a week."
@@ -156,6 +158,7 @@
     <label class="eyebrow lab" for="plan-reason">Why this change</label>
     <input
       id="plan-reason"
+      class="field"
       bind:value={reason}
       placeholder="Knee is sore, so fewer runs for now."
       onkeydown={(e) => {
@@ -163,8 +166,10 @@
       }}
     />
     <div class="foot">
-      <button class="btn btn-primary" disabled={!canSave} onclick={() => void save()}>Save</button>
-      <button class="btn" onclick={() => (editing = false)}>Cancel</button>
+      <button class="btn btn-sm btn-primary" disabled={!canSave} onclick={() => void save()}
+        >Save</button
+      >
+      <button class="btn btn-sm" onclick={() => (editing = false)}>Cancel</button>
     </div>
   </section>
 {:else if plan}
@@ -304,10 +309,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: var(--sp-3);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    margin-top: var(--sp-4);
   }
   .empty h3 {
     margin: 0;
@@ -318,7 +320,7 @@
     align-items: center;
     gap: var(--sp-2);
     height: auto;
-    min-height: 32px;
+    min-height: var(--ctl-sm);
     white-space: normal;
     text-align: left;
   }
@@ -333,7 +335,7 @@
     font-size: var(--text-xs);
   }
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .bar {
     display: flex;
@@ -344,10 +346,11 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-sm);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-2);
+    border-radius: var(--radius-pill);
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .mini:hover {
     background: var(--bg-hover);
@@ -371,7 +374,7 @@
   .prose :global(h4) {
     margin: var(--sp-3) 0 var(--sp-1);
     font-size: var(--text-base);
-    font-weight: 650;
+    font-weight: 600;
   }
   .prose :global(ul),
   .prose :global(ol) {
@@ -379,9 +382,7 @@
   }
   .prose.old {
     margin-top: var(--sp-1);
-    padding: var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
   }
   .facts {
@@ -397,11 +398,11 @@
   .facts dd {
     margin: 0;
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .when {
     margin-left: var(--sp-1);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-weight: 400;
   }
@@ -421,7 +422,7 @@
   }
   .why {
     display: block;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .verbtn {
@@ -465,10 +466,7 @@
   }
   .refresh {
     margin: var(--sp-2) 0 0;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--warning) 14%, var(--bg-sunken));
-    color: var(--fg);
+    color: var(--warning);
     font-size: var(--text-sm);
   }
   .editor {
@@ -479,17 +477,6 @@
   .lab {
     display: block;
     margin: var(--sp-2) 0 0;
-  }
-  textarea,
-  input {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
   }
   textarea {
     resize: vertical;
@@ -505,6 +492,15 @@
   :global([data-phone]) input {
     min-height: 44px;
     font-size: var(--text-md);
+  }
+  :global([data-phone]) .small,
+  :global([data-phone]) .why,
+  :global([data-phone]) .when {
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .foot .btn {
+    height: 40px;
+    font-size: var(--text-base);
   }
   :global([data-phone]) .mini,
   :global([data-phone]) .linkbtn,

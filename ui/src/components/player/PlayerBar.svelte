@@ -233,8 +233,8 @@
     margin-right: var(--sp-2);
     padding: 0 4px 0 var(--sp-1);
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
-    color: var(--accent);
+    background: var(--bg-hover);
+    color: var(--fg);
     font-size: var(--text-xs);
   }
   .player.trouble {
@@ -257,7 +257,7 @@
     transition: background var(--fast) var(--ease);
   }
   .what:hover {
-    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    background: var(--bg-active);
   }
   .glyph {
     flex: none;
@@ -279,7 +279,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: 500;
   }
   .trouble .title {
     max-width: 260px;
@@ -311,7 +311,7 @@
     transition: background var(--fast) var(--ease);
   }
   .ctl:hover {
-    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    background: var(--bg-active);
   }
   .ctl:disabled {
     opacity: 0.45;
@@ -322,7 +322,7 @@
   }
   .ctl.main,
   .ctl.on {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
+    background: var(--bg-active);
   }
   .ctl.busy {
     animation: breathe 1s ease-in-out infinite;
@@ -344,15 +344,15 @@
   .track {
     display: block;
     width: 44px;
-    height: 3px;
+    height: 4px;
     border-radius: 2px;
-    background: color-mix(in oklab, var(--accent) 22%, transparent);
+    background: var(--border-strong);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
   .left {
     color: var(--fg-subtle);
@@ -368,17 +368,16 @@
     border-radius: var(--radius-pill);
     color: inherit;
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     transition: background var(--fast) var(--ease);
   }
   .speed:hover {
-    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    background: var(--bg-active);
   }
 
-  /* Skip ad: the accent's own chip, the one filled thing in the pill, since
-     it is what to press now; the way back from one skipped by itself is
-     quieter. */
+  /* Skip ad: a chip a step darker than the pill, since it is what to press
+     now. */
   .skip-ad {
     flex: none;
     display: inline-flex;
@@ -388,22 +387,15 @@
     margin: 0 2px;
     padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
-    background: var(--accent);
-    color: var(--fg-on-accent);
+    background: var(--bg-active);
+    color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 500;
     white-space: nowrap;
     transition: background var(--fast) var(--ease);
   }
   .skip-ad:hover {
-    background: var(--accent-hover);
-  }
-  .skip-ad.undo {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-    color: inherit;
-  }
-  .skip-ad.undo:hover {
-    background: color-mix(in oklab, var(--accent) 24%, transparent);
+    background: color-mix(in oklab, var(--fg) 14%, transparent);
   }
   .tabular {
     font-variant-numeric: tabular-nums;
@@ -489,7 +481,7 @@
     width: 36px;
     height: 36px;
     border-radius: 10px;
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
+    background: var(--bg-hover);
   }
   :global([data-phone]) .player.problem .glyph {
     box-shadow: 0 0 0 2px var(--danger);
@@ -498,7 +490,7 @@
     order: 2;
     width: 44px;
     height: 44px;
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
+    background: var(--bg-active);
   }
   /* While an ad plays, Skip ad in the title's place, between the picture
      and play: the one thing worth a press just then. */
@@ -521,14 +513,14 @@
     display: block;
     height: 2px;
     border-radius: 1px;
-    background: color-mix(in oklab, var(--accent) 20%, transparent);
+    background: var(--border-strong);
     overflow: hidden;
     pointer-events: none;
   }
   :global([data-phone]) .line span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
   /* Said alone, with nothing loaded: a short line and a way to put it away. */
   :global([data-phone]) .player.trouble {

@@ -54,7 +54,7 @@
 <style>
   .sheet-title {
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     letter-spacing: -0.008em;
   }
   .sheet-title + .hint {

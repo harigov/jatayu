@@ -87,7 +87,7 @@
 
   .compact .bubble {
     padding: 5px 10px 6px;
-    border-radius: 12px 12px 4px 12px;
+    border-radius: var(--radius-lg);
   }
 
   .sr {
@@ -110,7 +110,7 @@
     gap: 5px;
     margin-bottom: 2px;
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
 
@@ -123,8 +123,8 @@
   .bubble {
     max-width: 86%;
     padding: 6px 11px 7px;
-    border-radius: 14px 14px 4px 14px;
-    background: var(--bg-selected);
+    border-radius: var(--radius-lg);
+    background: var(--bg-hover);
     color: var(--fg);
     white-space: pre-wrap;
   }

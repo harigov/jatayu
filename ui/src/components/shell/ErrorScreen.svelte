@@ -38,7 +38,7 @@
 </script>
 
 <div class="wrap">
-  <div class="card frost">
+  <div class="card">
     <div class="mark"><Icon name="alert" size={28} weight={1.7} /></div>
     <h1>{heading}</h1>
 
@@ -68,6 +68,7 @@
     <button
       class="btn wide"
       class:btn-primary={app.gap !== 'here' && app.gap !== 'page'}
+      class:btn-outline={app.gap === 'here' || app.gap === 'page'}
       onclick={() => retry()}
       disabled={retrying}
     >
@@ -110,13 +111,6 @@
     margin: auto;
     padding: var(--sp-8) var(--sp-6) var(--sp-6);
     text-align: center;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg);
-    /* Frosted over the window's backdrop (`.frost`), which needs it placed
-       and stacked. */
-    position: relative;
-    z-index: 0;
   }
 
   .mark {
@@ -127,17 +121,13 @@
   }
 
   h1 {
-    font-family: var(--font-read);
-    font-size: var(--text-xl);
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    letter-spacing: var(--track-title);
   }
 
   .detail {
     margin-top: var(--sp-4);
-    padding: var(--sp-3);
-    border-radius: var(--radius);
-    background: color-mix(in oklab, var(--danger) 10%, transparent);
     color: var(--danger);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
@@ -153,7 +143,7 @@
 
   .wide {
     width: 100%;
-    height: 36px;
+    height: var(--ctl-lg);
     margin-top: var(--sp-5);
   }
 
@@ -176,7 +166,7 @@
     padding: var(--sp-6) var(--sp-5) var(--sp-5);
   }
   :global([data-phone]) .wide {
-    height: 48px;
+    height: 44px;
   }
   :global([data-phone]) .detail,
   :global([data-phone]) .hint code {

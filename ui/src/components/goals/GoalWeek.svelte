@@ -129,14 +129,15 @@
     line-height: var(--leading-normal);
   }
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .week {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--sp-1);
     margin: 0;
-    padding-left: var(--sp-4);
+    padding: 0;
+    list-style: none;
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -149,28 +150,31 @@
   .review.next {
     color: var(--fg);
   }
+  /* The review's verdict, in words after a dot of its colour. */
   .pill {
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0;
-    text-transform: none;
+    font-weight: 500;
     white-space: nowrap;
   }
-  .pill.onTrack {
-    background: color-mix(in oklab, var(--success) 18%, var(--bg-hover));
-    color: var(--fg);
+  .pill::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--fg-faint);
   }
-  .pill.atRisk {
-    background: color-mix(in oklab, var(--warning) 22%, var(--bg-hover));
-    color: var(--fg);
+  .pill.onTrack::before {
+    background: var(--success);
   }
-  .pill.offTrack {
-    background: color-mix(in oklab, var(--danger) 18%, var(--bg-hover));
-    color: var(--fg);
+  .pill.atRisk::before {
+    background: var(--warning);
+  }
+  .pill.offTrack::before {
+    background: var(--danger);
   }
   .linkbtn {
     color: var(--fg-subtle);
@@ -191,7 +195,13 @@
   }
   .earlier .when {
     margin-right: var(--sp-2);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
+  }
+
+  :global([data-phone]) .small,
+  :global([data-phone]) .pill,
+  :global([data-phone]) .earlier .when {
+    font-size: var(--text-sm);
   }
 </style>

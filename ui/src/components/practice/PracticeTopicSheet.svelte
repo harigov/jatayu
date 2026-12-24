@@ -149,17 +149,20 @@
     gap: var(--sp-2);
   }
   .chip {
-    min-height: 30px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
-  .chip.on {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-    border-color: var(--accent);
+  .chip:hover {
     color: var(--fg);
+  }
+  .chip.on {
+    background: var(--bg-active);
+    color: var(--fg);
+    font-weight: 500;
   }
   fieldset {
     display: flex;
@@ -191,6 +194,6 @@
     width: fit-content;
   }
   :global([data-phone]) .chip {
-    min-height: 40px;
+    height: 40px;
   }
 </style>

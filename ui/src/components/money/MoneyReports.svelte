@@ -369,6 +369,7 @@
   }
   .card-figure {
     font-size: var(--text-md);
+    font-variant-numeric: tabular-nums;
     font-weight: 600;
     color: var(--fg);
   }
@@ -397,9 +398,9 @@
     gap: 6px;
   }
   .swatch {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
   .swatch.in {
     background: var(--money-in);
@@ -458,8 +459,9 @@
     height: 0;
   }
   .mlabel {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    color: var(--fg-subtle);
     white-space: nowrap;
   }
   .slot.current .mlabel {
@@ -471,8 +473,9 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--sp-2);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-2xs);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .axis.split {
@@ -495,7 +498,7 @@
   }
   .line {
     fill: none;
-    stroke: var(--accent);
+    stroke: var(--app-money);
     stroke-width: 2px;
     stroke-linejoin: round;
     stroke-linecap: round;
@@ -514,8 +517,8 @@
     height: 8px;
     border-radius: 50%;
     translate: -50% -50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 2px var(--bg);
+    background: var(--app-money);
+    box-shadow: 0 0 0 2px var(--card);
     pointer-events: none;
   }
   .rule {
@@ -570,11 +573,11 @@
     text-align: left;
     font-weight: 400;
     color: var(--fg-muted);
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   .twin thead th {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .twin .num {
     text-align: right;
@@ -590,7 +593,10 @@
     gap: var(--sp-4);
   }
   :global([data-phone]) .card {
-    padding: var(--sp-3);
+    padding: var(--sp-4);
+  }
+  :global([data-phone]) .legend {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .card-head {
     flex-wrap: wrap;

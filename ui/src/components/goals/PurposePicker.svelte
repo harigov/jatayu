@@ -228,11 +228,11 @@
 
   .row:hover,
   .row:focus-visible {
-    background: var(--bg-sunken);
+    background: var(--bg-hover);
   }
 
   .row.on {
-    font-weight: 550;
+    font-weight: 500;
   }
 
   .row.goal {
@@ -254,7 +254,7 @@
   /* A paused goal is still offered — it is on the books — but it should not
      read as the same thing as one you are working on this month. */
   .name.paused {
-    opacity: 0.6;
+    color: var(--fg-subtle);
   }
 
   .swatch {
@@ -277,7 +277,6 @@
     height: 6px;
     margin-inline: 1px;
     border-radius: 50%;
-    opacity: 0.5;
   }
 
   .glyph {

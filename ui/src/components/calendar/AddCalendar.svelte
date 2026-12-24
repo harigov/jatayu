@@ -262,7 +262,7 @@
                 <span class="hint subscribed">Subscribed</span>
               {:else}
                 <button
-                  class="btn"
+                  class="btn btn-outline btn-sm"
                   disabled={subscribingRemoteId === r.remoteId}
                   onclick={() => subscribeRemote(r)}
                 >
@@ -285,12 +285,14 @@
   :global(.seg-group.providers) {
     margin-bottom: var(--sp-2);
   }
+  /* "Google Calendar" on one line, each as wide as its words need. */
+  :global(.seg-opt.provider) {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
 
   .where {
     margin-bottom: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
   }
 
   .row {
@@ -305,9 +307,7 @@
   }
   .opt {
     font-weight: 400;
-    color: var(--fg-faint);
-    text-transform: none;
-    letter-spacing: 0;
+    color: var(--fg-subtle);
   }
 
   .swatches {
@@ -339,7 +339,6 @@
     gap: var(--sp-2);
     align-items: flex-start;
     margin-top: var(--sp-3);
-    font-size: var(--text-xs);
   }
   .terms :global(svg) {
     margin-top: 2px;
@@ -355,22 +354,23 @@
     flex-direction: column;
     gap: 2px;
     margin-top: var(--sp-2);
+    padding: 0;
+    list-style: none;
   }
   .remoterow {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2);
-    border-radius: var(--radius-sm);
+    padding: var(--sp-2) 0;
   }
-  .remoterow:hover {
-    background: var(--bg-hover);
+  .remoterow + .remoterow {
+    border-top: 1px solid var(--border);
   }
   .remotedot {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
     flex: none;
-    border-radius: 3px;
+    border-radius: 50%;
     background: var(--c);
   }
   .remotename {
@@ -379,7 +379,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
   }
   .subscribed {
     margin: 0;
@@ -408,7 +408,7 @@
   }
   :global([data-phone]) .row {
     flex-direction: column;
-    gap: var(--sp-1);
+    gap: var(--sp-3);
   }
   :global([data-phone]) .grow {
     width: 100%;
@@ -426,7 +426,6 @@
   }
   :global([data-phone]) .ghost {
     flex-basis: 100%;
-    border: 1px solid var(--border);
   }
   :global([data-phone]) .remoterow {
     min-height: 52px;

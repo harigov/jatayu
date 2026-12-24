@@ -81,7 +81,7 @@
      explains -- tabular gives "1" a zero's width, which looks loose at this
      size and matters only in a column. */
   .xl {
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 600;
     letter-spacing: -0.01em;
     font-variant-numeric: normal;

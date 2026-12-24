@@ -153,7 +153,7 @@
 
   /** The stages named in the legend: the ones some night in the window had. */
   const legend = $derived(
-    (['awake', 'rem', 'core', 'asleep', 'deep'] as SleepStage[]).filter((s) =>
+    (['deep', 'core', 'asleep', 'rem', 'awake'] as SleepStage[]).filter((s) =>
       nights.some((night) => stack(night).some((p) => p.stage === s)),
     ),
   )
@@ -467,7 +467,7 @@
 
     {#if selected}
       <section class="card page-card" aria-labelledby="hs-night">
-        <div class="night-head">
+        <div class="card-head">
           <h2 class="eyebrow" id="hs-night">{heading}</h2>
         </div>
         <div class="tiles">
@@ -603,8 +603,6 @@
   /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
      labels, which are narrower than capitals. */
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
     gap: var(--sp-4) var(--sp-5);
@@ -649,8 +647,8 @@
   }
 
   .t {
-    fill: var(--fg-faint);
-    font-size: var(--text-xs);
+    fill: var(--fg-subtle);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
   }
   .base {
@@ -660,7 +658,6 @@
   .grid {
     stroke: var(--border);
     stroke-width: 1;
-    opacity: 0.7;
   }
   .link {
     stroke: var(--border-strong);
@@ -676,7 +673,7 @@
   /* The surface between two stacked stages is the separator: a 1px stroke in
      the card's own colour, so nothing is outlined in a colour of its own. */
   .piece {
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 1;
   }
 
@@ -726,6 +723,7 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
+    --unit-size: 1em;
   }
 
   /* Each part of the score: its name, a thin bar, its number. The bar sits in
@@ -743,6 +741,7 @@
     grid-template-columns: minmax(8em, 14em) minmax(0, 1fr) 2.5em;
     align-items: center;
     gap: var(--sp-3);
+    max-width: 32rem;
   }
   .pname {
     color: var(--fg-muted);
@@ -752,14 +751,14 @@
     display: block;
     height: 4px;
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
+    background: var(--bg-hover);
     overflow: hidden;
   }
   .pfill {
     display: block;
     height: 100%;
     border-radius: var(--radius-pill);
-    background: var(--accent);
+    background: var(--app-health, var(--accent));
   }
   .pval {
     text-align: right;

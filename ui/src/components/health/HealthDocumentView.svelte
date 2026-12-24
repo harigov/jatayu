@@ -587,16 +587,15 @@
     translate: -50% 0;
     height: 32px;
     padding: 0 var(--sp-4);
-    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--float);
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     box-shadow: var(--shadow);
   }
   .pill:hover {
-    border-color: var(--border-strong);
+    color: var(--accent);
   }
 
   .side {
@@ -690,14 +689,14 @@
     align-items: baseline;
     gap: var(--sp-1) var(--sp-3);
     padding: var(--sp-2) 0;
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
     font-size: var(--text-sm);
   }
   .fhir-type {
     flex: none;
     min-width: 7em;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .fhir-name {
     flex: 1 1 12em;

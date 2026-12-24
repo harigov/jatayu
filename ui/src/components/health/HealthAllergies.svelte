@@ -248,7 +248,7 @@
     padding: var(--sp-2) 0;
   }
   .row + .row {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .row.open {
     display: block;
@@ -274,12 +274,12 @@
   }
   .name {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .sub {
     font-size: var(--text-sm);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
   }
   /* Written out, and a mark beside the one that matters most. */
   .sev {
@@ -287,8 +287,8 @@
     align-items: center;
     gap: 4px;
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-muted);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .sev.severe {
     color: var(--danger);

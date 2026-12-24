@@ -535,7 +535,7 @@
               <span>When</span>
               <input class="field" type="datetime-local" bind:value={medAt} />
             </label>
-            <button class="btn btn-primary" disabled={!medMinutes || medMinutes <= 0 || savingMed}>
+            <button class="btn btn-outline" disabled={!medMinutes || medMinutes <= 0 || savingMed}>
               Save session
             </button>
           </form>
@@ -583,7 +583,7 @@
                 {/if}
                 <div class="actions">
                   <button
-                    class="btn btn-primary"
+                    class="btn btn-outline"
                     disabled={interview !== null}
                     onclick={() => startCheckin(info.instrument)}>Start {info.label}</button
                   >
@@ -792,7 +792,7 @@
               bind:value={painIntensity}
             />
           </label>
-          <button class="btn btn-primary" disabled={savingPain}>Add pain</button>
+          <button class="btn btn-outline" disabled={savingPain}>Add pain</button>
         </form>
       </section>
     {/if}
@@ -846,24 +846,21 @@
     gap: 2px;
     min-height: 52px;
     padding: var(--sp-2);
-    border-radius: var(--radius-md, 10px);
-    border: 1px solid var(--border);
-    background: var(--bg);
+    border-radius: var(--radius);
+    background: var(--bg-hover);
     color: var(--fg);
     font-size: var(--text-sm);
   }
-  .mood-btn:hover {
-    background: var(--bg-hover);
+  .mood-btn:hover,
+  .mood-btn.sel {
+    background: var(--bg-active);
   }
   .mood-btn.sel {
-    border-color: var(--app-health, var(--accent));
-    background: color-mix(in oklab, var(--app-health, var(--accent)) 16%, transparent);
     font-weight: 600;
   }
   .cue {
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    letter-spacing: 1px;
   }
   .mood-btn.sel .cue {
     color: var(--fg);
@@ -879,21 +876,20 @@
     gap: var(--sp-2);
   }
   .chip-btn {
-    border: 1px solid var(--border);
+    height: var(--ctl-sm);
     border-radius: var(--radius-pill);
-    padding: 4px 10px;
-    background: var(--bg);
+    padding: 0 var(--sp-3);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
-  .chip-btn:hover {
-    background: var(--bg-hover);
+  .chip-btn:hover,
+  .chip-btn.sel {
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .chip-btn.sel {
-    border-color: var(--app-health, var(--accent));
-    background: color-mix(in oklab, var(--app-health, var(--accent)) 16%, transparent);
-    color: var(--fg);
-    font-weight: 600;
+    font-weight: 500;
   }
   .form-row {
     display: flex;
@@ -939,7 +935,7 @@
   }
   .dot {
     fill: var(--app-health, var(--accent));
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 1.5;
   }
   .inline-form {
@@ -955,10 +951,6 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    padding: 4px 12px 4px 6px;
-    background: var(--bg);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -978,11 +970,11 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--fg-faint);
+    background: var(--fg-subtle);
     transition: transform 0.15s;
   }
   .switch-knob.on {
-    background: var(--app-health, var(--accent));
+    background: var(--accent);
   }
   .switch-knob.on::after {
     transform: translateX(12px);
@@ -991,12 +983,12 @@
   .checkin-cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: var(--sp-3);
+    gap: 0 var(--sp-5);
   }
+  /* Parts of one card, told apart by a hairline, not boxes of their own. */
   .checkin-card {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md, 10px);
-    padding: var(--sp-3);
+    border-top: 1px solid var(--border);
+    padding: var(--sp-3) 0;
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
@@ -1015,7 +1007,7 @@
     border-radius: var(--radius-pill);
     padding: 2px 8px;
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     background: var(--bg-sunken);
     color: var(--fg-muted);
   }
@@ -1050,7 +1042,7 @@
     padding: 0;
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .answers {
     display: grid;
@@ -1064,23 +1056,21 @@
     gap: var(--sp-2);
     min-height: 44px;
     padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md, 10px);
-    background: var(--bg);
+    border-radius: var(--radius);
+    background: var(--bg-hover);
     color: var(--fg);
     font-size: var(--text-sm);
     text-align: left;
   }
-  .answer-btn:hover {
-    background: var(--bg-hover);
+  .answer-btn:hover,
+  .answer-btn.sel {
+    background: var(--bg-active);
   }
   .answer-btn.sel {
-    border-color: var(--app-health, var(--accent));
-    background: color-mix(in oklab, var(--app-health, var(--accent)) 16%, transparent);
     font-weight: 600;
   }
   .answer-score {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .form-nav {
@@ -1136,7 +1126,7 @@
   }
   .history-score {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .ache-what {
     flex: 1;
@@ -1146,6 +1136,9 @@
   .small-btn {
     min-height: 32px;
     padding-inline: var(--sp-3);
+  }
+  :global([data-phone]) .chip-btn {
+    height: 40px;
   }
   @media (max-width: 520px) {
     .page {

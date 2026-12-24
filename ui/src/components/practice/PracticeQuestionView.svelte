@@ -233,8 +233,9 @@
     gap: var(--sp-4);
     min-width: 0;
   }
+  /* What is being studied is the largest thing on the page. */
   .ask {
-    font-size: var(--text-prose);
+    font-size: var(--text-lg);
   }
   .row {
     display: flex;
@@ -299,10 +300,21 @@
     min-width: min(100%, 260px);
     max-width: 360px;
   }
-  /* The chosen grade is also the heavier one: a shade is not enough to tell. */
-  :global(.seg-group.grades .on) {
-    font-weight: 700;
-    box-shadow: inset 0 0 0 2px var(--accent);
+  /* Coloured words in the order of `GRADES`: missed, partly, got it. */
+  :global(.seg-group.grades .seg-opt:nth-child(1)) {
+    color: color-mix(in oklab, var(--danger) 80%, var(--fg));
+  }
+  :global(.seg-group.grades .seg-opt:nth-child(2)) {
+    color: color-mix(in oklab, var(--warning) 60%, var(--fg));
+  }
+  :global(.seg-group.grades .seg-opt:nth-child(3)) {
+    color: color-mix(in oklab, var(--success) 70%, var(--fg));
+  }
+  /* The chosen grade is also the heavier, ringed one: a shade is not enough
+     to tell. */
+  :global(.seg-group.grades .seg-opt.on) {
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1.5px var(--fg-muted);
   }
   .settle > .btn {
     margin-left: auto;

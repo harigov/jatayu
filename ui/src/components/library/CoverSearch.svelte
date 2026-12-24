@@ -161,6 +161,7 @@
     }}
   >
     <input
+      class="field"
       type="text"
       placeholder="What is it a picture of?"
       aria-label="Search for a picture"
@@ -173,7 +174,9 @@
         }
       }}
     />
-    <button class="mini" type="submit" disabled={searching || !query.trim()}>Search</button>
+    <button class="btn btn-outline btn-sm" type="submit" disabled={searching || !query.trim()}
+      >Search</button
+    >
     <IconButton icon="close" label="Close" size="small" onclick={onclose} />
   </form>
 
@@ -233,40 +236,8 @@
   .bar input {
     flex: 1;
     min-width: 0;
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
+    height: var(--ctl-sm);
     font-size: var(--text-sm);
-    color: var(--fg);
-    user-select: text;
-  }
-  .bar input:focus {
-    outline: none;
-    border-color: var(--tint, var(--accent));
-  }
-
-  /* The detail panel's own small button, for this panel's two. */
-  .mini {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    font-size: var(--text-xs);
-    font-weight: 550;
-    color: var(--fg-subtle);
-    background: var(--bg-hover);
-  }
-  .mini:hover:not(:disabled) {
-    color: var(--fg);
-    background: var(--bg-active);
-  }
-  .mini:disabled {
-    opacity: 0.45;
   }
 
   .hint,
@@ -302,19 +273,18 @@
     place-items: center;
     aspect-ratio: var(--ratio);
     overflow: hidden;
-    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--bg-hover);
   }
   .tile:hover:not(:disabled) .thumb {
-    border-color: var(--tint, var(--accent));
+    outline: 1px solid var(--border-strong);
   }
   .tile:focus-visible {
     outline: none;
   }
   .tile:focus-visible .thumb {
-    border-color: var(--tint, var(--accent));
-    box-shadow: 0 0 0 2px color-mix(in oklab, var(--tint, var(--accent)) 30%, transparent);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .thumb img {
     width: 100%;
@@ -327,17 +297,17 @@
   .site {
     overflow: hidden;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
   /* On a phone: a field and two buttons a finger can hit. */
   :global([data-phone]) .bar input,
-  :global([data-phone]) .mini {
+  :global([data-phone]) .bar .btn {
     height: 40px;
   }
-  :global([data-phone]) .mini {
-    padding: 0 var(--sp-3);
+  :global([data-phone]) .site {
+    font-size: var(--text-sm);
   }
 </style>

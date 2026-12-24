@@ -543,7 +543,7 @@
         >
           {#if topics.ad}
             <button
-              class="btn btn-sm btn-primary skip-ad"
+              class="btn btn-sm btn-outline skip-ad"
               aria-label="Skip the ad, {clock(topics.adLeftMs)} left"
               onclick={() => topics.skipAd()}
             >
@@ -988,7 +988,7 @@
     -webkit-line-clamp: 3;
     line-clamp: 3;
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }
@@ -1000,7 +1000,7 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
-  /* The topic playing: a line in the accent that opens the topics. */
+  /* The topic playing: a quiet line that opens the topics. */
   .topic {
     display: inline-flex;
     align-items: center;
@@ -1009,9 +1009,9 @@
     margin-top: 2px;
     padding: 0;
     border-radius: var(--radius-sm);
-    color: var(--accent);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     text-align: left;
   }
   .topic :global(svg) {
@@ -1057,12 +1057,12 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Skip ad: the accent's pill between the times, where it comes and goes
+  /* Skip ad: a pill between the times, where it comes and goes
      without moving the controls under it. */
   .skip-ad {
     gap: 4px;
     padding: 0 var(--sp-2) 0 var(--sp-3);
-    font-weight: 650;
+    font-weight: 500;
   }
   .skipped {
     display: inline-flex;
@@ -1073,7 +1073,7 @@
   }
   .skipped .link {
     color: var(--accent);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .transport {
@@ -1132,7 +1132,7 @@
     place-items: center;
     padding-top: 1px;
     font-size: var(--text-2xs);
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .play {
@@ -1188,7 +1188,7 @@
     padding: 0 var(--sp-2);
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: var(--fg-subtle);
     transition:
@@ -1215,10 +1215,9 @@
     margin: 0;
     padding: var(--sp-2) var(--sp-4) var(--sp-4);
   }
-  /* The timer set, in the accent, as a chip that is on. */
+  /* The timer set: a button that is on. */
   .extras .btn.on {
-    color: var(--accent);
-    border-color: color-mix(in oklab, var(--accent) 45%, var(--border));
+    background: var(--bg-active);
   }
 
   /* A phone's row of smaller controls: each its sign over a word, sharing
@@ -1252,7 +1251,8 @@
     opacity: 0.45;
   }
   .control.on {
-    color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .sign {
     display: grid;
@@ -1261,7 +1261,7 @@
   }
   .sign.speed {
     font-size: var(--text-md);
-    font-weight: 700;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
   }
@@ -1271,7 +1271,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   /* Topics, notes or Up Next take what is left, and are the only part that scrolls. */
@@ -1297,7 +1297,7 @@
   }
   .count {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .rows {
@@ -1326,9 +1326,12 @@
     width: var(--fab-size);
     height: var(--fab-size);
     border-radius: 50%;
-    background: var(--accent);
-    color: var(--fg-on-accent);
-    box-shadow: var(--shadow-lg);
+    background: var(--wing-night);
+    color: var(--wing-gold);
+    --symbol-back: 0.7;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      0 2px 8px rgb(18 22 40 / 0.18);
     transition:
       scale var(--fast) var(--ease),
       box-shadow var(--fast) var(--ease);
@@ -1409,33 +1412,33 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .line {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   .line.fetch {
-    color: var(--accent);
+    color: var(--fg-muted);
   }
   .line.fetch.failed {
     color: var(--danger);
   }
   .bar {
     display: block;
-    height: 2px;
+    height: 4px;
     margin-top: 3px;
-    border-radius: 1px;
+    border-radius: 2px;
     background: var(--bg-active);
     overflow: hidden;
   }
   .bar span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
 
   .actions {
@@ -1456,8 +1459,7 @@
   /* The whole screen: over the top bar, whose pill is this opened out, and
      over the bar of apps (62) -- at the layer the assistant takes the screen
      at, under a sheet (65), a menu or a toast. Its edges kept clear of the
-     status bar, the notch and the gesture bar; the accent washes down from
-     the top a little, as a phone's players colour theirs by the artwork. */
+     status bar, the notch and the gesture bar. */
   :global([data-phone]) .panel {
     z-index: 63;
     inset: 0;
@@ -1466,9 +1468,7 @@
     border: none;
     border-radius: 0;
     box-shadow: none;
-    background:
-      linear-gradient(180deg, color-mix(in oklab, var(--accent) 11%, transparent), transparent 55%),
-      var(--float);
+    background: var(--float);
     animation: rise var(--med) var(--ease);
   }
   @keyframes rise {
@@ -1542,12 +1542,7 @@
     height: var(--art);
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-lg);
-    background: linear-gradient(
-      145deg,
-      color-mix(in oklab, var(--accent) 12%, var(--bg-sunken)),
-      var(--bg-sunken)
-    );
-    color: color-mix(in oklab, var(--accent) 45%, var(--fg-faint));
+    background: var(--bg-sunken);
   }
   :global([data-phone]) .titles {
     align-items: center;
@@ -1567,13 +1562,13 @@
     margin-top: var(--sp-2);
     padding: 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 11%, transparent);
+    background: var(--bg-hover);
   }
   :global([data-phone]) .topic:hover .topic-name {
     text-decoration: none;
   }
   :global([data-phone]) .topic:active {
-    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    background: var(--bg-active);
   }
   :global([data-phone]) .error {
     margin: 0 var(--sp-6) var(--sp-3);

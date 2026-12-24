@@ -140,7 +140,7 @@
 
   .undone .summary,
   .undone .why {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .undone .summary {
@@ -150,7 +150,7 @@
 
   .dim {
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 

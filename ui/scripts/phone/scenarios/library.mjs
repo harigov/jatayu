@@ -125,14 +125,14 @@ const scenarios = [
   {
     name: 'sort-menu',
     run: async (ctx) => {
-      await bar(ctx.page, 'sort', 'Sort by')
+      await bar(ctx.page, 'sort', 'Sort')
       await ctx.settle()
     },
   },
   {
     name: 'sort-title',
     run: async (ctx) => {
-      await bar(ctx.page, 'sort', 'Sort by')
+      await bar(ctx.page, 'sort', 'Sort')
       await menuRow(ctx.page, 'Title')
       await ctx.settle()
     },
@@ -141,7 +141,7 @@ const scenarios = [
     name: 'shelf-from-views',
     run: async (ctx) => {
       await barView(ctx.page, 'Movies', () =>
-        press(ctx.page.locator('.listbar [data-view]', { hasText: 'Movies' })),
+        press(ctx.page.locator('.side-row', { hasText: 'Movies' }).first()),
       )
       await ctx.settle()
     },
@@ -218,7 +218,8 @@ const scenarios = [
     name: 'item-cover-search',
     run: async (ctx) => {
       await openCard('Dune')(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Search for a picture' }))
+      await press(ctx.page.locator('.cover-change'))
+      await menuRow(ctx.page, 'Search for a picture')
       await ctx.settle(2500)
     },
   },
@@ -226,7 +227,8 @@ const scenarios = [
     name: 'item-cover-address',
     run: async (ctx) => {
       await openCard('Dune')(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Use the address of a picture' }))
+      await press(ctx.page.locator('.cover-change'))
+      await menuRow(ctx.page, 'Use the address of a picture')
       await ctx.settle()
     },
   },

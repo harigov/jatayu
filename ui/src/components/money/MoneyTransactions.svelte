@@ -370,7 +370,7 @@
       <span class="date" class:dated={money.everyMonth}>{rowDate(t)}</span>
       <span class="who">
         <span class="payee">{name}</span>
-        {#if t.pending}<span class="tag pending">Pending</span>{/if}
+        {#if t.pending}<span class="pending">Pending</span>{/if}
         {#if t.note}<span class="has-note" title={t.note}><Icon name="pencil" size={11} /></span
           >{/if}
       </span>
@@ -380,7 +380,10 @@
           <span class="chip-name">{category.name}</span>
         </span>
       {:else}
-        <span class="chip none">No category</span>
+        <span class="chip none">
+          <span class="dot empty"></span>
+          <span class="chip-name">No category</span>
+        </span>
       {/if}
       {#if account}<span class="acct" title={account.name}>{account.name}</span>{/if}
       <span class="amt">
@@ -536,7 +539,7 @@
     min-height: 40px;
   }
   .row.picked {
-    background: color-mix(in oklab, var(--accent) 7%, transparent);
+    background: var(--bg-selected);
   }
   .row.excluded .main {
     color: var(--fg-subtle);
@@ -607,8 +610,9 @@
   }
   .pending {
     flex: none;
-    height: 18px;
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--fg-muted);
   }
   .has-note {
     flex: none;
@@ -617,23 +621,18 @@
     color: var(--fg-faint);
   }
 
+  /* A dot and the category's name: what the row is, not a thing to press. */
   .chip {
     flex: none;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     max-width: 150px;
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
     font-size: var(--text-xs);
     color: var(--fg-muted);
   }
   .chip.none {
-    background: none;
-    border: 1px dashed var(--border-strong);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .chip-name {
     overflow: hidden;
@@ -642,9 +641,12 @@
   }
   .dot {
     flex: none;
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
+  }
+  .dot.empty {
+    border: 1px solid var(--border-strong);
   }
   .acct {
     flex: none;
@@ -654,7 +656,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .amt {
     flex: none;
@@ -763,30 +765,33 @@
   }
   :global([data-phone]) .who {
     grid-area: who;
-    font-weight: 560;
+    font-weight: 500;
   }
   :global([data-phone]) .date {
     grid-area: date;
     width: auto;
-    font-size: var(--text-xs);
   }
   :global([data-phone]) .chip {
     grid-area: chip;
     max-width: 100%;
-    height: 22px;
     min-width: 0;
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .acct {
     display: block;
     grid-area: acct;
     max-width: none;
     min-width: 0;
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .pending {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .amt {
     grid-area: amt;
     min-width: 0;
     align-self: center;
-    font-weight: 560;
+    font-weight: 500;
   }
   :global([data-phone]) .load-more {
     min-height: 48px;

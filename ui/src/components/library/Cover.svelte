@@ -1,11 +1,10 @@
 <script lang="ts">
   import { mediaUrl, scaledSet } from '../../lib/api'
-  import Icon from '../ui/Icon.svelte'
 
   let {
     blob = null,
     title = '',
-    icon = '',
+    creator = '',
     color = 'var(--accent)',
     ratio = '2 / 3',
     rounded = true,
@@ -14,8 +13,8 @@
     /** A blob id. Covers live in the vault; nothing here loads a remote URL. */
     blob?: string | null
     title?: string
-    /** The shelf's emoji, drawn when there is no picture. */
-    icon?: string
+    /** Who made it, lettered under the title when there is no picture. */
+    creator?: string
     color?: string
     /**
      * Aspect ratio. `2 / 3` is a book jacket and a film poster; a shelf of
@@ -57,13 +56,7 @@
   const src = $derived(blob && !broken ? mediaUrl(blob) : null)
   const srcset = $derived(blob && drawn && !unscaled ? scaledSet(blob) : undefined)
   const sizes = $derived(drawn ? `${Math.ceil(drawn)}px` : undefined)
-  /**
-   * The first letter, for a cover that does not exist.
-   *
-   * Better than the shelf's emoji alone: a grid of identical book emoji is
-   * indistinguishable at a glance, whereas a grid of initials is scannable.
-   * The emoji goes in the corner, where it says which shelf.
-   */
+  /** The first letter, for a thumbnail too small to letter the title on. */
   const initial = $derived(title.trim().slice(0, 1).toUpperCase() || '?')
 </script>
 
@@ -86,11 +79,10 @@
   {:else}
     <div class="blank" aria-hidden="true">
       <span class="initial">{initial}</span>
-      {#if icon}
-        <span class="badge">{icon}</span>
-      {:else}
-        <span class="badge"><Icon name="image" size={13} /></span>
-      {/if}
+      <span class="lettering">
+        <span class="name">{title}</span>
+        {#if creator}<span class="by">{creator}</span>{/if}
+      </span>
     </div>
   {/if}
 </div>
@@ -99,9 +91,7 @@
   .cover {
     position: relative;
     aspect-ratio: var(--ratio);
-    /* So the placeholder initial can be sized against the card rather than
-       the viewport -- a grid that reflows to three columns should grow its
-       letters, and `vw` would shrink them. */
+    /* So that a cover knows whether it is wide enough to be lettered. */
     container-type: inline-size;
     overflow: hidden;
     background: var(--bg-sunken);
@@ -110,7 +100,7 @@
     box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
   }
   .rounded {
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
   }
 
   img {
@@ -123,40 +113,61 @@
     object-fit: cover;
   }
 
-  /* The placeholder is a wash of the shelf's own colour, so an unfetched
-     cover still says which shelf it is on -- and so a grid mid-fetch looks
-     deliberate rather than half-loaded. */
+  /* A cover with no picture is bound like a cloth one: the shelf's colour,
+     flat, with the title lettered at its foot. */
   .blank {
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
     width: 100%;
     height: 100%;
-    background:
-      linear-gradient(
-        160deg,
-        color-mix(in oklab, var(--tint) 22%, transparent),
-        color-mix(in oklab, var(--tint) 6%, transparent)
-      ),
-      var(--bg-raised);
-  }
-  .initial {
-    font-family: var(--font-read);
-    font-size: clamp(var(--text-xl), 34cqw, 56px);
-    font-weight: 300;
-    line-height: 1;
-    color: color-mix(in oklab, var(--tint) 62%, var(--fg));
-    opacity: 0.55;
+    padding: var(--sp-3);
+    background: color-mix(in oklab, var(--tint) 14%, var(--bg-raised));
+    text-align: left;
     user-select: none;
   }
-  .badge {
-    position: absolute;
-    right: var(--sp-2);
-    bottom: var(--sp-2);
-    display: grid;
-    place-items: center;
-    font-size: var(--text-sm);
-    line-height: 1;
-    color: var(--fg-faint);
-    opacity: 0.8;
+  .initial {
+    display: none;
+  }
+  .lettering {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .name {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-family: var(--font-read);
+    font-size: var(--text-base);
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--fg);
+  }
+  .by {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
+  }
+  /* A thumbnail: one small letter, which is all there is room for. */
+  @container (max-width: 90px) {
+    .blank {
+      justify-content: center;
+      align-items: center;
+      padding: 0;
+    }
+    .initial {
+      display: block;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--fg-muted);
+    }
+    .lettering {
+      display: none;
+    }
   }
 </style>

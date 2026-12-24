@@ -169,7 +169,7 @@
   }
   .services {
     display: flex;
-    gap: var(--sp-1);
+    gap: var(--sp-2);
     flex: none;
   }
 
@@ -186,7 +186,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-faint);
   }
   .status .dot {
     flex: none;

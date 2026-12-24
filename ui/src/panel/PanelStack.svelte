@@ -885,7 +885,7 @@
       var(--shadow-sm);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: var(--fg-muted);
     -webkit-user-select: none;

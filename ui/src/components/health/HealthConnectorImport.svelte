@@ -161,7 +161,7 @@
   }
   dt {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   dd {
     margin: 0;

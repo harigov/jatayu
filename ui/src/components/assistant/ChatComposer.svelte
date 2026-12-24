@@ -599,7 +599,7 @@
         onkeydown={onKeydown}
         onpaste={onPaste}
         placeholder="Ask, or tell it what to do…"
-        rows={variant === 'page' || phone.on ? 1 : 2}
+        rows={1}
         aria-label="Message the assistant"
       ></textarea>
       {#if voice.available}
@@ -751,7 +751,7 @@
   }
   .seen.off {
     background: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .seen.off .seen-app,
   .seen.off .seen-what {
@@ -759,7 +759,7 @@
   }
   .seen-app {
     flex: none;
-    font-weight: 600;
+    font-weight: 500;
   }
   .seen-sep {
     flex: none;
@@ -768,7 +768,7 @@
   .seen-play {
     flex: none;
     display: inline-flex;
-    color: var(--accent);
+    color: var(--fg-muted);
   }
   .seen-what {
     min-width: 0;
@@ -786,33 +786,35 @@
     padding: 0 var(--sp-6) var(--sp-5);
     border-top: 0;
   }
+  /* One sunken field with the paperclip, the microphone and Send in it, in
+     the panel as on the page. The border arrives with focus, in a neutral: the
+     box has focus as soon as the page opens, and an accent ring at rest is
+     loud. */
   .compose {
     display: flex;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     align-items: flex-end;
+    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+    background: var(--bg-sunken);
+  }
+  .compose:focus-within {
+    border-color: var(--border-strong);
   }
   :global(.thread:where(.page)) .compose {
+    gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-xl);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow);
-  }
-  :global(.thread:where(.page)) .compose:focus-within {
-    border-color: var(--accent);
   }
   textarea {
     flex: 1;
     resize: none;
-    /* The rail starts at two lines. A keystroke used to measure the box while
-       it was collapsing and pin it shorter, then shorter again. */
-    min-height: calc(2lh + 2 * var(--sp-2) + 2px);
+    min-height: calc(1lh + 12px);
     overflow-y: hidden;
     user-select: text;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    padding: 6px 0;
+    border: 0;
+    background: none;
     color: var(--fg);
     font: inherit;
     font-size: var(--text-base);
@@ -820,13 +822,6 @@
   }
   textarea:focus {
     outline: none;
-    border-color: var(--accent);
-  }
-  :global(.thread:where(.page)) textarea {
-    min-height: calc(1lh + 12px);
-    padding: 6px 0;
-    border: 0;
-    background: none;
   }
   .send {
     display: grid;
@@ -835,21 +830,19 @@
     width: 32px;
     height: 32px;
     border: 0;
-    border-radius: var(--radius);
+    border-radius: 50%;
     background: var(--accent);
     color: var(--fg-on-accent);
     cursor: pointer;
   }
-  :global(.thread:where(.page)) .send {
-    border-radius: 50%;
-  }
   .send:disabled {
-    opacity: 0.4;
+    background: var(--bg-hover);
+    color: var(--fg-faint);
     cursor: default;
   }
   .send.stop {
     background: var(--fg);
-    color: var(--bg);
+    color: var(--stage);
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
@@ -863,30 +856,19 @@
   :global([data-phone] .thread:where(.page)) .composer {
     padding: 0 var(--sp-3) calc(var(--sp-3) + var(--bar-clear));
   }
-  /* The box, the paperclip, the microphone and Send in one rounded frame, in
-     the panel as on the page. */
-  :global([data-phone]) .compose {
+  :global([data-phone]) .compose,
+  :global([data-phone] .thread:where(.page)) .compose {
+    gap: var(--sp-2);
     padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius-xl);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow);
-  }
-  :global([data-phone]) .compose:focus-within {
-    border-color: var(--accent);
   }
   :global([data-phone]) textarea {
     padding: 11px 0;
-    border: 0;
-    background: none;
   }
   :global([data-phone]) .compose :global(.icon-button),
   :global([data-phone]) .send {
     width: 44px;
     height: 44px;
-  }
-  :global([data-phone]) .send {
-    border-radius: 50%;
   }
   /* No scrollbar: a finger scrolls it, and Android's webview drew one the
      whole height of an empty field it rounded a fraction of a line over. */

@@ -302,12 +302,12 @@
   }
   .name {
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
   .where {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .facts {
     flex: none;

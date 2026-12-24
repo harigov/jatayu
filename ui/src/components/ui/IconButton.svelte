@@ -52,7 +52,7 @@
   type="button"
   {...rest}
   bind:this={button}
-  class={['icon-button', size, extra, { danger, on, busy }]}
+  class={['icon-button', size, extra, { danger, on, busy, starred: on && icon === 'star' }]}
   aria-label={label}
   aria-pressed={on}
   aria-haspopup={menu ? 'menu' : undefined}

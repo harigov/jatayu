@@ -290,7 +290,7 @@
 </script>
 
 <div class="bar">
-  <button class="btn btn-primary" disabled={!writable} onclick={() => void openStart()}>
+  <button class="btn btn-sm btn-outline" disabled={!writable} onclick={() => void openStart()}>
     <Icon name="plus" size={13} /> Try something
   </button>
   {#if agent.supported}
@@ -434,12 +434,14 @@
           <p class="line">Keep this change, or drop it?</p>
           <div class="foot">
             <button
-              class="btn btn-primary"
+              class="btn btn-sm btn-outline"
               disabled={!writable || busy}
               onclick={() => void decide(x, 'keep')}>Keep</button
             >
-            <button class="btn" disabled={!writable || busy} onclick={() => void decide(x, 'drop')}
-              >Drop</button
+            <button
+              class="btn btn-sm"
+              disabled={!writable || busy}
+              onclick={() => void decide(x, 'drop')}>Drop</button
             >
           </div>
         {:else if x.decision}
@@ -621,10 +623,11 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    padding: 2px var(--sp-2);
-    border-radius: var(--radius-sm);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-2);
+    border-radius: var(--radius-pill);
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .mini:hover {
     background: var(--bg-hover);
@@ -666,22 +669,15 @@
     overflow-wrap: anywhere;
   }
   .by {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
+  /* How far along it is, in a word. */
   .pill {
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
-  }
-  .pill.running,
-  .pill.collecting {
-    background: color-mix(in oklab, var(--accent) 16%, var(--bg-hover));
-    color: var(--fg);
   }
   .body {
     padding: 0 var(--sp-3) var(--sp-3);
@@ -693,13 +689,10 @@
     line-height: var(--leading-normal);
   }
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .caution {
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--warning) 14%, var(--bg-sunken));
-    color: var(--fg);
+    color: var(--warning);
   }
   .nums {
     width: 100%;
@@ -716,7 +709,7 @@
     color: var(--fg-muted);
   }
   .nums thead th {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .nums tbody th {
     color: var(--fg);
@@ -730,15 +723,23 @@
   }
   .verdict {
     margin-top: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--border);
   }
-  .verdict.good {
-    background: color-mix(in oklab, var(--success) 14%, var(--bg-sunken));
+  /* What it found, told by a dot as well as by the words. */
+  .verdict.good b::before,
+  .verdict.bad b::before {
+    content: '';
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--success);
+    vertical-align: 1px;
   }
-  .verdict.bad {
-    background: color-mix(in oklab, var(--danger) 10%, var(--bg-sunken));
+  .verdict.bad b::before {
+    background: var(--danger);
   }
   .foot {
     display: flex;
@@ -795,5 +796,15 @@
   :global([data-phone]) .mini,
   :global([data-phone]) .linkbtn {
     min-height: 44px;
+  }
+  :global([data-phone]) .by,
+  :global([data-phone]) .pill,
+  :global([data-phone]) .nums {
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .bar .btn,
+  :global([data-phone]) .foot .btn {
+    height: 40px;
+    font-size: var(--text-base);
   }
 </style>

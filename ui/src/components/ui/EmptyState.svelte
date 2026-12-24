@@ -91,14 +91,11 @@
      as something to press. Given an outline here, and only here. The primary
      variant already has a fill and is left alone. */
   .act :global(.btn:not(.btn-primary)) {
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
-    color: var(--fg-muted);
-    box-shadow: var(--shadow-sm);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .act :global(.btn:not(.btn-primary):hover) {
-    border-color: var(--border-strong);
-    color: var(--fg);
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
   }
 
   /* A phone: less air round it -- the pane is the width of the screen, so the

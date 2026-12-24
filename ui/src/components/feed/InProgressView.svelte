@@ -213,6 +213,14 @@
     flex-direction: column;
   }
 
+  /* The title stands over the rows, not at the far edge of a wide window. */
+  .page > :global(.top) {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 780px;
+    margin: 0 auto;
+  }
+
   .body {
     flex: 1;
     min-height: 0;
@@ -240,7 +248,7 @@
   }
   .bar {
     flex: 0 1 160px;
-    height: 3px;
+    height: 4px;
     border-radius: 2px;
     background: var(--border);
     overflow: hidden;
@@ -248,7 +256,7 @@
   .bar > span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
   .round {
     display: grid;
@@ -256,18 +264,17 @@
     width: 34px;
     height: 34px;
     margin-right: var(--sp-1);
-    border: 1px solid var(--border-strong);
+    border: 0;
     border-radius: 50%;
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     transition:
       background var(--fast) var(--ease),
       color var(--fast) var(--ease);
   }
   .round:hover {
-    background: var(--accent);
-    border-color: transparent;
-    color: var(--fg-on-accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
 
   .note {

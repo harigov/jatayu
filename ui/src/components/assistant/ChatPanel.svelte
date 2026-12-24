@@ -54,10 +54,10 @@
 
   const bird = $derived(agent.settings === null || lookOf(agent.settings.companion) !== null)
   /** The bird's canvas, in CSS pixels. */
-  const BIRD_W = 124
-  const BIRD_H = 104
+  const BIRD_W = 104
+  const BIRD_H = 88
   /** How far down the conversation starts: below the bird and its name. */
-  const STAGE_H = 124
+  const STAGE_H = 108
 
   // ── How wide the rail is ─────────────────────────────────────────────
   //
@@ -311,7 +311,7 @@
     flex: none;
     min-height: 0;
     border-left: var(--shell-rule);
-    background: var(--bg-panel);
+    background: var(--surface);
   }
 
   /* A phone: the whole screen, over the app it was opened on -- a rail
@@ -331,6 +331,8 @@
     padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
     border-left: none;
     border-radius: 0;
+    /* Opaque: it lies over the app, which most themes would show through. */
+    background: var(--stage);
   }
   /* With the keyboard up the bar steps aside, and the composer goes down to
      the keyboard's top. */
@@ -382,10 +384,10 @@
     border-bottom: 1px solid var(--border);
   }
 
-  /* Over the conversation rather than above it: the panel's colour at the
-     top, fading out, so a reply scrolled up goes under the bird and is gone
-     by the time it reaches its name. Clicks fall through the fade to the
-     thread; only the buttons and the bird itself take them. */
+  /* Over the conversation rather than above it: solid in the page's colour,
+     so a reply scrolled up goes under it without showing through, with a
+     short fade at its foot. Clicks fall through to the thread; only the
+     buttons and the bird itself take them. */
   .panel.floating .head {
     position: absolute;
     inset: 0 0 auto;
@@ -393,7 +395,7 @@
     align-items: flex-start;
     height: calc(var(--thread-top) + var(--sp-3));
     border-bottom: 0;
-    background: linear-gradient(var(--bg-panel) 72%, transparent);
+    background: linear-gradient(var(--stage) calc(100% - 12px), transparent);
     pointer-events: none;
   }
   /* Not scoped: the buttons are `IconButton`'s, so this component's own class
@@ -410,8 +412,8 @@
     align-items: center;
     transform: translateX(-50%);
   }
-  /* The bird sits on it: tucked up under its feet, and behind it, so a
-     laptop or a raised wing comes out in front of the name. */
+  /* The name is tucked up under the bird's feet, and behind it, so a laptop
+     or a raised wing comes out in front of it. */
   .stage :global(.companion) {
     position: relative;
     z-index: 1;
@@ -419,16 +421,11 @@
   .pill {
     position: relative;
     max-width: 180px;
-    margin-top: -6px;
-    padding: 3px var(--sp-3);
+    margin-top: -4px;
     overflow: hidden;
-    border-radius: var(--radius-pill);
-    background: var(--bg-raised);
-    box-shadow:
-      0 0 0 1px var(--border),
-      0 2px 8px rgb(0 0 0 / 0.06);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 620;
+    font-weight: 500;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -440,7 +437,7 @@
     min-width: 0;
     overflow: hidden;
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
@@ -460,8 +457,8 @@
     z-index: 4;
     max-height: 260px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    border-radius: var(--radius-lg);
+    background: var(--float);
     box-shadow: 0 6px 24px rgb(0 0 0 / 0.12);
   }
   .thread {
@@ -497,7 +494,8 @@
     white-space: nowrap;
   }
   .count {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
     font-size: var(--text-xs);
   }
 

@@ -380,7 +380,7 @@
           A note is a recipe, a reading list, the notes from a call — anything that is not a day.
         {/snippet}
         {#snippet action()}
-          <button class="btn btn-primary" onclick={() => void notes.create()}>New note</button>
+          <button class="btn btn-outline" onclick={() => void notes.create()}>New note</button>
         {/snippet}
       </EmptyState>
     </div>
@@ -401,8 +401,10 @@
           <span>
             This note was changed somewhere else while you were editing it. Keep which one?
           </span>
-          <button class="btn" onclick={() => void notes.takeTheirs()}>Take theirs</button>
-          <button class="btn btn-primary" onclick={() => void notes.keepMine()}>Keep mine</button>
+          <button class="btn btn-sm" onclick={() => void notes.takeTheirs()}>Take theirs</button>
+          <button class="btn btn-outline btn-sm" onclick={() => void notes.keepMine()}>
+            Keep mine
+          </button>
         </div>
       {/if}
 
@@ -476,17 +478,12 @@
                 onchange={(next: string[]) => void notes.setTags(next)}
                 id="note-tag-options"
               />
-            </div>
 
-            {#if app.supportsOverview}
-              <div class="purpose-row">
-                <span class="purpose-label">Goal or area</span>
+              {#if app.supportsOverview}
                 <PurposeField value={note.purpose} onchange={setPurpose} />
-              </div>
-            {/if}
+              {/if}
 
-            {#if quick.enabled('notes.tasks') || quick.enabled('notes.labels')}
-              <div class="quick-row">
+              {#if quick.enabled('notes.tasks') || quick.enabled('notes.labels')}
                 <button
                   class="quick-btn"
                   disabled={scanning}
@@ -496,8 +493,8 @@
                   <Icon name="sparkle" size={12} />
                   What is in here?
                 </button>
-              </div>
-            {/if}
+              {/if}
+            </div>
 
             <!-- The tasks a page of notes actually commits somebody to. Each
                one goes through the same quick-add grammar a typed task does,
@@ -539,7 +536,11 @@
                 <span class="draft-text">
                   The summary could not be written{draftReason ? `: ${draftReason}` : '.'}
                 </span>
-                <button class="btn" disabled={retrying} onclick={() => void retryDraft()}>
+                <button
+                  class="btn btn-outline btn-sm"
+                  disabled={retrying}
+                  onclick={() => void retryDraft()}
+                >
                   Retry
                 </button>
               {:else}
@@ -598,38 +599,6 @@
 {/if}
 
 <style>
-  /* Quiet by default: these are offers, and a page you write on should not be
-     a page of buttons. Same treatment as the journal's. */
-  .quick-row {
-    display: flex;
-    gap: var(--sp-2);
-    margin-top: var(--sp-2);
-  }
-
-  .quick-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    padding: 2px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: none;
-    color: var(--fg-subtle);
-    font: inherit;
-    font-size: var(--text-xs);
-    cursor: pointer;
-  }
-
-  .quick-btn:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    color: var(--fg-muted);
-  }
-
-  .quick-btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-
   /* `flex: 1` and `min-width: 0`, because this component *is* the pane.
      The journal wraps its editor in a `<main class="main">` that carries
      both; this one is dropped straight into the window's flex row, so
@@ -658,7 +627,7 @@
   }
 
   .head {
-    margin-bottom: var(--sp-6);
+    margin-bottom: var(--sp-5);
   }
 
   .title {
@@ -668,11 +637,15 @@
     padding: 0;
     font-family: var(--font-read);
     font-size: var(--text-page-title);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-tight);
     letter-spacing: -0.018em;
     color: var(--fg);
     user-select: text;
+  }
+  /* A page's title is written in, not a field: the caret is enough. */
+  .title:focus-visible {
+    outline: none;
   }
   .title::placeholder {
     color: var(--fg-faint);
@@ -685,13 +658,12 @@
     gap: var(--sp-2);
     height: 30px;
     padding: 0 var(--sp-4);
-    border-top: 1px solid var(--border);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .dot {
-    opacity: 0.5;
+    color: var(--fg-faint);
   }
 
   /* The same, for the pane with no note open: an empty state centred in
@@ -710,35 +682,28 @@
     gap: var(--sp-3);
     padding: var(--sp-3) var(--sp-5);
     border-bottom: 1px solid var(--border);
-    background: color-mix(in oklab, var(--accent) 12%, var(--bg-raised));
+    background: var(--bg-raised);
     color: var(--fg);
     font-size: var(--text-sm);
   }
 
-  /* The slim line above a call's note while the pipeline is still filling
-     it in -- the same spinner and failed colouring `RecordingCard` has. */
+  /* The line above a call's note while the pipeline is still filling it in
+     -- the same spinner and failed colouring `RecordingCard` has. */
   .draft {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
     margin-bottom: var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .draft.failed {
-    border-color: color-mix(in oklab, var(--danger) 30%, var(--border));
-    background: color-mix(in oklab, var(--danger) 6%, var(--bg));
     color: var(--danger);
   }
   .draft-text {
     flex: 1;
     min-width: 12rem;
-    color: var(--fg-muted);
   }
   .spinner {
     flex: none;
@@ -760,51 +725,55 @@
     min-width: 14rem;
   }
 
+  /* What is known about the note, on one line under its title: words that
+     can be pressed, with no fills. Pulled left by their padding, so that the
+     first word starts where the title does. */
   .meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-2);
-    margin-top: var(--sp-3);
+    gap: var(--sp-1);
+    margin: var(--sp-2) 0 0 calc(var(--sp-2) * -1);
   }
 
-  /* `PurposeField` carries no margin of its own -- inside `TaskDetail` it
-     sits in a label/field grid that already spaces its rows. Here, under
-     the tag row, it needs the same breathing room the journal gives the
-     tracker strip under its own tag row (see `.strip` in `TrackerStrip`):
-     without it, the field sat flush against Pin/tags with no gap at all. */
-  .purpose-row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    margin-top: var(--sp-4);
-  }
-  .purpose-label {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    font-weight: 550;
-  }
-
-  .pin {
+  .pin,
+  .quick-btn,
+  .meta :global(.chip),
+  .meta :global(.add) {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    height: 22px;
+    gap: 4px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
+    background: none;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .pin:hover,
+  .quick-btn:hover:not(:disabled),
+  .meta :global(.chip:hover),
+  .meta :global(.add:hover) {
     background: var(--bg-hover);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-  }
-
-  .pin:hover {
     color: var(--fg);
   }
-
   .pin.on {
-    background: var(--bg-active);
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
+  }
+  .meta :global(.purposefield .value) {
+    color: var(--fg-subtle);
+  }
+  .meta :global(.purposefield .value.set) {
+    color: var(--fg);
+  }
+
+  .quick-btn:disabled {
+    color: var(--fg-faint);
+    cursor: default;
+  }
+  .quick-btn :global(svg) {
+    color: var(--wing-ink);
   }
 
   /* Where the note came from: a word, not a control, in the colour of the
@@ -813,11 +782,10 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 22px;
-    margin-right: var(--sp-1);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-2);
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    font-weight: 550;
+    font-size: var(--text-sm);
   }
   .origin.assistant :global(svg) {
     color: color-mix(in oklab, var(--app-assistant) 70%, var(--fg));
@@ -855,6 +823,7 @@
   :global([data-phone]) .status {
     height: auto;
     min-height: 32px;
+    font-size: var(--text-sm);
     /* The bar floats over the foot of the page. */
     padding: 0 var(--sp-4) var(--bar-clear);
   }
@@ -866,22 +835,12 @@
   /* Tags, pin and the offers under the title, for a finger -- and a tag's
      cross always there, since there is no hover to show it and a touch on a
      chip takes the tag off. */
-  :global([data-phone]) .meta {
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) .pin {
-    height: 34px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
-    gap: 5px;
-  }
-  :global([data-phone]) .origin {
-    height: 34px;
-    font-size: var(--text-sm);
-  }
-  :global([data-phone]) .quick-btn {
-    min-height: 34px;
-    padding: 0 var(--sp-3);
+  :global([data-phone]) .pin,
+  :global([data-phone]) .origin,
+  :global([data-phone]) .quick-btn,
+  :global([data-phone]) .meta :global(.chip),
+  :global([data-phone]) .meta :global(.add) {
+    height: 40px;
     font-size: var(--text-sm);
   }
   :global([data-phone]) .conflict {

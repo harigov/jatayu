@@ -136,7 +136,7 @@
   }
   .or {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* A phone has no keyboard to look these up for, but a hardware one may be

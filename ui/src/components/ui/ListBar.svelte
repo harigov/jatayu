@@ -4,8 +4,12 @@
   // says itself, so nothing is drawn here on one.
   //
   // First line: the title and its line, the step, then Filter, Sort, the
-  // layout, the main action, the rest and the ⋯ -- always in that order.
-  // Second line: the views as chips, and the filters in force.
+  // layout, the rest, the ⋯ and last the main action -- always in that order.
+  // Second line: the views as chips, and the filters in force -- or, where the
+  // pane is wide enough to hold both and nothing is filtered, the views on the
+  // first line after the title, so a page starts one row sooner. In a narrow
+  // pane the title and the buttons keep the first line, and a step there is no
+  // room for goes under them.
 
   import { barActions, type ListBarSpec, type ListBarView } from '../../lib/ui/list-bar'
   import { menu } from '../../lib/ui/menu.svelte'
@@ -13,7 +17,13 @@
   import { offer } from '../../lib/ui/offers'
   import { phone } from '../../lib/phone/phone.svelte'
   import { app } from '../../lib/state.svelte'
-  import { asMenuItem, shortcutOf, startsNew, type TopBarAction } from '../../lib/ui/topbar'
+  import {
+    asMenuItem,
+    isFilled,
+    shortcutOf,
+    startsNew,
+    type TopBarAction,
+  } from '../../lib/ui/topbar'
   import Icon from './Icon.svelte'
 
   let { spec }: { spec: ListBarSpec } = $props()
@@ -22,19 +32,43 @@
   /** Drawn as buttons: the fixed ones, and the main one. The app's extra
    *  actions too, up to two; more than that are the ⋯'s. */
   const fixed = new Set(['filter', 'sort'])
-  const shown = $derived.by(() => {
+  const buttons = $derived.by(() => {
     let extra = 0
     const kept = actions.filter((a) => {
       if (a.primary || fixed.has(a.id) || a.id === spec.layout?.id) return true
       return ++extra <= 2
     })
     // `barActions` leads with the main one so a phone keeps it when space
-    // runs out; here it sits after Filter, Sort and the layout.
-    const main = kept.filter((a) => a.primary)
+    // runs out; here it is drawn last, after the ⋯, where the eye ends up and
+    // where it stays put whatever comes and goes before it.
     const lead = kept.filter((a) => !a.primary && (fixed.has(a.id) || a.id === spec.layout?.id))
-    return [...lead, ...main, ...kept.filter((a) => !a.primary && !lead.includes(a))]
+    return [...lead, ...kept.filter((a) => !a.primary && !lead.includes(a))]
   })
-  const rest = $derived(actions.filter((a) => !shown.includes(a)))
+  const main = $derived(actions.filter((a) => a.primary))
+  /** How wide the pane is, and what a button and the padding take of it. */
+  let width = $state(0)
+  const BUTTON = 38
+  const PADDING = 32
+  const STEP = 150
+  /** The name of the list comes before a row of icons: where it could not be
+   *  read, the others go in the ⋯ and only the main one is drawn. */
+  const tight = $derived.by(() => {
+    if (!width || !spec.title || buttons.length === 0) return false
+    const all = buttons.length + main.length + (spec.more ? 1 : 0)
+    return width - PADDING - all * BUTTON < Math.min(110, spec.title.length * 10)
+  })
+  const shown = $derived(tight ? [] : buttons)
+  const rest = $derived(actions.filter((a) => !a.primary && !shown.includes(a)))
+  /** What the buttons take of the title's line. */
+  const taken = $derived(
+    (shown.length + main.length + (rest.length > 0 || spec.more ? 1 : 0)) * BUTTON,
+  )
+  const stepUnder = $derived(
+    !!width &&
+      !!spec.step &&
+      width < 720 &&
+      width - PADDING - taken - STEP < (spec.title?.length ?? 0) * 10,
+  )
   const views = $derived(spec.views && spec.views.length > 1 ? spec.views : null)
   /** More views than fit in one row with their numbers: those not open say
    *  only that there is something new, and the tooltip says how much. */
@@ -75,7 +109,13 @@
   {#if views || active.length > 0}
     <div class="chips">
       {#if views}
-        <div class="filters" role="tablist" aria-label={spec.viewsLabel ?? 'Views'}>
+        <div
+          class="filters"
+          class:slim
+          class:words={!spec.compact}
+          role="tablist"
+          aria-label={spec.viewsLabel ?? 'Views'}
+        >
           {#each views as v (v.id)}
             <button
               class="filter"
@@ -125,8 +165,15 @@
 {/snippet}
 
 {#if !phone.on}
-  <div class="listbar" role="toolbar" aria-label="{spec.title ?? 'List'} controls">
-    <div class="line">
+  <div class="bar-room" bind:clientWidth={width}>
+    <div
+      class="listbar"
+      class:step-under={stepUnder}
+      style:--acts="{taken}px"
+      class:own-line={active.length > 0 || (views?.length ?? 0) > 6}
+      role="toolbar"
+      aria-label="{spec.title ?? 'List'} controls"
+    >
       {#if spec.title || spec.detail}
         <div class="titles">
           {#if spec.title}<h2 class="pane-title">{spec.title}</h2>{/if}
@@ -169,23 +216,8 @@
         </div>
       {/if}
       <span class="gap"></span>
-      {#each shown as a (a.id)}
-        {#if a.primary}
-          <button
-            class="main"
-            class:busy={a.busy}
-            data-action={a.id}
-            data-shortcut={startsNew(a)
-              ? `${shortcutOf(a, app.section)} app:new`
-              : shortcutOf(a, app.section)}
-            disabled={a.disabled}
-            aria-label={a.label}
-            aria-haspopup={a.menu ? 'menu' : undefined}
-            onclick={(e) => press(e, a)}
-          >
-            <Icon name={a.icon ?? 'plus'} size={18} />
-          </button>
-        {:else}
+      <div class="acts">
+        {#each shown as a (a.id)}
           <button
             class="slot"
             class:on={a.on}
@@ -202,45 +234,69 @@
             <Icon name={a.icon ?? 'more'} size={18} />
             {#if a.count}<span class="badge">{a.count}</span>{/if}
           </button>
+        {/each}
+        {#if rest.length > 0 || spec.more}
+          <button
+            class="slot"
+            class:on={rest.some((a) => a.on)}
+            data-action="more"
+            aria-label="More"
+            aria-haspopup="menu"
+            onclick={openMore}
+          >
+            <Icon name="more" size={18} />
+          </button>
         {/if}
-      {/each}
-      {#if rest.length > 0 || spec.more}
-        <button
-          class="slot"
-          data-action="more"
-          aria-label="More"
-          aria-haspopup="menu"
-          onclick={openMore}
-        >
-          <Icon name="more" size={18} />
-        </button>
-      {/if}
+        {#each main as a (a.id)}
+          <button
+            class="main"
+            class:filled={isFilled(a)}
+            class:busy={a.busy}
+            data-action={a.id}
+            data-shortcut={startsNew(a)
+              ? `${shortcutOf(a, app.section)} app:new`
+              : shortcutOf(a, app.section)}
+            disabled={a.disabled}
+            aria-label={a.label}
+            aria-haspopup={a.menu ? 'menu' : undefined}
+            onclick={(e) => press(e, a)}
+          >
+            <Icon name={a.icon ?? 'plus'} size={17} />
+          </button>
+        {/each}
+      </div>
+      {@render chips()}
     </div>
-    {@render chips()}
     {#if spec.problem}<p class="problem" role="alert">{spec.problem}</p>{/if}
   </div>
 {/if}
 
 <style>
-  .listbar {
+  /* What the bar measures itself against, to know whether the views fit
+     beside the title. */
+  .bar-room {
     flex: none;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-4) var(--sp-2);
+    container: listbar / inline-size;
   }
-  .line {
+  .listbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-1);
-    min-height: 40px;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-4);
   }
   /* The title gives way last: buttons keep their size, the title ellipses
      down to a few letters but never vanishes in a narrow column. */
   .titles {
+    /* A title alone and a title with its line under it take the same height,
+       so the buttons of every pane's bar are centred on one line across the
+       window. */
+    justify-content: center;
+    min-height: calc(var(--header-h) - var(--sp-2) * 2);
     flex: 0 1 auto;
     min-width: 4.5em;
-    margin-right: var(--sp-2);
+    max-width: calc(100% - 12rem);
+    margin-right: var(--sp-1);
   }
   .titles .pane-title {
     margin: 0;
@@ -256,42 +312,45 @@
   .gap {
     flex: 1;
   }
+  .acts,
   .step {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 2px;
   }
   .step-label {
     padding: 0 var(--sp-2);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     color: var(--fg-muted);
   }
   .today {
-    height: 30px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  .today:hover:not(:disabled) {
     background: var(--bg-hover);
+    font-size: var(--text-sm);
+    font-weight: 500;
     color: var(--fg);
   }
+  .today:hover:not(:disabled) {
+    background: var(--bg-active);
+  }
   .today:disabled {
-    opacity: 0.45;
+    background: none;
+    color: var(--fg-subtle);
   }
   /* The same buttons as the action pane's: one size, one shape. */
-  .slot {
+  .slot,
+  .main {
     position: relative;
     flex: none;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: var(--ctl);
+    height: var(--ctl);
     border-radius: 50%;
     color: var(--fg-muted);
     transition: background var(--fast) var(--ease);
@@ -304,7 +363,8 @@
     opacity: 0.3;
   }
   .slot.on {
-    color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .slot.danger:hover:not(:disabled) {
     color: var(--danger);
@@ -317,8 +377,8 @@
   }
   .badge {
     position: absolute;
-    top: 3px;
-    right: 2px;
+    top: 1px;
+    right: 0;
     min-width: 15px;
     height: 15px;
     padding: 0 3px;
@@ -326,30 +386,91 @@
     background: var(--accent);
     color: var(--fg-on-accent);
     font-size: var(--text-2xs);
-    font-weight: 700;
+    font-weight: 600;
     line-height: 15px;
     text-align: center;
   }
+  /* What the list is for. Starting something new is the one filled button on
+     the pane; anything else that leads a list -- mark all read, log a habit
+     -- is a neutral one, so there is never a second thing to look at first. */
   .main {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 36px;
-    margin-left: var(--sp-1);
-    border-radius: var(--radius-pill);
+    margin-inline: var(--sp-1);
+    background: var(--bg-active);
+    color: var(--fg);
+  }
+  .main:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
+  }
+  .main.filled {
     background: var(--accent);
     color: var(--fg-on-accent);
+  }
+  .main.filled:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  .main:last-child {
+    margin-right: 0;
   }
   .main:disabled {
     opacity: 0.45;
   }
   .chips {
+    flex: 1 0 100%;
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
+  }
+  .chips .filters {
+    justify-content: flex-start;
+  }
+  @container listbar (max-width: 460px) {
+    .titles {
+      max-width: calc(100% - var(--acts) - var(--sp-2));
+      margin-right: 0;
+    }
+    .gap {
+      display: none;
+    }
+    .acts {
+      margin-left: auto;
+    }
+  }
+  .step-under .titles {
+    flex: 1 1 calc(100% - var(--acts) - var(--sp-2));
+    max-width: none;
+    margin-right: 0;
+  }
+  .step-under .gap {
+    display: none;
+  }
+  .step-under .step {
+    order: 1;
+    margin-left: calc(var(--sp-2) * -1);
+  }
+  .step-under .chips {
+    flex: 0 1 auto;
+    order: 2;
+  }
+  /* Words side by side in a narrow list stay on one line. */
+  @container listbar (max-width: 300px) {
+    .words .filter {
+      padding: 0 6px;
+    }
+  }
+  @container listbar (min-width: 720px) {
+    .listbar:not(.own-line) {
+      flex-wrap: nowrap;
+    }
+    .listbar:not(.own-line) .chips {
+      flex: none;
+      order: -1;
+      margin-left: var(--sp-2);
+    }
+    .listbar:not(.own-line) :is(.titles, .step) {
+      order: -2;
+    }
   }
   .dot {
     width: 8px;
@@ -361,19 +482,45 @@
     position: relative;
     padding: 0 var(--sp-2);
   }
+  /* Many tabs over a narrow list stay on one line: the marks close up, and
+     the open one's name gives way before the strip does. */
+  .filters.slim {
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
+  .slim .filter {
+    min-width: 0;
+  }
+  .slim .filter.icon-only {
+    /* A width, not a basis: the strip is as wide as its marks ask to be. */
+    flex: 0 1 auto;
+    width: 30px;
+    justify-content: center;
+    padding: 0;
+  }
+  .slim .filter.on > span:not(.n) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* In the narrowest list the open one says its name, not its number too. */
+  @container listbar (max-width: 260px) {
+    .slim .filter.on .n {
+      display: none;
+    }
+  }
   /* Something new in it, where there is no room to say how much. */
   .mark {
     position: absolute;
     top: 5px;
     right: 3px;
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--fg-subtle);
   }
   .filter .n.fresh {
-    color: var(--accent);
-    font-weight: 650;
+    color: var(--fg);
+    font-weight: 500;
   }
   .filter.on .n.fresh {
     color: inherit;
@@ -381,26 +528,25 @@
   .active {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
     gap: var(--sp-1);
   }
   .on-chip {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2) 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
-    color: color-mix(in oklab, var(--accent) 75%, var(--fg));
+    background: var(--bg-active);
+    color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .on-chip:hover {
-    background: color-mix(in oklab, var(--accent) 20%, transparent);
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
   }
   .clear {
-    height: 26px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     font-size: var(--text-sm);
     color: var(--fg-subtle);
@@ -410,6 +556,7 @@
   }
   .problem {
     margin: 0;
+    padding: 0 var(--sp-4) var(--sp-2);
     font-size: var(--text-sm);
     color: var(--danger);
   }

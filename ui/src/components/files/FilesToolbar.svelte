@@ -421,12 +421,14 @@
       ? {
           id: 'add',
           label: 'Add files',
-          icon: 'upload',
+          icon: 'plus',
           shortcut: 'app:new',
           run: () => files.create(),
         }
       : undefined,
-    actions: [browsing && { id: 'new-folder', label: 'New folder', icon: 'plus', run: newFolder }],
+    actions: [
+      browsing && { id: 'new-folder', label: 'New folder', icon: 'folder', run: newFolder },
+    ],
     more: () =>
       tidyMenu([
         view === 'trash' &&
@@ -571,7 +573,7 @@
   </nav>
 {/if}
 
-<!-- Photos and an open album have their bar in `PhotosBar`. -->
+<!-- Photos have their bar in `PhotosBar`; an open album heads itself, in `AlbumsView`. -->
 {#if view !== 'photos' && !inAlbum}
   <ListBar spec={listSpec} />
 {/if}
@@ -680,7 +682,7 @@
     padding: 0 var(--sp-1);
     border-radius: var(--radius-sm);
     font-size: var(--text-sm);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
   .crumb:hover:not(:disabled) {
@@ -689,7 +691,7 @@
   }
   .crumb.drop {
     background: var(--bg-selected);
-    color: var(--accent);
+    color: var(--fg);
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
@@ -713,7 +715,7 @@
   }
   .where .crumb {
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .where .crumb:disabled {
@@ -724,8 +726,7 @@
     margin: 0;
     padding: 0;
     height: 14rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-block: 1px solid var(--border);
     overflow-y: auto;
   }
   .none,

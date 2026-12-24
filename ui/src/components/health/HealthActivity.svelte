@@ -193,8 +193,6 @@
   /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
      labels, which are narrower than capitals. */
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
     gap: var(--sp-4) var(--sp-5);
@@ -228,11 +226,13 @@
      does not pull its heart rate under somebody else's energy. */
   .workout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 5.5em 5.5em 5.5em 5.5em;
+    grid-template-columns: minmax(9rem, 16rem) repeat(4, minmax(0, 6rem));
+    justify-content: start;
     align-items: center;
     gap: var(--sp-3);
-    width: 100%;
-    margin-inline: 0;
+    /* The row's inset goes outside the card's text edge, under its heading. */
+    width: calc(100% + 2 * var(--sp-3));
+    margin-inline: calc(-1 * var(--sp-3));
     padding: var(--sp-2) var(--sp-3);
   }
   .what {
@@ -250,14 +250,14 @@
   }
   .when {
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .fig {
     text-align: right;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+    color: var(--fg);
+    font-size: var(--text-base);
     font-variant-numeric: tabular-nums;
-    --unit-size: 0.85em;
+    --unit-size: 0.8em;
   }
 
   /* A phone: the workout's name and day across the top, its four figures

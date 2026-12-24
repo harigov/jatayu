@@ -84,8 +84,8 @@
   }
   .clear {
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--accent);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .clear:hover {
     text-decoration: underline;
@@ -130,7 +130,7 @@
     color: var(--success);
   }
   .bar {
-    height: 3px;
+    height: 4px;
     border-radius: 2px;
     background: var(--bg-sunken);
     overflow: hidden;
@@ -139,7 +139,7 @@
     display: block;
     height: 100%;
     border-radius: 2px;
-    background: var(--accent);
+    background: var(--app-files, var(--accent));
     transition: width var(--fast) var(--ease);
   }
   .sub {
@@ -153,7 +153,7 @@
   }
   li.over .name,
   li.over .sub {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────

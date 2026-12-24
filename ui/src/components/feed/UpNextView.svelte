@@ -582,7 +582,7 @@
   }
   .continue {
     max-width: var(--page-w);
-    margin: 0 auto var(--sp-3);
+    margin: 0 auto var(--sp-5);
     padding: 0;
   }
   .continue-head {
@@ -593,7 +593,7 @@
   }
   .continue .link {
     font-size: var(--text-xs);
-    color: var(--accent);
+    color: var(--fg-subtle);
   }
   .crow {
     display: flex;
@@ -606,8 +606,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: 38px;
+    height: 38px;
     border-radius: var(--radius);
     background: var(--bg-sunken);
     color: var(--fg-muted);
@@ -623,15 +623,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
     color: var(--fg);
   }
   .cmeta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
@@ -674,8 +674,8 @@
   }
 
   /* What a queue row has beside `MediaRow`'s: a handle at the left edge, so
-     less room there. A row being played is `.sel`, the accent tint every open
-     thing has. */
+     less room there. A row being played is `.sel`, filled as every open thing
+     is. */
   .queue > :global(.entry) {
     padding-left: var(--sp-2);
   }
@@ -715,12 +715,12 @@
     opacity: 1;
   }
   .queue > :global(.entry.sel .mode) {
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
-    color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   /* Finished but still lined up: quieter, not struck through. */
   .queue :global(.title.read) {
-    font-weight: 520;
+    font-weight: 400;
     color: var(--fg-muted);
   }
   .meta {
@@ -744,11 +744,12 @@
     gap: 0 var(--sp-2);
   }
   .note {
-    color: var(--accent);
+    color: var(--fg-muted);
   }
   .bar {
-    height: 3px;
+    height: 4px;
     margin-top: 3px;
+    max-width: 240px;
     border-radius: 2px;
     background: var(--border);
     overflow: hidden;
@@ -756,7 +757,7 @@
   .bar > span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
   .round {
     display: grid;
@@ -764,25 +765,23 @@
     width: 34px;
     height: 34px;
     margin-right: var(--sp-1);
-    border: 1px solid var(--border-strong);
+    border: 0;
     border-radius: 50%;
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     transition:
       background var(--fast) var(--ease),
       color var(--fast) var(--ease);
   }
   .round:hover {
+    background: var(--bg-active);
     color: var(--fg);
   }
   .round.go {
-    border-color: transparent;
-    background: var(--accent);
-    color: var(--fg-on-accent);
+    color: var(--fg);
   }
-  .round.go:hover {
-    background: var(--accent-hover);
-    color: var(--fg-on-accent);
+  .round.now {
+    background: var(--bg-active);
   }
   /* The chevron points right, as it does in the sidebar; turned up and down. */
   .queue :global(.controls .move-up svg) {
@@ -816,13 +815,6 @@
     width: 44px;
     height: 44px;
     margin-right: 0;
-  }
-  /* Filled only for the one playing: a column of filled discs is the loudest
-     thing on the screen. */
-  :global([data-phone]) .round.go:not(.now) {
-    border-color: var(--border-strong);
-    background: transparent;
-    color: var(--fg-muted);
   }
   :global([data-phone]) .queue :global(.controls .icon-button.more) {
     width: 44px;

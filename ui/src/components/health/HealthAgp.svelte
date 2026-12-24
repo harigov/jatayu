@@ -303,7 +303,7 @@
   }
   .dot {
     fill: var(--app-health, var(--accent));
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 2;
   }
 
@@ -367,7 +367,7 @@
     text-align: left;
     font-weight: 400;
     color: var(--fg-muted);
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   .twin thead th {
     color: var(--fg-subtle);
@@ -379,7 +379,7 @@
   .unit {
     margin: var(--sp-1) 0 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* A phone: the table fits the card (its columns share it), and the

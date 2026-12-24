@@ -135,11 +135,15 @@
               </span>
             </div>
             <div class="acts">
-              <button class="btn" disabled={busy.has(t.id)} onclick={() => void restore(t)}>
+              <button
+                class="btn btn-outline btn-sm"
+                disabled={busy.has(t.id)}
+                onclick={() => void restore(t)}
+              >
                 Restore
               </button>
               <button
-                class="btn btn-outline"
+                class="btn btn-sm"
                 disabled={busy.has(t.id)}
                 onclick={() => (pendingDelete = t)}
               >
@@ -218,7 +222,7 @@
   }
 
   .name {
-    font-weight: 600;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -227,7 +231,7 @@
   .kind,
   .detail,
   .when {
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 

@@ -96,7 +96,7 @@
   }
   .row {
     display: flex;
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-4);
     border-bottom: 1px solid var(--border);
   }
   .body {
@@ -119,7 +119,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    color: var(--fg-muted);
+    color: var(--fg);
   }
   .subject {
     flex: 1;
@@ -129,11 +129,12 @@
     white-space: nowrap;
     font-size: var(--text-sm);
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .when {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
   }
   .actions {
     display: flex;
@@ -141,9 +142,9 @@
     margin-top: 2px;
   }
   .link {
-    font-size: var(--text-xs);
-    color: var(--journal-accent, var(--accent));
-    font-weight: 600;
+    font-size: var(--text-sm);
+    color: var(--accent);
+    font-weight: 500;
   }
   .link.danger {
     color: var(--danger);
@@ -158,15 +159,16 @@
     border-top: 1px solid var(--border);
   }
   .choice {
-    padding: 3px var(--sp-2);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    font-size: var(--text-xs);
-    color: var(--fg-muted);
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-3);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg);
   }
   .choice:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
+    background: var(--bg-active);
   }
   .custom {
     display: flex;

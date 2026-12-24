@@ -99,7 +99,7 @@
 {#if draft}
   {@const colour = calendar.colorOfBlock(draft)}
   <DetailShell {spec} label="Actions for this proposal">
-    <div class="panel scroll proposal" style="--c: {colour}">
+    <div class="panel scroll" style="--c: {colour}">
       <header class="phead">
         <span class="badge"><Icon name="sparkle" size={12} /> Proposed block</span>
       </header>
@@ -123,6 +123,7 @@
         <label class="timefield">
           <span class="lbl">From</span>
           <input
+            class="field"
             type="time"
             step="900"
             value={clockValue(draft.start)}
@@ -132,6 +133,7 @@
         <label class="timefield">
           <span class="lbl">To</span>
           <input
+            class="field"
             type="time"
             step="900"
             value={clockValue(draft.end)}
@@ -155,7 +157,7 @@
       {/if}
 
       <textarea
-        class="notes"
+        class="field notes"
         rows="3"
         placeholder="Notes"
         value={draft.notes}
@@ -172,10 +174,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    padding: var(--sp-4);
-  }
-  .proposal {
-    border-top: 3px dashed color-mix(in oklab, var(--c) 55%, var(--border));
+    padding: var(--sp-4) var(--sp-4) var(--fab-clear);
   }
 
   .phead {
@@ -187,18 +186,17 @@
   .badge {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--accent);
-    text-transform: lowercase;
+    gap: 6px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .badge :global(svg) {
+    color: var(--wing-ink);
   }
   .why {
     margin: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--accent) 8%, transparent);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
@@ -207,25 +205,26 @@
     width: 100%;
     border: none;
     background: none;
+    padding: 0;
     font-size: var(--text-lg);
     font-weight: 600;
-    letter-spacing: -0.012em;
+    letter-spacing: var(--track-title);
     user-select: text;
   }
   .titlefield::placeholder {
     color: var(--fg-subtle);
-    font-weight: 550;
+    font-weight: 500;
   }
   .titlefield:focus {
     outline: none;
   }
 
   .when {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
+    font-size: var(--text-base);
+    color: var(--fg);
   }
   .when .dot {
-    opacity: 0.5;
+    color: var(--fg-subtle);
     margin: 0 3px;
   }
 
@@ -240,34 +239,20 @@
     gap: 4px;
   }
   .lbl {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .timefield input {
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
-    user-select: text;
-  }
-  .timefield input:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   .subject {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
+    font-size: var(--text-base);
+    color: var(--fg);
     min-width: 0;
   }
   .pmark {
@@ -282,31 +267,14 @@
   }
 
   .notes {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-size: var(--text-sm);
     line-height: var(--leading-normal);
     resize: vertical;
-    user-select: text;
-  }
-  .notes:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
   /* A page over the grid, as an event's is: its way back is in the top bar,
      so the header is only the badge. Fields a finger can hit. */
-  :global([data-phone]) .panel {
-    padding: var(--sp-4) var(--sp-4) var(--fab-clear);
-  }
-  :global([data-phone]) .badge {
-    font-size: var(--text-sm);
-  }
   :global([data-phone]) .titlefield {
     min-height: 44px;
   }

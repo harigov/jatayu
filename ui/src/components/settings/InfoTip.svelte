@@ -150,7 +150,7 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     vertical-align: -4px;
   }
   .info:hover,

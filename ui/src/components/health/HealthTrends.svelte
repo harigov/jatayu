@@ -4,6 +4,7 @@
   // is left out by the vault, not drawn empty.
 
   import { health } from '../../lib/health/health.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import { addDays } from '../../lib/time'
   import type { TrendSeries } from '../../lib/types'
   import HealthLine from './HealthLine.svelte'
@@ -53,19 +54,13 @@
 <section class="card page-card" aria-labelledby="ht-trends">
   <div class="card-head">
     <h2 class="eyebrow" id="ht-trends">Trends</h2>
-    <div class="range" role="group" aria-label="How many days of trends">
-      {#each RANGES as range (range)}
-        <button
-          type="button"
-          class="range-btn"
-          class:on={health.dashboardDays === range}
-          aria-pressed={health.dashboardDays === range}
-          onclick={() => health.setDashboardDays(range)}
-        >
-          {range} days
-        </button>
-      {/each}
-    </div>
+    <Segmented
+      class="range"
+      label="How many days of trends"
+      value={health.dashboardDays}
+      options={RANGES.map((n) => ({ value: n, label: `${n} days` }))}
+      onchange={(n: (typeof RANGES)[number]) => health.setDashboardDays(n)}
+    />
   </div>
 
   {#if series.length === 0}
@@ -106,23 +101,6 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-2) var(--sp-3);
-  }
-  .range {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-  }
-  .range-btn {
-    padding: 4px 10px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-  .range-btn.on {
-    background: color-mix(in oklab, var(--app-health, var(--accent)) 18%, transparent);
-    color: var(--fg);
   }
   .grid {
     display: grid;

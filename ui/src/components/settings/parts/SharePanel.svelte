@@ -217,12 +217,9 @@
 
 <style>
   .desk-tag {
-    margin-left: 0.4rem;
-    padding: 0 0.4rem;
-    border-radius: 999px;
-    border: 1px solid var(--border);
+    margin-left: var(--sp-2);
     font-size: var(--text-xs);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
   }
 
   p {
@@ -274,7 +271,7 @@
   }
 
   .stale .set-item {
-    opacity: 0.65;
+    color: var(--fg-subtle);
   }
 
   /* Onboarding pulls the panel's sections up under its own heading; the

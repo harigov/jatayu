@@ -336,7 +336,7 @@
                  in the interface loads a picture off the internet, and a
                  suggestion has not been chosen yet, so nothing has been
                  downloaded. The cover arrives when the thing is added. -->
-            <Cover title={hit.title} icon={kind.icon} color={kind.color} ratio="1 / 1" />
+            <Cover title={hit.title} color={kind.color} ratio="1 / 1" />
           </span>
           <span class="body">
             <span class="name">{hit.title}</span>
@@ -383,8 +383,8 @@
       box-shadow var(--fast) var(--ease);
   }
   .line:focus-within {
-    border-color: var(--journal-accent, var(--accent));
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--journal-accent, var(--accent)) 16%, transparent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
   }
   .line.busy {
     opacity: 0.7;
@@ -405,7 +405,7 @@
     padding: 0 3px 0 4px;
     margin-left: -2px;
     border-radius: var(--radius-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     transition: background var(--fast) var(--ease);
   }
   .pick:hover {
@@ -426,17 +426,19 @@
     color: var(--fg);
     user-select: text;
   }
+  /* The line is the ring: the shared field's own, around the text alone,
+     would be a box in a box. */
   .field:focus {
     outline: none;
+    box-shadow: none;
   }
   .field::placeholder {
     color: var(--fg-faint);
   }
 
-  /* The line takes the colour of the journal it is drawn in, and so does the
-     toggle on it. */
+  /* The lookup toggle is the assistant's spark. */
   .line :global(.icon-button.on) {
-    color: var(--journal-accent, var(--accent));
+    color: var(--wing-ink);
   }
 
   .results {
@@ -480,7 +482,7 @@
   }
   .name {
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -514,12 +516,6 @@
   :global([data-phone]) .pick {
     height: 40px;
     padding: 0 6px;
-  }
-  /* The line is the ring: the shared field's own, around the text alone,
-     was a box in a box. */
-  :global([data-phone]) .field:focus {
-    border-color: transparent;
-    box-shadow: none;
   }
   :global([data-phone]) .hit {
     padding: var(--sp-2);

@@ -394,7 +394,12 @@ export default {
       name: 'rules-edit',
       run: async (ctx) => {
         await goTo('Rules')(ctx)
-        await press(ctx.page.getByRole('button', { name: 'Edit this rule' }).first())
+        if (desktop()) {
+          await press(ctx.page.getByRole('button', { name: 'Edit this rule' }).first())
+        } else {
+          await press(ctx.page.getByRole('button', { name: 'Actions for this rule' }).first())
+          await menuRow(ctx.page, 'Edit')
+        }
         await ctx.settle()
       },
     },
@@ -420,7 +425,12 @@ export default {
       name: 'accounts-rename',
       run: async (ctx) => {
         await goTo('Accounts')(ctx)
-        await press(ctx.page.getByRole('button', { name: /^Rename / }).first())
+        if (desktop()) {
+          await press(ctx.page.getByRole('button', { name: /^Rename / }).first())
+        } else {
+          await press(ctx.page.getByRole('button', { name: /^Actions for / }).first())
+          await menuRow(ctx.page, 'Rename')
+        }
         await ctx.settle()
       },
     },

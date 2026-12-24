@@ -198,7 +198,6 @@
     gap: var(--sp-3);
     min-width: 0;
     padding: var(--sp-4);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg-sunken);
   }
@@ -223,7 +222,7 @@
   .how summary {
     cursor: pointer;
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--accent);
   }
   .how ol {
@@ -262,7 +261,7 @@
   h4 {
     margin: 0;
     font-size: var(--text-md);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg);
   }
 

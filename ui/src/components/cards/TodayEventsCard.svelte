@@ -91,14 +91,14 @@
 <style>
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }
@@ -124,9 +124,9 @@
     align-items: baseline;
     gap: var(--sp-3);
     width: 100%;
-    padding: var(--sp-1) var(--sp-2);
+    padding: 6px var(--sp-2);
     margin: 0 calc(var(--sp-2) * -1);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     text-align: left;
     color: var(--fg-muted);
     font-size: var(--text-base);
@@ -146,41 +146,30 @@
   /* ── The home cards ─────────────────────────────────────────────── */
 
   /* Today's events: the calendar's dot, the time in a column of its own so
-     the titles line up, then the title. What is over fades rather than
-     going, so the day still reads as a day; what is on now is tinted, the
-     one row on the card that says "you should be here". */
+     the titles line up, then the title. What is over goes quieter rather
+     than going, so the day still reads as a day; what is on now says so in
+     one word. */
   .agenda-row .dot {
     align-self: center;
   }
   .agenda-row .when {
     flex: none;
     min-width: 4.5em;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
-  .agenda-row.past {
-    opacity: 0.55;
-  }
-  .agenda-row.on {
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-  }
-  .agenda-row.on .when {
-    color: var(--accent);
-    font-weight: 600;
+  .agenda-row.past .nname {
+    color: var(--fg-subtle);
   }
   .agenda-row.cancelled .nname {
     text-decoration: line-through;
   }
   .now-pill {
     flex: none;
-    align-self: center;
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--accent);
-    color: var(--fg-on-accent);
+    color: var(--accent);
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 500;
   }
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is

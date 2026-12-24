@@ -291,7 +291,7 @@
     background: var(--bg-hover);
   }
   .area.muted {
-    opacity: 0.6;
+    color: var(--fg-subtle);
   }
 
   .dot {
@@ -316,7 +316,7 @@
 
   .count {
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }

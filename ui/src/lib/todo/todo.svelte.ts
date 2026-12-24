@@ -73,6 +73,10 @@ export const UPCOMING_DAYS = 14
  */
 const FILTER_MS = 160
 
+/** How long a row ticked done keeps its place before it leaves the list. */
+const HOLD_MS = 700
+type Timer = ReturnType<typeof setTimeout>
+
 /** What the sidebar has selected. */
 export type Scope =
   | { kind: 'today' }
@@ -224,6 +228,12 @@ class TodoState {
    * to find out what was actually outstanding, every time the app opened.
    */
   #collapsed = $state<Set<TaskId>>(new Set())
+  /**
+   * Rows ticked a moment ago, each with the status it had. The task is done
+   * and queued to be written like any edit; only its place in the list waits,
+   * long enough to be seen done and to be pressed again. See `tick`.
+   */
+  #held = $state.raw<ReadonlyMap<TaskId, { was: TaskStatus; timer: Timer }>>(new Map())
 
   stats = $state<TaskStats | null>(null)
   tags = $state<TagCount[]>([])
@@ -293,6 +303,8 @@ class TodoState {
     this.wantsDue = null
     this.#selectedProposalId = null
     this.#collapsed = new Set()
+    for (const { timer } of this.#held.values()) clearTimeout(timer)
+    this.#held = new Map()
     this.stats = null
     this.tags = []
     this.#creating.clear()
@@ -511,7 +523,7 @@ class TodoState {
     const statuses = statusesFor(this.statusFilter)
     return this.tasks.filter(
       (t) =>
-        (statuses.length === 0 || statuses.includes(t.status)) &&
+        (statuses.length === 0 || statuses.includes(this.listedStatus(t))) &&
         (this.priorityFilter === null || t.priority === this.priorityFilter) &&
         (this.tagFilter === null || t.tags.includes(this.tagFilter)),
     )
@@ -581,7 +593,8 @@ class TodoState {
     // its own section and in manual order among themselves. The sort is
     // stable, so everything else keeps the order it was dragged into.
     if (this.#deadlinesFirst) {
-      roots.sort((a, b) => Number(this.isFixed(b)) - Number(this.isFixed(a)))
+      const fixed = (t: Task) => this.isFixed({ ...t, status: this.listedStatus(t) })
+      roots.sort((a, b) => Number(fixed(b)) - Number(fixed(a)))
     }
     return roots.map(node)
   }
@@ -903,6 +916,42 @@ class TodoState {
     const task = this.tasks.find((t) => t.id === id)
     if (!task) return
     this.setStatus(id, task.status === 'done' ? 'todo' : 'done')
+  }
+
+  /**
+   * A press on a row's own ring: `toggleDone`, with the row keeping its place
+   * for a moment once it is done. Pressed again in that moment, by somebody
+   * whose finger slipped, the task is what it was before.
+   */
+  tick(id: TaskId) {
+    const task = this.tasks.find((t) => t.id === id)
+    if (!task) return
+    const held = this.#held.get(id)
+    if (held) this.#release(id)
+    const was = task.status
+    if (was === 'done') return this.setStatus(id, held?.was ?? 'todo')
+    this.toggleDone(id)
+    const timer = setTimeout(() => this.#release(id), HOLD_MS)
+    this.#held = new Map(this.#held).set(id, { was, timer })
+  }
+
+  #release(id: TaskId) {
+    const next = new Map(this.#held)
+    clearTimeout(next.get(id)?.timer)
+    next.delete(id)
+    this.#held = next
+  }
+
+  /** Is this row keeping its place because it was ticked a moment ago? Not
+   *  once it has been reopened some other way. */
+  isHeld(task: Task): boolean {
+    return task.status === 'done' && this.#held.has(task.id)
+  }
+
+  /** The status a task is listed under: its own, or while it is held the one
+   *  it was ticked from. */
+  listedStatus(task: Task): TaskStatus {
+    return this.isHeld(task) ? this.#held.get(task.id)!.was : task.status
   }
 
   /**

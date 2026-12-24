@@ -164,6 +164,8 @@
     align-items: center;
     justify-content: flex-end;
     overflow: hidden;
+    /* Clear of the window's own buttons, which are not more of the same. */
+    margin-right: var(--sp-3);
   }
   .pills {
     display: flex;
@@ -193,7 +195,7 @@
   }
   .value {
     font-variant-numeric: tabular-nums;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .caption {

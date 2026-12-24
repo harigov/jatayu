@@ -65,7 +65,7 @@
     margin: 0;
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .facts + .card-link.foot {
@@ -74,7 +74,7 @@
 
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }

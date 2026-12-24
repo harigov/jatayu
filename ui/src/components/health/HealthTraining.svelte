@@ -334,7 +334,7 @@
     gap: var(--sp-2) var(--sp-4);
   }
   .start-btn {
-    min-height: 42px;
+    min-height: var(--ctl-lg);
     padding-inline: var(--sp-5);
   }
   .quiet {
@@ -384,28 +384,34 @@
   .muscle-name {
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
+  /* A status is a word with a dot of its colour. */
   .chip {
+    display: inline-flex;
     flex: none;
-    border-radius: var(--radius-pill);
-    padding: 2px 8px;
+    align-items: center;
+    gap: 6px;
     font-size: var(--text-xs);
-    font-weight: 600;
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
   }
-  .chip.fresh-fresh {
-    color: var(--success);
-    background: color-mix(in oklab, var(--success) 14%, transparent);
+  .chip::before,
+  .pr::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--fg-faint);
   }
-  .chip.fresh-recovering {
-    color: var(--warning);
-    background: color-mix(in oklab, var(--warning) 14%, transparent);
+  .chip.fresh-fresh::before {
+    background: var(--success);
   }
-  .chip.fresh-fatigued {
-    color: var(--danger);
-    background: color-mix(in oklab, var(--danger) 14%, transparent);
+  .chip.fresh-recovering::before {
+    background: var(--warning);
+  }
+  .chip.fresh-fatigued::before {
+    background: var(--danger);
   }
   /* A real width for the percentages to resolve against; the range band is
      the person's own target, shaded, under the fill. */
@@ -449,7 +455,7 @@
   .sessions li + li,
   .records li + li,
   .routines li + li {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .session-row,
   .record-row,
@@ -480,17 +486,17 @@
     font-size: var(--text-xs);
   }
   .session-figs {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
   .session-name {
     color: var(--fg);
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
   }
   .session-ex {
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
   }
@@ -502,12 +508,14 @@
   }
   .pr {
     display: inline-flex;
-    padding: 1px 7px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--star) 18%, transparent);
-    color: var(--fg);
+    align-items: center;
+    gap: 6px;
+    margin-right: var(--sp-2);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 600;
+  }
+  .pr::before {
+    background: var(--star);
   }
   .record-row {
     flex-direction: row;
@@ -529,7 +537,7 @@
   }
   .record-kind {
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .record-val {
     color: var(--fg);
@@ -563,7 +571,7 @@
   }
   .load-stats b {
     color: var(--fg);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .routines li {
@@ -593,13 +601,13 @@
   }
   .routine-note {
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .routine-start {
     flex: none;
-    color: var(--accent);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   :global([data-phone]) .page {
     gap: var(--sp-3);

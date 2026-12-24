@@ -290,29 +290,19 @@
 </div>
 
 <style>
+  /* A step is one quiet line in the transcript, with nothing round it. */
   .card {
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
+    padding: 2px 0;
     font-size: var(--text-sm);
   }
-  /* A question is not a log line, so it does not look like one. */
+  /* A question is not a log line, so it does not look like one: it is a card,
+     and its answers say what kind of decision it is. */
   .card.waiting {
-    border-color: var(--danger);
-    background: color-mix(in oklab, var(--danger) 7%, var(--bg-raised));
-  }
-  /* Sending mail is a different kind of decision from a delete -- nothing
-     is destroyed, so the red the delete card reaches for would say the
-     wrong thing. The accent colour is what the rest of the interface
-     already uses for "this is on its way to happen", which is exactly
-     what a queued send is. */
-  .card.waiting.outward {
-    border-color: var(--accent);
-    background: color-mix(in oklab, var(--accent) 7%, var(--bg-raised));
-  }
-  .card.bad {
-    border-color: color-mix(in oklab, var(--danger) 45%, var(--border));
+    margin: var(--sp-1) 0;
+    padding: var(--sp-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
   }
 
   /* The mark is pinned to the label's first line rather than centred on the
@@ -333,12 +323,16 @@
     min-width: 0;
   }
   .what {
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     overflow-wrap: anywhere;
   }
   .what b {
+    color: var(--fg-muted);
+    font-weight: 500;
+  }
+  .waiting .what,
+  .waiting .what b {
     color: var(--fg);
-    font-weight: 600;
   }
   /* Free to shrink, so that once it has a line of its own it wraps inside it
      instead of running off the card. Right-aligned while it shares the
@@ -346,7 +340,7 @@
   .said {
     margin-left: auto;
     min-width: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
@@ -392,17 +386,11 @@
     flex: none;
     height: 1lh;
     place-items: center;
-    color: var(--accent);
+    color: var(--fg-subtle);
   }
   .mark[data-state='failed'] {
     color: var(--danger);
   }
-  .mark[data-state='declined'],
-  .mark[data-state='later'],
-  .mark[data-state='stopped'] {
-    color: var(--fg-faint);
-  }
-
   .dot {
     width: 6px;
     height: 6px;
@@ -416,7 +404,7 @@
     animation: pulse 1.1s ease-in-out infinite;
   }
   .dot[data-state='done'] {
-    background: var(--accent);
+    background: var(--fg-faint);
   }
   .dot[data-state='failed'],
   .dot[data-state='waiting'] {
@@ -453,7 +441,6 @@
     overflow-y: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--bg-raised);
     color: var(--fg);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -468,16 +455,11 @@
     gap: var(--sp-2);
     margin-top: var(--sp-2);
   }
-  /* Declining is the wider, plainer button and comes first: it is the
-     recoverable answer, and the one a misread click should land on. */
+  /* Declining stands alone at the near end: it is the recoverable answer,
+     well away from the one that cannot be taken back. */
   .no {
-    flex: 1;
     justify-content: center;
-    background: var(--bg-raised);
-    color: var(--fg);
-  }
-  .no:hover {
-    background: var(--bg-hover);
+    margin-right: auto;
   }
   /* The quiet third answer: no border colour of its own, so it never reads
      as urgently as "don't" or as committing as "delete"/"send". */
@@ -501,7 +483,7 @@
 
   /* A phone: the answers to a question are buttons a thumb can tell apart,
      on a line of their own if the three do not fit side by side. */
-  :global([data-phone]) .card {
+  :global([data-phone]) .card.waiting {
     padding: var(--sp-3);
   }
   :global([data-phone]) .answer {

@@ -201,7 +201,9 @@
              will, and an empty sidebar gives no way to. -->
         <div class="side-failed" role="alert">
           <p>This list could not be loaded.</p>
-          <button class="btn" onclick={() => views.retry(section)}>Try again</button>
+          <button class="btn btn-outline btn-sm" onclick={() => views.retry(section)}
+            >Try again</button
+          >
         </div>
       {:else if section !== 'journal'}
         <!-- Its sidebar has not loaded yet: see `App.svelte`'s empty stage. -->
@@ -301,7 +303,7 @@
       {#snippet failed(_error, reset)}
         <div class="side-failed" role="alert">
           <p>Something went wrong showing this list.</p>
-          <button class="btn" onclick={reset}>Try again</button>
+          <button class="btn btn-outline btn-sm" onclick={reset}>Try again</button>
         </div>
       {/snippet}
     </svelte:boundary>
@@ -363,12 +365,15 @@
     height: auto;
     left: calc(var(--bar-w, var(--appbar-w)) + var(--shell-gap));
     z-index: 40;
-    background: linear-gradient(var(--sidebar), var(--sidebar)) var(--float);
+    background: var(--float);
     visibility: hidden;
     opacity: 0;
     translate: -10px 0;
     border-right-color: var(--border-strong, var(--border));
-    box-shadow: var(--shadow-lg);
+    /* The inset one is the sidebar's own fill, laid over the floating one. */
+    box-shadow:
+      inset 0 0 0 100vmax var(--sidebar),
+      var(--shadow-lg);
     transition:
       opacity var(--fast) var(--ease),
       translate var(--fast) var(--ease),
@@ -441,7 +446,7 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     background: var(--bg-active);
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
@@ -452,6 +457,16 @@
   }
   .cog:hover {
     color: var(--fg);
+  }
+  /* A finger has no hover: always there, with room beside the row's dot. */
+  :global([data-phone]) .cog {
+    width: 40px;
+    height: 40px;
+    background: none;
+    opacity: 1;
+  }
+  :global([data-phone]) .slot :global(.side-row) {
+    padding-right: 48px;
   }
 
   .star {

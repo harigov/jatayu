@@ -200,11 +200,11 @@
   }
 
   .noticed .memtext {
-    opacity: 0.85;
+    color: var(--fg-muted);
   }
 
   .struck .memtext {
-    opacity: 0.8;
+    color: var(--fg-subtle);
     text-decoration: line-through;
     text-decoration-color: var(--fg-faint);
   }
@@ -218,15 +218,13 @@
   }
 
   .kind {
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
+    font-weight: 500;
   }
 
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 
@@ -242,10 +240,9 @@
   .why {
     display: grid;
     gap: var(--sp-1);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
+    padding-left: var(--sp-3);
+    border-left: 2px solid var(--border);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: 1.5;
   }
@@ -258,7 +255,7 @@
   .field.move {
     width: auto;
     max-width: 11rem;
-    height: 28px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     font-size: var(--text-sm);
   }

@@ -284,7 +284,7 @@
               {#each g.rows as r (r.metric)}
                 <button
                   class="list-row metric"
-                  class:sel={r.metric === metric}
+                  class:sel={r.metric === metric && !phone.on}
                   aria-current={r.metric === metric ? 'true' : undefined}
                   onclick={() => choose(r.metric)}
                 >
@@ -309,7 +309,7 @@
                 <h2 class="title">{name}</h2>
                 <div class="acts">
                   <button
-                    class="btn btn-sm btn-primary"
+                    class="btn btn-sm btn-outline"
                     onclick={() => (health.readingOpen = true)}
                   >
                     <Icon name="plus" size={13} />
@@ -374,7 +374,14 @@
             {#if isPressure}
               <section class="card page-card" aria-labelledby="hv-top">
                 <h2 class="eyebrow" id="hv-top">Top number (systolic), {health.rangeLabel}</h2>
-                <HealthLine series={line} {unit} color={HEALTH} from={health.from} to={health.to} />
+                <HealthLine
+                  series={line}
+                  {unit}
+                  color={HEALTH}
+                  from={health.from}
+                  to={health.to}
+                  height={line.length < 3 ? 100 : 160}
+                />
               </section>
               <section class="card page-card" aria-labelledby="hv-bottom">
                 <h2 class="eyebrow" id="hv-bottom">
@@ -383,7 +390,7 @@
                 <HealthLine
                   series={lineSecond}
                   {unit}
-                  color="var(--fg-muted)"
+                  color="var(--fg-subtle)"
                   from={health.from}
                   to={health.to}
                 />
@@ -476,6 +483,8 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+    /* The rows' own inset, taken back, so the names start under the title. */
+    margin-left: calc(-1 * var(--sp-3));
   }
   .detail {
     flex: 1 1 420px;
@@ -504,6 +513,7 @@
   }
   .mname {
     grid-column: 1 / -1;
+    font-weight: 500;
     color: var(--fg);
     font-size: var(--text-base);
     overflow: hidden;
@@ -512,7 +522,7 @@
   }
   .mval {
     --unit-size: 0.85em;
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
@@ -525,11 +535,6 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
-  .metric.sel .mname {
-    color: var(--accent);
-    font-weight: 620;
-  }
-
   .head {
     display: flex;
     align-items: center;
@@ -538,9 +543,9 @@
     gap: var(--sp-3);
   }
   .title {
-    font-size: var(--text-xl);
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    font-size: var(--text-lg);
+    font-weight: 600;
+    letter-spacing: var(--track-title);
     line-height: var(--leading-tight);
   }
   .acts {
@@ -552,10 +557,8 @@
   /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
      labels, which are narrower than capitals. */
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
     gap: var(--sp-4) var(--sp-5);
   }
 
@@ -592,6 +595,7 @@
   }
   :global([data-phone]) .metrics {
     width: 100%;
+    margin-left: 0;
   }
   :global([data-phone]) .metric {
     min-height: 56px;

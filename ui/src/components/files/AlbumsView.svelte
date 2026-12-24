@@ -26,7 +26,6 @@
   import FileThumb from './FileThumb.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
-  import PhotosBar from './PhotosBar.svelte'
   import PhotosTimeline from './PhotosTimeline.svelte'
 
   /** A cover's edge in the grid of albums. */
@@ -126,21 +125,17 @@
               run: () => files.deleteAlbum(album),
             },
           ],
-          // A desktop has the size of the tiles in `PhotosBar`.
-          more: () =>
-            phone.on
-              ? [
-                  {
-                    label: 'Size of the pictures',
-                    icon: 'grid',
-                    items: ZOOMS.map((z) => ({
-                      label: z.label,
-                      checked: zoom === z.id,
-                      run: () => setZoom(z.id),
-                    })),
-                  },
-                ]
-              : [],
+          more: () => [
+            {
+              label: 'Size of the pictures',
+              icon: 'grid',
+              items: ZOOMS.map((z) => ({
+                label: z.label,
+                checked: zoom === z.id,
+                run: () => setZoom(z.id),
+              })),
+            },
+          ],
         }
       : null,
   )
@@ -277,16 +272,13 @@
               </h2>
             {/if}
 
+            <span class="pane-sub">{open ? plural(open.count, 'item') : ''}</span>
             {@render describing()}
           </div>
-
-          <span class="pane-sub">{open ? plural(open.count, 'item') : ''}</span>
         </header>
       {:else}
         <div class="about-line">{@render describing()}</div>
       {/if}
-
-      <PhotosBar {zoom} onzoom={setZoom} />
 
       <PhotosTimeline
         items={files.visibleFiles}
@@ -375,22 +367,22 @@
     background: var(--bg-active);
   }
   .card.start .cover {
-    border: 1.5px dashed var(--border-strong);
+    background: var(--bg-hover);
   }
   .card.start:hover .cover {
-    color: var(--accent);
-    border-color: var(--accent);
+    background: var(--bg-active);
+    color: var(--fg);
   }
   .name {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .card.start .name {
     color: var(--fg-muted);
-    font-weight: 550;
+    font-weight: 500;
   }
   .count {
     font-size: var(--text-xs);
@@ -437,10 +429,10 @@
     opacity: 1;
   }
   .name-field {
-    height: 34px;
+    height: var(--ctl-lg);
     max-width: 420px;
     font-size: var(--text-lg);
-    font-weight: 680;
+    font-weight: 600;
   }
   .about {
     max-width: 60ch;
@@ -458,10 +450,6 @@
   .about-field {
     max-width: 60ch;
     font-size: var(--text-sm);
-  }
-  .head .pane-sub {
-    flex: none;
-    align-self: center;
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────

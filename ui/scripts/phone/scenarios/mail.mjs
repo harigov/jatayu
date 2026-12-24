@@ -76,7 +76,10 @@ const openThread = async ({ page, settle }) => {
  *  leaves the one in the Inbox. */
 const openWithAttachments = async (ctx) => {
   const { page, settle } = ctx
-  await only(ctx, 'Attachments')
+  // What narrows the list is remembered from one scenario to the next, and a
+  // second press would take it off again.
+  const on = page.locator('header.strip, .listbar').filter({ hasText: 'Attachments' })
+  if ((await on.count()) === 0) await only(ctx, 'Attachments')
   await press(page.locator('button[data-thread]').first())
   await settle(600)
 }

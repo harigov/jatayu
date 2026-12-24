@@ -88,7 +88,7 @@
   <span></span>
   <label class="after">
     <input
-      class="pick num"
+      class="pick num field-quiet"
       type="number"
       min="1"
       max="3650"
@@ -112,16 +112,8 @@
   .pick {
     width: 100%;
     min-width: 0;
-    height: 28px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
+    height: var(--ctl-sm);
     font-size: var(--text-sm);
-  }
-  .pick:focus {
-    border-color: var(--accent);
   }
   .pick:disabled {
     opacity: 0.45;
@@ -140,12 +132,15 @@
   .hint {
     margin: 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     line-height: 1.4;
   }
 
   :global([data-phone]) .pick {
     height: 40px;
     font-size: var(--text-md);
+  }
+  :global([data-phone]) .hint {
+    font-size: var(--text-sm);
   }
 </style>

@@ -127,14 +127,14 @@
 <style>
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }
@@ -147,15 +147,13 @@
     padding: 0;
     list-style: none;
   }
-  /* "Waiting on you" over one half, "Waiting on them" over the other: the
-     same small capitals "What's going on" labels its rows with. */
+  /* "Waiting on you" over one half, "Waiting on them" over the other, as
+     the section headings are drawn. */
   .group-head {
     margin: var(--sp-3) 0 var(--sp-1);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
   }
   .group-head:first-child {
     margin-top: 0;

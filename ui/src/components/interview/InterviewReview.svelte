@@ -246,8 +246,8 @@
   }
   h3 {
     margin: 0;
-    font-size: var(--text-lg);
-    font-weight: 650;
+    font-size: var(--text-md);
+    font-weight: 600;
   }
   .block {
     display: flex;
@@ -280,7 +280,7 @@
     flex: none;
     width: 1.2em;
     color: var(--success, var(--accent));
-    font-weight: 700;
+    font-weight: 600;
   }
   .bad .mark,
   .bad {

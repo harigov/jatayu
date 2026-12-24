@@ -213,8 +213,8 @@
     margin-right: var(--sp-2);
     padding: 0 4px 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
-    color: var(--accent);
+    background: var(--bg-hover);
+    color: var(--fg);
     font-size: var(--text-xs);
   }
   .note {
@@ -260,7 +260,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: 500;
   }
   .trouble .title {
     max-width: 260px;
@@ -283,10 +283,10 @@
     transition: background var(--fast) var(--ease);
   }
   .ctl:hover:not(:disabled) {
-    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    background: var(--bg-active);
   }
   .ctl.on {
-    background: color-mix(in oklab, var(--accent) 22%, transparent);
+    background: var(--bg-active);
   }
   .trouble .ctl:hover {
     background: color-mix(in oklab, var(--danger) 18%, transparent);
@@ -295,7 +295,7 @@
     opacity: 0.4;
   }
   .ctl.main {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
+    background: var(--bg-active);
   }
 
   .speed {
@@ -306,12 +306,12 @@
     border-radius: var(--radius-pill);
     color: inherit;
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     transition: background var(--fast) var(--ease);
   }
   .speed:hover {
-    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    background: var(--bg-active);
   }
 
   /* Narrow windows keep the controls and drop the words, so the bar in the

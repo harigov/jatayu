@@ -268,7 +268,7 @@
     display: flex;
     flex: none;
     margin-top: 1px;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     transition:
       color var(--fast) var(--ease),
       scale var(--fast) var(--ease);
@@ -297,7 +297,7 @@
   }
   .what small {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .points li.done .text {
     color: var(--fg-subtle);
@@ -310,8 +310,8 @@
     gap: 2px;
   }
   .hint {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
   .hint.gap {
     font-style: italic;
@@ -325,5 +325,8 @@
     width: 40px;
     height: 40px;
     margin: -10px -8px -10px -10px;
+  }
+  :global([data-phone]) .what small {
+    font-size: var(--text-sm);
   }
 </style>

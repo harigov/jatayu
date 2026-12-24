@@ -147,7 +147,6 @@
         hint="Goes in a folder in your home folder, then updates itself with Jatayu."
         button="Get the extension"
         busy={installing}
-        primary
         onclick={install}
       />
     {:else if folder?.state === 'taken'}
@@ -172,7 +171,7 @@
           <code>{folder.path}</code>
           <div class="set-inline">
             {#if folder.state === 'older'}
-              <button type="button" class="btn btn-primary" disabled={installing} onclick={install}>
+              <button type="button" class="btn btn-outline" disabled={installing} onclick={install}>
                 {#if installing}<span class="spinner"></span>{/if}
                 Update
               </button>
@@ -218,7 +217,6 @@
       hint="You paste it into the extension."
       button={connecting ? 'Connecting…' : 'Connect a browser'}
       busy={connecting}
-      primary
       onclick={connect}
     />
 
@@ -302,7 +300,7 @@
     color: var(--fg-subtle);
   }
   .name {
-    font-weight: 550;
+    font-weight: 500;
     text-transform: capitalize;
   }
 </style>

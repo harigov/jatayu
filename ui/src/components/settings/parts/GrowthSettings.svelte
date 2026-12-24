@@ -533,7 +533,7 @@
     flex: none;
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
   .note p {
     margin: 0;
@@ -547,7 +547,7 @@
     font-size: var(--text-base);
   }
   .meta {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .outcome {

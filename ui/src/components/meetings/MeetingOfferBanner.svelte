@@ -165,7 +165,7 @@
           </button>
         {/if}
         <button
-          class="btn btn-primary"
+          class="btn btn-outline"
           disabled={meetings.starting}
           onclick={() => void answer('take')}
         >
@@ -179,7 +179,7 @@
           Not now
         </button>
         {#if !ready}
-          <button class="btn btn-primary" onclick={() => panels.openSettings('meetings')}>
+          <button class="btn btn-outline" onclick={() => panels.openSettings('meetings')}>
             Set up meeting notes
           </button>
         {:else if offer.autoRecord && offer.joinUrl}
@@ -189,7 +189,7 @@
             Start recording
           </button>
           <button
-            class="btn btn-primary"
+            class="btn btn-outline"
             disabled={meetings.starting}
             onclick={() => void answer('join')}
           >
@@ -197,7 +197,7 @@
           </button>
         {:else if offer.autoRecord}
           <button
-            class="btn btn-primary"
+            class="btn btn-outline"
             disabled={meetings.starting}
             onclick={() => void answer('take')}
           >
@@ -208,7 +208,7 @@
             New note
           </button>
           <button
-            class="btn btn-primary"
+            class="btn btn-outline"
             disabled={meetings.starting}
             onclick={() => void answer('take')}
           >
@@ -219,7 +219,7 @@
             Take notes
           </button>
           <button
-            class="btn btn-primary"
+            class="btn btn-outline"
             disabled={meetings.starting}
             onclick={() => void answer('join')}
           >
@@ -227,7 +227,7 @@
           </button>
         {:else}
           <button
-            class="btn btn-primary"
+            class="btn btn-outline"
             disabled={meetings.starting}
             onclick={() => void answer('take')}
           >
@@ -249,7 +249,7 @@
     padding: var(--sp-3) var(--sp-4);
     border-bottom: 1px solid var(--border);
     font-size: var(--text-sm);
-    background: color-mix(in oklab, var(--accent) 10%, var(--bg-raised));
+    background: var(--bg-raised);
   }
   .text {
     display: flex;
@@ -263,7 +263,7 @@
   .text .error {
     margin: 0;
     color: var(--danger);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
   }
   .text .more {
     color: var(--fg-subtle);
@@ -278,7 +278,6 @@
     line-clamp: 2;
     overflow: hidden;
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
   }
   .quiet {
     color: var(--fg-subtle);

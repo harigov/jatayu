@@ -253,7 +253,7 @@
     oncontextmenu={(e: MouseEvent) => menu.show(e, accountMenu(a))}
   >
     {#if value != null}
-      <span class="side-count balance" class:owed={value < 0}>
+      <span class="side-count">
         {formatMoney(value, a.currency, { compact: true })}
       </span>
     {/if}
@@ -268,15 +268,15 @@
   /* The rows, headings, counts and dots are the shared sidebar's -- see
      app.css's "Sidebars". What is Money's own: a bank's row as a quiet
      heading over its accounts, the accounts set in under it, a balance in
-     the count's place, and the "sign in" badge. */
+     the count's place, and the "sign in" word. */
 
   .side-nav :global(.side-row.bank) {
     margin-top: 2px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .side-nav :global(.side-row.bank.paused) {
-    opacity: 0.55;
+    color: var(--fg-subtle);
   }
 
   /* An account under its bank, set in so the bank reads as its heading. */
@@ -284,27 +284,17 @@
     padding-left: 24px;
   }
 
-  .balance {
-    font-size: var(--text-xs);
-  }
-  .balance.owed {
-    color: var(--fg-subtle);
-  }
-
   /* Words, not only a colour: a bank that wants signing in says so. */
   .badge {
     flex: none;
-    padding: 1px 6px;
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
-    font-size: var(--text-2xs);
-    font-weight: 650;
+    font-size: var(--text-xs);
+    font-weight: 500;
   }
 
   .side-nav :global(.side-row.quiet) {
     margin-top: var(--sp-2);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -314,7 +304,7 @@
 
   .hint {
     padding: var(--sp-1) var(--sp-3) var(--sp-2);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .inline {

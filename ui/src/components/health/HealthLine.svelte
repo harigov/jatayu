@@ -49,7 +49,7 @@
     series,
     band = null,
     unit = '',
-    color = 'var(--accent)',
+    color = 'var(--app-health, var(--accent))',
     height = 160,
     markers = [],
     yMin,
@@ -227,7 +227,7 @@
 
   /** Few points, or a run of one, are drawn as dots: a line needs two. */
   const dotRows = $derived.by(() => {
-    if (dots || vis.length <= 60) return vis
+    if (dots || vis.length < 30) return vis
     return runs.filter((r) => r.length === 1).flatMap((r) => r)
   })
 
@@ -287,6 +287,7 @@
     }).format(d)
   }
 
+  const lastRow = $derived(vis[vis.length - 1] ?? null)
   const activeRow = $derived(active === null ? null : (vis[active] ?? null))
   const activeText = $derived.by(() => {
     const p = activeRow
@@ -364,7 +365,7 @@
     >
       <svg viewBox="0 0 {W} {svgH}" width="100%" height={svgH} aria-hidden="true" focusable="false">
         {#if unit}
-          <text x="0" y="10" class="t unit">{unit}</text>
+          <text x="0" y="10" class="t">{unit}</text>
         {/if}
 
         {#each ticks as t (t)}
@@ -415,6 +416,13 @@
           <circle cx={xOf(p.t)} cy={yOf(p.value)} r={dots ? 3.5 : 2.5} class="dot" />
         {/each}
 
+        <!-- The latest reading said on the chart, until another is pointed at. -->
+        {#if lastRow && !activeRow}
+          <text x={xOf(lastRow.t)} y={yOf(lastRow.value) - 8} text-anchor="end" class="t last"
+            >{fmt(lastRow.value)}</text
+          >
+        {/if}
+
         {#if activeRow}
           {@const ax = xOf(activeRow.t)}
           <line x1={ax} x2={ax} y1={PAD_TOP} y2={PAD_TOP + height} class="guide" />
@@ -458,15 +466,19 @@
   }
 
   .t {
-    fill: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-  }
-  .unit {
     fill: var(--fg-subtle);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
   }
   .mark-text {
     fill: var(--fg-muted);
+  }
+  .last {
+    fill: var(--fg);
+    font-weight: 600;
+    paint-order: stroke;
+    stroke: var(--bg-raised);
+    stroke-width: 3px;
   }
 
   .base {
@@ -476,7 +488,6 @@
   .grid {
     stroke: var(--border);
     stroke-width: 1;
-    opacity: 0.7;
   }
 
   /* A target or reference range, in the one colour that means "as it should
@@ -519,14 +530,14 @@
     stroke-width: 1;
   }
   .here {
-    fill: var(--bg);
+    fill: var(--card);
     stroke: var(--c);
     stroke-width: 2;
   }
 
   .none {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 

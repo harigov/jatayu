@@ -241,11 +241,6 @@
     display: block;
     min-width: 0;
     margin: 0;
-    padding: var(--sp-3) var(--sp-3) var(--sp-3);
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--edge);
   }
 
   /* Seven columns need about 60px each to say anything; on a narrower pane
@@ -264,12 +259,12 @@
     row-gap: var(--sp-2);
   }
 
-  /* The busiest day, tinted behind everything in its column. */
+  /* The busiest day, marked behind everything in its column. */
   .busiest {
     z-index: 0;
     margin: calc(var(--sp-1) * -1) 2px;
     border-radius: var(--radius);
-    background: color-mix(in oklab, var(--app-calendar) 9%, transparent);
+    background: var(--bg-hover);
   }
 
   .head,
@@ -292,9 +287,7 @@
   .wd {
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 500;
   }
   .dn {
     color: var(--fg);
@@ -317,12 +310,12 @@
     gap: 3px;
     color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .wx-lo {
     color: var(--fg-subtle);
-    font-weight: 450;
+    font-weight: 400;
   }
 
   /* The baseline, a solid hairline right across the week: every column
@@ -353,7 +346,7 @@
     right: 0;
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     text-align: center;
     white-space: nowrap;
@@ -366,7 +359,7 @@
     text-align: center;
   }
   .count.quiet {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .span {
@@ -376,12 +369,12 @@
     margin: 0 3px;
     padding: 3px var(--sp-2);
     overflow: hidden;
-    border-radius: 6px;
-    background: color-mix(in oklab, var(--app-calendar) 16%, var(--bg-raised));
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--app-calendar) 50%, transparent);
+    border-radius: var(--radius-xs);
+    background: color-mix(in oklab, var(--app-calendar) 14%, var(--bg-raised));
+    box-shadow: inset 3px 0 0 var(--app-calendar);
     color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -395,13 +388,9 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 20px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     white-space: nowrap;
   }
 

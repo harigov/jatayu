@@ -6,9 +6,9 @@
   // than by colour, because colour is already spoken for -- it says which
   // project or which calendar something belongs to.
   //
-  //   block     a solid fill, solid left rail           -- your own time
-  //   event     a hairline outline, tinted ground       -- a calendar's
-  //   new       dashed all round, raised                -- not saved yet
+  //   block     a light fill, a bar down the left       -- your own time
+  //   event     the same, a shade lighter               -- a calendar's
+  //   new       outlined all round, raised              -- not saved yet
   //
   // Whether a block was a plan or time spent is not drawn: no calendar
   // draws that, and the clock decides it anyway (`Vault::settle_blocks`).
@@ -759,7 +759,7 @@
 
           {#each lay.placed as p (p.slot.key)}
             {#if p.slot.proposal}
-              <!-- A dream's plan: dashed, faded, and drawn through the shared
+              <!-- A dream's plan: outlined rather than filled, and drawn through the shared
                    ghost shell rather than the ordinary slot, so accept and
                    decline are the same two buttons every ghost in the app
                    offers. Still positioned exactly like a real block, and
@@ -785,6 +785,7 @@
               <div
                 class="slot {p.slot.kind}"
                 class:cancelled={p.slot.cancelled}
+                class:past={iso < currentDay || (iso === currentDay && p.slot.end <= nowMinutes)}
                 class:free={p.slot.free}
                 class:live={p.slot.live}
                 class:movable={p.slot.movable}
@@ -823,9 +824,10 @@
                   <!-- Too short to stack, so one line, title first: where
                        the box sits on the grid already says when, and the
                        time is the half the ellipsis can afford to take. -->
-                  <span class="slottitle"
-                    >{p.slot.title} <span class="slottime">{clockOf(p.slot.start)}</span></span
-                  >
+                  <span class="oneline">
+                    <span class="slottitle">{p.slot.title}</span>
+                    <span class="slottime">{clockOf(p.slot.start)}</span>
+                  </span>
                 {:else}
                   <span class="slottime">{clockOf(p.slot.start)}</span>
                   <span class="slottitle">{p.slot.title}</span>
@@ -888,9 +890,10 @@
               oncontextmenu={(e) => menu.show(e, draftMenu())}
             >
               {#if pending.height < TWO_LINES}
-                <span class="slottitle"
-                  >{pending.title} <span class="slottime">{clockOf(pending.start)}</span></span
-                >
+                <span class="oneline">
+                  <span class="slottitle">{pending.title}</span>
+                  <span class="slottime">{clockOf(pending.start)}</span>
+                </span>
               {:else}
                 <span class="slottime">{pending.time}</span>
                 <span class="slottitle">{pending.title}</span>
@@ -941,88 +944,66 @@
     flex: none;
   }
 
-  /* Wraps, and that is the whole of it. A week column is about a hundred
-     pixels wide and the two halves of this header -- "MON 7" and "1h 15m" --
-     want a hundred and thirty between them. They were laid out with
-     `space-between` and a `min-width: 0` on the label, so what actually
-     happened was that the label shrank to nothing and its text spilled
-     *underneath* the tally: "MON 7" and "1h 15m" drawn on top of each other,
-     on exactly the days that had time booked against them.
-
-     Wrapping puts the tally on a second line when it does not fit and leaves
-     it beside the date when it does, so the day view keeps its one line and
-     the week view stops overlapping. The rows of the grid size to the tallest
-     header, so the columns stay aligned either way. */
+  /* One grid for every day: the weekday and the booked hours on the first
+     line, the date under them, in the same place in all seven. */
   .dayhead {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    column-gap: var(--sp-2);
-    row-gap: 0;
-    padding: var(--sp-2) var(--sp-2) var(--sp-1);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    column-gap: var(--sp-1);
+    padding: var(--sp-2) var(--sp-1) var(--sp-1);
     border-left: 1px solid var(--border);
     min-width: 0;
     container-type: inline-size;
   }
-  /* A narrow week column -- a laptop with the assistant's rail open leaves
-     about sixty pixels a day -- stacks the weekday over the date instead of
-     clipping "MON 23" to "MO", and lets the tally end in an ellipsis rather
-     than run into the next day's header. */
-  @container (max-width: 84px) {
-    .daylabel {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0;
-      padding: 0;
-    }
-    .weekday {
-      letter-spacing: 0;
-    }
-  }
   .daylabel {
     display: flex;
-    align-items: baseline;
-    gap: 6px;
+    flex-direction: column;
+    align-items: flex-start;
+    grid-column: 1;
+    grid-row: 1 / span 2;
     min-width: 0;
-    /* Clipped rather than spilling: see above. */
     overflow: hidden;
     border-radius: var(--radius-sm);
-    padding: 0 3px;
+    padding: 0 var(--sp-1);
   }
   .daylabel:hover {
     background: var(--bg-hover);
   }
   .weekday {
     font-size: var(--text-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--fg-faint);
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .daynum {
+    height: 28px;
+    line-height: 28px;
     font-size: var(--text-md);
     font-weight: 600;
-    letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
-    color: var(--fg-muted);
+    color: var(--fg);
   }
-  /* Today is marked by weight and colour, not by a filled pill: a solid disc
-     in the header competes with the blocks below it for the eye. */
-  .now .weekday,
-  .now .daynum {
-    color: var(--accent);
+  /* Today is a disc round the date, the one mark of the accent up here. */
+  .now .weekday {
+    color: var(--fg);
   }
   .now .daynum {
-    font-weight: 700;
+    width: 28px;
+    margin-left: -4px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--fg-on-accent);
+    text-align: center;
   }
 
   .daymeta {
     display: flex;
     align-items: center;
-    gap: 6px;
-    flex: none;
-    max-width: 100%;
+    gap: var(--sp-1);
+    grid-column: 2;
+    grid-row: 1;
+    height: 16px;
     min-width: 0;
   }
   .wrote {
@@ -1030,13 +1011,25 @@
     display: flex;
   }
   .tally {
-    min-width: 0;
-    overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: var(--text-xs);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+  }
+  /* About sixty pixels a day, with the assistant's rail open on a laptop:
+     there is no room beside the weekday, so the hours go under the date. */
+  @container (max-width: 84px) {
+    .daymeta {
+      grid-column: 1;
+      grid-row: 3;
+      padding-left: var(--sp-1);
+    }
+  }
+  /* Narrower still, they would run into the next day's. */
+  @container (max-width: 56px) {
+    .tally {
+      display: none;
+    }
   }
 
   /* ── The all-day band ───────────────────────────────────────────────── */
@@ -1052,7 +1045,7 @@
     padding: 6px var(--sp-2) 6px 0;
     text-align: right;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .bandcell {
     display: flex;
@@ -1074,53 +1067,55 @@
   }
   .chip {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 4px;
-    height: 19px;
+    height: 20px;
     padding: 0 6px;
-    border-radius: 4px;
+    border-radius: var(--radius-xs);
     font-size: var(--text-xs);
     font-weight: 500;
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
-    background: color-mix(in oklab, var(--c) 15%, transparent);
-    color: color-mix(in oklab, var(--c) 72%, var(--fg));
-    border: 1px solid color-mix(in oklab, var(--c) 40%, transparent);
+    color: var(--fg);
   }
-  .chip:hover {
-    background: color-mix(in oklab, var(--c) 24%, transparent);
+  .chip :global(svg) {
+    flex: none;
+    color: var(--c);
   }
-  /* A task on the band is a deadline, not a booking: outlined rather than
-     filled, so it does not read as time that has been set aside. */
-  .chip.task {
-    background: none;
-    border: 1px dashed color-mix(in oklab, var(--c) 55%, transparent);
+  /* An all-day event: a light fill of its calendar's colour and the bar. */
+  .chip.event {
+    padding-left: 8px;
+    background: color-mix(in oklab, var(--c) 15%, var(--stage));
+    box-shadow: inset 3px 0 0 var(--c);
   }
+  .chip.event:hover {
+    background: color-mix(in oklab, var(--c) 22%, var(--stage));
+  }
+  /* A task on the band is a deadline, not a booking: a ring and words, with
+     no fill, so it does not read as time that has been set aside. */
   .chip.task:hover {
-    background: color-mix(in oklab, var(--c) 12%, transparent);
+    background: var(--bg-hover);
   }
-  .chip.done {
-    opacity: 0.5;
+  .chip.done,
+  .chip.event.cancelled {
+    color: var(--fg-subtle);
     text-decoration: line-through;
   }
-  .chip.cancelled {
-    opacity: 0.55;
-    text-decoration: line-through;
+  .chip.event.cancelled {
+    background: none;
   }
   .chip.event.movable {
     cursor: grab;
   }
   /* The day an all-day event is being dragged over. */
   .bandcell.droptarget {
-    background: color-mix(in oklab, var(--accent) 9%, transparent);
+    background: var(--bg-active);
   }
   /* A reading with no time of day. Not a button: there is nothing to open,
      and it is edited on the day's entry where the tracker is named. */
   .chip.reading {
-    background: none;
-    border: 1px solid color-mix(in oklab, var(--c) 35%, transparent);
     cursor: default;
   }
 
@@ -1150,9 +1145,7 @@
     right: var(--sp-2);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    color: var(--fg-faint);
-    background: var(--bg);
-    padding: 0 2px;
+    color: var(--fg-subtle);
   }
 
   .col {
@@ -1161,10 +1154,6 @@
     min-width: 0;
     touch-action: none;
   }
-  .col.today {
-    background: color-mix(in oklab, var(--accent) 3.5%, transparent);
-  }
-
   .rule {
     position: absolute;
     left: 0;
@@ -1177,29 +1166,46 @@
 
   /* ── Blocks and events ──────────────────────────────────────────────── */
 
-  .slot {
+  /* A light fill of its colour with the bar down the left, words in the text
+     colours, and a ring of the page to tell neighbours apart. A line that
+     does not fit wraps into a column outside the box, so it is left out whole
+     rather than cut through. */
+  .slot,
+  .pending {
     position: absolute;
+    z-index: 1;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    padding: 2px 6px;
-    border-radius: 5px;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    column-gap: var(--sp-4);
+    padding: 2px 4px 2px 7px;
+    border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    line-height: 1.25;
+    line-height: 15px;
+    color: var(--fg);
+    container-type: inline-size;
+  }
+  .slot > span,
+  .pending > span {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+  }
+  .slot {
+    --bar: var(--c);
+    --fill: 14%;
+    background: color-mix(in oklab, var(--c) var(--fill), var(--stage));
+    box-shadow: inset 3px 0 0 var(--bar);
+    outline: 1px solid var(--stage);
     cursor: pointer;
-    transition:
-      box-shadow var(--fast) var(--ease),
-      filter var(--fast) var(--ease);
   }
   .slot:hover {
-    filter: brightness(1.04);
     z-index: 3;
   }
   .slot.sel {
-    box-shadow:
-      0 0 0 2px var(--c),
-      var(--shadow);
+    outline: 2px solid var(--c);
     z-index: 4;
   }
 
@@ -1211,59 +1217,89 @@
     z-index: 5;
     height: 16px;
     padding: 0 6px;
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius-pill);
-    background: var(--float);
-    color: var(--fg-muted);
+    background: color-mix(in oklab, var(--fg) 9%, var(--stage));
+    color: var(--fg);
     font-size: var(--text-xs);
     font-weight: 600;
-    line-height: 14px;
+    line-height: 16px;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
   .more:hover {
-    color: var(--fg);
-    background: var(--bg-hover);
+    background: color-mix(in oklab, var(--fg) 16%, var(--stage));
   }
 
   /* A ghost's own shell fills the same rectangle a real block would. */
   .slotwrap {
     position: absolute;
+    z-index: 1;
     overflow: hidden;
     cursor: grab;
+    container-type: inline-size;
   }
   .slotwrap :global(.ghost) {
     height: 100%;
     box-sizing: border-box;
-    border-radius: 5px;
   }
 
   .slottime {
     font-variant-numeric: tabular-nums;
-    opacity: 0.72;
     font-size: var(--text-2xs);
+    font-weight: 400;
+    color: var(--fg-muted);
+    white-space: nowrap;
   }
   .slottitle {
-    font-weight: 570;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* The one-line form: the time trails the title, at reading weight. */
-  .slottitle .slottime {
-    margin-left: 2px;
-    font-weight: 400;
+  /* The one-line form: the time trails the title, and drops to a line that is
+     not shown when there is no room for all of it. */
+  .oneline {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 6px;
+    height: 15px;
+    overflow: hidden;
   }
-  /* Fifteen minutes is less than a line of type and its padding. The padding
-     goes and the line is set solid, so the capitals land inside the box and
-     only the descenders are cropped. */
-  .slot.tight {
+  .oneline .slottitle {
+    max-width: 100%;
+  }
+  /* A narrow lane says the title only, cut off without an ellipsis, and the
+     narrowest is just its bar and fill. The widths are of what is inside the
+     padding. */
+  @container (max-width: 53px) {
+    .slottime,
+    .slotsub {
+      display: none;
+    }
+    .slottitle {
+      text-overflow: clip;
+    }
+  }
+  @container (max-width: 17px) {
+    .slottitle,
+    .slotline {
+      display: none;
+    }
+  }
+  /* Fifteen minutes is less than a line of type and its padding, so the
+     padding goes and the box is let grow to hold the line. */
+  .slot.tight,
+  .pending.tight {
+    min-height: 14px;
     padding-block: 0;
     justify-content: center;
   }
-  .slot.tight .slottitle {
+  .tight .oneline {
+    height: 14px;
+  }
+  .tight .slottitle {
     font-size: var(--text-2xs);
-    line-height: 1;
+    line-height: 14px;
   }
 
   .slotline {
@@ -1274,27 +1310,26 @@
   }
 
   .slotsub {
-    opacity: 0.66;
+    font-size: var(--text-2xs);
+    color: var(--fg-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  /* A tracked length of time: the lightest thing on the grid. It is a
-     record, so it is solid rather than dashed, but it is *your body's*
-     record rather than your calendar's -- it was never booked, nothing
-     clashes with it, and it must not read as an appointment. Hence the
-     light hairline and the wash with no fill weight behind it. */
+  /* A tracked length of time: the lightest thing on the grid. It is *your
+     body's* record rather than your calendar's -- it was never booked,
+     nothing clashes with it, and it must not read as an appointment. Hence a
+     faint wash and no bar. */
   .slot.reading {
-    background: color-mix(in oklab, var(--c) 11%, var(--bg-raised));
-    color: color-mix(in oklab, var(--c) 70%, var(--fg));
-    border: 1px solid color-mix(in oklab, var(--c) 35%, transparent);
+    --fill: 9%;
+    box-shadow: none;
     cursor: default;
   }
 
-  /* A tracked moment. Sits on the left edge, over the rules and under the
-     slots, so a dose at 08:00 is legible beside the meeting it happened
-     during rather than hidden behind it. */
+  /* A tracked moment. Sits on the left edge, over the rules and the slots'
+     edge, so a dose at 08:00 is legible beside the meeting it happened during
+     rather than hidden behind it. */
   .mark {
     position: absolute;
     left: 1px;
@@ -1307,8 +1342,7 @@
     border-radius: var(--radius-pill);
     /* A thin glyph: the raw tracker colour is too dark on a dark theme. */
     color: color-mix(in oklab, var(--c) 70%, var(--fg));
-    background: var(--bg-raised);
-    box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--c) 26%, transparent);
+    background: var(--stage);
     /* Still not a button -- there is nothing to open, and a pointerdown on
        one falls through to the column and starts a drag exactly as it did
        when this was `none`. What it buys is the two things a mark had no way
@@ -1316,24 +1350,24 @@
     pointer-events: auto;
   }
 
-  /* Your own time: solid, past or future alike. */
+  /* Your own time: a little stronger than a calendar's, so the two hours you
+     set aside for yourself are not drowned out by a busy work calendar. */
   .slot.block {
-    background: color-mix(in oklab, var(--c) 22%, var(--bg-raised));
-    color: color-mix(in oklab, var(--c) 72%, var(--fg));
-    border: 1px solid color-mix(in oklab, var(--c) 75%, transparent);
+    --fill: 18%;
     cursor: grab;
   }
-
-  /* Somebody else's: outlined rather than filled, so a busy work calendar
-     never drowns out the two hours you set aside for yourself. */
   .slot.event {
-    background: color-mix(in oklab, var(--c) 9%, var(--bg-raised));
-    color: color-mix(in oklab, var(--c) 66%, var(--fg));
-    border: 1px solid color-mix(in oklab, var(--c) 40%, transparent);
+    --fill: 12%;
   }
+  /* Behind you: the same colours at lower strength, the words as readable. */
+  .slot.past {
+    --fill: 8%;
+    --bar: color-mix(in oklab, var(--c) 55%, var(--stage));
+  }
+  /* Shown as free: an outline, no fill. */
   .slot.event.free {
-    border-style: dotted;
-    opacity: 0.8;
+    background: var(--stage);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 50%, transparent);
   }
   /* One on a calendar this vault can write to, which moves like a block. */
   .slot.event.movable {
@@ -1347,7 +1381,9 @@
     cursor: progress;
   }
   .slot.cancelled {
-    opacity: 0.55;
+    background: var(--stage);
+    box-shadow: inset 0 0 0 1px var(--border);
+    color: var(--fg-subtle);
   }
   .slot.cancelled .slottitle {
     text-decoration: line-through;
@@ -1358,8 +1394,7 @@
      pulsed repainted the window sixty times a second for as long as a timer
      ran with the calendar open, which can be all day. */
   .slot.live {
-    border-style: solid;
-    box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--c) 55%, transparent);
+    outline: 1.5px solid color-mix(in oklab, var(--c) 55%, transparent);
     cursor: default;
   }
 
@@ -1380,53 +1415,33 @@
     display: flex;
     align-items: flex-start;
     padding: 3px 6px;
-    border-radius: 5px;
-    background: color-mix(in oklab, var(--c, var(--accent)) 16%, var(--bg-raised));
-    border: 1px dashed var(--c, var(--accent));
-    color: var(--c, var(--accent));
+    border-radius: var(--radius-sm);
+    background: color-mix(in oklab, var(--c, var(--accent)) 16%, var(--stage));
+    border: 1px solid var(--c, var(--accent));
+    color: var(--fg);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    font-weight: 550;
+    font-weight: 500;
     pointer-events: none;
     z-index: 5;
   }
 
-  /* A new event, not saved yet: dashed all the way round in the colour of
+  /* A new event, not saved yet: outlined all the way round in the colour of
      the calendar it is bound for, and raised over the column. It is the one
-     thing on the grid being edited, and the dashes say this is not yet a fact on
-     anybody's calendar. */
+     thing on the grid being edited. */
   .pending {
-    position: absolute;
     left: 0;
     right: 2px;
     z-index: 5;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding: 2px 6px;
-    border-radius: 5px;
-    border: 1.5px dashed var(--c);
-    background: color-mix(in oklab, var(--c) 14%, var(--bg-raised));
-    color: color-mix(in oklab, var(--c) 70%, var(--fg));
-    font-size: var(--text-xs);
-    line-height: 1.25;
+    border: 1.5px solid var(--c);
+    background: color-mix(in oklab, var(--c) 14%, var(--stage));
     box-shadow: var(--shadow);
     cursor: grab;
-  }
-  .pending.tight {
-    padding-block: 0;
-    justify-content: center;
-  }
-  .pending.tight .slottitle {
-    font-size: var(--text-2xs);
-    line-height: 1;
   }
 
   /* The same, for an all-day one in the band. */
   .chip.pendingchip {
-    background: color-mix(in oklab, var(--c) 10%, transparent);
-    border: 1px dashed var(--c);
+    border: 1px solid var(--c);
     cursor: default;
   }
 
@@ -1442,23 +1457,26 @@
     z-index: 5;
   }
 
+  /* Drawn under the blocks, so it never runs through a title; its dot is at
+     the column's edge, over them. No `z-index` here, or the dot could not
+     climb out. */
   .nowline {
     position: absolute;
     left: 0;
     right: 0;
     height: 1.5px;
-    background: var(--danger);
+    background: var(--accent);
     pointer-events: none;
-    z-index: 6;
   }
   .nowdot {
     position: absolute;
-    left: -3px;
-    top: -3px;
-    width: 7.5px;
-    height: 7.5px;
+    left: -3.5px;
+    top: -2.75px;
+    z-index: 2;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: var(--danger);
+    background: var(--accent);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -1497,14 +1515,12 @@
 
   :global([data-phone]) .slot {
     font-size: var(--text-sm);
-    padding-inline: 8px;
+    padding-inline: 9px 6px;
   }
-  :global([data-phone]) .slottime {
-    font-size: var(--text-xs);
-  }
-  :global([data-phone]) .slot.tight .slottitle,
-  :global([data-phone]) .pending.tight .slottitle {
-    font-size: var(--text-xs);
+  :global([data-phone]) .slottime,
+  :global([data-phone]) .slotsub,
+  :global([data-phone]) .tight .slottitle {
+    font-size: var(--text-sm);
   }
 
   /* Things due and all-day events, a row each and tall enough to tap. The

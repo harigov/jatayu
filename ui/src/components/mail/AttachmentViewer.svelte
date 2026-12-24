@@ -364,7 +364,8 @@
     position: fixed;
     inset: 0;
     z-index: 64;
-    background: rgb(14 13 16 / 0.88);
+    /* Opaque: the window behind showing through is a ghost across the bar. */
+    background: rgb(14 13 16);
   }
   .viewer {
     position: fixed;
@@ -392,7 +393,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 560;
+    font-weight: 500;
   }
   .facts {
     flex: none;
@@ -500,10 +501,6 @@
      and Save to Files, which share the width. The grid's one column was as
      wide as everything in the bar side by side, which pushed the whole
      viewer wider than the screen. */
-  /* Opaque: the page behind it showing through is a ghost across the bar. */
-  :global([data-phone]) .backdrop {
-    background: rgb(14 13 16);
-  }
   :global([data-phone]) .viewer {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
@@ -536,7 +533,8 @@
   }
   :global([data-phone]) .tool.labelled {
     flex: 1;
-    border: 1px solid rgb(255 255 255 / 0.28);
+    border-radius: var(--radius);
+    background: rgb(255 255 255 / 0.1);
   }
   :global([data-phone]) .stage {
     padding: 0 var(--sp-3) var(--sp-3);

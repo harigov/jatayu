@@ -69,6 +69,8 @@
     RoutineInfo,
     Weekday,
   } from '../../../lib/types'
+  import { LETTERED_WEEK } from '../../../lib/ui/week'
+  import DayPicker from '../../ui/DayPicker.svelte'
   import Icon from '../../ui/Icon.svelte'
   import IconButton from '../../ui/IconButton.svelte'
   import Loading from '../../ui/Loading.svelte'
@@ -221,16 +223,6 @@
   }
 
   // ── When ─────────────────────────────────────────────────────────────
-
-  const DAYS: { value: Weekday; label: string; name: string }[] = [
-    { value: 'mon', label: 'M', name: 'Monday' },
-    { value: 'tue', label: 'T', name: 'Tuesday' },
-    { value: 'wed', label: 'W', name: 'Wednesday' },
-    { value: 'thu', label: 'T', name: 'Thursday' },
-    { value: 'fri', label: 'F', name: 'Friday' },
-    { value: 'sat', label: 'S', name: 'Saturday' },
-    { value: 'sun', label: 'S', name: 'Sunday' },
-  ]
 
   const schedule = $derived(draft?.trigger.type === 'schedule' ? draft.trigger : null)
 
@@ -485,21 +477,13 @@
           {#if schedule}
             <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
             <SettingRow label="Days">
-              <div class="days" role="group" aria-label="Days">
-                {#each DAYS as d (d.value)}
-                  {@const picked = schedule.days.includes(d.value)}
-                  <button
-                    class="day"
-                    class:on={picked}
-                    aria-label={d.name}
-                    aria-pressed={picked}
-                    disabled={!canDrop(d.value)}
-                    onclick={() => toggleDay(d.value)}
-                  >
-                    {d.label}
-                  </button>
-                {/each}
-              </div>
+              <DayPicker
+                week={LETTERED_WEEK}
+                picked={schedule.days}
+                ontoggle={toggleDay}
+                label="Days"
+                keeps={(day: Weekday) => !canDrop(day)}
+              />
             </SettingRow>
           {:else}
             <p class="set-pad">{routine?.when}</p>
@@ -756,30 +740,6 @@
     margin-top: var(--sp-8);
   }
 
-  .days {
-    display: flex;
-    gap: 4px;
-  }
-  .day {
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-hover);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-  .day.on {
-    background: var(--accent);
-    color: var(--fg-on-accent);
-  }
-  /* The weekly brief's one day, which cannot be let go of: still the
-     colour it is, only not pressable. */
-  .day:disabled {
-    cursor: default;
-    opacity: 0.85;
-  }
-
   /* The sections, one row each: the box, what it is, and -- once it is in
      the brief -- the arrows that put it in order. */
   .sections {
@@ -830,12 +790,12 @@
     min-width: 0;
   }
   .section-text b {
-    font-size: var(--text-sm);
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
   }
   .section-text small {
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
   /* The Feed's sources to pick from: as many rows as there are, so a long
@@ -848,7 +808,7 @@
   .section-note {
     flex-basis: 100%;
     padding-left: calc(13px + 15px + var(--sp-3) * 2);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
 
@@ -864,19 +824,7 @@
     transform: rotate(90deg);
   }
 
-  /* A phone: the days of the week share the line and are a finger tall, and
-     the buttons that move a section are too. */
-  :global([data-phone] .set-row > .set-control:has(> .days)) {
-    flex: 1 1 100%;
-  }
-  :global([data-phone]) .days {
-    width: 100%;
-  }
-  :global([data-phone]) .day {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
-  }
+  /* A phone: the buttons that move a section are a finger's size. */
   :global([data-phone]) .actions :global(.icon-button) {
     width: 44px;
     height: 44px;

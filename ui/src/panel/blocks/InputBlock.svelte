@@ -208,7 +208,7 @@
     background: transparent;
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
     transition:
       background var(--fast) var(--ease),
@@ -242,17 +242,14 @@
     align-items: flex-end;
     gap: var(--sp-2);
     padding: 4px 4px 4px 12px;
-    border: 1px solid var(--border-strong);
+    border: 1px solid transparent;
     border-radius: var(--radius-lg);
-    background: var(--bg-raised);
-    transition:
-      border-color var(--fast) var(--ease),
-      box-shadow var(--fast) var(--ease);
+    background: var(--bg-sunken);
+    transition: border-color var(--fast) var(--ease);
   }
 
   .field:focus-within {
-    border-color: color-mix(in oklab, var(--accent) 70%, var(--border-strong));
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
+    border-color: var(--border-strong);
   }
 
   textarea {
@@ -296,7 +293,7 @@
     background: transparent;
     color: var(--fg-subtle);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     cursor: default;
     transition:
       background var(--fast) var(--ease),
@@ -306,7 +303,6 @@
   .send.ready {
     background: var(--accent);
     color: var(--fg-on-accent);
-    box-shadow: var(--shadow-sm);
     cursor: pointer;
   }
 

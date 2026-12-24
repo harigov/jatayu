@@ -161,7 +161,7 @@
   .pop {
     position: absolute;
     top: calc(100% + 6px);
-    right: 0;
+    right: var(--sp-3);
     z-index: 50;
     display: flex;
     flex-direction: column;
@@ -178,9 +178,9 @@
     gap: 6px;
   }
   .label {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-muted);
   }
 
   .size {

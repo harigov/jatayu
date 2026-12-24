@@ -668,7 +668,7 @@
     position: fixed;
     inset: var(--topbar-h) 0 0;
     z-index: 64;
-    background: rgb(14 13 16 / 0.88);
+    background: rgb(14 13 16 / 0.97);
   }
   .viewer {
     position: fixed;
@@ -696,7 +696,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 560;
+    font-weight: 500;
   }
   .facts {
     flex: none;
@@ -792,7 +792,7 @@
   .failed .btn:not(.btn-primary),
   .recording .btn:not(.btn-primary) {
     color: inherit;
-    border: 1px solid rgb(255 255 255 / 0.3);
+    background: rgb(255 255 255 / 0.12);
   }
   .figure {
     display: flex;
@@ -1009,6 +1009,6 @@
     margin: 0;
     padding-top: var(--safe-top);
     border-radius: 0;
-    background: var(--bg-panel);
+    background: var(--stage);
   }
 </style>

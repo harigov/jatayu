@@ -38,14 +38,14 @@
 <!-- ── Goals under way ───────────────────────────────────────────── -->
 {#if goalRows.length === 0}
   <p class="dim">No goals are open. They live in the Todo app, under Goals.</p>
-  <button class="btn btn-sm action" onclick={() => void openGoals()}>Open Goals</button>
+  <button class="btn btn-outline btn-sm action" onclick={() => void openGoals()}>Open Goals</button>
 {:else}
   <div class="meters">
     {#each goalRows as row (row.goal.id)}
       <Meter
         label={row.goal.title}
         value={row.value}
-        color={row.area?.color ?? 'var(--accent)'}
+        color={row.area?.color ?? 'var(--app-todo)'}
         note={row.total === 0
           ? row.minutes > 0
             ? `${formatMinutes(row.minutes)} recorded, no tasks yet`
@@ -66,7 +66,7 @@
 
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }

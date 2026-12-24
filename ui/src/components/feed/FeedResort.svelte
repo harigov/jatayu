@@ -180,7 +180,7 @@
     flex-direction: column;
   }
   .name {
-    font-weight: 600;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

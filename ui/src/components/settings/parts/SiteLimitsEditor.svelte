@@ -16,7 +16,6 @@
   import { screentime } from '../../../lib/screentime/screentime.svelte'
   import {
     MAX_APPS,
-    WEEKDAYS,
     appChoices,
     appName,
     blankDraft,
@@ -32,6 +31,8 @@
     type LimitKind,
   } from '../../../lib/screentime/site-limits'
   import type { ScreenItem, SiteLimit } from '../../../lib/types'
+  import { NUMBERED_WEEK } from '../../../lib/ui/week'
+  import DayPicker from '../../ui/DayPicker.svelte'
   import Icon from '../../ui/Icon.svelte'
   import IconButton from '../../ui/IconButton.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
@@ -528,18 +529,12 @@
       {/if}
 
       <SettingRow label="Days" labelId="limit-days" hint="None picked means every day.">
-        <div class="days" role="group" aria-labelledby="limit-days">
-          {#each WEEKDAYS as w (w.n)}
-            <button
-              type="button"
-              class="btn btn-sm btn-outline day"
-              class:on={draft.days.includes(w.n)}
-              aria-pressed={draft.days.includes(w.n)}
-              aria-label={w.long}
-              onclick={() => toggleDay(w.n)}>{w.short}</button
-            >
-          {/each}
-        </div>
+        <DayPicker
+          week={NUMBERED_WEEK}
+          picked={draft.days}
+          ontoggle={toggleDay}
+          labelledby="limit-days"
+        />
       </SettingRow>
 
       <SwitchRow
@@ -594,8 +589,8 @@
   .set-list > li.item {
     flex-wrap: wrap;
   }
-  .item.off .words {
-    opacity: 0.55;
+  .item.off .words b {
+    color: var(--fg-subtle);
   }
   .words {
     display: flex;
@@ -606,7 +601,7 @@
   }
   .words b {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
   .words small {
@@ -640,17 +635,6 @@
   .field.time {
     width: auto;
   }
-  .days {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-  }
-  .day.on {
-    background: var(--bg-selected);
-    border-color: var(--accent);
-    color: var(--fg);
-  }
-
   /* The Apps field: what is chosen as chips, the box under them, and what
      the box finds as rows a press adds. */
   .apps {
@@ -672,11 +656,10 @@
     align-items: center;
     gap: 2px;
     max-width: 100%;
-    min-height: 26px;
-    padding: 0 2px 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: 99px;
-    background: var(--bg);
+    min-height: var(--ctl-sm);
+    padding: 0 2px 0 var(--sp-3);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
     color: var(--fg);
   }
@@ -697,7 +680,6 @@
     padding: var(--sp-1);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg);
     list-style: none;
   }
   .found-row {
@@ -723,13 +705,13 @@
   }
   .found-words b {
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
     overflow-wrap: anywhere;
   }
   .found-words small {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     overflow-wrap: anywhere;
   }
   .nothing {

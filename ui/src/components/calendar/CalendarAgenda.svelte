@@ -279,17 +279,20 @@
     min-height: 48px;
     padding: var(--sp-1) var(--sp-1);
     border-bottom: 1px solid var(--border);
-    background: var(--surface);
+    background: var(--stage);
     text-align: left;
   }
   .num {
     width: 32px;
     flex: none;
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
+    height: 32px;
+    line-height: 32px;
+    border-radius: 50%;
     text-align: center;
-    color: var(--fg-muted);
+    color: var(--fg);
   }
   .name {
     flex: 1;
@@ -303,26 +306,23 @@
     color: var(--fg);
   }
   .note {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
-  }
-  .today .num,
-  .today .weekday {
-    color: var(--accent);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
   .today .num {
-    font-weight: 700;
+    background: var(--accent);
+    color: var(--fg-on-accent);
   }
   .tally {
     flex: none;
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .go {
     display: flex;
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .row {
@@ -353,8 +353,7 @@
     color: var(--fg-muted);
   }
   .when .end {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* The kinds of thing are told apart by the dot's weight, as on the grid:
@@ -362,8 +361,8 @@
   .bar {
     flex: none;
     align-self: center;
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--c);
   }
@@ -383,7 +382,7 @@
   .ghost .bar {
     background: none;
     box-shadow: none;
-    border: 1.5px dashed var(--c);
+    border: 1px solid var(--c);
   }
 
   .what {
@@ -396,15 +395,15 @@
   }
   .label {
     font-size: var(--text-base);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .sub {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -413,9 +412,8 @@
     color: var(--fg-subtle);
     text-decoration: line-through;
   }
-  .muted .when,
-  .muted .what {
-    opacity: 0.6;
+  .muted .when {
+    color: var(--fg-subtle);
   }
   .ghost .what {
     font-style: italic;
@@ -428,6 +426,6 @@
   .empty {
     padding: var(--sp-2) var(--sp-1) var(--sp-2) 80px;
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 </style>

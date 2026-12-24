@@ -411,7 +411,7 @@
           </div>
           <div class="set-buttons">
             <button
-              class="btn btn-sm btn-primary"
+              class="btn btn-sm btn-outline"
               disabled={looking === ''}
               onclick={() => addFolder(list, looking)}
             >
@@ -469,7 +469,7 @@
       </p>
       <div class="set-pad set-buttons">
         <button
-          class="btn btn-primary"
+          class="btn btn-outline"
           disabled={files.busy}
           onclick={() => void files.setUpFolder()}
         >
@@ -801,7 +801,6 @@
     padding: var(--sp-3);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
   }
   .crumbs {
     display: flex;
@@ -814,7 +813,7 @@
     padding: 1px var(--sp-1);
     border-radius: var(--radius-sm);
     color: var(--accent);
-    font-weight: 550;
+    font-weight: 500;
   }
   .crumb:hover {
     background: var(--bg-hover);
@@ -841,11 +840,11 @@
   }
   .state.good {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .state.bad {
     color: var(--danger);
-    font-weight: 550;
+    font-weight: 500;
   }
   .problems {
     color: var(--fg-subtle);
@@ -862,7 +861,7 @@
     user-select: text;
   }
 
-  /* One hue, the accent: the length is the figure, and the kind is its label. */
+  /* One hue, the Files app's: the length is the figure, and the kind is its label. */
   .kinds {
     display: flex;
     flex-direction: column;
@@ -886,7 +885,7 @@
     display: block;
     height: 100%;
     border-radius: 4px;
-    background: var(--accent);
+    background: var(--app-files);
   }
   .size,
   .n {
@@ -895,6 +894,6 @@
     color: var(--fg);
   }
   .n {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 </style>

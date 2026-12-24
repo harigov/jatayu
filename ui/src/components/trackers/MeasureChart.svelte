@@ -256,8 +256,9 @@
     overflow: visible;
   }
   .t {
-    fill: var(--fg-faint);
-    font-size: var(--text-xs);
+    fill: var(--fg-subtle);
+    font-size: var(--text-2xs);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .grid {
@@ -300,7 +301,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .key {
     display: inline-block;
@@ -326,6 +327,7 @@
   :global([data-phone]) .readout {
     min-height: 4.5em;
     align-content: flex-start;
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .open {
     min-height: 44px;

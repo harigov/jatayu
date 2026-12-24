@@ -1905,7 +1905,12 @@ class FeedState {
       // as not, and keeps the window's theme and its own type.
       const settings = story.mailMessage ? null : reading.settings
       const page = settings ? readingPage(settings) : null
-      const themed = applyBodyTheme(loaded.html, page?.dark ?? app.dark, page?.frame ?? app.frame)
+      const themed = applyBodyTheme(
+        loaded.html,
+        page?.dark ?? app.dark,
+        page?.frame ?? app.frame,
+        !page,
+      )
       return {
         html: applyNewsOrigin(settings ? withReading(themed, settings) : themed),
         imagesHidden: loaded.imagesHidden,

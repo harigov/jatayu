@@ -192,7 +192,7 @@
     flex: 1;
   }
   .who b {
-    font-weight: 560;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -78,7 +78,7 @@
   aria-label={shut ? 'Jatayu is locked' : undefined}
   hidden={!appLock.covered}
 >
-  <div class="mark"><Logo size={56} tile /></div>
+  <div class="mark"><Logo size={46} tile /></div>
   {#if locked}
     <h1>Jatayu is locked</h1>
     {#if !appLock.asking}
@@ -110,7 +110,9 @@
     gap: var(--sp-4);
     padding: calc(var(--safe-top) + var(--sp-6)) calc(var(--safe-right) + var(--sp-6))
       calc(var(--safe-bottom) + var(--sp-6)) calc(var(--safe-left) + var(--sp-6));
-    background: var(--bg);
+    /* The window's own backdrop, and opaque: `--bg` is a wash in most themes,
+       which the locked page would show through. */
+    background: var(--backdrop);
     color: var(--fg);
     text-align: center;
   }
@@ -119,8 +121,9 @@
   }
   h1 {
     margin: 0;
-    font-size: var(--text-lg);
-    font-weight: 650;
+    font-size: var(--text-2xl);
+    font-weight: 600;
+    letter-spacing: var(--track-title);
   }
   .problem {
     margin: 0;

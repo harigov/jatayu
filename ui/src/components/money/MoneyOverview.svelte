@@ -74,7 +74,7 @@
         <ul class="attention">
           {#each money.attention as s (s.link.id)}
             <li>
-              <span class="mark bad"><Icon name="alert" size={15} /></span>
+              <span class="mark bad"><Icon name="alert" size={16} /></span>
               <span class="what">
                 <b>{s.link.name}</b>
                 <span class="why">
@@ -84,12 +84,15 @@
                 </span>
               </span>
               {#if s.needsLogin}
-                <button class="btn btn-outline" onclick={() => void money.connectBank(s.link.id)}>
+                <button
+                  class="btn btn-sm btn-outline"
+                  onclick={() => void money.connectBank(s.link.id)}
+                >
                   Sign in again
                 </button>
               {:else}
                 <button
-                  class="btn btn-outline"
+                  class="btn btn-sm btn-outline"
                   disabled={money.syncing}
                   onclick={() => void money.syncNow(s.link.id)}
                 >
@@ -100,7 +103,7 @@
           {/each}
           {#if uncategorized && uncategorized.count > 0}
             <li>
-              <span class="mark"><Icon name="tag" size={15} /></span>
+              <span class="mark"><Icon name="tag" size={16} /></span>
               <span class="what">
                 <b>{plural(uncategorized.count, 'transaction')} with no category</b>
                 <span class="why">
@@ -109,7 +112,7 @@
                 </span>
               </span>
               <button
-                class="btn btn-outline"
+                class="btn btn-sm btn-outline"
                 onclick={() => void money.showTransactions({ category: 'none' })}
               >
                 Sort them
@@ -142,7 +145,8 @@
     /* Wider than a page of words: a dozen cards, two and three abreast. */
     max-width: 84rem;
     margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
+    /* The cards' edge stands under the title. */
+    padding: var(--sp-2) var(--sp-4) var(--fab-clear);
     display: flex;
     flex-direction: column;
     gap: var(--sp-5);
@@ -167,7 +171,7 @@
     padding: var(--sp-2) 0;
   }
   .attention li + li {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .mark {
     flex: none;
@@ -186,7 +190,7 @@
     gap: 1px;
   }
   .what b {
-    font-weight: 600;
+    font-weight: 500;
     font-size: var(--text-base);
     color: var(--fg);
     overflow-wrap: anywhere;
@@ -198,14 +202,12 @@
   }
   .attention .btn {
     flex: none;
-    height: 30px;
-    font-size: var(--text-sm);
   }
 
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;
@@ -224,14 +226,14 @@
     gap: var(--sp-4);
   }
   :global([data-phone]) .attention li {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .attention .what {
-    flex: 1 1 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--sp-2);
   }
   :global([data-phone]) .attention .btn {
-    flex: 1 1 100%;
-    height: 44px;
+    grid-column: 2;
+    justify-self: start;
+    height: 40px;
   }
   :global([data-phone]) .link {
     display: inline-flex;

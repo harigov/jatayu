@@ -80,6 +80,52 @@ await todo.setScope({ kind: 'all' })
 todo.patch('not-a-real-id', { title: 'ignored' })
 await todo.flush()
 
+// ── tick: written at once, and only the row's leaving waits ───────────
+
+{
+  const made = await todo.add('ticked and then left')
+  todo.setStatus(made.id, 'doing')
+  await todo.flush()
+  const listed = () => todo.visible.some((t) => t.id === made.id)
+
+  todo.tick(made.id)
+  assert.equal(todo.tasks.find((t) => t.id === made.id).status, 'done', 'it is done at once')
+  assert.ok(listed(), 'and keeps its place in a list of open work')
+  assert.equal(
+    todo.listedStatus(todo.tasks.find((t) => t.id === made.id)),
+    'doing',
+    'under the status it was ticked from',
+  )
+
+  // A finger that slipped: pressed again, it is what it was.
+  todo.tick(made.id)
+  assert.equal(
+    todo.tasks.find((t) => t.id === made.id).status,
+    'doing',
+    'and pressed again, undone',
+  )
+  const now = () => todo.tasks.find((t) => t.id === made.id)
+  assert.ok(!todo.isHeld(now()))
+
+  // Reopened some other way in that moment, its ring ticks it again.
+  todo.tick(made.id)
+  todo.toggleDone(made.id)
+  assert.ok(!todo.isHeld(now()), 'a reopened row is not waiting to leave')
+  todo.tick(made.id)
+  assert.equal(now().status, 'done', 'and the ring marks it done')
+  todo.tick(made.id)
+  todo.setStatus(made.id, 'doing')
+
+  // Going somewhere else in that moment does not lose the tick.
+  todo.tick(made.id)
+  await todo.setScope({ kind: 'today' })
+  assert.equal((await api.task(made.id)).status, 'done', 'a tick outlives the list it was made in')
+  await todo.setScope({ kind: 'all' })
+
+  for (let i = 0; i < 200 && todo.isHeld(now()); i++) await new Promise((r) => setTimeout(r, 10))
+  assert.ok(!listed(), 'then it leaves the list')
+}
+
 // ── remove, with a subtree ──────────────────────────────────────────────
 
 {

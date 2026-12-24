@@ -79,9 +79,8 @@
     align-items: center;
     min-width: 0;
     max-width: 100%;
-    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-raised);
+    background: var(--bg-sunken);
   }
   .card.dim {
     opacity: 0.7;
@@ -122,7 +121,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
   }
   .facts {

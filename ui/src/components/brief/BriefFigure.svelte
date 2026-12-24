@@ -637,17 +637,11 @@
     min-width: 0;
   }
 
-  /* The card most figures stand in: raised off the page, a hairline rim and
-     the theme's inset edge. No blurred shadow -- a page of them would be
-     redrawn on every frame of a scroll in WebKitGTK. */
+  /* The figures stand in the brief's card, so they have no frame of their
+     own: rows and space tell them apart. */
   .frame {
     margin: 0;
-    padding: var(--sp-3) var(--sp-4);
     list-style: none;
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--edge);
   }
 
   ul,
@@ -668,21 +662,23 @@
     margin: var(--sp-1) 0 var(--sp-1);
     padding: 0 var(--sp-2);
     color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-size: var(--text-sm);
+    font-weight: 600;
   }
   .subhead .n {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
 
   /* ── Rows: tasks, threads ─────────────────────────────────────────── */
 
+  /* A row's words start on the column's edge, its fill just outside it. */
   .rows {
     display: flex;
     flex-direction: column;
+    margin-inline: calc(var(--sp-2) * -1);
   }
 
   .row {
@@ -717,11 +713,9 @@
     display: flex;
     color: var(--fg-faint);
   }
-  .flag.p-high {
-    color: var(--warning);
-  }
+  .flag.p-high,
   .flag.p-urgent {
-    color: var(--danger);
+    color: var(--warning);
   }
   .dot {
     width: 6px;
@@ -739,7 +733,7 @@
   }
   .title {
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     line-height: var(--leading-snug);
     overflow-wrap: anywhere;
   }
@@ -768,20 +762,14 @@
   }
 
   /* A status, said in words with its icon beside it -- never colour alone.
-     The tint is the warning hue at a wash; the words stay in text ink. */
+     Text rather than a pill, since it is not something to press. */
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 24px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    color: var(--fg);
+    color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
-  }
-  .chip.warn {
-    background: color-mix(in oklab, var(--warning) 14%, transparent);
+    font-weight: 500;
   }
   .chip.warn :global(.icon) {
     color: var(--warning);
@@ -800,7 +788,7 @@
   .who {
     overflow: hidden;
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -848,10 +836,8 @@
     gap: var(--sp-2);
     min-width: 0;
     padding: var(--sp-4);
-    background: var(--bg-raised);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--edge);
   }
 
   .p-head {
@@ -868,7 +854,7 @@
   .name {
     color: var(--fg);
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     line-height: var(--leading-tight);
   }
   .role {
@@ -887,13 +873,9 @@
     align-items: center;
     align-self: flex-start;
     gap: 5px;
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--warning) 14%, transparent);
-    color: var(--fg);
+    color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
   .owed :global(.icon) {
     color: var(--warning);
@@ -918,15 +900,12 @@
   }
 
   /* What was left open last time, in the person's card: the one thing worth
-     having in mind going in. Set off on a sunken ground rather than in
-     quotation marks, since it is our note and not their words. */
+     having in mind going in. In the reading face rather than in quotation
+     marks, since it is our note and not their words. */
   .excerpt {
     display: -webkit-box;
     overflow: hidden;
     margin: var(--sp-1) 0 0;
-    padding: var(--sp-1) var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
     color: var(--fg-muted);
     font-family: var(--font-read);
     font-size: var(--text-base);
@@ -937,10 +916,6 @@
   }
 
   /* ── Weather ──────────────────────────────────────────────────────── */
-
-  .weather {
-    padding: var(--sp-4) var(--sp-5);
-  }
 
   .today {
     display: flex;
@@ -958,10 +933,6 @@
   .wicon {
     display: grid;
     place-items: center;
-    width: 64px;
-    height: 64px;
-    border-radius: 18px;
-    background: color-mix(in oklab, var(--info) 12%, transparent);
     color: color-mix(in oklab, var(--info) 80%, var(--fg));
   }
   .reading {
@@ -974,16 +945,14 @@
     align-items: baseline;
     gap: var(--sp-2);
     color: var(--fg);
-    font-size: var(--text-3xl);
+    font-size: var(--text-xl);
     font-weight: 600;
-    letter-spacing: -0.02em;
     line-height: 1.05;
   }
   .unit {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-weight: 500;
-    letter-spacing: 0;
   }
   .sky {
     color: var(--fg-muted);
@@ -1006,11 +975,8 @@
     margin: 0;
   }
   .facts-grid dt {
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
   .facts-grid dd {
     margin: 2px 0 0;
@@ -1071,7 +1037,7 @@
   .o-day {
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .o-icon {
     display: flex;
@@ -1135,7 +1101,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
-    padding: var(--sp-4) var(--sp-5);
   }
   .goal {
     display: flex;
@@ -1158,12 +1123,12 @@
     min-width: 0;
     color: var(--fg);
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .swatch {
     flex: none;
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--c);
   }
@@ -1171,7 +1136,7 @@
     flex: none;
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
 
@@ -1233,11 +1198,6 @@
     display: flex;
     align-items: center;
     gap: var(--sp-3);
-    padding: var(--sp-3);
-    background: var(--bg-raised);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--edge);
   }
   /* A page torn off a desk calendar: the month over the day. */
   .leaf {
@@ -1252,18 +1212,16 @@
   }
   .leaf-mon {
     padding: 2px 0;
-    background: color-mix(in oklab, var(--app-calendar) 20%, transparent);
+    border-bottom: 1px solid var(--border);
     color: var(--fg-muted);
     font-size: var(--text-2xs);
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: 600;
   }
   .leaf-day {
     padding: 2px 0 4px;
     color: var(--fg);
     font-size: var(--text-lg);
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1.1;
   }
   .b-text {
@@ -1274,16 +1232,13 @@
   .b-name {
     color: var(--fg);
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .b-when {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
-  .catchups {
-    padding: var(--sp-2) var(--sp-3);
-  }
   .catch {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1298,7 +1253,7 @@
   /* ── Reading ──────────────────────────────────────────────────────── */
 
   .stories {
-    padding: var(--sp-1) var(--sp-2);
+    margin-inline: calc(var(--sp-3) * -1);
   }
   .stories li + li {
     border-top: 1px solid var(--border);
@@ -1321,17 +1276,14 @@
     outline-offset: -2px;
   }
   .s-source {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
   .s-title {
     color: var(--fg);
     font-family: var(--font-read);
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     line-height: var(--leading-tight);
   }
   .s-sum {
@@ -1351,7 +1303,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-4) var(--sp-6);
-    padding: var(--sp-4) var(--sp-4);
   }
   .r-lists {
     flex: 1 1 320px;
@@ -1384,8 +1335,6 @@
     width: 18px;
     height: 18px;
     translate: 0 3px;
-    border-radius: 50%;
-    background: color-mix(in oklab, var(--success) 16%, transparent);
     color: var(--success);
   }
   .r-time {
@@ -1403,20 +1352,14 @@
     justify-content: center;
     gap: 2px;
     min-width: 140px;
-    padding: var(--sp-3) var(--sp-5);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
   }
   .k-label {
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
   .k-value {
     color: var(--fg);
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 600;
     line-height: var(--leading-tight);
   }

@@ -64,6 +64,7 @@
     folded = $bindable(false),
     typing = $bindable(false),
     buttonless = false,
+    elsewhere = false,
   }: {
     folded?: boolean
     /** The field is in use: typed in, its list open -- not only holding a
@@ -73,6 +74,9 @@
      *  has the room (`TopBarSpec.back` and `.search`). A kept search folds
      *  away as well, and is back with its list. */
     buttonless?: boolean
+    /** Its button is drawn by the screen's own part of the bar, among that
+     *  screen's buttons (`TopBarApp.svelte`). */
+    elsewhere?: boolean
   } = $props()
 
   /** `null` while the bar is not in use. See the header for the two modes. */
@@ -488,7 +492,7 @@
   onfocusout={onFocusOut}
   bind:this={wrapper}
 >
-  {#if shut && !buttonless}
+  {#if shut && !buttonless && !elsewhere}
     <!-- The field stays in the page, out of sight, so `/` and Ctrl/Cmd+K
          from a keyboard still find it (`[data-search]`); this is what a
          finger presses. Focusing in the tap itself is what lets a phone
@@ -611,23 +615,27 @@
     width: 100%;
   }
 
-  /* The todo app's capture line, at the size of a title bar: the same
-     border, radius and focus ring, so the one control in the window that
-     takes typing anywhere looks like the controls that take it somewhere. */
+  /* A quiet well in the title bar until it is typed in, and then a field
+     like any other, with its border and focus ring: at rest it is part of
+     the frame, not the brightest box on the screen. */
   .field {
     position: relative;
     display: flex;
     align-items: center;
     height: 30px;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: var(--fg-faint);
+    background: var(--bg-hover);
+    color: var(--fg-subtle);
     transition:
       border-color var(--fast) var(--ease),
       box-shadow var(--fast) var(--ease);
   }
+  .field:hover {
+    background: var(--bg-active);
+  }
   .bar.active .field {
+    background: var(--bg-raised);
     border-color: var(--accent);
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
   }
@@ -636,9 +644,6 @@
     place-items: center;
     width: 32px;
     flex: none;
-  }
-  .bar.active .lead {
-    color: var(--accent);
   }
   .prompt {
     font-size: var(--text-md);
@@ -658,7 +663,7 @@
     user-select: text;
   }
   input::placeholder {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   input:focus {
     outline: none;
@@ -704,11 +709,9 @@
   }
   .head {
     padding: 8px 10px 4px;
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
   .row {
     width: 100%;
@@ -722,7 +725,7 @@
     text-align: left;
   }
   .row.on {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    background: var(--bg-active);
   }
   .glyph {
     display: inline-flex;
@@ -796,7 +799,7 @@
     padding: 0 var(--sp-2);
     color: var(--accent);
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
   }
   :global([data-phone]) .lead {
     width: 36px;

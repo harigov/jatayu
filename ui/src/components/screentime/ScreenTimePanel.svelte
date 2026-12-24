@@ -17,7 +17,7 @@
   //
   // A day's columns are one colour, not stacked: the report sums each hour
   // without splitting it by category. Narrowed to a category, they are that
-  // category's colour; otherwise the accent, which no category is given.
+  // category's colour; otherwise Screen time's own.
   //
   // On the summary the cards draw the page's report, so its bar (the range,
   // the arrows, the devices) and its category filter move all of them at
@@ -120,7 +120,7 @@
   const columns = $derived.by((): Column[] => {
     if (!report) return []
     if (range === 'day') {
-      const color = filter ? screentime.colorOf(filter.id) : 'var(--accent)'
+      const color = filter ? screentime.colorOf(filter.id) : 'var(--app-screentime)'
       return report.hours.map((secs, h) => ({
         id: `h${h}`,
         name: `${hourLabel(h)}–${hourLabel((h + 1) % 24)}`,
@@ -202,7 +202,9 @@
     {#if which}<p class="which">{which}</p>{/if}
 
     {#if type === 'screenGlance'}
-      <div class="tiles">
+      <!-- One figure under a card already named for it needs no label of its
+           own, except to say which category it has been narrowed to. -->
+      <div class="tiles" class:solo={range === 'day' && !filter}>
         <StatTile
           label={filter ? `Screen time on ${filter.name}` : 'Screen time'}
           value={formatDuration(report.totalSecs)}
@@ -247,12 +249,14 @@
             {@const name = itemName(item)}
             <li>
               <span class="glyph" aria-hidden="true">
-                <Icon name={item.kind === 'site' ? 'globe' : 'monitor'} size={14} />
+                <Icon name={item.kind === 'site' ? 'globe' : 'monitor'} size={16} />
               </span>
               <span class="what">
                 <span class="line">
                   <span class="name" title={name}>{name}</span>
-                  <span class="key" title={hint(item)}>{hint(item)}</span>
+                  {#if hint(item) !== name}
+                    <span class="key" title={hint(item)}>{hint(item)}</span>
+                  {/if}
                 </span>
                 <span class="bar" aria-hidden="true">
                   <span
@@ -312,6 +316,15 @@
     gap: var(--sp-5) var(--sp-8);
   }
 
+  .tiles.solo :global(.label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .state {
     display: flex;
     flex-direction: column;
@@ -327,11 +340,6 @@
     line-height: var(--leading-normal);
     color: var(--fg-subtle);
   }
-  .foot {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
-  }
-
   /* At the foot of a card's body: what it opens, not "More". */
   .links {
     display: flex;
@@ -348,21 +356,19 @@
   .top li {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-3);
     min-width: 0;
     padding: 6px 0;
   }
   .top li + li {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .glyph {
     flex: none;
     display: grid;
     place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    width: 16px;
+    height: 16px;
     color: var(--fg-subtle);
   }
   .what {
@@ -393,7 +399,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   /* A real width for the fill's percentage to resolve against. */
@@ -414,7 +420,7 @@
     text-align: right;
     color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .picker {
@@ -451,6 +457,9 @@
     grid-row: 2;
     justify-self: start;
     min-width: 0;
+  }
+  :global([data-phone]) .key {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .card-link {
     display: inline-flex;

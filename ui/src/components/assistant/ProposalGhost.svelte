@@ -2,15 +2,17 @@
   // One proposal, drawn where its record would be.
   //
   // The one row style every app uses for work the assistant prepared and did
-  // not do: a dotted outline, faded, the word "proposed", the reason on hover,
-  // and two answers on the row itself. What the record *looks like* is the
+  // not do: a gold spark where the row's own mark would be, the reason under
+  // it, and two answers on the row itself. What the record *looks like* is the
   // caller's business -- pass `children` to draw a task with the task row's
   // own formatting; leave it out and the caption is drawn. See
   // docs/plans/dreaming.md.
 
   import type { Snippet } from 'svelte'
+  import { slide } from 'svelte/transition'
   import { menu } from '../../lib/ui/menu.svelte'
   import { choose } from '../../lib/library/keepintouch'
+  import { leaving } from '../../lib/ui/leaving'
   import { declineItems, proposals, recordAs } from '../../lib/assistant/proposals.svelte'
   import type { DeclineReason, Proposal } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
@@ -46,9 +48,21 @@
   const choosing = $derived(menu.owner === reasons)
   const busy = $derived(proposals.isBusy(proposal.id))
 
+  /** What was just answered here, for how the row goes: a yes is seen as a
+   *  tick first. `null` again if it could not be kept. */
+  let answer = $state<'yes' | 'no' | null>(null)
+  const hold = $derived(answer === 'yes' ? 320 : answer === 'no' ? 0 : null)
+
+  async function say(yes: boolean, send: () => Promise<Proposal | null>) {
+    answer = yes ? 'yes' : 'no'
+    const closed = await send()
+    if (!closed) answer = null
+    return closed
+  }
+
   async function accept(e: Event) {
     e.stopPropagation()
-    const closed = await proposals.accept(proposal, null, confirm)
+    const closed = await say(true, () => proposals.accept(proposal, null, confirm))
     if (closed) onaccepted?.(closed)
   }
 
@@ -65,12 +79,12 @@
     e.stopPropagation()
     const value = asked && choose(asked, itemId)
     if (!value) return
-    const closed = await proposals.accept(proposal, { kind: 'log', value })
+    const closed = await say(true, () => proposals.accept(proposal, { kind: 'log', value }))
     if (closed) onaccepted?.(closed)
   }
 
   function decline(reason: DeclineReason | null) {
-    return proposals.decline(proposal, reason)
+    return say(false, () => proposals.decline(proposal, reason))
   }
 
   function toggleReasons(e: MouseEvent) {
@@ -87,7 +101,13 @@
   data-proposal={proposal.id}
   data-kind={proposal.kind}
   title={proposal.why || proposal.caption}
+  out:slide={leaving(compact ? null : hold)}
 >
+  {#if !compact}
+    <span class="spark" class:done={answer === 'yes'} title="Proposed by the assistant">
+      <Icon name={answer === 'yes' ? 'tick' : 'sparkle'} size={14} />
+    </span>
+  {/if}
   <div class="body">
     {#if onopen}
       <button class="open" onclick={onopen} aria-label="Open proposal: {proposal.caption}">
@@ -99,16 +119,13 @@
       </span>
     {/if}
     {#if !compact}
-      <span class="meta">
-        <span class="tag"><Icon name="sparkle" size={11} /> proposed</span>
-        {#if proposal.why}<span class="why">{proposal.why}</span>{/if}
-      </span>
+      <span class="why">{proposal.why || 'Proposed'}</span>
     {/if}
   </div>
 
   <!-- `choosing`, not `open`: `.open` is the title button's class, and its
        faded, clipped look would land here too. -->
-  <div class="answers" class:choosing>
+  <div class="answers" class:choosing class:several={choices.length > 1}>
     {#each choices as c (c.itemId)}
       <button
         class="yes"
@@ -116,13 +133,12 @@
         onclick={(e) => acceptAs(e, c.itemId)}
         aria-label="It was {c.name}"
       >
-        <Icon name="tick" size={13} />
+        {#if compact}<Icon name="tick" size={13} />{/if}
         {c.name}
       </button>
     {:else}
       <button class="yes" disabled={busy} onclick={accept} aria-label="Accept proposal">
-        <Icon name="tick" size={13} />
-        {#if !compact}Accept{/if}
+        <Icon name="tick" size={compact ? 13 : 15} />
       </button>
     {/each}
     <button
@@ -134,58 +150,56 @@
       aria-haspopup="menu"
       aria-expanded={choosing}
     >
-      <Icon name="close" size={13} />
-      {#if !compact}Decline{/if}
+      {#if compact || choices.length <= 1}<Icon
+          name="close"
+          size={compact ? 13 : 15}
+        />{:else}{choices.length > 2 ? 'None of them' : 'Neither'}{/if}
     </button>
   </div>
 </div>
 
 <style>
+  /* What the assistant suggests, as a row among rows: its spark where a task
+     has its ring, the words at full strength, the reason under them, and two
+     quiet answers. It was a dashed, tinted box with a pill and two outlined
+     buttons in it, which made the one thing on a page that is not real yet
+     the loudest thing on it. */
   .ghost {
     position: relative;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: var(--sp-2);
-    padding: var(--sp-1) var(--sp-2);
-    border: 1px dashed color-mix(in oklab, var(--ghost-color) 60%, var(--border));
-    border-radius: var(--radius);
-    background: color-mix(in oklab, var(--ghost-color) 6%, transparent);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
     min-width: 0;
+    padding: 6px 0;
+    color: var(--fg);
+    font-size: var(--text-base);
+    line-height: var(--leading-snug);
   }
-  .ghost:not(.compact) {
-    /* So `.answers` below can ask, by its own width, for a line of its own
-       once the caption and the two buttons no longer fit side by side --
-       narrower than the row they share in the notes sidebar, where the
-       buttons used to overlap the title instead of wrapping under it. Not
-       on `.compact`: that variant is sized by its own content (a chip on a
-       task row, a block on the time grid) and `contain: inline-size` -- what
-       this property implies -- would stop that content from being able to
-       size it, collapsing it instead. */
-    container-type: inline-size;
+  .spark {
+    flex: none;
+    align-self: flex-start;
+    display: grid;
+    margin-top: 3px;
+    color: var(--wing-ink);
   }
-  .ghost.compact {
-    padding: 2px var(--sp-1);
-    font-size: var(--text-xs);
-    align-items: flex-start;
-    height: 100%;
-    box-sizing: border-box;
+  .spark.done {
+    color: var(--accent);
   }
   .body {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
     flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
   }
   .caption,
   .open {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    opacity: 0.85;
+    overflow-wrap: anywhere;
   }
   .open {
     border: none;
@@ -196,76 +210,98 @@
     text-align: left;
     cursor: pointer;
   }
-  .open:hover {
-    color: var(--fg);
-  }
-  .meta {
-    display: flex;
-    gap: var(--sp-2);
-    align-items: baseline;
-    min-width: 0;
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
-  }
-  .tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    flex: none;
-    color: color-mix(in oklab, var(--ghost-color) 70%, var(--fg));
-    text-transform: lowercase;
+  .ghost:not(.compact) .open:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--fg-faint);
+    text-underline-offset: 3px;
   }
   .why {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
+  /* A tick and a cross: two answers said in the width of one word, so the
+     words being answered have the row. */
   .answers {
     display: flex;
-    gap: var(--sp-1);
     flex: none;
+    align-self: flex-start;
+    gap: 2px;
   }
-  /* Below this, "Accept"/"Decline" at full size no longer fit beside even a
-     short caption -- a goal row in the Todo list or a card in Settings has
-     room to spare, but the notes sidebar does not. `flex-basis: 100%` is
-     what forces the wrap: on a `flex-wrap` parent, an item asking for the
-     whole row can only go on a line of its own. */
-  @container (max-width: 280px) {
-    .ghost:not(.compact) .answers {
-      flex-basis: 100%;
-      justify-content: flex-end;
-    }
-  }
-  /* Small pills, the shape every button in the app now takes -- these are
-     answers to a question, compact enough to sit inside the row they ask
-     about. */
   .answers > button {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 2px 10px 2px var(--sp-2);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-pill);
-    background: var(--bg-raised);
-    color: var(--fg-muted);
+    display: grid;
+    place-items: center;
+    width: var(--ctl-sm);
+    height: var(--ctl-sm);
+    border-radius: 50%;
+    color: var(--fg-subtle);
     font: inherit;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
   }
-  .compact .answers > button {
-    padding: 1px 3px;
+  .answers > button.yes {
+    background: var(--bg-active);
+    color: var(--fg);
   }
-  /* A block on the time grid is often one lane of several, and two buttons
-     side by side would fill it and hide what it is. So the title has the
-     whole width, and the answers float over its corner only while the
-     pointer or the keyboard is on the block -- or while its reasons are
-     open. */
+  .answers > button:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--fg) 12%, transparent);
+    color: var(--fg);
+  }
+  .answers > button.yes:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--fg-on-accent);
+  }
+  .answers > button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  /* Several to choose between -- which Rafa -- are named, on a line of their
+     own under the question. */
+  .ghost:has(.several) {
+    flex-wrap: wrap;
+  }
+  .ghost:has(.several) .body {
+    flex-basis: calc(100% - 22px);
+  }
+  .answers.several {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin-left: 22px;
+  }
+  .answers.several > button {
+    width: auto;
+    padding: 0 var(--sp-3);
+    border-radius: var(--radius-pill);
+  }
+
+  /* A block on the time grid, or a chip on a row: outlined, not filled, in
+     the colour it would have -- the way a calendar draws what is not yet
+     agreed. It is often one lane of several, and two buttons side by side
+     would fill it and hide what it is; so the words have the whole width, and
+     the answers float over its far corner only while the pointer or the
+     keyboard is on it -- or while its reasons are open. */
+  .ghost.compact {
+    align-items: flex-start;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 2px var(--sp-1);
+    border: 1px solid color-mix(in oklab, var(--ghost-color) 55%, transparent);
+    border-radius: var(--radius-sm);
+    background: var(--bg-raised);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
   /* Stacked, the way a real block on the grid reads: time, then title. */
   .compact .caption,
   .compact .open {
     display: flex;
     flex-direction: column;
-    white-space: normal;
     width: 100%;
   }
   .compact .caption > :global(*),
@@ -276,11 +312,19 @@
   }
   .compact .answers {
     position: absolute;
-    top: 2px;
     right: 2px;
+    bottom: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-raised);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--fast) var(--ease);
+  }
+  .compact .answers > button {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    justify-content: center;
   }
   .ghost.compact:hover .answers,
   .ghost.compact:focus-within .answers,
@@ -288,75 +332,23 @@
     opacity: 1;
     pointer-events: auto;
   }
-  .answers > button:hover:not(:disabled) {
-    color: var(--fg);
-    background: var(--bg-hover);
-  }
-  .answers > button.yes:hover:not(:disabled) {
-    color: var(--fg-on-accent);
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-  .answers > button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
 
-  /* A phone: no box, a thin line in the record's colour at the left. What is
-     proposed has the whole width -- it is what is being answered, and a
-     320 px row has room for it or for two buttons beside it, never both --
-     and under it "proposed" and the two answers, at a size a finger can
-     hit. */
-  :global([data-phone]) .ghost:not(.compact) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--sp-1) var(--sp-2);
-    padding: var(--sp-1) var(--sp-2);
-    border: 1px dashed color-mix(in oklab, var(--ghost-color) 60%, transparent);
-    border-radius: var(--radius-sm);
-    background: none;
-  }
-  :global([data-phone]) .ghost:not(.compact) .body {
-    display: contents;
-  }
-  :global([data-phone]) .ghost:not(.compact) .caption,
-  :global([data-phone]) .ghost:not(.compact) .open {
-    grid-column: 1 / -1;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    white-space: normal;
-  }
-  /* The title is the way into the record: a row to press, not a line of text. */
-  :global([data-phone]) .ghost:not(.compact) .open {
-    min-height: 32px;
-    padding: 4px 0;
-  }
-  /* The reason is on hover and in the record; a phone has room for the one
-     word. */
-  :global([data-phone]) .ghost:not(.compact) .why {
-    display: none;
-  }
-  :global([data-phone]) .ghost:not(.compact) .meta {
-    align-self: center;
-  }
+  /* A phone: the same row, its answers at a size a finger can hit. */
   :global([data-phone]) .ghost:not(.compact) .answers {
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
     gap: var(--sp-1);
   }
   :global([data-phone]) .ghost:not(.compact) .answers > button {
-    min-height: 36px;
-    padding: 0 var(--sp-3) 0 var(--sp-2);
-    gap: 3px;
-    font-size: var(--text-xs);
+    height: 36px;
+    min-width: 36px;
   }
-  /* The corner buttons of a block on a time grid, shown while it has focus. */
+  /* The title is the way into the record: a row to press, not a line of text. */
+  :global([data-phone]) .ghost:not(.compact) .open {
+    position: relative;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
   :global([data-phone]) .compact .answers > button {
-    min-width: 30px;
-    min-height: 30px;
-    justify-content: center;
+    width: 30px;
+    height: 30px;
   }
 </style>

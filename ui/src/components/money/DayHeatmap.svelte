@@ -148,8 +148,9 @@
   }
   .row,
   .month {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-2xs);
+    font-weight: 500;
   }
   .row {
     align-self: center;
@@ -198,7 +199,7 @@
     display: flex;
     align-items: center;
     gap: 3px;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .swatch {

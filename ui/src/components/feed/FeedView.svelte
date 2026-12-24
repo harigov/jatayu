@@ -166,7 +166,7 @@
        `PaneResizer`'s own `max` stops short of most window widths, but a
        narrow window plus a list dragged wide should still leave a reading
        pane rather than squeeze it to a sliver. */
-    min-width: 360px;
+    min-width: 300px;
     display: flex;
     flex-direction: column;
   }
@@ -190,6 +190,6 @@
     inset: 0;
     z-index: 3;
     height: auto;
-    background: var(--surface);
+    background: var(--stage);
   }
 </style>

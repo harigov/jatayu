@@ -457,7 +457,7 @@
   .source {
     margin: var(--sp-3) 0 var(--sp-1);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .charts {
@@ -472,7 +472,7 @@
   .genre {
     width: auto;
     min-width: 160px;
-    height: 30px;
+    height: var(--ctl);
     font-size: var(--text-sm);
   }
 
@@ -485,14 +485,12 @@
     width: 100%;
     margin-bottom: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
-    border: 1px solid color-mix(in oklab, var(--accent) 35%, transparent);
     border-radius: var(--radius);
-    background: color-mix(in oklab, var(--accent) 7%, transparent);
-    color: var(--accent);
+    background: var(--bg-hover);
     text-align: left;
   }
   .address:hover {
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
+    background: var(--bg-active);
   }
   .address-icon {
     flex: none;
@@ -563,7 +561,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
   }
   .who small {
     overflow: hidden;
@@ -574,7 +572,7 @@
   }
   .who small.faint {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   /* A feed's own description: two lines, then gone. */
   .who small.about {
@@ -583,11 +581,7 @@
     line-clamp: 2;
     -webkit-box-orient: vertical;
     white-space: normal;
-    font-size: var(--text-xs);
-  }
-  .address .who small {
-    color: inherit;
-    opacity: 0.75;
+    font-size: var(--text-sm);
   }
   .explicit {
     display: inline-grid;
@@ -598,7 +592,7 @@
     border-radius: 3px;
     background: var(--bg-active);
     font-size: var(--text-xs);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--fg-subtle);
     vertical-align: 1px;
   }

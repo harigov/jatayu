@@ -227,7 +227,6 @@
     padding: var(--sp-4);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg);
     font-size: var(--text-base);
     line-height: var(--leading-normal);
     color: var(--fg);
@@ -242,7 +241,7 @@
   .md :global(h3),
   .md :global(h4) {
     font-size: var(--text-base);
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-snug);
     margin-top: 1.3em;
   }
@@ -251,7 +250,7 @@
     margin-top: 0;
   }
   .md :global(strong) {
-    font-weight: 650;
+    font-weight: 600;
   }
   .md :global(ul),
   .md :global(ol) {
@@ -281,13 +280,12 @@
     padding: 4px var(--sp-4) 4px 0;
     text-align: left;
     vertical-align: top;
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   .md :global(code) {
     font-family: var(--font-mono);
     font-size: 0.88em;
     padding: 0.1em 0.35em;
-    border: 1px solid var(--border);
     border-radius: 4px;
     background: var(--bg-sunken);
   }

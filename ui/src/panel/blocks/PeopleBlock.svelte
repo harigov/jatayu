@@ -84,7 +84,7 @@
     gap: 6px;
     min-width: 0;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .named {
@@ -96,14 +96,9 @@
 
   .tag {
     flex: none;
-    padding: 0 6px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    box-shadow: inset 0 0 0 1px var(--border);
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 17px;
-    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--fg-subtle);
   }
 
   .detail {
@@ -121,7 +116,7 @@
   .answer {
     flex: none;
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .answer.yes {

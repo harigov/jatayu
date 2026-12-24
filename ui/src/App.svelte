@@ -396,37 +396,6 @@
     return () => document.documentElement.removeAttribute('data-fab')
   })
 
-  // The button is one colour in every app, so it is known at a glance. The
-  // ink is chosen against the colour actually drawn -- white or dark,
-  // whichever reads better -- each time the theme changes.
-  let fab = $state<HTMLButtonElement | null>(null)
-  let fabInk = $state<string | undefined>(undefined)
-  $effect(() => {
-    void accent
-    void app.shown
-    if (!fab) return
-    fabInk = inkOn(getComputedStyle(fab).backgroundColor) ?? undefined
-  })
-
-  /** White or near-black, whichever has the more contrast on `colour`; null
-   *  for a colour the engine cannot draw. A canvas reads any CSS colour --
-   *  hex, `oklch()`, a resolved `var()` -- back as plain RGB. */
-  function inkOn(colour: string): string | null {
-    const g = document.createElement('canvas').getContext('2d')
-    if (!g || !colour) return null
-    g.fillStyle = colour
-    g.fillRect(0, 0, 1, 1)
-    const [r = 0, gr = 0, b = 0, a = 0] = g.getImageData(0, 0, 1, 1).data
-    if (a === 0) return null
-    const lin = (v: number) => {
-      const c = v / 255
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-    }
-    const lum = 0.2126 * lin(r) + 0.7152 * lin(gr) + 0.0722 * lin(b)
-    // #16110a, the dark ink, has a luminance of about 0.006.
-    return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.056 ? '#fff' : '#16110a'
-  }
-
   // What the window is called, for the task switcher and for telling the
   // windows of one app apart from the main one and from each other.
   $effect(() => {
@@ -802,15 +771,13 @@
         {#if fabShown}
           <button
             class="float"
-            bind:this={fab}
-            style:color={fabInk}
             onclick={() => void agent.toggle()}
             data-shortcut="assistant:open"
             aria-label="Open the assistant"
           >
             <!-- The assistant is Jatayu: its wing, filled, reads at this size where
                  the line drawing reads as a leaf. -->
-            <Symbol name="wing" size={22} />
+            <Symbol name="wing" size={24} />
           </button>
         {/if}
       </div>
@@ -871,6 +838,12 @@
     flex-direction: column;
     height: 100%;
   }
+  /* What the page fades out into under a phone's floating bar (`.barfade`,
+     app.css): the colour of a list, or of a page of cards. */
+  :global([data-phone]) .shell:has(:global(.card-page)) {
+    --fade: var(--bg);
+  }
+
   /* The frame's panels in a row: the app bar, the sidebar, the stage the
      open app stands on (`.shell-stage` in app.css, `--surface` -- a step lighter
      than the sidebar and the app bar, which are the margin around the page,
@@ -930,9 +903,16 @@
     width: var(--fab-size);
     height: var(--fab-size);
     border-radius: 50%;
-    background: var(--accent);
-    color: var(--fg-on-accent);
-    box-shadow: var(--shadow-lg);
+    /* The app's own mark, gold on midnight, in every theme: it is Jatayu,
+       not one more filled button beside the screen's own. */
+    background: var(--wing-night);
+    color: var(--wing-gold);
+    /* The back feathers nearly as bright as the front one: at a third of its
+       strength they are mud on a dark disc. */
+    --symbol-back: 0.7;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      0 2px 8px rgb(18 22 40 / 0.18);
     transition:
       scale var(--fast) var(--ease),
       box-shadow var(--fast) var(--ease);
@@ -942,13 +922,19 @@
   :global(:root[data-keyboard]) .float {
     display: none;
   }
-  /* At the side of a phone's floating bar, and as tall as it. */
+  /* At the side of a phone's floating bar. */
   :global([data-phone]) .float {
     right: calc(var(--floatbar-in) + var(--safe-right));
-    bottom: calc(var(--floatbar-in) + var(--safe-bottom));
-    width: var(--floatbar-h);
-    height: var(--floatbar-h);
+    bottom: calc(
+      var(--floatbar-in) + (var(--floatbar-h) - var(--floatbar-fab)) / 2 + var(--safe-bottom)
+    );
+    width: var(--floatbar-fab);
+    height: var(--floatbar-fab);
     z-index: 62;
+  }
+  :global([data-phone]) .float :global(svg) {
+    width: 29px;
+    height: 29px;
   }
   .float:hover {
     scale: 1.06;
@@ -972,7 +958,7 @@
     border: 1px solid var(--border);
     box-shadow: var(--shadow);
     font-size: var(--text-sm);
-    font-weight: 650;
+    font-weight: 500;
     letter-spacing: 0.08em;
     color: var(--fg-muted);
   }

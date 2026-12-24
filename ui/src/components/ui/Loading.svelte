@@ -34,6 +34,14 @@
     padding: var(--sp-3) 0;
     font-size: var(--text-sm);
     color: var(--fg-subtle);
+    /* Most things are here before anybody could read that they are coming:
+       said only once it has taken a moment. */
+    animation: said var(--med) var(--ease) 250ms both;
+  }
+  @keyframes said {
+    from {
+      opacity: 0;
+    }
   }
   .loading.centred {
     justify-content: center;

@@ -92,7 +92,7 @@
 {:else if composing}
   <Loading label="Reading the week…" />
 {:else if quick.enabled('overview.week')}
-  <button class="btn btn-sm action" onclick={() => void writeTheWeek()}>
+  <button class="btn btn-outline btn-sm action" onclick={() => void writeTheWeek()}>
     <Icon name="sparkle" size={12} /> Write the week
   </button>
 {:else}
@@ -103,7 +103,7 @@
   .words {
     margin: 0;
     color: var(--fg);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
     line-height: var(--leading-normal);
   }
 
@@ -133,7 +133,7 @@
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }

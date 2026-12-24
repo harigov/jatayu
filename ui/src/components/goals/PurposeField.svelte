@@ -116,8 +116,7 @@
 
   .value:hover,
   .value:focus-visible {
-    border-color: var(--border);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
   }
 
   .value.set {
@@ -138,7 +137,7 @@
   }
 
   .name.muted {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .pop {
@@ -168,6 +167,7 @@
      middle of a page ran it off the right edge and under the bar of apps. */
   :global([data-phone]) .value {
     min-height: 44px;
+    border-radius: var(--radius);
     font-size: var(--text-base);
   }
   :global([data-phone]) .pop {

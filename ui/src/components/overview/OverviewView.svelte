@@ -150,7 +150,7 @@
    *  which week it is. */
   const listSpec = $derived<ListBarSpec>({
     title: 'Overview',
-    detail: weekly ? weekLabel : overview.loading ? 'Loading…' : undefined,
+    detail: weekly ? weekLabel : undefined,
     step: weekly
       ? {
           prev: { label: 'The week before', run: () => overview.goWeek(-1) },
@@ -275,7 +275,8 @@
 
   .body {
     flex: 1;
-    padding: var(--sp-5) var(--sp-5) var(--fab-clear);
+    /* The cards' outer edge stands on the title's left edge (`ListBar`). */
+    padding: var(--sp-4) var(--sp-4) var(--fab-clear);
   }
 
   .overview :global(.logpop) {
@@ -290,6 +291,11 @@
     background: var(--float);
     box-shadow: var(--shadow-lg);
   }
+  /* The field fills the popover, or its right side is left empty. */
+  .overview :global(.logpop .log) {
+    min-width: 0;
+    max-width: none;
+  }
 
   .hint {
     margin: var(--sp-4) 0 0;
@@ -301,7 +307,7 @@
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;
@@ -316,10 +322,6 @@
     right: var(--sp-3);
     left: var(--sp-3);
     width: auto;
-  }
-  :global([data-phone]) .overview :global(.logpop .log) {
-    min-width: 0;
-    max-width: none;
   }
   /* The field and its tick, and the trackers beneath it, a finger's size. */
   :global([data-phone]) .overview :global(.logpop .line) {
@@ -336,6 +338,4 @@
   :global([data-phone]) .body {
     padding: var(--sp-2) var(--sp-3) var(--fab-clear);
   }
-  /* The brief has margins of its own: a second set is a reading column
-     narrower by a thumb's width on each side. */
 </style>

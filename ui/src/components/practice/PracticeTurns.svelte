@@ -76,18 +76,20 @@
     align-self: flex-start;
     max-width: min(92%, var(--measure));
     padding: var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
   }
   .turn.mine {
     align-self: flex-end;
-    background: var(--bg-selected);
+    background: var(--bg-active);
   }
   .who {
     font-size: var(--text-xs);
-    font-weight: 650;
+    font-weight: 500;
     color: var(--fg-subtle);
+  }
+  :global([data-phone]) .who {
+    font-size: var(--text-sm);
   }
   .said {
     margin: 0;

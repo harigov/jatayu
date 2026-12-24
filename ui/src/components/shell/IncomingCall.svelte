@@ -55,7 +55,7 @@
     z-index: 95;
     display: grid;
     place-items: center;
-    background: color-mix(in srgb, var(--bg, #000) 70%, transparent);
+    background: var(--scrim);
     padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
   }
   .call {
@@ -66,7 +66,7 @@
     gap: 10px;
     padding: 28px 22px 22px;
     border-radius: 18px;
-    background: var(--surface);
+    background: var(--float);
     color: var(--fg);
     box-shadow: 0 10px 40px rgb(0 0 0 / 0.35);
     text-align: center;
@@ -77,7 +77,7 @@
   .call-title {
     margin: 6px 0 0;
     font-size: var(--text-lg, 1.25rem);
-    font-weight: 640;
+    font-weight: 600;
   }
   .call-about {
     margin: 0;
@@ -106,7 +106,7 @@
     gap: 10px;
     padding: 8px 8px 8px 14px;
     border-radius: 12px;
-    background: var(--surface);
+    background: var(--float);
     color: var(--fg);
     box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
   }

@@ -63,7 +63,7 @@
   .tag {
     font-size: var(--text-xs);
     font-weight: 400;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .desc {
     color: var(--fg-muted);
@@ -73,11 +73,10 @@
     display: block;
     max-height: 4.5em;
     overflow-y: auto;
-    padding: var(--sp-1) var(--sp-2);
-    border-radius: var(--radius-sm);
-    background: var(--bg-hover);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    padding-left: var(--sp-2);
+    border-left: 2px solid var(--border);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
     white-space: pre-wrap;
   }
 </style>

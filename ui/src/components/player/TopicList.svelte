@@ -197,7 +197,7 @@
     min-width: 3.2em;
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .text {
     display: flex;
@@ -213,33 +213,29 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }
 
-  /* The topic playing: in the accent, with how far into it. */
+  /* The topic playing: filled as a chosen row is, with how far into it. */
   .row.now {
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-  }
-  .row.now .name,
-  .row.now .at {
-    color: var(--accent);
+    background: var(--bg-selected);
   }
   .row.now .name {
-    font-weight: 650;
+    font-weight: 600;
   }
   .bar {
     display: block;
-    height: 2px;
-    border-radius: 1px;
-    background: color-mix(in oklab, var(--accent) 22%, transparent);
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-strong);
     overflow: hidden;
   }
   .bar span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-feed);
   }
 
   /* An ad: a quiet line between the topics, not a place to go. */
@@ -249,7 +245,7 @@
     gap: var(--sp-3);
     margin-inline: var(--sp-2);
     padding: var(--sp-1) var(--sp-3);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .ad .name {
     display: block;

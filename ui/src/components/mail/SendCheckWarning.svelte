@@ -60,16 +60,15 @@
 </div>
 
 <style>
-  /* The same box `.unsent` draws for a send the server refused, in the
-     warning colour: this one is a heads-up, not a failure. */
+  /* A quiet fill with the warning colour on its mark only: this is a
+     heads-up, not a failure. */
   .check-warning {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
-    border: 1px solid color-mix(in oklab, var(--warning) 45%, var(--border));
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--warning) 7%, transparent);
+    border-radius: var(--radius);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
     color: var(--fg);
     overflow-wrap: anywhere;

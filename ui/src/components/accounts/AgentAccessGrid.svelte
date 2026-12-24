@@ -120,10 +120,8 @@
   }
   .row.head {
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--fg-faint);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .row.head span:not(:first-child) {
     justify-self: center;
@@ -131,8 +129,7 @@
   /* Send is visually distinct -- it is the one action that reaches somebody
      who is not the user, and the plan asks for it to read that way. */
   .row.send {
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--accent) 8%, transparent);
+    border-top: 1px solid var(--border);
   }
   .row.send .label {
     font-weight: 600;
@@ -158,9 +155,9 @@
   .hint {
     grid-column: 1 / -1;
     margin: var(--sp-1) 0 0;
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: var(--leading-normal);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .ack {

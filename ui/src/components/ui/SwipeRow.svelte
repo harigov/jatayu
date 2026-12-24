@@ -241,7 +241,7 @@
     gap: var(--sp-2);
     padding: 0 var(--sp-5);
     font-size: var(--text-sm);
-    font-weight: 650;
+    font-weight: 600;
     white-space: nowrap;
   }
   .behind.left .what {

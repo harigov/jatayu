@@ -201,7 +201,7 @@
       </SettingRow>
     {:else}
       <div class="set-pad">
-        <button class="btn btn-primary" disabled={push.busy} onclick={() => void push.enable()}
+        <button class="btn btn-outline" disabled={push.busy} onclick={() => void push.enable()}
           >{push.busy ? 'Turning on…' : 'Turn on notifications for this device'}</button
         >
       </div>
@@ -330,7 +330,7 @@
             {#if replacing}
               <button class="btn" onclick={cancelReplace}>Cancel</button>
             {/if}
-            <button class="btn btn-primary" disabled={!canSave} onclick={() => void saveKey()}
+            <button class="btn btn-outline" disabled={!canSave} onclick={() => void saveKey()}
               >{push.savingKey ? 'Saving…' : 'Save'}</button
             >
           </span>

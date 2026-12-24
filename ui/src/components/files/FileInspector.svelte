@@ -1451,13 +1451,14 @@
     margin-bottom: 2px;
   }
   .rating-label {
-    margin: 0 0 0 auto;
+    margin: 0;
   }
   .group {
-    margin: var(--sp-2) 0 calc(var(--sp-1) * -1);
+    margin: var(--sp-3) 0 calc(var(--sp-1) * -1);
+    color: var(--fg);
   }
   .field.small {
-    height: 32px;
+    height: var(--ctl);
     font-size: var(--text-sm);
   }
   .note-field {
@@ -1470,9 +1471,6 @@
   }
   .note {
     margin: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
     color: var(--fg-muted);
@@ -1495,9 +1493,6 @@
   }
   .in-picture {
     margin: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
     font-size: var(--text-xs);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -1514,7 +1509,7 @@
   .meter span {
     display: block;
     height: 100%;
-    background: var(--accent);
+    background: var(--app-files, var(--accent));
   }
   .chapters {
     margin: 0;
@@ -1559,7 +1554,7 @@
     align-self: flex-start;
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     text-align: left;
   }
   .link:hover {
@@ -1574,7 +1569,7 @@
   .quick {
     flex-direction: row;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: var(--sp-3);
   }
   .stars {
@@ -1606,9 +1601,8 @@
     gap: 2px;
     height: 24px;
     padding: 0 4px 0 var(--sp-2);
-    border-radius: 99px;
+    border-radius: var(--radius-sm);
     background: var(--bg-sunken);
-    border: 1px solid var(--border);
     font-size: var(--text-xs);
     font-weight: 500;
     color: var(--fg-muted);
@@ -1631,7 +1625,7 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .chip-x:hover {
     background: var(--bg-hover);
@@ -1651,9 +1645,12 @@
   .chip-input:focus {
     outline: none;
   }
+  /* Words only, pulled out by the button's own padding so they stand on the
+     rail's left edge. */
   .add {
     align-self: flex-start;
-    color: var(--accent);
+    margin-left: calc(var(--sp-3) * -1);
+    color: var(--fg-muted);
   }
   .inline-form {
     display: flex;
@@ -1709,7 +1706,7 @@
   }
   .ptype {
     flex: none;
-    height: 32px;
+    height: var(--ctl);
     padding: 0 var(--sp-1);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -1722,9 +1719,8 @@
     flex-direction: column;
     gap: var(--sp-2);
     padding: var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
+    background: var(--bg-hover);
   }
   .keyrow,
   .row {
@@ -1763,7 +1759,7 @@
     user-select: text;
   }
   .faint {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .path {
     font-family: var(--font-mono);
@@ -1799,15 +1795,15 @@
   .use-kind {
     grid-column: 1 / -1;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .use-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--accent);
+    font-weight: 500;
+    color: var(--fg);
   }
   .use-when {
     font-size: var(--text-xs);

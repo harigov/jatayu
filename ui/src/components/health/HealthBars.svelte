@@ -47,7 +47,7 @@
     points,
     unit = '',
     goal = null,
-    color = 'var(--accent)',
+    color = 'var(--app-health, var(--accent))',
     height = 140,
     label,
     onpick,
@@ -236,7 +236,7 @@
     >
       <svg viewBox="0 0 {W} {svgH}" width="100%" height={svgH} aria-hidden="true" focusable="false">
         {#if unit}
-          <text x="0" y="10" class="t unit">{unit}</text>
+          <text x="0" y="10" class="t">{unit}</text>
         {/if}
 
         {#each ticks as t (t)}
@@ -300,14 +300,10 @@
   }
 
   .t {
-    fill: var(--fg-faint);
-    font-size: var(--text-xs);
+    fill: var(--fg-subtle);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
   }
-  .unit {
-    fill: var(--fg-subtle);
-  }
-
   /* The baseline the bars grow from, and the fainter rules the value ticks
      sit on. Hairlines, solid, a step off the surface. */
   .base {
@@ -317,7 +313,6 @@
   .grid {
     stroke: var(--border);
     stroke-width: 1;
-    opacity: 0.7;
   }
 
   .bar {
@@ -337,15 +332,17 @@
     stroke-width: 1;
     stroke-dasharray: 4 3;
   }
+  /* A halo of the card's own colour, so a bar behind does not cross the words. */
   .goal-text {
     fill: var(--fg-muted);
+    paint-order: stroke;
+    stroke: var(--bg-raised);
+    stroke-width: 4px;
   }
-
-  /* On a phone the tooltip is what opens the day: a finger-sized button. */
 
   .none {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 

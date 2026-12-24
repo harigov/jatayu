@@ -160,14 +160,13 @@
     width: 100%;
     height: 100%;
     padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-raised);
+    border-radius: var(--radius);
+    background: var(--bg-hover);
     text-align: left;
     transition: background var(--fast) var(--ease);
   }
   .preset:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
   }
   .preset b {
     font-size: var(--text-base);
@@ -182,7 +181,7 @@
     margin-top: auto;
     padding-top: var(--sp-1);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .actions {

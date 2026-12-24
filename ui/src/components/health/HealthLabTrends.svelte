@@ -670,7 +670,7 @@
     padding: 0 var(--sp-5);
     font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .end,
   .t-count {
@@ -688,7 +688,7 @@
     padding: var(--sp-3);
   }
   .t-name {
-    font-weight: 600;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -718,14 +718,13 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    height: 20px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--warning) 16%, transparent);
-    color: color-mix(in oklab, var(--warning) 55%, var(--fg));
+    color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
+  }
+  .mark :global(svg) {
+    color: var(--warning);
   }
 
   .chart {
@@ -751,13 +750,13 @@
     text-align: left;
     font-size: var(--text-xs);
     font-weight: 600;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     border-bottom: 1px solid var(--border);
   }
   td {
     padding: var(--sp-2) var(--sp-3);
     vertical-align: baseline;
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   tr.editing td {
     background: var(--bg-selected);
@@ -781,7 +780,7 @@
   }
   .link {
     color: var(--accent);
-    font-weight: 550;
+    font-weight: 500;
     text-align: left;
   }
   .link:hover {
@@ -799,7 +798,7 @@
     padding: var(--sp-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--bg);
+    background: var(--bg-raised);
   }
   .fields {
     display: grid;
@@ -820,7 +819,7 @@
   }
   .f > span {
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
   .editor input,
@@ -911,7 +910,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: var(--sp-2);
     padding: var(--sp-2) 0;
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   :global([data-phone]) td {
     padding: 1px 0;
@@ -936,7 +935,7 @@
   }
   :global([data-phone]) td.ref::before {
     content: 'Reference: ';
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   :global([data-phone]) td.from {
     grid-column: 1;
@@ -945,7 +944,7 @@
   }
   :global([data-phone]) td.from::before {
     content: 'From: ';
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   :global([data-phone]) td.acts {
     grid-column: 2;

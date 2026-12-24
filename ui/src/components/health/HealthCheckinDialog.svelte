@@ -598,7 +598,7 @@
     background: var(--bg-sunken);
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     overflow: hidden;
   }
   .pick:hover,
@@ -640,8 +640,7 @@
     position: absolute;
     top: 6px;
     right: 6px;
-    border: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--float);
   }
   .file-input {
     display: none;
@@ -670,7 +669,7 @@
     cursor: pointer;
     color: var(--fg-muted);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     padding: 4px 0;
   }
   .measure-tip {
@@ -704,7 +703,7 @@
     padding: 0;
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .link:hover {
     text-decoration: underline;
@@ -784,7 +783,7 @@
   }
   .size-head label {
     color: var(--fg-muted);
-    font-weight: 600;
+    font-weight: 500;
   }
   .word {
     color: var(--fg-subtle);
@@ -873,7 +872,7 @@
     height: var(--thumb);
     margin-top: calc((4px - var(--thumb)) / 2);
     border-radius: 50%;
-    border: 2px solid var(--bg-elevated, var(--bg));
+    border: 2px solid var(--card);
     background: var(--accent);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
   }
@@ -881,7 +880,7 @@
     width: var(--thumb);
     height: var(--thumb);
     border-radius: 50%;
-    border: 2px solid var(--bg-elevated, var(--bg));
+    border: 2px solid var(--card);
     background: var(--accent);
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
   }

@@ -128,7 +128,7 @@
           <label class="lab" for="pd-status">Status</label>
           <select
             id="pd-status"
-            class="pick"
+            class="pick field-quiet"
             value={draft.status}
             onchange={(e) => patch({ status: e.currentTarget.value as TaskStatus })}
           >
@@ -138,7 +138,7 @@
           <label class="lab" for="pd-priority">Priority</label>
           <select
             id="pd-priority"
-            class="pick"
+            class="pick field-quiet"
             value={draft.priority}
             onchange={(e) => patch({ priority: e.currentTarget.value as Priority })}
           >
@@ -150,7 +150,7 @@
           <label class="lab" for="pd-project">Project</label>
           <select
             id="pd-project"
-            class="pick"
+            class="pick field-quiet"
             value={draft.projectId ?? ''}
             onchange={(e) => patch({ projectId: e.currentTarget.value || null })}
           >
@@ -162,7 +162,7 @@
           <div class="pair">
             <input
               id="pd-due"
-              class="pick"
+              class="pick field-quiet"
               type="date"
               value={draft.dueDate ?? ''}
               onchange={(e) =>
@@ -172,7 +172,7 @@
                 })}
             />
             <input
-              class="pick time"
+              class="pick time field-quiet"
               type="time"
               aria-label="Due time"
               disabled={!draft.dueDate}
@@ -186,7 +186,7 @@
           <div class="pair">
             <input
               id="pd-estimate"
-              class="pick"
+              class="pick field-quiet"
               type="number"
               min="0"
               step="15"
@@ -239,7 +239,7 @@
 
         <div class="head"><span class="eyebrow">Notes</span></div>
         <textarea
-          class="notes"
+          class="notes field-quiet"
           rows="4"
           placeholder="Anything worth remembering about this"
           value={draft.notes}
@@ -257,7 +257,7 @@
     display: flex;
     flex-direction: column;
     background: var(--bg-panel);
-    border-left: 1px dashed color-mix(in oklab, var(--accent) 55%, var(--border));
+    border-left: 1px solid var(--border);
   }
 
   .top {
@@ -272,9 +272,12 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .badge :global(svg) {
+    color: var(--wing-ink);
   }
 
   .body {
@@ -284,10 +287,7 @@
 
   .why {
     margin: 0 0 var(--sp-3);
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: color-mix(in oklab, var(--accent) 8%, transparent);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
@@ -298,9 +298,9 @@
     background: none;
     resize: none;
     field-sizing: content;
-    font-family: var(--font-read);
     font-size: var(--text-lg);
-    font-weight: 550;
+    font-weight: 600;
+    letter-spacing: var(--track-title);
     line-height: var(--leading-snug);
     color: var(--fg);
     user-select: text;
@@ -321,34 +321,27 @@
     color: var(--fg-subtle);
   }
   .pick {
-    width: 100%;
     min-width: 0;
-    height: 28px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
+    height: var(--ctl-sm);
     font-size: var(--text-sm);
-    user-select: text;
-  }
-  .pick:focus {
-    border-color: var(--accent);
-  }
-  .pick:focus:not(:focus-visible) {
-    outline: none;
   }
   .pick:disabled {
     opacity: 0.45;
   }
   .pair {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sp-1);
     min-width: 0;
     align-items: center;
   }
+  /* A date and a time side by side, or one under the other when the rail is
+     too narrow to show both whole. */
+  .pair input[type='date'] {
+    flex: 1 1 140px;
+  }
   .pair .time {
-    flex: 0 0 82px;
+    flex: 0 0 112px;
   }
   .ro {
     min-width: 0;
@@ -358,7 +351,7 @@
   }
   .unit {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     white-space: nowrap;
   }
 
@@ -369,24 +362,13 @@
     padding: var(--sp-5) 0 var(--sp-2);
   }
 
+  /* Its words start under the heading; the field reaches past them. */
   .notes {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
+    width: calc(100% + var(--sp-4));
+    margin-inline: calc(-1 * var(--sp-2));
     font-family: var(--font-read);
-    font-size: var(--text-base);
     line-height: var(--leading-normal);
-    color: var(--fg);
     resize: vertical;
-    user-select: text;
-  }
-  .notes:focus {
-    border-color: var(--accent);
-  }
-  .notes:focus:not(:focus-visible) {
-    outline: none;
   }
 
   /* A phone: the whole of the screen under its top bar, over the list the
@@ -398,6 +380,7 @@
     z-index: 40;
     width: auto;
     border-left: 0;
+    background: var(--stage);
   }
   :global([data-phone]) .grid {
     grid-template-columns: 96px minmax(0, 1fr);
@@ -412,7 +395,14 @@
     font-size: var(--text-md);
   }
   :global([data-phone]) .pair .time {
-    flex: 0 0 120px;
+    flex: 0 0 140px;
+  }
+  :global([data-phone]) .unit {
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .notes {
+    width: 100%;
+    margin-inline: 0;
   }
   :global([data-phone]) .body {
     padding-bottom: var(--fab-clear);

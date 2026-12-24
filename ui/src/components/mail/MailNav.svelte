@@ -542,7 +542,9 @@
       oncontextmenu={(e: MouseEvent) => menu.show(e, mailboxMenu(row))}
     >
       {#if waiting > 0}
-        <span class="needs-reply" aria-label="{waiting} waiting on you">{waiting}</span>
+        <span class="needs-reply" aria-label="{waiting} waiting on you"
+          ><Icon name="reply" size={11} />{waiting}</span
+        >
       {/if}
       {#if row.waiting && row.waiting > 0}
         <span class="needs-reply" aria-label="{row.waiting} waiting in the Screener"
@@ -662,12 +664,12 @@
   :global(.side-row.warn),
   :global(.side-row.warn .side-icon) {
     color: var(--danger);
-    font-weight: 600;
+    font-weight: 500;
   }
   :global(.side-count.warn),
   :global(.side-row.sel .side-count.warn) {
     background: var(--danger);
-    color: #fff;
+    color: var(--fg-on-danger);
   }
   /* The rows, headings and counts are the shared sidebar's -- see app.css's
      "Sidebars". What is Mail's own: a nested account's folders set in under
@@ -680,18 +682,16 @@
   }
   .ghost-badge {
     display: flex;
-    color: var(--accent);
-    opacity: 0.85;
+    color: var(--wing-ink);
   }
   /* A quiet count of the replies waiting on the person beside the Inbox. */
   .needs-reply {
     flex: none;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: var(--section-tint);
-    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
@@ -710,10 +710,9 @@
   /* ── An account, folded or not ──────────────────────────────────── */
 
   .account {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding-right: var(--sp-1);
     border-radius: var(--radius);
   }
   .account:hover {
@@ -726,18 +725,26 @@
     align-items: center;
     gap: var(--sp-2);
     height: var(--side-row-h);
-    padding: 0 var(--sp-2);
+    padding: 0 var(--sp-3) 0 var(--sp-2);
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
     text-align: left;
+  }
+  /* Where the count is, which makes way for it. */
+  .account .sync-now {
+    position: absolute;
+    right: var(--sp-1);
+  }
+  .account:hover .side-count {
+    opacity: 0;
   }
   .chev {
     flex: none;
     display: grid;
     place-items: center;
     width: 14px;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     transition: transform var(--fast) var(--ease);
   }
   .chev.down {
@@ -753,7 +760,7 @@
   .status {
     padding: 2px var(--sp-3) var(--sp-1);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -768,7 +775,7 @@
 
   .hint {
     padding: var(--sp-3);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .link {
@@ -787,17 +794,24 @@
     height: 44px;
   }
   :global([data-phone]) .sync-now {
+    position: static;
     opacity: 1;
     width: 44px;
     height: 44px;
   }
+  :global([data-phone]) .account .side-count {
+    opacity: 1;
+  }
   :global([data-phone]) .side-nav :global(.side-row.nested) {
     padding-left: 34px;
+  }
+  :global([data-phone]) .status {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .status-link {
     display: inline-flex;
     align-items: center;
-    min-height: 36px;
+    min-height: 40px;
   }
   :global([data-phone]) .hint .link {
     min-height: 44px;

@@ -37,14 +37,14 @@
   }
   .then {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .plain kbd {
     min-width: 0;
     padding: 0;
     border: 0;
     background: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-weight: 500;
   }
   .plain .then {

@@ -47,6 +47,8 @@
     Nutrients,
     Supply,
   } from '../../lib/types'
+  import { NUMBERED_WEEK } from '../../lib/ui/week'
+  import DayPicker from '../ui/DayPicker.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Sheet from '../ui/Sheet.svelte'
@@ -66,15 +68,6 @@
     { value: 'weekly', label: 'On certain days of the week' },
     { value: 'everyNDays', label: 'Every few days' },
     { value: 'asNeeded', label: 'Only as needed' },
-  ]
-  const WEEKDAYS = [
-    { n: 1, label: 'Mon' },
-    { n: 2, label: 'Tue' },
-    { n: 3, label: 'Wed' },
-    { n: 4, label: 'Thu' },
-    { n: 5, label: 'Fri' },
-    { n: 6, label: 'Sat' },
-    { n: 7, label: 'Sun' },
   ]
   const COMMON_TAGS = ['thyroid', 'calcium', 'iron', 'insulin']
   const DOSE_WORDS = { taken: 'Taken', skipped: 'Skipped', missed: 'Missed' }
@@ -757,15 +750,8 @@
   </div>
 
   {#if sched.type === 'weekly'}
-    <div class="days" role="group" aria-label="Days of the week">
-      {#each WEEKDAYS as d (d.n)}
-        <button
-          class="chip"
-          class:on={sched.days.includes(d.n)}
-          aria-pressed={sched.days.includes(d.n)}
-          onclick={() => toggleDay(d.n)}>{d.label}</button
-        >
-      {/each}
+    <div class="days">
+      <DayPicker week={NUMBERED_WEEK} picked={sched.days} ontoggle={toggleDay} />
     </div>
   {:else if sched.type === 'everyNDays'}
     <div class="every">
@@ -1253,7 +1239,7 @@
     margin-top: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
     border-radius: var(--radius);
-    background: color-mix(in oklab, var(--warning) 10%, transparent);
+    background: var(--bg-sunken);
   }
   .not-read ul {
     margin: 0;
@@ -1297,15 +1283,14 @@
     min-width: 2.8em;
     height: 32px;
     padding: 0 var(--sp-2);
-    border: 1px solid var(--border-strong);
     border-radius: var(--radius);
-    background: var(--bg);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 600;
   }
   .unit-toggle:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .add-nutrient {
@@ -1347,7 +1332,7 @@
     font-size: var(--text-xs);
   }
   .faint {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .sr {
     position: absolute;
@@ -1362,9 +1347,6 @@
   }
 
   .days {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
     margin-top: var(--sp-3);
   }
   .chip {
@@ -1373,19 +1355,14 @@
     height: 28px;
     padding: 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-muted);
   }
   .chip:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
     color: var(--fg);
-  }
-  .chip.on {
-    background: var(--bg-selected);
-    border-color: transparent;
-    color: var(--accent);
   }
 
   .every {
@@ -1438,10 +1415,6 @@
     gap: var(--sp-1) var(--sp-2);
     margin-top: var(--sp-2);
   }
-  .tag.removable {
-    gap: 4px;
-    padding-right: 4px;
-  }
   .tag.removable button {
     display: grid;
     place-items: center;
@@ -1471,9 +1444,8 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-2);
-    padding: 4px var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
+    padding: 4px 0;
+    border-top: 1px solid var(--border);
     font-size: var(--text-sm);
     color: var(--fg);
   }
@@ -1511,9 +1483,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    padding: var(--sp-2) 0;
+    border-top: 1px solid var(--border);
   }
   .stepline {
     display: flex;
@@ -1552,8 +1523,8 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     One column of fields, and every small control -- the weekday chips, the
-     tags, the times -- a finger's size. */
+     One column of fields, and every small control -- the tags, the times -- a
+     finger's size. */
   :global([data-phone]) .grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1561,11 +1532,8 @@
     height: 40px;
   }
   :global([data-phone]) .chip {
-    height: 38px;
+    height: 40px;
     padding: 0 var(--sp-4);
-  }
-  :global([data-phone]) .days {
-    gap: var(--sp-2);
   }
   :global([data-phone]) .tag.removable {
     min-height: 34px;

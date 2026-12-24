@@ -537,7 +537,7 @@
   }
   .tname {
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
     color: var(--fg);
   }
   .tsum {
@@ -587,12 +587,12 @@
     padding: var(--sp-2) 0;
   }
   .row + .row {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-top: 1px solid var(--border);
   }
   .row.off .rname,
   .row.off .rsub,
   .row.off .rnote {
-    opacity: 0.55;
+    color: var(--fg-subtle);
   }
 
   .check {
@@ -624,17 +624,17 @@
   }
   .rname {
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
   .rsub {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   .rnote {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     line-height: var(--leading-snug);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
   }
   .refnote {
     font-size: var(--text-xs);

@@ -149,7 +149,7 @@
     display: grid;
     place-items: center;
     border-radius: var(--radius-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .ministep:hover {
     background: var(--bg-hover);
@@ -171,8 +171,8 @@
     display: grid;
     place-items: center;
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-faint);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .minday {
     position: relative;
@@ -195,8 +195,7 @@
     cursor: default;
   }
   .minday.out {
-    color: var(--fg-faint);
-    opacity: 0.6;
+    color: var(--fg-subtle);
   }
   /* Whatever the caller counts as "on" -- a visible range, an open entry --
      so the small month says where you are as well as where you could go. */
@@ -205,9 +204,14 @@
     color: var(--fg);
     font-weight: 600;
   }
+  /* Today is a disc, as on the grid. */
   .minday.today {
-    color: var(--mini-accent);
-    font-weight: 700;
+    justify-self: center;
+    width: 22px;
+    border-radius: 50%;
+    background: var(--mini-accent);
+    color: var(--fg-on-accent);
+    font-weight: 600;
   }
 
   .bump {
@@ -239,6 +243,9 @@
   :global([data-phone]) .roomy .minday {
     height: 36px;
     font-size: var(--text-base);
+  }
+  :global([data-phone]) .roomy .minday.today {
+    width: 36px;
   }
   :global([data-phone]) .roomy .bump {
     bottom: 4px;

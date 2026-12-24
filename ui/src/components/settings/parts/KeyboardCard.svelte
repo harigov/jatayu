@@ -115,9 +115,7 @@
   <div class="set-pad set-buttons">
     {#if status?.computer}
       <button
-        class="btn"
-        class:btn-primary={!ready}
-        class:btn-outline={ready}
+        class="btn btn-outline"
         disabled={busy}
         onclick={() => void run(() => api.keyboardSetup())}
       >

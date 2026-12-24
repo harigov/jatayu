@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Choose the category an app or a site counts under: a small chip that
-  // reads as the current one, and a popover listing every category.
+  // Choose the category an app or a site counts under: a dot and a word
+  // that read as the current one, and a popover listing every category.
   //
   // Answers with a label patch rather than an id, because there are three
   // things somebody can mean and an id spells only two of them: a category
@@ -152,8 +152,9 @@
       <span class="name">{current.name}</span>
     {:else}
       <span class="dot empty"></span>
-      <span class="name none">Uncategorised</span>
+      <span class="name">Uncategorised</span>
     {/if}
+    <span class="open" aria-hidden="true"><Icon name="chevron" size={10} weight={2} /></span>
   </button>
 
   <!-- On a phone the list is a sheet over the screen, and back puts it away. -->
@@ -185,7 +186,7 @@
         {/if}
       {/snippet}
       {#snippet none()}
-        <p class="empty">No categories yet. Type a name to make one.</p>
+        <p class="nothing">No categories yet. Type a name to make one.</p>
       {/snippet}
     </SearchList>
   </Popover>
@@ -197,35 +198,42 @@
     min-width: 0;
   }
 
-  /* A quiet pill: the category reads as a word with its swatch until the
-     pointer is on it. */
+  /* A dot and a word, not a pill: a list of these down a page is a column
+     of metadata, and it shows that it can be pressed when pointed at. A
+     suggestion is drawn a shade quieter than a choice. */
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     max-width: 100%;
-    height: 24px;
+    height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
     color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 550;
     transition: background var(--fast) var(--ease);
+  }
+  .chip.suggested {
+    color: var(--fg-subtle);
   }
   .chip:hover:not(:disabled),
   .chip[aria-expanded='true'] {
-    background: var(--bg-active);
+    background: var(--bg-hover);
     color: var(--fg);
   }
   .chip:disabled {
     opacity: 0.45;
   }
-  /* A suggestion, not a choice: the same chip, in a lighter voice. */
-  .chip.suggested {
-    background: none;
-    border: 1px dashed var(--border-strong);
-    color: var(--fg-subtle);
+  .open {
+    display: inline-flex;
+    flex: none;
+    rotate: 90deg;
+    opacity: 0;
+  }
+  .chip:hover:not(:disabled) .open,
+  .chip:focus-visible .open,
+  .chip[aria-expanded='true'] .open {
+    opacity: 1;
   }
 
   .name {
@@ -234,10 +242,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .name.none {
-    color: var(--fg-faint);
-  }
-
   .dot {
     flex: none;
     width: 8px;
@@ -267,21 +271,24 @@
     flex: 1;
   }
 
-  .empty {
+  .nothing {
     margin: 0;
     padding: var(--sp-3) var(--sp-2);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     The chip is a finger tall, and the list is a sheet under the status
+     The chip is a finger tall its chevron always there, and the list is a sheet under the status
      bar over a scrim -- a popover hung from a chip in the middle of a
      scrolling list was cut off by it and too small to choose from. */
   :global([data-phone]) .chip {
-    height: 34px;
-    padding: 0 var(--sp-3);
+    height: 40px;
+    padding: 0 var(--sp-3) 0 0;
     font-size: var(--text-sm);
+  }
+  :global([data-phone]) .open {
+    opacity: 1;
   }
   :global([data-phone]) .host :global(.pop),
   :global([data-phone]) .host.right :global(.pop) {

@@ -322,7 +322,7 @@
       {/snippet}
       {#snippet action()}
         <div class="actions">
-          <button class="btn btn-primary" onclick={() => void files.reload()}>Try again</button>
+          <button class="btn btn-outline" onclick={() => void files.reload()}>Try again</button>
           {#if files.local}
             <button class="btn" onclick={() => void files.chooseFolder()}>Choose another…</button>
           {/if}
@@ -387,12 +387,10 @@
         {/if}
       {:else}
         {#if inside.length > 0}{@render found()}{/if}
-        {#if view === 'browse' && list.length === 0 && !searching}
-          <!-- Folders and nothing else: say how a file gets in, as the empty
-               folder does. -->
-          <p class="hint folder-hint">
-            {phone.on ? 'Press Add to put files in here.' : 'Drag files in, or press Add files.'}
-          </p>
+        {#if view === 'browse' && list.length === 0 && !searching && !phone.on}
+          <!-- Folders and nothing else: say that a file can be dropped here,
+               as the empty folder does. -->
+          <p class="hint folder-hint">Drag files in, or press Add files.</p>
         {/if}
         {#if files.layout === 'list'}
           <FilesList />
@@ -471,7 +469,10 @@
   .folder-hint {
     flex: none;
     margin: 0;
-    padding: var(--sp-1) var(--sp-6) var(--sp-2);
+    padding: var(--sp-1) var(--sp-4) var(--sp-2);
+  }
+  :global([data-phone]) .folder-hint {
+    padding-inline: 10px;
   }
   .several {
     flex: 1;
@@ -489,7 +490,7 @@
   }
   .several-count {
     font-size: var(--text-md);
-    font-weight: 620;
+    font-weight: 600;
   }
   .several-size {
     font-size: var(--text-sm);
@@ -516,7 +517,7 @@
     inset: 0;
     z-index: 3;
     width: auto;
-    background: var(--bg-panel);
+    background: var(--stage);
   }
 
   /* What the search found inside documents: a short list above the files
@@ -559,13 +560,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg);
   }
   .hit-place {
     flex: none;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   .hit-snippet {
@@ -596,7 +597,7 @@
     font-size: var(--text-sm);
   }
   .faint {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   code {
     padding: 1px 6px;
@@ -641,6 +642,6 @@
     border-radius: var(--radius-pill);
     background: var(--accent);
     color: var(--fg-on-accent);
-    font-weight: 600;
+    font-weight: 500;
   }
 </style>

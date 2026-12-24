@@ -50,13 +50,13 @@
 
   .label {
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
 
   time {
     font-size: var(--text-lg);
-    font-weight: 620;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
     color: var(--fg);

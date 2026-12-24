@@ -580,8 +580,8 @@
   }
 
   .hint {
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
     line-height: 1.5;
   }
 
@@ -595,15 +595,13 @@
   }
 
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
   }
 
   .note {
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
@@ -624,7 +622,7 @@
   }
 
   .side-row.add {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .picker {
@@ -670,9 +668,6 @@
   .summary {
     display: grid;
     gap: var(--sp-2);
-    padding: var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
   }
 
   .gist {
@@ -716,7 +711,7 @@
     gap: var(--sp-2);
     padding: var(--sp-3);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
   }
 
   .field-row {
@@ -746,7 +741,7 @@
 
   .subname {
     color: var(--fg);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .subgist {

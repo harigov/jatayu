@@ -241,12 +241,12 @@
   .md :global(h5),
   .md :global(h6) {
     font-size: inherit;
-    font-weight: 650;
+    font-weight: 600;
     line-height: var(--leading-snug);
     margin: 0.8em 0 0;
   }
   .md :global(strong) {
-    font-weight: 650;
+    font-weight: 600;
   }
   .md :global(del) {
     color: var(--fg-subtle);
@@ -256,10 +256,7 @@
   }
   .md :global(.file-chip) {
     max-width: 100%;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
+    padding: 0;
     color: var(--accent);
     font: inherit;
     font-size: 0.92em;
@@ -294,22 +291,19 @@
     font-family: var(--font-mono);
     font-size: 0.88em;
     padding: 0.05em 0.3em;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
+    border-radius: var(--radius-xs);
+    background: var(--bg-hover);
   }
   .md :global(pre) {
     margin: 0;
     padding: var(--sp-2);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
+    background: var(--bg-hover);
     overflow-x: auto;
     font-size: var(--text-sm);
   }
   .md :global(pre code) {
     padding: 0;
-    border: none;
     background: none;
     font-size: inherit;
     white-space: pre;
@@ -329,8 +323,7 @@
     text-align: left;
   }
   .md :global(th) {
-    background: var(--bg-sunken);
-    font-weight: 650;
+    font-weight: 600;
   }
 
   .picture {
@@ -365,9 +358,8 @@
   .missing {
     margin: 0;
     padding: var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;

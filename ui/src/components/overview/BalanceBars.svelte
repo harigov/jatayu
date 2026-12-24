@@ -128,7 +128,7 @@
      to say. */
   .row.quiet .label,
   .row.quiet .value {
-    opacity: 0.5;
+    color: var(--fg-subtle);
   }
 
   .label {
@@ -140,15 +140,12 @@
        text, and the swatch beside it carries the identity. */
     color: var(--fg);
     font-size: var(--text-sm);
-    /* Once inherited from the global form label, and kept as it looked. */
-    font-weight: 600;
-    margin-bottom: var(--sp-2);
   }
 
   .swatch {
     flex: none;
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
   }
 

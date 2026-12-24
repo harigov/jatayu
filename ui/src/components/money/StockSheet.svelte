@@ -398,7 +398,7 @@
     width: 100%;
     min-height: 40px;
     padding: var(--sp-2);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     text-align: left;
   }
   .matches button:hover,

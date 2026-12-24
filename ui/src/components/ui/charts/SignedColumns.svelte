@@ -123,7 +123,7 @@
   .axis {
     display: flex;
     gap: 2px;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .axis span {

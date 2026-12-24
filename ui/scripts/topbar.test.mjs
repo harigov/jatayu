@@ -34,12 +34,25 @@ got = fit(three, 0)
 check('with none, everything is in the ⋯', [ids(got.shown), ids(got.rest).length], [[], 3])
 
 got = fit({ ...three, more: () => [] }, 400)
-check('rows of its own draw the ⋯ beside every button', [got.shown.length, got.more], [3, true])
+check(
+  'rows of its own draw the ⋯, which is one of the three',
+  [got.shown.length, got.more],
+  [2, true],
+)
+got = fit({ ...three, actions: [...three.actions, action('sort')] }, 400)
+check('a fourth button is in the ⋯, whatever the room', ids(got.shown), ['add', 'filter'])
 got = fit({ ...three, search: false }, 400)
 check('so does a search that gave up its room', got.more, true)
 
 got = fit({ title: 'Goals', actions: [action('add')] }, 0)
 check('one action alone is its own button, not a ⋯ over one row', ids(got.shown), ['add'])
+
+got = fit({ ...three, search: true }, 400)
+check(
+  'the search button is one of the three: the main thing, the ⋯ and it',
+  [ids(got.shown), got.more],
+  [['add'], true],
+)
 
 const long = {
   title: 'Everything I ever meant to read',
@@ -56,6 +69,7 @@ const stepped = {
 }
 got = fit(stepped, titleRoom(three) + STEP * 2 + BUTTON * 2)
 check('the chevrons have their room before the actions', ids(got.shown), ['add'])
+check('and count for one of the three', ids(fit(stepped, 800).shown), ['add'])
 check(
   'and so does the way back',
   ids(fit({ ...three, back: { label: '', run() {} } }, titleRoom(three) + BUTTON * 3).shown),

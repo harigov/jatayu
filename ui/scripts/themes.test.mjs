@@ -196,7 +196,7 @@ for (const theme of THEMES) {
   check(`${theme.id}: frame.text is --fg`, theme.frame.text, decls.get('--fg'))
   check(`${theme.id}: frame.subtle is --fg-subtle`, theme.frame.subtle, decls.get('--fg-subtle'))
   if (!theme.glass)
-    check(`${theme.id}: a flat frame.page is --bg`, theme.frame.page, decls.get('--bg'))
+    check(`${theme.id}: a flat frame.page is --surface`, theme.frame.page, decls.get('--surface'))
   // Menus and popovers stand over text, and a webview may draw no blur
   // under them: at 0.8 the words under a context menu read through its own.
   const float = alphaOf(decls.get('--float') ?? '')

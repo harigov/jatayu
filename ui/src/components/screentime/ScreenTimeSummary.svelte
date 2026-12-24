@@ -69,13 +69,13 @@
     align-self: flex-start;
     align-items: center;
     gap: var(--sp-2);
-    height: 28px;
+    height: var(--ctl-sm);
     padding: 0 4px 0 var(--sp-3);
     border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
+    background: var(--bg-hover);
+    color: var(--fg);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
   }
   .dot {
     flex: none;

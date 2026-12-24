@@ -285,18 +285,18 @@
   .choices select {
     min-width: 0;
     max-width: 100%;
-    height: 28px;
-    padding: 0 var(--sp-1);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
+    height: var(--ctl);
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
     color: var(--fg);
     font: inherit;
     font-size: var(--text-sm);
   }
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   :global([data-phone]) .choices select {

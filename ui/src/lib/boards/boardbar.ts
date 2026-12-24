@@ -4,10 +4,11 @@
 // its own (the mail home, the Feed's home) draws them with `BoardTools`.
 
 import type { Board } from './board.svelte'
+import type { IconName } from '../icons'
 import type { TopBarAction } from '../ui/topbar'
 
 /** `add` opens the catalogue: it sets what the page binds to `BoardGrid`'s `adding`. */
-export function boardActions(board: Board, add: () => void): TopBarAction[] {
+export function boardActions(board: Board, add: () => void): (TopBarAction & { icon: IconName })[] {
   return [
     { id: 'add', label: 'Add a card', icon: 'plus', run: add },
     {

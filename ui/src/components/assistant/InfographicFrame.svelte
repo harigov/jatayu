@@ -124,7 +124,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     overflow: hidden;
-    background: var(--bg-hover);
+    background: var(--bg-raised);
   }
   iframe {
     display: block;

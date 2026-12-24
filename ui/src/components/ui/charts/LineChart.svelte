@@ -290,7 +290,7 @@
   }
   .end {
     fill: var(--c);
-    stroke: var(--surface);
+    stroke: var(--card);
     stroke-width: 2;
   }
   .guide {
@@ -298,7 +298,7 @@
     stroke-width: 1;
   }
   .here {
-    fill: var(--surface);
+    fill: var(--card);
     stroke: var(--c);
     stroke-width: 2;
   }
@@ -310,7 +310,7 @@
     justify-content: space-between;
     gap: var(--sp-2);
     padding-top: var(--sp-1);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }

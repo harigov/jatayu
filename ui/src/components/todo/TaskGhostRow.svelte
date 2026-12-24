@@ -43,7 +43,7 @@
   .meta {
     margin-left: var(--sp-2);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     white-space: nowrap;
   }
 </style>

@@ -155,7 +155,8 @@
     gap: var(--sp-2);
     padding: var(--sp-4);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: var(--radius-lg);
+    background: var(--bg-raised);
     min-width: 0;
   }
   textarea.field {

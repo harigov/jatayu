@@ -498,5 +498,6 @@
   }
   :global([data-phone]) .note {
     padding: var(--sp-2) var(--sp-4);
+    font-size: var(--text-sm);
   }
 </style>

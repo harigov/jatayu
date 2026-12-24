@@ -496,16 +496,13 @@
   .side-icon.today {
     color: var(--star);
   }
-  /* Something has already slipped, which is worth a colour -- and the
-     danger colour wins over the accent the badge would otherwise wear, open
-     or not. */
+  /* Something has already slipped, which is worth a colour. */
   .side-count.strong.late {
-    background: color-mix(in oklab, var(--danger) 14%, transparent);
     color: var(--danger);
   }
   /* A paused project or goal is still there, just not shouting. */
   .side-nav :global(.side-row.paused .side-text) {
-    opacity: 0.6;
+    color: var(--fg-subtle);
   }
 
   .side-nav :global(.side-row.quiet .side-text) {
@@ -531,7 +528,7 @@
      state reads across the whole bar. */
   .gtrack {
     position: relative;
-    width: 28px;
+    width: 16px;
     height: 4px;
     border-radius: 2px;
     background: color-mix(in oklab, var(--dot) 22%, transparent);
@@ -556,12 +553,12 @@
     padding: var(--sp-2) var(--sp-3);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .logged {
     padding: 0 var(--sp-3);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */

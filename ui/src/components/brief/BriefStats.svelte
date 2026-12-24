@@ -130,16 +130,15 @@
     align-items: center;
     gap: var(--sp-2);
     color: var(--fg);
-    font-size: var(--text-2xl);
+    font-size: var(--text-xl);
     font-weight: 600;
-    letter-spacing: -0.015em;
     line-height: var(--leading-tight);
     white-space: nowrap;
   }
 
   .glyph {
     display: flex;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .label {
@@ -154,22 +153,13 @@
 
   .label.flag {
     color: var(--fg-muted);
-    font-weight: 550;
+    font-weight: 500;
   }
 
   .alert {
     display: flex;
     flex: none;
     color: var(--warning);
-  }
-
-  /* The warning hue, at a wash, behind the tile that holds one. */
-  .tile.warn {
-    background: linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--warning) 9%, transparent),
-      transparent 80%
-    );
   }
 
   .compact .band {
@@ -179,10 +169,18 @@
     padding: var(--sp-2) var(--sp-3);
   }
   .compact .value {
-    font-size: var(--text-xl);
     white-space: normal;
   }
   .compact .label {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
+  }
+
+  /* A phone: two to a row, so a label is not cut across two lines, and an odd
+     last one takes the row. */
+  :global([data-phone]) .band {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :global([data-phone]) .tile:last-child:nth-child(odd) {
+    grid-column: span 2;
   }
 </style>

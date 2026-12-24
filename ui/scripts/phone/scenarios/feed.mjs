@@ -424,7 +424,6 @@ const scenarios = [
     },
   },
   { name: 'source-podcast', run: chooseRow('The Slow Hour') },
-  { name: 'source-folder', run: chooseRow('Engineering') },
 
   // The pages that are not a list of stories.
   { name: 'upnext', run: chooseRow('Up Next') },

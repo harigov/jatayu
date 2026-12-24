@@ -1288,8 +1288,9 @@ for (const hostile of ['constructor', '__proto__', 'hasOwnProperty', 'toString']
 {
   const plain = renderBody(doc(GMAIL), options)
   assert.equal(plain.paper, false)
-  assert.ok(added(plain.html).includes(`background:${MAIL_CARD.dark}`), 'on the card, dark')
-  assert.ok(added(plain.html).includes('padding:0'), 'with no box inside the card')
+  assert.ok(added(plain.html).includes('html{background:transparent}'), "on the thread's page")
+  assert.ok(!added(plain.html).includes(MAIL_CARD.dark), 'and not a box of a colour near it')
+  assert.ok(added(plain.html).includes('padding:0'), 'with no margin of its own')
   assert.ok(added(plain.html).includes('hr{'), "a rule is drawn in the page's own colours")
   assert.ok(!plain.html.includes('Earlier words'))
   assert.ok(plain.hasHistory)
@@ -1298,7 +1299,7 @@ for (const hostile of ['constructor', '__proto__', 'hasOwnProperty', 'toString']
   )
 
   const light = renderBody(doc(GMAIL), { ...options, dark: false })
-  assert.ok(added(light.html).includes(`background:${MAIL_CARD.light}`), 'on the card, light')
+  assert.ok(added(light.html).includes('html{background:transparent}'), 'in the light too')
   assert.ok(added(light.html).includes('color-scheme:light'))
 
   for (const dark of [true, false]) {

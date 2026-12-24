@@ -877,9 +877,7 @@
   }
   .provider.on {
     border-color: var(--accent);
-  }
-  .provider.recommended {
-    border-color: var(--accent);
+    box-shadow: inset 0 0 0 0.5px var(--accent);
   }
   .provider:disabled {
     opacity: 0.7;
@@ -887,12 +885,9 @@
   }
   .provider .badge {
     margin-left: var(--sp-2);
-    padding: 1px 7px;
-    border: 1px solid var(--accent);
-    border-radius: 999px;
     font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--accent);
+    font-weight: 400;
+    color: var(--fg-subtle);
   }
   .note {
     color: var(--fg);
@@ -920,16 +915,18 @@
     gap: var(--sp-2);
   }
   .chip {
-    padding: 4px 12px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: transparent;
+    height: var(--ctl-sm);
+    padding: 0 var(--sp-3);
+    border: none;
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
     color: var(--fg-muted);
     cursor: pointer;
   }
   .chip.on {
-    border-color: var(--accent);
+    background: var(--bg-active);
     color: var(--fg);
+    font-weight: 500;
   }
   .rows {
     display: flex;
@@ -948,7 +945,7 @@
     border-bottom: 1px solid var(--border);
   }
   .slot {
-    font-weight: 600;
+    font-weight: 500;
   }
   .where {
     font-size: var(--text-sm);

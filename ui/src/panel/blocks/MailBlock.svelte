@@ -123,7 +123,7 @@
 
   .name {
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -148,7 +148,7 @@
 
   .subject {
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }

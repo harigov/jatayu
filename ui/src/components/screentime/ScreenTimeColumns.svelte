@@ -29,7 +29,7 @@
   // their figures -- so the colour here only reinforces what that list says.
   //
   // The house marks: at most 20px wide, 4px rounded at the data end and
-  // square on the baseline, a 2px surface gap between segments, one solid
+  // square on the baseline, a 1px surface gap between segments, one solid
   // hairline for the axis. Only the tallest column is labelled; everything
   // else is in each column's tooltip and accessible name.
   //
@@ -230,7 +230,7 @@
   .col {
     display: flex;
     flex-direction: column-reverse;
-    gap: 2px;
+    gap: 1px;
     width: 100%;
     max-width: 20px;
     border-radius: 4px 4px 0 0;
@@ -238,7 +238,7 @@
   }
   .seg {
     flex-basis: 0;
-    min-height: 1px;
+    min-height: 0;
   }
 
   .peak {
@@ -275,8 +275,9 @@
     display: flex;
     justify-content: center;
     white-space: nowrap;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-2xs);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
 
@@ -291,21 +292,29 @@
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
   }
+  /* A day or week of columns can be opened: the way there shares the head's
+     line, above what the column holds. */
   .readout.pickable {
-    min-height: 6.6em;
+    align-content: flex-start;
+    min-height: calc(36px + 2.8em);
   }
   .r-head {
     flex: 1 1 100%;
     color: var(--fg);
   }
+  .readout.pickable .r-head {
+    flex: 1 1 0;
+  }
   .r-head strong {
-    font-weight: 650;
+    font-weight: 600;
     margin-right: var(--sp-1);
   }
   .r-parts {
     flex: 1 1 100%;
-    font-size: var(--text-xs);
     color: var(--fg-subtle);
+  }
+  .readout.pickable .r-head ~ .r-parts {
+    order: 1;
   }
   .r-go {
     display: inline-flex;
@@ -313,6 +322,6 @@
     gap: var(--sp-1);
     min-height: 36px;
     color: var(--accent);
-    font-weight: 600;
+    font-weight: 500;
   }
 </style>

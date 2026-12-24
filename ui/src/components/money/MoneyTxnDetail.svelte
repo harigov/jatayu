@@ -118,7 +118,7 @@
         <span class="meta">
           <!-- A phone's top bar says the date. -->
           {#if !phone.on}<span>{longDate(txn.date)}</span>{/if}
-          {#if txn.pending}<span class="tag">Pending</span>{/if}
+          {#if txn.pending}<span class="pending">Pending</span>{/if}
           {#if account}
             <span class="acct">{account.name}{account.mask ? ` ··${account.mask}` : ''}</span>
           {/if}
@@ -241,7 +241,7 @@
     gap: 2px;
   }
   .hero.excluded {
-    opacity: 0.7;
+    color: var(--fg-subtle);
   }
   .payee {
     font-size: var(--text-md);
@@ -260,6 +260,11 @@
     color: var(--fg-subtle);
   }
 
+  .pending {
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+
   section {
     display: flex;
     flex-direction: column;
@@ -270,7 +275,7 @@
     margin-bottom: 2px;
   }
   .field.small {
-    height: 32px;
+    height: var(--ctl);
     font-size: var(--text-sm);
   }
   .note {
@@ -291,7 +296,7 @@
     margin-top: var(--sp-1);
     color: var(--accent);
     font-size: var(--text-sm);
-    font-weight: 550;
+    font-weight: 500;
     text-align: left;
     overflow-wrap: anywhere;
   }
@@ -321,7 +326,7 @@
   }
   .toggle b {
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: 500;
   }
   .toggle small {
     font-size: var(--text-xs);
@@ -359,6 +364,10 @@
   }
   :global([data-phone]) .body {
     padding: var(--sp-2) var(--sp-4) var(--fab-clear);
+  }
+  :global([data-phone]) .hint,
+  :global([data-phone]) .toggle small {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .field.small {
     height: 44px;

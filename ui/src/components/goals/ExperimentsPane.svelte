@@ -142,14 +142,15 @@
   }
   h2 {
     margin: 0 0 var(--sp-2);
-    font-size: var(--text-lg);
-    font-weight: 650;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--fg-muted);
   }
   .plain {
     display: flex;
     flex-direction: column;
     gap: 1px;
-    margin: 0;
+    margin: 0 calc(-1 * var(--sp-2));
     padding: 0;
     list-style: none;
   }
@@ -161,14 +162,13 @@
     width: 100%;
     min-height: var(--row-h);
     padding: var(--sp-2);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     color: var(--fg-muted);
     text-align: left;
     font-size: var(--text-base);
   }
   .rowbtn:hover {
     background: var(--bg-hover);
-    color: var(--fg);
   }
   .q {
     flex: 1 1 14rem;
@@ -178,16 +178,13 @@
   }
   .goal,
   .by {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
   .pill {
-    padding: 1px var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 16%, var(--bg-hover));
-    color: var(--fg);
+    color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   :global([data-phone]) .list {
@@ -195,5 +192,8 @@
   }
   :global([data-phone]) .rowbtn {
     min-height: 48px;
+  }
+  :global([data-phone]) .pill {
+    font-size: var(--text-sm);
   }
 </style>

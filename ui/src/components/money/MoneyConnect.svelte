@@ -87,7 +87,7 @@
           yet. They go under Settings → Money and are sealed in the vault.
         </span>
       </div>
-      <button class="btn btn-primary" onclick={openSettings}>Open Settings → Money</button>
+      <button class="btn btn-sm btn-outline" onclick={openSettings}>Open Settings → Money</button>
     </div>
   {/if}
 {:else if showing}
@@ -168,7 +168,7 @@
   .lead {
     margin: 0;
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
 
@@ -192,17 +192,15 @@
     padding: var(--sp-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--bg);
+    background: var(--bg-raised);
     text-align: left;
   }
   .keys-mark {
     flex: none;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--bg-sunken);
+    width: 16px;
+    height: 16px;
     color: var(--fg-subtle);
   }
   .keys-text {

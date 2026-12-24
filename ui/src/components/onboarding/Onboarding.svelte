@@ -72,7 +72,7 @@
 </script>
 
 <div class="onboarding scroll">
-  <div class="card frost">
+  <div class="card">
     <div class="mark"><Logo size={40} tile /></div>
 
     <div class="phone-progress">
@@ -164,24 +164,14 @@
   .onboarding {
     height: 100%;
     padding: var(--sp-10) var(--sp-4);
-    background: radial-gradient(
-      1000px 520px at 50% -10%,
-      color-mix(in oklab, var(--accent) 11%, transparent),
-      transparent 70%
-    );
+    background: var(--bg);
   }
 
+  /* One plain column on the page. */
   .card {
-    width: min(720px, 100%);
+    width: min(560px, 100%);
     margin: 0 auto;
-    padding: var(--sp-8) var(--sp-6) var(--sp-5);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg);
-    /* Frosted over the window's backdrop (`.frost`), which needs it placed
-       and stacked. */
-    position: relative;
-    z-index: 0;
+    padding: var(--sp-8) 0 var(--sp-5);
   }
 
   .mark {
@@ -204,7 +194,7 @@
     align-items: center;
     gap: 4px;
     padding: 2px var(--sp-3);
-    border: 1px solid var(--border);
+    border: none;
     border-radius: var(--radius-pill);
     background: none;
     color: var(--fg-faint);
@@ -212,17 +202,15 @@
     font-size: var(--text-xs);
   }
   .pill.now {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--fg-on-accent);
-    font-weight: 650;
+    background: var(--bg-active);
+    color: var(--fg);
+    font-weight: 500;
   }
   .pill.done {
-    color: var(--accent);
+    color: var(--fg-subtle);
     cursor: pointer;
   }
   .pill.skipped {
-    border-style: dashed;
     color: var(--fg-muted);
     cursor: pointer;
   }
@@ -233,10 +221,9 @@
 
   h1 {
     margin: var(--sp-5) 0 var(--sp-5);
-    font-family: var(--font-read);
     font-size: var(--text-2xl);
-    font-weight: 650;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: var(--track-title);
     text-align: center;
     outline: none;
   }
@@ -278,17 +265,12 @@
      and the safe-area insets sit on the card so the page scrolls edge to edge. */
   :global([data-phone]) .onboarding {
     padding: 0;
-    background: var(--bg);
   }
   :global([data-phone]) .card {
     width: 100%;
     min-height: 100%;
     padding: calc(var(--safe-top) + var(--sp-4)) calc(var(--safe-right) + var(--sp-4)) 0
       calc(var(--safe-left) + var(--sp-4));
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-    background: var(--bg);
   }
   :global([data-phone]) .mark :global(svg),
   :global([data-phone]) .mark :global(img) {
@@ -362,7 +344,7 @@
     margin-right: calc(-1 * var(--sp-4));
     padding: var(--sp-3) var(--sp-4) calc(var(--safe-bottom) + var(--sp-3));
     border-top: 1px solid var(--border);
-    background: var(--bg);
+    background: var(--card);
   }
   /* The keyboard would sit on top of it: let it scroll with the page instead. */
   :global(:root[data-keyboard][data-phone]) .onboarding :global(.save-row) {

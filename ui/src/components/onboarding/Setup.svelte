@@ -148,7 +148,7 @@
 </script>
 
 <div class="setup scroll">
-  <form class="card frost" onsubmit={submit}>
+  <form class="card" onsubmit={submit}>
     <div class="mark"><Logo size={46} tile /></div>
     <h1>Jatayu</h1>
     <p class="sub">Your private space for notes, tasks, mail and more. Let’s set it up.</p>
@@ -329,8 +329,8 @@
     display: flex;
     gap: 0.25rem;
     padding: 0.2rem;
-    border: 1px solid var(--border);
     border-radius: var(--radius);
+    background: var(--bg-sunken);
     margin-bottom: 0.4rem;
   }
 
@@ -353,8 +353,9 @@
 
   .modes button.on {
     background: var(--bg-raised);
+    box-shadow: var(--shadow-sm);
     color: var(--fg);
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .devices {
@@ -377,24 +378,14 @@
   .setup {
     height: 100%;
     padding: var(--sp-10) var(--sp-4);
-    background: radial-gradient(
-      1000px 520px at 50% -10%,
-      color-mix(in oklab, var(--accent) 11%, transparent),
-      transparent 70%
-    );
+    background: var(--bg);
   }
 
+  /* One plain column on the page. */
   .card {
     width: min(440px, 100%);
     margin: 0 auto;
-    padding: var(--sp-8) var(--sp-6) var(--sp-6);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg);
-    /* Frosted over the window's backdrop (`.frost`), which needs it placed
-       and stacked. */
-    position: relative;
-    z-index: 0;
+    padding: var(--sp-8) 0 var(--sp-6);
   }
 
   .mark {
@@ -402,10 +393,9 @@
     justify-content: center;
   }
   h1 {
-    font-family: var(--font-read);
     font-size: var(--text-2xl);
-    font-weight: 650;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: var(--track-title);
     text-align: center;
     margin-top: var(--sp-2);
   }
@@ -440,7 +430,7 @@
   }
   .option.on {
     border-color: var(--accent);
-    background: color-mix(in oklab, var(--accent) 6%, transparent);
+    box-shadow: inset 0 0 0 0.5px var(--accent);
   }
   .option input {
     margin-top: 2px;
@@ -449,7 +439,7 @@
   }
   .option.danger.on {
     border-color: var(--danger);
-    background: color-mix(in oklab, var(--danger) 7%, transparent);
+    box-shadow: inset 0 0 0 0.5px var(--danger);
   }
 
   .opt-body {
@@ -458,7 +448,7 @@
     gap: 2px;
   }
   .opt-name {
-    font-weight: 550;
+    font-weight: 500;
   }
   .opt-desc {
     font-size: var(--text-sm);
@@ -468,9 +458,6 @@
 
   .warn {
     margin-top: var(--sp-3);
-    padding: var(--sp-3);
-    border-radius: var(--radius);
-    background: color-mix(in oklab, var(--warning) 12%, transparent);
     color: color-mix(in oklab, var(--warning) 80%, var(--fg));
   }
 
@@ -479,7 +466,7 @@
   }
   .wide {
     width: 100%;
-    height: 38px;
+    height: var(--ctl-lg);
     margin-top: var(--sp-6);
   }
   .where {
@@ -506,9 +493,6 @@
     min-height: 100%;
     padding: calc(var(--safe-top) + var(--sp-6)) calc(var(--safe-right) + var(--sp-4))
       calc(var(--safe-bottom) + var(--sp-6)) calc(var(--safe-left) + var(--sp-4));
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
   }
   :global([data-phone]) .modes .full {
     display: none;
@@ -523,7 +507,7 @@
     min-height: 44px;
   }
   :global([data-phone]) .wide {
-    height: 48px;
+    height: 44px;
   }
   :global([data-phone]) .option {
     min-height: 44px;

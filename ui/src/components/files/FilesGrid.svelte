@@ -506,11 +506,20 @@
     border-radius: var(--radius);
     overflow: hidden;
   }
-  .tile.sel .art {
-    outline: 3px solid var(--accent);
-    outline-offset: -3px;
+  /* The ring is drawn over the picture: an outline on the box would be
+     painted under it. */
+  .tile.sel .art::after,
+  .grid:focus-visible .tile.cursor:not(.sel) .art::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--accent);
+    border-radius: inherit;
+    pointer-events: none;
   }
-  .grid:focus-visible .tile.cursor:not(.sel) .art,
+  .grid:focus-visible .tile.cursor:not(.sel) .art::after {
+    border: 2px solid var(--border-strong);
+  }
   .grid:focus-visible .folder.cursor {
     outline: 2px solid var(--border-strong);
     outline-offset: -2px;
@@ -541,7 +550,7 @@
     background: color-mix(in oklab, var(--bg) 82%, transparent);
     color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .mark.star {
@@ -571,11 +580,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
-  }
-  .tile.sel .name {
-    color: var(--accent);
   }
   .sub {
     overflow: hidden;
@@ -602,7 +608,7 @@
     outline: none;
   }
 
-  /* A folder: a card in the tile's column, as tall as its two lines. */
+  /* A folder: a quiet tile in the tile's column, as tall as its two lines. */
   .folder {
     display: flex;
     align-items: center;
@@ -610,17 +616,15 @@
     min-width: 0;
     height: 52px;
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-raised);
+    background: var(--bg-sunken);
     cursor: default;
   }
   .folder:hover {
-    background: var(--bg-hover);
+    background: var(--bg-active);
   }
   .folder.drop {
     background: var(--bg-selected);
-    border-color: var(--accent);
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
@@ -648,11 +652,11 @@
     left: 6px;
     display: grid;
     place-items: center;
-    width: 26px;
-    height: 26px;
-    border: 2px solid rgb(255 255 255 / 0.92);
+    width: 24px;
+    height: 24px;
+    border: 1.5px solid var(--border-strong);
     border-radius: 50%;
-    background: rgb(0 0 0 / 0.22);
+    background: color-mix(in oklab, var(--bg-raised) 72%, transparent);
     color: transparent;
   }
   /* The room around it, inside the picture. */

@@ -101,25 +101,24 @@
     color: var(--fg-subtle);
   }
 
-  /* The row is drawn in the accent at low opacity rather than in a colour of
-     its own. A suggestion is not a status: it is not a warning, it did not
-     succeed at anything, and giving it a semantic colour would make three of
-     them in a sidebar look like an error state. */
+  /* Pills like any other thing to press, with no colour of their own. A
+     suggestion is not a status: it is not a warning, it did not succeed at
+     anything, and three coloured ones in a sidebar looked like an error. */
   .chip {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    padding: 3px var(--sp-2);
-    border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
+    min-height: 24px;
+    padding: 2px 10px;
     border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 8%, transparent);
+    background: var(--bg-hover);
     color: var(--fg);
     font: inherit;
     cursor: pointer;
   }
 
   .chip:hover {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
+    background: var(--bg-active);
   }
 
   /* No taller than the chips it follows. */

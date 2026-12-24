@@ -18,6 +18,7 @@
   import { formatMoney, isLiability } from '../../lib/money/money'
   import { relativeTime } from '../../lib/format'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { alsoInTopBar } from '../../lib/ui/topbar.svelte'
@@ -127,6 +128,27 @@
         icon: 'trash',
         danger: true,
         run: () => void money.disconnect(link.id, false),
+      },
+    ])
+  }
+
+  /** What an account's row does: a right-click, and on a phone its one button,
+   *  where four in a row took a line of their own under every account. */
+  function accountMenu(a: BankAccount): MenuItem[] {
+    return tidyMenu([
+      { label: 'Rename', icon: 'pencil', run: () => startRename(`account:${a.id}`, a.name) },
+      {
+        label: a.hidden ? 'Show it again' : 'Hide from lists and net worth',
+        icon: a.hidden ? 'eye' : 'hidden',
+        run: () => void money.saveAccount({ ...$state.snapshot(a), hidden: !a.hidden }),
+      },
+      !a.linkId && { label: 'Import into it…', icon: 'upload', run: () => openImport(a.id) },
+      SEP,
+      !a.linkId && {
+        label: 'Delete…',
+        icon: 'trash',
+        danger: true,
+        run: () => void money.deleteAccount(a.id),
       },
     ])
   }
@@ -248,7 +270,7 @@
           <div class="card-actions">
             {#if s.needsLogin}
               <button
-                class="btn btn-sm btn-primary"
+                class="btn btn-sm btn-outline"
                 disabled={money.linking !== null}
                 onclick={() => void money.connectBank(link.id)}
               >
@@ -286,7 +308,7 @@
     {#if manual.length > 0 || creating}
       <section class="card page-card" aria-label="Kept by hand">
         <div class="card-head">
-          <span class="bank-mark" aria-hidden="true"><Icon name="pencil" size={15} /></span>
+          <span class="bank-mark" aria-hidden="true"><Icon name="pencil" size={16} /></span>
           <div class="titles">
             <span class="name">Kept by hand</span>
             <span class="status">Filled by importing statements, or by typing transactions in.</span
@@ -342,7 +364,11 @@
 {#snippet accountRow(a: BankAccount)}
   {@const key = `account:${a.id}`}
   {@const owed = isLiability(a.kind)}
-  <li class="acct" class:is-hidden={a.hidden}>
+  <li
+    class="acct"
+    class:is-hidden={a.hidden}
+    oncontextmenu={(e) => renaming !== key && menu.show(e, accountMenu(a))}
+  >
     <div class="acct-main">
       {#if renaming === key}
         <input
@@ -387,33 +413,43 @@
       {/if}
     </div>
     <div class="acct-actions">
-      <IconButton
-        icon={a.hidden ? 'hidden' : 'eye'}
-        label={a.hidden ? `Show ${a.name}` : `Hide ${a.name}`}
-        size="small"
-        on={a.hidden}
-        onclick={() => void money.saveAccount({ ...$state.snapshot(a), hidden: !a.hidden })}
-      />
-      <IconButton
-        icon="pencil"
-        label="Rename {a.name}"
-        size="small"
-        onclick={() => startRename(key, a.name)}
-      />
-      {#if !a.linkId}
+      {#if phone.on}
         <IconButton
-          icon="upload"
-          label="Import into {a.name}"
+          icon="more"
+          label="Actions for {a.name}"
           size="small"
-          onclick={() => openImport(a.id)}
+          menu
+          onclick={(e: MouseEvent) => menu.show(e, accountMenu(a))}
+        />
+      {:else}
+        <IconButton
+          icon={a.hidden ? 'hidden' : 'eye'}
+          label={a.hidden ? `Show ${a.name}` : `Hide ${a.name}`}
+          size="small"
+          on={a.hidden}
+          onclick={() => void money.saveAccount({ ...$state.snapshot(a), hidden: !a.hidden })}
         />
         <IconButton
-          icon="trash"
-          label="Delete {a.name}"
+          icon="pencil"
+          label="Rename {a.name}"
           size="small"
-          danger
-          onclick={() => void money.deleteAccount(a.id)}
+          onclick={() => startRename(key, a.name)}
         />
+        {#if !a.linkId}
+          <IconButton
+            icon="upload"
+            label="Import into {a.name}"
+            size="small"
+            onclick={() => openImport(a.id)}
+          />
+          <IconButton
+            icon="trash"
+            label="Delete {a.name}"
+            size="small"
+            danger
+            onclick={() => void money.deleteAccount(a.id)}
+          />
+        {/if}
       {/if}
     </div>
   </li>
@@ -450,10 +486,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--bg-sunken);
+    width: 16px;
+    height: 20px;
     color: var(--fg-subtle);
   }
   .titles {
@@ -464,7 +498,7 @@
     gap: 2px;
   }
   .name {
-    font-size: var(--text-md);
+    font-size: var(--text-base);
     font-weight: 600;
     color: var(--fg);
     overflow-wrap: anywhere;
@@ -499,12 +533,12 @@
     align-items: center;
     gap: var(--sp-3);
     min-height: 48px;
-    padding: var(--sp-2) 0 var(--sp-2) 44px;
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    padding: var(--sp-2) 0 var(--sp-2) 28px;
+    border-top: 1px solid var(--border);
   }
-  .acct.is-hidden .acct-main,
+  .acct.is-hidden .acct-name,
   .acct.is-hidden .acct-balance {
-    opacity: 0.55;
+    color: var(--fg-subtle);
   }
   .acct:hover .acct-actions,
   .acct:focus-within .acct-actions {
@@ -533,8 +567,8 @@
     text-underline-offset: 2px;
   }
   .acct-meta {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -549,26 +583,30 @@
   }
   .acct-sub {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
+  /* As wide on a row with two buttons as on one with four, so the amounts
+     stand in one column. */
   .acct-actions {
     flex: none;
     display: flex;
+    justify-content: flex-end;
+    width: calc(4 * 28px + 3 * 2px);
     gap: 2px;
-    opacity: 0.35;
+    opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
   .empty-accts {
-    padding: var(--sp-2) 0 0 44px;
+    padding: var(--sp-2) 0 0 28px;
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .rename {
     width: 100%;
     max-width: 320px;
-    height: 30px;
+    height: var(--ctl);
     padding: 0 var(--sp-2);
     border: 1px solid var(--accent);
     border-radius: var(--radius-sm);
@@ -586,13 +624,14 @@
     grid-template-columns: minmax(0, 1fr) 180px 70px auto auto;
     gap: var(--sp-2);
     margin-top: var(--sp-2);
-    padding-left: 44px;
+    padding-left: 28px;
   }
+  /* A currency's code as it is written, however it is typed. */
   .currency {
     text-transform: uppercase;
   }
   .error {
-    margin-left: 44px;
+    margin-left: 28px;
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────
@@ -604,14 +643,14 @@
     padding: var(--sp-2) var(--sp-3) var(--fab-clear);
   }
   :global([data-phone]) .card {
-    padding: var(--sp-3);
+    padding: var(--sp-4);
   }
   :global([data-phone]) .card-head {
     flex-wrap: wrap;
   }
   :global([data-phone]) .card-actions {
     flex: 1 1 100%;
-    margin-left: 44px;
+    margin-left: 28px;
   }
   :global([data-phone]) .card-actions .btn {
     min-height: 40px;
@@ -621,9 +660,8 @@
     height: 44px;
   }
   :global([data-phone]) .acct {
-    flex-wrap: wrap;
+    gap: var(--sp-2);
     padding-left: 0;
-    row-gap: 0;
   }
   :global([data-phone]) .acct-main {
     flex: 1 1 0;
@@ -632,9 +670,12 @@
     min-height: 36px;
   }
   :global([data-phone]) .acct-actions {
-    flex: 1 1 100%;
-    justify-content: flex-end;
+    width: auto;
+    margin-right: calc(var(--sp-3) * -1);
     opacity: 1;
+  }
+  :global([data-phone]) .acct-sub {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .empty-accts {
     padding-left: 0;

@@ -242,7 +242,7 @@
       {@const lab = toLab(row)}
       {@const out = labOutOfRange(lab)}
       {@const why = problemWith(row)}
-      <li class="row" class:out class:doubtful={row.doubt !== ''}>
+      <li class="row">
         <div class="row-head">
           <input
             class="name"
@@ -385,28 +385,15 @@
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
   }
+  /* One result to a row, a hairline between. Out of range and unsure are said
+     in words on the row. */
   .row {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-  }
-  /* Out of range: a warm tint and border all round say so, and so do the
-     words on it. */
-  .row.out {
-    border-color: color-mix(in oklab, var(--warning) 60%, var(--border));
-    background: color-mix(in oklab, var(--warning) 6%, var(--bg));
-  }
-  /* Unsure: a dashed edge, so the card reads as "check me" without
-     claiming a result is wrong. */
-  .row.doubtful {
-    border-style: dashed;
-    border-color: color-mix(in oklab, var(--warning) 50%, var(--border));
+    padding: var(--sp-3) 0;
+    border-top: 1px solid var(--border);
   }
   .row-head {
     display: flex;
@@ -418,14 +405,13 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--warning) 16%, transparent);
-    color: color-mix(in oklab, var(--warning) 55%, var(--fg));
+    color: var(--fg);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
+  }
+  .mark :global(svg) {
+    color: var(--warning);
   }
 
   .grid {
@@ -447,7 +433,7 @@
   }
   .f > span {
     font-size: var(--text-xs);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
 
@@ -475,7 +461,7 @@
   }
   .name {
     flex: 1;
-    font-weight: 600;
+    font-weight: 500;
     font-size: var(--text-base);
   }
 

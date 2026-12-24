@@ -407,7 +407,7 @@
         <div class="make-row">
           <span class="spacer"></span>
           <button type="button" class="btn" onclick={() => (making = false)}>Cancel</button>
-          <button type="submit" class="btn btn-primary" disabled={picking}>Save and use it</button>
+          <button type="submit" class="btn btn-outline" disabled={picking}>Save and use it</button>
         </div>
       </form>
     {/if}
@@ -420,10 +420,6 @@
     flex-direction: column;
     gap: var(--sp-3);
     min-width: 0;
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg);
   }
 
   .top-row {
@@ -493,7 +489,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-base);
-    font-weight: 550;
+    font-weight: 500;
     color: var(--fg);
   }
   .brand {
@@ -505,7 +501,7 @@
     color: var(--fg-subtle);
   }
   .sub {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
@@ -523,7 +519,7 @@
   .foot {
     margin-top: var(--sp-2);
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .barcode .field-label {

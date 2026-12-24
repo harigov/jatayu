@@ -396,7 +396,7 @@
     than an hour of TV a day.
   </p>
   {#if tracking.enabled}
-    <button class="btn" disabled={!writable} onclick={startAdding}>
+    <button class="btn btn-sm btn-outline" disabled={!writable} onclick={startAdding}>
       <Icon name="plus" size={13} /> Add a target
     </button>
   {/if}
@@ -443,6 +443,7 @@
     <label class="eyebrow lab" for="t-measure">Count</label>
     <select
       id="t-measure"
+      class="field"
       value={adding.measure}
       onchange={(e) => {
         if (!adding) return
@@ -489,6 +490,7 @@
       <label class="eyebrow lab" for="t-activity">Activity</label>
       <select
         id="t-activity"
+        class="field"
         value={adding.activity}
         onchange={(e) => {
           if (adding) adding.activity = e.currentTarget.value
@@ -502,6 +504,7 @@
       <label class="eyebrow lab" for="t-count">What to count</label>
       <select
         id="t-count"
+        class="field"
         value={adding.workout}
         onchange={(e) => {
           if (!adding) return
@@ -526,8 +529,13 @@
     {/if}
     {#if adding.measure === 'new'}
       <div class="pair">
-        <input placeholder="What, e.g. TV" aria-label="Name" bind:value={adding.name} />
-        <input class="unit" placeholder="min" aria-label="Unit" bind:value={adding.unit} />
+        <input
+          class="field"
+          placeholder="What, e.g. TV"
+          aria-label="Name"
+          bind:value={adding.name}
+        />
+        <input class="field unit" placeholder="min" aria-label="Unit" bind:value={adding.unit} />
       </div>
     {/if}
     {#if adding.measure.startsWith('tracker:')}
@@ -549,8 +557,8 @@
       />
     </div>
     <div class="formfoot">
-      <button class="btn btn-primary" disabled={!ready} onclick={commitAdding}>Add</button>
-      <button class="btn" onclick={() => (adding = null)}>Cancel</button>
+      <button class="btn btn-sm btn-primary" disabled={!ready} onclick={commitAdding}>Add</button>
+      <button class="btn btn-sm" onclick={() => (adding = null)}>Cancel</button>
     </div>
   </div>
 {:else if mine.length > 0 && tracking.enabled && !editing}
@@ -570,7 +578,7 @@
     margin: 0;
   }
   .dim {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .small {
     margin: 0 0 var(--sp-2);
@@ -597,18 +605,15 @@
     font-size: var(--text-sm);
     font-weight: 600;
   }
+  /* The form is told apart by space, not by a box round its boxes. */
   .edit,
   .adding {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
   }
   .adding {
-    margin-bottom: var(--sp-2);
+    margin-block: var(--sp-3);
   }
   .lab {
     display: block;
@@ -617,22 +622,11 @@
   .adding .lab:first-child {
     margin-top: 0;
   }
-  select,
-  input {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-base);
-  }
   .pair {
     display: flex;
     gap: var(--sp-2);
   }
-  .pair .unit {
+  .pair .field.unit {
     width: 5rem;
     flex: none;
   }
@@ -644,6 +638,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
+    height: var(--ctl-sm);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
@@ -651,10 +646,17 @@
     color: var(--fg);
   }
 
-  :global([data-phone]) select,
-  :global([data-phone]) input {
-    min-height: 44px;
+  :global([data-phone]) .field {
+    height: 44px;
     font-size: var(--text-md);
+  }
+  :global([data-phone]) .small {
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .formfoot .btn,
+  :global([data-phone]) .btn-outline {
+    height: 40px;
+    font-size: var(--text-base);
   }
   :global([data-phone]) .more {
     min-height: 44px;

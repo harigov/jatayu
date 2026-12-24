@@ -227,7 +227,7 @@
               />
             </label>
             <button
-              class="btn m-remove"
+              class="btn btn-sm m-remove"
               aria-label="Remove person {i + 1}"
               onclick={() => a.family.splice(i, 1)}>Remove</button
             >
@@ -235,7 +235,7 @@
         {/each}
         <div>
           <button
-            class="btn"
+            class="btn btn-outline btn-sm"
             onclick={() => a.family.push({ name: '', relationship: '', birthday: '' })}
             >Add somebody</button
           >
@@ -327,8 +327,8 @@
   }
   .ask h3 {
     margin: var(--sp-1) 0 0;
-    font-size: var(--text-lg);
-    font-weight: 650;
+    font-size: var(--text-md);
+    font-weight: 600;
   }
   .body {
     display: flex;
@@ -356,25 +356,23 @@
     gap: var(--sp-2);
   }
   .chip {
-    min-height: 30px;
+    min-height: var(--ctl);
     padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     font-size: var(--text-sm);
     color: var(--fg-muted);
-    background: transparent;
+    background: var(--bg-hover);
     transition:
       background var(--fast) var(--ease),
-      color var(--fast) var(--ease),
-      border-color var(--fast) var(--ease);
+      color var(--fast) var(--ease);
   }
   .chip:hover {
     color: var(--fg);
   }
   .chip.on {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-    border-color: var(--accent);
+    background: var(--bg-active);
     color: var(--fg);
+    font-weight: 500;
   }
   .family {
     display: flex;

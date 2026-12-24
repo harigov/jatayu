@@ -44,6 +44,8 @@
     When,
   } from '../../lib/types'
   import { TRACKER_KINDS } from '../../lib/types'
+  import { NUMBERED_WEEK } from '../../lib/ui/week'
+  import DayPicker from '../ui/DayPicker.svelte'
   import Icon from '../ui/Icon.svelte'
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
   import MeasuredTrackers from '../trackers/MeasuredTrackers.svelte'
@@ -172,15 +174,6 @@
     panels.openSettings('assistant')
   }
 
-  const WEEKDAYS: [number, string, string][] = [
-    [1, 'M', 'Monday'],
-    [2, 'T', 'Tuesday'],
-    [3, 'W', 'Wednesday'],
-    [4, 'T', 'Thursday'],
-    [5, 'F', 'Friday'],
-    [6, 'S', 'Saturday'],
-    [7, 'S', 'Sunday'],
-  ]
   const MONTH_NAMES = [
     'January',
     'February',
@@ -510,20 +503,14 @@
 </script>
 
 {#snippet dayPicker(days: number[], allowNone: boolean, set: (days: number[]) => void)}
-  <div class="days" role="group" aria-label="Days of the week">
-    {#each WEEKDAYS as [n, short, long] (n)}
-      <button
-        class="day"
-        class:on={days.includes(n)}
-        aria-pressed={days.includes(n)}
-        aria-label={long}
-        onclick={() => {
-          const next = flipDay(days, n, allowNone)
-          if (next) set(next)
-        }}>{short}</button
-      >
-    {/each}
-  </div>
+  <DayPicker
+    week={NUMBERED_WEEK}
+    picked={days}
+    ontoggle={(n: number) => {
+      const next = flipDay(days, n, allowNone)
+      if (next) set(next)
+    }}
+  />
 {/snippet}
 
 <svelte:window onkeydowncapture={escapeInside} />
@@ -750,7 +737,8 @@
                           when: { ...w, day: Number(e.currentTarget.value) },
                         })}
                     >
-                      {#each WEEKDAYS as [n, , long] (n)}<option value={n}>{long}</option>{/each}
+                      {#each NUMBERED_WEEK as d (d.value)}<option value={d.value}>{d.name}</option
+                        >{/each}
                     </select>
                   </div>
                 {:else if w.kind === 'yearDay'}
@@ -1131,7 +1119,7 @@
             if (e.key === 'Enter') void addNamed()
           }}
         />
-        <button class="btn" disabled={!newName.trim()} onclick={addNamed}>
+        <button class="btn btn-outline" disabled={!newName.trim()} onclick={addNamed}>
           <Icon name="plus" size={14} /> Add
         </button>
       </div>
@@ -1220,14 +1208,12 @@
 
 <style>
   section + section {
-    margin-top: var(--sp-6);
-    padding-top: var(--sp-5);
-    border-top: 1px solid var(--border);
+    margin-top: var(--sp-8);
   }
 
   h3 {
     font-size: var(--text-base);
-    font-weight: 620;
+    font-weight: 600;
     margin-bottom: var(--sp-1);
   }
 
@@ -1240,9 +1226,9 @@
 
   .lbl {
     display: block;
-    font-size: var(--text-xs);
-    font-weight: 560;
-    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-muted);
     margin-bottom: var(--sp-3);
   }
 
@@ -1263,12 +1249,12 @@
   .text {
     display: block;
     width: 100%;
-    height: 32px;
-    margin-top: 4px;
+    height: var(--ctl-lg);
+    margin-top: var(--sp-1);
     padding: 0 var(--sp-2);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-strong);
-    background: var(--bg);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--bg-raised);
     font: inherit;
     font-size: var(--text-base);
     color: var(--fg);
@@ -1277,6 +1263,7 @@
   .text:focus {
     outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent);
   }
   .text.mid {
     font-variant-numeric: tabular-nums;
@@ -1284,7 +1271,6 @@
 
   .rules {
     display: grid;
-    gap: var(--sp-3);
     margin: 0 0 var(--sp-3);
     padding: 0;
     list-style: none;
@@ -1293,9 +1279,10 @@
   .rule {
     display: grid;
     gap: var(--sp-2);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    padding: var(--sp-3) 0;
+  }
+  .rule + .rule {
+    border-top: 1px solid var(--border);
   }
 
   .rule .text {
@@ -1336,27 +1323,6 @@
 
   .text.date {
     width: auto;
-  }
-
-  .days {
-    display: flex;
-    gap: 4px;
-  }
-
-  .day {
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-
-  .day.on {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--bg);
   }
 
   .dim {
@@ -1404,15 +1370,15 @@
     gap: 2px;
     margin-bottom: var(--sp-3);
   }
-  .trackers.muted {
-    opacity: 0.75;
+  .trackers.muted .tname {
+    color: var(--fg-subtle);
   }
 
   /* A tracker this journal does not draw is still listed -- it is a vault
      record and this is where they are edited -- but it should not read as
      part of this page's strip. */
-  .tracker.off .what {
-    opacity: 0.55;
+  .tracker.off .tname {
+    color: var(--fg-subtle);
   }
 
   .tracker :global(.icon-button.tick[aria-checked='true']) {
@@ -1440,12 +1406,12 @@
 
   .tname {
     font-size: var(--text-base);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
   }
 
   .sub {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
 
@@ -1473,8 +1439,7 @@
     margin: var(--sp-3) 0;
     padding: var(--sp-3);
     border-radius: var(--radius-lg);
-    border: 1px solid var(--c);
-    background: var(--bg-panel);
+    border: 1px solid var(--border);
   }
 
   .chooser {
@@ -1489,9 +1454,6 @@
     max-height: 210px;
     overflow-y: auto;
     margin: var(--sp-2) 0;
-    padding: var(--sp-2);
-    border-radius: var(--radius);
-    background: var(--bg-sunken);
   }
 
   .glabel {
@@ -1534,16 +1496,13 @@
     align-items: flex-start;
     padding: var(--sp-2);
     border-radius: var(--radius);
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
     text-align: left;
   }
   .kind:hover {
-    border-color: var(--border-strong);
+    background: var(--bg-hover);
   }
   .kind.on {
-    border-color: var(--c);
-    background: color-mix(in oklab, var(--c) 8%, transparent);
+    background: var(--bg-active);
   }
 
   .klabel {
@@ -1615,13 +1574,12 @@
     height: 32px;
     padding: 0 var(--sp-3) 0 5px;
     border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background: var(--bg-raised);
+    background: var(--bg-hover);
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
   .preset:hover:not(:disabled) {
-    border-color: var(--c);
+    background: var(--bg-active);
     color: var(--fg);
   }
   .preset:disabled {
@@ -1638,13 +1596,11 @@
   :global([data-phone]) .row {
     flex-wrap: wrap;
   }
-  :global([data-phone]) .days {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  :global([data-phone]) .day {
-    width: 40px;
+  :global([data-phone]) .preset {
     height: 40px;
+  }
+  :global([data-phone]) .khint {
+    font-size: var(--text-sm);
   }
   :global([data-phone]) .swatches {
     gap: 10px;

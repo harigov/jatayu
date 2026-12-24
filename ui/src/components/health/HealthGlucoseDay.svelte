@@ -545,12 +545,12 @@
   }
   .meal {
     fill: var(--app-health, var(--accent));
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 2;
   }
   .dose {
     fill: var(--fg-muted);
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 1.5;
   }
   .dose.skipped {
@@ -558,8 +558,8 @@
     stroke: var(--fg-muted);
   }
   .insulin {
-    fill: var(--accent);
-    stroke: var(--bg);
+    fill: var(--fg);
+    stroke: var(--card);
     stroke-width: 1.5;
   }
   .sleep {
@@ -574,7 +574,7 @@
   }
   .dot {
     fill: var(--app-health, var(--accent));
-    stroke: var(--bg);
+    stroke: var(--card);
     stroke-width: 2;
   }
 
@@ -621,7 +621,7 @@
     height: 0;
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
-    border-bottom: 9px solid var(--accent);
+    border-bottom: 9px solid var(--fg);
   }
   .k.workout {
     width: 14px;

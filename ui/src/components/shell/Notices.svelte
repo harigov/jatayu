@@ -59,7 +59,7 @@
       <button class="btn" onclick={() => app.takeTheirs()} disabled={app.saving}>
         Discard mine
       </button>
-      <button class="btn btn-primary" onclick={() => app.keepMine()} disabled={app.saving}>
+      <button class="btn btn-outline" onclick={() => app.keepMine()} disabled={app.saving}>
         Keep mine
       </button>
     </div>
@@ -82,9 +82,9 @@
       <button class="btn" onclick={() => (app.error = null)}>Dismiss</button>
       <!-- The way out of two versions too far apart, where it is on this side. -->
       {#if app.gap === 'here' && !mobileShell}
-        <button class="btn btn-primary" onclick={() => (updates.needed = true)}> Update… </button>
+        <button class="btn btn-outline" onclick={() => (updates.needed = true)}> Update… </button>
       {:else if app.gap === 'page'}
-        <button class="btn btn-primary" onclick={() => location.reload()}>Reload</button>
+        <button class="btn btn-outline" onclick={() => location.reload()}>Reload</button>
       {/if}
     </div>
   </div>

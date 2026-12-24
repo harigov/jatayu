@@ -22,11 +22,11 @@
         minute: '2-digit',
       })}"
     >
-      <button class="btn btn-outline" onclick={() => calendar.stopTimer()}>Stop</button>
+      <button class="btn btn-outline btn-sm" onclick={() => calendar.stopTimer()}>Stop</button>
     </StatTile>
   {:else}
     <StatTile value="Nothing" note="No timer is running.">
-      <button class="btn btn-outline" onclick={() => calendar.startTimer({ type: 'adhoc' })}>
+      <button class="btn btn-outline btn-sm" onclick={() => calendar.startTimer({ type: 'adhoc' })}>
         Start one
       </button>
     </StatTile>

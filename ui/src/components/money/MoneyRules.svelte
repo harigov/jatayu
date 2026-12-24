@@ -16,6 +16,9 @@
   import { money } from '../../lib/money/money.svelte'
   import { formatMoney, parseMoney, plainMoney } from '../../lib/money/money'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { alsoInTopBar } from '../../lib/ui/topbar.svelte'
   import type { MoneyCategoryId, MoneyRule, MoneyRuleId } from '../../lib/types'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
@@ -103,6 +106,25 @@
     const blank = money.blankRule()
     fresh = blank
     edit(blank)
+  }
+
+  /** What a rule's row does: a right-click, and on a phone its one button,
+   *  where five of them took a line of their own under every rule. */
+  function ruleMenu(rule: MoneyRule, i: number): MenuItem[] {
+    return tidyMenu([
+      { label: 'Edit', icon: 'pencil', run: () => edit(rule) },
+      {
+        label: 'Run this rule',
+        icon: 'refresh',
+        disabled: running,
+        run: () => void apply(rule.id),
+      },
+      SEP,
+      i > 0 && { label: 'Move up', run: () => void move(i, -1) },
+      i < rules.length - 1 && { label: 'Move down', run: () => void move(i, 1) },
+      SEP,
+      { label: 'Delete…', icon: 'trash', danger: true, run: () => (deleting = rule) },
+    ])
   }
 
   // What this pane adds to its page's bar: see `MoneyView`.
@@ -298,27 +320,33 @@
           {@const cat = money.categoryById(rule.category)}
           {@const acct = money.accountById(rule.accountId)}
           {@const amount = amountText(rule)}
-          <li class="rule" class:open={editing === rule.id}>
+          <li
+            class="rule"
+            class:open={editing === rule.id}
+            oncontextmenu={(e) => editing !== rule.id && menu.show(e, ruleMenu(rule, i))}
+          >
             {#if editing === rule.id}
               {@render editor(rule)}
             {:else}
-              <div class="order">
-                <IconButton
-                  icon="arrow-up"
-                  label="Move up"
-                  size="small"
-                  disabled={i === 0}
-                  onclick={() => void move(i, -1)}
-                />
-                <IconButton
-                  icon="arrow-up"
-                  label="Move down"
-                  size="small"
-                  class="down"
-                  disabled={i === rules.length - 1}
-                  onclick={() => void move(i, 1)}
-                />
-              </div>
+              {#if !phone.on}
+                <div class="order">
+                  <IconButton
+                    icon="arrow-up"
+                    label="Move up"
+                    size="small"
+                    disabled={i === 0}
+                    onclick={() => void move(i, -1)}
+                  />
+                  <IconButton
+                    icon="arrow-up"
+                    label="Move down"
+                    size="small"
+                    class="down"
+                    disabled={i === rules.length - 1}
+                    onclick={() => void move(i, 1)}
+                  />
+                </div>
+              {/if}
 
               <p class="sentence">
                 When the payee {rule.exact ? 'is' : 'contains'}
@@ -343,26 +371,36 @@
               </p>
 
               <div class="actions">
-                <IconButton
-                  icon="refresh"
-                  label="Run this rule"
-                  size="small"
-                  disabled={running}
-                  onclick={() => void apply(rule.id)}
-                />
-                <IconButton
-                  icon="pencil"
-                  label="Edit this rule"
-                  size="small"
-                  onclick={() => edit(rule)}
-                />
-                <IconButton
-                  icon="trash"
-                  label="Delete this rule"
-                  size="small"
-                  danger
-                  onclick={() => (deleting = rule)}
-                />
+                {#if phone.on}
+                  <IconButton
+                    icon="more"
+                    label="Actions for this rule"
+                    size="small"
+                    menu
+                    onclick={(e: MouseEvent) => menu.show(e, ruleMenu(rule, i))}
+                  />
+                {:else}
+                  <IconButton
+                    icon="refresh"
+                    label="Run this rule"
+                    size="small"
+                    disabled={running}
+                    onclick={() => void apply(rule.id)}
+                  />
+                  <IconButton
+                    icon="pencil"
+                    label="Edit this rule"
+                    size="small"
+                    onclick={() => edit(rule)}
+                  />
+                  <IconButton
+                    icon="trash"
+                    label="Delete this rule"
+                    size="small"
+                    danger
+                    onclick={() => (deleting = rule)}
+                  />
+                {/if}
               </div>
             {/if}
           </li>
@@ -459,23 +497,19 @@
   }
   .match {
     color: var(--fg);
-    font-weight: 550;
+    font-weight: 500;
   }
   .chip {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: 6px;
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    font-size: var(--text-sm);
+    font-weight: 500;
     color: var(--fg);
-    vertical-align: middle;
   }
   .dot {
-    width: 7px;
-    height: 7px;
+    align-self: center;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
   }
   .gone {
@@ -487,7 +521,7 @@
     flex: none;
     display: flex;
     gap: 2px;
-    opacity: 0.35;
+    opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
   .editor {
@@ -514,21 +548,21 @@
   }
   .inline select {
     flex: none;
-    height: 32px;
+    height: var(--ctl);
     padding: 0 var(--sp-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     background: var(--bg-raised);
     color: var(--fg);
     font-size: var(--text-sm);
   }
   .field.small {
-    height: 32px;
+    height: var(--ctl);
     font-size: var(--text-sm);
   }
   .to {
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .hint.small {
     margin: 0;
@@ -561,26 +595,8 @@
   :global([data-phone]) .page {
     padding: var(--sp-2) var(--sp-3) var(--fab-clear);
   }
-  :global([data-phone]) .rule:not(.open) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas:
-      'sentence sentence'
-      'order    actions';
-    align-items: center;
-    gap: var(--sp-1) var(--sp-2);
-    padding: var(--sp-3) 0 var(--sp-1);
-  }
-  :global([data-phone]) .rule .sentence {
-    grid-area: sentence;
-  }
-  :global([data-phone]) .rule .order {
-    grid-area: order;
-    flex-direction: row;
-  }
   :global([data-phone]) .rule .actions {
-    grid-area: actions;
-    justify-content: flex-end;
+    margin-right: calc(var(--sp-3) * -1);
     opacity: 1;
   }
   :global([data-phone]) .rule :global(.icon-button) {

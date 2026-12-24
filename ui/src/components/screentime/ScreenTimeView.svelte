@@ -280,7 +280,7 @@
   .inline {
     color: var(--accent);
     font-size: inherit;
-    font-weight: 550;
+    font-weight: 500;
   }
   .inline:hover {
     text-decoration: underline;

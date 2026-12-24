@@ -48,7 +48,7 @@
   // while the settings load, because a bird is the default.
   const bird = $derived(agent.settings === null || lookOf(agent.settings.companion) !== null)
   /** How far down the conversation starts: below the bird and its name. */
-  const STAGE_H = 154
+  const STAGE_H = 116
 
   // ── On a phone ──────────────────────────────────────────────────────
   //
@@ -223,7 +223,7 @@
       </div>
       {#if bird && pane === null}
         <div class="stage">
-          <AssistantCompanion width={156} height={132} />
+          <AssistantCompanion width={104} height={88} />
           <span class="pill">{agent.displayName}</span>
         </div>
       {/if}
@@ -339,9 +339,10 @@
     flex: 1;
   }
 
-  /* Over the conversation: the page's colour at the top, fading out, so a
-     reply scrolled up goes under the bird. Clicks fall through the fade to
-     the thread; only the title, the buttons and the bird take them. */
+  /* Over the conversation: solid in the page's colour, so a reply scrolled
+     up goes under it without showing through, with a short fade at its foot.
+     Clicks fall through to the thread; only the title, the buttons and the
+     bird take them. */
   .main.floating .head {
     position: absolute;
     inset: 0 0 auto;
@@ -349,7 +350,7 @@
     align-items: flex-start;
     height: calc(var(--thread-top) + var(--sp-4));
     border-bottom: 0;
-    background: linear-gradient(var(--bg-raised) 74%, transparent);
+    background: linear-gradient(var(--stage) calc(100% - 12px), transparent);
     pointer-events: none;
   }
   /* Not scoped: the buttons are `IconButton`'s, so this component's own class
@@ -380,7 +381,7 @@
   }
   .rename :global(svg) {
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
@@ -397,8 +398,8 @@
     align-items: center;
     transform: translateX(-50%);
   }
-  /* The bird sits on it: tucked up under its feet, and behind it, so a
-     laptop or a raised wing comes out in front of the name. */
+  /* The name is tucked up under the bird's feet, and behind it, so a laptop
+     or a raised wing comes out in front of it. */
   .stage :global(.companion) {
     position: relative;
     z-index: 1;
@@ -406,16 +407,11 @@
   .pill {
     position: relative;
     max-width: 220px;
-    margin-top: -8px;
-    padding: 4px var(--sp-4);
+    margin-top: -4px;
     overflow: hidden;
-    border-radius: var(--radius-pill);
-    background: var(--bg-raised);
-    box-shadow:
-      0 0 0 1px var(--border),
-      0 2px 10px rgb(0 0 0 / 0.07);
-    font-size: var(--text-base);
-    font-weight: 620;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-weight: 500;
     white-space: nowrap;
     text-overflow: ellipsis;
   }

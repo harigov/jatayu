@@ -456,7 +456,7 @@
     gap: 2px;
   }
   .doc-title {
-    font-weight: 600;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -468,21 +468,29 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* A status is a word; a dot marks the one that wants something done. */
   .badge {
     flex: none;
-    height: 22px;
     display: inline-flex;
     align-items: center;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-    color: color-mix(in oklab, var(--accent) 72%, var(--fg));
+    gap: 6px;
+    color: var(--fg-muted);
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
+  }
+  .badge::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
   }
   .badge.quiet {
-    background: var(--bg-sunken);
     color: var(--fg-subtle);
+    font-weight: 400;
+  }
+  .badge.quiet::before {
+    display: none;
   }
 
   .add {
@@ -495,8 +503,9 @@
     padding: var(--sp-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--bg);
+    background: var(--bg-raised);
   }
+  /* Dashed: a place to drop something. */
   .drop {
     display: flex;
     align-items: center;
@@ -505,7 +514,6 @@
     padding: var(--sp-4);
     border: 1px dashed var(--border-strong);
     border-radius: var(--radius);
-    background: var(--bg-sunken);
   }
   .chosen {
     margin: 0;
@@ -532,7 +540,7 @@
   }
   .chosen-size {
     flex: 1;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .fields {

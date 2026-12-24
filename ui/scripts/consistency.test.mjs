@@ -1,13 +1,16 @@
-// One product: the rules of docs/plans/consistency.md that a script can see.
+// One product: the rules of docs/plans/consistency.md and, for how it looks, of
+// docs/plans/design-language.md that a script can see.
 //
 // Every component of the main window is read as Svelte reads it, and what
 // drifts back fastest is refused: a tooltip that repeats a button's name or
 // types out a key, an icon button nobody can name, a dialog that is not a
 // `Sheet`, a segmented control that is not `Segmented`, a sidebar row or
 // heading written out by hand, a popover or a picker's list of its own, a
-// local copy of a shared control, and a size or a colour that is not one of
-// the theme's. What is let off is listed here by file, each with
-// its reason; a file that no longer needs letting off is an error too.
+// local copy of a shared control, a size, a weight or a colour that is not one
+// of the theme's, words set in capitals, a wash or a gradient behind content, a
+// layer over the page that the page shows through, and a dashed edge round
+// something nothing can be dropped on. What is let off is listed here by file,
+// each with its reason; a file that no longer needs letting off is an error too.
 //
 // `node scripts/consistency.test.mjs --list [part of a path]` prints every
 // finding, for working through them.
@@ -82,6 +85,40 @@ const EXCEPT = {
     'components/ui/TagEditor.svelte': 'suggestions under the tag being typed',
   },
   size: {},
+  weight: {},
+  capitals: {},
+  wash: {
+    'components/files/PhotosTimeline.svelte': 'over a picked photo, where a neutral is not seen',
+    'components/mail/ComposeAddressRow.svelte': 'where a dragged address will land',
+    'components/mail/MailCompose.svelte': 'the cells picked in a table being written',
+    'components/reader/PdfView.svelte': 'words selected in a book',
+    'components/reader/ReaderFlow.svelte': 'the words a link has just landed on',
+    'components/reader/ReaderSearch.svelte': 'the words found by a search',
+    'components/todo/TaskRow.svelte': 'where a dragged task will land',
+  },
+  gradient: {
+    'components/assistant/AssistantView.svelte': 'the words fading out under its header',
+    'components/assistant/ChatPanel.svelte': 'the words fading out under its header',
+    'components/brief/BriefFigure.svelte': 'cold to warm: the colour is the value',
+    'components/calendar/RepeatField.svelte': "a select's chevron, drawn",
+    'components/feed/EpisodeActions.svelte': 'how much is downloaded, as a ring',
+    'components/health/HealthBody.svelte': 'the dark console the body stands on',
+    'components/health/HealthCheckinDialog.svelte': 'the picked stretch of a slider',
+    'components/mail/MailQuickReplies.svelte': 'a shimmer while the replies are written',
+    'components/player/Scrubber.svelte': 'an ad is hatched on the bar',
+  },
+  dashed: {
+    'components/ui/charts/LineChart.svelte': "the key of a chart's dashed line",
+    'components/health/HealthLoadChart.svelte': "the key of a chart's dashed line",
+    'components/health/HealthTrends.svelte': "the key of a chart's dashed line",
+    'components/assistant/ChatComposer.svelte': 'a file held over it',
+    'components/boards/BoardGrid.svelte': 'where a card will go',
+    'components/files/FilesView.svelte': 'a file held over it',
+    'components/health/HealthCheckinDialog.svelte': 'drop a photo here',
+    'components/health/HealthRecords.svelte': 'drop a report here',
+    'components/mail/MailCompose.svelte': 'a file held over it',
+    'components/practice/PracticeImportSheet.svelte': 'a file held over it',
+  },
   colour: {
     'components/files/FileViewer.svelte': 'pale on the dark a file is shown over, in every theme',
     'components/reader/PdfView.svelte': 'pale on the dark of its zoom pill, in every theme',
@@ -219,6 +256,36 @@ for (const path of files) {
   for (const m of bare.matchAll(/font(?:-size)?:\s*[^;{}]*?\b(\d+(?:\.\d+)?)px/g))
     if (Number(m[1]) <= 34) say('size', at(m.index), `${m[1]}px: use a --text token`)
   // Black and white are let be: ink on a photo or a cover, and masks.
+  for (const m of bare.matchAll(/font-weight:\s*([^;}]+)/g))
+    if (!/^(400|500|600|inherit)$/.test(m[1].trim()))
+      say('weight', at(m.index), `${m[1].trim()}: 400, 500 or 600`)
+  for (const m of bare.matchAll(/([^{}]*)\{[^{}]*?text-transform:\s*uppercase/g))
+    // A currency's code is written in capitals, as it is on a bank's paper.
+    if (!/\.currency\b/.test(m[1]))
+      say('capitals', at(m.index + m[0].length), 'write the words as said')
+  for (const m of bare.matchAll(
+    /background(?:-color)?:\s*color-mix\(in \w+,\s*var\(--(?:journal-)?accent\)[^;}]*/g,
+  ))
+    say('wash', at(m.index), 'the accent as a wash: the accent is ink, use a neutral fill')
+  for (const m of bare.matchAll(
+    /background(?:-image)?:\s*[^;{}]*?\b(?:linear|radial|conic)-gradient/g,
+  ))
+    say('gradient', at(m.index), 'a gradient behind content: a flat colour')
+  // Most themes give these as a wash over the backdrop, not a colour.
+  const WASH = String.raw`var\(--(?:bg|bg-panel|bg-sunken|surface|sidebar|chrome)\)`
+  for (const m of bare.matchAll(/\{([^{}]*)\}/g)) {
+    const covers =
+      /position:\s*(?:fixed|sticky)/.test(m[1]) ||
+      (/position:\s*absolute/.test(m[1]) && /inset:\s*0\s*;/.test(m[1]) && /z-index/.test(m[1]))
+    if (covers && new RegExp(String.raw`background(?:-color)?:\s*${WASH}`).test(m[1]))
+      say('seethrough', at(m.index), 'a layer over the page is opaque: `--stage`, or `--float`')
+  }
+  for (const m of bare.matchAll(
+    new RegExp(String.raw`[\s;{](?:color|fill|stroke):\s*${WASH}`, 'g'),
+  ))
+    say('seethrough', at(m.index), 'a wash is nothing to draw with: `--card`, or `--stage`')
+  for (const m of bare.matchAll(/(?:border|outline)[\w-]*:\s*[^;{}]*\bdashed\b/g))
+    say('dashed', at(m.index), 'a dashed edge is a place to drop something')
   for (const m of bare.matchAll(/:\s*[^;{}]*?(#(?!(?:fff|000)(?:fff|000)?\b)[0-9a-f]{3,8})\b/gi))
     say('colour', at(m.index), `${m[1]}: use a colour of the theme`)
 }

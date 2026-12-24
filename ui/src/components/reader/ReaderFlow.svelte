@@ -746,7 +746,7 @@
   .absent {
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   h1,
   h2,
@@ -755,7 +755,7 @@
   h5,
   h6 {
     margin: 1.6em 0 0.5em;
-    font-weight: 700;
+    font-weight: 600;
     line-height: var(--leading-tight);
     letter-spacing: -0.015em;
     text-wrap: balance;
@@ -776,7 +776,7 @@
   }
   h5,
   h6 {
-    font-weight: 650;
+    font-weight: 600;
   }
   /* The first thing in a chapter is not pushed down by a margin that has
      nothing above it to separate from. */
@@ -791,7 +791,7 @@
   }
   .column :global(strong),
   .column :global(b) {
-    font-weight: 650;
+    font-weight: 600;
   }
   .column :global(code) {
     font-family: var(--font-mono);

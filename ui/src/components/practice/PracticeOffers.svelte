@@ -52,7 +52,7 @@
       <div>
         <button
           type="button"
-          class="btn btn-primary"
+          class="btn btn-outline"
           disabled={saving || ticked.length === 0}
           onclick={keep}
         >

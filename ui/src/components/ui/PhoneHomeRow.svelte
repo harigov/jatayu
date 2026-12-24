@@ -20,7 +20,7 @@
 <style>
   .phone-home-row {
     flex: none;
-    padding: var(--sp-2) var(--sp-4) 0;
+    padding: var(--sp-2) var(--sp-4);
   }
   .phone-home-row .btn {
     display: inline-flex;

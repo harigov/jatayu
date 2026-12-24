@@ -225,8 +225,6 @@
     gap: var(--sp-3);
   }
   .tiles {
-    --tile-label-case: none;
-    --tile-label-track: 0;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: var(--sp-4) var(--sp-5);
@@ -258,11 +256,11 @@
   }
   .swatch.read,
   .seg.read {
-    background: var(--accent);
+    background: var(--app-feed);
   }
   .swatch.heard,
   .seg.heard {
-    background: color-mix(in oklab, var(--fg-muted) 38%, transparent);
+    background: var(--fg-faint);
   }
   .chart {
     display: flex;
@@ -304,8 +302,8 @@
     gap: var(--sp-2);
     padding-top: var(--sp-1);
     border-top: 1px solid var(--border);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
   }
   .sentence {
@@ -350,7 +348,7 @@
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-    font-weight: 600;
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
   .name small {

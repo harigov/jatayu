@@ -622,10 +622,10 @@
     color: var(--fg-subtle);
   }
   .grid select {
-    height: 30px;
+    height: var(--ctl);
     padding: 0 var(--sp-2);
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     background: var(--bg-raised);
     color: var(--fg);
     font-size: var(--text-sm);
@@ -661,7 +661,7 @@
     max-width: 100%;
     overflow-x: auto;
     border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
   }
   .raw {
     border-collapse: collapse;
@@ -681,21 +681,21 @@
     user-select: text;
   }
   .raw th {
-    font-weight: 550;
+    font-weight: 500;
     vertical-align: bottom;
   }
   .raw .mapped {
     color: var(--fg);
-    background: color-mix(in oklab, var(--accent) 6%, transparent);
+    background: var(--bg-hover);
   }
   .col-name {
     display: block;
   }
   .role {
     display: block;
-    color: var(--accent);
-    font-size: var(--text-2xs);
-    font-weight: 650;
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
   }
 
   .sample {
@@ -707,7 +707,7 @@
     gap: var(--sp-3);
     padding: 3px 0;
     font-size: var(--text-sm);
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+    border-bottom: 1px solid var(--border);
   }
   .sample-row .d {
     flex: none;
@@ -729,6 +729,7 @@
     gap: var(--sp-2);
     margin-top: var(--sp-2);
   }
+  /* A currency's code as it is written, however it is typed. */
   .currency {
     text-transform: uppercase;
   }

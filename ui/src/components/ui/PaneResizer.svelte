@@ -69,9 +69,10 @@
 
   /** What the pane is drawn at right now, which can be narrower than the
    *  saved width when the window has squeezed it -- a drag or an arrow key
-   *  starts from here so it does not waste its first steps closing the gap. */
+   *  starts from here so it does not waste its first steps closing the gap.
+   *  The pane is what this handle stands in; `scope` may be a wider box. */
   function shownWidth(): number {
-    const measured = scope?.()?.getBoundingClientRect().width
+    const measured = handle?.parentElement?.getBoundingClientRect().width
     return measured && Number.isFinite(measured) ? clamp(measured) : width
   }
 
@@ -107,6 +108,7 @@
   let width = $state(initial)
   apply(initial)
 
+  let handle = $state<HTMLElement | null>(null)
   let dragging = $state(false)
   let startClientX = 0
   let startWidth = 0
@@ -170,6 +172,7 @@
      roles says -- and the keyboard handler is what makes it one. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
+  bind:this={handle}
   class="resizer"
   class:left={edge === 'left'}
   class:dragging

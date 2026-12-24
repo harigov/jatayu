@@ -259,7 +259,7 @@
                 disabled={busy || noScopesTicked}
                 onclick={issueToken}
               >
-                <Icon name="sparkle" /> Issue a token…
+                <span class="spark"><Icon name="sparkle" /></span> Issue a token…
               </button>
             </div>
             {#if noScopesTicked}
@@ -339,6 +339,11 @@
 <style>
   p {
     margin: 0;
+  }
+
+  .spark {
+    display: inline-flex;
+    color: var(--wing-ink);
   }
 
   code {

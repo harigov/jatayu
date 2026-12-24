@@ -348,7 +348,7 @@
   /* A hidden shelf is still a shelf: legible, one click from coming back,
      and never mistaken for a live one. */
   .side-nav :global(.side-row.muted) {
-    opacity: 0.55;
+    color: var(--fg-subtle);
   }
 
   .reveal {
@@ -356,7 +356,7 @@
     flex: none;
     place-items: center;
     width: 14px;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .star {
@@ -367,8 +367,7 @@
      names' icons do. */
   .tally {
     margin-top: var(--sp-6);
-    padding: var(--sp-3) var(--sp-3) 0;
-    border-top: 1px solid var(--border);
+    padding: 0 var(--sp-3);
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -378,7 +377,7 @@
     color: var(--fg-subtle);
   }
   .line b {
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
   }

@@ -79,7 +79,7 @@
     align-items: center;
     justify-content: space-between;
     padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     text-align: left;
   }
   .choice:hover {
@@ -95,14 +95,14 @@
     min-width: 1ch;
     font: inherit;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   :global([data-phone]) kbd {
     display: none;
   }
   .when {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
   .custom {
     display: flex;

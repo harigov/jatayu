@@ -45,14 +45,14 @@
 <style>
   .dim {
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
   }
 
   .footnote {
     margin: var(--sp-3) 0 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
   }
@@ -71,9 +71,9 @@
     align-items: baseline;
     gap: var(--sp-3);
     width: 100%;
-    padding: var(--sp-1) var(--sp-2);
+    padding: 6px var(--sp-2);
     margin: 0 calc(var(--sp-2) * -1);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius);
     text-align: left;
     color: var(--fg-muted);
     font-size: var(--text-base);

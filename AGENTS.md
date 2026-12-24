@@ -20,6 +20,7 @@ Search for the part you need: `docs/design.md` alone is over 200 KB.
 | What was decided when it was built | `docs/plans/README.md`, the index of every design note by area |
 | Adding a command, tool, worker, record, model provider, outside service, platform, card or app; where a file goes and what it is called | its section of `docs/plans/adding-things.md` |
 | Adding or moving a setting | `docs/plans/settings.md`: which page, which control, how long the words, how it saves |
+| How anything looks: colour, type, surfaces, states, sizes, themes | `docs/plans/design-language.md` |
 | A button, dialog, tooltip or keyboard shortcut | `docs/plans/consistency.md`: which shared part, what it says, what each key means |
 | Anything drawn on a phone; Android and iOS builds | `docs/mobile.md` |
 | The push relay | `docs/relay.md` |

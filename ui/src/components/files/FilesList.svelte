@@ -504,10 +504,8 @@
     gap: 4px;
     min-width: 0;
     font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--fg-faint);
+    font-weight: 500;
+    color: var(--fg-subtle);
     text-align: left;
   }
   .col.end {
@@ -517,7 +515,7 @@
     color: var(--fg);
   }
   .col.on {
-    color: var(--fg-muted);
+    color: var(--fg);
   }
   .dir {
     display: flex;
@@ -540,6 +538,20 @@
     height: 52px;
     padding: 0 var(--sp-3);
     cursor: default;
+  }
+  /* A hairline between rows, from under the name. */
+  .line::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--sp-3) * 2 + 36px);
+    right: var(--sp-3);
+    bottom: 0;
+    height: 1px;
+    background: var(--border);
+  }
+  .line:hover::after,
+  .line.sel::after {
+    opacity: 0;
   }
   .line.cursor:not(.sel) {
     background: var(--bg-hover);
@@ -577,11 +589,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-base);
-    font-weight: 560;
+    font-weight: 500;
     color: var(--fg);
-  }
-  .line.sel .name {
-    color: var(--accent);
   }
   .sub {
     overflow: hidden;
@@ -611,7 +620,7 @@
     display: inline-flex;
     align-items: center;
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--fg-subtle);
   }
   .mark.star {
@@ -653,6 +662,9 @@
     padding: 0 var(--sp-2) 0 var(--sp-1);
     column-gap: var(--sp-2);
   }
+  :global([data-phone]) .line::after {
+    left: calc(var(--sp-1) + 44px + var(--sp-2));
+  }
   :global([data-phone]) .rows {
     padding-bottom: var(--fab-clear);
   }
@@ -669,8 +681,9 @@
   .pic.tick :global(svg) {
     pointer-events: none;
   }
-  /* The ring over the picture's corner: filled when picked, which tints
-     the whole picture so a picked row is seen from the far end of a list. */
+  /* The ring over the picture's corner, filled when picked. It is there once
+     one is: a tap on a picture picks it, and until then a ring on every row
+     was twenty of them over twenty small icons. */
   .ring {
     position: absolute;
     inset: auto 3px 3px auto;
@@ -678,10 +691,14 @@
     place-items: center;
     width: 20px;
     height: 20px;
-    border: 2px solid rgb(255 255 255 / 0.92);
+    border: 1.5px solid var(--border-strong);
     border-radius: 50%;
-    background: rgb(0 0 0 / 0.25);
+    background: color-mix(in oklab, var(--bg-raised) 72%, transparent);
     color: transparent;
+    opacity: 0;
+  }
+  .rows:has(.tick.on) .ring {
+    opacity: 1;
   }
   .tick.on .ring {
     border-color: var(--accent);

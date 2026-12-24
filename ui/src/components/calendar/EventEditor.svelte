@@ -275,7 +275,7 @@
   }))
 </script>
 
-<div class="panel scroll" class:fresh={isNew} style="--c: {colour}">
+<div class="panel scroll" style="--c: {colour}">
   <header class="phead" class:asking={askingScope}>
     <span class="kind" class:desktop-only={isNew}>
       <span class="cdot" aria-hidden="true"></span>
@@ -293,7 +293,9 @@
         <p class="ask">This is one of a series. Save the change to…</p>
         <button class="btn btn-primary" onclick={() => commit('occurrence')}>Only this event</button
         >
-        <button class="btn" onclick={() => commit('series')}>All events in the series</button>
+        <button class="btn btn-outline" onclick={() => commit('series')}
+          >All events in the series</button
+        >
         <button class="btn" onclick={() => (askingScope = false)}>Back</button>
       </div>
     {/if}
@@ -317,7 +319,7 @@
   {#if isNew}
     <div class="row">
       <span class="lbl">Calendar</span>
-      <button class="pick choose" title="Where this is saved" onclick={chooseCalendar}>
+      <button class="field pick choose" title="Where this is saved" onclick={chooseCalendar}>
         <span class="pdot" aria-hidden="true"></span>
         <span class="pname">{cal?.name ?? 'This computer'}</span>
         <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
@@ -328,12 +330,18 @@
   <div class="times">
     <label class="timefield">
       <span class="lbl">{draft.allDay ? 'From' : 'Date'}</span>
-      <input type="date" value={firstDay} onchange={(e) => setDay(e.currentTarget.value)} />
+      <input
+        class="field"
+        type="date"
+        value={firstDay}
+        onchange={(e) => setDay(e.currentTarget.value)}
+      />
     </label>
     {#if draft.allDay}
       <label class="timefield">
         <span class="lbl">To</span>
         <input
+          class="field"
           type="date"
           min={firstDay}
           value={lastDay}
@@ -348,6 +356,7 @@
       <label class="timefield">
         <span class="lbl">From</span>
         <input
+          class="field"
           type="time"
           step="900"
           value={fromClock}
@@ -360,6 +369,7 @@
           {#if endsNextDay}<span class="nextday">next day</span>{/if}
         </span>
         <input
+          class="field"
           type="time"
           step="900"
           value={toClock}
@@ -406,7 +416,7 @@
     <label class="lbl" for="{uid}-where">Location</label>
     <input
       id="{uid}-where"
-      class="pick"
+      class="field pick"
       placeholder="A place, or a link to the call"
       value={draft.location}
       oninput={(e) => onpatch({ location: e.currentTarget.value })}
@@ -417,7 +427,7 @@
     <label class="lbl" for="{uid}-guests">Guests</label>
     {#if local}
       <p class="note">
-        Guests need an account calendar to be invited from -- this computer cannot send them
+        Guests need an account calendar to be invited from — this computer cannot send them
         anything.
       </p>
     {:else}
@@ -440,7 +450,7 @@
     <label class="lbl" for="{uid}-about">Description</label>
     <textarea
       id="{uid}-about"
-      class="notes"
+      class="field notes"
       rows="4"
       placeholder={local ? 'Notes' : 'Anything the people coming should know'}
       value={draft.description}
@@ -457,7 +467,9 @@
            stay in view while it is answered. -->
       <p class="ask">This is one of a series. Save the change to…</p>
       <button class="btn btn-primary" onclick={() => commit('occurrence')}>Only this event</button>
-      <button class="btn" onclick={() => commit('series')}>All events in the series</button>
+      <button class="btn btn-outline" onclick={() => commit('series')}
+        >All events in the series</button
+      >
       <button class="btn" onclick={() => (askingScope = false)}>Back</button>
     {:else}
       <button class="btn btn-primary" disabled={saving} onclick={() => save()}>{saveLabel}</button>
@@ -479,11 +491,6 @@
     gap: var(--sp-3);
     padding: var(--sp-4) var(--sp-4) var(--fab-clear);
   }
-  /* Not on any calendar yet: the dashed edge a proposed block has too. */
-  .panel.fresh {
-    border-top: 3px dashed color-mix(in oklab, var(--c) 55%, var(--border));
-  }
-
   .phead {
     display: flex;
     align-items: center;
@@ -493,16 +500,14 @@
   .kind {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: color-mix(in oklab, var(--c) 70%, var(--fg));
+    gap: 6px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-muted);
   }
   .cdot {
-    width: 7px;
-    height: 7px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
     background: var(--c);
   }
@@ -510,14 +515,15 @@
     width: 100%;
     border: none;
     background: none;
+    padding: 0;
     font-size: var(--text-lg);
     font-weight: 600;
-    letter-spacing: -0.012em;
+    letter-spacing: var(--track-title);
     user-select: text;
   }
   .titlefield::placeholder {
     color: var(--fg-subtle);
-    font-weight: 550;
+    font-weight: 500;
   }
   .titlefield:focus {
     outline: none;
@@ -533,9 +539,9 @@
     display: flex;
     align-items: baseline;
     gap: 6px;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--fg-subtle);
   }
   .nextday {
     font-weight: 500;
@@ -553,29 +559,13 @@
     flex-direction: column;
     gap: 4px;
   }
-  .timefield input,
-  .pick {
-    width: 100%;
-    min-width: 0;
-    height: 30px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font-size: var(--text-sm);
+  .timefield input {
     font-variant-numeric: tabular-nums;
-    user-select: text;
-  }
-  .timefield input:focus,
-  .pick:focus {
-    outline: none;
-    border-color: var(--accent);
   }
   .length {
     margin-top: calc(-1 * var(--sp-2));
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   /* A field-shaped button: the calendar, with its colour, opening a menu. */
@@ -605,7 +595,7 @@
   .chev {
     display: flex;
     rotate: 90deg;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .check {
@@ -620,25 +610,14 @@
   }
 
   .note {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
     line-height: var(--leading-normal);
   }
 
   .notes {
-    width: 100%;
-    padding: var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    font-size: var(--text-sm);
     line-height: var(--leading-normal);
     resize: vertical;
-    user-select: text;
-  }
-  .notes:focus {
-    outline: none;
-    border-color: var(--accent);
   }
 
   /* From the left, as the block panel's actions are: the floating
@@ -682,7 +661,7 @@
     margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) 0;
     padding: var(--sp-3) var(--sp-4) var(--sp-1);
     border-bottom: 1px solid var(--border);
-    background: var(--bg-panel);
+    background: var(--stage);
   }
   .pask {
     flex-basis: 100%;
@@ -695,9 +674,6 @@
   }
   .pask .btn {
     min-height: 44px;
-  }
-  .pask .btn:not(.btn-primary) {
-    border: 1px solid var(--border-strong);
   }
   :global([data-phone]) .pfoot,
   :global([data-phone]) .actions {
@@ -712,6 +688,9 @@
     height: 44px;
     font-size: var(--text-md);
   }
+  :global([data-phone]) .length {
+    font-size: var(--text-sm);
+  }
   :global([data-phone]) .notes {
     font-size: var(--text-md);
   }
@@ -720,11 +699,8 @@
     font-size: var(--text-base);
   }
   :global([data-phone]) .check input {
-    width: 22px;
-    height: 22px;
-  }
-  :global([data-phone]) .lbl {
-    font-size: var(--text-sm);
+    width: 20px;
+    height: 20px;
   }
 
   /* On its side, a phone has no height to spare for a tall title. */

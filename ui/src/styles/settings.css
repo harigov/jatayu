@@ -25,8 +25,8 @@
   margin-bottom: var(--sp-2);
 }
 .set-head h3 {
-  font-size: var(--text-md);
-  font-weight: 650;
+  font-size: var(--text-base);
+  font-weight: 600;
   line-height: var(--leading-tight);
   color: var(--fg);
 }
@@ -104,7 +104,7 @@
    pulled back into it. */
 .set-name {
   font-size: var(--text-base);
-  font-weight: 550;
+  font-weight: 500;
   line-height: var(--leading-snug);
   color: var(--fg);
 }
@@ -193,7 +193,7 @@
 }
 .set-textlink {
   font-size: var(--text-sm);
-  font-weight: 550;
+  font-weight: 500;
   color: var(--accent);
 }
 .set-textlink:hover {

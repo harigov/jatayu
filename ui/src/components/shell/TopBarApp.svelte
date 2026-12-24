@@ -5,7 +5,7 @@
 
   import { tick } from 'svelte'
   import { app } from '../../lib/state.svelte'
-  import { shortcutOf } from '../../lib/ui/topbar'
+  import { isFilled, shortcutOf } from '../../lib/ui/topbar'
   import { menu } from '../../lib/ui/menu.svelte'
   import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { focusSearch } from '../../lib/shell/shortcuts.svelte'
@@ -22,8 +22,11 @@
   let {
     spec,
     compact = false,
+    searchLabel = 'Search',
   }: {
     spec: TopBarSpec
+    /** What the search button is for, aloud: "Search mail". */
+    searchLabel?: string
     /** The search field is out and has the bar: only the ⋯, with everything
      *  in it. */
     compact?: boolean
@@ -41,11 +44,20 @@
 
   const fitted = $derived(fit(spec, compact ? 0 : width))
 
+  /** The one filled button is last, at the edge a thumb reaches, on every
+   *  screen; the others keep the app's order before the ⋯. A page that is only
+   *  closed has its cross there. */
+  const last = $derived(fitted.shown.find(isFilled) ?? fitted.shown.find((a) => a.id === 'close'))
+  const others = $derived(fitted.shown.filter((a) => a !== last))
+  /** Some filter or switch behind the ⋯ is in force: it says so. */
+  const hiddenOn = $derived(fitted.rest.some((a) => a.on))
+
   /** On a page with no name of its own the way back says where it goes, if
    *  that can be read whole. */
   const backLabel = $derived.by(() => {
     if (!spec.back || spec.title) return null
-    const used = fitted.shown.reduce((sum, a) => sum + actionWidth(a), 0)
+    const used =
+      fitted.shown.reduce((sum, a) => sum + actionWidth(a), 0) + (spec.search ? BUTTON : 0)
     const free = width - used - (fitted.more ? 2 : 1) * BUTTON
     return free >= spec.back.label.length * 9 + 8 ? spec.back.label : null
   })
@@ -109,6 +121,32 @@
   </span>
 {/snippet}
 
+{#snippet act(action: TopBarAction)}
+  <button
+    class="act"
+    class:on={action.on}
+    class:word={!action.icon}
+    class:primary={action.primary}
+    class:filled={isFilled(action)}
+    data-action={action.id}
+    data-shortcut={shortcutOf(action, app.section)}
+    data-menu-trigger={action.menu ? '' : undefined}
+    aria-label={action.icon ? action.label : undefined}
+    aria-pressed={action.menu ? undefined : action.on}
+    aria-haspopup={action.menu ? 'menu' : undefined}
+    aria-expanded={action.menu ? menu.owner === owner(action.id) : undefined}
+    disabled={action.disabled}
+    onclick={(e) => press(e, action)}
+  >
+    {#if action.icon}
+      <span class="glyph" class:busy={action.busy}><Icon name={action.icon} size={19} /></span>
+    {:else}
+      {action.label}
+    {/if}
+    {#if action.count}<span class="count">{action.count > 99 ? '99+' : action.count}</span>{/if}
+  </button>
+{/snippet}
+
 <!-- The stretches with nothing to press in them drag the window, where there
      is one to drag: a desktop's, made as narrow as a phone. -->
 <div class="app" class:compact data-tauri-drag-region bind:clientWidth={null, measured}>
@@ -163,33 +201,20 @@
     </div>
   {/if}
 
-  {#each fitted.shown as action (action.id)}
-    <button
-      class="act"
-      class:on={action.on}
-      class:word={!action.icon}
-      class:primary={action.primary}
-      data-action={action.id}
-      data-shortcut={shortcutOf(action, app.section)}
-      data-menu-trigger={action.menu ? '' : undefined}
-      aria-label={action.icon ? action.label : undefined}
-      aria-pressed={action.menu ? undefined : action.on}
-      aria-haspopup={action.menu ? 'menu' : undefined}
-      aria-expanded={action.menu ? menu.owner === owner(action.id) : undefined}
-      disabled={action.disabled}
-      onclick={(e) => press(e, action)}
-    >
-      {#if action.icon}
-        <span class="glyph" class:busy={action.busy}><Icon name={action.icon} size={19} /></span>
-      {:else}
-        {action.label}
-      {/if}
-      {#if action.count}<span class="count">{action.count > 99 ? '99+' : action.count}</span>{/if}
+  {#if spec.search && !compact}
+    <!-- In place of the command bar's own (`elsewhere`), which stands outside
+         this row: it would be to the right of the main button. -->
+    <button class="act unfold" aria-label={searchLabel} onclick={focusSearch}>
+      <Icon name="search" size={19} />
     </button>
+  {/if}
+  {#each others as action (action.id)}
+    {@render act(action)}
   {/each}
   {#if fitted.more}
     <button
       class="act more"
+      class:on={hiddenOn}
       data-action="more"
       data-menu-trigger
       aria-label="More actions"
@@ -197,9 +222,10 @@
       aria-expanded={menu.owner === owner('more')}
       onclick={(e) => void under(e, 'more', () => moreMenu(spec, fitted.rest, command))}
     >
-      <Icon name="more" size={19} />
+      <span class="glyph"><Icon name="more" size={19} /></span>
     </button>
   {/if}
+  {#if last}{@render act(last)}{/if}
 </div>
 
 <style>
@@ -268,7 +294,7 @@
   .title {
     color: var(--fg);
     font-size: var(--text-md);
-    font-weight: 680;
+    font-weight: 600;
     letter-spacing: -0.015em;
     line-height: 1.2;
   }
@@ -335,17 +361,19 @@
     position: absolute;
     inset: 3px;
     border-radius: 50%;
-    background: color-mix(in oklab, var(--accent) 14%, transparent);
+    background: var(--bg-active);
     content: '';
   }
   .glyph {
     position: relative;
   }
-  /* What somebody comes here to do: the one filled button in the bar. */
-  .act.primary:not(.word) {
+  /* Starting something new is the one filled button in the bar; see
+     `isFilled`. Whatever else leads a bar is an icon among icons: with a grey
+     disc behind it, it read as switched on. */
+  .act.filled:not(.word) {
     color: var(--fg-on-accent);
   }
-  .act.primary:not(.word)::before {
+  .act.filled:not(.word)::before {
     position: absolute;
     inset: 3px;
     border-radius: 50%;
@@ -391,7 +419,7 @@
     background: var(--accent);
     color: var(--fg-on-accent);
     font-size: var(--text-2xs);
-    font-weight: 650;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 15px;
     text-align: center;

@@ -29,7 +29,7 @@
           <span>{r.title}</span>
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn btn-outline btn-sm"
             disabled={onboarding.busy}
             onclick={() => onboarding.rerun(r.id)}>Set up</button
           >
@@ -42,8 +42,8 @@
 <style>
   .setup-checklist {
     margin-bottom: var(--sp-4);
-    padding: var(--sp-4);
-    border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--border));
+    padding: var(--sp-4) var(--sp-5);
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
   }
@@ -54,11 +54,9 @@
   }
   h2 {
     margin: 0;
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    color: var(--fg);
+    font-size: var(--text-base);
+    font-weight: 600;
   }
   .spacer {
     flex: 1;
@@ -75,16 +73,13 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+    color: var(--fg);
+    font-size: var(--text-base);
   }
 
   /* A phone: the card's buttons are a finger tall and easy to hit. */
   :global([data-phone]) .setup-checklist .btn {
     min-height: 44px;
     padding-inline: var(--sp-4);
-  }
-  :global([data-phone]) li {
-    font-size: var(--text-md, 1rem);
   }
 </style>

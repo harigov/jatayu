@@ -125,7 +125,7 @@
   h4 {
     margin-top: var(--sp-4);
     font-size: var(--text-sm);
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg);
   }
   h4:first-child {
@@ -139,11 +139,11 @@
   }
   .mark {
     flex: none;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
   strong {
-    font-weight: 650;
+    font-weight: 600;
     color: var(--fg);
   }
   a {
@@ -160,7 +160,7 @@
     font-variant-numeric: tabular-nums;
   }
   .time:hover {
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
+    background: var(--bg-hover);
   }
   .link {
     color: var(--accent);
