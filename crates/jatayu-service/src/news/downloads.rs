@@ -45,6 +45,7 @@ use crate::http;
 use crate::http::BROWSER_USER_AGENT;
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use jatayu_core::files::{
@@ -390,26 +391,12 @@ pub enum DownloadState {
 /// Only where this process may write: an episode is linked to its story,
 /// and a second window that merely reads must not fetch files it cannot keep.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.is_writable() || !vault.supports_news() || !vault.supports_files() {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one: see
-    // `news::ensure_task` for why a vault held by a factory the supervisor
-    // keeps for good would be wrong.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault)
-                    if vault.is_writable() && vault.supports_news() && vault.supports_files() =>
-                {
-                    run(svc, vault, stop).await
-                }
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, serves, run);
+}
+
+/// Whether `vault` is one this task may work on.
+fn serves(vault: &Vault) -> bool {
+    vault.is_writable() && vault.supports_news() && vault.supports_files()
 }
 
 /// The supervised loop: a pass at the start, then one whenever something is
@@ -432,14 +419,11 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
         if files::still_open(&svc, &vault) && pass(&svc, &vault, &Route::Public, &mut stop).await {
             return Ok(Outcome::Done);
         }
-        tokio::select! {
-            () = svc.listening.downloads.wake.notified() => {}
-            () = tokio::time::sleep(EVERY) => {}
-            stopping = stop.changed() => {
-                if stopping.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
+        let wake = Some(&svc.listening.downloads.wake);
+        if worker::rest(&mut stop, wake, Some(tokio::time::Instant::now() + EVERY)).await
+            == Woke::Stop
+        {
+            return Ok(Outcome::Done);
         }
     }
 }
@@ -457,6 +441,7 @@ async fn pass(
     stop: &mut watch::Receiver<bool>,
 ) -> bool {
     let mut running = FuturesUnordered::new();
+    // Its own wait rather than `worker::rest`: a download ending wakes it too.
     loop {
         while running.len() < AT_ONCE {
             let Some(job) = svc.listening.downloads.start_next() else { break };
