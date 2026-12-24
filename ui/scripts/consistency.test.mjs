@@ -109,8 +109,6 @@ const EXCEPT = {
   },
   dashed: {
     'components/ui/charts/LineChart.svelte': "the key of a chart's dashed line",
-    'components/health/HealthLoadChart.svelte': "the key of a chart's dashed line",
-    'components/health/HealthTrends.svelte': "the key of a chart's dashed line",
     'components/assistant/ChatComposer.svelte': 'a file held over it',
     'components/boards/BoardGrid.svelte': 'where a card will go',
     'components/files/FilesView.svelte': 'a file held over it',

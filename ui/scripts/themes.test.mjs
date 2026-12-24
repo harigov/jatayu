@@ -231,7 +231,8 @@ for (const theme of THEMES) {
 // theme.css: layout on :root, the derived tokens on [data-theme], and no
 // colour token anywhere else for a theme to be shadowed by.
 for (const { selector, decls } of blocks(themeCss)) {
-  if (selector === '[data-theme]') {
+  // And on a painted card, which has ink and a lightness of its own.
+  if (selector === '[data-theme],\n[data-scene]') {
     check(
       'theme.css: [data-theme] sets the derived tokens',
       tokensOf(decls),

@@ -2,7 +2,7 @@
   // Each column a whole, split into the same few parts in the same order, so
   // a colour means one thing across the chart. The keyed list under it is the
   // legend and the reading: it gives the figures of the column being looked
-  // at, the latest until one is.
+  // at, the latest until one is. With two or three parts it is one line.
 
   interface Column {
     id: string
@@ -18,11 +18,21 @@
     format: (v: number) => string
     height?: number
     label: string
+    /** Said in place of a chart with nothing in it. */
+    empty?: string
     /** A part was pressed, in a column or (no column) in the list. */
     onpick?: (segment: string, column?: string) => void
   }
 
-  const { columns, keys, format, height = 130, label, onpick }: Props = $props()
+  const {
+    columns,
+    keys,
+    format,
+    height = 130,
+    label,
+    empty = 'Nothing spent in these months.',
+    onpick,
+  }: Props = $props()
 
   const total = (c: Column) => c.segments.reduce((n, s) => n + s.value, 0)
   const ceiling = $derived(Math.max(1, ...columns.map(total)))
@@ -37,9 +47,9 @@
 </script>
 
 {#if columns.every((c) => total(c) === 0)}
-  <p class="none">Nothing spent in these months.</p>
+  <p class="none">{empty}</p>
 {:else}
-  <div class="chart">
+  <div class="chart" style="--gap: {columns.length > 20 ? 3 : columns.length > 8 ? 5 : 8}px">
     <div class="plot" style="height: {height}px" role="group" aria-label={label}>
       {#each columns as c (c.id)}
         {@const sum = total(c)}
@@ -58,17 +68,22 @@
           onfocus={() => (picked = c.id)}
           onblur={() => (picked = null)}
         >
+          <span class="track viz-track" aria-hidden="true"></span>
           {#if sum > 0 && (c.id === peak?.id || c.id === last?.id)}
             <span class="tip">{format(sum)}</span>
           {/if}
-          <div class="stack" style="height: {(sum / ceiling) * 100}%">
-            {#each c.segments as s (s.id)}
+          <div
+            class="stack"
+            class:past={c.id !== last?.id && picked !== c.id}
+            style="height: {(sum / ceiling) * 100}%"
+          >
+            {#each c.segments.filter((s) => s.value > 0) as s (s.id)}
               <!-- The list below is the keyboard's way to the same place. -->
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <span
-                class="seg"
+                class="seg viz-part"
                 class:press={!!onpick}
-                style="flex: {s.value} 1 0; background: {key(s.id)?.color}"
+                style="flex: {s.value} 1 0; --c: {key(s.id)?.color}"
                 title="{c.title} — {key(s.id)?.name}: {format(s.value)}"
                 onclick={() => onpick?.(s.id, c.id)}
               ></span>
@@ -81,7 +96,7 @@
       {#each columns as c (c.id)}<span>{c.label}</span>{/each}
     </div>
     {#if shown}<p class="when">{shown.title}</p>{/if}
-    <ul>
+    <ul class:few={keys.length <= 3}>
       {#each keys as k (k.id)}
         <li>
           <button disabled={!onpick} onclick={() => onpick?.(k.id)}>
@@ -104,9 +119,8 @@
   }
   .plot {
     display: flex;
-    gap: var(--sp-2);
-    padding-top: var(--sp-4);
-    border-bottom: 1px solid var(--border);
+    gap: var(--gap);
+    padding-top: 20px;
   }
   .slot {
     position: relative;
@@ -117,12 +131,27 @@
     flex: 1 1 0;
     min-width: 0;
     height: 100%;
-    border-radius: var(--radius-sm);
   }
-  .slot.on {
-    background: var(--bg-hover);
+  .track,
+  .stack {
+    width: 100%;
+    max-width: 38px;
+    border-radius: min(7px, 40%);
   }
+  .track {
+    position: absolute;
+    inset: 0 auto 0 50%;
+    translate: -50% 0;
+  }
+  .slot.on .track {
+    background: var(--bg-active);
+  }
+  /* Over the column, and over the top of its track when it fills it. */
   .tip {
+    position: relative;
+    z-index: 1;
+    margin-top: -20px;
+    line-height: 18px;
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
@@ -132,23 +161,26 @@
     display: flex;
     flex: none;
     flex-direction: column-reverse;
+    position: relative;
     gap: 2px;
-    width: 100%;
-    max-width: 24px;
     overflow: hidden;
-    border-radius: 4px 4px 0 0;
     animation: rise 0.5s var(--ease);
     transform-origin: bottom;
   }
+  .stack.past {
+    opacity: 0.72;
+  }
   .seg {
-    min-height: 1px;
+    min-height: 2px;
+    border-radius: 2px;
   }
   .seg.press {
     cursor: pointer;
   }
   .axis {
     display: flex;
-    gap: var(--sp-2);
+    gap: var(--gap);
+    padding-top: 2px;
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
@@ -169,6 +201,14 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  ul.few {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--sp-5);
+  }
+  .few .name {
+    flex: none;
   }
   li button {
     display: flex;
@@ -191,9 +231,9 @@
   }
   i {
     flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
   .name {
     flex: 1;

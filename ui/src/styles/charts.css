@@ -1,0 +1,94 @@
+/**
+ * The marks every chart is drawn with, in one place: a column, the track it
+ * stands in, a line's end, a bar behind a row. A chart sets `--c`, the colour
+ * of what it is about, and wears these; it keeps only its own geometry.
+ *
+ * A mark is lit from above: its own colour at the top, a lighter step of it at
+ * the foot. The colour is never washed out to say "less" -- height does.
+ */
+
+/* What a column, a meter or a ring is out of. */
+.viz-track {
+  background: var(--chart-track);
+}
+
+/* A column, standing. */
+.viz-col {
+  background: linear-gradient(180deg, var(--c), color-mix(in oklab, var(--c) 62%, var(--card)));
+  transform-origin: bottom;
+  animation: viz-rise 0.6s var(--ease);
+}
+/* The others, where one of them is today: the same colour, further back. */
+.viz-col.past {
+  opacity: 0.62;
+}
+
+/* A meter's fill, lying. Brighter where it has got to. */
+.viz-bar {
+  background: linear-gradient(90deg, color-mix(in oklab, var(--c) 66%, var(--card)), var(--c));
+}
+
+/* A part of a whole, in a bar tall enough to be looked at. */
+.viz-part {
+  background: linear-gradient(180deg, var(--c), color-mix(in oklab, var(--c) 84%, #000));
+}
+
+/* A day's low to high, cold to warm. `WeatherCard` lays the one gradient under
+   the whole scale, so a colour is a temperature. */
+.viz-warmth {
+  background: linear-gradient(90deg, #8fd0ff, #c9e6c8 45%, #ffd56a 72%, #ffa968) no-repeat;
+}
+
+/* The bar behind a ranked row: how much of the first it is. */
+.viz-back {
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--c) 11%, transparent),
+    color-mix(in oklab, var(--c) 24%, transparent)
+  );
+}
+
+/* A line over time, and where it has got to. */
+.viz-line {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.viz-glow {
+  fill: var(--c);
+  opacity: 0.24;
+}
+.viz-end {
+  fill: var(--c);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+
+/* What is drawn out to a card's own edges: its left, its right and its foot. */
+.viz-bleed {
+  margin: 0 calc(-1 * var(--card-x, 0px)) calc(-1 * var(--card-b, 0px));
+  overflow: hidden;
+  border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px);
+}
+
+/* The one figure a card is about. */
+.viz-hero {
+  color: var(--fg);
+  font-size: var(--text-hero);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.028em;
+}
+
+@keyframes viz-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viz-col {
+    animation: none;
+  }
+}

@@ -53,6 +53,7 @@
   import { health } from '../../lib/health/health.svelte'
   import { dateFormat, plural, relativeTime } from '../../lib/format'
   import { addDays, todayIso } from '../../lib/time'
+  import { portal } from '../../lib/ui/portal'
   import Figure from '../ui/Figure.svelte'
   import HealthCompareDialog from './HealthCompareDialog.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -2053,15 +2054,21 @@
 </section>
 
 {#if compareOpen}
-  <HealthCompareDialog
-    checkins={health.bodyCheckins}
-    thenId={growth.then?.id ?? null}
-    nowId={growth.now?.id ?? null}
-    onclose={() => (compareOpen = false)}
-  />
+  <!-- Out of the card, which is painted dark: the dialog is the theme's. -->
+  <div class="portal" use:portal>
+    <HealthCompareDialog
+      checkins={health.bodyCheckins}
+      thenId={growth.then?.id ?? null}
+      nowId={growth.now?.id ?? null}
+      onclose={() => (compareOpen = false)}
+    />
+  </div>
 {/if}
 
 <style>
+  .portal {
+    display: contents;
+  }
   .body-card {
     display: flex;
     flex-direction: column;
@@ -2120,16 +2127,18 @@
   :global([data-phone]) .head-actions :global(.lens) {
     flex: 1 0 auto;
     min-height: 40px;
+    padding: 0 5px;
   }
 
   /* ── the console ─────────────────────────────────────────────────────
      Deep navy in either theme, the light gathered behind the figure. It is
      always dark, so it carries its own text and status colours: the dark
-     theme's, which the body's tints read from here too. */
+     theme's, which the body's tints read from here too. In a card that is
+     painted that same dark, it gives up its own (below). */
   .console {
     --fg: #eaf2ff;
     --fg-muted: rgb(214 226 245 / 0.8);
-    --fg-subtle: rgb(190 208 235 / 0.62);
+    --fg-subtle: rgb(196 213 238 / 0.68);
     --fg-faint: rgb(170 192 225 / 0.55);
     --border: rgb(191 224 255 / 0.14);
     --bg-sunken: rgb(255 255 255 / 0.07);
@@ -2294,6 +2303,26 @@
     .panel {
       pointer-events: auto;
     }
+  }
+
+  /* A painted card is the console already: no second dark box inside it, and
+     the figure and panels have the card's whole width, the panels standing
+     in line with its name. */
+  :global([data-scene='console']) .console {
+    margin-inline: calc(-1 * var(--card-x, 0px));
+    border-radius: 0;
+    background: none;
+  }
+  :global([data-scene='console']) .hud {
+    padding-inline: var(--card-x, 12px);
+  }
+  /* The list's summary is the last line of the card: less room under it. */
+  :global([data-scene='console']) .regions {
+    margin-bottom: calc(var(--sp-3) - var(--card-b, var(--sp-3)));
+  }
+  /* The lens on show is lit, not cut darker out of the dark. */
+  :global([data-scene='console']) .head-actions :global(.seg-opt.on) {
+    background: var(--bg-active);
   }
 
   /* ── panels ───────────────────────────────────────────────────────── */
@@ -2462,7 +2491,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 8px minmax(0, 0.9fr) minmax(0, 1fr) 2.2em;
+    grid-template-columns: 8px minmax(0, 1fr) minmax(0, 1fr) 2.2em;
     align-items: center;
     gap: 8px;
     width: 100%;

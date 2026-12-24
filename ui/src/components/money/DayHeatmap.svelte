@@ -1,11 +1,13 @@
 <script lang="ts">
   // A square a day, darker the more: one hue, because the figure only runs
   // one way. One tab stop, walked with the arrow keys; the day being looked
-  // at is written out underneath, so shade never says it alone.
+  // at is written out underneath, so shade never says it alone. Today is
+  // ringed.
 
   import { dateFormat, weekdayShort } from '../../lib/format'
   import { heatLevel, heatThresholds, weekColumns, type DayValue } from '../../lib/money/moneyhome'
   import { addDays, startOfDay } from '../../lib/time'
+  import { currentDay } from '../../lib/today.svelte'
 
   interface Props {
     /** A value a day, oldest first. */
@@ -99,6 +101,7 @@
               <span
                 class="cell"
                 class:on={picked === day}
+                class:today={day === currentDay()}
                 data-day={day}
                 data-level={heatLevel(by.get(day) ?? 0, thresholds)}
                 title={say(day)}
@@ -144,7 +147,7 @@
     grid-auto-flow: column;
     grid-template-rows: 16px repeat(7, auto);
     grid-template-columns: max-content repeat(var(--weeks), minmax(10px, 22px));
-    gap: 3px;
+    gap: 4px;
   }
   .row,
   .month {
@@ -165,9 +168,12 @@
   .cell {
     display: block;
     aspect-ratio: 1;
-    border-radius: 3px;
-    background: var(--bg-sunken);
+    border-radius: var(--radius-xs);
+    background: var(--chart-track);
     cursor: pointer;
+  }
+  .cell.today {
+    box-shadow: inset 0 0 0 1.5px var(--fg-muted);
   }
   .cell.on {
     box-shadow: inset 0 0 0 1px var(--fg);
@@ -206,6 +212,12 @@
     width: 11px;
     cursor: default;
   }
+  .key span:first-child {
+    margin-right: 3px;
+  }
+  .key span:last-child {
+    margin-left: 3px;
+  }
   .none {
     margin: 0;
     color: var(--fg-subtle);
@@ -213,6 +225,5 @@
   }
   :global([data-phone]) .grid {
     grid-template-columns: max-content repeat(var(--weeks), 24px);
-    gap: 4px;
   }
 </style>

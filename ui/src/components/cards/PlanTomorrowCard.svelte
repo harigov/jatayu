@@ -50,7 +50,6 @@
   .plain {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -70,8 +69,10 @@
     margin-right: var(--sp-2);
     font-variant-numeric: tabular-nums;
     color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
   .plan-title {
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -13,7 +13,7 @@
   import { onMount, untrack } from 'svelte'
   import type { Board } from '../../lib/boards/board.svelte'
   import type { Widget } from '../../lib/boards/dashboard'
-  import { dateFormat, plural, relativeTime } from '../../lib/format'
+  import { dateFormat, plural, relativeTime, weekdayNarrow } from '../../lib/format'
   import { categoryPreviewSentence } from '../../lib/mail/mail'
   import {
     bulkSentence,
@@ -46,11 +46,13 @@
     UnsubscribeOutcome,
     UnsubscribeVia,
   } from '../../lib/types'
+  import Avatar from '../ui/Avatar.svelte'
+  import BackColumns from '../ui/charts/BackColumns.svelte'
+  import StackedColumns from '../ui/charts/StackedColumns.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import MailRemoveAll from './MailRemoveAll.svelte'
-  import StatTile from '../ui/StatTile.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
@@ -129,32 +131,14 @@
     return day.personal + day.bulk
   }
 
-  const chart = $derived.by(() => {
-    const totals = days.map(dayTotal)
-    const ceiling = Math.max(1, ...totals)
-    let peakIndex = -1
-    for (let i = 0; i < days.length; i++) {
-      if (peakIndex < 0 || (totals[i] ?? 0) > (totals[peakIndex] ?? 0)) peakIndex = i
-    }
-    const lastIndex = days.length - 1
-    const labelled = new Set<number>()
-    if (peakIndex >= 0 && (totals[peakIndex] ?? 0) > 0) labelled.add(peakIndex)
-    if (lastIndex >= 0 && (totals[lastIndex] ?? 0) > 0 && lastIndex !== peakIndex) {
-      const gap = lastIndex - peakIndex
-      if (gap > 2 || (totals[lastIndex] ?? 0) !== (totals[peakIndex] ?? 0)) {
-        labelled.add(lastIndex)
-      }
-    }
-    return {
-      ceiling,
-      peakIndex,
-      lastIndex,
-      labelled,
-      first: days[0],
-      last: days[lastIndex],
-      peakTotal: peakIndex >= 0 ? (totals[peakIndex] ?? 0) : 0,
-    }
-  })
+  const fortnight = $derived(days.slice(-14))
+  const quietFortnight = $derived(fortnight.every((day) => dayTotal(day) === 0))
+
+  /** The two parts of a day's mail, as they stack from the baseline. */
+  const ARRIVAL_KEYS = [
+    { id: 'personal', name: 'Personal', color: 'var(--app-mail)' },
+    { id: 'bulk', name: 'Bulk', color: 'var(--chart-rest)' },
+  ]
 
   function shortDate(iso: string): string {
     const at = new Date(`${iso}T00:00:00`)
@@ -165,19 +149,20 @@
     return `${shortDate(day.date)} — ${day.personal} personal, ${day.bulk} bulk`
   }
 
-  function lift(i: number): number {
-    const n = days.length
-    if (n === 0) return 0
-    const reach = Math.max(2, Math.ceil(n * 0.2))
-    const at = n > 1 ? i / (n - 1) : 0.5
-    const [from, to] = at < 0.15 ? [0, reach] : at > 0.85 ? [n - 1 - reach, n - 1] : [i - 2, i + 2]
-    let highest = 0
-    for (let j = Math.max(0, from); j < Math.min(n, to + 1); j++) {
-      const day = days[j]
-      if (day) highest = Math.max(highest, dayTotal(day))
-    }
-    return (highest / chart.ceiling) * 100
-  }
+  const arrivals = $derived(
+    fortnight.map((day) => {
+      const at = new Date(`${day.date}T00:00:00`)
+      return {
+        id: day.date,
+        label: weekdayNarrow(at),
+        title: dateFormat({ weekday: 'short', month: 'short', day: 'numeric' }).format(at),
+        segments: [
+          { id: 'personal', value: day.personal },
+          { id: 'bulk', value: day.bulk },
+        ],
+      }
+    }),
+  )
 
   async function runBusy(key: string, work: () => Promise<void>) {
     if (busy !== null) return
@@ -452,84 +437,60 @@
   {/if}
 {/snippet}
 
+{#snippet figure(value: number, label: string, pick: () => void)}
+  <button class="fig" onclick={pick}>
+    <span class="num">{value.toLocaleString()}</span>
+    <span class="label">{label}</span>
+  </button>
+{/snippet}
+
 {#if !data}
   <div class="state">{@render loading()}</div>
 {:else if widget.type === 'mailCounts'}
-  <div class="tiles">
-    <StatTile
-      label="Waiting on you"
-      value={String((counts?.replies ?? 0) + (counts?.invites ?? 0))}
-      onpick={() => void mailHome.openInbox(false)}
-    />
-    <StatTile
-      label="Follow up"
-      value={String(counts?.nudges ?? 0)}
-      onpick={() => void mailHome.openInbox(false)}
-    />
-    <StatTile
-      label="In the Screener"
-      value={String(counts?.screener ?? 0)}
-      onpick={() => void mailHome.openScreener()}
-    />
-    <StatTile
-      label="Unread in the Inbox"
-      value={String(counts?.inboxUnread ?? 0)}
-      onpick={() => void mailHome.openInbox(true)}
+  <div class="glance" data-fill>
+    <div class="figures">
+      <div class="row">
+        {@render figure(
+          (counts?.replies ?? 0) + (counts?.invites ?? 0),
+          'Waiting on you',
+          () => void mailHome.openInbox(false),
+        )}
+        {@render figure(counts?.nudges ?? 0, 'Follow up', () => void mailHome.openInbox(false))}
+        {@render figure(
+          counts?.screener ?? 0,
+          'In the Screener',
+          () => void mailHome.openScreener(),
+        )}
+        {@render figure(
+          counts?.inboxUnread ?? 0,
+          'Unread in the Inbox',
+          () => void mailHome.openInbox(true),
+        )}
+      </div>
+    </div>
+    <BackColumns
+      columns={fortnight.map((day) => ({
+        id: day.date,
+        value: dayTotal(day),
+        title: dayTitle(day),
+      }))}
+      height={56}
+      label="Mail that arrived in the Inbox each day for the last 14 days"
     />
   </div>
 {:else if widget.type === 'mailArrivals'}
   <div class="arrivals">
-    <div class="legend" aria-hidden="true">
-      <span class="key"><i class="swatch personal"></i>Personal</span>
-      <span class="key"><i class="swatch bulk"></i>Bulk</span>
-    </div>
-    <div class="chart">
-      <div
-        class="plot"
-        role="img"
-        aria-label="Mail that arrived in the Inbox each day for the last 14 days, split into personal and bulk"
-      >
-        {#each days as day, i (day.date)}
-          {@const total = dayTotal(day)}
-          {@const pct = total > 0 ? Math.max(3, (total / chart.ceiling) * 100) : 0}
-          {@const at = days.length > 1 ? i / (days.length - 1) : 0.5}
-          <div class="slot" title={dayTitle(day)}>
-            {#if chart.labelled.has(i)}
-              <span
-                class="tip"
-                class:start={at < 0.15}
-                class:end={at > 0.85}
-                style="bottom: calc({lift(i)}% + 4px)">{total.toLocaleString()}</span
-              >
-            {/if}
-            {#if total > 0}
-              <div class="col-stack" style="height: {pct}%">
-                {#if day.bulk > 0}
-                  <span class="seg bulk" style="flex: {day.bulk} 1 0"></span>
-                {/if}
-                {#if day.personal > 0}
-                  <span class="seg personal" style="flex: {day.personal} 1 0"></span>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-      <div class="axis">
-        <span>{chart.first ? shortDate(chart.first.date) : ''}</span>
-        <span class="cap">
-          {#if chart.peakTotal > 0}
-            {chart.peakTotal.toLocaleString()} at most
-          {:else}
-            Nothing arrived
-          {/if}
-        </span>
-        <span>{chart.last ? shortDate(chart.last.date) : ''}</span>
-      </div>
-    </div>
-    {#if bulkSentence(days)}
+    {#if !quietFortnight && bulkSentence(days)}
       <p class="sentence">{bulkSentence(days)}</p>
     {/if}
+    <StackedColumns
+      columns={arrivals}
+      keys={ARRIVAL_KEYS}
+      format={(v: number) => v.toLocaleString()}
+      height={120}
+      label="Mail that arrived in the Inbox each day for the last 14 days, split into personal and bulk"
+      empty="Nothing arrived in the last 14 days."
+    />
   </div>
 {:else if widget.type === 'mailNoisy'}
   {#if noisy.length === 0}
@@ -538,11 +499,16 @@
     <ul class="sender-rows">
       {#each noisy as sender (`${sender.account}:${sender.email}`)}
         <li oncontextmenu={(e) => menu.show(e, noisyMenu(sender))}>
-          <button class="row-main" title={showTitle('mail')} onclick={() => showSender(sender)}>
+          <button
+            class="row-main sender"
+            title={showTitle('mail')}
+            onclick={() => showSender(sender)}
+          >
+            <Avatar name={sender.name} email={sender.email} size={32} />
             <span class="what">
-              <b>{nameOf(sender)}</b>
+              <b title={nameOf(sender)}>{nameOf(sender)}</b>
               {#if sender.name && sender.name !== sender.email}
-                <small>{sender.email}</small>
+                <small class="address" title={sender.email}>{sender.email}</small>
               {/if}
               <small
                 >{noisyLine(sender)}{#if sharedSenders.has(sender.email)}{` · ${accountName(
@@ -621,6 +587,9 @@
       {#each worthALook as t (t.id)}
         <li>
           <button class="look-row list-row" onclick={() => void openLook(t.id)}>
+            <span class="face">
+              <Avatar name={t.from.name ?? ''} email={t.from.email} size={28} />
+            </span>
             <span class="who">{t.from.name || t.from.email}</span>
             <span class="subject">{t.subject || '(no subject)'}</span>
             <span class="when">{relativeTime(t.date)}</span>
@@ -682,21 +651,76 @@
     align-items: flex-start;
     gap: var(--sp-3);
   }
-  .tiles {
-    --tile: 120px;
+  /* The four counts, and the fortnight they came out of along the foot. */
+  .glance {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    min-width: 0;
+  }
+  .glance > :global(.viz-bleed) {
+    margin-top: auto;
+  }
+  .figures {
+    container-type: inline-size;
+  }
+  .row {
     display: grid;
-    /* All four in a line, or two and two: never one left over by itself. */
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(
-        max(
-          var(--tile),
-          min(50% - var(--sp-5) / 2 - 1px, (4 * var(--tile) + 3 * var(--sp-5) - 100%) * 999)
-        ),
-        1fr
-      )
-    );
-    gap: var(--sp-4) var(--sp-5);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .fig {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 var(--sp-4);
+    border: 0;
+    border-left: 1px solid var(--border);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .fig:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .fig:hover,
+  .fig:focus-visible {
+    background: var(--bg-hover);
+  }
+  .num {
+    color: var(--fg);
+    font-size: var(--text-3xl);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .label {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+  /* Two and two: never one left over by itself. */
+  @container (max-width: 439px) {
+    .row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .fig:nth-child(odd) {
+      padding-left: 0;
+      border-left: 0;
+    }
+    .fig:nth-child(-n + 2) {
+      padding-bottom: var(--sp-3);
+    }
+    .fig:nth-child(n + 3) {
+      padding-top: var(--sp-3);
+      border-top: 1px solid var(--border);
+    }
   }
   .arrivals {
     display: flex;
@@ -704,104 +728,11 @@
     gap: var(--sp-3);
     min-width: 0;
   }
-  .legend {
-    display: flex;
-    gap: var(--sp-4);
-    flex-wrap: wrap;
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-  }
-  .key {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .swatch {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-  }
-  .swatch.personal,
-  .seg.personal {
-    background: var(--app-mail);
-  }
-  .swatch.bulk,
-  .seg.bulk {
-    background: color-mix(in oklab, var(--fg-muted) 38%, transparent);
-  }
-  .chart {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .plot {
-    display: flex;
-    align-items: flex-end;
-    gap: 2px;
-    height: 96px;
-    padding-top: var(--sp-4);
-  }
-  .slot {
-    position: relative;
-    flex: 1 1 0;
-    min-width: 0;
-    height: 100%;
-    display: flex;
-    align-items: flex-end;
-  }
-  .col-stack {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 2px;
-    width: 100%;
-    max-width: 20px;
-    margin: 0 auto;
-  }
-  .seg {
-    display: block;
-    width: 100%;
-    min-height: 2px;
-    border-radius: 0;
-  }
-  .seg:last-child {
-    border-radius: 4px 4px 0 0;
-  }
-  .tip {
-    position: absolute;
-    left: 50%;
-    translate: -50% 0;
-    white-space: nowrap;
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-  }
-  .tip.start {
-    left: 0;
-    translate: 0 0;
-  }
-  .tip.end {
-    left: auto;
-    right: 0;
-    translate: 0 0;
-  }
-  .axis {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    padding-top: var(--sp-1);
-    border-top: 1px solid var(--border);
-    color: var(--fg-subtle);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-  }
-  .axis .cap {
-    text-align: center;
-  }
   .sentence {
     margin: 0;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
+    color: var(--fg);
+    font-size: var(--text-md);
+    line-height: var(--leading-snug);
   }
   .sender-rows,
   .recs,
@@ -812,6 +743,15 @@
     padding: 0;
     list-style: none;
   }
+  .sender-rows {
+    gap: var(--sp-3);
+  }
+  .recs {
+    gap: var(--sp-5);
+  }
+  .look {
+    gap: var(--sp-1);
+  }
   .sender-rows li,
   .recs li {
     display: flex;
@@ -819,27 +759,35 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: var(--sp-2) var(--sp-3);
-    padding: var(--sp-2) 0;
-    border-top: 1px solid var(--border);
   }
-  .sender-rows li:first-child,
-  .recs li:first-child {
-    border-top: 0;
+  .sender {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-3);
   }
   .what {
     display: flex;
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-    flex: 1 1 180px;
+    flex: 1;
   }
   .what b {
     font-weight: 500;
-    overflow-wrap: anywhere;
+  }
+  .what b,
+  .what .address {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .what small {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
+  }
+  /* On its own line or beside the name, a row's buttons end at the right. */
+  .acts {
+    margin-left: auto;
   }
   .acts,
   .rec-acts {
@@ -855,7 +803,8 @@
   .rec-text {
     flex: 1 1 180px;
     min-width: 0;
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
+    line-height: var(--leading-snug);
     color: var(--fg);
   }
   .quiet-dismiss {
@@ -868,23 +817,22 @@
     color: var(--fg);
     text-decoration: underline;
   }
-  .look li {
-    border-top: 1px solid var(--border);
-  }
-  .look li:first-child {
-    border-top: 0;
-  }
   .look-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'who when'
-      'subject subject';
+      'face who when'
+      'face subject subject';
     width: calc(100% + var(--sp-4));
     margin-inline: calc(-1 * var(--sp-2));
     gap: 1px var(--sp-3);
     padding: var(--sp-2);
     align-items: baseline;
+  }
+  .look-row .face {
+    grid-area: face;
+    display: flex;
+    align-self: center;
   }
   .look-row .who {
     grid-area: who;
@@ -952,7 +900,9 @@
     width: 100%;
   }
   :global([data-phone]) .acts .btn,
-  :global([data-phone]) .rec-acts .btn {
+  :global([data-phone]) .rec-acts .btn,
+  :global([data-phone]) .quiet-dismiss,
+  :global([data-phone]) .rec-text {
     min-height: 40px;
   }
 </style>

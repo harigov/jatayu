@@ -49,6 +49,7 @@ import {
 } from './screentime'
 import type { Showing } from '../shell/onscreen'
 import { notify } from '../ui/notify.svelte'
+import { shownColor } from '../ui/shown-color'
 import { phoneSync } from '../phone/phonesync.svelte'
 import { app, errorMessage, handle, isLocked, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
@@ -261,7 +262,7 @@ class ScreenTimeState {
   }
   /** The colour a category (or uncategorised, `null`) is drawn in. */
   colorOf(id: ScreenCategoryId | null | undefined): string {
-    return categoryColor(this.categoryOf(id), this.categories)
+    return shownColor(categoryColor(this.categoryOf(id), this.categories))
   }
 
   /** The colour the window tints itself while Screen time is open. Added

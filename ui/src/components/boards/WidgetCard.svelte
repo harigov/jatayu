@@ -20,6 +20,7 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { Board } from '../../lib/boards/board.svelte'
+  import { sceneNow, skyOf } from '../../lib/boards/sky.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import { app } from '../../lib/state.svelte'
   import { SIZE_LABELS, specOf, WIDGET_SIZES, type Widget } from '../../lib/boards/dashboard'
@@ -28,6 +29,7 @@
   import { tracking } from '../../lib/trackers/tracking.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import SceneArt from './SceneArt.svelte'
 
   interface Props {
     widget: Widget
@@ -58,6 +60,10 @@
   }: Props = $props()
 
   const spec = $derived(specOf(widget.type))
+
+  /** What the card is painted as, for the few that are. */
+  const scene = $derived(sceneNow(widget.type))
+  const sky = $derived(scene === 'sky' ? skyOf(widget.type) : null)
 
   /**
    * The app a card's title opens, or null where there is nowhere better to
@@ -199,10 +205,14 @@
   class:editing={board.editing}
   class:over={dragOver}
   data-widget={widget.id}
+  data-app={spec.app}
+  data-scene={scene}
+  data-sky={sky}
   aria-label={spec.label}
-  style="--tint: var(--app-{spec.app})"
+  style="--tint: var(--app-{spec.app}); --app: var(--app-{spec.app})"
   oncontextmenu={(e) => menu.show(e, cardMenu())}
 >
+  {#if scene}<SceneArt {scene} {sky} />{/if}
   <header>
     {#if board.editing}
       <!-- The grip is the drag handle and says so. `draggable` is set on the
@@ -313,25 +323,45 @@
 
 <style>
   .card {
+    /* How far what is in the card stands from its edges: a chart that runs
+       out to them (`.viz-bleed`) asks. */
+    --card-x: var(--sp-5);
+    --card-b: var(--sp-5);
+    /* Never a layer of its own (`isolation`, a `z-index`, a transform): the
+       dialogs and lists opened from a card are drawn in it, and would be
+       under the cards that come after. */
+    position: relative;
     display: flex;
     flex-direction: column;
     /* Fills its grid slot, so every card in a row is as tall as the tallest
        one in it -- see `.slot` in `OverviewView`. */
     flex: 1;
     min-width: 0;
-    padding: var(--sp-4) var(--sp-5) var(--sp-5);
+    padding: var(--sp-4) var(--card-x) var(--card-b);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    /* Raised off the page and nothing more. Each card wore a wash of its own
-       colour across its top; a row of them was a row of coloured boxes, and
-       the colour, which only says which app a card is from, was read before
-       the figure on it. The mark beside the name says it now. */
-    background: var(--bg-raised);
+    /* Raised off the page and nothing more, but for the few cards that are
+       painted: `--scene` is theirs (`scenes.css`). Every card once wore a wash
+       of its own colour across its top; a row of them was a row of coloured
+       boxes, and the colour, which only says which app a card is from, was
+       read before the figure on it. The mark beside the name says it now. */
+    background: var(--scene, var(--bg-raised));
+    /* A picture is measured from the border's outer edge, or its far side
+       shows again as a thin line along the near one. */
+    background-origin: border-box;
     /* The glass rim the frame's own panels wear, and nothing in a flat
        theme. Inset and unblurred on purpose: a blurred shadow on each of a
        page of cards is redrawn for every frame of a scroll in WebKitGTK
        (see `ItemCard`'s covers). */
     box-shadow: var(--edge);
+  }
+
+  .card[data-scene] {
+    border-color: transparent;
+  }
+  /* Over the picture, which comes first in the card. */
+  .card[data-scene] > :is(header, .body) {
+    position: relative;
   }
 
   .card.editing {
@@ -497,11 +527,21 @@
     flex: 1;
     min-width: 0;
   }
+  /* A card whose chart runs along its foot fills the height its row gives it,
+     so the chart is at the foot however tall the card beside it is. */
+  .body:has(> :global([data-fill])) {
+    display: flex;
+    flex-direction: column;
+  }
+  .body > :global([data-fill]) {
+    flex: 1;
+  }
   /* A card that is one figure -- due today, on now -- holds it halfway down
      rather than at the top: stretched to the height of a long list beside
-     it, it read as a line over an empty card. `StatTile` marks itself a
+     it, it read as a line over an empty card -- and larger. `StatTile` marks itself a
      figure for this, rather than this knowing its class name. */
   .body:has(> :global([data-figure]:only-child)) {
+    --figure-size: var(--text-3xl);
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -512,7 +552,9 @@
      whole width -- but the arrows and the cross, which move and remove a
      card by tap, a size a fingertip can hit. */
   :global([data-phone]) .card {
-    padding: var(--sp-4);
+    --card-x: var(--sp-4);
+    --card-b: var(--sp-4);
+    padding-top: var(--sp-4);
   }
   :global([data-phone]) header {
     margin-bottom: var(--sp-3);

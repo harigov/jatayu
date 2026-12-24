@@ -17,15 +17,16 @@
   //
   // Three things are drawn per row and only one of them is the bar:
   //
-  //   actual      solid fill, 4px rounded at the tip, square at the baseline
-  //   planned     a hairline rail behind it — the comparison the whole
-  //               planned/actual split exists to make
-  //   meetings    a lighter segment after a 2px surface gap, never summed
-  //               into the actual: an event is somebody's claim on an hour
-  //               and a block is your record of one
+  //   actual      solid fill in a track of one length for every row
+  //   planned     a small upright mark on the track -- the comparison the
+  //               whole planned/actual split exists to make
+  //   meetings    a paler step of the same colour after a 2px gap, never
+  //               summed into the actual: an event is somebody's claim on an
+  //               hour and a block is your record of one
 
   import { formatMinutes } from '../../lib/format'
   import type { AreaTotals } from '../../lib/overview/balance'
+  import { shownColor } from '../../lib/ui/shown-color'
 
   interface Props {
     rows: AreaTotals[]
@@ -33,7 +34,7 @@
 
   const { rows }: Props = $props()
 
-  // One scale for every row, including the planned rail and the meetings, or
+  // One scale for every row, including the planned mark and the meetings, or
   // the bars would not be comparable with each other — which is the only
   // thing they are for.
   const ceiling = $derived(
@@ -58,6 +59,7 @@
     <div
       class="row"
       class:quiet
+      style="--c: {shownColor(row.color)}"
       title={[
         row.name,
         `${formatMinutes(row.actualMinutes)} recorded`,
@@ -68,33 +70,36 @@
         .join(' · ')}
     >
       <span class="label">
-        <span class="swatch" style="background: {row.color}"></span>
-        {#if row.icon}<span class="glyph">{row.icon}</span>{/if}
+        <!-- The emoji where there is one; the dot stands in where there is not. -->
+        {#if row.icon}
+          <span class="glyph">{row.icon}</span>
+        {:else}
+          <span class="swatch"></span>
+        {/if}
         <span class="name">{row.name}</span>
       </span>
 
-      <span class="track">
-        <!-- The plan, behind and beneath: a hairline rather than a second
-             bar, because it is the reference and not a rival series. -->
-        {#if row.plannedMinutes > 0}
-          <span class="planned" style="width: {pct(row.plannedMinutes)}"></span>
-        {/if}
+      <span class="track viz-track">
         <span class="fills">
           {#if row.actualMinutes > 0}
-            <span class="actual" style="width: {pct(row.actualMinutes)}; background: {row.color}"
-            ></span>
+            <span class="actual viz-bar" style="width: {pct(row.actualMinutes)}"></span>
           {/if}
           {#if row.eventMinutes > 0}
-            <span class="events" style="width: {pct(row.eventMinutes)}; background: {row.color}"
-            ></span>
+            <span class="events" style="width: {pct(row.eventMinutes)}"></span>
           {/if}
         </span>
+        <!-- A mark rather than a second bar, because the plan is the reference
+             and not a rival series. -->
+        {#if row.plannedMinutes > 0}
+          <span class="planned" style="left: min(calc(100% - 2px), {pct(row.plannedMinutes)})"
+          ></span>
+        {/if}
       </span>
 
-      <!-- The value at the tip, on every row: there are six of them, not
-           sixty, and the axis this chart does not have would otherwise be
-           the only place to read a number. -->
-      <span class="value">{total > 0 ? formatMinutes(total) : '—'}</span>
+      <!-- The value on every row: there are six of them, not sixty, and the
+           axis this chart does not have would otherwise be the only place to
+           read a number. -->
+      <span class="value">{formatMinutes(total)}</span>
     </div>
   {/each}
 </div>
@@ -104,31 +109,26 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-1);
+    container-type: inline-size;
   }
 
-  /* The track takes the rest of the card, so the longest bar runs right up to
-     the hours at the far edge. It looked as if the track were too wide only
-     while the scale was being set by a "Not filed" bar that never painted --
-     its colour named a variable that does not exist (see `balance.ts`) -- so
-     every visible bar stopped a third of the way across. Capping the track
-     instead left the right half of a full-width card empty. */
+  /* Fixed columns at both ends: each row is a grid of its own, and tracks
+     that started or ended in different places could not be compared. */
   .row {
     display: grid;
-    grid-template-columns: minmax(96px, 168px) minmax(120px, 1fr) auto;
+    grid-template-columns: 9rem minmax(0, 1fr) 4.5rem;
     align-items: center;
     gap: var(--sp-3);
-    width: 100%;
-    padding: var(--sp-1) var(--sp-2);
-    border-radius: var(--radius-sm);
-    text-align: left;
+    min-height: var(--ctl);
   }
 
-  /* An area with nothing recorded is still drawn — its absence is the
-     finding — but it should not compete with the rows that have something
+  /* An area with nothing recorded is still drawn -- its absence is the
+     finding -- but it should not compete with the rows that have something
      to say. */
   .row.quiet .label,
   .row.quiet .value {
     color: var(--fg-subtle);
+    font-weight: 400;
   }
 
   .label {
@@ -137,21 +137,28 @@
     gap: var(--sp-2);
     min-width: 0;
     /* Text tokens, never the series colour: a light hue is illegible as
-       text, and the swatch beside it carries the identity. */
+       text, and the bar beside it carries the identity. */
     color: var(--fg);
-    font-size: var(--text-sm);
+    font-size: var(--text-base);
   }
 
-  .swatch {
+  .swatch,
+  .glyph {
+    display: flex;
     flex: none;
+    justify-content: center;
+    width: 1.25em;
+  }
+
+  .swatch::before {
     width: 8px;
     height: 8px;
     border-radius: 50%;
+    background: var(--c);
+    content: '';
   }
 
   .glyph {
-    flex: none;
-    font-size: var(--text-sm);
     line-height: 1;
   }
 
@@ -165,63 +172,58 @@
     position: relative;
     display: block;
     min-width: 0;
-    height: 18px;
+    height: 14px;
+    border-radius: var(--radius-pill);
   }
 
-  /* `inset: 0`, and the `0 auto 0 0` it used to be is why no bar was ever
-     drawn. With `right: auto` this box has no width of its own: it is
-     shrink-to-fit around its contents, and its contents are sized as a
-     *percentage of it*. CSS calls that cycle and resolves the percentage to
-     `auto`, which for these is zero -- so every fill was a zero-width block
-     of colour and the chart was six labels and six numbers with nothing
-     between them. Stretched to the track, the percentages have something
-     real to be a percentage of. */
+  /* Stretched to the track, so the fills' percentages have a width to be a
+     percentage of. Shrink-to-fit, they would all come to nothing. */
   .fills {
     position: absolute;
-    display: flex;
-    /* The 2px surface gap that separates touching marks. No stroke: a
-       border would add ink that is not data. */
-    gap: 2px;
     inset: 0;
-    align-items: center;
-    justify-content: flex-start;
-    height: 100%;
+    display: flex;
+    gap: 2px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
   }
 
   .actual,
   .events {
     display: block;
-    height: 14px;
-    /* Rounded at the data end, square at the baseline. */
-    border-radius: 0 4px 4px 0;
+    min-width: 6px;
+    height: 100%;
+    border-radius: var(--radius-pill);
   }
 
-  /* Somebody else's meetings, in the same hue at a wash: the same part of a
-     life, not the same kind of record. */
+  /* Somebody else's meetings, in a paler step of the same hue: the same part
+     of a life, not the same kind of record. */
   .events {
-    opacity: 0.32;
+    background: color-mix(in oklab, var(--c) 40%, var(--card));
   }
 
   .planned {
     position: absolute;
-    bottom: 0;
-    left: 0;
-    height: 2px;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
     border-radius: 1px;
-    background: var(--border-strong, var(--border));
+    background: var(--fg-muted);
   }
 
   .value {
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
+    color: var(--fg);
+    font-size: var(--text-sm);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     text-align: right;
+    white-space: nowrap;
   }
 
-  /* ── A phone ──────────────────────────────────────────────────────────
-     Narrower columns: the label and the bar share what the hours leave. */
-  :global([data-phone]) .row {
-    grid-template-columns: minmax(70px, 120px) minmax(60px, 1fr) auto;
-    gap: var(--sp-2);
+  /* A narrow card or a phone: the label gives room to the bar. */
+  @container (max-width: 440px) {
+    .row {
+      grid-template-columns: 6.5rem minmax(0, 1fr) 4rem;
+      gap: var(--sp-2);
+    }
   }
 </style>

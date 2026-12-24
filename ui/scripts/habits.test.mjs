@@ -68,6 +68,11 @@ const window = (from, to, today) => ({ from: ymd(from), to: ymd(to), today: ymd(
   check('without it the gap breaks the streak', noPause.streak, 2)
   const c = consistency(days, tracker, plain, opts(8, { paused }))
   check('paused days are not in "of"', [c.kept, c.of], [5, 5])
+  check(
+    'nor in the days it names',
+    c.counted.map((p) => p.start),
+    [0, 1, 2, 7, 8].map(ymd),
+  )
 }
 
 // ── shields ──
@@ -77,6 +82,11 @@ const window = (from, to, today) => ({ from: ymd(from), to: ymd(to), today: ymd(
   const c = consistency(days, tracker, plain, opts(8))
   check('a shield covers one miss', [c.streak, c.shields, c.best], [8, 0, 8])
   check('a covered miss is still not a kept day', [c.kept, c.of], [8, 9])
+  check(
+    'and is named as a miss',
+    c.counted.filter((p) => !p.kept).map((p) => p.start),
+    [ymd(7)],
+  )
 }
 {
   const days = run(10, [7, 8])

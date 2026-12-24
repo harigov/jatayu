@@ -6,16 +6,19 @@
   // with its own conditions and its own note behind it, several can share a
   // day, and the line is a summary handed in as separate runs. Nothing joins
   // one run to the next, which is how a change in the way something was
-  // measured shows: as a gap, never a line across.
+  // measured shows: as a gap, never a line across. Each run is smoothed
+  // without overshooting its readings, and washed underneath.
   //
   // One hue, the subject's own. The dots are quieter than the line and carry a
-  // ring of surface where they overlap, and the legend says which is which.
+  // ring of surface where they overlap, the latest end of the line is marked,
+  // and the legend says which is which.
   // The point under the pointer is read out below the chart, not in a floating
   // box, so it can be read on a phone, where a first tap chooses a dot and a
   // second opens it.
 
   import { dateFormat } from '../../lib/format'
   import { formatMeasure, formatChange } from '../../lib/trackers/measures'
+  import { curve, underCurve } from '../../lib/ui/curve'
 
   export interface ChartDot {
     /** When it was, in milliseconds. */
@@ -58,6 +61,7 @@
     label,
   }: Props = $props()
 
+  const uid = $props.id()
   const PAD = 10
   const AXIS = 20
 
@@ -102,12 +106,11 @@
   const x = (t: number) => gutter + ((t - from) / span) * plotW
   const y = (v: number) => PAD + height * (1 - (v - range.lo) / (range.hi - range.lo))
 
-  const paths = $derived(
-    runs
-      .filter((r) => r.length > 1)
-      .map((r) => `M${r.map((p) => `${x(p.t).toFixed(1)},${y(p.value).toFixed(1)}`).join('L')}`),
-  )
-  const lone = $derived(runs.filter((r) => r.length === 1).map((r) => r[0]!))
+  const lines = $derived(runs.map((r) => r.map((p) => ({ x: x(p.t), y: y(p.value) }))))
+  const long = $derived(lines.filter((r) => r.length > 1))
+  const lone = $derived(lines.filter((r) => r.length === 1).map((r) => r[0]!))
+  /** Where the line has got to. */
+  const end = $derived(lines[lines.length - 1]?.at(-1) ?? null)
 
   // Over most of a year the two ends read as days apart without their years.
   const day = (t: number) =>
@@ -193,6 +196,19 @@
       aria-hidden="true"
       focusable="false"
     >
+      <defs>
+        <linearGradient
+          id="{uid}-wash"
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          y1={PAD}
+          x2="0"
+          y2={PAD + height}
+        >
+          <stop class="near" offset="0" />
+          <stop class="far" offset="1" />
+        </linearGradient>
+      </defs>
       {#each ticks as t (t)}
         <line x1={gutter} x2={gutter + plotW} y1={y(t)} y2={y(t)} class="grid" />
         <text x={gutter - 6} y={y(t) + 4} text-anchor="end" class="t">{say(t)}</text>
@@ -201,13 +217,20 @@
         <line x1={gutter} x2={gutter + plotW} y1={y(0)} y2={y(0)} class="usual" />
       {/if}
 
+      {#each long as run, i (i)}
+        <path d={underCurve(run, PAD + height)} fill="url(#{uid}-wash)" />
+      {/each}
       {#each sorted as d, i (i)}
-        <circle cx={x(d.t)} cy={y(d.value)} r="4" class="dot" />
+        <circle cx={x(d.t)} cy={y(d.value)} r="3" class="dot" />
       {/each}
-      {#each paths as d, i (i)}<path {d} class="trace" />{/each}
+      {#each long as run, i (i)}<path d={curve(run)} class="viz-line" />{/each}
       {#each lone as p, i (i)}
-        <line x1={x(p.t) - 5} x2={x(p.t) + 5} y1={y(p.value)} y2={y(p.value)} class="trace" />
+        <line x1={p.x - 5} x2={p.x + 5} y1={p.y} y2={p.y} class="viz-line" />
       {/each}
+      {#if end}
+        <circle cx={end.x} cy={end.y} r="9" class="viz-glow" />
+        <circle cx={end.x} cy={end.y} r="4.5" class="viz-end" />
+      {/if}
       {#if chosen}
         <circle cx={x(chosen.t)} cy={y(chosen.value)} r="6" class="here" />
       {/if}
@@ -270,21 +293,22 @@
     stroke-width: 1;
     stroke-dasharray: 4 3;
   }
-  .dot {
-    fill: color-mix(in oklab, var(--c) 55%, var(--bg-raised));
-    stroke: var(--bg-raised);
-    stroke-width: 1;
+  .near {
+    stop-color: var(--c);
+    stop-opacity: 0.22;
   }
-  .trace {
-    fill: none;
-    stroke: var(--c);
-    stroke-width: 2;
-    stroke-linejoin: round;
-    stroke-linecap: round;
+  .far {
+    stop-color: var(--c);
+    stop-opacity: 0;
+  }
+  .dot {
+    fill: color-mix(in oklab, var(--c) 42%, var(--card));
+    stroke: var(--card);
+    stroke-width: 1;
   }
   .here {
     fill: var(--c);
-    stroke: var(--bg-raised);
+    stroke: var(--card);
     stroke-width: 2;
   }
   .readout {
@@ -310,11 +334,12 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: color-mix(in oklab, var(--c) 55%, var(--bg-raised));
+    background: color-mix(in oklab, var(--c) 42%, var(--card));
   }
   .linekey {
     width: 14px;
-    height: 2px;
+    height: 2.5px;
+    border-radius: var(--radius-pill);
     background: var(--c);
   }
   .open {

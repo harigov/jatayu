@@ -162,17 +162,25 @@
     color: var(--warning);
   }
 
+  /* The card's: no rules over and under it, larger figures, and the first of
+     each row standing on the card's own margin, its rule clipped away. */
+  .compact {
+    border-block: 0;
+  }
   .compact .band {
-    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    margin-left: calc(-1px - var(--sp-4));
+    row-gap: var(--sp-3);
   }
   .compact .tile {
-    padding: var(--sp-2) var(--sp-3);
+    padding: 0 var(--sp-4);
+    border-bottom: 0;
   }
   .compact .value {
+    font-size: var(--text-2xl);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
     white-space: normal;
-  }
-  .compact .label {
-    font-size: var(--text-sm);
   }
 
   /* A phone: two to a row, so a label is not cut across two lines, and an odd

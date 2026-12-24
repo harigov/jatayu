@@ -3,6 +3,9 @@
   // `MoneyPanel` hands every card whose type starts with "stock" here.
   //
   // Up and down are said by a sign and an arrow; the colour only repeats it.
+  //
+  // A card about one line -- the portfolio, one stock -- says the figure large
+  // and runs the line out to its edges, so it is last in the card.
 
   import { untrack } from 'svelte'
   import type { Board } from '../../lib/boards/board.svelte'
@@ -63,6 +66,15 @@
   )
   const widest = $derived(Math.max(1, ...gains.map((r) => Math.abs(r.gain ?? 0))))
 
+  /** Whether a line stands on the card's foot, which the card is then told. */
+  const drawn = $derived(
+    widget.type === 'stockPrice'
+      ? (closes?.length ?? 0) > 1
+      : widget.type === 'stockPortfolio' && held.length > 0 && (history?.length ?? 0) > 1,
+  )
+  /** Holdings in another currency are left out of a total, and the card says so. */
+  const leftOut = $derived(held.length > 0 ? (portfolio?.otherCurrencies ?? []) : [])
+
   // Untracked: the reads write the state they look at.
   $effect(() => {
     untrack(() => void stocks.ensure())
@@ -95,7 +107,7 @@
   }
 </script>
 
-<div class="stock-card" data-board={board.id}>
+<div class="stock-card" data-board={board.id} data-fill={drawn ? '' : undefined}>
   {#if portfolio === null}
     {#if stocks.error}
       <p class="quiet" role="alert">{stocks.error}</p>
@@ -122,14 +134,16 @@
                 <Sparkline
                   values={r.spark}
                   color={colorFor(r.stock.id, rows)}
-                  width={72}
-                  height={24}
+                  width={96}
+                  height={30}
                   label="{r.stock.symbol}, the last month"
                 />
               </span>
             {/if}
             <span class="figures">
-              <span>{r.price === null ? '—' : formatPrice(r.price, r.stock.currency)}</span>
+              <span class="price"
+                >{r.price === null ? '—' : formatPrice(r.price, r.stock.currency)}</span
+              >
               {@render change(r)}
             </span>
           </button>
@@ -169,6 +183,7 @@
           format={(v: number) => formatPrice(v, one.stock.currency)}
           baseline="fit"
           label="{titleOf(one.stock)} price over {windowWords}"
+          bleed
         />
       {/if}
     {/if}
@@ -186,12 +201,13 @@
         {formatMoney(portfolio.gainToday, currency, { sign: true })} last day
       </span>
       {#if portfolio.gain !== null}
-        <span class="delta {direction(portfolio.gain)}">
+        <span class="since delta {direction(portfolio.gain)}">
           <span aria-hidden="true">{ARROWS[direction(portfolio.gain)]}</span>
           {gainWords(portfolio.gain, portfolio.cost, currency)} since bought
         </span>
       {/if}
     </p>
+    {@render others()}
     {#if history === undefined}
       <Loading />
     {:else if history.length < 2}
@@ -203,6 +219,7 @@
         format={(v: number) => formatMoney(Math.round(v), currency)}
         baseline="fit"
         label="What your shares were worth over {windowWords}"
+        bleed
       />
     {/if}
   {:else if widget.type === 'stockAllocation'}
@@ -215,6 +232,7 @@
         label: formatMoney(r.value ?? 0, currency),
       }))}
     />
+    {@render others()}
   {:else if widget.type === 'stockGains'}
     {#if gains.length === 0}
       <p class="quiet">Add what you paid to see what each holding is up or down.</p>
@@ -229,8 +247,10 @@
                 <span aria-hidden="true">{ARROWS[direction(gain)]}</span>
                 {gainWords(gain, r.stock.cost ?? null, currency)}
               </span>
-              <span class="track" aria-hidden="true">
-                <span class="bar {direction(gain)}" style="width: {(Math.abs(gain) / widest) * 50}%"
+              <span class="track viz-track" aria-hidden="true">
+                <span
+                  class="bar viz-bar {direction(gain)}"
+                  style="width: {(Math.abs(gain) / widest) * 50}%"
                 ></span>
               </span>
             </button>
@@ -238,15 +258,18 @@
         {/each}
       </ul>
     {/if}
-  {/if}
-
-  {#if portfolio && held.length > 0 && portfolio.otherCurrencies.length > 0 && widget.type !== 'stockWatchlist' && widget.type !== 'stockPrice'}
-    <p class="sub">
-      {plural(portfolio.otherCurrencies.length, 'other currency', 'other currencies')} not counted:
-      {portfolio.otherCurrencies.join(', ')}.
-    </p>
+    {@render others()}
   {/if}
 </div>
+
+{#snippet others()}
+  {#if leftOut.length > 0}
+    <p class="sub">
+      {plural(leftOut.length, 'other currency', 'other currencies')} not counted:
+      {leftOut.join(', ')}.
+    </p>
+  {/if}
+{/snippet}
 
 {#snippet change(r: StockRow)}
   {#if r.changePercent !== null}
@@ -293,13 +316,18 @@
   button.head:hover {
     background: var(--bg-hover);
   }
+  /* The hover reaches past the words, which stay on the card's own margin. */
+  .row,
+  .gain {
+    width: calc(100% + var(--sp-4));
+    margin: 0 calc(-1 * var(--sp-2));
+    padding: var(--sp-1) var(--sp-2);
+  }
   .row {
     display: flex;
     align-items: center;
     gap: var(--sp-3);
-    width: 100%;
-    min-height: 40px;
-    padding: var(--sp-1) 0;
+    min-height: 48px;
   }
   .who {
     flex: 1;
@@ -307,7 +335,8 @@
     flex-direction: column;
     min-width: 0;
   }
-  .name {
+  .name,
+  .who .sub {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -320,7 +349,12 @@
     flex: none;
     flex-direction: column;
     align-items: flex-end;
+    min-width: 5rem;
+    white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+  .price {
+    font-weight: 600;
   }
   .row .name,
   .gain .name {
@@ -343,9 +377,17 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
+  .head .sub,
+  .since {
+    flex: 1 1 100%;
+  }
   .big {
-    font-size: var(--text-xl);
+    color: var(--fg);
+    font-size: var(--text-3xl);
     font-weight: 600;
+    line-height: var(--leading-tight);
+    letter-spacing: -0.02em;
+    white-space: nowrap;
   }
   /* A tint towards the text colour, so the words stay readable in both themes. */
   .delta {
@@ -361,22 +403,25 @@
   .delta.flat {
     color: var(--fg-subtle);
   }
+  /* The line stands on the card's foot, however tall its neighbour makes it. */
+  .stock-card > :global(.viz-bleed) {
+    margin-top: auto;
+  }
   .gain {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px var(--sp-2);
-    width: 100%;
-    padding: var(--sp-1) 0;
+    gap: var(--sp-1) var(--sp-2);
   }
   /* Losses grow left of the middle, gains right of it. */
   .track {
     position: relative;
     grid-column: 1 / -1;
-    height: 8px;
+    height: 10px;
+    border-radius: var(--radius-pill);
   }
   .track::before {
     position: absolute;
-    inset: -1px auto -1px 50%;
+    inset: -3px auto -3px 50%;
     width: 1px;
     background: var(--border-strong);
     content: '';
@@ -385,18 +430,22 @@
     position: absolute;
     top: 0;
     bottom: 0;
+    left: 50%;
+    border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   }
   .bar.up {
-    left: 50%;
-    border-radius: 0 4px 4px 0;
-    background: var(--success);
+    --c: var(--success);
   }
+  /* The same bar in a mirror, so that it is brightest where it has got to. */
   .bar.down {
-    right: 50%;
-    border-radius: 4px 0 0 4px;
-    background: var(--danger);
+    --c: var(--danger);
+    transform: scaleX(-1);
+    transform-origin: left;
   }
   :global([data-phone]) .sub {
     font-size: var(--text-sm);
+  }
+  :global([data-phone]) .more {
+    min-height: 40px;
   }
 </style>

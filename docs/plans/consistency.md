@@ -262,8 +262,8 @@ They are the editor's own, listed for the help sheet in `lib/editor/editor-keys.
   written out by hand,
   a scoped `> *` that misses the shared parts, and a font size or colour that is
   not a token. For the look it fails on a weight that is not 400, 500 or 600,
-  capitals, the accent as a wash, a gradient, a layer over the page that the page
-  shows through, and a dashed edge round something that takes no drop. Exceptions
+  capitals, the accent as a wash, a gradient anywhere but `scenes.css` and
+  `charts.css`, a layer over the page that the page shows through, and a dashed edge round something that takes no drop. Exceptions
   are listed there by file, each with its reason; `--list` prints what it finds.
 - `scripts/phone/check.mjs` opens every screen in a browser and fails on one that
   is wider than the window, a dialog whose backdrop does not cover it, and words

@@ -21,10 +21,11 @@
     type ActivityDay,
   } from '../../lib/feed/feedhome'
   import { feedHome } from '../../lib/feed/feedhome.svelte'
-  import { dateFormat } from '../../lib/format'
+  import { dateFormat, weekdayNarrow } from '../../lib/format'
   import { app } from '../../lib/state.svelte'
+  import BackColumns from '../ui/charts/BackColumns.svelte'
+  import StackedColumns from '../ui/charts/StackedColumns.svelte'
   import Loading from '../ui/Loading.svelte'
-  import StatTile from '../ui/StatTile.svelte'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
 
@@ -49,21 +50,13 @@
     return day.read + day.heard
   }
 
-  const chart = $derived.by(() => {
-    const totals = days.map(dayTotal)
-    const ceiling = Math.max(1, ...totals)
-    let peakIndex = -1
-    for (let i = 0; i < days.length; i++) {
-      if (peakIndex < 0 || (totals[i] ?? 0) > (totals[peakIndex] ?? 0)) peakIndex = i
-    }
-    return {
-      ceiling,
-      peakIndex,
-      peakTotal: peakIndex >= 0 ? (totals[peakIndex] ?? 0) : 0,
-      first: days[0],
-      last: days.at(-1),
-    }
-  })
+  const quietFortnight = $derived(days.every((day) => dayTotal(day) === 0))
+
+  /** The two parts of a day, as they stack from the baseline. */
+  const ACTIVITY_KEYS = [
+    { id: 'read', name: 'Read', color: 'var(--app-feed)' },
+    { id: 'heard', name: 'Heard or watched', color: 'var(--chart-rest)' },
+  ]
 
   function shortDate(iso: string): string {
     const at = new Date(`${iso}T00:00:00`)
@@ -74,10 +67,38 @@
     return `${shortDate(day.date)} — ${day.read} read, ${day.heard} heard`
   }
 
+  const activity = $derived(
+    days.map((day) => {
+      const at = new Date(`${day.date}T00:00:00`)
+      return {
+        id: day.date,
+        label: weekdayNarrow(at),
+        title: dateFormat({ weekday: 'short', month: 'short', day: 'numeric' }).format(at),
+        segments: [
+          { id: 'read', value: day.read },
+          { id: 'heard', value: day.heard },
+        ],
+      }
+    }),
+  )
+
   function shown(n: number, one: string, many: string): string {
     return `${n.toLocaleString()} ${n === 1 ? one : many}`
   }
 </script>
+
+{#snippet figure(value: number, label: string, pick: () => void, note = '')}
+  <button class="fig" onclick={pick}>
+    <span class="num">{value.toLocaleString()}</span>
+    <span class="label">{label}</span>
+    {#if note}<span class="label">{note}</span>{/if}
+  </button>
+{/snippet}
+
+<!-- How much of the first row this one is. -->
+{#snippet bar(share: number)}
+  <span class="back viz-back" style="width: {share * 100}%" aria-hidden="true"></span>
+{/snippet}
 
 {#if !data}
   {#if feedHome.error}
@@ -91,71 +112,39 @@
     <Loading label="Reading the Feed…" />
   {/if}
 {:else if type === 'feedGlance'}
-  <div class="tiles">
-    <StatTile
-      label="Unread"
-      value={data.unread.toLocaleString()}
-      onpick={() => void open({ kind: 'all' })}
-    />
-    <StatTile
-      label="Up next"
-      value={data.upNext.toLocaleString()}
-      onpick={() => void open({ kind: 'upnext' })}
-    />
-    <StatTile
-      label="In progress"
-      value={data.inProgress.toLocaleString()}
-      onpick={() => void open({ kind: 'inprogress' })}
-    />
-    <StatTile
-      label="Read this week"
-      value={data.readThisWeek.toLocaleString()}
-      note={weekNote(data.readThisWeek, data.readLastWeek)}
-      onpick={() => void open({ kind: 'history' })}
+  <div class="glance" data-fill>
+    <div class="figures">
+      <div class="quad">
+        {@render figure(data.unread, 'Unread', () => void open({ kind: 'all' }))}
+        {@render figure(data.upNext, 'Up next', () => void open({ kind: 'upnext' }))}
+        {@render figure(data.inProgress, 'In progress', () => void open({ kind: 'inprogress' }))}
+        {@render figure(
+          data.readThisWeek,
+          'Read this week',
+          () => void open({ kind: 'history' }),
+          weekNote(data.readThisWeek, data.readLastWeek),
+        )}
+      </div>
+    </div>
+    <BackColumns
+      columns={days.map((day) => ({ id: day.date, value: dayTotal(day), title: dayTitle(day) }))}
+      height={56}
+      label="Stories read and episodes heard each day for the last {ACTIVITY_DAYS} days"
     />
   </div>
 {:else if type === 'feedActivity'}
   <div class="activity">
-    <div class="legend" aria-hidden="true">
-      <span class="key"><i class="swatch read"></i>Read</span>
-      <span class="key"><i class="swatch heard"></i>Heard or watched</span>
-    </div>
-    <div class="chart">
-      <div
-        class="plot"
-        role="img"
-        aria-label="Stories read and episodes heard each day for the last {ACTIVITY_DAYS} days"
-      >
-        {#each days as day (day.date)}
-          {@const total = dayTotal(day)}
-          {@const pct = total > 0 ? Math.max(3, (total / chart.ceiling) * 100) : 0}
-          <div class="slot" title={dayTitle(day)}>
-            {#if total > 0}
-              <div class="col-stack" style="height: {pct}%">
-                {#if day.heard > 0}
-                  <span class="seg heard" style="flex: {day.heard} 1 0"></span>
-                {/if}
-                {#if day.read > 0}
-                  <span class="seg read" style="flex: {day.read} 1 0"></span>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-      <div class="axis">
-        <span>{chart.first ? shortDate(chart.first.date) : ''}</span>
-        <span class="cap">
-          {#if chart.peakTotal > 0}
-            {chart.peakTotal.toLocaleString()} at most
-          {:else}
-            Nothing yet
-          {/if}
-        </span>
-        <span>{chart.last ? shortDate(chart.last.date) : ''}</span>
-      </div>
-    </div>
-    <p class="sentence">{activitySentence(days)}</p>
+    {#if !quietFortnight}
+      <p class="sentence">{activitySentence(days)}</p>
+    {/if}
+    <StackedColumns
+      columns={activity}
+      keys={ACTIVITY_KEYS}
+      format={(v: number) => v.toLocaleString()}
+      height={120}
+      label="Stories read and episodes heard each day for the last {ACTIVITY_DAYS} days"
+      empty={activitySentence(days)}
+    />
   </div>
 {:else if type === 'feedTopSources'}
   {#if data.top.length === 0}
@@ -166,13 +155,19 @@
         {@const sourceId = row.id}
         <li>
           {#snippet topRow()}
-            <span class="name">{row.title}</span>
+            {@const most = (data.top[0]?.read ?? 0) + (data.top[0]?.heard ?? 0)}
+            {@render bar((row.read + row.heard) / Math.max(1, most))}
+            <span class="name"><span class="title" title={row.title}>{row.title}</span></span>
             <span class="count">
-              {#if row.read > 0}{shown(row.read, 'story', 'stories')} read{/if}
+              {#if row.read > 0}
+                <span class="part">{shown(row.read, 'story', 'stories')} read</span>
+              {/if}
               {#if row.read > 0 && row.heard > 0}
                 ·
               {/if}
-              {#if row.heard > 0}{shown(row.heard, 'episode', 'episodes')} heard{/if}
+              {#if row.heard > 0}
+                <span class="part">{shown(row.heard, 'episode', 'episodes')} heard</span>
+              {/if}
             </span>
           {/snippet}
           {#if sourceId}
@@ -203,8 +198,9 @@
             title="Open this source"
             onclick={() => void open({ kind: 'source', id: row.id })}
           >
+            {@render bar(row.unread / Math.max(1, data.backlog[0]?.unread ?? 0))}
             <span class="name">
-              {row.title}
+              <span class="title" title={row.title}>{row.title}</span>
               {#if note}<small>{note}</small>{/if}
             </span>
             <span class="count">{row.unread.toLocaleString()} unread</span>
@@ -224,21 +220,76 @@
     align-items: flex-start;
     gap: var(--sp-3);
   }
-  .tiles {
-    --tile: 120px;
+  /* The four figures, and the fortnight behind them along the foot. */
+  .glance {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    min-width: 0;
+  }
+  .glance > :global(.viz-bleed) {
+    margin-top: auto;
+  }
+  .figures {
+    container-type: inline-size;
+  }
+  .quad {
     display: grid;
-    /* All four in a line, or two and two: never one left over by itself. */
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(
-        max(
-          var(--tile),
-          min(50% - var(--sp-5) / 2 - 1px, (4 * var(--tile) + 3 * var(--sp-5) - 100%) * 999)
-        ),
-        1fr
-      )
-    );
-    gap: var(--sp-4) var(--sp-5);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .fig {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 var(--sp-4);
+    border: 0;
+    border-left: 1px solid var(--border);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .fig:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .fig:hover,
+  .fig:focus-visible {
+    background: var(--bg-hover);
+  }
+  .num {
+    color: var(--fg);
+    font-size: var(--text-3xl);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .label {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+  /* Two and two: never one left over by itself. */
+  @container (max-width: 439px) {
+    .quad {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .fig:nth-child(odd) {
+      padding-left: 0;
+      border-left: 0;
+    }
+    .fig:nth-child(-n + 2) {
+      padding-bottom: var(--sp-3);
+    }
+    .fig:nth-child(n + 3) {
+      padding-top: var(--sp-3);
+      border-top: 1px solid var(--border);
+    }
   }
 
   .activity {
@@ -247,80 +298,11 @@
     gap: var(--sp-3);
     min-width: 0;
   }
-  .legend {
-    display: flex;
-    gap: var(--sp-4);
-    flex-wrap: wrap;
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-  }
-  .key {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .swatch {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-  }
-  .swatch.read,
-  .seg.read {
-    background: var(--app-feed);
-  }
-  .swatch.heard,
-  .seg.heard {
-    background: var(--fg-faint);
-  }
-  .chart {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .plot {
-    display: flex;
-    align-items: flex-end;
-    gap: 2px;
-    height: 96px;
-  }
-  .slot {
-    flex: 1 1 0;
-    min-width: 0;
-    height: 100%;
-    display: flex;
-    align-items: flex-end;
-  }
-  .col-stack {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 2px;
-    width: 100%;
-    max-width: 20px;
-    margin: 0 auto;
-  }
-  .seg {
-    display: block;
-    width: 100%;
-    min-height: 2px;
-  }
-  .seg:last-child {
-    border-radius: 4px 4px 0 0;
-  }
-  .axis {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    padding-top: var(--sp-1);
-    border-top: 1px solid var(--border);
-    color: var(--fg-subtle);
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-  }
   .sentence {
     margin: 0;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+    color: var(--fg);
+    font-size: var(--text-md);
+    line-height: var(--leading-snug);
   }
 
   .rows {
@@ -329,49 +311,76 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-  }
-  .rows li + li {
-    border-top: 1px solid var(--border);
+    gap: var(--sp-2);
   }
   .row {
+    position: relative;
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
     width: 100%;
-    padding: var(--sp-2) 0;
+    min-height: 36px;
+    padding: var(--sp-1) var(--sp-3);
     border: 0;
+    border-radius: var(--radius);
     background: none;
     color: inherit;
     font: inherit;
     text-align: left;
   }
+  .back {
+    --c: var(--app-feed);
+    position: absolute;
+    inset: 0 auto 0 0;
+    min-width: var(--sp-2);
+    border-radius: var(--radius);
+  }
   .row.pressable {
     cursor: pointer;
-    border-radius: var(--radius-sm);
   }
-  .row.pressable:hover .name,
-  .row.pressable:focus-visible .name {
+  .row.pressable:hover,
+  .row.pressable:focus-visible {
+    background: var(--bg-hover);
+  }
+  .row.pressable:hover .title,
+  .row.pressable:focus-visible .title {
     text-decoration: underline;
   }
+  /* The words are positioned so they are painted over the bar. */
   .name {
+    position: relative;
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
     gap: 1px;
     min-width: 0;
+  }
+  .title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-weight: 500;
-    overflow-wrap: anywhere;
   }
   .name small {
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-    font-weight: 400;
   }
+  /* Both halves of a long count may stand one over the other, never break
+     inside, so the name keeps some room in a narrow card. */
   .count {
-    flex: none;
+    position: relative;
+    flex: 0 1 auto;
+    max-width: 60%;
     color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .part {
     white-space: nowrap;
+  }
+  :global([data-phone]) .row {
+    min-height: 40px;
   }
 </style>

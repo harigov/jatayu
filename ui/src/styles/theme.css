@@ -46,6 +46,8 @@
   --text-xl: 24px;
   --text-2xl: 28px;
   --text-3xl: 34px;
+  /* The one figure a card is about. */
+  --text-hero: 44px;
 
   /* How it is set. Inter's small drawing is spaced for legibility at 11px
    * and reads loose at 14, so everything is drawn in a hair, and titles,
@@ -243,6 +245,10 @@
  *                              colour is drawn at (OKLCH), the hue being the
  *                              app's -- see `--app-<id>` below. Lighter and a
  *                              touch softer on a dark theme
+ *   --color-lift               how far towards white a deep colour somebody
+ *                              stored (a category's, an area's) is taken when
+ *                              it is drawn on a card -- `shown-color.ts`:
+ *                              none in a light theme
  *   --danger                   something is wrong
  *   --success, --warning, --info
  *   --star                     a favourite, a rating
@@ -268,10 +274,21 @@
    -- softened from the EPA's saturated ramp to sit on the palette. The third
    and fourth are `--accent` and `--danger`: "something is worth noticing"
    and "something is wrong" in this app, which is what those two bands mean.
-   See `ui/src/lib/boards/dashboard.ts`'s `aqiTier`, which picks a number 1-6. */
-[data-theme] {
+   See `ui/src/lib/boards/dashboard.ts`'s `aqiTier`, which picks a number 1-6.
+
+   And on a card painted as a scene, which has a text colour and a lightness
+   of its own (`scenes.css`). */
+[data-theme],
+[data-scene] {
   --aqi-3: var(--accent);
   --aqi-4: var(--danger);
+
+  /* What a chart's marks stand in: the unfilled part of a column, a meter or
+     a ring, a light step of the ink. */
+  --chart-track: color-mix(in oklab, var(--fg) 7%, transparent);
+  /* What is left when the parts that matter have their colours: bulk mail
+     beside personal, "everything else". */
+  --chart-rest: color-mix(in oklab, var(--fg) 40%, var(--card));
 
   /* Each app's own colour: its icon in the app bar, its sidebar's icons.
      Only the hue is the app's, and all of them are cool -- greens through

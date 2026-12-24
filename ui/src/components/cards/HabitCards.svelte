@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The habits: today's chips, and every chain.
+  // The habits: today's, each in its ring, and every chain.
 
   import { overview } from '../../lib/overview/overview.svelte'
   import { purpose } from '../../lib/goals/purpose.svelte'
@@ -11,7 +11,6 @@
   import { formatValue } from '../../lib/trackers/tracker'
   import type { Widget } from '../../lib/boards/dashboard'
   import type { Tracker } from '../../lib/types'
-  import Icon from '../ui/Icon.svelte'
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
 
   const { widget }: { widget: Widget } = $props()
@@ -32,7 +31,7 @@
   )
 
   /**
-   * A tap on a habit's chip. An unlit one logs; a lit one is not a second log
+   * A tap on a habit. An unlit one logs; a lit one is not a second log
    * by accident -- see `tracking.tapLit` -- and either way the toast says what
    * happened and offers to put it back.
    */
@@ -95,7 +94,7 @@
       Nothing is tracked yet. “Log a habit” at the top of this page makes one out of what you type.
     </p>
   {:else}
-    <div class="chips">
+    <div class="habits">
       {#each tracking.loggable as tracker (tracker.id)}
         {@const summary = overview.habit(tracker.id)}
         {@const done = summary.days.includes(today)}
@@ -103,7 +102,7 @@
         {@const kept = keptLine(tracker.id)}
         <span class="habit-wrap">
           <button
-            class="habit-chip"
+            class="habit"
             class:on={done}
             style="--c: {tracker.color}"
             title={done
@@ -114,10 +113,19 @@
             aria-pressed={tracker.kind === 'check' ? done : undefined}
             onclick={() => void tapHabit(tracker, done)}
           >
-            <TrackerIcon name={tracker.icon} color={tracker.color} size={22} />
-            <span class="cname">{tracker.name}</span>
-            {#if summary.streak > 0}<span class="streak">{summary.streak}</span>{/if}
-            {#if done}<Icon name="check" size={14} />{/if}
+            <span class="ring">
+              <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+                <circle cx="18" cy="18" r="16.5" />
+              </svg>
+              <TrackerIcon name={tracker.icon} color={tracker.color} size={28} />
+            </span>
+            <span class="words">
+              <span class="title">
+                <span class="cname">{tracker.name}</span>
+                {#if summary.streak > 0}<span class="streak">{summary.streak}</span>{/if}
+              </span>
+              {#if kept}<span class="kept-line">{kept}</span>{/if}
+            </span>
           </button>
           {#if tiny != null && !done}
             <button
@@ -132,7 +140,6 @@
               tiny
             </button>
           {/if}
-          {#if kept}<span class="kept-line">{kept}</span>{/if}
         </span>
       {/each}
     </div>
@@ -149,27 +156,33 @@
           <li class="streak-row">
             <TrackerIcon name={row.tracker.icon} color={row.tracker.color} size={18} />
             <span class="sname">{row.tracker.name}</span>
-            <span class="dim">{uncounted}</span>
+            <span class="uncounted">{uncounted}</span>
           </li>
         {:else}
           {@const c = overview.consistency(row.tracker.id)}
           <li class="streak-row">
             <TrackerIcon name={row.tracker.icon} color={row.tracker.color} size={18} />
             <span class="sname">{row.tracker.name}</span>
-            <!-- Together, so that on a narrow card they wrap under one another
-                 beside their own name. -->
-            <span class="figures">
+            <!-- The words beside them say the same, so the dots are only seen. -->
+            {#if c && c.of > 0}
+              <span class="dots" style="--c: {row.tracker.color}" aria-hidden="true">
+                {#each c.counted as p (p.start)}
+                  <span class="day" class:kept={p.kept}></span>
+                {/each}
+              </span>
+            {/if}
+            <span class="chain">
+              {describeStreak(
+                c?.streak ?? row.summary.streak,
+                streakTarget(boundsOf(row.tracker)).per,
+              )}
+            </span>
+            <span class="rest">
               {#if c && c.of > 0}
                 <span class="kept-line">{c.kept} of last {c.of} {c.unit}</span>
               {:else if row.summary.rate !== null}
-                <span class="dim">{Math.round(row.summary.rate * 100)}% kept</span>
+                <span>{Math.round(row.summary.rate * 100)}% kept</span>
               {/if}
-              <span class="chain">
-                {describeStreak(
-                  c?.streak ?? row.summary.streak,
-                  streakTarget(boundsOf(row.tracker)).per,
-                )}
-              </span>
               {#if c && c.shields > 0}
                 <span
                   class="shields"
@@ -186,8 +199,8 @@
                   {/each}
                 </span>
               {/if}
-              {#if c && c.best > 0}<span class="dim">best {c.best}</span>{/if}
-              {#if c && c.returns > 0}<span class="dim">came back {c.returns}×</span>{/if}
+              {#if c && c.best > 0}<span>best {c.best}</span>{/if}
+              {#if c && c.returns > 0}<span>came back {c.returns}×</span>{/if}
             </span>
           </li>
         {/if}
@@ -197,12 +210,97 @@
 {/if}
 
 <style>
+  .dim {
+    margin: 0;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .kept-line {
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* ── Today's habits ─────────────────────────────────────────────── */
+
+  /* Pulled out by a row's padding, so the rings line up with the card's title. */
+  .habits {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+    gap: var(--sp-1) var(--sp-3);
+    margin: 0 calc(-1 * var(--sp-2));
+  }
+
   .habit-wrap {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: var(--sp-1);
+    min-width: 0;
   }
+
+  .habit {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+    min-height: 52px;
+    padding: var(--sp-2);
+    border-radius: var(--radius);
+    color: var(--fg);
+    text-align: left;
+  }
+  .habit:hover {
+    background: var(--bg-hover);
+  }
+
+  .ring {
+    display: grid;
+    flex: none;
+    place-items: center;
+  }
+  .ring > :global(*) {
+    grid-area: 1 / 1;
+  }
+  .ring circle {
+    fill: none;
+    stroke: var(--chart-track);
+    stroke-width: 3;
+  }
+  .habit.on .ring circle {
+    stroke: var(--c);
+  }
+
+  .words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .title {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .cname {
+    overflow: hidden;
+    font-size: var(--text-base);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .streak {
+    flex: none;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
   .tiny-act {
+    flex: none;
     height: var(--ctl-sm);
     padding: 0 var(--sp-3);
     border-radius: var(--radius-pill);
@@ -214,12 +312,91 @@
     background: var(--bg-active);
     color: var(--fg);
   }
-  .kept-line {
+
+  /* ── Streaks ───────────────────────────────────────────────────── */
+
+  .plain {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    container-type: inline-size;
+  }
+
+  /* Narrow: the dots and the rest wrap under the name. Each column past the
+     name has a width of its own, so they line up from row to row. */
+  .streak-row {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon name chain'
+      '. dots dots'
+      '. rest rest';
+    align-items: center;
+    column-gap: var(--sp-3);
+    min-height: var(--ctl-lg);
+    font-size: var(--text-base);
+  }
+  .streak-row > :global(:first-child) {
+    grid-area: icon;
+  }
+
+  .sname {
+    grid-area: name;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg);
+  }
+
+  /* Seven pixels a day, three between: fourteen come to 137. */
+  .dots {
+    display: flex;
+    grid-area: dots;
+    gap: 3px;
+    padding: var(--sp-1) 0;
+  }
+  .day {
     flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--chart-track);
+  }
+  .day.kept {
+    background: var(--c);
+  }
+
+  .chain {
+    grid-area: chain;
+    color: var(--fg);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .rest,
+  .uncounted {
     color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
+  .rest {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: rest;
+    align-items: center;
+    gap: 0 var(--sp-2);
+  }
+  .uncounted {
+    grid-area: rest;
+  }
+
   .shields {
     display: inline-flex;
     gap: 2px;
@@ -232,107 +409,30 @@
     stroke-linejoin: round;
   }
 
-  .dim {
-    margin: 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
+  @container (min-width: 440px) {
+    .streak-row {
+      grid-template-columns: 18px minmax(0, 1fr) 137px 6rem;
+      grid-template-areas:
+        'icon name dots chain'
+        '. rest rest rest';
+    }
+    /* A week's eight dots end where a day's fourteen do: the latest line up. */
+    .dots {
+      justify-content: flex-end;
+    }
   }
-
-  .plain {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  /* ── Today's habits ─────────────────────────────────────────────── */
-
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-
-  .habit-chip {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    height: var(--ctl-lg);
-    padding: 0 var(--sp-3);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    color: var(--fg);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-  .habit-chip.on,
-  .habit-chip:hover {
-    background: var(--bg-active);
-  }
-  .cname {
-    max-width: 12rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .streak {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* ── Rows ───────────────────────────────────────────────────────── */
-
-  .streak-row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: var(--ctl);
-    font-size: var(--text-base);
-    color: var(--fg-muted);
-  }
-
-  .sname {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--fg);
-  }
-  .streak-row .sname {
-    flex: 1 1 8rem;
-  }
-
-  .figures {
-    max-width: 62%;
-    display: flex;
-    flex: 0 1 auto;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: var(--sp-2);
-    margin-left: auto;
-    min-width: 0;
-  }
-
-  .chain {
-    flex: none;
-    font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
+  @container (min-width: 720px) {
+    .streak-row {
+      grid-template-columns: 18px minmax(0, 1fr) 137px 6rem 17rem;
+      grid-template-areas: 'icon name dots chain rest';
+    }
+    .rest {
+      justify-content: flex-end;
+    }
   }
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is
      not a fingertip's. */
-  :global([data-phone]) .habit-chip {
-    min-height: 44px;
-  }
   :global([data-phone]) .tiny-act {
     height: 40px;
   }

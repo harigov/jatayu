@@ -184,6 +184,7 @@ export const THEME_TOKENS = [
   '--accent-hover',
   '--app-lightness',
   '--app-chroma',
+  '--color-lift',
   '--danger',
   '--success',
   '--warning',
@@ -223,6 +224,8 @@ export const APP_COLOURS = [
 /** Tokens computed from the others once, in `theme.css`'s `[data-theme]` rule,
  *  rather than set by each theme. */
 export const DERIVED_TOKENS = [
+  '--chart-track',
+  '--chart-rest',
   '--aqi-3',
   '--aqi-4',
   ...APP_COLOURS.map((app) => `--app-${app}`),

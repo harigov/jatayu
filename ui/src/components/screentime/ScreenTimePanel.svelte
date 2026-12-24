@@ -6,14 +6,15 @@
   //
   // Four questions, four forms, never a donut:
   //
-  //   how much     a figure (`StatTile`), with last range beside it in words
+  //   how much     one large figure, with last range under it in words and the
+  //                shape of the range standing quietly along the card's foot
   //   when         columns -- by hour for a day, by day for a week or month --
   //                stacked by category; a day's column opens it on the timeline
   //   of what      the category split, a stacked bar and its keyed list, which
   //                is also the columns' legend; a row narrows everything to it
-  //   on what      the top apps and sites, each with its category chip, which
-  //                is where a wrong category is most often noticed and so
-  //                where it can be put right
+  //   on what      the top apps and sites, each on a bar for its time and with
+  //                its category chip, which is where a wrong category is most
+  //                often noticed and so where it can be put right
   //
   // A day's columns are one colour, not stacked: the report sums each hour
   // without splitting it by category. Narrowed to a category, they are that
@@ -37,6 +38,7 @@
     keyText,
     rangeLabel,
     type RangeKind,
+    type ScreenColumn,
   } from '../../lib/screentime/screentime'
   import {
     screentime,
@@ -48,11 +50,12 @@
   import { startOfDay, todayIso } from '../../lib/time'
   import { currentDay } from '../../lib/today.svelte'
   import type { ScreenCategoryId, ScreenItem } from '../../lib/types'
+  import BackColumns from '../ui/charts/BackColumns.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import RankTable from '../ui/RankTable.svelte'
   import ScreenTimeCategoryPicker from './ScreenTimeCategoryPicker.svelte'
-  import ScreenTimeColumns, { type Column } from './ScreenTimeColumns.svelte'
+  import ScreenTimeColumns from './ScreenTimeColumns.svelte'
   import ScreenTimeShare from './ScreenTimeShare.svelte'
   import StatTile from '../ui/StatTile.svelte'
 
@@ -117,7 +120,7 @@
 
   const dayName = dateFormat({ weekday: 'short', day: 'numeric', month: 'short' })
 
-  const columns = $derived.by((): Column[] => {
+  const columns = $derived.by((): ScreenColumn[] => {
     if (!report) return []
     if (range === 'day') {
       const color = filter ? screentime.colorOf(filter.id) : 'var(--app-screentime)'
@@ -154,6 +157,25 @@
   })
 
   // ── how much, on what, on which ──────────────────────────────────────
+
+  /** Every hour or day of the range along the glance's foot, so a column's
+   *  place is its time, with what is still to come left low. */
+  const shape = $derived(
+    columns.map((c) => {
+      const secs = c.segments.reduce((sum, s) => sum + s.secs, 0)
+      return {
+        id: c.id,
+        value: secs,
+        title: `${c.name}: ${secs > 0 ? formatDuration(secs) : 'nothing'}`,
+      }
+    }),
+  )
+
+  /** The column that is now, or none where the range is over. */
+  const nowColumn = $derived.by(() => {
+    if (range !== 'day') return todayIso()
+    return report?.from === todayIso() ? `h${new Date().getHours()}` : null
+  })
 
   /** Days of the range that have begun, for a fair average. */
   const daysSoFar = $derived(report ? report.days.filter((d) => d.date <= todayIso()).length : 0)
@@ -198,7 +220,13 @@
     <Loading label="Reading your screen time…" />
   {/if}
 {:else}
-  <div class="panel">
+  <!-- `data-fill`: the glance's columns stay at its foot however tall the card
+       beside it is. -->
+  <div
+    class="panel"
+    class:glance={type === 'screenGlance'}
+    data-fill={type === 'screenGlance' ? '' : undefined}
+  >
     {#if which}<p class="which">{which}</p>{/if}
 
     {#if type === 'screenGlance'}
@@ -208,6 +236,8 @@
         <StatTile
           label={filter ? `Screen time on ${filter.name}` : 'Screen time'}
           value={formatDuration(report.totalSecs)}
+          units
+          hero
           note={comparison(report.totalSecs, report.previousTotalSecs, range) ||
             (report.previousTotalSecs === 0 ? `Nothing recorded ${PREVIOUS[range]}` : undefined)}
         />
@@ -215,10 +245,20 @@
           <StatTile
             label="A day, on average"
             value={formatDuration(Math.round(report.totalSecs / daysSoFar))}
+            units
             note="Over {plural(daysSoFar, 'day')}"
           />
         {/if}
       </div>
+      {#if report.totalSecs > 0}
+        <div class="along">
+          <BackColumns
+            columns={shape}
+            now={nowColumn}
+            label={range === 'day' ? 'Screen time each hour' : 'Screen time each day'}
+          />
+        </div>
+      {/if}
     {:else if type === 'screenWhen'}
       {#if report.totalSecs === 0}
         <p class="quiet">Nothing recorded in this range.</p>
@@ -248,22 +288,21 @@
           {#each top as item (item.key + (item.browserRest ? ':rest' : ''))}
             {@const name = itemName(item)}
             <li>
-              <span class="glyph" aria-hidden="true">
-                <Icon name={item.kind === 'site' ? 'globe' : 'monitor'} size={16} />
-              </span>
-              <span class="what">
+              <span class="entry" style:--c={screentime.colorOf(item.category)}>
+                <!-- Decorative: the same figure ends the row. -->
+                <span
+                  class="back viz-back"
+                  style:width="{(item.secs / topCeiling) * 100}%"
+                  aria-hidden="true"
+                ></span>
+                <span class="glyph" aria-hidden="true">
+                  <Icon name={item.kind === 'site' ? 'globe' : 'monitor'} size={16} />
+                </span>
                 <span class="line">
                   <span class="name" title={name}>{name}</span>
                   {#if hint(item) !== name}
                     <span class="key" title={hint(item)}>{hint(item)}</span>
                   {/if}
-                </span>
-                <span class="bar" aria-hidden="true">
-                  <span
-                    class="fill"
-                    style:width="{(item.secs / topCeiling) * 100}%"
-                    style:background={screentime.colorOf(item.category)}
-                  ></span>
                 </span>
               </span>
               <span class="picker">
@@ -309,11 +348,41 @@
     min-width: 0;
   }
 
+  /* Room round the figure: the glance is what its page opens on. */
+  .glance {
+    container-type: inline-size;
+  }
   .tiles {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: var(--sp-5) var(--sp-8);
+    gap: var(--sp-4) var(--sp-6);
+  }
+  .tiles > :global(:first-child .note) {
+    font-size: var(--text-base);
+  }
+  /* The average, a step down and across a hairline. */
+  .tiles > :global(:nth-child(2)) {
+    --figure-size: var(--text-2xl);
+    padding-left: var(--sp-6);
+    border-left: 1px solid var(--border);
+  }
+  /* Narrow, it goes under the total, so the hairline does too. */
+  @container (max-width: 420px) {
+    .tiles {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--sp-3);
+    }
+    .tiles > :global(:nth-child(2)) {
+      padding: var(--sp-3) 0 0;
+      border-top: 1px solid var(--border);
+      border-left: 0;
+    }
+  }
+  .along {
+    margin-top: auto;
+    padding-top: var(--sp-3);
   }
 
   .tiles.solo :global(.label) {
@@ -349,6 +418,7 @@
   .top {
     display: flex;
     flex-direction: column;
+    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -356,12 +426,27 @@
   .top li {
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
+    gap: var(--sp-2);
     min-width: 0;
-    padding: 6px 0;
   }
-  .top li + li {
-    border-top: 1px solid var(--border);
+  /* The name and its icon, on the bar for their time. */
+  .entry {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    min-height: 38px;
+    padding: 0 var(--sp-3);
+  }
+  .back {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    min-width: 4px;
+    border-radius: var(--radius);
   }
   .glyph {
     flex: none;
@@ -371,15 +456,9 @@
     height: 16px;
     color: var(--fg-subtle);
   }
-  .what {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
   .line {
     display: flex;
+    flex: 1;
     align-items: baseline;
     gap: var(--sp-2);
     min-width: 0;
@@ -402,29 +481,23 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
-  /* A real width for the fill's percentage to resolve against. */
-  .bar {
-    display: block;
-    width: 100%;
-    height: 4px;
-  }
-  .fill {
-    display: block;
-    height: 100%;
-    min-width: 2px;
-    border-radius: 0 2px 2px 0;
+  /* Widths that do not depend on what a row says, so the chips and the times
+     line up from row to row. No container query: containing the list would
+     catch the picker's sheet and popover inside it. */
+  .picker {
+    flex: none;
+    width: clamp(7rem, 28%, 9rem);
+    min-width: 0;
   }
   .secs {
     flex: none;
-    width: 5.5em;
+    width: 6em;
     text-align: right;
+    white-space: nowrap;
     color: var(--fg);
     font-size: var(--text-sm);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
-  }
-  .picker {
-    display: contents;
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
@@ -432,31 +505,27 @@
      counts under -- four columns do not fit across. */
   :global([data-phone]) .top li {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     column-gap: var(--sp-2);
     row-gap: var(--sp-1);
-    padding: var(--sp-2) 0;
+    padding: var(--sp-1) 0;
   }
-  :global([data-phone]) .top .glyph {
+  :global([data-phone]) .top .entry {
     grid-column: 1;
-    grid-row: 1 / span 2;
-    align-self: start;
-  }
-  :global([data-phone]) .top .what {
-    grid-column: 2;
     grid-row: 1;
   }
   :global([data-phone]) .top .secs {
-    grid-column: 3;
+    grid-column: 2;
     grid-row: 1;
-    width: auto;
   }
+  /* Under the name: past the row's padding and the icon. */
   :global([data-phone]) .top .picker {
-    display: block;
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     grid-row: 2;
     justify-self: start;
-    min-width: 0;
+    width: auto;
+    max-width: 100%;
+    padding-left: calc(var(--sp-3) + 16px + var(--sp-2));
   }
   :global([data-phone]) .key {
     font-size: var(--text-sm);

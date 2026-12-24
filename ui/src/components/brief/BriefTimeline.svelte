@@ -51,8 +51,8 @@
 
   const maxLanes = $derived(compact ? 2 : Number.POSITIVE_INFINITY)
   const lanes = $derived(tl ? Math.min(tl.lanes, maxLanes) : 0)
-  /** Bars stay at or under 24px, the house's thickest. */
-  const bar = $derived(compact ? 16 : 24)
+  /** Tall enough to hold a title. */
+  const bar = $derived(compact ? 24 : 26)
   const gap = $derived(compact ? 3 : 4)
   const lanesHeight = $derived(lanes * bar + Math.max(0, lanes - 1) * gap)
 
@@ -241,7 +241,13 @@
       <div class="axis">
         {#each ticks as tick (tick.t)}
           {#if tick.labelled}
-            <span class="tick" style="left: {at(tl, tick.t)}%">{hourLabel(tick.hour)}</span>
+            {@const spot = at(tl, tick.t)}
+            <span
+              class="tick"
+              class:first={compact && spot < 2}
+              class:last={compact && spot > 98}
+              style="left: {spot}%">{hourLabel(tick.hour)}</span
+            >
           {/if}
         {/each}
       </div>
@@ -302,7 +308,7 @@
     height: 24px;
     padding: 0 var(--sp-2) 0 var(--sp-2);
     border-radius: 6px;
-    background: color-mix(in oklab, var(--c) 14%, var(--bg-raised));
+    background: color-mix(in oklab, var(--c) var(--event-fill, 14%), var(--bg-raised));
     color: var(--fg);
     font-size: var(--text-xs);
     font-weight: 500;
@@ -331,7 +337,7 @@
 
   /* A block with a real width -- every mark inside is a percentage of it.
      The first and last hour labels sit centred on their ticks and so hang
-     half outside it, into the frame's padding (or the card's, in compact). */
+     half outside it, into the frame's padding. */
   .plot {
     position: relative;
     display: block;
@@ -375,9 +381,9 @@
     height: var(--bar);
     padding: 0 6px;
     overflow: hidden;
-    border-radius: 4px;
+    border-radius: 6px;
     font-size: var(--text-xs);
-    line-height: 1;
+    line-height: 1.4;
     white-space: nowrap;
   }
 
@@ -385,7 +391,7 @@
      the left. Mixed over the raised card rather than over nothing, so a glass
      theme's backdrop does not show through and muddy the hue. */
   .item.event {
-    background: color-mix(in oklab, var(--c) 14%, var(--bg-raised));
+    background: color-mix(in oklab, var(--c) var(--event-fill, 14%), var(--bg-raised));
     box-shadow: inset 3px 0 0 var(--c);
     color: var(--fg);
   }
@@ -412,8 +418,7 @@
   }
 
   .compact .item {
-    padding: 0 5px 0 8px;
-    font-size: var(--text-2xs);
+    padding: 0 6px 0 9px;
   }
 
   .name {
@@ -485,6 +490,7 @@
     background: var(--border-strong);
   }
   .compact .free {
+    gap: 0;
     border-inline-width: 1px;
   }
   .free-text {
@@ -504,8 +510,7 @@
     margin-top: 6px;
   }
   .compact .axis {
-    height: 14px;
-    margin-top: 4px;
+    height: 16px;
   }
   .tick {
     position: absolute;
@@ -519,6 +524,13 @@
   }
   .compact .tick {
     font-size: var(--text-2xs);
+  }
+  /* On the card, the ends keep to its margins. */
+  .tick.first {
+    translate: 0;
+  }
+  .tick.last {
+    translate: -100%;
   }
 
   /* ── Legend ───────────────────────────────────────────────────────── */
@@ -546,7 +558,7 @@
     border-radius: 2px;
   }
   .event-key {
-    background: color-mix(in oklab, var(--c) 14%, var(--bg-raised));
+    background: color-mix(in oklab, var(--c) var(--event-fill, 14%), var(--bg-raised));
     box-shadow: inset 3px 0 0 var(--c);
   }
   .block-key {

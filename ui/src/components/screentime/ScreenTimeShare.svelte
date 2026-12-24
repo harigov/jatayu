@@ -1,8 +1,8 @@
 <script lang="ts">
   // Where the time went, by category: one horizontal stacked bar and a keyed
-  // list under it -- `ShareBar`'s form, which is the house answer to
-  // part-to-whole, with one thing that one does not do: a category's row is
-  // a button. On the summary it narrows the page to that category; on the
+  // list under it, each row on a bar for how it compares with the biggest --
+  // `ShareBar`'s form, which is the house answer to part-to-whole, with one
+  // thing that one does not do: a category's row is a button. On the summary it narrows the page to that category; on the
   // Overview it opens the summary narrowed to it. Which is the caller's.
   //
   // At most six segments, the tail folded into "N others". The folded row
@@ -71,6 +71,9 @@
     ]
   })
 
+  /** The longest row's bar is the whole width; the fold can be the longest. */
+  const biggest = $derived(Math.max(1, ...shown.map((r) => r.secs)))
+
   const share = (secs: number) => (total === 0 ? 0 : Math.round((secs / total) * 100))
 
   /** Picked only by a real id: `null` is "no filter", never a row. */
@@ -90,9 +93,9 @@
   <div class="stack" role="img" aria-label="Share of screen time by category">
     {#each shown as row (row.id)}
       <span
-        class="seg"
+        class="seg viz-part"
         style:flex-grow={row.secs}
-        style:background={row.color}
+        style:--c={row.color}
         title="{row.name} — {formatDuration(row.secs)} ({share(row.secs)}%)"
       ></span>
     {/each}
@@ -106,6 +109,7 @@
           class="entry"
           class:pick={row.pickable}
           class:on={isPicked(row)}
+          style:--c={row.color}
           role={row.pickable ? 'button' : undefined}
           aria-pressed={row.pickable ? isPicked(row) : undefined}
           title={row.detail ??
@@ -116,7 +120,9 @@
               : undefined)}
           onclick={row.pickable ? () => pick(row) : undefined}
         >
-          <span class="swatch" style:background={row.color}></span>
+          <span class="back viz-back" style:width="{(row.secs / biggest) * 100}%" aria-hidden="true"
+          ></span>
+          <span class="swatch"></span>
           <span class="name">{row.name}</span>
           <span class="pct">{share(row.secs)}%</span>
           <span class="amount">{formatDuration(row.secs)}</span>
@@ -132,35 +138,34 @@
 <style>
   .stack {
     display: flex;
-    gap: 2px;
+    gap: 3px;
     width: 100%;
-    height: 10px;
-    border-radius: var(--radius-pill);
-    overflow: hidden;
+    height: 26px;
   }
   .seg {
     flex-basis: 0;
-    min-width: 3px;
+    min-width: 4px;
+    border-radius: var(--radius-sm);
   }
 
   .key {
     display: grid;
-    gap: 2px;
+    gap: var(--sp-1);
     margin: var(--sp-3) 0 0;
     padding: 0;
     list-style: none;
   }
 
   .entry {
+    position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) 48px 6em;
     align-items: center;
     gap: var(--sp-2);
     width: 100%;
     min-height: 36px;
-    padding: 0 var(--sp-2);
-    margin: 0 calc(-1 * var(--sp-2));
-    box-sizing: content-box;
+    padding: 0 var(--sp-3);
     border-radius: var(--radius);
     font-size: var(--text-base);
     color: var(--fg);
@@ -172,14 +177,28 @@
   .entry.pick:hover {
     background: var(--bg-hover);
   }
+  /* A fill alone would be lost under a full-width bar: the row is ringed in
+     its own colour too. */
   .entry.on {
     background: var(--bg-selected);
+    box-shadow: inset 0 0 0 1.5px var(--c);
+  }
+  .entry.on .name {
+    font-weight: 600;
+  }
+  .back {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    min-width: 4px;
+    border-radius: var(--radius);
   }
 
   .swatch {
     width: 8px;
     height: 8px;
     border-radius: 50%;
+    background: var(--c);
   }
   .name {
     min-width: 0;

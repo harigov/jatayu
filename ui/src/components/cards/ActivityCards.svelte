@@ -22,6 +22,7 @@
   import StatTile from '../ui/StatTile.svelte'
   import { rowsInRank } from '../../lib/cards/rows'
   import { calendarOf } from '../../lib/cards/calendars'
+  import { shownColor } from '../../lib/ui/shown-color'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -103,7 +104,7 @@
           t.events > 1
             ? `${formatMinutes(t.minutes / t.events)} each${cal ? ` · ${cal.name}` : ''}`
             : cal?.name,
-        dot: cal?.color,
+        dot: cal ? shownColor(cal.color) : undefined,
         value: t.minutes,
         cells: [formatMinutes(t.minutes), t.events.toLocaleString()],
       }
@@ -147,7 +148,7 @@
       return {
         id: k.key ?? 'unsorted',
         name: k.label,
-        color: k.color,
+        color: shownColor(k.color),
         value: messages,
         label: plural(messages, 'message'),
       }
@@ -204,15 +205,19 @@
 {:else if widget.type === 'meetingLoad'}
   {#if !meetNow}
     <p class="dim">{meetWaiting}</p>
+  {:else if meetNow.events > 0 && widget.size !== 'small'}
+    <div class="lead" data-fill>
+      <StatTile value={formatMinutes(meetNow.minutes)} note={meetingNote} />
+      <div class="foot">
+        <ColumnChart points={meetingColumns} height={110} every={columnUnit(widget.days ?? 30)} />
+        <p class="footnote">
+          A column a {columnUnit(widget.days ?? 30)}. Busy, timed events on the calendars you show;
+          two at once count as one hour.
+        </p>
+      </div>
+    </div>
   {:else}
     <StatTile value={formatMinutes(meetNow.minutes)} note={meetingNote} />
-    {#if meetNow.events > 0 && widget.size !== 'small'}
-      <ColumnChart points={meetingColumns} height={64} unit="hours" />
-      <p class="footnote">
-        A column a {columnUnit(widget.days ?? 30)}. Busy, timed events on the calendars you show;
-        two at once count as one hour.
-      </p>
-    {/if}
   {/if}
   <!-- ── Who sends you the most ────────────────────────────────────── -->
 {:else if widget.type === 'topSenders'}
@@ -232,13 +237,20 @@
   {#if !mailNow}
     <p class="dim">{mailWaiting}</p>
   {:else}
-    <StatTile
-      value={plural(mailNow.received, 'message')}
-      note="received · {mailNow.sent.toLocaleString()} sent · {mailNow.unread.toLocaleString()} still unread"
-    />
+    {@const sent = mailNow.sent.toLocaleString()}
+    {@const note = `received · ${sent} sent · ${mailNow.unread.toLocaleString()} still unread`}
+    {@const value = mailNow.received.toLocaleString()}
+    {@const unit = mailNow.received === 1 ? 'message' : 'messages'}
     {#if mailNow.received > 0 && widget.size !== 'small'}
-      <ColumnChart points={mailColumns} height={64} />
-      <p class="footnote">A column a {columnUnit(widget.days ?? 30)}. Spam is left out.</p>
+      <div class="lead" data-fill>
+        <StatTile {value} {unit} {note} />
+        <div class="foot">
+          <ColumnChart points={mailColumns} height={110} every={columnUnit(widget.days ?? 30)} />
+          <p class="footnote">A column a {columnUnit(widget.days ?? 30)}. Spam is left out.</p>
+        </div>
+      </div>
+    {:else}
+      <StatTile {value} {unit} {note} />
     {/if}
   {/if}
   <!-- ── What kind of mail ─────────────────────────────────────────── -->
@@ -303,6 +315,29 @@
 {/if}
 
 <style>
+  /* The total, then its columns at the card's foot. */
+  .lead {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    --figure-size: var(--text-3xl);
+  }
+  /* At the card's foot, and as tall as the card has room for when a longer
+     one beside it stretches the row. */
+  .foot {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .foot > :global(.chart) {
+    flex: 1;
+    max-height: 300px;
+  }
+  .foot :global(.plot) {
+    flex: 1 0 auto;
+  }
+
   .dim {
     margin: 0;
     color: var(--fg-subtle);

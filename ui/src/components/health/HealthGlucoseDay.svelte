@@ -7,8 +7,8 @@
   // top with their carbohydrate, workouts are shaded spans behind the line,
   // doses and insulin sit in a lane under the plot, and sleep is a band along
   // the very bottom. The 70-180 range the person aims for is shaded behind
-  // the line, and a gap in the sensor's readings is a gap in the line rather
-  // than a slope across it.
+  // the line, so the line has no wash of its own, and a gap in the sensor's
+  // readings is a gap in the line rather than a slope across it.
   //
   // Each kind of marker has its own shape as well as its own place, so
   // nothing depends on telling two colours apart, and the list under the chart
@@ -21,6 +21,7 @@
   import { activityName, slotName, SLEEP_STAGE_COLORS, stageName } from '../../lib/health/health'
   import { friendlyDate, formatInstantTime, hourLabel } from '../../lib/format'
   import { addDays, offsetInDay, todayIso } from '../../lib/time'
+  import { curve } from '../../lib/ui/curve'
   import type { Dose, Meal, SamplePoint } from '../../lib/types'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -99,8 +100,9 @@
     return out
   })
   function path(run: SamplePoint[]): string {
-    return `M${run.map((p) => `${tx(p.start).toFixed(1)},${y(p.value).toFixed(1)}`).join('L')}`
+    return curve(run.map((p) => ({ x: tx(p.start), y: y(p.value) })))
   }
+  const latest = $derived(glucose[glucose.length - 1] ?? null)
 
   function showGlucose(value: number): string {
     const shown = health.toDisplay('blood_glucose', value)
@@ -295,6 +297,7 @@
           y={y(highTarget)}
           width={plotW}
           height={Math.max(0, y(lowTarget) - y(highTarget))}
+          rx="4"
         />
 
         <!-- Workouts, shaded behind the line -->
@@ -307,7 +310,14 @@
                 w.start,
               )}–{formatInstantTime(w.end)}</title
             >
-            <rect class="workout" x={x1} y={plotTop} width={Math.max(3, x2 - x1)} height={PLOT_H} />
+            <rect
+              class="workout"
+              x={x1}
+              y={plotTop}
+              width={Math.max(3, x2 - x1)}
+              height={PLOT_H}
+              rx="4"
+            />
             {#if x2 - x1 > 46}
               <text class="small" x={x1 + 4} y={plotBottom - 5}
                 >{w.name || activityName(w.activity)}</text
@@ -332,9 +342,13 @@
           {#if run.length === 1 && run[0]}
             <circle class="lone" cx={tx(run[0].start)} cy={y(run[0].value)} r="3" />
           {:else}
-            <path class="line" d={path(run)} />
+            <path class="viz-line" d={path(run)} />
           {/if}
         {/each}
+        {#if latest}
+          <circle class="viz-glow" cx={tx(latest.start)} cy={y(latest.value)} r="8" />
+          <circle class="viz-end" cx={tx(latest.start)} cy={y(latest.value)} r="4" />
+        {/if}
 
         {#each mealMarks as m (m.id)}
           <circle class="meal" cx={m.x} cy={MEAL_LANE - 10} r="4.5" />
@@ -410,7 +424,7 @@
             y1={plotTop}
             y2={plotBottom}
           />
-          <circle class="dot" cx={tx(hovered.start)} cy={y(hovered.value)} r="4" />
+          <circle class="here" cx={tx(hovered.start)} cy={y(hovered.value)} r="4.5" />
         {/if}
       </svg>
     </div>
@@ -491,6 +505,7 @@
   }
 
   .wrap {
+    --c: var(--app-health, var(--accent));
     width: 100%;
     min-width: 0;
     touch-action: pan-y;
@@ -500,9 +515,9 @@
     max-width: 100%;
   }
 
+  /* The same tint every Health chart gives a range to be in. */
   .target {
-    fill: var(--app-health, var(--accent));
-    fill-opacity: 0.09;
+    fill: color-mix(in oklab, var(--success) 13%, transparent);
   }
   .rule {
     stroke: var(--border);
@@ -533,13 +548,6 @@
     stroke: var(--border-strong);
     stroke-width: 1;
   }
-  .line {
-    fill: none;
-    stroke: var(--app-health, var(--accent));
-    stroke-width: 2;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-  }
   .lone {
     fill: var(--app-health, var(--accent));
   }
@@ -569,12 +577,12 @@
     fill-opacity: 0.4;
   }
   .cursor {
-    stroke: var(--border-strong);
+    stroke: var(--fg-faint);
     stroke-width: 1;
   }
-  .dot {
-    fill: var(--app-health, var(--accent));
-    stroke: var(--card);
+  .here {
+    fill: var(--card);
+    stroke: var(--c);
     stroke-width: 2;
   }
 
@@ -600,8 +608,9 @@
     height: 12px;
   }
   .k.line {
-    height: 2px;
+    height: 3px;
     width: 14px;
+    border-radius: var(--radius-pill);
     background: var(--app-health, var(--accent));
   }
   .k.meal {
@@ -637,7 +646,7 @@
   .k.goal {
     width: 14px;
     height: 9px;
-    background: color-mix(in oklab, var(--app-health, var(--accent)) 14%, transparent);
+    background: color-mix(in oklab, var(--success) 22%, transparent);
   }
 
   .none {

@@ -8,12 +8,13 @@
   // is left of each block's old frame is its link ("All medications"), as a
   // small row at the foot of the body.
   //
-  // Forms follow the question each answers, as in Screen time: a ratio
-  // against a goal is a meter (never a ring), a current value is a figure, a
-  // day of glucose is a stacked bar with its keyed list, and sleep is one thin
-  // strip of stages. Nothing here judges a number. A trend arrow says which
-  // way a reading went, never whether that is good; timing notes are notices
-  // after the fact, and the assistant is never the one to change a dose.
+  // Forms follow the question each answers, and each card has one thing to
+  // look at first: a gauge for one score (readiness, calories), rings for
+  // goals met together, a hypnogram for a night, a figure with its parts for a
+  // day of glucose. A single ratio beside them is still a meter. Nothing here
+  // judges a number. A trend arrow says which way a reading went, never
+  // whether that is good; timing notes are notices after the fact, and the
+  // assistant is never the one to change a dose.
   //
   // The dashboard hides a card with nothing in it (`healthPanelHasContent`,
   // in `HealthToday`); on the Overview, where a card is placed on purpose, it
@@ -58,8 +59,12 @@
   import { changeNote, figureRuns } from '../../lib/ui/figure'
   import { isoDate, locale, minutesBetween, todayIso } from '../../lib/time'
   import type { DoseStatus, DueDose, Latest, Metric } from '../../lib/types'
+  import Gauge from '../ui/charts/Gauge.svelte'
+  import Rings from '../ui/charts/Rings.svelte'
+  import Sparkline from '../ui/charts/Sparkline.svelte'
   import Figure from '../ui/Figure.svelte'
   import HealthBody from './HealthBody.svelte'
+  import HealthHypnogram from './HealthHypnogram.svelte'
   import HealthTrends from './HealthTrends.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -122,10 +127,12 @@
   const count = (n: number) => Math.round(n).toLocaleString(locale())
   const pct = (share: number) => Math.round(share * 100)
 
-  // ── the strip ──────────────────────────────────────────────────────────
+  // ── the glance ─────────────────────────────────────────────────────────
   //
-  // One tile per thing worth a glance, and each one opens the pane that
-  // says more about it.
+  // Readiness as the gauge, then one tile per thing worth a glance, and each
+  // one opens the pane that says more about it.
+
+  const score = $derived(dashboard?.readiness?.score ?? null)
 
   interface StripTile {
     key: string
@@ -140,19 +147,11 @@
   const stripTiles = $derived.by((): StripTile[] => {
     if (!day) return []
     const dash = dashboard
-    const readiness = dash?.readiness
     const latestMood =
       dash?.mind.moodByDay.find((m) => m.date === day.date) ?? dash?.mind.moodByDay.at(-1)
     const dueList = dash?.dosesDue ?? day.dosesDue
     const waiting = dueList.filter((d) => !d.dose).length
     return [
-      {
-        key: 'readiness',
-        label: 'Readiness',
-        value: readiness?.score != null ? String(readiness.score) : '—',
-        note: readiness?.score != null ? 'out of 100' : 'Not enough data',
-        view: 'training',
-      },
       {
         key: 'sleep',
         label: 'Last night',
@@ -245,25 +244,92 @@
 
   // ── activity ───────────────────────────────────────────────────────────
 
-  /** Steps as a fourth measure: "10,545 of 8,000 · 6.08 km", the distance
-   *  said beside it because the two are one walk. */
-  const stepsNote = $derived.by(() => {
-    if (!act) return undefined
-    const parts = [
-      goals && goals.steps > 0 ? `${count(act.steps)} of ${count(goals.steps)}` : count(act.steps),
+  interface Goal {
+    id: string
+    name: string
+    color: string
+    /** What was done, and what it is out of, said quieter. */
+    now: string
+    of: string
+    /** Said after those: the distance the steps came to. */
+    more: string
+    /** `0..=1` of its goal, or null where there is none. */
+    share: number | null
+  }
+
+  /** "80 of 500 kcal": the unit is said once where both halves share it. */
+  function bare(now: string, goal: string): string {
+    const [a, ...restA] = figureRuns(now)
+    const [b, ...restB] = figureRuns(goal)
+    return a && b && restA.length === 0 && restB.length === 0 && a.unit === b.unit ? a.num : now
+  }
+
+  const movement = $derived.by((): Goal[] => {
+    if (!act) return []
+    const measure = (
+      id: string,
+      name: string,
+      color: string,
+      value: number,
+      goal: number | undefined,
+      say: (n: number) => string,
+    ): Goal => {
+      const has = !!goal && goal > 0
+      return {
+        id,
+        name,
+        color,
+        now: has ? bare(say(value), say(goal)) : say(value),
+        of: has ? `of ${say(goal)}` : '',
+        more: '',
+        share: has ? Math.min(1, Math.max(0, ratio(value, goal))) : null,
+      }
+    }
+    const stand = goals?.standHours
+    const steps = measure('steps', 'Steps', STEPS, act.steps, goals?.steps, count)
+    if (act.distanceM > 0) {
+      steps.more = health.display('walking_running_distance', act.distanceM)
+    }
+    return [
+      measure('move', 'Move', MOVE, act.activeKcal, goals?.moveKcal, (n) =>
+        health.display('active_energy', n),
+      ),
+      measure('exercise', 'Exercise', EXERCISE, act.exerciseMin, goals?.exerciseMin, durationText),
+      {
+        ...measure('stand', 'Stand', STAND, act.standHours, stand, (n) => plural(n, 'hour')),
+        now: stand && stand > 0 ? String(act.standHours) : plural(act.standHours, 'hour'),
+      },
+      steps,
     ]
-    if (act.distanceM > 0) parts.push(health.display('walking_running_distance', act.distanceM))
-    return parts.join(' · ')
   })
+
+  /** Move, exercise and stand always; steps only where there is a goal to
+   *  close. */
+  const rings = $derived(
+    movement
+      .filter((m) => m.id !== 'steps' || m.share !== null)
+      .map((m) => ({ id: m.id, value: m.share ?? 0, color: m.color })),
+  )
+  const ringsLabel = $derived(
+    movement.map((m) => [m.name, m.now, m.of].filter(Boolean).join(' ')).join(', '),
+  )
 
   // ── sleep ──────────────────────────────────────────────────────────────
 
   const strip = $derived(sleepStrip(night))
   const stages = $derived(stageTotals(night))
-  const slept = $derived(
-    night?.sleepStart && night.sleepEnd
-      ? `${formatInstantTime(night.sleepStart)} – ${formatInstantTime(night.sleepEnd)}`
-      : undefined,
+  const nightLine = $derived(
+    [
+      typeof night?.score === 'number' ? `Score ${Math.round(night.score)}` : '',
+      night?.sleepStart && night.sleepEnd
+        ? `${formatInstantTime(night.sleepStart)} to ${formatInstantTime(night.sleepEnd)}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  )
+  const stagesLabel = $derived(
+    `Stages: ${stages.map(([s, m]) => `${stageName(s)} ${durationText(m)}`).join(', ')}`,
   )
 
   // ── latest readings ────────────────────────────────────────────────────
@@ -339,6 +405,20 @@
     return out
   })
 
+  /** The line beside a reading, where the dashboard holds enough of that same
+   *  metric to have a shape. */
+  function trendOf(key: string): { values: number[]; words: string } | null {
+    const t = dashboard?.trends.find((s) => s.metric === key)
+    const metric = t?.metric
+    if (!t || !metric || t.points.length < 3) return null
+    const say = (p: (typeof t.points)[number]) =>
+      `${health.display(metric, p.value)} on ${friendlyDate(p.date)}`
+    return {
+      values: t.points.map((p) => health.toDisplay(metric, p.value)),
+      words: `${t.label}: ${say(t.points[0]!)}, ${say(t.points.at(-1)!)}`,
+    }
+  }
+
   // ── food ───────────────────────────────────────────────────────────────
 
   interface FoodTile {
@@ -375,6 +455,25 @@
         target: t?.proteinG ?? null,
       },
     ]
+  })
+
+  /** Calories are the gauge; the rest are meters beside it. */
+  const energy = $derived.by(() => {
+    const [kcal] = food
+    if (!kcal) return null
+    const [run] = health.figure(kcal.metric, kcal.value)
+    const target = kcal.target && kcal.target > 0 ? kcal.target : null
+    const share = target ? kcal.value / target : null
+    const full = health.display(kcal.metric, kcal.value)
+    const goal = target ? health.display(kcal.metric, target) : ''
+    return {
+      share,
+      figure: run?.num ?? full,
+      label: target ? `of ${goal}` : `${run?.unit ?? ''} eaten`,
+      words: target
+        ? `${kcal.label}: ${full} of ${goal}, ${pct(Math.min(1, share ?? 0))}%`
+        : `${kcal.label}: ${full} eaten`,
+    }
   })
 
   // ── glucose ────────────────────────────────────────────────────────────
@@ -419,7 +518,7 @@
     dateFormat({ weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(start))
 </script>
 
-<div class="panel">
+<div class="panel" data-fill={type === 'healthSleep' || type === 'healthActivity' ? '' : undefined}>
   {#if !day}
     <Loading label="Reading {label.toLowerCase()}…" />
   {:else}
@@ -428,21 +527,41 @@
     {/if}
 
     {#if type === 'healthGlance'}
-      <div
-        class="top-strip"
-        style="--n: {stripTiles.length}; --half: {Math.ceil(stripTiles.length / 2)}"
-      >
-        {#each stripTiles as tile (tile.key)}
-          <div class="strip-tile">
-            <StatTile
-              label={tile.label}
-              value={tile.value}
-              units
-              note={tile.note}
-              onpick={() => inHealth(() => health.setView(tile.view))}
-            />
+      <div class="glance">
+        <div class="glance-row">
+          <div class="score">
+            <button
+              class="instrument"
+              title={score != null ? `Readiness ${score} out of 100` : 'Readiness'}
+              aria-label={score != null
+                ? `Readiness: ${score} out of 100`
+                : 'Readiness: not enough data'}
+              onclick={() => inHealth(() => health.setView('training'))}
+            >
+              <Gauge
+                size={124}
+                value={score != null ? score / 100 : null}
+                figure={score != null ? String(score) : '—'}
+                label="Readiness"
+                color="var(--fg)"
+              />
+            </button>
+            {#if score == null}<span class="score-note">Not enough data</span>{/if}
           </div>
-        {/each}
+          <div class="top-strip">
+            {#each stripTiles as tile (tile.key)}
+              <div class="strip-tile">
+                <StatTile
+                  label={tile.label}
+                  value={tile.value}
+                  units
+                  note={tile.note}
+                  onpick={() => inHealth(() => health.setView(tile.view))}
+                />
+              </div>
+            {/each}
+          </div>
+        </div>
       </div>
     {:else if type === 'healthBody'}
       <!-- The body and the trends draw a frame and a name of their own;
@@ -466,11 +585,11 @@
       {#if !dashboard}
         <Loading label="Reading insights…" />
       {:else if dashboard.insights.length > 0}
-        <ul class="insight-list">
+        <div class="insights">
           {#each dashboard.insights.slice(0, 3) as insight (insight.key)}
-            <li>{insight.text}</li>
+            <p>{insight.text}</p>
           {/each}
-        </ul>
+        </div>
       {:else}
         <p class="quiet">
           Not enough days to compare yet: each comparison needs a week on both sides.
@@ -480,7 +599,7 @@
       {#if due.length > 0}
         <ul class="doses">
           {#each due as d (slot(d))}
-            <li>
+            <li class:taken={d.dose?.status === 'taken'}>
               <span class="at">{formatInstantTime(d.dueAt)}</span>
               <span class="what">
                 <span class="name">{d.name}</span>
@@ -515,45 +634,28 @@
       </div>
     {:else if type === 'healthActivity'}
       {#if hasActivity(act) && act}
-        <div class="meters">
-          <Meter
-            label="Move"
-            value={ratio(act.activeKcal, goals?.moveKcal)}
-            color={MOVE}
-            note={goals && goals.moveKcal > 0
-              ? `${health.display('active_energy', act.activeKcal)} of ${health.display('active_energy', goals.moveKcal)}`
-              : health.display('active_energy', act.activeKcal)}
-            onpick={() => inHealth(() => health.setView('activity'))}
-          />
-          <Meter
-            label="Exercise"
-            value={ratio(act.exerciseMin, goals?.exerciseMin)}
-            color={EXERCISE}
-            note={goals && goals.exerciseMin > 0
-              ? `${durationText(act.exerciseMin)} of ${durationText(goals.exerciseMin)}`
-              : durationText(act.exerciseMin)}
-            onpick={() => inHealth(() => health.setView('activity'))}
-          />
-          <Meter
-            label="Stand"
-            value={ratio(act.standHours, goals?.standHours)}
-            color={STAND}
-            note={goals && goals.standHours > 0
-              ? `${act.standHours} of ${plural(goals.standHours, 'hour')}`
-              : plural(act.standHours, 'hour')}
-            onpick={() => inHealth(() => health.setView('activity'))}
-          />
-          {#if goals && goals.steps > 0}
-            <Meter
-              label="Steps"
-              value={ratio(act.steps, goals.steps)}
-              color={STEPS}
-              note={stepsNote}
-              onpick={() => inHealth(() => health.setView('activity'))}
-            />
-          {:else}
-            <StatTile label="Steps" value={count(act.steps)} note={stepsNote} />
-          {/if}
+        <div class="activity">
+          <Rings {rings} size={148} label={ringsLabel} />
+          <ul class="goals">
+            {#each movement as m (m.id)}
+              <li>
+                <button
+                  class="goal"
+                  title={m.share !== null ? `${m.name}: ${pct(m.share)}% of the goal` : m.name}
+                  onclick={() => inHealth(() => health.setView('activity'))}
+                >
+                  <span class="goal-name">
+                    <span class="dot" style="background: {m.color}"></span>{m.name}
+                  </span>
+                  <span class="goal-figure">
+                    <span class="part">{m.now}</span>
+                    {#if m.of}<span class="part out-of">{m.of}</span>{/if}
+                    {#if m.more}<span class="part out-of">· {m.more}</span>{/if}
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ul>
         </div>
       {:else}
         <p class="quiet">No movement is recorded for this day.</p>
@@ -566,30 +668,18 @@
     {:else if type === 'healthSleep'}
       {#if night}
         <div class="night">
-          <div class="tiles sleep-tiles">
-            <StatTile
-              aligned
-              label="Asleep"
-              runs={figureRuns(durationText(night.asleepMin))}
-              note={slept}
-            />
-            {#if typeof night.score === 'number'}
-              <StatTile aligned label="Score" value={String(Math.round(night.score))} />
-            {/if}
+          <div>
+            <p class="slept">
+              <span class="viz-hero">
+                <Figure runs={figureRuns(durationText(night.asleepMin))} />
+              </span>
+              <span class="slept-word">asleep</span>
+            </p>
+            {#if nightLine}<p class="night-line">{nightLine}</p>{/if}
           </div>
-          {#if strip.length > 0}
-            <div
-              class="strip"
-              role="img"
-              aria-label="Stages: {stages
-                .map(([s, m]) => `${stageName(s)} ${durationText(m)}`)
-                .join(', ')}"
-            >
-              {#each strip as s, i (i)}
-                <span style="flex: {s.min}; background: {SLEEP_STAGE_COLORS[s.stage]}"></span>
-              {/each}
-            </div>
-          {/if}
+          <div class="plot">
+            {#if strip.length > 0}<HealthHypnogram {strip} label={stagesLabel} />{/if}
+          </div>
           {#if stages.length > 0}
             <ul class="key">
               {#each stages as [stage, min] (stage)}
@@ -612,15 +702,30 @@
       </div>
     {:else if type === 'healthVitals'}
       {#if vitals.length > 0}
-        <div class="tiles wide">
-          {#each vitals.slice(0, MOST_READINGS) as t (t.key)}
-            <StatTile
-              aligned
-              label={t.label}
-              runs={figureRuns(t.value)}
-              note={t.note || undefined}
-            />
-          {/each}
+        <div class="readings-box">
+          <ul class="readings">
+            {#each vitals.slice(0, MOST_READINGS) as t (t.key)}
+              {@const trend = trendOf(t.key)}
+              <li>
+                <span class="reading-label">{t.label}</span>
+                <span class="reading-row">
+                  <span class="reading-value"><Figure runs={figureRuns(t.value)} /></span>
+                  {#if trend}
+                    <span class="spark" title={trend.words}>
+                      <Sparkline
+                        values={trend.values}
+                        color="var(--app-health)"
+                        width={84}
+                        height={26}
+                        label={trend.words}
+                      />
+                    </span>
+                  {/if}
+                </span>
+                <span class="reading-note">{t.note}</span>
+              </li>
+            {/each}
+          </ul>
         </div>
       {:else}
         <p class="quiet">No readings yet.</p>
@@ -631,21 +736,39 @@
         >
       </div>
     {:else if type === 'healthFood'}
-      {#if showFood}
-        <div class="meters">
-          {#each food as f (f.key)}
-            {#if f.target && f.target > 0}
-              <Meter
-                label={f.label}
-                value={f.value / f.target}
+      {#if showFood && energy}
+        <div class="food">
+          <div class="energy">
+            <button
+              class="instrument"
+              aria-label={energy.words}
+              onclick={() => inHealth(() => health.setView('nutrition'))}
+            >
+              <Gauge
+                size={132}
+                value={energy.share}
+                figure={energy.figure}
+                label={energy.label}
                 color={FOOD}
-                note="{health.display(f.metric, f.value)} of {health.display(f.metric, f.target)}"
-                onpick={() => inHealth(() => health.setView('nutrition'))}
               />
-            {:else}
-              <StatTile label={f.label} runs={health.figure(f.metric, f.value)} />
-            {/if}
-          {/each}
+            </button>
+            <span class="energy-name">Calories</span>
+          </div>
+          <div class="macros">
+            {#each food.slice(1) as f (f.key)}
+              {#if f.target && f.target > 0}
+                <Meter
+                  label={f.label}
+                  value={f.value / f.target}
+                  color={FOOD}
+                  note="{health.display(f.metric, f.value)} of {health.display(f.metric, f.target)}"
+                  onpick={() => inHealth(() => health.setView('nutrition'))}
+                />
+              {:else}
+                <StatTile label={f.label} runs={health.figure(f.metric, f.value)} />
+              {/if}
+            {/each}
+          </div>
         </div>
       {:else}
         <p class="quiet">Nothing is logged for this day.</p>
@@ -657,18 +780,26 @@
       </div>
     {:else if type === 'healthGlucose'}
       {#if glucose}
-        <div class="tiles sleep-tiles">
-          <StatTile
-            aligned
-            label="Time in range"
-            value="{pct(glucose.inRange)}%"
-            note={glucose.coverage < 0.7
+        <div>
+          <div class="sugar">
+            <p class="in-range">
+              <span class="in-range-figure">{pct(glucose.inRange)}%</span>
+              <span class="caption">in range</span>
+            </p>
+            {#if typeof glucose.mean === 'number'}
+              <p class="average">
+                <span class="average-figure">
+                  <Figure runs={health.figure('blood_glucose', glucose.mean)} />
+                </span>
+                <span class="caption">average</span>
+              </p>
+            {/if}
+          </div>
+          <p class="quiet">
+            {glucose.coverage < 0.7
               ? 'Part of the day has no readings yet'
               : plural(glucose.readings, 'reading')}
-          />
-          {#if typeof glucose.mean === 'number'}
-            <StatTile aligned label="Average" runs={health.figure('blood_glucose', glucose.mean)} />
-          {/if}
+          </p>
         </div>
         <ShareBar slices={bands} />
       {:else}
@@ -690,7 +821,7 @@
       {/if}
     {:else if type === 'healthLabs'}
       {#if labs.length > 0}
-        <ul class="notes">
+        <ul class="notes labs">
           {#each labs as l, i (i)}
             <li>
               <span class="msg">
@@ -713,36 +844,38 @@
       </div>
     {:else if type === 'healthWorkouts'}
       {#if workouts.length > 0}
-        <ul class="rows">
-          {#each workouts as w (w.id)}
-            <li>
-              <button
-                class="list-row workout"
-                onclick={() => inHealth(() => health.openWorkout(w.id))}
-              >
-                <span class="what">
-                  <span class="name">{w.name || activityName(w.activity)}</span>
-                  <span class="when">{workoutDay(w.start)} · {formatInstantTime(w.start)}</span>
-                </span>
-                <span class="figs">
-                  <span class="fig"
-                    ><Figure text={durationText(minutesBetween(w.start, w.end))} /></span
-                  >
-                  <span class="fig">
-                    {#if w.distanceM}<Figure
-                        text={health.display('walking_running_distance', w.distanceM)}
-                      />{/if}
+        <div class="workouts">
+          <ul class="rows">
+            {#each workouts as w (w.id)}
+              <li>
+                <button
+                  class="list-row workout"
+                  onclick={() => inHealth(() => health.openWorkout(w.id))}
+                >
+                  <span class="what">
+                    <span class="name">{w.name || activityName(w.activity)}</span>
+                    <span class="when">{workoutDay(w.start)} · {formatInstantTime(w.start)}</span>
                   </span>
-                  <span class="fig">
-                    {#if w.activeEnergyKcal}<Figure
-                        text={health.display('active_energy', w.activeEnergyKcal)}
-                      />{/if}
+                  <span class="figs">
+                    <span class="fig"
+                      ><Figure text={durationText(minutesBetween(w.start, w.end))} /></span
+                    >
+                    <span class="fig">
+                      {#if w.distanceM}<Figure
+                          text={health.display('walking_running_distance', w.distanceM)}
+                        />{/if}
+                    </span>
+                    <span class="fig">
+                      {#if w.activeEnergyKcal}<Figure
+                          text={health.display('active_energy', w.activeEnergyKcal)}
+                        />{/if}
+                    </span>
                   </span>
-                </span>
-              </button>
-            </li>
-          {/each}
-        </ul>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </div>
       {:else}
         <p class="quiet">No workouts for this day.</p>
       {/if}
@@ -761,8 +894,6 @@
     flex-direction: column;
     gap: var(--sp-3);
     min-width: 0;
-    /* Sentence-case labels, which are narrower than capitals, for every tile
-       on a health card. */
   }
 
   .quiet,
@@ -809,100 +940,233 @@
     padding-left: 0;
   }
 
-  /* One band, a hairline between its cells. The strip stands a cell's
-     padding to the left and clips the first line of every row. */
+  /* A gauge or a set of rings that is pressed. */
+  .instrument {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: background var(--fast) var(--ease);
+  }
+  .instrument:hover {
+    background: var(--bg-hover);
+  }
+
+  /* ── The glance ──
+     Narrow, the gauge stands over the tiles, two of them and then three, so
+     none is ever left on a line by itself. Wide, it is one band. */
+  .glance {
+    container-type: inline-size;
+  }
+  .glance-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-4);
+  }
+  .score {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .score .instrument {
+    border-radius: 50%;
+  }
+  .score-note {
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
   .top-strip {
     display: grid;
-    /* All in one line where they fit, or else in two even ones: never one
-       left over on a line of its own. */
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(max(8rem, min(100% / var(--half) - 1px, (8rem * var(--n) - 100%) * 999)), 1fr)
-    );
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     row-gap: var(--sp-4);
-    margin-left: calc(-1 * var(--sp-3) - 1px);
-    clip-path: inset(0 0 0 1px);
+    align-self: stretch;
+    min-width: 0;
   }
   .strip-tile {
-    min-width: 0;
     display: flex;
-    padding-inline: var(--sp-3);
+    grid-column: span 2;
+    min-width: 0;
+    padding-inline: var(--sp-2);
     border-left: 1px solid var(--border);
     --unit-size: var(--text-sm);
+  }
+  .strip-tile:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+  /* The first of each line has nothing to be parted from. */
+  .strip-tile:nth-child(1),
+  .strip-tile:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
   }
   .strip-tile :global(.label) {
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 500;
   }
-  .strip-tile :global(.value) {
+  .strip-tile :global(.tile .value) {
     font-size: var(--text-2xl);
     font-variant-numeric: tabular-nums;
   }
   .strip-tile :global(.note) {
     font-size: var(--text-xs);
   }
-  .insight-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding-left: 1.1em;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    line-height: var(--leading-snug);
+  @container (max-width: 26rem) {
+    .strip-tile :global(.tile .value) {
+      font-size: var(--text-xl);
+    }
+  }
+  @container (min-width: 52rem) {
+    .glance-row {
+      flex-direction: row;
+      gap: var(--sp-6);
+    }
+    .top-strip {
+      flex: 1;
+      align-self: center;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .strip-tile,
+    .strip-tile:nth-child(-n + 2) {
+      grid-column: auto;
+      padding-inline: var(--sp-3);
+    }
+    .strip-tile:nth-child(3) {
+      padding-left: var(--sp-3);
+      border-left: 1px solid var(--border);
+    }
+    .strip-tile:nth-child(1) {
+      padding-left: 0;
+    }
   }
 
-  .meters {
+  .insights {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
+    gap: var(--sp-4);
   }
-  .tiles {
+  .insights p {
+    margin: 0;
+    color: var(--fg);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+  }
+
+  /* ── Activity ──
+     The rings stand over their list only where the two do not fit side by
+     side. In a card stretched by its neighbour they hold the middle. */
+  .activity {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--sp-4) var(--sp-8);
-  }
-  /* Tiles that share their lines: every label, figure and note of a row is
-     level with its neighbours' (`StatTile` `aligned`). */
-  .tiles.sleep-tiles {
-    display: grid;
-    grid-template-columns: repeat(2, max-content);
-    column-gap: var(--sp-8);
-    row-gap: 0;
-  }
-  .tiles.wide {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
-    align-items: start;
+    align-items: center;
+    justify-content: center;
     gap: var(--sp-4) var(--sp-5);
+    margin-block: auto;
   }
-
-  .night {
+  .goals {
+    display: flex;
+    flex: 1 1 9rem;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .goal {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-3);
-  }
-
-  /* One strip for the night. A real width for each segment's flex share to
-     resolve against, and a 1px gap in the surface as the separator. */
-  .strip {
-    display: flex;
     gap: 1px;
     width: 100%;
-    height: 14px;
-    border-radius: var(--radius-pill);
-    overflow: hidden;
+    min-height: 40px;
+    padding: var(--sp-1) var(--sp-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--fast) var(--ease);
   }
-  .strip span {
-    min-width: 1px;
+  .goal:hover {
+    background: var(--bg-hover);
   }
-  /* The legend is a table: stage on the left, time on the right, one row
-     each, so it is as wide as the strip above it. */
+  .goal-name {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .goal-figure {
+    color: var(--fg);
+    font-size: var(--text-md);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .part {
+    white-space: nowrap;
+  }
+  .out-of {
+    color: var(--fg-subtle);
+    font-weight: 400;
+  }
+
+  /* ── Last night ──
+     The figure at the head, the stages' totals at the foot, and the night
+     holds the middle of whatever height is left. */
+  .night {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--sp-4);
+    container-type: inline-size;
+  }
+  .slept {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--sp-2);
+    margin: 0;
+  }
+  .slept .viz-hero {
+    --unit-size: var(--text-lg);
+    font-variant-numeric: tabular-nums;
+  }
+  .slept-word,
+  .night-line {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .night-line {
+    margin: var(--sp-1) 0 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .plot {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
   .key {
     display: grid;
-    gap: var(--sp-1);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-1) var(--sp-4);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -911,27 +1175,156 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    font-size: var(--text-sm);
+    min-width: 0;
     color: var(--fg-muted);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  @container (min-width: 32rem) {
+    .key {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: var(--sp-5);
+    }
   }
   /* A rim in the text colour, so a swatch as pale as the card (the plain
      "Asleep" stage on a light theme, the deep one on glass) still shows. */
   .swatch {
     flex: none;
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--fg) 30%, transparent);
   }
   .kname {
-    flex: 1;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .kval {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
+    color: var(--fg);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     --unit-size: 0.9em;
+  }
+
+  /* ── Latest readings ──
+     Every tile keeps the same three lines, the figure's as tall as the line
+     beside it, so a tile with no line is no shorter than one with. */
+  .readings-box {
+    container-type: inline-size;
+  }
+  .readings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-4) var(--sp-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .readings li {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 2px;
+    align-content: start;
+    min-width: 0;
+  }
+  .reading-label,
+  .reading-note {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+  .reading-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    min-width: 0;
+    min-height: 30px;
+  }
+  .reading-value {
+    color: var(--fg);
+    font-size: var(--text-xl);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.015em;
+  }
+  .spark {
+    flex: 0 1 84px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  @container (min-width: 48rem) {
+    .readings {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  /* ── Food ── */
+  .food {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-4) var(--sp-5);
+  }
+  .energy {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+  }
+  .energy .instrument {
+    border-radius: 50%;
+  }
+  .energy-name {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .macros {
+    display: flex;
+    flex: 1 1 10rem;
+    flex-direction: column;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+
+  /* ── Glucose ── */
+  .sugar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-4);
+    margin-bottom: var(--sp-1);
+  }
+  .in-range,
+  .average {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    margin: 0;
+    white-space: nowrap;
+  }
+  .in-range-figure {
+    color: var(--fg);
+    font-size: var(--text-3xl);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+  .average-figure {
+    color: var(--fg-muted);
+    font-size: var(--text-lg);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    --unit-size: var(--text-xs);
+  }
+  .caption {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
 
   .doses,
@@ -946,14 +1339,10 @@
   .doses li,
   .notes li {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: var(--sp-3);
     min-width: 0;
     padding: var(--sp-2) 0;
-  }
-  .doses li + li,
-  .notes li + li {
-    border-top: 1px solid var(--border);
   }
   .at {
     flex: none;
@@ -962,14 +1351,20 @@
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
-  .what {
+  /* A name and what is said about it share a baseline, and go to two lines
+     only where they must. */
+  .what,
+  .labs .msg {
     flex: 1;
     min-width: 0;
     display: flex;
-    flex-direction: column;
-    gap: 1px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1px var(--sp-3);
   }
   .name {
+    min-width: 0;
+    max-width: 100%;
     color: var(--fg);
     font-size: var(--text-base);
     overflow: hidden;
@@ -989,6 +1384,11 @@
   .what .when {
     font-size: var(--text-sm);
   }
+  /* A dose already taken is done with: what is still due is what stands out. */
+  .taken .name,
+  .taken .at {
+    color: var(--fg-subtle);
+  }
   /* Late is said in words and in red, never in colour alone. */
   .late {
     color: var(--danger);
@@ -1002,16 +1402,15 @@
 
   .notes .mark {
     flex: none;
+    align-self: flex-start;
     display: grid;
     place-items: center;
+    margin-top: 2px;
     color: var(--fg-subtle);
   }
   .notes .msg {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
     color: var(--fg-muted);
     font-size: var(--text-sm);
     line-height: var(--leading-snug);
@@ -1025,11 +1424,14 @@
      fills the card instead of being inset from it. The name and its figures
      are one group at the left, not a name at one end and numbers at the
      other. */
+  .workouts {
+    container-type: inline-size;
+  }
   .workout {
     display: grid;
-    grid-template-columns: minmax(9rem, 16rem) auto;
+    grid-template-columns: minmax(9rem, 24rem) auto;
     justify-content: start;
-    align-items: center;
+    align-items: baseline;
     gap: var(--sp-3) var(--sp-6);
     width: 100%;
     margin-inline: 0;
@@ -1048,24 +1450,24 @@
     --unit-size: 0.8em;
   }
 
-  /* ── A phone ────────────────────────────────────────────────────────
-     A workout's figures go under its name, and readings and the glance go
-     two to a row. */
+  /* Where there is no room beside the name, a workout's figures go under it. */
+  @container (max-width: 34rem) {
+    .workout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--sp-1);
+    }
+    .figs {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--sp-2);
+    }
+  }
+
+  /* ── A phone ──────────────────────────────────────────────────────── */
   :global([data-phone]) .workout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--sp-1);
     min-height: 44px;
   }
-  :global([data-phone]) .figs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) .tiles.wide {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sp-3) var(--sp-4);
-  }
-  :global([data-phone]) .top-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  :global([data-phone]) .acts .btn {
+    min-height: 40px;
   }
   :global([data-phone]) .strip-tile :global(.label),
   :global([data-phone]) .strip-tile :global(.note) {

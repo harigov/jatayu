@@ -9,6 +9,7 @@
   import { tasksForToday } from '../../lib/boards/dashboard'
   import type { Widget } from '../../lib/boards/dashboard'
   import ColumnChart from '../ui/ColumnChart.svelte'
+  import Rings from '../ui/charts/Rings.svelte'
   import StatTile from '../ui/StatTile.svelte'
   import Icon from '../ui/Icon.svelte'
   import { rowsInList } from '../../lib/cards/rows'
@@ -49,14 +50,27 @@
 
 <!-- ── This week, in tasks ───────────────────────────────────────── -->
 {#if widget.type === 'weekTasks'}
-  <StatTile
-    value="{weekTasks.done} of {weekTasks.scheduled}"
-    note={weekTasks.scheduled === 0
-      ? 'Nothing is dated to this week.'
-      : 'dated to this week, and done'}
-  />
-  {#if weekTasks.scheduled > 0}
-    <ColumnChart points={weekTasks.perDay} height={64} />
+  {#if weekTasks.scheduled === 0}
+    <StatTile value="0 of 0" note="Nothing is dated to this week." />
+  {:else}
+    <div class="week" data-fill>
+      <div class="week-head">
+        <Rings
+          size={92}
+          label="{weekTasks.done} of {weekTasks.scheduled} tasks done"
+          rings={[
+            { id: 'done', value: weekTasks.done / weekTasks.scheduled, color: 'var(--app-todo)' },
+          ]}
+        />
+        <StatTile
+          value="{weekTasks.done} of {weekTasks.scheduled}"
+          note="dated to this week, and done"
+        />
+      </div>
+      <div class="foot">
+        <ColumnChart points={weekTasks.perDay} height={100} color="var(--app-todo)" />
+      </div>
+    </div>
   {/if}
   <!-- ── Tasks for today ───────────────────────────────────────────── -->
   <!-- The tick is the todo store's own (`overview.tickTask` hands it on),
@@ -106,6 +120,21 @@
 {/if}
 
 <style>
+  .week {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    --figure-size: var(--text-3xl);
+  }
+  .week-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+  }
+  .foot {
+    margin-top: auto;
+  }
+
   .dim {
     margin: 0;
     color: var(--fg-subtle);
@@ -134,7 +163,7 @@
     align-items: baseline;
     gap: var(--sp-3);
     width: 100%;
-    padding: 6px var(--sp-2);
+    padding: var(--sp-2);
     margin: 0 calc(var(--sp-2) * -1);
     border-radius: var(--radius);
     text-align: left;
@@ -160,6 +189,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-1);
+    min-height: var(--ctl-lg);
   }
   .task-row .notelink {
     flex: 1;
@@ -181,11 +211,11 @@
       scale var(--fast) var(--ease);
   }
   .tick:hover {
-    color: var(--accent);
+    color: var(--fg);
     scale: 1.08;
   }
   .tick.on {
-    color: var(--accent);
+    color: var(--app-todo);
   }
   .task-row.done .nname {
     color: var(--fg-subtle);
@@ -200,10 +230,8 @@
   /* A phone: what a card lists is a thing to press, and a pointer's target is
      not a fingertip's. */
   :global([data-phone]) .notelink {
-    min-height: 40px;
-  }
-  :global([data-phone]) .notelink:not(.mail-row) {
     align-items: center;
+    min-height: 40px;
   }
   :global([data-phone]) .tick {
     align-items: center;

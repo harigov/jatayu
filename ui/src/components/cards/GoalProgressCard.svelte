@@ -7,6 +7,7 @@
   import { todo } from '../../lib/todo/todo.svelte'
   import Meter from '../ui/Meter.svelte'
   import { openGoal } from '../../lib/cards/open'
+  import { shownColor } from '../../lib/ui/shown-color'
 
   /** Open goals, freshest first, with how far through their tasks they are. */
   const goalRows = $derived(
@@ -40,20 +41,22 @@
   <p class="dim">No goals are open. They live in the Todo app, under Goals.</p>
   <button class="btn btn-outline btn-sm action" onclick={() => void openGoals()}>Open Goals</button>
 {:else}
-  <div class="meters">
-    {#each goalRows as row (row.goal.id)}
-      <Meter
-        label={row.goal.title}
-        value={row.value}
-        color={row.area?.color ?? 'var(--app-todo)'}
-        note={row.total === 0
-          ? row.minutes > 0
-            ? `${formatMinutes(row.minutes)} recorded, no tasks yet`
-            : 'Nothing points at this yet'
-          : `${row.done} of ${plural(row.total, 'task')} done`}
-        onpick={() => void openGoal(row.goal.id)}
-      />
-    {/each}
+  <div class="goals">
+    <div class="meters">
+      {#each goalRows as row (row.goal.id)}
+        <Meter
+          label={row.goal.title}
+          value={row.value}
+          color={row.area ? shownColor(row.area.color) : 'var(--app-todo)'}
+          note={row.total === 0
+            ? row.minutes > 0
+              ? `${formatMinutes(row.minutes)} recorded, no tasks yet`
+              : 'Nothing points at this yet'
+            : `${row.done} of ${plural(row.total, 'task')} done`}
+          onpick={() => void openGoal(row.goal.id)}
+        />
+      {/each}
+    </div>
   </div>
 {/if}
 
@@ -71,9 +74,20 @@
     line-height: var(--leading-normal);
   }
 
+  .goals {
+    container-type: inline-size;
+  }
+
   .meters {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 14px var(--sp-8);
+  }
+
+  @container (min-width: 640px) {
+    .meters {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 </style>

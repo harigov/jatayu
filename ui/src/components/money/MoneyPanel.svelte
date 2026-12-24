@@ -45,6 +45,7 @@
   import { app } from '../../lib/state.svelte'
   import { localeWeekStart, startOfDay } from '../../lib/time'
   import { currentDay } from '../../lib/today.svelte'
+  import { shownColor } from '../../lib/ui/shown-color'
   import DayHeatmap from './DayHeatmap.svelte'
   import FlowDiagram from '../ui/charts/FlowDiagram.svelte'
   import LineChart from '../ui/charts/LineChart.svelte'
@@ -147,8 +148,8 @@
   }
 
   function colorOf(id: string | null): string {
-    if (id === OTHERS) return 'var(--fg-faint)'
-    return categoryColor(category(id))
+    if (id === OTHERS) return 'var(--chart-rest)'
+    return shownColor(categoryColor(category(id)))
   }
 
   /** The others, counted: "4 others". */
@@ -178,6 +179,13 @@
   const worth = $derived(netWorthSeries(moneyHome.netWorth[worthDays] ?? []))
   const worthNow = $derived(worth.at(-1)?.value ?? netWorthOf(accounts ?? [], currency))
   const worthChange = $derived(worth.length > 1 ? worthNow - worth[0]!.value : null)
+  /** The worth with its cents apart, to be set smaller. Whole where the locale
+   *  or the currency writes it some other way. */
+  const worthParts = $derived.by(() => {
+    const text = fmt(worthNow)
+    const split = /^(.*\d)([.,]\d{2})(\D*)$/.exec(text)
+    return { whole: split?.[1] ?? text, cents: split?.[2] ?? '', tail: split?.[3] ?? '' }
+  })
 
   const cashMonths = $derived(
     [...(moneyHome.cashFlow ?? [])].sort((a, b) => a.month.localeCompare(b.month)),
@@ -194,16 +202,20 @@
 
   const saved = $derived(savedMonths(moneyHome.cashFlow ?? []).slice(large ? -12 : -6))
   const savedNow = $derived(summary ? savingsRate(summary.income, summary.spending) : null)
+  /** Of what came in, the share gone out. Taken from the share kept, so that
+   *  the two ends of the bar agree with the figure above it. Refunds can come
+   *  to more than was spent, and then nothing has. */
+  const outPercent = $derived(Math.max(0, 100 - Math.round((savedNow ?? 0) * 100)))
 
   const flow = $derived(summary ? flowOf(summary) : null)
 
   function flowNode(n: FlowNode) {
     const names: Partial<Record<FlowNode['kind'], [string, string]>> = {
-      income: ['Income', 'var(--success)'],
-      refunds: ['Refunds', 'var(--success)'],
+      income: ['Income', 'var(--app-money)'],
+      refunds: ['Refunds', 'var(--app-money)'],
       savings: ['From savings', 'var(--warning)'],
-      saved: ['Saved', 'var(--success)'],
-      others: [others(n.count ?? 0), 'var(--fg-faint)'],
+      saved: ['Saved', 'var(--app-money)'],
+      others: [others(n.count ?? 0), 'var(--chart-rest)'],
     }
     const [name, color] = names[n.kind] ?? [nameOf(n.id), colorOf(n.id)]
     return { id: n.id, name, color, value: n.value, open: n.kind === 'category' }
@@ -223,6 +235,7 @@
   })
   const spentRows = $derived(small ? spent.slice(0, 3) : large ? spent : shares)
   const share = (value: number) => (spentTotal ? Math.round((value / spentTotal) * 100) : 0)
+  const spentTop = $derived(Math.max(1, ...spentRows.map((c) => c.value)))
 
   const trend = $derived(trendOf(moneyHome.categoryMonths ?? []))
 
@@ -274,28 +287,34 @@
   <p class="quiet">{text}</p>
 {/snippet}
 
-<!-- A name, its figure, and under them how much of the biggest it is. -->
-{#snippet row(
-  name: string,
-  figure: string,
-  note: string,
-  onpick: () => void,
-  dot?: string,
-  fill?: number,
-  warn?: boolean,
-)}
+<!-- A name, its figure, and a quieter line under them. -->
+{#snippet row(name: string, figure: string, note: string, onpick: () => void, warn?: boolean)}
   <button class="row" onclick={onpick}>
     <span class="line">
-      {#if dot}<i style="background: {dot}"></i>{/if}
       <span class="name">{name}</span>
       <span class="figure">{figure}</span>
     </span>
-    {#if fill !== undefined}
-      <span class="track" style="--c: {warn ? 'var(--danger)' : (dot ?? 'var(--app-money)')}">
-        <span style="width: {fill * 100}%"></span>
-      </span>
-    {/if}
     {#if note}<span class="note" class:warn>{note}</span>{/if}
+  </button>
+{/snippet}
+
+<!-- A row of a ranking, on a bar as long as its share of the biggest. The
+     quiet word follows the name, or stands by the figure. -->
+{#snippet ranked(
+  name: string,
+  aside: string,
+  figure: string,
+  color: string,
+  fill: number,
+  onpick: () => void,
+  dot: boolean,
+)}
+  <button class="ranked" class:keyed={dot} style="--c: {color}" onclick={onpick}>
+    <span class="back viz-back" style="width: {fill * 100}%" aria-hidden="true"></span>
+    {#if dot}<i></i>{/if}
+    <span class="name" title={name}>{name}</span>
+    {#if aside}<span class="aside">{aside}</span>{/if}
+    <span class="figure">{figure}</span>
   </button>
 {/snippet}
 
@@ -321,36 +340,75 @@
   </div>
 {:else if type === 'moneyGlance'}
   <div class="stack">
-    <div class="tiles">
-      <StatTile
-        label="Net worth"
-        value={fmt(worthNow)}
-        note={worthChange === null ? '' : `${signed(worthChange)} in 30 days`}
-        onpick={() => void view('reports')}
-      />
-      <StatTile
-        label="In this month"
-        value={fmt(summary!.income)}
-        note={large && lastMonth ? `${fmt(lastMonth.income)} last month` : ''}
-        onpick={() => void view('reports')}
-      />
-      <StatTile
-        label="Out this month"
-        value={fmt(summary!.spending)}
-        note={large && lastMonth ? `${fmt(lastMonth.spending)} last month` : ''}
-        onpick={() => void view('transactions')}
-      />
-      <StatTile
-        label={summary!.net < 0 ? 'Overspent' : 'Left over'}
-        value={fmt(Math.abs(summary!.net))}
-        note={savedNow !== null && savedNow > 0 ? `${percent(savedNow)} of what came in` : ''}
-        onpick={() => void view('budget')}
-      />
+    <div class="figures">
+      <div class="four">
+        <div>
+          <StatTile
+            label="Net worth"
+            value={fmt(worthNow)}
+            note={worthChange === null ? '' : `${signed(worthChange)} in 30 days`}
+            onpick={() => void view('reports')}
+          />
+        </div>
+        <div>
+          <StatTile
+            label="In this month"
+            value={fmt(summary!.income)}
+            note={large && lastMonth ? `${fmt(lastMonth.income)} last month` : ''}
+            onpick={() => void view('reports')}
+          />
+        </div>
+        <div>
+          <StatTile
+            label="Out this month"
+            value={fmt(summary!.spending)}
+            note={large && lastMonth ? `${fmt(lastMonth.spending)} last month` : ''}
+            onpick={() => void view('transactions')}
+          />
+        </div>
+        <div>
+          <StatTile
+            label={summary!.net < 0 ? 'Overspent' : 'Left over'}
+            value={fmt(Math.abs(summary!.net))}
+            note={savedNow !== null && savedNow > 0 ? `${percent(savedNow)} of what came in` : ''}
+            onpick={() => void view('budget')}
+          />
+        </div>
+      </div>
     </div>
-    {#if large && worth.length > 1}
-      <!-- The figure it would name is the first tile above. -->
-      <div class="mini">
-        <LineChart points={worth} height={56} format={fmt} label="Net worth over 30 days" />
+    {#if large && summary!.income > 0}
+      {@const out = Math.max(0, summary!.spending)}
+      {@const kept = summary!.income - out}
+      <div class="month">
+        <div
+          class="split"
+          role="img"
+          aria-label="Of {fmt(summary!.income)} that came in this month, {fmt(out)} has gone out"
+        >
+          {#if out > 0}
+            <span
+              class="viz-part"
+              style="flex: {Math.min(out, summary!.income)}; --c: var(--chart-rest)"
+              title="Out: {fmt(out)}"
+            ></span>
+          {/if}
+          {#if kept > 0}
+            <span
+              class="viz-part"
+              style="flex: {kept}; --c: var(--app-money)"
+              title="Left over: {fmt(kept)}"
+            ></span>
+          {/if}
+        </div>
+        <div class="ends">
+          {#if kept < 0}
+            <span>Out</span>
+            <span>{fmt(-kept)} more than came in</span>
+          {:else}
+            <span>Out {outPercent}%</span>
+            <span>Left over {100 - outPercent}%</span>
+          {/if}
+        </div>
       </div>
     {/if}
     {#if summary!.otherCurrencies.length > 0}
@@ -361,56 +419,67 @@
   {#if worth.length === 0}
     {@render quiet('No balances yet, so there is nothing to draw.')}
   {:else}
-    <div class="stack">
+    <div class="stack" data-fill>
       <div class="head">
-        <button class="big" onclick={() => void view('accounts')}>{fmt(worthNow)}</button>
+        <button class="worth viz-hero" onclick={() => void view('accounts')}
+          >{worthParts.whole}<span class="cents">{worthParts.cents}</span>{worthParts.tail}</button
+        >
         {#if worthChange !== null}
           <span class="sub">
-            {worthChange < 0 ? '↓' : worthChange > 0 ? '↑' : ''}
+            {#if worthChange !== 0}
+              <span class="way" aria-hidden="true">{worthChange < 0 ? '▼' : '▲'}</span>
+            {/if}
             {signed(worthChange)} since {shortDate(worth[0]!.day)}
           </span>
         {/if}
       </div>
-      <LineChart points={worth} height={large ? 180 : 110} format={fmt} label="Net worth" />
+      <div class="floor">
+        <LineChart bleed points={worth} height={large ? 190 : 120} format={fmt} label="Net worth" />
+      </div>
     </div>
   {/if}
 {:else if type === 'moneyPace'}
-  <div class="stack">
-    <div class="head">
+  <div class="stack" data-fill>
+    <div class="pace">
       <button class="big" onclick={() => void transactions({ month })}>{fmt(running.spent)}</button>
       <span class="sub">{paceNote}</span>
+      {#if large && running.hasLast}
+        <span class="sub">{fmt(running.lastTotal)} was spent in all of last month.</span>
+      {/if}
     </div>
-    <LineChart
-      points={running.current}
-      compare={running.hasLast ? running.previous : undefined}
-      compareLabel="Last month"
-      baseline="zero"
-      height={large ? 180 : 100}
-      format={fmt}
-      label="Spent so far this month"
-    />
-    {#if large && running.hasLast}
-      {@render quiet(`${fmt(running.lastTotal)} was spent in all of last month.`)}
-    {/if}
+    <div class="floor">
+      <LineChart
+        bleed
+        points={running.current}
+        compare={running.hasLast ? running.previous : undefined}
+        compareLabel="Last month"
+        baseline="zero"
+        height={130}
+        format={fmt}
+        label="Spent so far this month"
+      />
+    </div>
   </div>
 {:else if type === 'moneyCashFlow'}
   {#if cashMonths.every((m) => m.income === 0 && m.spending === 0)}
     {@render quiet('Nothing has moved in the last year.')}
   {:else}
-    <PairedColumns
-      groups={cashMonths.slice(large ? -12 : -6).map((m) => ({
-        id: m.month,
-        label: monthShort(m.month),
-        title: monthLabel(m.month),
-        a: m.income,
-        b: m.spending,
-      }))}
-      aLabel="In"
-      bLabel="Out"
-      format={fmt}
-      height={large ? 160 : 100}
-      label="Income and spending by month"
-    />
+    <div class="stack grow" data-fill>
+      <PairedColumns
+        groups={cashMonths.slice(large ? -12 : -6).map((m) => ({
+          id: m.month,
+          label: monthShort(m.month),
+          title: monthLabel(m.month),
+          a: m.income,
+          b: m.spending,
+        }))}
+        aLabel="In"
+        bLabel="Out"
+        format={fmt}
+        height={large ? 170 : 150}
+        label="Income and spending by month"
+      />
+    </div>
   {/if}
 {:else if type === 'moneyFlow'}
   {#if !flow || flow.total === 0}
@@ -430,10 +499,11 @@
   {:else}
     <div class="stack">
       {#if !small}
-        <div class="bar" role="img" aria-label="This month's spending by category">
+        <div class="split" role="img" aria-label="This month's spending by category">
           {#each shares as c (c.id)}
             <span
-              style="flex: {c.value}; background: {colorOf(c.id)}"
+              class="viz-part"
+              style="flex: {c.value}; --c: {colorOf(c.id)}"
               title="{nameOf(c.id)}: {fmt(c.value)} ({share(c.value)}%)"
             ></span>
           {/each}
@@ -441,12 +511,14 @@
       {/if}
       <div class="rows">
         {#each spentRows as c (c.id)}
-          {@render row(
+          {@render ranked(
             c.id === OTHERS ? others(spent.length - shares.length + 1) : nameOf(c.id),
-            small ? fmt(c.value) : `${share(c.value)}% · ${fmt(c.value)}`,
-            '',
-            () => showCategory(c.id),
+            small ? '' : `${share(c.value)}%`,
+            fmt(c.value),
             colorOf(c.id),
+            c.value / spentTop,
+            () => showCategory(c.id),
+            true,
           )}
         {/each}
       </div>
@@ -466,7 +538,7 @@
       color: colorOf(id),
     }))}
     format={fmt}
-    height={large ? 180 : 110}
+    height={large ? 190 : 150}
     label="Spending by category, month by month"
     onpick={showCategory}
   />
@@ -474,15 +546,16 @@
   {#if payees.length === 0}
     {@render quiet('Nobody paid in this window.')}
   {:else}
-    <div class="rows">
+    <div class="rows payees">
       {#each payees as p (p.payee)}
-        {@render row(
+        {@render ranked(
           p.payee || 'No payee',
-          fmt(p.spent),
           small ? '' : plural(p.count, 'payment'),
+          fmt(p.spent),
+          'var(--app-money)',
+          Math.max(0, p.spent / payeeTop),
           () => void transactions({ query: p.payee }),
-          undefined,
-          small ? undefined : Math.max(0, p.spent / payeeTop),
+          false,
         )}
       {/each}
     </div>
@@ -503,7 +576,7 @@
   {#if saved.every((m) => m.rate === null)}
     {@render quiet('No income yet, so there is no share to show.')}
   {:else}
-    <div class="stack">
+    <div class="stack" class:grow={!small} data-fill={small ? undefined : true}>
       <StatTile
         label="Kept this month"
         value={savedNow === null ? '—' : percent(savedNow)}
@@ -526,7 +599,7 @@
             value: m.rate === null ? null : Math.max(-1, m.rate),
           }))}
           format={percent}
-          height={large ? 140 : 80}
+          height={large ? 150 : 110}
           label="Share of income kept, month by month"
         />
       {/if}
@@ -549,17 +622,32 @@
       onpick={() => void view('budget')}
     />
   {:else}
-    <div class="rows">
+    <div class="budgets">
       {#each large ? budgets : budgets.slice(0, 5) as b (b.id)}
-        {@render row(
-          nameOf(b.id),
-          `${fmt(b.spent)} of ${fmt(b.budget)}`,
-          b.left < 0 ? `Over by ${fmt(-b.left)}` : `${fmt(b.left)} left`,
-          () => void view('budget'),
-          colorOf(b.id),
-          budgetShare(b.spent, b.budget),
-          b.left < 0,
-        )}
+        {@const over = b.left < 0}
+        <button class="budget" style="--c: {colorOf(b.id)}" onclick={() => void view('budget')}>
+          <span class="line">
+            <i></i>
+            <span class="name">{nameOf(b.id)}</span>
+            <span class="figure">{fmt(b.spent)} of {fmt(b.budget)}</span>
+          </span>
+          {#if over}
+            <!-- All of it is what was spent: up to the budget, then past it. -->
+            <span class="meter over" aria-hidden="true">
+              {#if b.budget > 0}<span class="viz-bar" style="flex: {b.budget}"></span>{/if}
+              <span class="viz-bar past-it" style="flex: {-b.left}"></span>
+            </span>
+          {:else}
+            <span class="meter viz-track" aria-hidden="true">
+              {#if b.spent > 0}
+                <span class="viz-bar" style="width: {budgetShare(b.spent, b.budget) * 100}%"></span>
+              {/if}
+            </span>
+          {/if}
+          <span class="note" class:warn={over}>
+            {over ? `Over by ${fmt(-b.left)}` : `${fmt(b.left)} left`}
+          </span>
+        </button>
       {/each}
     </div>
   {/if}
@@ -595,14 +683,18 @@
   {:else}
     <div class="rows">
       {#each coming.slice(0, small ? 3 : large ? 12 : 6) as r (`${r.accountId}-${r.payee}-${r.next}-${r.amount}`)}
-        {@render row(
-          r.payee || 'No payee',
-          formatMoney(r.amount, r.currency, { sign: r.amount > 0 }),
-          small
-            ? shortDate(r.next)
-            : `${shortDate(r.next)} · ${CADENCE_LABELS[r.cadence].toLowerCase()}`,
-          () => void transactions({ query: r.payee }),
-        )}
+        {@const due = startOfDay(r.next)}
+        <button class="due" onclick={() => void transactions({ query: r.payee })}>
+          <time class="leaf" datetime={r.next}>
+            <span class="of">{dateFormat({ month: 'short' }).format(due)}</span>
+            <span class="day">{dateFormat({ day: 'numeric' }).format(due)}</span>
+          </time>
+          <span class="who">
+            <span class="name">{r.payee || 'No payee'}</span>
+            {#if !small}<span class="note">{CADENCE_LABELS[r.cadence]}</span>{/if}
+          </span>
+          <span class="figure">{formatMoney(r.amount, r.currency, { sign: r.amount > 0 })}</span>
+        </button>
       {/each}
     </div>
   {/if}
@@ -631,8 +723,6 @@
                   ? FLAGS[flag]
                   : CADENCE_LABELS[sub.cadence],
               () => void view('subscriptions'),
-              undefined,
-              undefined,
               flag === 'after' || flag === 'up',
             )}
           {/each}
@@ -664,67 +754,140 @@
     --tile: 150px;
     container-type: inline-size;
     display: grid;
-    /* All four in a line, or two and two: never one left over by itself. */
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(
-        min(
-          50% - var(--sp-4) / 2 - 1px,
-          max(var(--tile), (4 * var(--tile) + 3 * var(--sp-4) - 100%) * 999)
-        ),
-        1fr
-      )
-    );
+    /* Both in a line, or one under the other. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tile)), 1fr));
     gap: var(--sp-3) var(--sp-4);
   }
   /* On a phone an amount in the tens of thousands is wider than half a card. */
-  .tiles :global(.value) {
+  .tiles :global(.tile .value) {
     font-size: clamp(var(--text-md), 8cqi, var(--text-xl));
   }
-  .mini :global(svg text) {
-    display: none;
+  .figures {
+    container-type: inline-size;
+  }
+  /* All four in a line, or two and two, with a hairline between neighbours. */
+  .four {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--sp-4);
+  }
+  .four > div {
+    min-width: 0;
+    padding-left: var(--sp-4);
+    border-left: 1px solid var(--border);
+  }
+  .four > div:nth-child(odd) {
+    padding: 0 var(--sp-4) 0 0;
+    border-left: 0;
+  }
+  .four :global(.tile .value) {
+    font-size: clamp(var(--text-md), 7cqi, var(--text-xl));
+    white-space: nowrap;
+  }
+  @container (min-width: 680px) {
+    .four {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .four > div:nth-child(2) {
+      padding-right: var(--sp-4);
+    }
+    .four > div:nth-child(3) {
+      padding: 0 var(--sp-4);
+      border-left: 1px solid var(--border);
+    }
+    .four :global(.tile .value) {
+      font-size: clamp(var(--text-md), 3.4cqi, var(--text-xl));
+    }
+  }
+  .month {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    margin-top: var(--sp-1);
+  }
+  .ends {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
   }
   .head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--sp-1) var(--sp-3);
+    gap: var(--sp-1) var(--sp-4);
   }
+  .pace {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-1);
+  }
+  .worth,
   .big {
     padding: 0;
     border: 0;
     background: none;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .worth {
+    font-family: inherit;
+  }
+  .cents {
+    color: var(--fg-muted);
+    font-size: var(--text-xl);
+  }
+  .big {
     color: var(--fg);
     font: inherit;
-    font-size: var(--text-xl);
+    font-size: var(--text-3xl);
     font-weight: 600;
-    cursor: pointer;
+    line-height: var(--leading-tight);
   }
   .sub {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
-  .bar {
-    display: flex;
-    gap: 2px;
-    height: 10px;
-    overflow: hidden;
-    border-radius: var(--radius-pill);
+  .way {
+    font-size: var(--text-2xs);
   }
-  .bar span {
-    min-width: 3px;
+  /* A chart at the foot of its card, however tall the card beside it is. */
+  .floor {
+    min-width: 0;
+    margin-top: auto;
+  }
+  /* Columns take whatever height the card has over. */
+  .grow > :global(.chart) {
+    flex: 1;
+  }
+  .grow :global(.plot) {
+    flex: 1 0 auto;
+  }
+  .split {
+    display: flex;
+    gap: 3px;
+    height: 26px;
+  }
+  .split span {
+    min-width: 4px;
+    border-radius: min(var(--radius-sm), 50%);
   }
   .rows {
     display: flex;
     flex-direction: column;
+    gap: 6px;
     min-width: 0;
   }
-  .row {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
+  .row,
+  .ranked,
+  .budget,
+  .due {
     width: 100%;
-    padding: var(--sp-1) 0;
+    min-width: 0;
     border: 0;
     background: none;
     color: inherit;
@@ -732,12 +895,115 @@
     text-align: left;
     cursor: pointer;
   }
-  .row + .row {
-    border-top: 1px solid var(--border);
-  }
   .row:hover .name,
-  .row:focus-visible .name {
+  .row:focus-visible .name,
+  .ranked:hover .name,
+  .ranked:focus-visible .name,
+  .budget:hover .name,
+  .budget:focus-visible .name,
+  .due:hover .name,
+  .due:focus-visible .name {
     text-decoration: underline;
+  }
+  .row,
+  .budget {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: var(--sp-1) 0;
+  }
+  .ranked {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 34px;
+    padding: 0 var(--sp-3);
+    border-radius: var(--radius);
+  }
+  .back {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    min-width: 4px;
+    border-radius: var(--radius);
+  }
+  /* A payee's count follows the name; a category's share stands by its
+     amount. */
+  .payees .name {
+    flex: 0 1 auto;
+  }
+  .payees .figure {
+    margin-left: auto;
+  }
+  .aside {
+    flex: none;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .keyed .figure {
+    min-width: 5.5em;
+    text-align: right;
+  }
+  .budgets {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .meter {
+    display: flex;
+    height: 8px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+  }
+  .meter > span {
+    min-width: 4px;
+    border-radius: var(--radius-pill);
+  }
+  /* The gap is where the budget was. */
+  .meter.over {
+    gap: 2px;
+  }
+  .past-it {
+    --c: var(--danger);
+  }
+  .due {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-1) 0;
+  }
+  .leaf {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    width: 40px;
+    line-height: var(--leading-tight);
+    font-variant-numeric: tabular-nums;
+  }
+  .of {
+    color: var(--fg-subtle);
+    font-size: var(--text-2xs);
+  }
+  .day {
+    color: var(--fg);
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  /* In a column the name is as tall as its words, not a share of the height. */
+  .who .name {
+    flex: none;
   }
   .line {
     display: flex;
@@ -750,6 +1016,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
+    background: var(--c);
   }
   .name {
     flex: 1;
@@ -763,19 +1030,7 @@
     color: var(--fg);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
-  }
-  .track {
-    display: block;
-    height: 5px;
-    overflow: hidden;
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--c) 16%, transparent);
-  }
-  .track span {
-    display: block;
-    height: 100%;
-    border-radius: var(--radius-pill);
-    background: var(--c);
+    white-space: nowrap;
   }
   .note {
     color: var(--fg-subtle);
@@ -783,5 +1038,11 @@
   }
   .note.warn {
     color: var(--danger);
+  }
+  :global([data-phone]) .row,
+  :global([data-phone]) .ranked,
+  :global([data-phone]) .budget,
+  :global([data-phone]) .due {
+    min-height: 40px;
   }
 </style>

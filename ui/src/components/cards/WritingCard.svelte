@@ -58,8 +58,37 @@
 </script>
 
 <!-- ── What you have written ─────────────────────────────────────── -->
-<StatTile
-  value={plural(writing.entries, 'entry', 'entries')}
-  note="{writing.words.toLocaleString()} words in this window"
-/>
-<ColumnChart points={writing.points} height={64} />
+<div class="writing" data-fill>
+  <StatTile
+    value={writing.entries.toLocaleString()}
+    unit={writing.entries === 1 ? 'entry' : 'entries'}
+    note="{writing.words.toLocaleString()} words in this window"
+  />
+  <div class="foot">
+    <ColumnChart points={writing.points} height={100} every="week" />
+  </div>
+</div>
+
+<style>
+  .writing {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    --figure-size: var(--text-3xl);
+  }
+  /* At the card's foot, and as tall as the card has room for when a longer
+     one beside it stretches the row. */
+  .foot {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .foot > :global(.chart) {
+    flex: 1;
+    max-height: 300px;
+  }
+  .foot :global(.plot) {
+    flex: 1 0 auto;
+  }
+</style>

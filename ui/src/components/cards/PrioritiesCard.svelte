@@ -1,5 +1,6 @@
 <script lang="ts">
   // What matters this month, this week and today, changed where it is read.
+  // Today's is the one to read first, so it is set largest.
 
   import { friendlyDate } from '../../lib/format'
   import { overview } from '../../lib/overview/overview.svelte'
@@ -44,7 +45,7 @@
 <ul class="plain priorities">
   {#each HORIZONS as h (h.key)}
     {@const p = overview.priorities[h.key]}
-    <li class="priority">
+    <li class="priority" class:today={h.key === 'day'}>
       <span class="priority-when">{h.label}</span>
       {#if editingPriority === h.key}
         <input
@@ -83,7 +84,6 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--sp-1) var(--sp-3);
-    padding: var(--sp-1) 0;
   }
   .priority-when {
     flex: none;
@@ -97,20 +97,31 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--fg);
+    color: var(--fg-muted);
     font-size: var(--text-base);
     text-align: left;
+    overflow-wrap: anywhere;
     cursor: text;
   }
-  .priority-text.blank {
+  .today .priority-text {
+    color: var(--fg);
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .priority-text.blank,
+  .today .priority-text.blank {
     color: var(--fg-subtle);
+    font-weight: 400;
   }
   .priority-input {
     flex: 1;
     min-width: 0;
     font-size: var(--text-base);
   }
+  /* On a line of its own, under the words it is about. */
   .priority-old {
+    flex-basis: 100%;
+    padding-left: calc(5.5rem + var(--sp-3));
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
@@ -118,9 +129,13 @@
   .plain {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
+    gap: var(--sp-3);
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  :global([data-phone]) .priority-text {
+    min-height: 40px;
   }
 </style>

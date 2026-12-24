@@ -23,6 +23,7 @@
   import { dateFormat } from '../../lib/format'
   import { addDays, startOfDay } from '../../lib/time'
   import { fmt, niceStep, tick } from '../../lib/ui/chart-scale'
+  import { curve, underCurve } from '../../lib/ui/curve'
   import ChartTip from '../ui/charts/ChartTip.svelte'
 
   interface Props {
@@ -43,6 +44,9 @@
     dots?: boolean
     /** A second, quieter line: a trailing mean or a baseline. */
     reference?: { at: string; value: number }[]
+    /** Only the line, for a small chart under a figure that says the value:
+     *  no value axis, no label on the last point, the two dates under it. */
+    bare?: boolean
   }
 
   const {
@@ -58,12 +62,15 @@
     to,
     dots = false,
     reference = [],
+    bare = false,
   }: Props = $props()
+
+  const uid = $props.id()
 
   type Row = Props['series'][number] & { t: number }
 
-  const PAD_TOP = 18
-  const AXIS = 22
+  const PAD_TOP = $derived(bare ? 8 : 18)
+  const AXIS = 26
 
   let width = $state(600)
   let active = $state<number | null>(null)
@@ -160,8 +167,8 @@
 
   // ── geometry ───────────────────────────────────────────────────────────
 
-  const gutter = $derived(Math.max(1, ...ticks.map((t) => tick(t).length)) * 7 + 10)
-  const plotW = $derived(Math.max(40, W - gutter - 6))
+  const gutter = $derived(bare ? 2 : Math.max(1, ...ticks.map((t) => tick(t).length)) * 7 + 10)
+  const plotW = $derived(Math.max(40, W - gutter - 10))
   const svgH = $derived(PAD_TOP + height + AXIS)
 
   const xOf = (t: number) => gutter + ((t - extent.a) / span) * plotW
@@ -193,20 +200,18 @@
     return out
   })
 
-  const line = $derived(
-    dots
+  const spots = (r: Row[]) => r.map((p) => ({ x: xOf(p.t), y: yOf(p.value) }))
+  const joined = $derived(dots ? [] : runs.filter((r) => r.length > 1))
+  const line = $derived(joined.map((r) => curve(spots(r))).join(''))
+  /** The wash under it, down to the foot of the plot. Not where the readings
+   *  have a band of their own to show, a range to be in or a spread. */
+  const wash = $derived(
+    band || joined.some((r) => r.some((p) => p.min != null || p.max != null))
       ? ''
-      : runs
-          .filter((r) => r.length > 1)
-          .map((r) => `M${r.map((p) => pt(p)).join('L')}`)
-          .join(''),
+      : joined.map((r) => underCurve(spots(r), PAD_TOP + height)).join(''),
   )
 
-  const refLine = $derived(
-    refVis.length > 1
-      ? `M${refVis.map((p) => `${xOf(p.t).toFixed(1)},${yOf(p.value).toFixed(1)}`).join('L')}`
-      : '',
-  )
+  const refLine = $derived(curve(refVis.map((p) => ({ x: xOf(p.t), y: yOf(p.value) }))))
 
   /** The min-to-max band behind a series that carries one. */
   const area = $derived(
@@ -227,7 +232,7 @@
 
   /** Few points, or a run of one, are drawn as dots: a line needs two. */
   const dotRows = $derived.by(() => {
-    if (dots || vis.length < 30) return vis
+    if (dots || vis.length < 8) return vis
     return runs.filter((r) => r.length === 1).flatMap((r) => r)
   })
 
@@ -251,7 +256,7 @@
   }
 
   const axisLabels = $derived.by(() => {
-    const count = Math.min(6, Math.max(2, Math.floor(plotW / 110)))
+    const count = bare ? 2 : Math.min(6, Math.max(2, Math.floor(plotW / 110)))
     const out: { x: number; text: string; anchor: 'start' | 'middle' | 'end'; key: number }[] = []
     for (let i = 0; i < count; i++) {
       const last = i === count - 1
@@ -364,11 +369,17 @@
       onblur={() => (active = null)}
     >
       <svg viewBox="0 0 {W} {svgH}" width="100%" height={svgH} aria-hidden="true" focusable="false">
-        {#if unit}
+        <defs>
+          <linearGradient id="{uid}-wash" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" style="stop-color: var(--c); stop-opacity: 0.28" />
+            <stop offset="1" style="stop-color: var(--c); stop-opacity: 0" />
+          </linearGradient>
+        </defs>
+        {#if unit && !bare}
           <text x="0" y="10" class="t">{unit}</text>
         {/if}
 
-        {#each ticks as t (t)}
+        {#each bare ? [] : ticks as t (t)}
           <line
             x1={gutter}
             x2={gutter + plotW}
@@ -410,15 +421,20 @@
 
         {#if area}<path d={area} class="spread" />{/if}
         {#if refLine}<path d={refLine} class="reference" />{/if}
-        {#if line}<path d={line} class="trace" />{/if}
+        {#if wash}<path d={wash} fill="url(#{uid}-wash)" />{/if}
+        {#if line}<path d={line} class="viz-line" />{/if}
 
         {#each dotRows as p, i (i)}
           <circle cx={xOf(p.t)} cy={yOf(p.value)} r={dots ? 3.5 : 2.5} class="dot" />
         {/each}
 
         <!-- The latest reading said on the chart, until another is pointed at. -->
-        {#if lastRow && !activeRow}
-          <text x={xOf(lastRow.t)} y={yOf(lastRow.value) - 8} text-anchor="end" class="t last"
+        {#if lastRow && !dots}
+          <circle cx={xOf(lastRow.t)} cy={yOf(lastRow.value)} r="8" class="viz-glow" />
+          <circle cx={xOf(lastRow.t)} cy={yOf(lastRow.value)} r="4" class="viz-end" />
+        {/if}
+        {#if lastRow && !activeRow && !bare}
+          <text x={xOf(lastRow.t) + 4} y={yOf(lastRow.value) - 12} text-anchor="end" class="t last"
             >{fmt(lastRow.value)}</text
           >
         {/if}
@@ -430,7 +446,7 @@
         {/if}
 
         {#each axisLabels as a (a.key)}
-          <text x={a.x} y={PAD_TOP + height + 15} text-anchor={a.anchor} class="t">{a.text}</text>
+          <text x={a.x} y={PAD_TOP + height + 19} text-anchor={a.anchor} class="t">{a.text}</text>
         {/each}
       </svg>
 
@@ -499,13 +515,6 @@
   .spread {
     fill: color-mix(in oklab, var(--c) 16%, transparent);
     stroke: none;
-  }
-  .trace {
-    fill: none;
-    stroke: var(--c);
-    stroke-width: 2;
-    stroke-linejoin: round;
-    stroke-linecap: round;
   }
   .reference {
     fill: none;

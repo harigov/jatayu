@@ -661,7 +661,7 @@ class OverviewState {
       tracker ? streakTarget(this.boundsOf(tracker.id)) : null,
       { from: this.habitFrom, to: todayIso(), today: todayIso() },
       this.#weekStart,
-      undefined,
+      this.paused,
       this.measuredPeriods.get(trackerId),
     )
   }

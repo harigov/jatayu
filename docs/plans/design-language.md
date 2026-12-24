@@ -43,11 +43,13 @@ One sentence: quiet chrome, clear type, one voice of colour.
 3. **What is open is neutral**: `--bg-active` in the app bar and a sidebar,
    `--bg-selected` in a list, words in `--fg`. The icon keeps its colour.
 4. **An app's hue is a mark.** Its symbol, its sidebar icons, its own chart
-   series. No washes, gradients or tinted tiles.
+   series. No washes, gradients or tinted tiles, but for the few cards that are
+   painted whole (*Scenes*) and the marks of a chart (*Charts*).
 5. **A category's colour is a dot of 6 to 8 pixels or a bar of 3.** The words
-   beside it stay in text colours. Two exceptions: the calendar's blocks, a
-   light fill of their colour with the bar and no border, and the cover of a
-   book or a film that has no picture.
+   beside it stay in text colours. Three exceptions: the calendar's blocks, a
+   light fill of their colour with the bar and no border; the cover of a book
+   or a film that has no picture; and a chart, whose marks are the colour of
+   what they count.
 6. **Red is late, failed or destructive**, and only the word that says so. A
    task's priority is its ring's weight, in `--warning`: never red, which on the
    same row says it is late.
@@ -81,6 +83,8 @@ One sentence: quiet chrome, clear type, one voice of colour.
 | Meta: dates, counts, tags               | 12 / 400              | `--fg-subtle` |
 | Axis ticks, app bar labels              | 11 / 500              |               |
 | Figures                                 | 24 / 600, tabular     | `--fg`        |
+| The figure a card leads with            | 34 / 600, `--text-3xl` | `--fg`       |
+| The one figure a card is about          | 44 / 600, `--text-hero` | `--fg`      |
 
 Lines are 24 pixels for 20, 22 for 16, 20 for 14, 18 for 13, 16 for 12 and 14
 for 11. Three weights, 400, 500 and 600. `--fg-faint` is for placeholders, disabled
@@ -124,6 +128,62 @@ ink: a halo round a point in a chart is `--card`, words on a filled button are
 A tile that opens something, like a folder, is a quiet fill (`--bg-hover`)
 without an edge. A card has 20 pixels inside it, 16 on a phone, and 16 between
 it and the next.
+
+### Scenes
+
+A page of cards had nothing on it to look at first: every card was the same
+white rectangle, and the charts in them were thin grey lines. So a few cards are
+painted, edge to edge, and the rest stay paper.
+
+| Scene     | Cards                                                       | What it is                                 |
+| --------- | ----------------------------------------------------------- | ------------------------------------------ |
+| `sky`     | Brief, Weather                                              | The hour the brief is for; the weather out |
+| `hue`     | Health, Mail, Feed and Screen time at a glance, Health today, Screen time today, Net worth, Money this month | The app's own colour, deep |
+| `night`   | Last night                                                  | A night sky                                |
+| `console` | Body                                                        | The dark the 3D figure stands on           |
+
+- **Few.** One or two to a page: the card it opens on, and one that is about a
+  time or a place. If every card were painted there would again be nothing to
+  look at first. `lib/boards/scenes.ts` is the list.
+- **A scene brings its own colours.** `styles/scenes.css` sets `--fg`,
+  `--border`, `--accent` and the rest, white on dark, on the card itself, the
+  same in every theme. What is drawn in a card uses the tokens it uses anywhere
+  and does not ask where it stands. The one filled button is white.
+- **Words clear 4.5:1 in every sky.** The bright part of a scene is in a corner.
+  A new sky, or a lighter one, is measured behind the words, not judged by eye.
+- **Gradients that stand still.** No picture files, no blur, no shadow, nothing
+  that moves: WebKitGTK draws a blurred or moving layer again on every frame of
+  a scroll.
+- **Reading is paper.** A brief opened to be read loses its sky until it is
+  closed.
+- **A card is never a layer of its own**: no `isolation`, `z-index` or
+  `transform` on it. The dialogs and lists opened from a card are drawn inside
+  it, and would come out under the cards after it. One opened from a painted
+  card goes out to the window (`lib/ui/portal.ts`), or it takes the scene's
+  white ink with it.
+
+### Charts
+
+The marks are drawn once, in `styles/charts.css`, and a chart sets `--c`, the
+colour of what it is about, and wears them. It uses its card's app's colour
+(`--app`) unless it is about something with a colour of its own.
+
+- **A card says its figure first**, large, with a line on what it means, and the
+  chart stands under it as the shape of that figure.
+- **A mark is lit from above**: full colour at its top, a lighter step at its
+  foot. Now is at full strength, what is past is further back.
+- **A column stands in a track**, so an empty day is a day and not a gap.
+- **A line is a curve through every reading** and never above or below two
+  neighbours (`lib/ui/curve.ts`). It ends in a point with a halo. A line that
+  is the card's subject runs to the card's own edges (`.viz-bleed`).
+- **A ranked list has its bar behind the row**, not under it.
+- **A dial or a ring is one figure out of its own whole**: readiness, a day's
+  calories, points to the next rank. Parts of a whole are a bar, never a pie.
+- **Grey is what is left over** (`--chart-rest`): bulk mail, everything else.
+- Columns rise once, in 0.6 s, when a card is first drawn, and not at all for
+  somebody who asked for less motion.
+- A colour somebody stored goes through `shownColor`, which lifts a deep one on
+  a dark card by the theme's `--color-lift`.
 
 ### States
 

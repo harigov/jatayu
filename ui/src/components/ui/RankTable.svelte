@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A ranked list, as a table: who or what, a thin bar for the figure it is
+  // A ranked list, as a table: who or what, on a bar for the figure it is
   // ranked by, and the figures themselves in columns beside it.
   //
   // A table rather than a bar chart, because every row here is a name worth
@@ -64,7 +64,7 @@
     rows,
     limit = 6,
     empty,
-    color = 'var(--accent)',
+    color = 'var(--app, var(--accent))',
     lead = 0,
     figureWidth = '5.5em',
   }: Props = $props()
@@ -76,7 +76,7 @@
 {#if rows.length === 0}
   <p class="empty">{empty}</p>
 {:else}
-  <table style="--bar: {color}; --figure-width: {figureWidth}">
+  <table style="--c: {color}; --figure-width: {figureWidth}">
     <thead>
       <tr>
         <th scope="col" class="who">{head}</th>
@@ -104,9 +104,11 @@
               </span>
               {#if row.detail}<span class="detail" title={row.detail}>{row.detail}</span>{/if}
               <!-- Decorative: the same figure is in the first column. -->
-              <span class="bar" aria-hidden="true">
-                <span class="fill" style="width: {(row.value / ceiling) * 100}%"></span>
-              </span>
+              <span
+                class="bar viz-back"
+                style="width: {(row.value / ceiling) * 100}%"
+                aria-hidden="true"
+              ></span>
             </svelte:element>
           </th>
           {#each row.cells as cell, i (i)}
@@ -146,21 +148,20 @@
   }
 
   thead th {
-    padding-bottom: var(--sp-1);
-    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--sp-2);
     color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-weight: 500;
   }
 
-  tbody tr + tr > * {
-    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
-  }
-
+  /* The rows stand apart by space: each has its bar behind it. */
   tbody th,
   tbody td {
-    padding-top: var(--sp-2);
-    padding-bottom: var(--sp-2);
+    padding-bottom: 6px;
+    vertical-align: middle;
+  }
+  tbody tr:last-child > * {
+    padding-bottom: 0;
   }
 
   .num {
@@ -184,12 +185,16 @@
   }
 
   .name-cell {
+    position: relative;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    justify-content: center;
+    gap: 1px;
     width: 100%;
     min-width: 0;
-    padding: 0;
+    min-height: 34px;
+    padding: 6px var(--sp-3);
     text-align: left;
     color: inherit;
     font: inherit;
@@ -242,23 +247,14 @@
     font-size: var(--text-xs);
   }
 
-  /* A real width for the fill's percentage to resolve against -- see the
-     chart notes on the bar that drew nothing because its box was
-     shrink-to-fit around it. */
+  /* Behind the name, from the row's left edge: a tint the words are read on,
+     never a fill they would have to be white on. */
   .bar {
-    display: block;
-    width: 100%;
-    height: 4px;
-    margin-top: 2px;
-  }
-
-  /* Square at the baseline, rounded at the data end. */
-  .fill {
-    display: block;
-    height: 100%;
-    min-width: 2px;
-    border-radius: 0 2px 2px 0;
-    background: var(--bar);
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: -1;
+    min-width: 4px;
+    border-radius: var(--radius);
   }
 
   .more {
@@ -277,6 +273,5 @@
   }
   :global([data-phone]) .name-cell.pick {
     min-height: 40px;
-    justify-content: center;
   }
 </style>

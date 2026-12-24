@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Who is due a catch-up.
+  // Who is due a catch-up: their initials, why, and how late.
 
   import { friendlyDate } from '../../lib/format'
   import { lastLine, lateness } from '../../lib/library/keepintouch'
@@ -7,6 +7,7 @@
   import { app } from '../../lib/state.svelte'
   import { library } from '../../lib/library/library.svelte'
   import type { Widget } from '../../lib/boards/dashboard'
+  import Avatar from '../ui/Avatar.svelte'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -31,12 +32,15 @@
     {#each overdue.slice(0, widget.size === 'small' ? 3 : widget.size === 'large' ? 12 : 6) as p (p.itemId)}
       <li>
         <button class="notelink" onclick={() => void openItem(p.itemId)}>
-          <span class="nname">{p.name}</span>
-          <span class="dim">{lateness(p)}</span>
+          <Avatar name={p.name} size={32} />
+          <span class="person">
+            <span class="nname">{p.name}</span>
+            {#if widget.size !== 'small'}
+              <span class="why">{lastLine(p, friendlyDate)}</span>
+            {/if}
+          </span>
+          <span class="late">{lateness(p)}</span>
         </button>
-        {#if widget.size !== 'small'}
-          <span class="footnote">{lastLine(p, friendlyDate)}</span>
-        {/if}
       </li>
     {/each}
   </ul>
@@ -50,17 +54,9 @@
     line-height: var(--leading-normal);
   }
 
-  .footnote {
-    margin: var(--sp-3) 0 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    line-height: var(--leading-normal);
-  }
-
   .plain {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-1);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -68,9 +64,11 @@
 
   .notelink {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--sp-3);
-    width: 100%;
+    /* Wider than its column by the padding, so the words stand on the card's
+       own margins. */
+    width: calc(100% + var(--sp-2) * 2);
     padding: 6px var(--sp-2);
     margin: 0 calc(var(--sp-2) * -1);
     border-radius: var(--radius);
@@ -81,21 +79,35 @@
   .notelink:hover {
     background: var(--bg-hover);
   }
-  .nname {
+  .person {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: 1px;
     min-width: 0;
+  }
+  .nname,
+  .why {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .nname {
     color: var(--fg);
+    font-weight: 500;
+  }
+  .why,
+  .late {
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .late {
+    flex: none;
   }
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is
      not a fingertip's. */
   :global([data-phone]) .notelink {
     min-height: 40px;
-  }
-  :global([data-phone]) .notelink:not(.mail-row) {
-    align-items: center;
   }
 </style>

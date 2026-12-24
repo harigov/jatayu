@@ -442,14 +442,15 @@ export function stageName(stage: SleepStage): string {
 // follow it into dark and glass themes.
 
 /** Each sleep stage's colour, as a CSS value. Blues for sleep, deepening with
- *  depth; purple for REM; amber for being awake; grey for lying in bed. */
+ *  depth; purple for REM; amber for being awake; grey for lying in bed. The
+ *  night a card is painted as has its own (`--stage-*`, in `scenes.css`). */
 export const SLEEP_STAGE_COLORS: Record<SleepStage, string> = {
   inBed: 'var(--fg-faint)',
-  awake: 'var(--warning)',
-  asleep: 'color-mix(in oklab, var(--info) 45%, var(--bg-raised))',
-  core: 'var(--info)',
-  deep: 'color-mix(in oklab, var(--info) 55%, var(--fg))',
-  rem: 'var(--aqi-5)',
+  awake: 'var(--stage-awake, var(--warning))',
+  asleep: 'var(--stage-core, color-mix(in oklab, var(--info) 45%, var(--bg-raised)))',
+  core: 'var(--stage-core, var(--info))',
+  deep: 'var(--stage-deep, color-mix(in oklab, var(--info) 55%, var(--fg)))',
+  rem: 'var(--stage-rem, var(--aqi-5))',
 }
 
 export type GlucoseBand = 'veryLow' | 'low' | 'inRange' | 'high' | 'veryHigh'

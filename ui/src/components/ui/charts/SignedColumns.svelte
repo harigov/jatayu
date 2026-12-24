@@ -54,7 +54,8 @@
         >
           {#if c.value}
             <span
-              class="bar"
+              class="bar viz-col"
+              class:past={c.id !== last?.id}
               class:below={c.value < 0}
               style="{c.value > 0 ? `bottom: ${100 - zero}%` : `top: ${zero}%`}; height: {(Math.abs(
                 c.value,
@@ -100,6 +101,7 @@
     height: 100%;
     padding: 0;
     border: 0;
+    border-radius: var(--radius-sm);
     background: none;
     cursor: default;
   }
@@ -110,15 +112,15 @@
     position: absolute;
     left: 50%;
     translate: -50% 0;
+    --c: var(--app-money);
     width: 70%;
-    max-width: 18px;
-    min-height: 2px;
-    border-radius: 4px 4px 0 0;
-    background: var(--app-money);
+    max-width: 38px;
+    min-height: 3px;
+    border-radius: 7px;
   }
   .bar.below {
-    border-radius: 0 0 4px 4px;
-    background: var(--danger);
+    --c: var(--danger);
+    transform-origin: top;
   }
   .axis {
     display: flex;
