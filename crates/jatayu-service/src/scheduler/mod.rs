@@ -43,14 +43,11 @@ mod run;
 mod sweeps;
 mod waiting;
 
-use self::routines::{about, already_about, subjects_for};
-use self::run::{
-    carry_out_queued, clock_of, execute, pretty_minutes, run_change, skip, stamp, sweep_abandoned,
-};
+use self::run::{carry_out_queued, sweep_abandoned};
 use self::sweeps::SWEEPS;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
-use jatayu_core::routine::{Due, Outcome, Routine, RoutineRun};
+use jatayu_core::routine::{Outcome, RoutineRun};
 use jatayu_core::store::routines::RunQuery;
 use jiff::Timestamp;
 use std::sync::Arc;
@@ -223,123 +220,8 @@ pub async fn tick(service: &Arc<Service>) {
         return;
     }
 
-    // The two reads share one trip to the blocking pool: if the first fails
-    // there is nothing due to compute anyway, and the order -- routines
-    // first, then the settings that say what "now" is -- matches what the
-    // two separate calls this replaced did.
-    let Ok((routines, settings)) = blocking({
-        let vault = vault.clone();
-        move || Ok((vault.routines()?, vault.agent_settings().unwrap_or_default()))
-    })
-    .await
-    else {
+    if !routines::pass(service, &vault).await {
         return;
-    };
-    let now = settings.now();
-
-    // Oldest first, so a morning where two routines are both due runs them in
-    // the order they last ran rather than the order they were created.
-    let mut due: Vec<(Routine, Due)> = routines
-        .into_iter()
-        .map(|r| (r.is_due(&now), r))
-        .filter(|(d, _)| !matches!(d, Due::Later))
-        .map(|(d, r)| (r, d))
-        .collect();
-    due.sort_by_key(|(r, _)| r.last_run_at.unwrap_or(r.created_at));
-
-    for (routine, verdict) in due {
-        // Its last slot is still being worked on beside the tick, waiting on
-        // somebody perhaps. It stamps the slot when it ends; until then the
-        // slot is neither due again nor missed.
-        if service.routine_in_flight(routine.id) {
-            continue;
-        }
-        match verdict {
-            Due::Missed { slot } => {
-                let late = pretty_minutes(now.timestamp().as_second() - slot.as_second());
-                let reason = format!(
-                    "its {} was {late} ago, past the {} minutes it allows",
-                    clock_of(slot, &now),
-                    routine.grace_minutes
-                );
-                // Grouped into one trip to the blocking pool: recording the
-                // skip and stamping the slot are the same fact about the
-                // same routine, and nothing between them needs the async
-                // runtime.
-                let skipped = blocking({
-                    let vault = vault.clone();
-                    let routine = routine.clone();
-                    move || {
-                        let id = skip(&vault, &routine, Some(slot), reason);
-                        // Stamped even though nothing ran, or the same slot
-                        // is reported missed on every tick for the rest of
-                        // the day.
-                        stamp(&vault, &routine, slot);
-                        Ok(id)
-                    }
-                })
-                .await;
-                if let Ok(id) = skipped {
-                    service.events().changed(run_change(id));
-                }
-            }
-            Due::Now { slot } => {
-                execute(service, &vault, &routine, Some(slot)).await;
-            }
-            Due::Later => {}
-        }
-    }
-
-    // The triggers that are questions rather than moments. Evaluated as a
-    // query on each tick rather than subscribed to, because the events they
-    // are about arrive from somebody else's server on a refresh timer -- there
-    // is no moment to compute in advance, and a subscription would have
-    // nothing to fire it. Polling on the minute is also what makes a missed
-    // window an honest nothing rather than a callback that never came.
-    let routines_for_triggers = blocking({
-        let vault = vault.clone();
-        move || Ok(vault.routines().unwrap_or_default())
-    })
-    .await
-    .unwrap_or_default();
-    for routine in routines_for_triggers {
-        if !routine.enabled || routine.trigger.is_clock() {
-            continue;
-        }
-        let subjects = blocking({
-            let vault = vault.clone();
-            let routine = routine.clone();
-            let now = now.clone();
-            move || Ok(subjects_for(&vault, &routine, &now))
-        })
-        .await
-        .unwrap_or_default();
-        // Nothing in its window, which is most minutes: no log to read.
-        if subjects.is_empty() {
-            continue;
-        }
-        // Read once for the routine rather than once per subject: the guard
-        // is the same set for all of them, and a routine with a hundred
-        // subjects in its window would otherwise read its whole log a
-        // hundred times.
-        let mut done = blocking({
-            let vault = vault.clone();
-            let routine = routine.clone();
-            let now = now.timestamp();
-            move || Ok(already_about(&vault, &routine, now))
-        })
-        .await
-        .unwrap_or_default();
-        for subject in subjects {
-            // Once per meeting, however many ticks it is in the window for.
-            // The subject is the whole of that guard, which is why it is the
-            // record's id rather than its title: two meetings called "Weekly"
-            // are two meetings.
-            if !done.insert(subject.key.clone()) {
-                continue;
-            }
-            about(service, &vault, &routine, subject).await;
-        }
     }
 
     // A row still `Running` that no live process claims is one a *previous*
