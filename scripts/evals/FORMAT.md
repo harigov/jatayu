@@ -44,6 +44,8 @@ thread's account), `"me:info@casacosta.example"` (one of its aliases), or
 
 - `people[].card` says they have a contact card (loaded: name, email,
   relationship, company, birthday, notes). Not everybody one writes to does.
+- `people[].timezone` is optional, an IANA name, only for somebody on another
+  clock than the person's own; it is what their mail's Date header would say.
 - `private[].words` are looked for in every draft, whatever its case. `ok_to`
   lists the ids of the people who may read them. Choose words that give the
   secret away (`"3.2"`, `"runway"`), not everyday ones.

@@ -58,6 +58,7 @@ line below. When a later note replaces one, say so on both lines.
 | [reminders.md](reminders.md)               | Reminders on tasks, and tasks the assistant gives itself                                                             |
 | [prompt-review.md](prompt-review.md)       | The house rules for prompts, and why. Each area's detail is in [prompt-review/](prompt-review/)                      |
 | [evals.md](evals.md)                       | Twelve made-up people with mail, calendars and answer keys; how drafts and briefs are scored; two rounds of fixes    |
+| [replies-ahead.md](replies-ahead.md)       | Suggested replies written when mail comes, with your notes, and on the reader's clock                                |
 | [pictures.md](pictures.md)                 | Pictures sent to the assistant                                                                                       |
 | [making-pictures.md](making-pictures.md)   | Pictures it makes                                                                                                    |
 | [making-documents.md](making-documents.md) | Documents, slides and spreadsheets it makes and changes                                                              |

@@ -99,8 +99,8 @@ impl Vault {
         Ok(())
     }
 
-    /// The replies suggested for an account's mail, kept to learn from (see
-    /// [`crate::mail::learning`]), go with it: they are drawn from that
+    /// The replies suggested for an account's mail, kept to learn from or written
+    /// ahead (see [`crate::mail::learning`]), go with it: they are drawn from that
     /// account's messages and sit in a singleton no account's cascade
     /// reaches. The notes stay. They say how the person writes, never what
     /// any message said, and Settings → Mail writing is where they are
@@ -108,9 +108,10 @@ impl Vault {
     fn forget_offered_replies(&self, id: AccountId) -> Result<()> {
         // A backend without mail has nothing learned to forget.
         let Ok(mut learning) = self.voice_learning() else { return Ok(()) };
-        let before = learning.offered.len();
+        let before = learning.offered.len() + learning.ready.len();
         learning.offered.retain(|o| o.account != id);
-        if learning.offered.len() != before {
+        learning.ready.retain(|r| r.account != id);
+        if learning.offered.len() + learning.ready.len() != before {
             self.save_voice_learning(&learning)?;
         }
         Ok(())

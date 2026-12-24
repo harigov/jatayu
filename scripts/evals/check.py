@@ -17,6 +17,7 @@ import pathlib
 import re
 import statistics
 import sys
+import zoneinfo
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PEOPLE = ROOT / "data/personas"
@@ -175,7 +176,13 @@ def check_person(p):
             p.bad(f"person.json: moments.{name} should be on {want}")
     for q in p.people.values():
         fields(p, f"person {q['id']}", q,
-               {"id", "name", "emails", "relationship", "company", "birthday", "notes", "card"}, ("name", "emails"))
+               {"id", "name", "emails", "relationship", "company", "timezone", "birthday", "notes", "card"},
+               ("name", "emails"))
+        if "timezone" in q:
+            if q["timezone"] not in zoneinfo.available_timezones():
+                p.bad(f"person {q['id']}: no time zone {q['timezone']!r}")
+            elif q["timezone"] == d["timezone"]:
+                p.bad(f"person {q['id']}: timezone is the person's own; leave it out")
         for e in q["emails"]:
             check_text(p, f"person {q['id']}", e)
     if len(p.people) != len(d["people"]):

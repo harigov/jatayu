@@ -37,6 +37,12 @@ pub const MAX_OFFERED: usize = 40;
 /// is let go: a thread nobody answered in a month tells nothing about how
 /// they answer.
 pub const OFFERED_KEEP_DAYS: i64 = 30;
+/// How many threads' [`ReadyReplies`] are kept.
+pub const MAX_READY: usize = 40;
+/// How long [`ReadyReplies`] are good for, and how new mail has to be for any to be
+/// written ahead: long enough for Friday's mail on Monday morning. What they were
+/// written from -- notes, tasks, a calendar -- moves on.
+pub const READY_DAYS: i64 = 3;
 
 /// The sealed singleton behind "What it has learned" in Settings → Mail
 /// writing.
@@ -68,6 +74,12 @@ pub struct VoiceLearning {
     /// in the same thread to be read beside them. Never shown anywhere.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub offered: Vec<OfferedReplies>,
+    /// Suggested replies as they were written, most of them before the thread was
+    /// opened: what it shows until something new comes to it. Here rather than in a
+    /// record of their own because they are [`Self::offered`] the moment they are
+    /// shown.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ready: Vec<ReadyReplies>,
 }
 
 /// The replies that were suggested for one message.
@@ -82,6 +94,32 @@ pub struct OfferedReplies {
     pub at: Timestamp,
     /// Each reply's whole text, as offered.
     pub replies: Vec<String>,
+}
+
+/// The replies written for a message, with or without anybody waiting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReadyReplies {
+    pub account: AccountId,
+    pub thread: ThreadId,
+    /// The message they answer. Once it is not the thread's newest, they are of no
+    /// use.
+    pub message: MailMessageId,
+    pub at: Timestamp,
+    /// Empty when a model was asked and wrote nothing that could be offered, which
+    /// keeps it from being asked again until somebody opens the thread.
+    pub replies: Vec<ReadyReply>,
+}
+
+/// One of them, as plain text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReadyReply {
+    /// What its button says.
+    pub label: String,
+    pub text: String,
 }
 
 impl VoiceLearning {
@@ -113,6 +151,23 @@ impl VoiceLearning {
         self.offered.sort_by_key(|o| o.at);
         let over = self.offered.len().saturating_sub(MAX_OFFERED);
         self.offered.drain(..over);
+    }
+
+    /// Keep `ready` for its thread, in place of any it had, dropping what is older
+    /// than [`READY_DAYS`] and, past [`MAX_READY`], the oldest.
+    pub fn keep_ready(&mut self, ready: ReadyReplies, now: Timestamp) {
+        let oldest = now - jiff::SignedDuration::from_hours(24 * READY_DAYS);
+        self.ready.retain(|r| r.thread != ready.thread && r.at >= oldest);
+        self.ready.push(ready);
+        self.ready.sort_by_key(|r| r.at);
+        let over = self.ready.len().saturating_sub(MAX_READY);
+        self.ready.drain(..over);
+    }
+
+    /// What was written ahead for `message`, if it was and is still good at `now`.
+    pub fn ready_for(&self, message: MailMessageId, now: Timestamp) -> Option<&ReadyReplies> {
+        let oldest = now - jiff::SignedDuration::from_hours(24 * READY_DAYS);
+        self.ready.iter().find(|r| r.message == message && r.at >= oldest)
     }
 
     /// The replies offered for `message`, if any were.
@@ -161,6 +216,37 @@ mod tests {
         }
         assert_eq!(l.offered.len(), MAX_OFFERED);
         assert!(l.offered_for(m).is_none(), "the oldest went first");
+    }
+
+    #[test]
+    fn what_is_written_ahead_is_kept_once_a_thread_for_three_days_and_forty_at_most() {
+        let now = Timestamp::now();
+        let ready = |thread: ThreadId, at: Timestamp| ReadyReplies {
+            account: AccountId::new(),
+            thread,
+            message: MailMessageId::new(),
+            at,
+            replies: vec![ReadyReply { label: "Yes".into(), text: "Yes.".into() }],
+        };
+        let mut l = VoiceLearning::default();
+        let thread = ThreadId::new();
+        let first = ready(thread, now);
+        l.keep_ready(first.clone(), now);
+        assert_eq!(l.ready_for(first.message, now), Some(&first));
+        let second = ready(thread, now);
+        l.keep_ready(second.clone(), now);
+        assert!(l.ready_for(first.message, now).is_none(), "the thread has moved on");
+        let later = now + jiff::SignedDuration::from_hours(24 * READY_DAYS + 1);
+        assert!(l.ready_for(second.message, later).is_none());
+        for _ in 0..MAX_READY + 5 {
+            l.keep_ready(ready(ThreadId::new(), now), now);
+        }
+        assert_eq!(l.ready.len(), MAX_READY);
+        l.keep_ready(ready(ThreadId::new(), later), later);
+        assert_eq!(l.ready.len(), 1);
+        // A vault from before there were any reads as having none.
+        let old: VoiceLearning = serde_json::from_str(r#"{"notes":"Short."}"#).unwrap();
+        assert!(old.ready.is_empty());
     }
 
     #[test]

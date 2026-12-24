@@ -153,6 +153,7 @@
    ],
    "relationship": "Mum (in Amman)",
    "company": "",
+   "timezone": "Asia/Amman",
    "birthday": "1971-03-27",
    "notes": "",
    "card": true
@@ -165,6 +166,7 @@
    ],
    "relationship": "Sister",
    "company": "",
+   "timezone": "Asia/Amman",
    "birthday": "1997-08-11",
    "notes": "Wedding in Amman, 2 January 2027.",
    "card": true

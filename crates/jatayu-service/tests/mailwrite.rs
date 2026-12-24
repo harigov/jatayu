@@ -15,12 +15,12 @@ use jatayu_core::calendar::{
 use jatayu_core::id::{CalendarId, EventId, MailMessageId, PackId, ThreadId};
 use jatayu_core::llm::{DecisionApi, DecisionConfig, LLMConfig, LLMModelConfig, ModelSettings};
 use jatayu_core::mail::{
-    Address, Body, Category, CategorySource, MailWriting, Mailbox, MailboxRole, Message,
-    MessageFlags, SortMark, VoiceLearning,
+    Address, Body, Category, CategorySource, Draft, MailWriting, Mailbox, MailboxRole, Message,
+    MessageFlags, Origin, SortMark, VoiceLearning,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
-use jatayu_core::task::{BlockSubject, TimeBlock};
+use jatayu_core::task::{BlockSubject, Task, TimeBlock};
 use jatayu_service::mail::followup::REPLY_OPTIONS;
 use jatayu_service::{Ctx, Service};
 use jiff::Timestamp;
@@ -420,6 +420,16 @@ fn use_calendar(e: &Env) {
     e.svc.get().unwrap().save_mail_writing(&writing).unwrap();
 }
 
+/// Save what is set under Mail writing as it stands, which lets go of every reply
+/// already written.
+async fn forget_replies(e: &Env) {
+    let writing = e.svc.get().unwrap().mail_writing().unwrap();
+    e.svc
+        .call(Ctx::local(), "save_mail_writing", json!({ "writing": writing }))
+        .await
+        .expect("save_mail_writing");
+}
+
 async fn suggest(e: &Env) -> Value {
     e.svc
         .call(Ctx::local(), "suggest_replies", json!({ "id": e.thread }))
@@ -691,7 +701,7 @@ async fn a_calendar_that_may_be_behind_means_no_times_at_all() {
 
     for (case, calendar) in [("failing", failing), ("never read", never), ("behind", asleep)] {
         vault.save_calendar(&calendar).unwrap();
-        e.svc.mail_replies_cache_clear();
+        forget_replies(&e).await;
         let before = fake.asked();
         suggest(&e).await;
         let (system, user) = fake.prompt(before);
@@ -700,7 +710,7 @@ async fn a_calendar_that_may_be_behind_means_no_times_at_all() {
     }
 
     vault.save_calendar(&synced).unwrap();
-    e.svc.mail_replies_cache_clear();
+    forget_replies(&e).await;
     let before = fake.asked();
     suggest(&e).await;
     assert!(fake.prompt(before).1.contains("open:"), "and back again once it is current");
@@ -900,21 +910,187 @@ async fn nothing_offered_is_kept_while_learning_is_off() {
 }
 
 /// A suggestion that says "Tuesday at 2" must not still be offered on Tuesday
-/// at 3, with the thread unchanged all the while.
+/// at 3, with the thread unchanged all the while; one that says nothing of when is
+/// as good as it was.
 #[tokio::test]
 async fn suggestions_are_not_kept_long_enough_for_their_times_to_pass() {
     let fake = fake_model(three_replies()).await;
     let e = env(&fake.endpoint);
-
     suggest(&e).await;
     let asked = fake.asked();
-    e.clock.set(thursday_morning() + jiff::SignedDuration::from_mins(59));
-    suggest(&e).await;
+    e.clock.set(thursday_morning() + jiff::SignedDuration::from_hours(30));
+    assert_eq!(suggest(&e).await["suggestions"].as_array().unwrap().len(), 3);
     assert_eq!(fake.asked(), asked);
 
-    e.clock.set(thursday_morning() + jiff::SignedDuration::from_mins(61));
+    let fake = fake_model(offers_tuesday_at_two()).await;
+    let e = env(&fake.endpoint);
+    use_calendar(&e);
+    seed_week(&e);
     suggest(&e).await;
-    assert!(fake.asked() > asked);
+    let asked = fake.asked();
+    e.clock.set(at("2026-11-07", 9, 0));
+    suggest(&e).await;
+    assert_eq!(fake.asked(), asked, "Tuesday is still ahead, and free");
+    // Something comes up on Tuesday at two.
+    let calendar = e.svc.get().unwrap().calendars().unwrap()[0].clone();
+    let mut taken = event(calendar.id, "Dentist", at("2026-11-10", 14, 0), at("2026-11-10", 15, 0));
+    taken.attendees = vec!["Fox Mulder".into(), "sam@example.com".into()];
+    e.svc
+        .get()
+        .unwrap()
+        .sync_account_calendar(calendar.id, &[taken], &[], AccountSyncCursor::default())
+        .unwrap();
+    e.clock.set(at("2026-11-07", 11, 0));
+    suggest(&e).await;
+    assert!(fake.asked() > asked, "written again");
+}
+
+fn offers_tuesday_at_two() -> Value {
+    json!({ "replies": [
+        { "label": "Tuesday at 2", "body": "Yes, how about Tuesday at 2pm?" },
+        { "label": "Not this week", "body": "Not this week, sorry." },
+        { "label": "Ask what for", "body": "What is it about?" },
+    ]})
+}
+
+// ---- written before the thread is opened -----------------------------------
+
+/// They have written to Dana, so her question is one they would answer.
+fn knows_dana(e: &Env) {
+    // Through the service's own copy: it counts stored mail into the book when the
+    // vault opens, and would write over one saved behind its back.
+    let contacts = e.svc.mail_contacts().expect("mail is open");
+    contacts.record_sent_to("dana@example.com", "Dana Scully");
+    contacts.persist_if_dirty(&e.svc.get().unwrap());
+}
+
+#[tokio::test]
+async fn replies_are_written_when_the_mail_comes_and_there_when_it_is_opened() {
+    let fake = fake_model(three_replies()).await;
+    let e = env(&fake.endpoint);
+    jatayu_service::mail::ai::ready_replies_tick(&e.svc).await;
+    assert_eq!(fake.asked(), 0, "nothing for somebody they have never written to");
+
+    knows_dana(&e);
+    jatayu_service::mail::ai::ready_replies_tick(&e.svc).await;
+    assert_eq!(fake.asked(), 1);
+    let learning = e.svc.get().unwrap().voice_learning().unwrap();
+    assert_eq!(learning.ready.len(), 1);
+    assert!(learning.offered.is_empty(), "nobody has been shown them");
+    // Small's own cap is a one-line suggestion's; thinking comes out of it.
+    assert_eq!(fake.sent.lock().unwrap()[0]["max_tokens"], 8_192);
+
+    jatayu_service::mail::ai::ready_replies_tick(&e.svc).await;
+    assert_eq!(suggest(&e).await["suggestions"][0]["label"], "Yes to an hour");
+    assert_eq!(fake.asked(), 1, "written once, and only read when it is opened");
+
+    // What they say about how they write changes what is wanted at once.
+    let writing = json!({ "instructions": "Be brief.", "useCalendar": false });
+    e.svc.call(Ctx::local(), "save_mail_writing", json!({ "writing": writing })).await.unwrap();
+    assert!(e.svc.get().unwrap().voice_learning().unwrap().ready.is_empty());
+    suggest(&e).await;
+    assert_eq!(fake.asked(), 2);
+}
+
+#[tokio::test]
+async fn replies_are_not_written_ahead_where_help_is_off_or_a_draft_is_begun() {
+    let fake = fake_model(three_replies()).await;
+    let e = env(&fake.endpoint);
+    knows_dana(&e);
+    let vault = e.svc.get().unwrap();
+    let mut account = vault.account(e.account.id).unwrap();
+    account.mail_ai.writing = false;
+    vault.save_account(&account).unwrap();
+    jatayu_service::mail::ai::ready_replies_tick(&e.svc).await;
+    account.mail_ai.writing = true;
+    vault.save_account(&account).unwrap();
+    let mut draft = Draft::new(e.account.id, e.account.address.clone(), Origin::Person);
+    draft.in_reply_to = Some(e.message);
+    vault.save_draft(&draft).unwrap();
+    jatayu_service::mail::ai::ready_replies_tick(&e.svc).await;
+    assert_eq!(fake.asked(), 0);
+}
+
+#[tokio::test]
+async fn a_thread_opened_while_its_replies_are_being_written_waits_for_those() {
+    let fake = fake_model(three_replies()).await;
+    let e = env(&fake.endpoint);
+    knows_dana(&e);
+    let (_, answer) =
+        tokio::join!(jatayu_service::mail::ai::ready_replies_tick(&e.svc), suggest(&e));
+    assert_eq!(answer["suggestions"].as_array().unwrap().len(), 3);
+    assert_eq!(fake.asked(), 1);
+}
+
+// ---- their own notes and tasks ---------------------------------------------
+
+#[tokio::test]
+async fn matching_notes_and_tasks_reach_the_model_only_as_they_allow() {
+    let fake = fake_model(three_replies()).await;
+    let e = env(&fake.endpoint);
+    let vault = e.svc.get().unwrap();
+    let mut task = Task::new("Catch up with Dana");
+    task.notes = "An hour is plenty, about the harbour plan.".into();
+    vault.save_task(&task).unwrap();
+    vault.save_task(&Task::new("Buy a new kettle")).unwrap();
+
+    suggest(&e).await;
+    let (_, user) = fake.prompt(0);
+    assert!(!user.contains("harbour plan"), "a stranger's mail fetches nothing: {user}");
+
+    // The model is on this computer, so nobody had to say so.
+    knows_dana(&e);
+    let again = async |notes: Value| {
+        let writing = json!({ "instructions": "", "useCalendar": false, "useNotes": notes });
+        let args = json!({ "writing": writing });
+        e.svc.call(Ctx::local(), "save_mail_writing", args).await.unwrap();
+        suggest(&e).await;
+    };
+    again(Value::Null).await;
+    let (_, user) = fake.prompt(1);
+    assert!(user.contains("PRIVATE NOTES") && user.contains("harbour plan"), "{user}");
+    assert!(!user.contains("kettle"), "{user}");
+    again(json!(false)).await;
+    let (_, user) = fake.prompt(2);
+    assert!(!user.contains("harbour plan"), "{user}");
+}
+
+// ---- whose clock ------------------------------------------------------------
+
+#[tokio::test]
+async fn the_clock_their_mail_was_sent_by_is_the_one_its_times_are_read_on() {
+    let fake = fake_model(three_replies()).await;
+    let e = env(&fake.endpoint);
+    use_calendar(&e);
+    seed_week(&e);
+    let vault = e.svc.get().unwrap();
+    let (_, messages) = vault.thread(e.thread).unwrap();
+    let mut message = messages[0].clone();
+    let raw = b"Date: Thu, 5 Nov 2026 11:00:00 -0500\r\n\r\n";
+    let packs = e.svc.packs().unwrap();
+    message.pack = packs.append_batch(&e.account.id.to_string(), &[raw]).unwrap().remove(0);
+    let inbox = vault.mail_inbox(e.account.id).unwrap().unwrap();
+    vault
+        .ingest_mail(e.account.id, vec![IngestMessage { message, mailbox: inbox, uid: 1 }])
+        .unwrap();
+    vault
+        .save_body(&Body {
+            message_id: e.message,
+            html_sanitised: "<p>Monday at 5pm?</p>".into(),
+            text: "Could you do Monday at 5pm?".into(),
+            quoted_ranges: Vec::new(),
+            signature_range: None,
+            parts: Vec::new(),
+            remote_images: Vec::new(),
+        })
+        .unwrap();
+
+    suggest(&e).await;
+
+    // Five in New York is two in Los Angeles, where the review is.
+    let (_, user) = fake.prompt(0);
+    assert!(user.contains("Dana is on another clock than this person, 3 hours ahead"), "{user}");
+    assert!(user.contains("on this person's clock, Monday 9 November, 14:00: TAKEN"), "{user}");
 }
 
 // ---- the signature ---------------------------------------------------------

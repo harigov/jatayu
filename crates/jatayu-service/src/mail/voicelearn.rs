@@ -771,7 +771,7 @@ async fn learn(
         Ok(learning)
     })
     .await?;
-    service.mail_replies_cache_clear();
+    crate::mail::ai::ready::forget_all(service, vault).await;
     Ok(saved)
 }
 

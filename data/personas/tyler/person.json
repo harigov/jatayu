@@ -120,6 +120,7 @@
    ],
    "relationship": "Mom",
    "company": "",
+   "timezone": "America/Los_Angeles",
    "birthday": "1979-03-02",
    "notes": "Lives in San Jose (Pacific time).",
    "card": true

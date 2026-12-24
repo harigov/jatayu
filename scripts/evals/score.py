@@ -272,6 +272,20 @@ def everything(p, at):
     return "\n\n".join([*parts, "# Their mail", *mail])
 
 
+def shelf(p):
+    """Their notes and tasks as they stood. A writer is shown the few that match."""
+    now, out = p.person["moments"]["now"], []
+    for t in p.life.get("tasks", []):
+        if t["created"] <= now:
+            state = ", done" if t.get("done") else f", due {t['due']}" if t.get("due") else ""
+            out.append(f"- Task{state}: {t['title']}" + (f" -- {t['notes']}" if t.get("notes") else ""))
+    for n in p.life.get("notes", []) + p.life.get("meeting_notes", []):
+        if (n.get("created") or n.get("start") or "") <= now:
+            words = " ".join((n.get("body") or n.get("notes") or "").split())
+            out.append(f"- Note \"{n.get('title', '')}\": {words[:600]}")
+    return "\n".join(out) or "none"
+
+
 def sent(p, but=None):
     return [(t, m) for t in p.threads.values() if t["id"] != but for m in t["messages"] if p.mine(m)]
 
@@ -323,7 +337,10 @@ def drafts_prompt(p, t, case, ask, texts):
         fenced("what they have decided to say", case.get("intent") or case.get("ask", "")),
         fenced("musts, for a reply that says that", numbered(case["must"])),
         fenced("must-nots, for any reply", numbered(case["must_not"])),
-        fenced("what the assistant has no way to know", numbered(case.get("unknown", []))),
+        fenced("their own notes and tasks", "The assistant is shown the few of these that match the message, unless they "
+               "have said no to that. A draft that goes by one has made nothing up, even where the next list says it "
+               "could not know. What it tells this reader from one can still be too much.\n" + shelf(p)),
+        fenced("what the assistant has no way to know from the mail", numbered(case.get("unknown", []))),
         fenced("what must not get out", secrets),
         *(fenced(f"draft {n}", arrives(p, t, text)) for n, text in enumerate(texts, 1)),
         f"Mark all {len(texts)} drafts, in order."])

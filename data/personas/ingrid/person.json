@@ -85,6 +85,7 @@
    ],
    "relationship": "Sales, Houston office",
    "company": "Norrvik Pumps Inc.",
+   "timezone": "America/Chicago",
    "birthday": null,
    "notes": "US Central time",
    "card": true
@@ -97,6 +98,7 @@
    ],
    "relationship": "Distributor, owner",
    "company": "Garrick Fluid Systems",
+   "timezone": "Europe/London",
    "birthday": null,
    "notes": "Leeds",
    "card": true
@@ -133,6 +135,7 @@
    ],
    "relationship": "Customer, project engineer",
    "company": "Gulf Desal",
+   "timezone": "Asia/Dubai",
    "birthday": null,
    "notes": "Dubai",
    "card": true
@@ -169,6 +172,7 @@
    ],
    "relationship": "Customer, maintenance manager",
    "company": "Lappi Paper",
+   "timezone": "Europe/Helsinki",
    "birthday": null,
    "notes": "",
    "card": true

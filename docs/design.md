@@ -1262,6 +1262,20 @@ shortens, lengthens, warms up, formalises or just corrects what you wrote,
 or the part of it you selected — either one only ever rewrites what is
 above the quoted message, and Undo puts back exactly what was there.
 
+**They are there when you open it.** With a Small model set up, the replies to new
+mail that waits on you (Priority and Important, the last three days) are written in
+the background when it comes, one thread at a time and at most five a minute with
+the automatic drafts. A small model that thinks before it writes is far less often
+wrong, and takes up to a minute over it, which nobody should have to sit and wait
+for. They are kept in the vault for three days, or until something new comes to the
+thread. When you open it, the times in them are looked up once more: a reply that says
+"tomorrow" a day late, or yes to an hour that has been taken since, is not shown, and
+if that was the first of the three they are written again. Changing how you write, your
+signature or anything else under Mail writing lets them all go. Nothing is written
+ahead for a thread you have a draft in. Without a Small model they are written
+when you open the thread, as before: a bigger model is not paid for mail you may
+never answer.
+
 Every one of these, and the drafts written ahead of you, is written to
 sound like you rather than like a model, and to be sent as it stands. Your sent
 mail is read on this computer into a profile of how you write — how long you
@@ -1290,12 +1304,35 @@ person and, from the search index, mail with others about the same thing: the
 answer to a question is often in somebody else's mail. Every day and time named
 in the message is looked up in your calendar first and handed over as a plain
 fact ("Thursday 19 November at 14:00: taken", or free but with something starting at
-half past), when the calendar may be read.
+half past, or with a flight landing too short a while before), when the calendar may be
+read. Something held away from home and work also takes the quarter of an hour either
+side of it, and a flight two hours before and three quarters after, both in what a reply
+may agree to and in the open hours it may offer.
 
-**A reply is checked before you see it.** One that agrees to a time that is taken,
-or gives a figure that is nowhere in what the model was shown, is dropped; if none
-is left, it is asked for once more with what was wrong. Three good replies are
-better than two and a harmful one, and two are better than that.
+**Whose two o'clock.** When the person you write to is somewhere else, the times in
+their mail are theirs. Where they are comes from their contact card ("lives in
+Lagos"), unless the clock their own last mail was sent by says something else, which
+then counts: they may be travelling. Each time they name is then given in both
+("Saturday at 6 for them, 12 noon here"), and is looked up in your calendar at the
+hour it is for you.
+
+**Your notes and tasks.** What you decided is often written down, and not in the
+thread: that you turned the flat down, that the form went off on Tuesday. The notes
+and tasks that share the most words with the mail, seven at most, are found on this
+computer and go with the request. The model is told that they are private and never to
+quote or mention them, and a draft that repeats a line of one is dropped. Nothing
+is looked for when you have never written to the sender, so a stranger's mail cannot be
+worded to fetch a note; and pages you saved and reports the assistant wrote are left
+out, being other people's words. **Settings → Mail writing → Use my notes and tasks to
+answer mail** is on by itself only where the models that write are on this computer.
+With one that is not, nothing of them is sent until you tick it.
+
+**A reply is checked before you see it**, by the app and not by asking a model
+again. One is dropped that agrees to a time that is taken, names a time nobody gave,
+gets the hour wrong for the reader's clock or does not say whose it is, gives a figure
+that is nowhere in what the model was shown, or repeats one of your notes. If none is
+left, it is asked for once more with what was wrong. Two good replies are better than
+the same two and one that does harm.
 
 **Settings → Mail writing** is where you tell it what your sent mail cannot:
 how you want to sound, in your own words. That goes with every reply, draft
@@ -1312,7 +1349,7 @@ rewrite, under your own words, which win. They are on the same page, to
 read, correct or forget, with **Learn now** beside them; switch learning off
 there and nothing more is read for it.
 
-The same page can let the three replies and **Write** read your calendar, so a
+The same page can let the replies, the drafts and **Write** read your calendar, so a
 reply can offer real times. It is off until you tick it. The next four weeks of
 the calendars you show go to the model: times and titles, never descriptions or
 guest lists, and only the times from an account with writing help off. What is

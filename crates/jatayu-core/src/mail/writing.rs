@@ -1,5 +1,6 @@
 //! Settings → Mail writing: what the person has to say about how the model
-//! writes mail for them, and whether it may read their calendar to do it.
+//! writes mail for them, and whether it may read their calendar, their notes and
+//! their tasks to do it.
 //!
 //! One per vault rather than one per account, because it describes a person
 //! and most people have several addresses: an instruction that is true of only
@@ -53,6 +54,11 @@ pub struct MailWriting {
     /// to have one account's mail read is not agreeing to that.
     #[serde(default)]
     pub use_calendar: bool,
+    /// Whether they are given the few of the person's own notes and tasks that
+    /// match what a message is about -- see `jatayu_service::mail::own_notes`.
+    /// `None` until somebody chooses, and then it is as [`Self::notes_for`] says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_notes: Option<bool>,
     /// Whether writing help learns from the replies they send -- see
     /// [`crate::mail::learning`]. On from the start: it reads the same sent
     /// mail, on the same model, under the same switch, that the voice already
@@ -77,6 +83,7 @@ impl Default for MailWriting {
         Self {
             instructions: String::new(),
             use_calendar: false,
+            use_notes: None,
             learn: true,
             send_checks: Vec::new(),
         }
@@ -84,6 +91,13 @@ impl Default for MailWriting {
 }
 
 impl MailWriting {
+    /// Whether a message written by a model that is `local`, on this machine, is
+    /// given their matching notes and tasks. Until they say, only by one that is:
+    /// what they wrote for themselves then goes nowhere it was not already.
+    pub fn notes_for(&self, local: bool) -> bool {
+        self.use_notes.unwrap_or(local)
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.instructions.chars().count() > MAX_INSTRUCTIONS_CHARS {
             return Err(Error::Invalid(format!(
@@ -136,6 +150,16 @@ mod tests {
         assert!(!read.use_calendar);
         assert_eq!(read.instructions, "Be brief.");
         assert!(read.learn, "learning from sent replies is on unless switched off");
+    }
+
+    #[test]
+    fn notes_go_only_to_a_model_on_this_machine_until_somebody_says_otherwise() {
+        let read = |json: &str| serde_json::from_str::<MailWriting>(json).unwrap();
+        let unsaid = read(r#"{"useCalendar":true}"#);
+        assert!(unsaid.notes_for(true) && !unsaid.notes_for(false));
+        assert!(!serde_json::to_string(&unsaid).unwrap().contains("useNotes"));
+        assert!(read(r#"{"useNotes":true}"#).notes_for(false));
+        assert!(!read(r#"{"useNotes":false}"#).notes_for(true));
     }
 
     #[test]

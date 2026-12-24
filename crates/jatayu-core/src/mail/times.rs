@@ -15,6 +15,8 @@
 use jiff::ToSpan;
 use jiff::civil::{Date, Time, Weekday};
 
+use super::clocks::{self, OnClock};
+
 /// A day somebody named, with a time when they gave one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
@@ -24,6 +26,8 @@ pub struct Named {
     pub from: Option<Time>,
     /// Only when they gave an end: "2-3pm", "between 10 and 12".
     pub until: Option<Time>,
+    /// Whose clock the time was said to be on.
+    pub clock: OnClock,
     /// The sentence it stands in, for telling a yes from a no.
     pub sentence: String,
 }
@@ -221,7 +225,7 @@ pub fn named(text: &str, written: Date) -> Vec<Named> {
         let lower: Vec<String> =
             tokens.iter().map(|t| t.text.to_lowercase().replace('\u{2019}', "'")).collect();
         let days = days_in(&lower, written);
-        let times = times_in(&lower, &days);
+        let times = times_in(&tokens, &lower, &days);
         let words = |from: usize, to: usize| {
             sentence[tokens[from].start..tokens[to].end]
                 .split_whitespace()
@@ -229,7 +233,8 @@ pub fn named(text: &str, written: Date) -> Vec<Named> {
                 .join(" ")
         };
         let mut push = |named: Named| {
-            let same = |n: &Named| n.day == named.day && n.from == named.from;
+            let same =
+                |n: &Named| n.day == named.day && n.from == named.from && n.clock == named.clock;
             if !out.iter().any(same) {
                 out.push(named);
             }
@@ -260,6 +265,7 @@ pub fn named(text: &str, written: Date) -> Vec<Named> {
                 day: date,
                 from: Some(time.from),
                 until: time.until,
+                clock: time.clock.clone(),
                 sentence: sentence.trim().to_string(),
             });
         }
@@ -274,6 +280,7 @@ pub fn named(text: &str, written: Date) -> Vec<Named> {
                     day: day.date,
                     from: None,
                     until: None,
+                    clock: OnClock::Unsaid,
                     sentence: sentence.trim().to_string(),
                 });
             }
@@ -294,14 +301,65 @@ impl Named {
     }
 }
 
+/// Whether `text`, written on `written`, says something else on a later `today`: it
+/// says "tomorrow", or names a day that has come. "Thursday at 2" is good until
+/// Thursday, and "this week" until the week is over.
+pub fn out_of_date(text: &str, written: Date, today: Date) -> bool {
+    const RELATIVE: &[&str] = &["yesterday", "tonight", "igår", "gestern", "ayer", "ontem", "hier"];
+    if today <= written {
+        return false;
+    }
+    let week = |day: Date| (day.iso_week_date().year(), day.iso_week_date().week());
+    // "this morning", "later this week"
+    let over = |what: &str| match what {
+        "morning" | "afternoon" | "evening" => true,
+        "week" | "weekend" => week(today) != week(written),
+        "month" => today.first_of_month() != written.first_of_month(),
+        _ => false,
+    };
+    let lower: Vec<String> = tokens(text).iter().map(|t| t.text.to_lowercase()).collect();
+    let relative = lower.iter().enumerate().any(|(i, word)| {
+        let word = word.as_str();
+        [RELATIVE, TODAY, TOMORROW].iter().any(|of| of.contains(&word))
+            || (word == "this" && lower.get(i + 1).is_some_and(|w| over(w)))
+    });
+    relative || named(text, written).iter().any(|n| n.day <= today)
+}
+
 /// Every time of day `text` gives, with a day or without: what a time in an
 /// answer can have come from.
 pub fn clock_times(text: &str) -> Vec<Time> {
+    clocked(text).into_iter().flat_map(|t| [Some(t.from), t.until]).flatten().collect()
+}
+
+/// A time of day, with a day or without, and whose clock it was said to be on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clocked {
+    /// As it was written: "1:05 your time" gives "1:05".
+    pub words: String,
+    pub from: Time,
+    pub until: Option<Time>,
+    pub clock: OnClock,
+    /// Which sentence of the text it stands in.
+    pub sentence: usize,
+}
+
+/// Every time of day `text` gives, in the order they come.
+pub fn clocked(text: &str) -> Vec<Clocked> {
     let mut out = Vec::new();
-    for sentence in sentences(text) {
-        let lower: Vec<String> = tokens(sentence).iter().map(|t| t.text.to_lowercase()).collect();
-        for time in times_in(&lower, &[]) {
-            out.extend([Some(time.from), time.until].into_iter().flatten());
+    for (i, sentence) in sentences(text).into_iter().enumerate() {
+        let tokens = tokens(sentence);
+        let lower: Vec<String> = tokens.iter().map(|t| t.text.to_lowercase()).collect();
+        for time in times_in(&tokens, &lower, &[]) {
+            // Without the "at" before it.
+            let first = time.at + usize::from(AT.contains(&lower[time.at].as_str()));
+            out.push(Clocked {
+                words: sentence[tokens[first].start..tokens[time.to].end].to_string(),
+                from: time.from,
+                until: time.until,
+                clock: time.clock,
+                sentence: i,
+            });
         }
     }
     out
@@ -524,6 +582,7 @@ fn same_week(a: Date, b: Date) -> bool {
 struct TimeAt {
     from: Time,
     until: Option<Time>,
+    clock: OnClock,
     at: usize,
     to: usize,
 }
@@ -599,7 +658,7 @@ impl Clock {
     }
 }
 
-fn times_in(lower: &[String], days: &[DayAt]) -> Vec<TimeAt> {
+fn times_in(tokens: &[Token<'_>], lower: &[String], days: &[DayAt]) -> Vec<TimeAt> {
     let mut out: Vec<TimeAt> = Vec::new();
     let word = |i: usize| lower.get(i).map_or("", String::as_str);
     let mut i = 0;
@@ -624,8 +683,14 @@ fn times_in(lower: &[String], days: &[DayAt]) -> Vec<TimeAt> {
             .then(|| clock(lower, end + 1))
             .flatten()
             .filter(|s| s.plain || first.plain || AT.contains(&before) || word(end) == "-");
+        // As written, for "ET" is a clock and "et" is French.
+        let after = end + second.map_or(0, |s| 1 + s.used);
+        let after: Vec<&str> = tokens.iter().skip(after).take(4).map(|t| t.text).collect();
+        let on = clocks::said_after(&after);
         let is_time = first.plain
             || AT.contains(&before)
+            // "6 your time", but "2 for you" is two of something.
+            || (on != OnClock::Unsaid && !after[0].eq_ignore_ascii_case("for"))
             // "Thursday 2-3pm", "Thursday 2 or 3pm"
             || second.is_some_and(|s| s.plain)
             || (matches!(before, "or" | "and" | "eller" | "oder" | "ou" | "o")
@@ -651,7 +716,8 @@ fn times_in(lower: &[String], days: &[DayAt]) -> Vec<TimeAt> {
         let at = if AT.contains(&before) { i - 1 } else { i };
         // "between 10 and 12" is a stretch; "at 10 and 12" would be two times, and
         // a stretch covers both.
-        out.push(TimeAt { from, until: until.filter(|u| *u > from), at, to: end - 1 });
+        let until = until.filter(|u| *u > from);
+        out.push(TimeAt { from, until, clock: on, at, to: end - 1 });
         i = end;
     }
     out
@@ -752,6 +818,23 @@ mod tests {
         assert_eq!(read("At 14.00 or 2:30, for 45 minutes, 2 of us."), "");
         assert_eq!(read("Room 214, invoice 10482, 1.5 % and 12 kr"), "214 10482 1.5 12");
         assert_eq!(figures("EUR 1.250,50 or €1250.50"), ["1250.50"]);
+    }
+
+    #[test]
+    fn a_day_later_some_things_no_longer_hold() {
+        let stale = |text: &str, today: Date| out_of_date(text, date(2026, 11, 17), today);
+        let (same, next, friday) = (date(2026, 11, 17), date(2026, 11, 18), date(2026, 11, 20));
+        assert!(!stale("See you tomorrow at 2.", same));
+        assert!(stale("See you tomorrow at 2.", next));
+        assert!(stale("I'll send it this afternoon.", next));
+        assert!(!stale("Thursday at 2 works.", next));
+        assert!(stale("Thursday at 2 works.", friday));
+        assert!(!stale("Thanks, that's a great help.", friday));
+        // A Tuesday's "this week" is Friday's too, and not Monday's.
+        assert!(!stale("Not this week, sorry.", friday));
+        assert!(stale("Not this week, sorry.", date(2026, 11, 23)));
+        assert!(!stale("Any day this month.", date(2026, 11, 30)));
+        assert!(stale("Any day this month.", date(2026, 12, 1)));
     }
 
     #[test]

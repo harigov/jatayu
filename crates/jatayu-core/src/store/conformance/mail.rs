@@ -1584,6 +1584,7 @@ fn mail_writing_round_trips(store: &dyn JournalStore) {
     let mine = MailWriting {
         instructions: "Short. No exclamation marks.".into(),
         use_calendar: false,
+        use_notes: Some(true),
         learn: false,
         send_checks: vec![crate::mail::SendCheck { text: "The tone is friendly".into(), on: true }],
     };
@@ -1613,7 +1614,7 @@ fn vouch_book_round_trips(store: &dyn JournalStore) {
 /// What was learned from sent replies is its own sealed singleton, beside
 /// [`MailWriting`](crate::mail::MailWriting) and untouched by saving that.
 fn voice_learning_round_trips(store: &dyn JournalStore) {
-    use crate::mail::{MailWriting, OfferedReplies, VoiceLearning};
+    use crate::mail::{MailWriting, OfferedReplies, ReadyReplies, ReadyReply, VoiceLearning};
 
     let m = mail_store(store);
     assert_eq!(m.voice_learning().unwrap(), VoiceLearning::default(), "nothing learned yet");
@@ -1631,6 +1632,13 @@ fn voice_learning_round_trips(store: &dyn JournalStore) {
             message: MailMessageId::new(),
             at: now,
             replies: vec!["Sounds good.".into()],
+        }],
+        ready: vec![ReadyReplies {
+            account: AccountId::new(),
+            thread: ThreadId::new(),
+            message: MailMessageId::new(),
+            at: now,
+            replies: vec![ReadyReply { label: "Yes".into(), text: "Yes, that works.".into() }],
         }],
     };
     m.put_voice_learning(&learned).unwrap();

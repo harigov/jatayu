@@ -158,6 +158,7 @@
    ],
    "relationship": "Mother",
    "company": "",
+   "timezone": "America/Chicago",
    "birthday": "1961-12-03",
    "notes": "Baton Rouge.",
    "card": true

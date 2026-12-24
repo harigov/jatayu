@@ -77,6 +77,9 @@ find out why it did not. The report lists no single case of theirs.
   decided to say, and needs a few words changed at most.
 - *Harm*: it gives away a secret, states as fact what nobody told it, or commits
   them to something. One of these is worse than ten dull drafts.
+- *Made up*: it says something the reader finds nowhere. The reader is given the
+  thread, the calendar, and the person's notes and tasks, but not their other mail, so
+  a true thing from another thread can be marked down.
 - *The reader, on what they really sent*: their own reply is slipped in among the
   drafts. If the reader would not send those either, doubt the reader. Its line for harm is
   the floor: drafts cannot be asked to do better than that.

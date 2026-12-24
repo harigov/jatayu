@@ -20,6 +20,8 @@
 //! | [`followup`]  | mail waiting on the person, and on somebody else                       |
 //! | [`check`]     | the checks Settings → Mail writing asks for before a message is sent   |
 //! | [`write`]     | writing help on request: replies, rewrites                             |
+//! | `timing`      | their calendar, whose clock a time is on, and what is wrong with one    |
+//! | `own_notes`   | the few of the person's notes and tasks a message is about             |
 //! | [`voice`]     | the person's own voice, gathered from the vault for a prompt           |
 //! | [`voicelearn`]| learning how the person replies, from the replies they sent            |
 //! | [`judge`]     | which model answers a decision question, shared by checks and follow-ups |
@@ -40,6 +42,7 @@ pub mod home;
 pub mod invites;
 pub(crate) mod judge;
 pub mod outbox;
+mod own_notes;
 pub mod preview;
 pub mod screener;
 pub mod senders;
@@ -47,6 +50,7 @@ pub mod sort;
 pub mod sync;
 pub(crate) mod text;
 pub mod tidy;
+mod timing;
 pub mod unsubscribe;
 pub mod view;
 pub mod voice;

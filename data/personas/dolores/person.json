@@ -37,6 +37,7 @@
    ],
    "relationship": "Daughter",
    "company": "",
+   "timezone": "America/Denver",
    "birthday": "1982-06-11",
    "notes": "Lives in Denver. Mateo's mother.",
    "card": true
@@ -61,6 +62,7 @@
    ],
    "relationship": "Grandson",
    "company": "",
+   "timezone": "America/Denver",
    "birthday": "2015-03-02",
    "notes": "Calls me Grandma Lola.",
    "card": true

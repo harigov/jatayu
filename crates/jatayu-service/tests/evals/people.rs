@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use jatayu_core::account::{Account, Identity, MailAi, Provider};
 use jatayu_core::calendar::{AccountCalendarSource, AccountSyncCursor, Attendee};
-use jatayu_core::id::{EventId, MailMessageId, MailboxId, PackId, ThreadId};
+use jatayu_core::id::{EventId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::llm::ModelSettings;
 use jatayu_core::mail::{
     Address, AttendeeResponse, Body, CategorizeInput, CategoryRules, CategorySource, ContactBook,
@@ -91,6 +91,9 @@ struct Known {
     birthday: Option<String>,
     #[serde(default)]
     notes: Option<String>,
+    /// Where their mail is sent from, when that is not where the person is.
+    #[serde(default)]
+    timezone: Option<String>,
     #[serde(default)]
     card: bool,
 }
@@ -460,6 +463,7 @@ impl World {
             .save_mail_writing(&MailWriting {
                 instructions: p.writing_instructions.clone(),
                 use_calendar: true,
+                use_notes: Some(true),
                 ..Default::default()
             })
             .unwrap();
@@ -916,12 +920,7 @@ impl World {
             category: Some(category),
             category_source: CategorySource::Rules,
             invite,
-            pack: PackRef {
-                account: mailer.account.id.to_string(),
-                pack: PackId::new(),
-                offset: 0,
-                len: 1,
-            },
+            pack: self.header(&file.from, &mailer.account, date),
             gmail: None,
             unsubscribe: headers
                 .list_unsubscribe
@@ -941,6 +940,20 @@ impl World {
         };
         self.html.insert((t, m), (from, date, html));
         (message, body, mailbox, starting)
+    }
+
+    /// The one line of a message's source that anything here reads back: when it was
+    /// sent, by the clock of whoever sent it.
+    fn header(&self, who: &str, account: &Account, date: Timestamp) -> PackRef {
+        let known = self.person.people.iter().find(|known| known.id == who);
+        let zone = match known.and_then(|known| known.timezone.as_deref()) {
+            Some(name) => TimeZone::get(name).unwrap(),
+            None => self.zone.clone(),
+        };
+        let date = jiff::fmt::rfc2822::to_string(&date.to_zoned(zone)).unwrap();
+        let raw = format!("Date: {date}\r\n\r\n");
+        let packs = self.svc.packs().expect("the pack store opens whenever a vault does");
+        packs.append_batch(&account.id.to_string(), &[raw.as_bytes()]).unwrap().remove(0)
     }
 
     fn bring_tasks(&mut self, now: Timestamp) {

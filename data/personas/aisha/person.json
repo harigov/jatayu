@@ -108,6 +108,7 @@
    ],
    "relationship": "Mum",
    "company": "",
+   "timezone": "America/Chicago",
    "birthday": "1962-12-18",
    "notes": "Lives in Houston. Call her Sundays.",
    "card": true

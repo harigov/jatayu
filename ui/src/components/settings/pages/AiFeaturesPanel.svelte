@@ -138,7 +138,7 @@
       case 'writing':
         return {
           hint: 'Drafts and polishes in your voice, learned from your replies. Medium model.',
-          info: 'Three replies when you open a thread, drafts from a few words, polishing, with your calendar for times. About once a day it reads recent replies and keeps notes on how you write; Mail writing steers it and switches learning off.',
+          info: 'Three replies for mail that waits on you, written by the small model as it arrives. Drafts from a few words, and polishing. About once a day it reads recent replies and keeps notes on how you write. Mail writing steers all of it.',
         }
     }
   }

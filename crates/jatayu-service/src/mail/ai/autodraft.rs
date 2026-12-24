@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::error::{CommandError, CommandResult, codes};
 use crate::mail::address::{is_own, own_mailboxes};
-use crate::mail::write::{For, Material, UNKNOWN_IN_ONE, again, how_to_answer};
+use crate::mail::write::{For, Material, UNKNOWN_IN_ONE, again, how_to_answer, to_write};
 use crate::service::{Service, blocking};
 
 use super::*;
@@ -37,7 +37,7 @@ const AUTO_DRAFT_PAGE: u32 = 100;
 /// Failures in a row that end a tick: the model is away, not the thread odd.
 const AUTO_DRAFT_FAILURES: u32 = 2;
 /// How long one draft may take. Nobody is waiting for it.
-const AUTO_DRAFT_CLOCK: std::time::Duration = std::time::Duration::from_secs(60);
+const AUTO_DRAFT_CLOCK: std::time::Duration = std::time::Duration::from_secs(90);
 
 // ---- auto-drafts ------------------------------------------------------------
 
@@ -340,15 +340,17 @@ async fn draft_for_thread(
             to: vec![eligible.from.clone()],
             identity: None,
             wish: "",
+            local: small.config.connection.is_local(),
         },
     )
     .await?;
     let client = crate::llm::client_for(small)
         .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let model = to_write(&small.config.model);
     let system = material.system(&auto_draft_system(decide));
     let first = "Write the reply to the newest message of the thread below.";
     let ask = async |user: String| -> CommandResult<Option<String>> {
-        let (client, model) = (client.clone(), &small.config.model);
+        let (client, model) = (client.clone(), &model);
         let (schema, clock) = (auto_draft_schema(decide), AUTO_DRAFT_CLOCK);
         // Asked only to write, a model that writes has answered. Asked to decide
         // first, one that did not say which it decided has not.
@@ -422,7 +424,7 @@ async fn mark_auto_draft_asked(vault: &Arc<Vault>, thread_id: ThreadId, message_
 /// else, addressed directly to one of this account's own addresses (not only Cc
 /// or Bcc). Addresses are compared as mailboxes, as follow-ups do, so mail to
 /// `s.am+shop@gmail.com` is mail to `sam@gmail.com`.
-fn eligible_last_message<'a>(
+pub(super) fn eligible_last_message<'a>(
     account: &Account,
     thread: &Thread,
     messages: &'a [Message],
@@ -448,7 +450,7 @@ fn eligible_last_message<'a>(
 /// ask: a question mark anywhere in the message, or a phrase that asks for a
 /// response. It only keeps an obviously informational message (a receipt) from
 /// costing a request; the model's own `reply` answer is the gate.
-fn looks_like_it_wants_a_reply(subject: &str, words: &str) -> bool {
+pub(super) fn looks_like_it_wants_a_reply(subject: &str, words: &str) -> bool {
     let text = format!("{subject} {words}").to_lowercase();
     const PHRASES: &[&str] = &[
         "let me know",
@@ -472,7 +474,7 @@ fn looks_like_it_wants_a_reply(subject: &str, words: &str) -> bool {
 /// "never more than one" and "skip an already-started draft" rules both
 /// reduce to the same question: is there a live, undiscarded draft whose
 /// `in_reply_to` names a message in this thread?
-async fn has_existing_draft(
+pub(super) async fn has_existing_draft(
     vault: &Arc<Vault>,
     account_id: AccountId,
     messages: &[Message],

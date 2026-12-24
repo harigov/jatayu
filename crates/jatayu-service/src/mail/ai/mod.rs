@@ -73,11 +73,13 @@ macro_rules! pitch_kinds {
 
 mod autodraft;
 mod categorize;
+pub(crate) mod ready;
 mod summary;
 
 pub use autodraft::{AUTO_DRAFT_CONVERSATION, auto_draft_tick};
 pub use categorize::{CATEGORIZE_PAGE, PRIORITY_PAGE, categorize_tick, sort_new_mail};
 pub(crate) use categorize::{Filed, PRIORITY_CONFIDENCE, announce_filed};
+pub use ready::ready_replies_tick;
 pub use summary::{listen_pieces, summarize_thread};
 // `crate::arrivals` reaches for this by its old path.
 pub(crate) use crate::mail::text::excerpt;
@@ -149,6 +151,11 @@ impl Today {
         Self { zone, now }
     }
 
+    /// Where the person is.
+    pub(crate) fn zone(&self) -> &TimeZone {
+        &self.zone
+    }
+
     /// The day `at` fell on, where the person is.
     pub(crate) fn day_of(&self, at: Timestamp) -> jiff::civil::Date {
         at.to_zoned(self.zone.clone()).date()
@@ -171,7 +178,6 @@ impl Today {
     }
 
     /// When this is.
-    #[cfg(test)]
     pub(crate) fn now(&self) -> Timestamp {
         self.now
     }
