@@ -220,7 +220,7 @@
     margin-bottom: var(--sp-4);
     padding: var(--sp-4) var(--sp-5) var(--sp-3);
     border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     background: var(--bg-raised);
     box-shadow: var(--edge);
   }
@@ -261,7 +261,7 @@
   /* Columns rather than a grid: the groups are of very different heights, and
      a grid's rows left a hole under every short one. */
   .groups {
-    columns: 24rem;
+    columns: 2 24rem;
     column-gap: var(--sp-8);
     margin-top: var(--sp-2);
   }
@@ -290,6 +290,7 @@
 
   .more {
     min-height: var(--ctl-sm);
+    color: var(--accent);
     font-weight: 500;
   }
 

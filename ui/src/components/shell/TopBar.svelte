@@ -113,11 +113,20 @@
   </div>
 
   {#if here && !searchTyping}
-    <TopBarApp spec={here} compact={!searchFolded} />
+    <TopBarApp
+      spec={here}
+      compact={!searchFolded}
+      searchLabel={searchNow()?.placeholder ?? 'Find a command'}
+    />
   {/if}
 
   <div class="middle">
-    <CommandBar bind:folded={searchFolded} bind:typing={searchTyping} buttonless={searchless} />
+    <CommandBar
+      bind:folded={searchFolded}
+      bind:typing={searchTyping}
+      buttonless={searchless}
+      elsewhere={!!here}
+    />
   </div>
 
   <!-- A right-click on the counts, or on the empty part of this column
@@ -232,8 +241,8 @@
   }
 
   /* A phone: the button that opens the sidebar's drawer, what the open app
-     puts here (`TopBarApp`), whatever is playing, and the search's button
-     last, where a thumb finds it -- all under the status bar. No logo -- the
+     puts here (`TopBarApp`), and whatever is playing -- all under the
+     status bar. No logo -- the
      app's name is on the screen it was opened from -- and no window to drag
      or close. */
   :global([data-phone]) .strip {

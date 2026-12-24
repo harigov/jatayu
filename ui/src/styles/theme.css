@@ -105,10 +105,8 @@
 
   /* The mark's own colours, the application icon's: the assistant's button
      wears them in every theme, light or dark. */
-  --wing-night: linear-gradient(180deg, #2f3580, #171b4f 55%, #0c0e30);
+  --wing-night: linear-gradient(180deg, #333a80, #20265a);
   --wing-gold: #ffc65c;
-  /* The same gold as ink on a page: the spark beside what it suggests. */
-  --wing-ink: color-mix(in oklab, var(--wing-gold) 68%, var(--fg));
 
   /* The app bar down the left edge: an icon and a word, at a size that can
      be hit without aiming. */
@@ -139,7 +137,7 @@
   --row-h: 32px;
   /* A sidebar's own rows -- `.side-row` in app.css -- a little taller than a
      menu's: they are where every app starts, and are aimed at all day. */
-  --side-row-h: 34px;
+  --side-row-h: 32px;
 
   /* The floating assistant button, and the room anything in the bottom
      right-hand corner has to leave for it. A token rather than three
@@ -161,6 +159,9 @@
      to the next, and between two panes of the same app. Prose keeps
      `--measure`. */
   --page-w: 60rem;
+  /* Words to be read that are not a page of writing: a message, the brief,
+     an answer in a chat. */
+  --read-w: 45rem;
   --page-w-wide: 68rem;
   /* A detail rail beside a list -- a task, a goal, a shelf item, a file, a
      transaction. Seven stylesheets wrote 320, 340 or 380 pixels each; this
@@ -241,6 +242,8 @@
  *   --danger                   something is wrong
  *   --success, --warning, --info
  *   --star                     a favourite, a rating
+ *   --wing-ink                 the mark's gold as ink on a page: the spark
+ *                              beside what the assistant suggests
  *   --highlight                a highlighter pen in text
  *   --aqi-1, --aqi-2, --aqi-5, --aqi-6   air-quality bands (3 and 4 below)
  *

@@ -64,6 +64,7 @@
     folded = $bindable(false),
     typing = $bindable(false),
     buttonless = false,
+    elsewhere = false,
   }: {
     folded?: boolean
     /** The field is in use: typed in, its list open -- not only holding a
@@ -73,6 +74,9 @@
      *  has the room (`TopBarSpec.back` and `.search`). A kept search folds
      *  away as well, and is back with its list. */
     buttonless?: boolean
+    /** Its button is drawn by the screen's own part of the bar, among that
+     *  screen's buttons (`TopBarApp.svelte`). */
+    elsewhere?: boolean
   } = $props()
 
   /** `null` while the bar is not in use. See the header for the two modes. */
@@ -488,7 +492,7 @@
   onfocusout={onFocusOut}
   bind:this={wrapper}
 >
-  {#if shut && !buttonless}
+  {#if shut && !buttonless && !elsewhere}
     <!-- The field stays in the page, out of sight, so `/` and Ctrl/Cmd+K
          from a keyboard still find it (`[data-search]`); this is what a
          finger presses. Focusing in the tap itself is what lets a phone

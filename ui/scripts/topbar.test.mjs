@@ -47,6 +47,13 @@ check('so does a search that gave up its room', got.more, true)
 got = fit({ title: 'Goals', actions: [action('add')] }, 0)
 check('one action alone is its own button, not a ⋯ over one row', ids(got.shown), ['add'])
 
+got = fit({ ...three, search: true }, 400)
+check(
+  'the search button is one of the three: the main thing, the ⋯ and it',
+  [ids(got.shown), got.more],
+  [['add'], true],
+)
+
 const long = {
   title: 'Everything I ever meant to read',
   actions: [action('add', { primary: true }), action('filter')],

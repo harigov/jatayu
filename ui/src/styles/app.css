@@ -213,8 +213,8 @@ button {
 /* With nothing to do yet it is a neutral button that waits, not a pale one
    that looks broken: the colour arrives with the reason to press it. */
 .btn-primary[disabled] {
-  background: var(--bg-active);
-  color: var(--fg-subtle);
+  background: var(--bg-hover);
+  color: var(--fg-faint);
   opacity: 1;
 }
 
@@ -577,10 +577,11 @@ textarea.field-quiet {
   font-variant-numeric: tabular-nums;
 }
 /* The one count per sidebar worth seeing at a glance -- the inbox's
-   unread, today's tasks -- in the accent; every other stays quiet. A figure
-   and not a badge: a filled lozenge says "alarm", and it is only a number. */
+   unread, today's tasks -- in the text colour; every other stays quiet. A
+   figure and not a badge: a filled lozenge says "alarm", and it is only a
+   number. */
 .side-count.strong {
-  color: var(--accent);
+  color: var(--fg);
   font-weight: 600;
 }
 /* A thing's own colour -- a journal's, a shelf's, a project's -- set as
@@ -620,7 +621,7 @@ textarea.field-quiet {
   position: relative;
   width: calc(100% - var(--sp-4));
   margin-inline: var(--sp-2);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   text-align: left;
   transition: background var(--fast) var(--ease);
 }
@@ -680,19 +681,19 @@ textarea.field-quiet {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
 }
 .pane-title {
   font-size: var(--text-lg);
   font-weight: 600;
   letter-spacing: var(--track-title);
-  line-height: var(--leading-tight);
+  line-height: 24px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pane-sub {
   font-size: var(--text-xs);
+  line-height: 16px;
   color: var(--fg-subtle);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -1204,9 +1205,10 @@ kbd {
    each card is raised off it, with the large corners and the glass rim the
    frame's own panels wear (nothing in a flat theme). White on the page and a
    hairline, no more: each had a wash of its app's colour across its top, and
-   a page of eight coloured skies was the first thing anybody saw of it. Unblurred on purpose: a blurred shadow on
-   each card of a page is redrawn for every frame of a scroll in WebKitGTK.
-   What a card lays out inside it stays the app's own. */
+   a page of eight coloured skies was the first thing anybody saw of it.
+   Unblurred on purpose: a blurred shadow on each card of a page is redrawn
+   for every frame of a scroll in WebKitGTK. What a card lays out inside it
+   stays the app's own. */
 .card-page {
   background: var(--bg);
 }
@@ -1228,7 +1230,7 @@ kbd {
 .page-card {
   padding: var(--sp-4) var(--sp-5) var(--sp-5);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background: var(--bg-raised);
   box-shadow: var(--edge);
 }
@@ -1239,8 +1241,6 @@ kbd {
 .page-card > :is(.card-head, .head) > h2.eyebrow {
   font-size: var(--text-base);
   font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
   color: var(--fg);
 }
 
@@ -1513,8 +1513,8 @@ kbd {
    -- stands clear of the bar by `--bar-clear`, which is nothing on a desktop
    and nothing while the keyboard is up and the bar is away. */
 :root {
-  --floatbar-h: 58px;
-  /* The assistant's round button beside it: a little less than its height, so
+  --floatbar-h: 56px;
+  /* The assistant's round button beside it, a little less than its height, so
      the bar is what the eye rests on. */
   --floatbar-fab: 50px;
   --floatbar-in: 8px;

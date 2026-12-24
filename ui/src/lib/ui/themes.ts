@@ -53,7 +53,7 @@ export const THEMES = [
     name: 'Paper',
     scheme: 'light',
     glass: false,
-    frame: { card: '#f8f7f4', page: '#faf9f7', text: '#1d1c22', subtle: '#716f78' },
+    frame: { card: '#f8f7f4', page: '#f6f5f2', text: '#1f1d1a', subtle: '#726d65' },
   },
   {
     id: 'lagoon',
@@ -188,6 +188,7 @@ export const THEME_TOKENS = [
   '--warning',
   '--info',
   '--star',
+  '--wing-ink',
   '--highlight',
   '--aqi-1',
   '--aqi-2',

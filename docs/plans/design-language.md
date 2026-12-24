@@ -29,28 +29,35 @@ phone at 393 x 852, found the same few causes in every app:
 
 One sentence: quiet chrome, clear type, one voice of colour.
 
-1. **One filled button to a screen.** It starts something new or finishes what
-   the screen is for: the +, Compose, Send, Save. `isFilled` in `topbar.ts` says
-   which one a bar fills. Everything else is neutral: `.btn-outline` is a quiet
-   fill with no border, `.btn` alone is words. A primary button with nothing to
-   do yet is neutral too.
+1. **One filled button to a window.** It starts something new or finishes what
+   the screen is for, and it is in the title row: the +, Compose. `isFilled` in
+   `topbar.ts` says which one a bar fills. An open editor or dialog has its own
+   Send or Save. Buttons in cards and rows are never filled, but for what a page
+   is there to begin: Practice's Start, the brief's Read. Everything else is
+   neutral: `.btn-outline` is a quiet fill with no border, `.btn` alone is
+   words. A primary button with nothing to do yet is neutral too.
 2. **The accent is ink.** It is drawn in, not painted with: the one filled
-   button, links inside text, focus, an on switch or tick, today and the time
-   now, unread. Never a wash behind content, never a heading, never a selected
+   button, links inside text, focus, an on switch or tick, today, the line of
+   the time now, the dot of something unread. Never a wash behind content, never a heading, never a selected
    row, never a chart of an app that has a hue of its own.
 3. **What is open is neutral**: `--bg-active` in the app bar and a sidebar,
    `--bg-selected` in a list, words in `--fg`. The icon keeps its colour.
 4. **An app's hue is a mark.** Its symbol, its sidebar icons, its own chart
    series. No washes, gradients or tinted tiles.
 5. **A category's colour is a dot of 6 to 8 pixels or a bar of 3.** The words
-   beside it stay in text colours. The calendar's blocks are the exception: a
-   light fill of their colour, with the bar, and no border.
-6. **Red is late, failed or destructive**, and only the word that says so.
+   beside it stay in text colours. Two exceptions: the calendar's blocks, a
+   light fill of their colour with the bar and no border, and the cover of a
+   book or a film that has no picture.
+6. **Red is late, failed or destructive**, and only the word that says so. A
+   task's priority is its ring's weight, in `--warning`: never red, which on the
+   same row says it is late.
 7. **Space before lines.** Groups are told apart by space and a heading. A
    hairline goes between the rows of a dense list or table, and round a card.
    No box inside a box: what is in a card is rows.
-8. **Metadata is text**: `Tomorrow · 1h 30m · #design`, 12 or 13 pixels in
-   `--fg-subtle`. A pill is something to press.
+8. **Metadata is text**: `Doing · Tomorrow · 1h 30m · #design`, in
+   `--fg-subtle`; 13 pixels when it is the line under a title, 12 when it stands
+   at the end of the title's own line. A status is a word and comes first. A pill
+   is something to press.
 9. **What the assistant suggests is a row with a gold spark** where the row's
    icon would be, the reason under it, and a tick and a cross. Gold is Jatayu:
    the mark, its button, its spark, and stars; nothing else is gold. On a time
@@ -61,20 +68,22 @@ One sentence: quiet chrome, clear type, one voice of colour.
 
 ### Type
 
-| Role                                   | Size and weight       | Colour        |
-| -------------------------------------- | --------------------- | ------------- |
-| Page title                             | 20 / 600, `--text-lg` | `--fg`        |
-| Dialog and card group title            | 16 / 600              | `--fg`        |
-| Card title                             | 14 / 600              | `--fg`        |
-| Section heading (`.eyebrow`)           | 13 / 600, no capitals | `--fg-muted`  |
-| Row title, body                        | 14 / 400, unread 600  | `--fg`        |
-| Control                                | 13-14 / 500           |               |
-| Secondary line: reasons, notes, places | 13 / 400              | `--fg-subtle` |
-| Meta: dates, counts, tags              | 12 / 400              | `--fg-subtle` |
-| Axis ticks, app bar labels             | 11 / 500              |               |
-| Figures                                | 24 / 600, tabular     | `--fg`        |
+| Role                                    | Size and weight       | Colour        |
+| --------------------------------------- | --------------------- | ------------- |
+| Page title                              | 20 / 600, `--text-lg` | `--fg`        |
+| Dialog and card group title             | 16 / 600              | `--fg`        |
+| Card title                              | 14 / 600              | `--fg`        |
+| Section heading (`.eyebrow`)            | 13 / 600, no capitals | `--fg-muted`  |
+| Row title, body                         | 14 / 400, unread 600  | `--fg`        |
+| Control                                 | 13-14 / 500           |               |
+| Title of a row with an excerpt under it | 14 / 500              | `--fg`        |
+| Secondary line: reasons, notes, places  | 13 / 400              | `--fg-subtle` |
+| Meta: dates, counts, tags               | 12 / 400              | `--fg-subtle` |
+| Axis ticks, app bar labels              | 11 / 500              |               |
+| Figures                                 | 24 / 600, tabular     | `--fg`        |
 
-Three weights, 400, 500 and 600. `--fg-faint` is for placeholders, disabled
+Lines are 24 pixels for 20, 22 for 16, 20 for 14, 18 for 13, 16 for 12 and 14
+for 11. Three weights, 400, 500 and 600. `--fg-faint` is for placeholders, disabled
 things and decoration, never for words somebody has to read.
 
 ### The title row
@@ -82,16 +91,25 @@ things and decoration, never for words somebody has to read.
 Always in this order: title with its line under it, earlier and later, the
 views, then at the right filter, sort, layout, the rest, the ⋯, and last the
 one main button. The views sit beside the title where the pane is wide enough
-and on a second line, from the title's left edge, where it is not. A phone
-draws at most two buttons and the ⋯. Content starts on the title's left edge:
-a pane has one.
+(720 pixels) and on a second line, from the title's left edge, where it is not.
+The row is `--header-h` high in every pane, and what is in it is centred on one
+line across the window, with a line under the title or without. A phone's bar
+has at most three controls: the search, the ⋯ and the main one last; earlier
+and later count for one. Content starts on the title's left edge: a pane has
+one, and a card's outer edge stands on it.
 
 ### Surfaces
 
-Four steps, lightest last on a light theme: the frame, a card's or a field's
-fill (`--bg-sunken`), the page, a raised card or menu. Words that are read are
-on the page or on a raised card, never on a sunken fill. Sunken fills are for
-fields, tracks and wells.
+| Surface | Token                                     | Holds                                         |
+| ------- | ----------------------------------------- | --------------------------------------------- |
+| Frame   | `--chrome`, `--sidebar`, `--bg`           | The bars, the sidebar, a page of cards        |
+| Page    | `--surface`                               | Lists, a thread, a note: words on it          |
+| Raised  | `--bg-raised`; menus and toasts `--float` | Cards: a hairline, no shadow. Menus: a shadow |
+| Sunken  | `--bg-sunken`                             | Fields, tracks, wells. Never words to read    |
+
+A tile that opens something, like a folder, is a quiet fill (`--bg-hover`)
+without an edge. A card has 20 pixels inside it, 16 on a phone, and 16 between
+it and the next.
 
 ### States
 
@@ -103,7 +121,7 @@ fields, tracks and wells.
 | Open, selected     | `--bg-active` in the frame, `--bg-selected` in a list                   |
 | Selected, unread   | both: the neutral fill, and the row keeps its dot and its 600           |
 | On (a toggle)      | a neutral fill; a switch or tick is accent; a star is gold              |
-| Not yet possible   | `--fg-subtle` on `--bg-active` for a main button, 35-45% for an icon    |
+| Not yet possible   | `--fg-faint` on `--bg-hover` for a main button, 35-45% for an icon      |
 | Loading            | nothing for a quarter of a second, then one quiet line; no layout shift |
 | Failed             | the words in `--danger`, in plain language, with what to do beside them |
 
@@ -113,9 +131,11 @@ full and then its tick. All of it stops for somebody who asked for less motion.
 ### Sizes
 
 Controls are 28, 32 or 36 (`--ctl-sm`, `--ctl`, `--ctl-lg`), and 40 or 44 to a
-finger. Corners are 4, 6, 9, 12 and 16. Gaps come from `--sp-*`. Every pane's
-head is `--header-h`, so titles and bars line up across the window. Reading
-text and task lists stop at `--page-w`.
+finger. Corners are 4 for a block or a tag, 6 for a cover, 9 for a row, a field
+or a tile, 12 for a card or a menu, 16 for a sheet. Gaps come from `--sp-*`.
+Words to be read stop at `--read-w`, a page of writing at `--measure`, lists at
+`--page-w`. A pane that scrolls ends with `--fab-clear`, so the assistant's
+button never stands on its last row.
 
 Writing -- notes, the journal, the brief, a book's title on a cover with no
 picture -- is in the one reading face, `--font-read`. Everything else is in the
@@ -124,7 +144,7 @@ interface's.
 ### Themes
 
 Paper is the default and the reference: a frame of warm grey a step darker than
-the page, near-white paper, and an ink blue. Every theme keeps `--fg-subtle` at 4.5:1 or better on its cards. Glass
-themes keep their character in the backdrop; the content over it is close to
-plain. The assistant's button is the icon's gold on midnight in every theme,
+the page, near-white paper, warm greys and an ink blue. Every theme keeps
+`--fg-subtle` at 4.5:1 or better on its cards. Glass themes keep their character
+in the backdrop; the content over it is close to plain. The assistant's button is the icon's gold on midnight in every theme,
 which is also why it does not count as a second filled button.

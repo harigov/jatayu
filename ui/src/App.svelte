@@ -777,7 +777,7 @@
           >
             <!-- The assistant is Jatayu: its wing, filled, reads at this size where
                  the line drawing reads as a leaf. -->
-            <Symbol name="wing" size={22} />
+            <Symbol name="wing" size={24} />
           </button>
         {/if}
       </div>
@@ -917,8 +917,8 @@
     background: var(--wing-night);
     color: var(--wing-gold);
     box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.12),
-      var(--shadow);
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      0 2px 8px rgb(18 22 40 / 0.18);
     transition:
       scale var(--fast) var(--ease),
       box-shadow var(--fast) var(--ease);

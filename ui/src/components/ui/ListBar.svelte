@@ -249,11 +249,16 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    padding: calc((var(--header-h) - var(--ctl)) / 2) var(--sp-4) var(--sp-2);
+    padding: var(--sp-2) var(--sp-4);
   }
   /* The title gives way last: buttons keep their size, the title ellipses
      down to a few letters but never vanishes in a narrow column. */
   .titles {
+    /* A title alone and a title with its line under it take the same height,
+       so the buttons of every pane's bar are centred on one line across the
+       window. */
+    justify-content: center;
+    min-height: calc(var(--header-h) - var(--sp-2) * 2);
     flex: 0 1 auto;
     min-width: 4.5em;
     max-width: calc(100% - 12rem);
@@ -386,7 +391,7 @@
   .chips .filters {
     justify-content: flex-start;
   }
-  @container listbar (min-width: 760px) {
+  @container listbar (min-width: 720px) {
     .listbar:not(.own-line) {
       flex-wrap: nowrap;
     }

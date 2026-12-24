@@ -107,11 +107,14 @@ export function actionWidth(action: TopBarAction): number {
   return action.icon ? BUTTON : Math.max(BUTTON, Math.round(action.label.length * 8.5) + 28)
 }
 
-/** How many buttons a phone's bar draws at most, the ⋯ one of them; the pair
- *  of chevrons counts for one. A row of six round icons is six guesses: the
- *  thing the screen is for and the next most wanted are drawn, and the rest
- *  have their names, in the menu. */
+/** How many buttons a phone's bar draws at most: the search and the ⋯ are one
+ *  each, and so is the pair of chevrons. A row of six round icons is six
+ *  guesses: the thing the screen is for is drawn, and what is left over has
+ *  its name, in the menu. */
 const SLOTS = 3
+/** And the fewest it is given, however much else is up there: the main button
+ *  and the ⋯. */
+const SLOTS_LEAST = 2
 
 /** The least a title is left with: a short name, or the start of a long one. */
 const TITLE_LEAST = 72
@@ -167,8 +170,8 @@ export interface Fitted {
 }
 
 /**
- * Which actions are drawn in `width` pixels: the way back, the title and the
- * chevrons have their share of it first.
+ * Which actions are drawn in `width` pixels: the way back, the title, the
+ * search button and the chevrons have their share of it first.
  *
  * In the order given, and none skipped for a later, narrower one: the list
  * is the app's own order of importance, and a button that stays put while
@@ -179,10 +182,15 @@ export interface Fitted {
  */
 export function fit(spec: TopBarSpec, width: number): Fitted {
   const actions = told(spec)
-  const room = width - titleRoom(spec) - (spec.step ? STEP * 2 : 0) - (spec.back ? BUTTON : 0)
+  const room =
+    width -
+    titleRoom(spec) -
+    (spec.step ? STEP * 2 : 0) -
+    (spec.back ? BUTTON : 0) -
+    (spec.search ? BUTTON : 0)
   const wide = (list: TopBarAction[]) => list.reduce((sum, a) => sum + actionWidth(a), 0)
   const always = !!spec.more || spec.search === false
-  const slots = SLOTS - (spec.step ? 1 : 0)
+  const slots = Math.max(SLOTS_LEAST, SLOTS - (spec.step ? 1 : 0) - (spec.search ? 1 : 0))
   if (actions.length + (always ? 1 : 0) <= slots && wide(actions) + (always ? BUTTON : 0) <= room) {
     return { shown: actions, rest: [], more: always }
   }
