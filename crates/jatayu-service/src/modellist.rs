@@ -13,8 +13,8 @@
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
 use crate::service::Service;
-use jatayu_core::llm::openrouter;
 use jatayu_core::llm::{LLMProviderConfig, Provider};
+use jatayu_core::llm::{openrouter, vendor};
 use jatayu_core::speech::GOOGLE_ENDPOINT;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -109,7 +109,7 @@ pub async fn list_models(
     if endpoint.is_empty() {
         return Err(CommandError::new(codes::INVALID, "an address is needed to list models"));
     }
-    let host = endpoint_host(endpoint);
+    let host = vendor::host(endpoint);
     let provider = ProviderKind::of(&host);
     let key = match key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
         Some(typed) => Some(typed),
@@ -212,13 +212,6 @@ fn stored_key(
     Ok(None)
 }
 
-fn endpoint_host(endpoint: &str) -> String {
-    reqwest::Url::parse(endpoint)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
-        .unwrap_or_default()
-}
-
 /// Whose list this is, by the address's host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ProviderKind {
@@ -231,11 +224,13 @@ enum ProviderKind {
 
 impl ProviderKind {
     fn of(host: &str) -> Self {
+        // Each is the exact host: a subdomain of `openrouter.ai` is listed as
+        // any other server, though `vendor::is_openrouter` counts it.
         match host {
-            "api.openai.com" => Self::OpenAi,
-            "generativelanguage.googleapis.com" => Self::Google,
-            "api.anthropic.com" => Self::Anthropic,
-            "openrouter.ai" => Self::OpenRouter,
+            vendor::OPENAI_HOST => Self::OpenAi,
+            vendor::GOOGLE_HOST => Self::Google,
+            vendor::ANTHROPIC_HOST => Self::Anthropic,
+            vendor::OPENROUTER_HOST => Self::OpenRouter,
             _ => Self::Other,
         }
     }

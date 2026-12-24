@@ -2,12 +2,13 @@
 //! works out, inconclusive reasons, other changes and the status rules.
 
 mod support;
+
 use jatayu_core::measure::{
     Access, Circumstance, Observation, ObservedValue, Origin, context, eloquence, meetings,
 };
 use support::vault;
 
-use jatayu_core::agent::tools::{self, Domain, ToolContext};
+use jatayu_core::domain::Domain;
 use jatayu_core::health::{
     Activity, DoseChange, MedKind, MedSchedule, MedStatus, Medication, Workout,
 };
@@ -917,28 +918,6 @@ fn a_deciding_measure_that_is_deleted_leaves_the_others_to_be_judged() {
     let out = numbers(&v, &Access::everything(), &goal, &experiment.id);
     assert_eq!(out.measures.len(), 1);
     assert_eq!(out.inconclusive_because, None);
-}
-
-#[test]
-fn the_assistant_is_told_how_many_meetings_there_were_and_not_each_one() {
-    let dir = tempfile::tempdir().unwrap();
-    let v = vault(dir.path());
-    let pace = spoken(&v, "Pace", meetings::PACE);
-    let goal = a_goal(&v, "Slow down");
-    for i in 0..20 {
-        v.put_observation(&meeting(after(day(2026, 6, 1), i), &[(meetings::PACE, 150.0)])).unwrap();
-    }
-    let experiment = v.start_experiment(goal.id, june("Slower?", vec![pace.id]), STARTS).unwrap();
-    let ctx = ToolContext::new(&v, TODAY, "UTC");
-    let asked = serde_json::json!({ "goal": "Slow down", "experiment": experiment.id });
-    let out = tools::dispatch(&ctx, "experiment_numbers", &asked).unwrap();
-    let events = &out["measures"][0]["events"];
-    for side in ["before", "during"] {
-        assert_eq!(events[side]["count"], 10, "{events}");
-        assert_eq!(events[side]["median"], 150.0);
-        assert!(events[side].get("points").is_none(), "{events}");
-    }
-    assert!(!out.to_string().contains("headset"), "{out}");
 }
 
 /// An experiment with no measures of its own names none to decide, as every

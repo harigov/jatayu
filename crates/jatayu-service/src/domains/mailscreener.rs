@@ -691,7 +691,7 @@ fn to_core_error(e: CommandError) -> jatayu_core::error::Error {
 }
 
 /// The assistant's way to decide about a screened sender --
-/// [`jatayu_core::agent::tools::ScreenerHook`], over exactly the work the
+/// [`jatayu_assistant::tools::ScreenerHook`], over exactly the work the
 /// command above does, so the tool and a person's own click run the same
 /// code.
 ///
@@ -712,18 +712,18 @@ impl ToolMailScreener {
     }
 }
 
-impl jatayu_core::agent::tools::ScreenerHook for ToolMailScreener {
+impl jatayu_assistant::tools::ScreenerHook for ToolMailScreener {
     fn screen_sender(
         &self,
-        request: &jatayu_core::agent::tools::ScreenSenderRequest,
+        request: &jatayu_assistant::tools::ScreenSenderRequest,
     ) -> jatayu_core::error::Result<()> {
         let verdict = match request.verdict {
-            jatayu_core::agent::tools::ScreenVerdict::Allow => ScreenVerdict::Allow,
-            jatayu_core::agent::tools::ScreenVerdict::AllowOrganisation => {
+            jatayu_assistant::tools::ScreenVerdict::Allow => ScreenVerdict::Allow,
+            jatayu_assistant::tools::ScreenVerdict::AllowOrganisation => {
                 ScreenVerdict::AllowOrganisation
             }
-            jatayu_core::agent::tools::ScreenVerdict::Block => ScreenVerdict::Block,
-            jatayu_core::agent::tools::ScreenVerdict::Keep => ScreenVerdict::Keep,
+            jatayu_assistant::tools::ScreenVerdict::Block => ScreenVerdict::Block,
+            jatayu_assistant::tools::ScreenVerdict::Keep => ScreenVerdict::Keep,
         };
         let args = ScreenSenderArgs {
             account: request.account,

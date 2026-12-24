@@ -50,8 +50,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::future::BoxFuture;
+use jatayu_assistant::onscreen::OnScreen;
 use jatayu_core::ConversationId;
-use jatayu_core::agent::onscreen::OnScreen;
 use jatayu_core::speech::DeviceSpeech;
 use jatayu_service::Service;
 use jatayu_service::agent::Typist;

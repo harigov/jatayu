@@ -35,11 +35,12 @@ commits of their own, each with a test that failed first. They are listed below.
 
 ## What was done
 
-**Crates.** Four came out of `jatayu-service`, each of which builds and tests
-alone:
+**Crates.** Four came out of `jatayu-service` and one out of `jatayu-core`, each of
+which builds and tests alone:
 
 | Crate | Holds |
 |---|---|
+| `jatayu-assistant` | the assistant's tools and prompts, what is on screen, the briefs' text, dreaming |
 | `jatayu-service-base` | errors, the caller, events, the supervisor, the guarded HTTP client |
 | `jatayu-service-infer` | the engine worker's protocol and pool |
 | `jatayu-service-engines` | how a model is talked to: connection, pool, meter, refusals, streaming |
@@ -47,6 +48,11 @@ alone:
 
 `tests/layering.rs` holds the directions: nothing underneath names a feature,
 speech and local models name none, and `Service` gains no fields.
+
+`jatayu-assistant` stands on the core, which cannot name it, so editing a tool or a
+prompt no longer rebuilds the storage crates. The records it works with stay in the
+core, the assistant's own among them. A script moved it, and only paths changed,
+apart from a few methods that became traits because their types stayed behind.
 
 **Records and storage.** A record module no longer names storage, the vault or
 the assistant's tools. Each record kind's spellings, and whether an export
@@ -57,7 +63,10 @@ once.
 **Commands and tools.** A command says beside itself that it takes a password,
 is idle, or announces nothing. A tool says its effect, its gate and its
 summary beside where it is built. `offered_tools.txt` is what every kind of
-turn is offered, in order, so a change to it shows in a diff.
+turn is offered, in order, so a change to it shows in a diff. What follows an
+assistant's write, which changes to announce and what to wake, is one file,
+`agent/aftermath.rs`, for a chat turn and for a direct call. The two still
+differ where they did, and the differences are listed there.
 
 **Work in the background.** One set of helpers starts, waits and stops a
 worker. The minute's passes are an ordered list, `SWEEPS`, and the scheduler is
@@ -66,7 +75,12 @@ a folder with one file a job.
 **Speech, models and voice.** One table a vendor in the interface, for its names,
 addresses and what the setup wizard says of it. The speech, voice and picture
 cards answer where they send, and whether that takes a key, from one type
-(`Reach`). One place decides who has the microphone or the speakers.
+(`Reach`). One place decides who has the microphone or the speakers. A
+conversation by voice is a folder with one file a job: pacing, the turn,
+fillers, hearing, asking, dictation, updates, playback and reading aloud. The models
+that run here have a file for each kind, beside the one download they share. Whose
+an address is, and what each chat vendor wants written differently, is one
+file each.
 
 **Services on the internet.** Google's calendar and Microsoft's are one client
 and two values of it. A client for a host this application names is built one
@@ -104,22 +118,6 @@ sidebar's rows, and tests keep a second one from being written.
 
 ## What was left, and why
 
-Meant to be done, and stopped before it was so that this could ship:
-
-- **The assistant in a crate of its own.** The tools, the prompts, what is on
-  screen, the briefs' text, dreaming and `period_numbers` are about 57,000 lines of
-  `jatayu-core`, and editing one rebuilds the storage crates. The core no longer
-  depends on them: what is left is two `use` lines for `Domain`
-  (`vault/measured.rs`, `vault/experiments.rs`), two tests, and about twenty
-  `pub(crate)` items to make public. It is one mechanical move over about 180
-  files, for a day when no other branch is open.
-- **What follows an assistant's write, in one table.** A chat turn and a direct
-  call each decide which changes to announce and what to wake, in two places.
-- **`voice/session.rs` by job**: pacing, the turn, fillers, asking, dictation,
-  updates, playback and reading aloud, as `impl` blocks in child modules.
-- **`local/files.rs` by kind of model**, and each chat vendor's habits in one module
-  of `jatayu-service-engines`, beside the connection.
-
 Decided against:
 
 - **A crate for each domain, and splitting `Service`.** Both were judged to
@@ -140,7 +138,9 @@ Decided against:
 
 Known and unchanged, because each is a change in behaviour:
 
-- `run_tool` announces no change for most writes made from another program.
+- `run_tool` announces no change for most writes made from another program, and
+  does not wake the jobs, the scheduler or the downloads for some that a chat
+  turn does. `agent/aftermath.rs` lists them.
 - The Overview marks tomorrow's proposals as seen even when that card is off.
 - Writing assists, albums and recordings are not exported. The export table
   says so.
@@ -156,8 +156,9 @@ Known and unchanged, because each is a change in behaviour:
   of the commands that derive a key; the new one reads the command table, so a
   command that takes a password and does not say so fails it.
 - The goldens are unchanged: the command surface, the MCP tools, the wire
-  names, the change events, the card catalogue, the record schema, the frozen
-  vaults and the pinned labels.
+  names, the change events, the card catalogue, the frozen vaults and the pinned
+  labels. In the record schema, six descriptions name the new path of what they
+  point to, and nothing else changed.
 - A script compared each Rust function's body with the one before, token for
   token, so that reading went to those that had changed and not to those that
   had only moved.

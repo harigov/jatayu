@@ -141,7 +141,7 @@ pub(crate) fn scope_of(route: Option<Route>) -> (Scope, &'static str) {
 pub(crate) fn may(ctx: &Ctx, scope: Scope) -> bool {
     let minted_for_mcp = matches!(
         &ctx.caller,
-        Caller::Device(id) if jatayu_core::agent::tools::is_mcp_device_id(id)
+        Caller::Device(id) if jatayu_assistant::tools::is_mcp_device_id(id)
     );
     if minted_for_mcp { ctx.names(scope) } else { ctx.holds(scope) }
 }

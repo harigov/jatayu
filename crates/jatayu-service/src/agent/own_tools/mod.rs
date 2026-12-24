@@ -16,7 +16,7 @@ pub(in crate::agent) use proactive::*;
 pub(in crate::agent) use voice::*;
 pub(in crate::agent) use web::*;
 
-/// Whether a tool declared by this harness, rather than the core's catalogue
+/// Whether a tool declared by this harness, rather than the catalogue
 /// (whose tools say so themselves: [`tools::keeps`]), saves what later turns
 /// read as the person's own wishes. Today that is how a word is pronounced,
 /// which every later spoken turn applies; and, of the notices' tools, a

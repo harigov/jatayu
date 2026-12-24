@@ -166,7 +166,7 @@ pub struct SearchPage {
 ///
 /// Every method is synchronous. Indexing and searching are CPU- and
 /// disk-bound, not I/O-bound in the async sense, so the caller (the sync
-/// engine, or a tool in `agent/tools/mail.rs`) is expected to run these on a
+/// engine, or a tool in `jatayu-assistant/src/tools/mail.rs`) is expected to run these on a
 /// blocking pool rather than this trait growing a runtime dependency to do
 /// it itself.
 pub trait MailSearch: Send + Sync {
@@ -280,7 +280,7 @@ pub struct MailQuery {
     /// Never set by [`MailQuery::parse`] — there is no `account:` keyword in
     /// the syntax a person types, because which accounts a search may touch
     /// is a permission, not a preference. A caller (a tool in
-    /// `agent/tools/mail.rs`, the interface's search field once accounts
+    /// `jatayu-assistant/src/tools/mail.rs`, the interface's search field once accounts
     /// exist) sets this after parsing, from whatever the caller is allowed
     /// to see. See [`MailQuery::with_accounts`].
     pub accounts: Vec<String>,

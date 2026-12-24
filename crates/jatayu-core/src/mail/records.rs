@@ -1065,7 +1065,7 @@ pub struct Draft {
     pub updated_at: Timestamp,
     /// Who last changed `to`, `cc` or `bcc` on this draft *without* the
     /// person seeing it happen through compose -- set by `update_draft`
-    /// (`jatayu_core::agent::tools::mail`) when the caller is
+    /// (`jatayu_assistant::tools::mail`) when the caller is
     /// `Assistant` or `Mcp` and the call actually touched one of the three,
     /// cleared by `jatayu_service::domains::mail::save_draft` only when
     /// that save itself changes one of the three.

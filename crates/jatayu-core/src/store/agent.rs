@@ -254,7 +254,7 @@ pub trait AgentStore: Send + Sync {
     // ---- skills -----------------------------------------------------------
 
     /// Every skill, in the order they were created -- the order
-    /// [`crate::agent::system_prompt`] lists them in, which is what makes the
+    /// `jatayu_assistant::prompt::system_prompt` lists them in, which is what makes the
     /// index read the same way from one turn to the next rather than
     /// reshuffling with whatever order a backend's own storage happens to
     /// return them in.

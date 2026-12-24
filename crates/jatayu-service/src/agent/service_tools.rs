@@ -1,6 +1,6 @@
 //! What is so about each tool the service declares for itself.
 //!
-//! The core's catalogue says what each of its tools does. The tools built
+//! The assistant's catalogue says what each of its tools does. The tools built
 //! here in the service had nowhere to say it, so the facts were lists in
 //! other files. Each family now declares a [`ServiceTool`] per tool beside
 //! where its tools are built, and [`FAMILIES`] collects them.
@@ -9,7 +9,7 @@
 //! gate still reads its own rules. A test drives the gate with every spec
 //! and fails where the two disagree.
 
-use jatayu_core::agent::tools::Effect;
+use jatayu_assistant::tools::Effect;
 use serde_json::Value;
 
 /// One tool the service declares.
@@ -18,7 +18,7 @@ use serde_json::Value;
 #[cfg_attr(not(test), expect(dead_code))]
 pub(crate) struct ServiceTool {
     pub name: &'static str,
-    /// What running it does. For the core's tools this is about the vault;
+    /// What running it does. For the catalogue's tools this is about the vault;
     /// these also reach the computer, a page or a helper, so `Write` is a
     /// change to the vault or to this computer, and `Outward` is an act that
     /// somebody other than the owner sees.
@@ -137,8 +137,8 @@ mod tests {
     use super::*;
     use crate::agent::tests::{test_gate, test_vault};
     use crate::agent::*;
+    use jatayu_assistant::tools;
     use jatayu_core::ConversationId;
-    use jatayu_core::agent::tools;
     use serde_json::json;
     use std::collections::BTreeSet;
     use std::sync::atomic::Ordering;

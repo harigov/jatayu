@@ -992,9 +992,9 @@ impl Registry {
             // meta::run_tool` derives whether a call may act as the vault's
             // owner from this exact string, not from anything the request
             // sent. See [`Device::mcp`] and
-            // `jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX`.
+            // `jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX`.
             let id = if device.mcp {
-                format!("{}{}", jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX, device.id)
+                format!("{}{}", jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX, device.id)
             } else {
                 device.id.clone()
             };
@@ -1112,7 +1112,7 @@ impl Registry {
 
     fn record_proof_at(&self, caller: &Caller, at: jiff::Timestamp) {
         let (Caller::Device(id) | Caller::Desktop(id)) = caller else { return };
-        if jatayu_core::agent::tools::is_mcp_device_id(id) || !self.holds(id) {
+        if jatayu_assistant::tools::is_mcp_device_id(id) || !self.holds(id) {
             return;
         }
         lock(&self.proofs).insert(id.clone(), at);
@@ -1375,7 +1375,7 @@ impl Registry {
         let ctx = self.authenticate(token)?;
         let minted_for_mcp = matches!(
             &ctx.caller,
-            Caller::Device(id) if jatayu_core::agent::tools::is_mcp_device_id(id)
+            Caller::Device(id) if jatayu_assistant::tools::is_mcp_device_id(id)
         );
         let allowed = if minted_for_mcp { ctx.names(scope) } else { ctx.holds(scope) };
         if !allowed {
@@ -1420,7 +1420,7 @@ pub(crate) async fn authenticate_scoped(
     ctx.user = Some(user);
     let minted_for_mcp = matches!(
         &ctx.caller,
-        Caller::Device(id) if jatayu_core::agent::tools::is_mcp_device_id(id)
+        Caller::Device(id) if jatayu_assistant::tools::is_mcp_device_id(id)
     );
     let allowed = if minted_for_mcp { ctx.names(scope) } else { ctx.holds(scope) };
     if !allowed {
@@ -1561,7 +1561,7 @@ mod tests {
         // `Caller` it hands back -- see `Device::mcp`'s own doc.
         assert_eq!(
             ctx.caller,
-            Caller::Device(format!("{}{id}", jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX))
+            Caller::Device(format!("{}{id}", jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX))
         );
         assert!(ctx.holds(Scope::Tasks));
         assert!(!ctx.holds(Scope::Journals), "an issued token must not widen to everything");

@@ -663,7 +663,7 @@ fn resolve_entry(vault: &Vault, needle: &str) -> Result<jatayu_core::EntryId> {
 /// Run one of the assistant's tools.
 ///
 /// Through [`jatayu_service::Service::call`] rather than
-/// `jatayu_core::agent::tools::dispatch` directly, which is what this used
+/// `jatayu_assistant::tools::dispatch` directly, which is what this used
 /// to do: `dispatch` alone knows nothing about whether a tool is even on
 /// offer or about to delete something without asking, so this function used
 /// to carry its own copy of exactly the checks
@@ -691,7 +691,7 @@ pub(crate) fn run_tool(
     list: bool,
     confirm_destructive: bool,
 ) -> Result<()> {
-    use jatayu_core::agent::tools;
+    use jatayu_assistant::tools;
 
     if list {
         for tool in tools::available(&vault) {

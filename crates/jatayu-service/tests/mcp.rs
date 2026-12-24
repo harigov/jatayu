@@ -20,7 +20,7 @@
 
 use std::path::PathBuf;
 
-use jatayu_core::agent::tools::{self, Sensitivity};
+use jatayu_assistant::tools::{self, Sensitivity};
 use jatayu_service::command::effect_name;
 use jatayu_service::domains::meta::{scope_of, title_of};
 
@@ -129,7 +129,7 @@ fn no_tool_is_declared_twice() {
 
 /// The two service-level doors a `Sensitivity::Secret` domain's tools must
 /// never reach, checked against the real commands rather than against
-/// `tools::available_for` directly -- `jatayu_core::agent::tools`'s own
+/// `tools::available_for` directly -- `jatayu_assistant::tools`'s own
 /// `a_secret_domain_is_never_offered_to_a_model` already pins that half.
 ///
 /// No domain is `Secret` today: `Sensitivity::Secret`'s own module doc says

@@ -45,7 +45,7 @@ const MAX_AREA_CHARS: usize = 40;
 const MAX_HABIT_CHARS: usize = 60;
 
 /// What the model is told. In the second person and in the house style of
-/// [`jatayu_core::agent::system_prompt`]: what the work is, then the rules
+/// [`jatayu_assistant::prompt::system_prompt`]: what the work is, then the rules
 /// for each piece, then what to leave out.
 const SYSTEM: &str = "\
 You are helping somebody set up Jatayu, a personal assistant that lives alongside their journal, \

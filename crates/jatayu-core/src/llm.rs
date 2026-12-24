@@ -76,6 +76,7 @@ use crate::speech::{SpeechConfig, VoiceConfig};
 use serde::{Deserialize, Serialize};
 
 pub mod openrouter;
+pub mod vendor;
 
 /// Which family of API the model is spoken to over.
 ///
@@ -111,7 +112,7 @@ impl Provider {
     /// Where requests go when [`LLMProviderConfig::base_url`] is unset.
     pub fn default_base_url(&self) -> &'static str {
         match self {
-            Self::OpenAi => "https://api.openai.com/v1",
+            Self::OpenAi => vendor::OPENAI_BASE_URL,
         }
     }
 
@@ -651,7 +652,7 @@ impl DecisionApi {
             Self::TypeSafe => Some("https://api.typesafe.ai/v1/systemone"),
             Self::OpenAi => Some("https://api.openai.com/v1/decisions"),
             Self::Google => Some(crate::speech::GOOGLE_ENDPOINT),
-            Self::Llm => Some("https://api.openai.com/v1"),
+            Self::Llm => Some(vendor::OPENAI_BASE_URL),
             Self::Local => None,
         }
     }

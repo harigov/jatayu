@@ -219,12 +219,12 @@ pub struct SendMessage {
     pub conversation_id: ConversationId,
     pub prompt: String,
     /// What the person has on screen, by reference -- see
-    /// [`jatayu_core::agent::onscreen`] for why it is ids and not a
+    /// [`jatayu_assistant::onscreen`] for why it is ids and not a
     /// sentence. Turned into prose by the turn itself, where the vault and
     /// the mail gate are.
     ///
     /// Held as JSON until then and read with
-    /// [`jatayu_core::agent::onscreen::OnScreen::lenient`], so a
+    /// [`jatayu_assistant::onscreen::OnScreen::lenient`], so a
     /// reference this build cannot read -- an app or a kind added by a newer
     /// interface -- costs the context rather than refusing the message.
     #[serde(default)]

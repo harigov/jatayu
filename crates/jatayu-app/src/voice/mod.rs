@@ -28,8 +28,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use jatayu_assistant::onscreen::OnScreen;
 use jatayu_core::ConversationId;
-use jatayu_core::agent::onscreen::OnScreen;
 use jatayu_service::agent::Typist;
 use jatayu_service::error::CommandResult;
 use jatayu_service::voice::{VoiceEvent, VoiceInput, VoiceOutput};

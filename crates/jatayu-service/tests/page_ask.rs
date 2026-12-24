@@ -8,8 +8,8 @@
 //! Chat Completions shape, one scripted answer per request, every request
 //! kept.
 
+use jatayu_assistant::tools::{self, Effect, PRIVATE_DOMAINS};
 use jatayu_core::ConversationId;
-use jatayu_core::agent::tools::{self, Effect, PRIVATE_DOMAINS};
 use jatayu_core::agent::{Message, Role};
 use jatayu_core::prompt::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN};
 use jatayu_service::Service;

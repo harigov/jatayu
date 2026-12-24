@@ -49,6 +49,11 @@ pub(super) async fn extension_status(
     (Some(status), note)
 }
 
+/// The token the extension knows this app by, when it is installed.
+pub(crate) fn gnome_token() -> Option<String> {
+    GnomeConfig::load(&jatayu_vault::config_dir()).map(|config| config.token)
+}
+
 /// An app that was updated brings its extension with it.
 pub(super) fn update_extension() {
     gnome::update_files();

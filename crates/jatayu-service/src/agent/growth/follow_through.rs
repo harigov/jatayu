@@ -496,7 +496,10 @@ fn step_line(s: &Step) -> String {
 fn owner_of(vault: &Vault) -> Owner {
     let profile = vault.profile().unwrap_or_default();
     let name = format!("{} {}", profile.first_name.trim(), profile.last_name.trim());
-    Owner { addresses: jatayu_core::brief::own_addresses(vault), name: name.trim().to_string() }
+    Owner {
+        addresses: jatayu_assistant::brief::own_addresses(vault),
+        name: name.trim().to_string(),
+    }
 }
 
 /// The names of everybody in a meeting but the person: the guests, as the
@@ -639,7 +642,7 @@ fn delegated_block(vault: &Vault, now: Timestamp) -> String {
         let delegated = project
             .tags
             .iter()
-            .any(|t| t.trim().eq_ignore_ascii_case(jatayu_core::brief::DELEGATED_TAG));
+            .any(|t| t.trim().eq_ignore_ascii_case(jatayu_assistant::brief::DELEGATED_TAG));
         if !delegated || !project.status.is_open() {
             continue;
         }

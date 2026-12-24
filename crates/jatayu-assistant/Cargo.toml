@@ -1,0 +1,27 @@
+[package]
+name = "jatayu-assistant"
+description = "Jatayu's assistant: its tools, its prompts and what it is told"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+jatayu-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+blake3.workspace = true
+url = "2"
+
+[dev-dependencies]
+# The tools are tried end to end against a real vault, and mail is ingested
+# as the sync engine would.
+jatayu-core = { workspace = true, features = ["testing"] }
+jatayu-vault.workspace = true
+jatayu-mail.workspace = true
+tempfile = "3"

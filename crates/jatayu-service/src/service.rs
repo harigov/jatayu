@@ -19,6 +19,7 @@
 //! was given a path. A service is handed a vault; it does not go looking.
 
 use crate::agent::Pending;
+use crate::agent::aftermath::{change_for, wakes_practice};
 use crate::clock::{Clock, SystemClock};
 use crate::command;
 use crate::ctx::Ctx;
@@ -1165,7 +1166,7 @@ impl Service {
     /// The one place "a mail write just happened for `account`" is said,
     /// shared by a person's own click (`domains::mail`'s `batch_op` and
     /// `send_draft`) and an assistant's or MCP's, through
-    /// [`jatayu_core::agent::tools::ToolContext::after_mail_write`]
+    /// [`jatayu_assistant::tools::ToolContext::after_mail_write`]
     /// (wired to this in `agent.rs` and `domains::meta`). Two things,
     /// always together: [`Service::notify_outbox`], so the write's own
     /// outbox op (if it enqueued one) is drained the moment it can be
@@ -1885,7 +1886,7 @@ impl Service {
         let mut caller_withheld =
             if asks_only { Vec::new() } else { crate::domains::meta::withheld_domains(&ctx, None) };
         if read_only {
-            for domain in jatayu_core::agent::tools::PRIVATE_DOMAINS {
+            for domain in jatayu_assistant::tools::PRIVATE_DOMAINS {
                 if !caller_withheld.contains(domain) {
                     caller_withheld.push(*domain);
                 }
@@ -1942,7 +1943,7 @@ impl Service {
             on_screen: args
                 .on_screen
                 .as_ref()
-                .and_then(jatayu_core::agent::onscreen::OnScreen::lenient),
+                .and_then(jatayu_assistant::onscreen::OnScreen::lenient),
             page: args.page,
             channel: sink,
             // Somebody is sitting in front of this one, so a destructive call
@@ -2005,24 +2006,10 @@ impl Service {
         origin: Option<String>,
     ) {
         for (kind, ids) in &turned.wrote {
-            // A card the assistant added has its questions still to be written.
-            if *kind == crate::events::Kind::PracticeItem {
+            if wakes_practice(*kind) {
                 crate::practice::task::wake(self);
             }
-            // One or the other, never both -- `Change`'s own contract, and
-            // the same split every `command!` row with a `change:` makes
-            // between its `id` and `ids` forms.
-            let (id, ids) = match ids.as_slice() {
-                [only] => (Some(only.clone()), Vec::new()),
-                _ => (None, ids.clone()),
-            };
-            self.events().changed(crate::events::Change {
-                kind: *kind,
-                op: crate::events::Op::Updated,
-                id,
-                ids,
-                origin: origin.clone(),
-            });
+            self.events().changed(change_for(*kind, ids.clone(), origin.clone()));
         }
         self.events().changed(crate::events::Change {
             kind: crate::events::Kind::Conversation,

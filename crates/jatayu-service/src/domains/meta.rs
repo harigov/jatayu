@@ -29,12 +29,13 @@
 //! [`Scope::Any`]: crate::ctx::Scope::Any
 
 use crate::agent::ToolHost;
+use crate::agent::aftermath::{Door, carry_out, change_of_direct_call, follow_ups};
 use crate::command;
 use crate::ctx::{Caller, Ctx};
 use crate::error::{CommandError, CommandResult, codes};
-use crate::events::{Change, Kind, Op};
+use crate::events::{Change, Kind};
 use crate::service::{PROTOCOL, Service, blocking};
-use jatayu_core::agent::tools::{self, Caller as ToolCaller};
+use jatayu_assistant::tools::{self, Caller as ToolCaller};
 use jatayu_core::model::local_date_in;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,7 +57,7 @@ use super::Nothing;
 /// `devices.json` the ordinary `/v1/call/{name}` route authenticates
 /// against, so a client holding nothing but that token could `POST
 /// /v1/call/run_tool` with no `caller` at all and be read by
-/// [`require_permission`](jatayu_core::agent::tools::mail) as the vault's
+/// [`require_permission`](jatayu_assistant::tools::mail) as the vault's
 /// owner acting directly -- skipping every per-account `mcp_access` switch,
 /// including `send`, which defaults to off.
 ///
@@ -84,7 +85,7 @@ pub enum WireCaller {
 /// doc for the bypass this closes.
 ///
 /// - A connection authenticated as an MCP-issued device (its id carries
-///   `jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX`, stamped there by
+///   `jatayu_assistant::tools::MCP_DEVICE_ID_PREFIX`, stamped there by
 ///   `auth::Registry::authenticate` and nowhere else) can *never* be read as
 ///   the vault's owner acting directly, no matter what -- or whether -- the
 ///   body claims. `caller: None` on such a connection is not "the owner",
@@ -103,7 +104,7 @@ pub enum WireCaller {
 fn resolve_caller(ctx: &Ctx, claimed: Option<WireCaller>) -> CommandResult<Option<ToolCaller>> {
     let device_is_mcp = matches!(
         &ctx.caller,
-        Caller::Device(id) if jatayu_core::agent::tools::is_mcp_device_id(id)
+        Caller::Device(id) if jatayu_assistant::tools::is_mcp_device_id(id)
     );
     match (device_is_mcp, claimed) {
         (true, Some(WireCaller::Mcp { client })) => Ok(Some(ToolCaller::Mcp { client })),
@@ -310,7 +311,7 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
     // carry from one it can, and asking about the domain first is what keeps
     // the two answers indistinguishable from outside.
     ctx.require(scope_of(tool.domain))?;
-    // Stamped on the `Change` this call may raise -- see `mail_tool_change_kind`
+    // Stamped on the `Change` this call may raise -- see `change_of_direct_call`
     // -- exactly as `Command::invoke` stamps its own, so a client that made
     // this write itself does not reload because of it. Read off `ctx` here,
     // before it is shadowed below by the `ToolContext` built for the tool
@@ -395,9 +396,7 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
     };
 
     let tz = svc.zone_name();
-    let service = svc.clone();
-    let stocks_written = crate::agent::writes_stocks(&args.name);
-    let result = blocking(move || {
+    let (result, later) = blocking(move || {
         // Every call through this command is its own "turn" for
         // rate-limiting purposes -- there is no multi-call model turn here,
         // only ever one call per `run_tool` invocation -- so a fresh,
@@ -437,12 +436,12 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
             });
         let mut result = result.map_err(CommandError::from)?;
         crate::websearch::settle_cover(&vault, cover, &mut result);
-        // See `mail_tool_change_kind`'s own doc: this is `run_tool`'s
+        // See `change_of_direct_call`'s own doc: this is `run_tool`'s
         // equivalent of the `change:` a row in `command::COMMANDS` declares
         // for itself, for the one row -- this one -- whose actual effect
         // depends on which tool it named rather than being fixed at the
         // table.
-        if let Some((kind, op)) = mail_tool_change_kind(&args.name) {
+        if let Some((kind, op)) = change_of_direct_call(&args.name) {
             if matches!(kind, Kind::Settings | Kind::Board | Kind::Stock | Kind::Subscription)
                 || dispatched.is_empty()
             {
@@ -467,73 +466,20 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
                 );
             }
         }
-        // Unfollowing company results turns them off on every stock.
-        if args.name == "unfollow_source" {
-            svc.events().changed(Change::new(Kind::Stock, Op::Updated));
-        }
-        // A job queued from a script or an MCP client is picked up now, the
-        // way one the rail's assistant starts is, rather than at the worker's
-        // next fallback look.
-        if args.name == "start_research" {
-            svc.wake_jobs();
-        }
-        // Likewise the questions of a card a tool has added.
-        if tool.domain == tools::Domain::Practice && tool.effect != tools::Effect::Read {
-            crate::practice::task::wake(&svc);
-        }
-        Ok(result)
+        // What else the tool leaves to be done: see `follow_ups`. A bell is
+        // rung here; what needs the network is handed out of the blocking pool
+        // and waited for below.
+        let later: Vec<_> = follow_ups(&args.name, Door::Direct)
+            .iter()
+            .filter_map(|&follow_up| carry_out(&svc, follow_up))
+            .collect();
+        Ok((result, later))
     })
     .await?;
-    if stocks_written {
-        crate::agent::after_stock_write(&service).await;
+    for network in later {
+        network.await;
     }
     Ok(result)
-}
-
-/// The `(Kind, Op)` equivalent, for a mail tool run through [`run_tool`], to
-/// what the matching direct command in `domains::mail` declares on its own
-/// row via `change:` -- see [`crate::command::Command::change`]'s own doc
-/// for what that ordinarily does and why `run_tool` cannot lean on the same
-/// mechanism: `Command::invoke` reads a `(Kind, Op)` fixed per row and an id
-/// out of that row's own *arguments*, both fixed at compile time, whereas
-/// `run_tool` is one row for the whole tool catalogue, each tool shaped
-/// differently. This is `run_tool`'s own copy of the fact this function
-/// pairs with [`crate::events::emit_touched`], which reads the touched
-/// record's id back out of what the tool's own dispatch collected, the
-/// same collector every other write in this application now goes through.
-///
-/// Before this existed, a mail write made through `run_tool` -- an MCP
-/// archive, a scheduled auto-draft, `send_draft`'s own queued send --
-/// raised nothing on [`Service::events`] at all, despite `run_tool` being
-/// listed in `command`'s own `a_command_that_writes_says_what_it_touched`
-/// test as an intentional exception on the theory that "its effect is
-/// whatever tool it ran, which announces its own" -- a claim that was not
-/// true until this function made it true. `jatayu_server::mcp`'s module
-/// doc rests its whole account of the undo window on exactly this: a change
-/// event a window could act on the moment an MCP send is queued.
-///
-/// `None` for a read, for `respond_to_invite` (whose direct command
-/// counterpart declares no `change:` of its own either -- an invitation's
-/// reply lives on the message a thread already re-reads, not on a
-/// [`Kind`] any list is drawn from), and for anything this table simply
-/// does not yet name.
-fn mail_tool_change_kind(name: &str) -> Option<(Kind, Op)> {
-    match name {
-        "draft_reply" | "draft_message" => Some((Kind::Draft, Op::Created)),
-        "update_draft" | "send_draft" | "discard_draft" => Some((Kind::Draft, Op::Updated)),
-        "mark_read" | "mark_unread" | "star_thread" | "unstar_thread" | "label_thread"
-        | "move_thread" | "snooze_thread" | "unsnooze_thread" | "archive_thread"
-        | "trash_thread" | "file_mail_from" | "screen_sender" => Some((Kind::Thread, Op::Updated)),
-        "save_mail_category" | "delete_mail_category" => Some((Kind::Settings, Op::Updated)),
-        "arrange_board" => Some((Kind::Board, Op::Updated)),
-        "save_stock" => Some((Kind::Stock, Op::Updated)),
-        "remove_stock" => Some((Kind::Stock, Op::Deleted)),
-        "mark_subscription" => Some((Kind::Subscription, Op::Updated)),
-        "add_practice_cards" | "add_practice_case" | "record_practice_answer" => {
-            Some((Kind::PracticeItem, Op::Updated))
-        }
-        _ => None,
-    }
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[
@@ -566,7 +512,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "run_tool", scope: Any, effect: Write,
         // Its effect is whatever tool it ran, which announces its own -- literally,
         // now: `run_tool` raises the matching `Change` itself, off a table keyed by
-        // tool name (`mail_tool_change_kind`), because this row's own `(Kind, Op)`
+        // tool name (`change_of_direct_call`), because this row's own `(Kind, Op)`
         // cannot be fixed at the table the way every other row's can. Flagged here
         // anyway, not given a `change:`, because the test checks the table
         // `Command::invoke` reads to decide *whether* to raise one -- `self.change`,

@@ -17,8 +17,10 @@ A path that starts with a crate leaves out `crates/`.
   second timer loop is what this page exists to prevent.
 - **Put a thing in the lowest crate that can hold it.** What a record is and
   what may be done with it: `jatayu-core`, which opens no socket and starts no
-  task. What needs the network, a clock or a model: the service. What needs a
-  window, a microphone or a tray: `jatayu-app`. Three tests hold the layers:
+  task. What the assistant does with records and is told: `jatayu-assistant`,
+  on top of the core. What needs the network, a clock or a model: the service.
+  What needs a window, a microphone or a tray: `jatayu-app`. Three tests hold the
+  layers:
   `jatayu-core/tests/layering.rs`, `jatayu-service/tests/boundaries.rs` and
   `jatayu-os/tests/platform_convention.rs`. Their lists of exceptions only
   get shorter.
@@ -78,7 +80,7 @@ A command of **this computer**, not of the vault, is a Tauri command in
 ## A tool for the assistant
 
 - **It reads or changes records.** One `tool!` entry in the file of its domain
-  in the assistant's `tools/`, added to that file's list. The catalogue's tests
+  in `jatayu-assistant/src/tools/`, added to that file's list. The catalogue's tests
   ask what it keeps, what it hears, and whether what it deletes can be named.
   Then regenerate `jatayu-service/mcp.json`. A tool that must not be offered to
   other programs goes in `NOT_OVER_MCP` in the same `mod.rs`.
@@ -86,9 +88,12 @@ A command of **this computer**, not of the vault, is a Tauri command in
   a spec and a builder side by side in its family's file, in
   `jatayu-service/src/agent/`. The spec says its effect, whether it asks first,
   and its line on the card. A tool with no spec fails a test.
-- **What follows a write**, for either, is said for each door it can come through:
-  the conversation's in `jatayu-service/src/agent/`, a direct call's in
-  `run_tool` in `jatayu-service/src/domains/meta.rs`. Decide both.
+- **What follows a write**, for either, is said in
+  `jatayu-service/src/agent/aftermath.rs`, for each door it can come through: a
+  turn, and a direct call from another program. The kind of record that changed is
+  `written` for a turn and `change_of_direct_call` for a direct call. What to
+  wake or fetch is a row of `follow_ups`, for both. **By hand**: decide both
+  doors. A test fails for a row that no turn carries out.
 
 `jatayu-service/tests/offered_tools.txt` is every tool each kind of turn is
 offered, in order. Read its diff: a tool in the wrong kind of turn is a
@@ -132,14 +137,16 @@ and what is it called. They are answered once, on the type in core.
 | Kind | Core | Service | Interface |
 |---|---|---|---|
 | Chat, speaking the OpenAI way | nothing | nothing | a preset in `ui/src/lib/models/vendors.ts` if people should be offered it by name |
-| Chat, with a difference | nothing | the vendor's facts, in `jatayu-service-engines/src/llm/` | the preset |
+| Chat, with a difference | its host, in `jatayu-core/src/llm/vendor.rs` | what it wants written differently, in `jatayu-service-engines/src/llm/dialect.rs` | the preset |
 | Listening | a `TranscriberConfig` | a `Transcriber` in `jatayu-service/src/speech/transcribe/` | the preset |
 | Speaking | a `SynthesiserConfig` | a `Synthesiser` in `jatayu-service/src/speech/synth/` | the preset |
 | Pictures | an image engine | a painter in `jatayu-service/src/images/` | the preset |
 
-A **model that runs here** is a row in the catalogue in
-`jatayu-service/src/local/files.rs`: its files, their sizes and their checksums. The
-download, the progress and the check are shared. Its name and voices, for the
+A **model that runs here** is an entry in the file of its kind in
+`jatayu-service/src/local/files/` (`speech.rs`, `filters.rs`, `decision.rs`, `voice.rs`,
+`image.rs`): its files, their sizes and their checksums. A line in `CATALOGUE`, in
+`mod.rs` there, lists it. The download, the progress and the check are shared, in
+`download.rs`. Its name and voices, for the
 picker, are in `ui/src/lib/models/local-voices.ts` or beside it, and a test
 compares them with the Rust.
 

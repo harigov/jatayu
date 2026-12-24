@@ -325,7 +325,7 @@ fn to_core_error(e: CommandError) -> jatayu_core::error::Error {
     jatayu_core::error::Error::Invalid(e.message)
 }
 
-impl jatayu_core::agent::tools::CalendarWriter for ToolCalendarWriter {
+impl jatayu_assistant::tools::CalendarWriter for ToolCalendarWriter {
     fn create(
         &self,
         calendar: CalendarId,

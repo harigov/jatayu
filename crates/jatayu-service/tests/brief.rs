@@ -2,7 +2,8 @@
 //! message, the turn is offered only tools that read, and what the model
 //! wrote is taken apart and kept on the run. Uses `tests/dream.rs`'s harness.
 
-use jatayu_core::brief::{BriefKind, DIGEST_MARKER};
+use jatayu_assistant::brief::DIGEST_MARKER;
+use jatayu_core::brief::BriefKind;
 use jatayu_core::routine::{Outcome, RoutineRun};
 use jatayu_service::Service;
 use std::sync::{Arc, Mutex};

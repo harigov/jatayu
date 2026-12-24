@@ -1,5 +1,5 @@
 //! Making and changing files: the one door between the assistant's tools
-//! ([`jatayu_core::agent::tools`]' `making`) and each format's own writer and
+//! (`jatayu_assistant::tools`' `making`) and each format's own writer and
 //! loader in [`super::formats`].
 //!
 //! - [`write`] turns a [`Source`] into a file of a format its family is

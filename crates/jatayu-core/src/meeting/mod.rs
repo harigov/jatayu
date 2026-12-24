@@ -749,7 +749,7 @@ impl Transcript {
     /// One turn of dialogue: `[mm:ss] Name: text`, or `[h:mm:ss] Name: text`
     /// past an hour. Broken out of [`Transcript::as_lines`] so a caller
     /// paging through a long transcript -- `get_transcript`, in
-    /// `agent::tools::meetings` -- can format one segment at a time without
+    /// `jatayu_assistant::tools::meetings` -- can format one segment at a time without
     /// building the whole thing first only to slice it.
     pub fn line(&self, seg: &Segment) -> String {
         let name = self.speaker(seg.speaker).map(|s| s.label.as_str()).unwrap_or("Unknown");

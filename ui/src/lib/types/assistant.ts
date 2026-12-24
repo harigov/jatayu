@@ -226,7 +226,7 @@ export interface QuietHours {
 
 // ── What is on screen, for the assistant ─────────────────────────────────
 //
-// `agent::onscreen` in the core. References, not prose: the service looks
+// `jatayu_assistant::onscreen`, in Rust. References, not prose: the service looks
 // each one up and describes it through the same mail gate the assistant's
 // tools use -- see that module's docs, and `lib/shell/onscreen.ts` for the
 // interface's half.
@@ -734,8 +734,8 @@ export interface LibrarySkillEntry {
  * before they go to a helper (a coding agent) Jatayu follows, when it was not
  * sure they were theirs, heard right or making sense: the subject's first line
  * is `To <helper>: "<words>"`, and a second line, when there is one, says why.
- * See `agent::tools::mail`'s module docs in the
- * Rust core, `ConfirmGate` in the service, and the service's `browser`
+ * See `jatayu_assistant::tools::mail`'s module docs in the
+ * assistant crate, `ConfirmGate` in the service, and the service's `browser`
  * module, for the whole of the reasoning behind each.
  */
 export const CONFIRM_KINDS = [

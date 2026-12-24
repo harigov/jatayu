@@ -76,8 +76,8 @@ are unchanged apart from doc comments naming moved modules.
 **Core**
 - `zone`, `text`, `markup`, `urlenc` and `hex`: one copy each of what was
   written out across the domain modules.
-- `agent.rs` keeps the settings and tools; `agent/records.rs` and
-  `agent/prompt.rs` hold the records and the prompt builders.
+- `agent/records.rs` holds the records; the tools and the prompt builders
+  are `jatayu-assistant`, in `src/tools/` and `src/prompt.rs`.
 - `record.rs`: one `record_descriptors!` table instead of 55 identical impls.
 - `vault/`: one `with_secrets`/`with_agent`; typed accessors on `Unlocked`
   (`u.mail()?`, `u.money()?`, `u.subkey(..)`); `SecretKey::keyed_id` keeps the

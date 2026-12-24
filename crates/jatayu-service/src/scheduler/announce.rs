@@ -33,7 +33,7 @@ pub(super) fn has_script_to_say(run: &RoutineRun) -> bool {
 /// on the run, where the log shows it: a voice that is not set up, a disk that
 /// is full. The audio is only ever missing, never the brief. A brief with no
 /// audio has not told anybody anything, so the next podcast covers its
-/// stories again (`jatayu_core::brief::podcast_digest`).
+/// stories again (`jatayu_assistant::brief::podcast_digest`).
 pub(super) async fn render_podcast(
     service: &Arc<Service>,
     vault: &Arc<Vault>,
@@ -44,7 +44,7 @@ pub(super) async fn render_podcast(
     let Rendering { run, news } = rendering;
     let Some(brief) = run.brief.as_deref() else { return };
     let Some(script) = brief.script.clone() else { return };
-    let name = jatayu_core::brief::podcast_title(brief.day);
+    let name = jatayu_assistant::brief::podcast_title(brief.day);
     // Left off when the scheduler is told to stop, as a run waiting on an
     // answer is: a quarter of an hour of speech takes minutes, and quitting
     // should not wait for them. Dropped, the render writes nothing.

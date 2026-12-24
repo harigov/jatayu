@@ -4,8 +4,8 @@
 //! deleted thing, a file's reference and a measure each name the domain that
 //! may see them, and the record model must not depend on the assistant.
 //!
-//! Whether a vault can serve a domain is asked of the vault, so
-//! `Domain::available` is declared beside the tools that ask it.
+//! Whether a vault can serve a domain is asked of the vault, by the tools: a
+//! trait of theirs gives `Domain` its `available`.
 
 use crate::record::RecordKind;
 
@@ -25,54 +25,50 @@ pub enum Domain {
     Purpose,
     /// The assistant's own standing work.
     Routines,
-    /// Work it takes on in the background -- see `agent::tools::jobs`.
+    /// Work it takes on in the background -- see `jatayu_assistant::tools::jobs`.
     Jobs,
     Agent,
-    /// Mailboxes, threads, drafts and the outbox -- see `agent::tools::mail`.
+    /// Mailboxes, threads, drafts and the outbox -- see `jatayu_assistant::tools::mail`.
     ///
     /// Availability here only asks what every other domain asks: does the
     /// backend store this at all. *Which* mail tools a given caller actually
     /// sees is a second, caller-shaped question -- whether any account
-    /// permits them -- that [`available`] does not ask and [`available_for`]
-    /// does; see that function and `agent::tools::mail::offered_to`.
-    ///
-    /// [`available`]: crate::agent::tools::available
-    /// [`available_for`]: crate::agent::tools::available_for
+    /// permits them -- that `jatayu_assistant::tools::available` does not ask and `jatayu_assistant::tools::available_for`
+    /// does; see that function and `jatayu_assistant::tools::mail::offered_to`.
     Mail,
     /// Meeting notes: the recording history and the transcripts kept beside
-    /// them -- see `agent::tools::meetings`. Read-only: nothing here starts
+    /// them -- see `jatayu_assistant::tools::meetings`. Read-only: nothing here starts
     /// a recording or names a speaker, both of which need the pipeline
     /// `jatayu_service::meeting` owns.
     Meetings,
     /// The Feed: what somebody follows, and the stories it brings -- see
-    /// `agent::tools::news`.
+    /// `jatayu_assistant::tools::news`.
     News,
     /// Money: accounts, transactions, categories, budgets, subscriptions and
-    /// stocks -- see `agent::tools::money` and `agent::tools::stocks`. Never a credential: no tool here reads the
+    /// stocks -- see `jatayu_assistant::tools::money` and `jatayu_assistant::tools::stocks`. Never a credential: no tool here reads the
     /// Plaid keys or a link's token, and none could.
     Money,
     /// Screen time: how long went on which apps and sites -- see
-    /// `agent::tools::screentime`. Read-only, and never a window title.
+    /// `jatayu_assistant::tools::screentime`. Read-only, and never a window title.
     ScreenTime,
     /// Files: finding, reading and organising what is in the files folder
-    /// and the sealed files -- see `agent::tools::files`. Gated by
+    /// and the sealed files -- see `jatayu_assistant::tools::files`. Gated by
     /// [`crate::files::FilesSettings::assistant_access`].
     Files,
     /// Health: what a watch measured, medications and doses, conditions,
-    /// labs, documents and meals -- see `agent::tools::health`. Never a
+    /// labs, documents and meals -- see `jatayu_assistant::tools::health`. Never a
     /// dose change or a diagnosis.
     Health,
     /// Practice: what somebody is getting better at, and the cards and cases
-    /// for it -- see `agent::tools::practice`.
+    /// for it -- see `jatayu_assistant::tools::practice`.
     Practice,
 }
 
 /// The domains private enough that an MCP client reaches them only through a
 /// token that names each one, a background job never reaches them at all, and
 /// a tool of another domain that could hand one of their records over leaves
-/// it out for a caller that may not see it ([`ToolContext::withheld`]).
+/// it out for a caller that may not see it (`jatayu_assistant::tools::ToolContext::withheld`).
 ///
-/// [`ToolContext::withheld`]: crate::agent::tools::ToolContext::withheld
 ///
 /// One list, read by `jatayu-server`'s `mcp.rs`, `jatayu-service`'s
 /// `domains::meta` and its agent's job tools, so that a fifth such domain is
@@ -225,7 +221,7 @@ impl Domain {
             // (masks only). Its risk is handled the mail way: every money
             // read taints the turn, so a fetch after one asks first, and a
             // transaction's description -- often the sender's own words --
-            // reaches the model as untrusted text. See `agent::tools::money`
+            // reaches the model as untrusted text. See `jatayu_assistant::tools::money`
             // and the service's `ConfirmGate`.
             | Domain::Money
             // Which apps and sites, for how long: private, but the person's
@@ -246,12 +242,12 @@ impl Domain {
             // taints the turn, and what a stranger wrote -- a document's text,
             // a food database's names, a source's device names -- reaches the
             // model as untrusted text. No tool changes a dose or a plan
-            // without the person. See `agent::tools::health`.
+            // without the person. See `jatayu_assistant::tools::health`.
             | Domain::Health => Sensitivity::Ordinary,
             // What somebody is learning and keeps getting wrong: private, but
             // the person's own and the point of asking. A card may have been
             // kept from a stranger's words, so what a tool reads back is
-            // marked with where it came from. See `agent::tools::practice`.
+            // marked with where it came from. See `jatayu_assistant::tools::practice`.
             Domain::Practice => Sensitivity::Ordinary,
         }
     }
@@ -261,11 +257,9 @@ impl Domain {
 /// actually does -- a `RecordKind::Proposal` names work the assistant
 /// prepared, not a domain of its own, and answers `None`. Coarser than
 /// [`RecordKind`] on purpose, the same way [`Domain::sensitivity`] and
-/// [`available`] already are: several kinds share one domain (`Project`,
+/// `jatayu_assistant::tools::available` already are: several kinds share one domain (`Project`,
 /// `Task` and `Block` are all `Domain::Tasks`), because a tool list is
 /// offered per domain, not per table.
-///
-/// [`available`]: crate::agent::tools::available
 impl TryFrom<RecordKind> for Domain {
     type Error = ();
 
@@ -346,10 +340,8 @@ impl TryFrom<RecordKind> for Domain {
 /// password it is exfiltration, and no amount of confirming makes that a risk
 /// worth carrying for the convenience of asking an assistant about it.
 ///
-/// So a `Secret` domain is absent from [`available`], which is what both the
+/// So a `Secret` domain is absent from `jatayu_assistant::tools::available`, which is what both the
 /// model and the palette read. There is no flag to turn it on.
-///
-/// [`available`]: crate::agent::tools::available
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sensitivity {
     /// Private, like everything here, and reachable by the assistant.

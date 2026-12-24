@@ -18,7 +18,7 @@ use crate::service::Service;
 
 /// The marker between a run's instructions and its digest: the dream's own,
 /// since a daytime run is a run of the nightly dream.
-pub use jatayu_core::dream::DIGEST_MARKER;
+pub use jatayu_assistant::dream::DIGEST_MARKER;
 
 /// Stuck tasks listed.
 const STUCK_SHOWN: usize = 8;
@@ -117,8 +117,11 @@ fn sections(service: &Arc<Service>, vault: &Vault, with_yesterday: bool) -> Stri
     section(&mut out, "How they want you to work", &how_to_work(&settings));
     section(&mut out, "Their priorities", &priorities(&book, today));
     // `today` turns at four, so the nightly run reads the day it is planning.
-    let plans =
-        jatayu_core::dream::plans_for_run(vault, today, jatayu_core::dream::PLAN_BUDGET_CHARS);
+    let plans = jatayu_assistant::dream::plans_for_run(
+        vault,
+        today,
+        jatayu_assistant::dream::PLAN_BUDGET_CHARS,
+    );
     section(&mut out, "Plans they agreed to", &plans.join("\n\n"));
     section(&mut out, "The picture as it stands", &picture(vault));
     section(&mut out, "Goals and projects", &goals_and_projects(vault));
@@ -555,7 +558,7 @@ fn calendar(vault: &Vault, situation: &Situation, now: &Zoned) -> String {
 /// What the nightly dream saw of yesterday, as the dream reads it.
 fn yesterday(vault: &Vault, now: &Zoned, tier: jatayu_core::llm::ModelTier) -> String {
     let mail = crate::brief::readable_mail_accounts(vault, tier);
-    match jatayu_core::dream::digest(vault, DreamScope::Day, now, &mail) {
+    match jatayu_assistant::dream::digest(vault, DreamScope::Day, now, &mail) {
         Ok(d) if !d.is_empty() => cut(&d.to_markdown(), YESTERDAY_CHARS),
         _ => String::new(),
     }

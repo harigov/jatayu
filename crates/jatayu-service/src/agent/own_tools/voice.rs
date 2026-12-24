@@ -276,7 +276,7 @@ pub(in crate::agent) fn read_brief_tool(vault: Arc<Vault>) -> PortableDynamicToo
                         )?),
                         None => None,
                     };
-                    let run = jatayu_core::brief::newest(&vault, kind)
+                    let run = jatayu_assistant::brief::newest(&vault, kind)
                         .map_err(|e| ToolExecutionError::other(e.to_string()))?
                         .ok_or_else(|| {
                             ToolExecutionError::invalid_args(

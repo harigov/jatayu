@@ -838,21 +838,3 @@ fn attention_wire_names_are_pinned() {
     assert_eq!(Attention::Nudge.as_str(), "nudge");
     assert_eq!(Attention::Push.as_str(), "push");
 }
-
-#[test]
-fn the_plan_prompts_speak_of_attention_plans_and_sessions() {
-    use jatayu_core::agent::proactive::prompts::{KICKOFF, PLANS, PLAYBOOK};
-    for text in [PLAYBOOK, PLANS, KICKOFF] {
-        assert!(text.contains("attention"), "attention is named");
-    }
-    for text in [PLAYBOOK, KICKOFF] {
-        assert!(text.contains("write_plan"), "plans are written with write_plan");
-        assert!(text.contains("plan_sessions"), "sessions are written with plan_sessions");
-    }
-    assert!(PLAYBOOK.contains("## Goals with plans"));
-    assert!(PLAYBOOK.contains("How did it go?"));
-    let night = jatayu_core::dream::instructions(jatayu_core::routine::DreamScope::Day);
-    assert!(night.contains("Work on the goals with plans"));
-    assert!(night.contains("## Goals I'm helping with"));
-    assert!(night.contains("How did it go?"));
-}

@@ -722,7 +722,7 @@ pub async fn send_message(
     conversation_id: jatayu_core::ConversationId,
     prompt: String,
     // Passed through untouched as JSON: the service reads it leniently --
-    // see `jatayu_core::agent::onscreen::OnScreen::lenient` -- and a
+    // see `jatayu_assistant::onscreen::OnScreen::lenient` -- and a
     // typed argument here would refuse, before the service ever saw it, the
     // very message that leniency exists to let through.
     on_screen: Option<serde_json::Value>,

@@ -838,7 +838,7 @@ async fn answer(
     let device_of_a_person = matches!(
         &ctx.caller,
         Caller::Device(id) | Caller::Desktop(id)
-            if !jatayu_core::agent::tools::is_mcp_device_id(id)
+            if !jatayu_assistant::tools::is_mcp_device_id(id)
                 && !crate::web::session::is_session_id(id)
     );
     let Some(user) = user.filter(|_| device_of_a_person) else {

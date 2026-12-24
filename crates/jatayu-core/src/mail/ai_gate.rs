@@ -16,7 +16,7 @@
 //! Rate limiting answers "how much, how often" once a call is already
 //! allowed in principle. This answers "at all, for this account" — consent,
 //! not throughput — and it runs first: a call refused here never reaches a
-//! rate limiter, the same ordering `agent::tools::mail`'s `require_permission`
+//! rate limiter, the same ordering `jatayu_assistant::tools::mail`'s `require_permission`
 //! already keeps for the chat assistant's own tools.
 
 use crate::account::Account;
@@ -68,7 +68,7 @@ pub enum MailAiRefusal {
 
 impl MailAiRefusal {
     /// A sentence naming the account and the fix, in the same voice
-    /// `agent::tools::mail::require_permission`'s refusals use.
+    /// `jatayu_assistant::tools::mail::require_permission`'s refusals use.
     pub fn message(self, account: &Account, feature: MailAiFeature) -> String {
         let addr = &account.address;
         match self {

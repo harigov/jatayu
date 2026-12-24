@@ -190,7 +190,7 @@ pub(crate) fn events_on(
         .ok()
         .and_then(|d| d.at(0, 0, 0, 0).to_zoned(tz.clone()).ok())
         .map(|z| z.timestamp());
-    let own: HashSet<String> = jatayu_core::brief::own_addresses(vault);
+    let own: HashSet<String> = jatayu_assistant::brief::own_addresses(vault);
     let mut out: Vec<(EventLine, bool)> = events
         .into_iter()
         .filter(|e| !e.all_day && e.status != EventStatus::Cancelled)

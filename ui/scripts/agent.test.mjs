@@ -1242,12 +1242,12 @@ assert.equal(elapsed(72_000), '1m 12s')
   )
 }
 
-// The sites Settings says the assistant already knows are the core's own,
+// The sites Settings says the assistant already knows are the assistant's own,
 // read out of the Rust: a site added, dropped or renamed there and not here
 // fails this rather than leaving Settings telling somebody something untrue.
 {
   const rust = readFileSync(
-    new URL('../../crates/jatayu-core/src/agent/desk.rs', import.meta.url),
+    new URL('../../crates/jatayu-assistant/src/desk.rs', import.meta.url),
     'utf8',
   )
   const table = rust.slice(

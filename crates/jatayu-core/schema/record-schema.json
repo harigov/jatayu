@@ -667,7 +667,7 @@
         "type": "string"
       },
       "kits": {
-        "description": "The toolkits a routed assistant turn was offered by what was on\nscreen, what was said or a decision model's pick, by name (see\n[`crate::agent::tools::Kit`]). Only ever non-empty on\n[`Role::Assistant`]. Read back by the next turns while this message\nis in their replay window, so a kit offered once stays offered and\nthe provider's cached prefix -- tools first -- stays the same; the\nkits a turn called are already in [`Message::tool_calls`]. A name no\nlonger a kit is ignored.",
+        "description": "The toolkits a routed assistant turn was offered by what was on\nscreen, what was said or a decision model's pick, by name (see\n`jatayu_assistant::tools::Kit`). Only ever non-empty on\n[`Role::Assistant`]. Read back by the next turns while this message\nis in their replay window, so a kit offered once stays offered and\nthe provider's cached prefix -- tools first -- stays the same; the\nkits a turn called are already in [`Message::tool_calls`]. A name no\nlonger a kit is ignored.",
         "items": {
           "type": "string"
         },
@@ -682,7 +682,7 @@
             "type": "null"
           }
         ],
-        "description": "Where a mail tool's own result named the thread it touched -- set\nonly on a [`Role::Tool`] message answering a write in\n[`crate::agent::tools::Domain::Mail`], so the transcript can draw a\nlink straight to it (\"Archived: Plans for Saturday →\") without\nre-parsing `content`, which is prose for a person to read, not data\nfor a client to scrape. `None` for every other tool, and for a mail\ntool that only read."
+        "description": "Where a mail tool's own result named the thread it touched -- set\nonly on a [`Role::Tool`] message answering a write in\n[`crate::domain::Domain::Mail`], so the transcript can draw a\nlink straight to it (\"Archived: Plans for Saturday →\") without\nre-parsing `content`, which is prose for a person to read, not data\nfor a client to scrape. `None` for every other tool, and for a mail\ntool that only read."
       },
       "role": {
         "$ref": "#/$defs/Role"
@@ -2953,7 +2953,7 @@
             "type": "null"
           }
         ],
-        "description": "Who last changed `to`, `cc` or `bcc` on this draft *without* the\nperson seeing it happen through compose -- set by `update_draft`\n(`jatayu_core::agent::tools::mail`) when the caller is\n`Assistant` or `Mcp` and the call actually touched one of the three,\ncleared by `jatayu_service::domains::mail::save_draft` only when\nthat save itself changes one of the three.\n\nClearing on *every* save, which this once did, emptied the field\nbefore anything could read it: compose autosaves while a person\ntypes and flushes once more immediately before sending, so a single\nkeystroke anywhere in the message erased the record of an address\nsomebody else had put on it. A person changing the recipients is\nthe event that genuinely retires the mark, because by then they\nhave looked at the addresses and said what they should be.\n\nWhat lets `send_draft`'s own confirmation card say \"recipients\nchanged by the assistant\" for a draft whose `to`/`cc`/`bcc` an\ninjected instruction inside some other tool's result talked a model\ninto widening -- see `describe_send_draft`'s own docs for the\nfinding this answers. `#[serde(default)]` so a draft sealed before\nthis field existed still decodes, as `None` -- exactly what \"the\nperson's own recipients, unchanged since they last looked\" already\nmeans."
+        "description": "Who last changed `to`, `cc` or `bcc` on this draft *without* the\nperson seeing it happen through compose -- set by `update_draft`\n(`jatayu_assistant::tools::mail`) when the caller is\n`Assistant` or `Mcp` and the call actually touched one of the three,\ncleared by `jatayu_service::domains::mail::save_draft` only when\nthat save itself changes one of the three.\n\nClearing on *every* save, which this once did, emptied the field\nbefore anything could read it: compose autosaves while a person\ntypes and flushes once more immediately before sending, so a single\nkeystroke anywhere in the message erased the record of an address\nsomebody else had put on it. A person changing the recipients is\nthe event that genuinely retires the mark, because by then they\nhave looked at the addresses and said what they should be.\n\nWhat lets `send_draft`'s own confirmation card say \"recipients\nchanged by the assistant\" for a draft whose `to`/`cc`/`bcc` an\ninjected instruction inside some other tool's result talked a model\ninto widening -- see `describe_send_draft`'s own docs for the\nfinding this answers. `#[serde(default)]` so a draft sealed before\nthis field existed still decodes, as `None` -- exactly what \"the\nperson's own recipients, unchanged since they last looked\" already\nmeans."
       },
       "sendError": {
         "description": "Why the last attempt to send this draft did not go out, in the\nserver's (or this app's) own words: set when a `Send` failed for good\nand the draft came back to [`DraftState::Editing`], and while a\nqueued one is still being retried; cleared when it is queued again or\nsent. Without it a send that failed only looked like a draft\nreappearing.",
@@ -17393,7 +17393,7 @@
           },
           "events": {
             "default": [],
-            "description": "The day's timed events in order, at most [`MAX_DAY_EVENTS`].",
+            "description": "The day's timed events in order, at most `jatayu_assistant::brief::MAX_DAY_EVENTS`.",
             "items": {
               "$ref": "#/$defs/BriefDayEvent"
             },
@@ -17453,7 +17453,7 @@
         "type": "object"
       },
       "BriefDigest": {
-        "description": "What a brief is written from, kept with it so the interface can draw from\nthe same facts the words were written from.\n\nEvery list is capped -- see [`MAX_ITEMS`] -- and every field defaults, so a\nbrief kept by an older build still reads.",
+        "description": "What a brief is written from, kept with it so the interface can draw from\nthe same facts the words were written from.\n\nEvery list is capped -- see `jatayu_assistant::brief::MAX_ITEMS` -- and every field defaults, so a\nbrief kept by an older build still reads.",
         "properties": {
           "activeGoals": {
             "default": [],
@@ -17525,7 +17525,7 @@
           },
           "free": {
             "default": [],
-            "description": "Gaps of [`MIN_FREE_MINUTES`] or more between eight and eight.",
+            "description": "Gaps of `jatayu_assistant::brief::MIN_FREE_MINUTES` or more between eight and eight.",
             "items": {
               "$ref": "#/$defs/FreeStretch"
             },

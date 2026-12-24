@@ -816,7 +816,7 @@ async fn the_digest_reads_only_the_journals_open_to_the_assistant_and_names_each
     let shut = journal_with_page(&vault, "Private", false, "Something I told nobody.");
     let open = journal_with_page(&vault, "Field notes", true, "Rained all afternoon.");
 
-    let d = jatayu_core::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
+    let d = jatayu_assistant::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
     assert_eq!(d.entries.len(), 1, "{:?}", d.entries);
     assert!(d.entries[0].contains("Rained all afternoon."), "{:?}", d.entries);
     assert!(d.entries[0].contains("Field notes"), "labelled with its journal: {:?}", d.entries);
@@ -828,7 +828,7 @@ async fn the_digest_reads_only_the_journals_open_to_the_assistant_and_names_each
     let mut closed = open.clone();
     closed.assistant_learns = false;
     vault.save_journal(&closed).unwrap();
-    let d = jatayu_core::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
+    let d = jatayu_assistant::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
     assert!(d.entries.is_empty(), "{:?}", d.entries);
     assert!(!d.to_markdown().contains("Yesterday's writing"));
 
@@ -839,7 +839,7 @@ async fn the_digest_reads_only_the_journals_open_to_the_assistant_and_names_each
     let mut settings = vault.agent_settings().unwrap();
     settings.learn_from_journals = false;
     vault.save_agent_settings(&settings).unwrap();
-    let d = jatayu_core::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
+    let d = jatayu_assistant::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
     assert!(d.entries.is_empty(), "{:?}", d.entries);
 }
 
@@ -860,7 +860,7 @@ async fn the_nightly_digest_lists_what_is_not_yet_filed_and_the_weekly_the_whole
     kept.evidence = vec!["Said so on 9 Dec".into()];
     vault.save_memory(&kept).unwrap();
 
-    let night = jatayu_core::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
+    let night = jatayu_assistant::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
     assert!(!night.is_empty(), "a memory to file is something to do");
     let md = night.to_markdown();
     let filing = md.split("## Not yet filed").nth(1).expect("the section");
@@ -870,7 +870,7 @@ async fn the_nightly_digest_lists_what_is_not_yet_filed_and_the_weekly_the_whole
     assert!(md.contains(&format!("Family ({})", family.id)), "the topic to file under: {md}");
     assert!(!md.contains("Two children, Asha and Ravi."), "the summary is in its instructions");
 
-    let week = jatayu_core::dream::digest(&vault, DreamScope::Week, &now, &[]).unwrap();
+    let week = jatayu_assistant::dream::digest(&vault, DreamScope::Week, &now, &[]).unwrap();
     let md = week.to_markdown();
     assert!(md.contains("Summary: Two children, Asha and Ravi."), "{md}");
     assert!(md.contains(&format!("({}) [fact, told] Asha plays the cello", kept.id)), "{md}");
@@ -883,7 +883,7 @@ async fn a_quiet_night_with_only_memories_is_still_empty_and_a_goal_with_a_plan_
     let vault = svc.get().unwrap();
     let now = vault.agent_settings().unwrap().now();
     vault.save_memory(&jatayu_core::Memory::inferred("Walks after lunch", now.date())).unwrap();
-    let d = jatayu_core::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
+    let d = jatayu_assistant::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
     // Inferred, but nowhere to file it yet and no activity: the inbox holds it.
     assert!(d.inbox.len() == 1, "{:?}", d.inbox);
 
@@ -892,7 +892,7 @@ async fn a_quiet_night_with_only_memories_is_still_empty_and_a_goal_with_a_plan_
     let mut memory = vault.memories().unwrap().remove(0);
     memory.topic_id = Some(topic.id);
     vault.save_memory(&memory).unwrap();
-    let d = jatayu_core::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
+    let d = jatayu_assistant::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
     assert!(d.inbox.is_empty());
     assert!(d.is_empty(), "filed memories alone are not a night's activity");
 
@@ -901,7 +901,7 @@ async fn a_quiet_night_with_only_memories_is_still_empty_and_a_goal_with_a_plan_
     let mut goal = jatayu_core::purpose::Goal::new(area.id, "Run a marathon");
     goal.attention = jatayu_core::plan::Attention::Nudge;
     vault.save_goal(&goal).unwrap();
-    let d = jatayu_core::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
+    let d = jatayu_assistant::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
     assert!(!d.driven.is_empty(), "the goal it is helping with is in the digest");
     assert!(!d.is_empty());
     assert!(d.to_markdown().contains("## Goals with plans"));

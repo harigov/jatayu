@@ -722,7 +722,7 @@ pub(crate) enum CoverFetch {
 ///
 /// Before rather than after, for what a failure does. The core tool forgets
 /// an item's old cover the moment it is given a new address (see
-/// `set_cover_address` in `jatayu_core::agent::tools::library`); a picture
+/// `set_cover_address` in `jatayu_assistant::tools::library`); a picture
 /// that then refused to download would leave a book that had a cover with
 /// none. Fetched first, a refusal takes `image_url` out of `arguments` and
 /// the rest of the call goes ahead exactly as if no picture had been named --

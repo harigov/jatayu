@@ -292,7 +292,7 @@ pub fn source_for_key(key: Option<&str>, domain: Option<&str>) -> &'static str {
 
 /// The app a desktop notification is about, by its key and its domain as
 /// [`source_for_key`] reads them -- an interface section id, as
-/// [`crate::agent::tools::Domain::app`] names apps -- or `None` for one about
+/// [`crate::domain::Domain::app`] names apps -- or `None` for one about
 /// no app in particular (a job, a routine, a backup, a sync failure, a
 /// timer). A notification about an app the person switched off is not shown:
 /// it would bring back what they put away.

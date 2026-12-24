@@ -7,7 +7,7 @@
 //! which cannot live here: it depends on `mail-builder` and `css-inline` to
 //! turn a finished [`crate::mail::Draft`] into the bytes SMTP actually sends,
 //! and this crate stays offline and dependency-light on principle. What
-//! `agent::tools::mail`'s `draft_reply` needs is only ever "Re: " and a
+//! `jatayu_assistant::tools::mail`'s `draft_reply` needs is only ever "Re: " and a
 //! quoting `<blockquote>" -- four lines of logic that do not justify pulling
 //! a MIME writer into the core, so they are copied here in miniature rather
 //! than shared. Both copies are pinned by tests; a drift between them is a

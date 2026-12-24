@@ -7,9 +7,9 @@
 //! The harness is `tests/page_ask.rs`'s.
 
 use futures::future::BoxFuture;
+use jatayu_assistant::tools::{self, Effect, PRIVATE_DOMAINS};
 use jatayu_core::ConversationId;
 use jatayu_core::agent::Role;
-use jatayu_core::agent::tools::{self, Effect, PRIVATE_DOMAINS};
 use jatayu_core::prompt::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN};
 use jatayu_service::Service;
 use jatayu_service::agent::{PageContext, Sink};

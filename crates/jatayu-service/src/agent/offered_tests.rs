@@ -11,9 +11,9 @@
 //! offered`, and read the diff.
 
 use super::*;
+use jatayu_assistant::tools::{Domain, Kit, KitSet};
 use jatayu_core::account::{Account, AgentMailAccess, Provider};
 use jatayu_core::agent::proactive::Pass;
-use jatayu_core::agent::tools::{Domain, Kit, KitSet};
 use jatayu_core::connection::{
     AuthMethod, Connection, ConnectionState, RemoteTool, ServerInfo, Transport,
 };
