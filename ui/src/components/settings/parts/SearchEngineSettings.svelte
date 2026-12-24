@@ -24,8 +24,15 @@
     label: string
     hint: string
     more: string
-    /** Where a key comes from. */
-    keys?: { url: string; site: string }
+    /** For an engine that wants a key: where one comes from, the field a
+     *  change carries it in, and what the server says of the one it holds. */
+    keys?: {
+      url: string
+      site: string
+      change: 'braveKey' | 'exaKey'
+      isSet: (info: WebSearchInfo) => boolean
+      hint: (info: WebSearchInfo) => string
+    }
   }
 
   const ENGINES: About[] = [
@@ -45,6 +52,9 @@
       keys: {
         url: 'https://api-dashboard.search.brave.com/',
         site: 'api-dashboard.search.brave.com',
+        change: 'braveKey',
+        isSet: (info) => info.braveKeySet,
+        hint: (info) => info.braveKeyHint,
       },
     },
     {
@@ -52,7 +62,13 @@
       label: 'Exa',
       hint: 'Your own key. About 1,400 free searches a month. Trains on what you search for.',
       more: 'Signing up needs no payment card. Exa uses what you search for to train its models.',
-      keys: { url: 'https://dashboard.exa.ai/', site: 'dashboard.exa.ai' },
+      keys: {
+        url: 'https://dashboard.exa.ai/',
+        site: 'dashboard.exa.ai',
+        change: 'exaKey',
+        isSet: (info) => info.exaKeySet,
+        hint: (info) => info.exaKeyHint,
+      },
     },
   ]
 
@@ -68,10 +84,9 @@
   const picked = $derived(adding ?? info?.engine ?? 'duckduckgo')
   const current = $derived(ENGINES.find((e) => e.id === picked)!)
   const inUse = $derived(ENGINES.find((e) => e.id === info?.engine)?.label ?? 'DuckDuckGo')
-  const stored = $derived.by(() => {
-    if (picked === 'brave') return { set: !!info?.braveKeySet, hint: info?.braveKeyHint ?? '' }
-    if (picked === 'exa') return { set: !!info?.exaKeySet, hint: info?.exaKeyHint ?? '' }
-    return { set: false, hint: '' }
+  const stored = $derived({
+    set: !!(info && current.keys?.isSet(info)),
+    hint: (info && current.keys?.hint(info)) || '',
   })
 
   void load()
@@ -107,8 +122,8 @@
   async function pick(engine: SearchEngine) {
     said = null
     error = null
-    const ready =
-      engine === 'duckduckgo' || (engine === 'brave' ? info?.braveKeySet : info?.exaKeySet)
+    const keys = ENGINES.find((e) => e.id === engine)?.keys
+    const ready = !keys || (!!info && keys.isSet(info))
     if (!ready) {
       adding = engine
       return
@@ -127,7 +142,9 @@
   /** Keep a key once it has answered a search. Answers whether it was kept. */
   async function saveKey(typed: string): Promise<boolean> {
     const engine = picked
-    const wanted = engine === 'brave' ? { engine, braveKey: typed } : { engine, exaKey: typed }
+    const { keys } = current
+    if (!keys) return false
+    const wanted = { engine, [keys.change]: typed }
     let kept = false
     await change(async () => {
       let answer: string
@@ -162,9 +179,10 @@
   }
 
   async function removeKey() {
-    const engine = picked
+    const { keys } = current
+    if (!keys) return
     await change(async () => {
-      await save(engine === 'brave' ? { braveKey: '' } : { exaKey: '' })
+      await save({ [keys.change]: '' })
       adding = null
       said = 'Key removed.'
     })
