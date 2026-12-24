@@ -239,12 +239,17 @@ function mockConnection(user: string): Connection {
   }
 }
 
-/** A recovery code for the page to show; random-looking, and worth nothing. */
+/** Where the mock's vault is, and the one a restore took the place of. */
+const MOCK_PATH = '/Users/you/Library/Application Support/Jatayu'
+let mockOther: string | null = null
+
+/** A recovery code in the real one's shape (`core/src/vault/recovery.rs`): 32
+ *  letters and digits in groups of four. Random-looking, and worth nothing. */
 function mockRecoveryCode(): string {
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'
-  let out = ''
-  for (let i = 0; i < 24; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)]
-  return out
+  const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+  const group = () =>
+    Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
+  return Array.from({ length: 8 }, group).join('-')
 }
 
 function status(): VaultStatus {
@@ -256,7 +261,7 @@ function status(): VaultStatus {
     encrypted: true,
     autoLockSeconds: 900,
     forgetKeySeconds: 0,
-    path: '/Users/you/Library/Application Support/Jatayu',
+    path: MOCK_PATH,
     // `?readonly=1` to review the read-only banner without a second process.
     writable: !new URLSearchParams(location.search).has('readonly'),
     stats: unlocked
@@ -450,6 +455,8 @@ export const mockInvoke = async <T>(
   // rest -- are listed in `mock-registry.ts`: each says which of its
   // commands want the vault open and answers them itself. `pick_folder`,
   // `screentime_*` and `health_import_apple` are the shell's, answered locked or not.
+  if (cmd === 'restore_backup' && args.password && args.password !== mockPassword)
+    throw new VaultError('bad_password', 'incorrect password')
   const domain = mockDomainFor(cmd)
   if (domain) {
     if (domain.needsVault(cmd)) requireUnlocked()
@@ -549,6 +556,15 @@ export const mockInvoke = async <T>(
       unlocked = true
       return status() as T
 
+    case 'switch_vault':
+      mockOther = args.path === MOCK_PATH ? null : MOCK_PATH
+      mockRecoverySet = true
+      unlocked = false
+      return status() as T
+
+    case 'other_vault':
+      return mockOther as T
+
     case 'open_vault':
     case 'status':
       return status() as T
@@ -614,6 +630,7 @@ export const mockInvoke = async <T>(
 
     case 'reset_password_with_recovery':
       if (!mockRecoverySet) throw new VaultError('bad_code', 'no recovery code is set')
+      if (typeof args.next === 'string') mockPassword = args.next
       return { code: mockRecoveryCode() } as T
 
     case 'model_sources':

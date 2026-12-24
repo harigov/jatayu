@@ -16,19 +16,16 @@
   // since the draft is this component's. What happened is read live from the
   // vault and never drafted.
   //
-  // Restoring is the command line's for now -- see `jatayu restore` -- so
-  // the last section is the exact command for the destination saved here,
-  // rather than instructions to assemble one on the worst day to be doing it.
+  // Restoring opens its own full screen, `onboarding/Restore.svelte`, the same
+  // one a new computer is set up with. The vault open now is kept, and the
+  // last section offers it again afterwards.
 
   import { onDestroy, onMount, untrack } from 'svelte'
   import { api, isWeb, mobileShell } from '../../../lib/api'
   import { backup } from '../../../lib/settings/backup.svelte'
   import {
-    DESTINATION_KINDS,
     FREQUENCY_CHOICES,
     MAX_KEEP,
-    RESTORE_INTO,
-    blankDestination,
     destinationUrl,
     nextDueLabel,
     normalizeDestination,
@@ -38,15 +35,12 @@
     progressValue,
     reportDetail,
     reportSummary,
-    restoreCommand,
     sameSettings,
     sentence,
     usesStoredKey,
     whenLabel,
-    type DestinationKind,
   } from '../../../lib/settings/backup'
   import { errorMessage } from '../../../lib/errors'
-  import { userAgentAndroid } from '../../../lib/platform'
   import { plural, pluralWord, relativeTime } from '../../../lib/format'
   import { app } from '../../../lib/state.svelte'
   import type { BackupSettings, Destination, SnapshotInfo } from '../../../lib/types'
@@ -55,18 +49,18 @@
   import { shownTab } from '../../../lib/ui/subtabs'
   import Meter from '../../ui/Meter.svelte'
   import SubTabs from '../../ui/SubTabs.svelte'
+  import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
   import Loading from '../../ui/Loading.svelte'
+  import Restore from '../../onboarding/Restore.svelte'
+  import DestinationFields from '../parts/DestinationFields.svelte'
   import RemoteNote from '../parts/RemoteNote.svelte'
-  import Advanced from '../Advanced.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
   import FactRow from '../FactRow.svelte'
   import PickRow from '../PickRow.svelte'
   import SaveBar from '../SaveBar.svelte'
-  import SecretRow from '../SecretRow.svelte'
   import SettingRow from '../SettingRow.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import SwitchRow from '../SwitchRow.svelte'
-  import TextRow from '../TextRow.svelte'
 
   // ── The draft ───────────────────────────────────────────────────────
 
@@ -78,8 +72,6 @@
   /** Why the last save, or removing the keys, did not happen. */
   let problem = $state<string | null>(null)
   let saving = $state(false)
-  /** "Another S3-compatible service", open when one is already set. */
-  let endpointOpen = $state(false)
   const tabs = settingsParts('backup')
   let picked = $state('where')
   takesPart(
@@ -87,17 +79,12 @@
     (id) => (picked = id),
   )
   const sub = $derived(shownTab(tabs, picked))
-  /**
-   * What each kind of destination was last filled in as, so clicking from
-   * S3 to a folder and back finds the bucket where it was left. Not drawn,
-   * so not reactive.
-   */
-  let stash: Partial<Record<DestinationKind, Destination>> = {}
+  /** Goes up with each seed, so the fields start again from what was saved. */
+  let seeded = $state(0)
 
   function seed(from: BackupSettings) {
     draft = structuredClone($state.snapshot(from))
-    endpointOpen = from.destination?.type === 's3' && !!from.destination.endpoint
-    stash = {}
+    seeded += 1
     // No AWS profile on a phone: only a stored key can sign in.
     if (phoneVault && draft.destination?.type === 's3') draft.destination.credentials = 'stored'
   }
@@ -114,10 +101,8 @@
   onMount(() => backup.watch())
 
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
-  let copiedTimer: ReturnType<typeof setTimeout> | null = null
   onDestroy(() => {
     if (noticeTimer) clearTimeout(noticeTimer)
-    if (copiedTimer) clearTimeout(copiedTimer)
   })
 
   /** Clears "Saved." after a moment, and only that -- see `ModelsPanel`. */
@@ -143,7 +128,6 @@
   const running = $derived(backup.running)
   const report = $derived(status?.lastReport ?? null)
 
-  const kind = $derived(draft?.destination?.type ?? null)
   const keyTyped = $derived(accessKeyId.trim() !== '' || secretAccessKey.trim() !== '')
   /** Whether the key fields mean anything to the destination being drafted. */
   const keyApplies = $derived(usesStoredKey(draft?.destination))
@@ -151,94 +135,13 @@
     !!draft && !!saved && (!sameSettings(draft, saved) || (keyApplies && keyTyped)),
   )
 
-  // The platform's folder picker, where there is one and it belongs to the
-  // right machine. A browser on web access has no shell to ask; a desktop
-  // looking at another computer's vault has one, but its picker would offer
-  // this computer's folders for a backup that runs on that one. Both get the
-  // text field alone, with a line saying whose paths it takes. The mock answers with a made-up disk.
-  const canPick = $derived(!isWeb && !app.remote)
   /** The phone holds this vault itself: the destinations that mean "this
    *  computer" (a path on it, its Google sign-in, its AWS profile) are not
    *  on offer, because there is no such computer. */
   const phoneVault = $derived(mobileShell && !!app.boot?.local)
-  /** Android's document tree is the one way to a folder on a phone. */
-  const canPickPhoneFolder = $derived(phoneVault && userAgentAndroid)
-  /** What each kind of destination is, said beside its dot. */
-  const KIND_HINTS: Record<DestinationKind, string> = {
-    folder: 'Another disk, a network share or a folder that syncs.',
-    s3: 'Amazon S3 or a service that works like it.',
-    gcs: 'Storage at Google Cloud.',
-    phoneFolder: 'Google Drive, a USB stick or the phone’s own storage.',
-  }
-
-  /** The choice under "Where", for this machine. The phone's own folder is
-   *  not in `DESTINATION_KINDS` (it is not a kind every machine has). */
-  const kinds = $derived.by((): { value: DestinationKind; label: string }[] => {
-    const all = phoneVault
-      ? DESTINATION_KINDS.filter((k) => k.value === 's3')
-      : [...DESTINATION_KINDS]
-    return canPickPhoneFolder
-      ? [{ value: 'phoneFolder', label: 'A folder on this phone' }, ...all]
-      : all
-  })
-  /** Restoring is a command typed where the vault is: not on a phone, nor in
-   *  a browser, nor on a computer looking at another's vault. */
-  const canRestoreHere = $derived(!isWeb && !app.remote && !mobileShell)
-
-  function pickKind(next: DestinationKind) {
-    if (!draft) return
-    const current = draft.destination ? $state.snapshot(draft.destination) : null
-    if (current?.type === next) return
-    if (current) stash[current.type] = current
-    const kept = stash[next]
-    if (kept) {
-      draft.destination = structuredClone(kept)
-    } else if (next === 'phoneFolder') {
-      draft.destination = { type: 'phoneFolder', uri: '', label: '' }
-    } else {
-      const blank = blankDestination(next, current?.type === 'phoneFolder' ? null : current)
-      // A phone has no AWS profile of its own to sign in with: the key
-      // pasted into Settings is the only way.
-      if (phoneVault && blank.type === 's3') blank.credentials = 'stored'
-      draft.destination = blank
-    }
-  }
-
   /** Where a destination is, as a person would say it. */
   function placeName(d: Destination): string {
     return d.type === 'phoneFolder' ? d.label || 'A folder on this phone' : destinationUrl(d)
-  }
-
-  async function choosePhoneFolder() {
-    pickProblem = null
-    picking = true
-    try {
-      const picked = await api.pickPhoneFolder()
-      if (picked.uri && draft?.destination?.type === 'phoneFolder') {
-        draft.destination.uri = picked.uri
-        draft.destination.label = picked.label || 'A folder on this phone'
-      }
-    } catch (e) {
-      pickProblem = sentence(errorMessage(e))
-    } finally {
-      picking = false
-    }
-  }
-
-  let picking = $state(false)
-  let pickProblem = $state<string | null>(null)
-
-  async function chooseFolder() {
-    pickProblem = null
-    picking = true
-    try {
-      const path = await api.pickFolder('Where should backups go?')
-      if (path && draft?.destination?.type === 'folder') draft.destination.path = path
-    } catch (e) {
-      pickProblem = sentence(errorMessage(e))
-    } finally {
-      picking = false
-    }
   }
 
   // ── Trying a destination before saving it ──────────────────────────
@@ -347,7 +250,7 @@
   )
   // A list read from the destination saved before is not this one's.
   const shownList = $derived(listed && listed.for === savedKey ? listed : null)
-  /** The copy the restore command names; `null` is the newest. */
+  /** The copy to restore; `null` is the newest. */
   let chosen = $state<string | null>(null)
 
   async function loadCopies() {
@@ -378,28 +281,20 @@
   // Only while the list it was chosen from is the one on screen: a copy
   // picked at the destination saved before is not at this one.
   const chosenCopy = $derived(shownList?.copies ? chosen : null)
-  const command = $derived(
-    savedDestination && savedDestination.type !== 'phoneFolder'
-      ? restoreCommand(savedDestination, { snapshot: chosenCopy })
-      : '',
-  )
-  let copied = $state(false)
 
-  async function copyCommand() {
-    try {
-      await navigator.clipboard.writeText(command)
-    } catch {
-      // A webview that refuses the clipboard still shows the command, and it
-      // can be selected by hand.
-      return
-    }
-    copied = true
-    if (copiedTimer) clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => {
-      copiedTimer = null
-      copied = false
-    }, 2000)
-  }
+  /** Only the app holding the vault can put another in its place: not a
+   *  browser, nor a window on another computer's. */
+  const canRestoreHere = $derived(!isWeb && !app.remote)
+  /** The full screen, started at a copy or at "where are they?". */
+  let restoring = $state<
+    { destination: Destination; snapshot: string | null } | 'elsewhere' | null
+  >(null)
+  /** The vault that was open before a restore, if it is still here. */
+  let other = $state<string | null>(null)
+  let goingBack = $state(false)
+  onMount(async () => {
+    if (canRestoreHere) other = await api.otherVault().catch(() => null)
+  })
 </script>
 
 {#if !view && backup.error}
@@ -524,192 +419,39 @@
           they can restore them but not read them.
         </p>
       {:else}
-        <div class="set-rows" role="radiogroup" aria-label="Where copies go">
-          {#each kinds as k (k.value)}
-            <PickRow
-              group="backup-kind"
-              label={k.label}
-              hint={KIND_HINTS[k.value]}
-              picked={kind === k.value}
-              onpick={() => pickKind(k.value)}
-            />
-          {/each}
-        </div>
-
+        {#key seeded}
+          <DestinationFields
+            label="Where copies go"
+            bind:destination={draft.destination}
+            bind:accessKeyId
+            bind:secretAccessKey
+            hasKeys={view.hasKeys}
+            onremovekeys={removeKeys}
+          >
+            <div class="set-pad test">
+              <button
+                type="button"
+                class="btn btn-outline"
+                disabled={checking}
+                onclick={() => void test()}
+              >
+                {checking ? 'Trying…' : 'Test'}
+              </button>
+              {#if shownCheck}
+                <p class="check" class:ok={shownCheck.ok} class:bad={!shownCheck.ok} role="status">
+                  {sentence(shownCheck.message)}
+                </p>
+              {:else}
+                <p>Writes, reads and deletes a small file. Your settings aren’t saved.</p>
+              {/if}
+            </div>
+            {#if keyApplies && keyTyped}
+              <p class="set-pad">Test uses the saved key. Save first to test a new one.</p>
+            {/if}
+          </DestinationFields>
+        {/key}
         {#if !d}
           <p class="set-pad set-empty">Nowhere yet.</p>
-        {:else if d.type === 'phoneFolder'}
-          <SettingRow
-            label="Folder"
-            hint={d.uri ? d.label || 'A folder on this phone' : 'None chosen yet'}
-            info="Encrypted copies go into this folder. If Android loses access, choose it again."
-          >
-            <button
-              type="button"
-              class="btn btn-outline"
-              disabled={picking}
-              onclick={() => void choosePhoneFolder()}
-            >
-              {d.uri ? 'Choose another folder' : 'Choose a folder'}
-            </button>
-          </SettingRow>
-          {#if pickProblem}<p class="set-pad set-problem">{pickProblem}</p>{/if}
-        {:else if d.type === 'folder'}
-          <SettingRow
-            label="Folder"
-            for="backup-folder"
-            hint={app.remote ? 'A folder on the server, since the backup runs there.' : null}
-            info="An unplugged disk is fine. Jatayu tries again every half hour, and tells you if it’s gone too long."
-            stack
-          >
-            <div class="set-inline">
-              <input
-                id="backup-folder"
-                class="field"
-                bind:value={d.path}
-                placeholder="/media/you/Backup Disk/Jatayu"
-                spellcheck="false"
-                autocomplete="off"
-              />
-              {#if canPick}
-                <button
-                  type="button"
-                  class="btn btn-outline"
-                  disabled={picking}
-                  onclick={() => void chooseFolder()}
-                >
-                  Choose…
-                </button>
-              {/if}
-            </div>
-          </SettingRow>
-          {#if pickProblem}<p class="set-pad set-problem">{pickProblem}</p>{/if}
-        {:else}
-          <TextRow
-            label="Bucket"
-            value={d.bucket}
-            placeholder="my-backups"
-            oninput={(v: string) => (d.bucket = v)}
-          />
-          <TextRow
-            label="Folder inside the bucket"
-            value={d.prefix}
-            placeholder="jatayu"
-            oninput={(v: string) => (d.prefix = v)}
-          />
-          {#if d.type === 's3'}
-            <TextRow
-              label="Region"
-              value={d.region ?? ''}
-              placeholder="From your AWS profile"
-              oninput={(v: string) => (d.region = v)}
-            />
-
-            <!-- `group` rather than `radiogroup`: the profile and the key
-                 fields sit between the two choices they belong to. -->
-            <div class="set-rows" role="group" aria-labelledby="backup-s3-credentials">
-              <div class="set-group" id="backup-s3-credentials">Signed in with</div>
-              {#if !phoneVault}
-                <PickRow
-                  group="backup-s3-credentials"
-                  label="From this computer"
-                  hint="Uses the AWS sign-in already on this computer."
-                  info="Uses your AWS command line setup, including single sign-on."
-                  picked={d.credentials === 'thisComputer'}
-                  onpick={() => (d.credentials = 'thisComputer')}
-                />
-                {#if d.credentials === 'thisComputer'}
-                  <TextRow
-                    label="Profile"
-                    value={d.profile ?? ''}
-                    placeholder="default"
-                    oninput={(v: string) => (d.profile = v)}
-                    child
-                  />
-                {/if}
-              {/if}
-              <PickRow
-                group="backup-s3-credentials"
-                label="An access key"
-                hint="Saved encrypted. It can’t be shown again, only replaced."
-                info="For services whose keys aren’t in ~/.aws."
-                picked={d.credentials === 'stored'}
-                onpick={() => (d.credentials = 'stored')}
-              />
-              {#if d.credentials === 'stored'}
-                {#if view.hasKeys}
-                  <SettingRow label="An access key is saved." child>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-outline btn-ghost-danger"
-                      onclick={() => void removeKeys()}>Remove</button
-                    >
-                  </SettingRow>
-                {/if}
-                <TextRow
-                  label={view.hasKeys ? 'New access key ID' : 'Access key ID'}
-                  value={accessKeyId}
-                  placeholder="AKIA…"
-                  oninput={(v: string) => (accessKeyId = v)}
-                  child
-                />
-                <SecretRow
-                  label="Secret access key"
-                  value={secretAccessKey}
-                  oninput={(v: string) => (secretAccessKey = v)}
-                  child
-                />
-              {/if}
-            </div>
-          {:else}
-            <TextRow
-              label="Key file"
-              hint="Optional. If empty, this {mobileShell
-                ? 'phone'
-                : 'computer'}’s Google sign-in is used."
-              info="Run gcloud auth application-default login once, or choose a service account’s JSON key file."
-              value={d.credentialsFile ?? ''}
-              placeholder="Optional"
-              oninput={(v: string) => (d.credentialsFile = v)}
-            />
-          {/if}
-        {/if}
-
-        {#if d}
-          <div class="set-pad test">
-            <button
-              type="button"
-              class="btn btn-outline"
-              disabled={checking}
-              onclick={() => void test()}
-            >
-              {checking ? 'Trying…' : 'Test'}
-            </button>
-            {#if shownCheck}
-              <p class="check" class:ok={shownCheck.ok} class:bad={!shownCheck.ok} role="status">
-                {sentence(shownCheck.message)}
-              </p>
-            {:else}
-              <p>Writes, reads and deletes a small file. Your settings aren’t saved.</p>
-            {/if}
-          </div>
-          {#if keyApplies && keyTyped}
-            <p class="set-pad">Test uses the saved key. Save first to test a new one.</p>
-          {/if}
-          {#if d.type === 's3'}
-            <Advanced label="Another S3-compatible service" open={endpointOpen}>
-              <TextRow
-                label="Service address"
-                hint="Leave empty for Amazon. Use https:// unless it’s on this {mobileShell
-                  ? 'phone'
-                  : 'computer'}."
-                info="For Cloudflare R2, Backblaze B2, MinIO, Wasabi or Google Cloud Storage with HMAC keys."
-                value={d.endpoint ?? ''}
-                placeholder="https://<account>.r2.cloudflarestorage.com"
-                oninput={(v: string) => (d.endpoint = v)}
-              />
-            </Advanced>
-          {/if}
         {/if}
       {/if}
     </SettingsSection>
@@ -810,57 +552,76 @@
       {/if}
     </SettingsSection>
 
-    {#if savedDestination}
-      <SettingsSection
-        title="Restore"
-        info="To restore an older copy, pick it above. Add --config to restore this computer’s settings too."
-      >
-        {#if phoneVault}
-          <!-- The vault is on this phone, so there is no other computer
-               holding it; but restoring is a command, and a phone has no
-               terminal to type it in. -->
-          <p class="set-pad">
-            Restore a copy on a computer. Open Jatayu there, set Settings → Backup to the same
-            place, and it shows you the command.
-          </p>
-        {:else if !canRestoreHere}
-          <!-- The command has to be typed on the computer that holds the
-               vault, which a phone or a browser is not. -->
-          <div class="set-pad"><RemoteNote what="Restoring a copy" /></div>
-        {:else}
-          <p class="set-pad">
-            <b>Run this in a terminal on the computer that holds your vault.</b> It restores
-            {chosenCopy ? 'the copy chosen above' : 'the newest copy'} into a new folder. It opens with
-            the password the vault had when the copy was made.
-          </p>
-          <p class="set-pad">
-            It needs the <code>jatayu</code> command line program, which isn’t part of this app. The project’s
-            README says how to get it.
-          </p>
-          <div class="set-pad command">
-            <code>{command}</code>
-            <button type="button" class="btn btn-sm btn-outline" onclick={() => void copyCommand()}>
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-          </div>
-          <p class="set-pad">
-            The folder must be empty or not exist yet. Change <code>{RESTORE_INTO}</code> to where you
-            want it.
-          </p>
-          {#if usesStoredKey(savedDestination)}
-            <p class="set-pad">
-              Your access key is inside the vault, so on that computer set
-              <code>AWS_ACCESS_KEY_ID</code> and <code>AWS_SECRET_ACCESS_KEY</code> first.
-            </p>
-          {/if}
+    <SettingsSection
+      title="Restore"
+      info="A restored copy opens in place of this vault. This one is kept, so you can go back to it."
+    >
+      {#if !canRestoreHere}
+        <div class="set-pad"><RemoteNote what="Restoring a copy" /></div>
+      {:else}
+        {#if savedDestination}
+          <SettingRow
+            label={chosenCopy ? 'The copy chosen above' : 'The newest copy'}
+            hint="Asks for your password, then opens it here."
+          >
+            <button
+              type="button"
+              class="btn btn-outline"
+              onclick={() =>
+                (restoring = {
+                  destination: $state.snapshot(savedDestination),
+                  snapshot: chosenCopy,
+                })}>Restore…</button
+            >
+          </SettingRow>
         {/if}
-      </SettingsSection>
-    {/if}
+        <SettingRow
+          label="From somewhere else"
+          hint="Backups kept in another place, or made on another computer."
+        >
+          <button type="button" class="btn btn-outline" onclick={() => (restoring = 'elsewhere')}
+            >Choose…</button
+          >
+        </SettingRow>
+        {#if other}
+          <SettingRow
+            label="The vault you had before"
+            hint="Still on this {mobileShell ? 'phone' : 'computer'}, as you left it."
+          >
+            <button type="button" class="btn btn-outline" onclick={() => (goingBack = true)}
+              >Go back to it…</button
+            >
+          </SettingRow>
+        {/if}
+      {/if}
+    </SettingsSection>
   {/if}
 
   {#if sub !== 'copies'}
     <SaveBar {dirty} {saving} {notice} {problem} onsave={save} />
   {/if}
+{/if}
+
+{#if restoring}
+  <Restore
+    from={restoring === 'elsewhere' ? null : restoring}
+    replacing
+    onback={() => (restoring = null)}
+  />
+{/if}
+{#if goingBack && other}
+  {@const path = other}
+  <ConfirmDialog
+    title="Go back to the vault you had before?"
+    detail="It opens in place of this one, with its own password. This one is kept, and you can come back to it here."
+    confirmLabel="Go back"
+    danger={false}
+    onconfirm={() => {
+      goingBack = false
+      void app.goBackToVault(path)
+    }}
+    oncancel={() => (goingBack = false)}
+  />
 {/if}
 
 <style>
@@ -911,28 +672,5 @@
   }
   .check.bad {
     color: var(--danger);
-  }
-
-  /* The command, as it is to be pasted: monospaced, selectable, wrapped
-     anywhere rather than scrolled, with its Copy beside it. */
-  .command {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .command code {
-    flex: 1;
-    min-width: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-sm);
-    background: var(--bg-sunken);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    overflow-wrap: anywhere;
-    user-select: text;
-  }
-  code {
-    font-size: 0.92em;
   }
 </style>

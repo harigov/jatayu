@@ -125,3 +125,39 @@ export interface DestinationCheck {
   ok: boolean
   message: string
 }
+
+/** An S3 access key typed to reach a backup. Never stored by the restore. */
+export interface BackupAccessKey {
+  accessKeyId: string
+  secretAccessKey: string
+}
+
+/** What a place holds, as far as can be told without the password
+ *  (`backup::bring_back::BackupLook`). */
+export interface BackupLook {
+  /** The vault's name, when the copies were made. */
+  name: string
+  /** False for a vault with no password: its copies need none. */
+  encrypted: boolean
+  /** The recovery code opens these copies too. */
+  recoveryCode: boolean
+  /** Newest first. */
+  copies: SnapshotInfo[]
+}
+
+/** A vault brought back into a folder of its own, not opened yet. */
+export interface BroughtBack {
+  path: string
+  report: {
+    snapshot: string
+    /** Newer copies that would not open, when the newest was asked for. */
+    passedOver: string[]
+    files: number
+    bytes: number
+    /** Where the files folder's files were put, if the copy had any. */
+    filesFolder: string | null
+    filesFolderRestored: number
+    /** Files left as they were, because one was already there. */
+    filesFolderKept: number
+  }
+}

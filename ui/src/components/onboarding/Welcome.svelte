@@ -1,6 +1,6 @@
 <script lang="ts">
   // Before there is a vault: hello, then either a password for a new one or
-  // the way to one that exists somewhere else.
+  // the way to one that exists already: on another computer, or in a backup.
   //
   // Making one asks for a password and nothing more. Where it is kept and
   // whether it has a password at all are behind "Storage options", since the
@@ -11,11 +11,12 @@
   import { appLock } from '../../lib/phone/applock.svelte'
   import { focusOnMount } from '../../lib/ui/focus'
   import Connect from './Connect.svelte'
+  import Restore from './Restore.svelte'
   import Icon from '../ui/Icon.svelte'
   import Stage from './Stage.svelte'
   import StorageOptions from './StorageOptions.svelte'
 
-  type Showing = 'welcome' | 'phone' | 'password' | 'connect'
+  type Showing = 'welcome' | 'phone' | 'password' | 'already' | 'connect' | 'restore'
   // A copy that has connected to another computer before is usually here to do
   // it again.
   let showing = $state<Showing>(app.remotes.length > 0 ? 'connect' : 'welcome')
@@ -80,6 +81,7 @@
     title="Welcome to Jatayu"
     line="Your mail, calendar, tasks and notes in one private place, with an assistant that works across all of them."
     next={mobileShell ? null : { label: 'Get started', run: start }}
+    error={app.error}
   >
     {#if mobileShell}
       <div class="ways">
@@ -98,19 +100,50 @@
           </span>
         </button>
       </div>
+      <p class="other after">
+        <button type="button" class="btn" onclick={() => (showing = 'restore')}
+          >Restore from a backup</button
+        >
+      </p>
     {:else}
       <p class="other">
-        <button type="button" class="btn" onclick={() => (showing = 'connect')}
+        <button type="button" class="btn" onclick={() => (showing = 'already')}
           >I already use Jatayu</button
         >
       </p>
     {/if}
   </Stage>
+{:else if showing === 'already'}
+  <Stage
+    mark="wing"
+    title="Welcome back"
+    line="Where is the Jatayu you already use?"
+    onback={() => (showing = 'welcome')}
+  >
+    <div class="ways">
+      <button type="button" class="way" onclick={() => (showing = 'connect')}>
+        <Icon name="monitor" size={20} />
+        <span>
+          <b>On another computer</b>
+          <small>Connect to it from here. It stays there, and that computer has to be on.</small>
+        </span>
+      </button>
+      <button type="button" class="way" onclick={() => (showing = 'restore')}>
+        <Icon name="archive" size={20} />
+        <span>
+          <b>In a backup</b>
+          <small>Bring everything back to this computer. For a new or replaced computer.</small>
+        </span>
+      </button>
+    </div>
+  </Stage>
+{:else if showing === 'restore'}
+  <Restore onback={() => (showing = mobileShell ? 'welcome' : 'already')} />
 {:else if showing === 'phone'}
   <Stage
     mark="wing"
     title="Keep everything on this phone?"
-    line="This phone will have the only copy, and it can’t be moved to a computer later. If you use a computer, start there, then connect this phone to it."
+    line="This phone will have the only copy until you set up a backup. If you use a computer, start there, then connect this phone to it."
     onback={() => (showing = 'welcome')}
     next={{ label: 'Use only this phone', run: start }}
   />
@@ -123,7 +156,7 @@
       : 'On the computer that has it, open Settings → Devices and choose Add a phone or computer.'}
     onback={() => {
       app.error = null
-      showing = 'welcome'
+      showing = mobileShell ? 'welcome' : 'already'
     }}
   >
     <Connect />
@@ -218,6 +251,9 @@
   .other {
     margin: 0;
     text-align: center;
+  }
+  .after {
+    margin-top: var(--sp-5);
   }
   .with {
     position: relative;

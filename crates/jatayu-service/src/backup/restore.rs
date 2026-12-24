@@ -128,7 +128,7 @@ pub async fn read_header(target: &Target) -> Result<VaultHeader, BackupError> {
 /// Backups of a vault in another format than this build's: before Jatayu
 /// 1.0, every value was sealed under labels this build no longer knows, so
 /// the password would only fail to open them -- said as it is instead.
-fn refuse_other_format(format: u32) -> Result<(), BackupError> {
+pub(super) fn refuse_other_format(format: u32) -> Result<(), BackupError> {
     use jatayu_core::vault::FORMAT_VERSION;
     match format {
         f if f == FORMAT_VERSION => Ok(()),
@@ -151,12 +151,25 @@ pub async fn open_repository(
     password: Option<&str>,
     allow_unencrypted: bool,
 ) -> Result<(VaultHeader, BackupKeys), BackupError> {
+    open_repository_with(target, allow_unencrypted, |header| {
+        BackupKeys::from_header(header, password, allow_unencrypted)
+    })
+    .await
+}
+
+/// [`open_repository`], with `keys` to take the keys from the header: by the
+/// password, or by the recovery code ([`super::bring_back`]).
+pub(super) async fn open_repository_with(
+    target: &Target,
+    allow_unencrypted: bool,
+    keys: impl FnOnce(&VaultHeader) -> jatayu_core::Result<BackupKeys>,
+) -> Result<(VaultHeader, BackupKeys), BackupError> {
     let header = read_header(target).await?;
     refuse_other_format(header.format)?;
     if !header.is_encrypted() && !allow_unencrypted {
         return Err(BackupError::Refused(UNENCRYPTED_BACKUP_REFUSAL.into()));
     }
-    let keys = BackupKeys::from_header(&header, password, allow_unencrypted)?;
+    let keys = keys(&header)?;
     match repo::marker(target).await? {
         Some(m) if m.repository == keys.repository_id() => Ok((header, keys)),
         Some(_) => Err(BackupError::Refused(
@@ -573,6 +586,12 @@ async fn write_file(
     }))
     .buffered(target.parallelism());
     while let Some(piece) = pieces.try_next().await? {
+        // Between pieces, not only between files: the database is one file.
+        if progress.is_some_and(Progress::cancelled) {
+            drop(out);
+            let _ = std::fs::remove_file(&partial);
+            return Err(BackupError::Cancelled);
+        }
         out.write_all(&piece).map_err(|e| jatayu_core::Error::io(&partial, e))?;
         written += piece.len() as u64;
         if let Some(p) = progress {

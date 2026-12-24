@@ -228,13 +228,46 @@ pub fn remember_vault(path: &Path) -> Result<()> {
     write_pointer(&file, path)
 }
 
+/// Where vaults restored from a backup go, each in a folder of its own.
+///
+/// Beside [`data_dir`], not in it: that folder is the vault being replaced,
+/// more often than not, and somebody who clears it away afterwards must not
+/// take the new one with it. A phone's app can write only inside its own
+/// folder, and nobody clears that by hand, so there it is inside.
+pub fn restored_dir() -> PathBuf {
+    let data = data_dir();
+    match data.file_name() {
+        Some(name) if APP_DIRS.get().is_none() => {
+            let mut name = name.to_os_string();
+            name.push("-restored");
+            data.with_file_name(name)
+        }
+        _ => data.join("restored"),
+    }
+}
+
+/// The vault that was open here before this one, when switching left one
+/// behind: what a restore from Settings steps back to. A path, as
+/// [`last_vault`]'s is, and as little a promise that anything is there.
+pub fn other_vault() -> Option<PathBuf> {
+    read_pointer(&config_dir().join("other-vault"))
+}
+
+/// Record `path` as [`other_vault`].
+pub fn remember_other_vault(path: &Path) -> Result<()> {
+    write_pointer(&config_dir().join("other-vault"), path)
+}
+
 fn read_pointer(file: &Path) -> Option<PathBuf> {
     let recorded = std::fs::read_to_string(file).ok()?;
     let recorded = recorded.trim();
     if recorded.is_empty() {
         return None;
     }
-    Some(PathBuf::from(recorded))
+    Some(match APP_DIRS.get() {
+        Some(dirs) => from_the_app(&dirs.data, Path::new(recorded)),
+        None => PathBuf::from(recorded),
+    })
 }
 
 fn write_pointer(file: &Path, path: &Path) -> Result<()> {
@@ -244,7 +277,23 @@ fn write_pointer(file: &Path, path: &Path) -> Result<()> {
         // so it is created owner-only. See `fsutil::create_private_dir`.
         jatayu_core::fsutil::create_private_dir(parent)?;
     }
+    let path = match APP_DIRS.get() {
+        Some(dirs) => within_the_app(&dirs.data, path),
+        None => path,
+    };
     std::fs::write(file, path.to_string_lossy().as_bytes()).map_err(|e| Error::io(file, e))
+}
+
+/// `path` as a phone records it: from the app's own folder, `data`, when it is
+/// inside. An iPhone gives the app a new folder with each update and moves
+/// what was in the old one there, so a whole path would point at nothing.
+fn within_the_app<'a>(data: &Path, path: &'a Path) -> &'a Path {
+    path.strip_prefix(data).ok().filter(|p| !p.as_os_str().is_empty()).unwrap_or(path)
+}
+
+/// What [`within_the_app`] recorded, as a path again.
+fn from_the_app(data: &Path, recorded: &Path) -> PathBuf {
+    data.join(recorded)
 }
 
 /// Open the vault at `path`, or report that there is nothing there.
@@ -303,7 +352,7 @@ pub fn validate_password(password: &str) -> Result<()> {
 // The rest of this crate's tests moved to `tests/`, split by subject the way
 // `jatayu_assistant::tools` is: they are end-to-end tests of a real vault
 // over the real SQLite backend, and belong beside the other integration
-// tests rather than inside the crate as unit tests. Three stay here because
+// tests rather than inside the crate as unit tests. Four stay here because
 // they exercise `read_pointer` and `write_pointer`, which are private and
 // therefore unreachable from a test outside this module.
 #[cfg(test)]
@@ -339,6 +388,15 @@ mod tests {
 
         write_pointer(&file, &vault).unwrap();
         assert_eq!(read_pointer(&file), Some(vault));
+    }
+
+    #[test]
+    fn a_phone_finds_its_vault_after_its_folder_moves() {
+        let (before, after) = (Path::new("/apps/one/data"), Path::new("/apps/two/data"));
+        let recorded = within_the_app(before, Path::new("/apps/one/data/restored/2026-12-24"));
+        assert_eq!(from_the_app(after, recorded), after.join("restored/2026-12-24"));
+        // The app's folder itself, and one from an older build, stay as they are.
+        assert_eq!(from_the_app(after, within_the_app(before, before)), before);
     }
 
     #[test]

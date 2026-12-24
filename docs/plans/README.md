@@ -167,4 +167,5 @@ line below. When a later note replaces one, say so on both lines.
 | [multi-user.md](multi-user.md)                           | Several people on one server                              |
 | [self-hosting-container.md](self-hosting-container.md)   | A household's server in Docker                            |
 | [backup.md](backup.md)                                   | Sealed copies on a schedule                               |
+| [restore-in-app.md](restore-in-app.md)                   | Bringing a backup back, on a new computer or in Settings  |
 | [security-fixes-dec-2026.md](security-fixes-dec-2026.md) | What the December 2026 security review changed            |

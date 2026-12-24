@@ -645,6 +645,12 @@ const PHONE_SHELL_COMMANDS = new Set([
   // The phone keeps its own vault, and picks a folder for backups.
   'create_vault',
   'open_vault',
+  'look_at_backup',
+  'restore_backup',
+  'restore_progress',
+  'cancel_restore',
+  'switch_vault',
+  'other_vault',
   'phone_pick_folder',
   'device_speech',
   'set_device_speech',

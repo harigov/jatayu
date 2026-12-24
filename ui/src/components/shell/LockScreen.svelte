@@ -4,6 +4,7 @@
   import { errorMessage } from '../../lib/errors'
   import { VaultError } from '../../lib/types'
   import Logo from '../ui/Logo.svelte'
+  import RecoveryCodeField from './RecoveryCodeField.svelte'
   import VersionGap from './VersionGap.svelte'
 
   let password = $state('')
@@ -100,18 +101,7 @@
     {#if whose}<p class="whose">Signed in as <b>{whose}</b></p>{/if}
 
     {#if forgot}
-      <!-- svelte-ignore a11y_autofocus -->
-      <input
-        class="field pw"
-        type="text"
-        placeholder="Recovery code"
-        aria-label="Recovery code"
-        bind:value={code}
-        autofocus
-        autocomplete="off"
-        spellcheck="false"
-        disabled={busy}
-      />
+      <RecoveryCodeField bind:value={code} disabled={busy} />
       <input
         class="field pw gap"
         type="password"

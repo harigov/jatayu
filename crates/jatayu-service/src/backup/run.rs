@@ -732,6 +732,7 @@ fn config_files(dir: &Path, vault_root: &Path) -> jatayu_core::Result<Vec<Staged
 fn leave_out_of_config(path: &str) -> bool {
     const FILES: &[&str] = &[
         "last-vault",
+        "other-vault",
         // A vault's own, when it shares the folder (macOS's default).
         "vault.json",
         "vault.json.bak",
@@ -759,6 +760,9 @@ fn leave_out_of_config(path: &str) -> bool {
         "spool",
         ".backup-staging",
         "models",
+        // On a phone, the vaults restored from a backup
+        // (`jatayu_vault::restored_dir`): each is a vault of its own.
+        "restored",
     ];
     let name = path.rsplit('/').next().unwrap_or(path);
     FILES.contains(&path)

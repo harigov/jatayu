@@ -788,6 +788,8 @@ class AppState {
    * that is already locked and, worse, would do it over the wire.
    */
   async lockedElsewhere() {
+    // This window is putting another vault in place of that one.
+    if (this.switching) return
     this.#teardown()
     this.screenOnly = false
     this.screen = 'locked'
@@ -1237,6 +1239,84 @@ class AppState {
       this.error = errorMessage(e)
       throw e
     }
+  }
+
+  /**
+   * Set while this window puts another vault in place of the open one, so that
+   * the old one locking behind it is not taken for being locked out.
+   */
+  switching = false
+
+  /** Leave this vault for the one at `path`. What was typed is written first,
+   *  and nothing of the old one is left on screen. */
+  async #switchTo(path: string) {
+    await this.flushAll()
+    this.switching = true
+    try {
+      this.#teardown()
+      this.error = null
+      this.screenOnly = false
+      this.screen = 'loading'
+      this.status = await api.switchVault(path)
+    } finally {
+      this.switching = false
+    }
+  }
+
+  /**
+   * Open a vault just restored from a backup, with what opened the backup.
+   *
+   * With neither a password nor a recovery code, a vault that has a password
+   * is left at its lock screen. Never rejects: by now the vault is on disk,
+   * and a failure to open it is said on the screen `start` arrives at.
+   */
+  async openRestored(vault: {
+    path: string
+    /** Where its files were put back, which may not be where it kept them. */
+    filesFolder: string | null
+    password: string | null
+    recovery: { code: string; next: string } | null
+  }) {
+    this.unlocking = true
+    try {
+      await this.#switchTo(vault.path)
+      let made: string | null = null
+      if (vault.recovery) {
+        const { code, next } = vault.recovery
+        made = (await api.resetPasswordWithRecovery(code, next)).code
+        this.status = await api.unlock(next)
+      } else if (!this.status?.unlocked && vault.password !== null) {
+        this.status = await api.unlock(vault.password)
+      }
+      if (!this.status?.unlocked) return await this.start()
+      // A phone has one place for files, which is where they went. Elsewhere,
+      // if it can't be set the Files app says the folder isn't there and asks.
+      if (vault.filesFolder && !mobileShell)
+        await api.setUpFilesFolder(vault.filesFolder).catch(() => {})
+      // Whether it opens by itself is about this vault, not the one before.
+      this.boot = await api.bootstrap()
+      this.opensItself = this.boot.opensItself
+      if (made) this.showRecovery(made, () => this.enterMain())
+      else await this.enterMain()
+    } catch (e) {
+      await this.start()
+      this.error = errorMessage(e)
+    } finally {
+      this.unlocking = false
+    }
+  }
+
+  /** Go back to the vault a restore took the place of, by way of its own lock
+   *  screen. */
+  async goBackToVault(path: string) {
+    let failed: string | null = null
+    try {
+      await this.#switchTo(path)
+    } catch (e) {
+      failed = errorMessage(e)
+    }
+    await this.start()
+    if (failed) this.error = failed
   }
 
   /**

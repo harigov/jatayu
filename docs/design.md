@@ -3696,7 +3696,22 @@ jatayu backups verify --read                  # every piece there, and the newes
 jatayu restore gs://bucket/jatayu ~/restored --config
 ```
 
-`restore` needs no vault -- it is for the day there is none -- and lays the
+**Restoring is in the app**, on the two days it is needed. A new computer or
+phone offers it before there is a vault (**I already use Jatayu → In a
+backup**), and Settings → Backup → Copies offers it on one that has a vault.
+Both are the one screen, `onboarding/Restore.svelte`: where the backups are,
+which copy, the password or the recovery code, and the wait. A restored vault
+always goes in a folder of its own, beside the data folder, and opens only once
+it is whole. The vault that was open is not touched, and
+Settings offers it again as **The vault you had before**. The Files folder's
+files go to the usual folder, to the open vault's own when the copy is an older
+one of that same vault, or to a new folder when it is of a different vault: never to a
+path read out of the copy, and never over a file that is there. This
+computer's settings are not brought back: phones are connected again. See
+`docs/plans/restore-in-app.md`.
+
+`jatayu restore` does the same from a terminal, for a server or a script. It
+needs no vault -- it is for the day there is none -- and lays the
 copy down as a vault folder,
 into a folder that must be empty. `--snapshot` picks an older copy; `--config`
 puts this computer's settings back, never over a file already there. A vault

@@ -381,6 +381,13 @@ pub fn run() {
             commands::bootstrap,
             commands::vault::create_vault,
             commands::vault::open_vault,
+            // Bringing a vault back from a backup, and opening it here.
+            commands::restore::look_at_backup,
+            commands::restore::restore_backup,
+            commands::restore::restore_progress,
+            commands::restore::cancel_restore,
+            commands::restore::switch_vault,
+            commands::restore::other_vault,
             // Everything else a vault can be asked to do.
             commands::call,
             // Looking at a vault on another computer.

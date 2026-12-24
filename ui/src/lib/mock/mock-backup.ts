@@ -29,11 +29,13 @@
 
 import { BACKUP_FREQUENCIES, VaultError } from '../types'
 import type {
+  BackupLook,
   BackupProgress,
   BackupReport,
   BackupSettings,
   BackupStatus,
   BackupView,
+  BroughtBack,
   Destination,
   DestinationCheck,
   SnapshotInfo,
@@ -383,6 +385,83 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : ''
 }
 
+// ── Restoring ────────────────────────────────────────────────────────
+//
+// Any place whose name has "empty" in it holds nothing, so that answer can be
+// seen; every other holds the week's copies. `mock.ts` checks the password.
+
+/** How long the pretend download takes. */
+const RESTORE_MS = 6_000
+let restoring: { started: number; stop: () => void } | null = null
+
+function lookAt(d: Destination): BackupLook {
+  if (/empty/i.test(label(d))) {
+    throw new VaultError(
+      'invalid',
+      'there are no Jatayu backups here. Choose the place your backups were saved to',
+    )
+  }
+  const m = current()
+  const last = Date.now() - 5 * HOUR
+  return {
+    name: 'My Journal',
+    encrypted: m.encrypted,
+    recoveryCode: true,
+    copies: m.copies.length
+      ? structuredClone(m.copies)
+      : Array.from({ length: 7 }, (_, i) => snapshotAt(last - i * DAY)),
+  }
+}
+
+function restoreFrom(args: Record<string, unknown>): Promise<BroughtBack> {
+  if (restoring) throw new VaultError('busy', 'a backup is being restored already')
+  return new Promise((resolve, reject) => {
+    const settle = (then: () => void) => {
+      clearTimeout(timer)
+      restoring = null
+      then()
+    }
+    const timer = setTimeout(
+      () =>
+        settle(() =>
+          resolve({
+            path: '/Users/you/Library/Application Support/Jatayu/restored/2026-12-24',
+            report: {
+              snapshot:
+                str(args.snapshot) || lookAt(args.destination as Destination).copies[0]!.name,
+              passedOver: [],
+              files: VAULT_FILES,
+              bytes: VAULT_BYTES,
+              filesFolder: '/Users/you/Jatayu',
+              filesFolderRestored: 212,
+              filesFolderKept: 0,
+            },
+          }),
+        ),
+      RESTORE_MS,
+    )
+    restoring = {
+      started: Date.now(),
+      stop: () => settle(() => reject(new VaultError('invalid', 'the backup was stopped'))),
+    }
+  })
+}
+
+function restoreAt(run: { started: number }): BackupProgress {
+  const share = Math.min(1, (Date.now() - run.started) / RESTORE_MS)
+  return {
+    phase: 'copying',
+    manual: true,
+    filesDone: Math.floor(VAULT_FILES * share),
+    filesTotal: VAULT_FILES,
+    bytesDone: Math.floor(VAULT_BYTES * share),
+    bytesTotal: VAULT_BYTES,
+    uploadedBytes: 0,
+    uploadedChunks: 0,
+    started: iso(run.started),
+  }
+}
+
 /** Every command this file answers that wants the vault open. */
 export const MOCK_BACKUP_COMMANDS: ReadonlySet<string> = new Set([
   'backup_settings',
@@ -399,6 +478,10 @@ export const MOCK_BACKUP_COMMANDS: ReadonlySet<string> = new Set([
 export const MOCK_BACKUP_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'pick_folder',
   'phone_pick_folder',
+  'look_at_backup',
+  'restore_backup',
+  'restore_progress',
+  'cancel_restore',
 ])
 
 export function mockBackup(cmd: string, args: Record<string, unknown>): unknown {
@@ -406,6 +489,13 @@ export function mockBackup(cmd: string, args: Record<string, unknown>): unknown 
   if (cmd === 'pick_folder') return PICKED_FOLDER
   if (cmd === 'phone_pick_folder') {
     return { uri: PICKED_PHONE_FOLDER, label: 'Google Drive: Jatayu backups' }
+  }
+  if (cmd === 'look_at_backup') return lookAt(args.destination as Destination)
+  if (cmd === 'restore_backup') return restoreFrom(args)
+  if (cmd === 'restore_progress') return restoring && restoreAt(restoring)
+  if (cmd === 'cancel_restore') {
+    restoring?.stop()
+    return undefined
   }
 
   const m = current()

@@ -20,26 +20,34 @@ Your computer holds the only copy of your vault until you set up a backup. A bac
 
 Backups run while your vault is open on this computer. A missed one runs once the computer is awake and the vault is unlocked.
 
-A copy opens with your vault’s password, so keep that safe. After you change the password, older backups still open with the old one. A vault with no password makes backups that anyone can read, and their restore command needs `--unencrypted` added. A copy includes your Files folder, but not downloaded models or the mail search index.
+A copy opens with your vault’s password, or its [recovery code](help:privacy), so keep both somewhere other than this computer. After you change the password, the next backup changes it for every copy. A vault with no password makes backups that anyone can read. A copy includes your Files folder, but not downloaded models or the mail search index.
 
-On a shared server, the administrator chooses where backups go. A vault kept on a database server isn’t backed up from here.
+On a phone that keeps its own vault, copies go to a folder on the phone (Android) or to Amazon S3. On a shared server, the administrator chooses where backups go. A vault kept on a database server isn’t backed up from here.
 
 ## Restoring a copy
 
-Restoring isn’t a button. It’s a command for the `jatayu` command line program, which the installers don’t include: it is built from Jatayu’s source code. Find this out before you need it.
+1. Open [Settings → Backup](settings:backup) and the **Copies** tab. For an older copy, press **Show saved copies** and pick one.
+2. Under **Restore**, press **Restore…**. If your backups are in another place, press **Choose…** beside **From somewhere else**.
+3. Type the password the vault had when it was last backed up. If you’ve forgotten it, choose **Use your recovery code instead** and set a new password.
+4. Press **Restore** and keep Jatayu open. You can press **Stop** at any time, and nothing changes.
 
-1. In [Settings → Backup](settings:backup), open **Copies**. Press **Show saved copies** and pick one, or leave it on the newest.
-2. Under **Restore**, press **Copy** to copy the command.
-3. Run it in a terminal on the computer that will hold the vault. It asks for the vault’s password and writes a new folder, `~/jatayu-restored` unless you change it. The folder must be empty or not exist yet.
-4. Quit Jatayu.
-5. Tell Jatayu to open that folder: put its full path in the file `last-vault` in Jatayu’s settings folder. On Linux that is `~/.config/jatayu/`, on a Mac `~/Library/Application Support/app.Jatayu-Vault.Jatayu/`, on Windows `%APPDATA%\Jatayu Vault\Jatayu\config\`.
-6. Open Jatayu and type your password.
+The restored vault opens in place of the one you have now, with everything as it was when the copy was made. Files that are already in your Files folder are left alone, and missing ones are put back. If the copy is of a different vault, its files go in a new folder beside yours.
+
+The vault you had before isn’t deleted, so both take up space. To return to it, open the **Copies** tab again and press **Go back to it…**. You can switch between the two the same way.
+
+You restore on the computer or phone that holds the vault, not in a browser or on one that’s connected to it.
 
 ## Moving to a new computer
 
-This is a restore too, with the same command. If you still have the old computer, press **Back up now** there first. To use both computers, [connect the new one to the old](help:devices) instead.
+Do this when a computer is new, replaced or lost. To use both computers, [connect the new one to the old](help:devices) instead.
 
-On the new one, install Jatayu and set up a vault. Choose the same place under **Where** and press **Save**, then find the command under **Copies**. Leave **Back up automatically** off. **Test** says the place holds another vault’s backups, which is expected. The command asks for the old vault’s password. If you saved an access key for a bucket, set `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in the terminal first. If your Files folder wasn’t the usual one, add `--files-to` with the folder to put the files in, then choose that folder in [Settings → Files](settings:files). Add `--config` to bring back the computer’s settings, such as paired devices.
+1. If you still have the old computer, press **Back up now** in its [Settings → Backup](settings:backup), then quit Jatayu there.
+2. Install Jatayu on the new computer and open it.
+3. Choose **I already use Jatayu**, then **In a backup**. On a phone, choose **Restore from a backup**.
+4. Say where your backups are. For a folder, choose the one that has `vault-header.json` in it. For a bucket, you need its access key, because the one you saved is inside the vault.
+5. Pick a copy, type your password and press **Restore**.
+
+Your accounts and settings come back with the vault. Phones and other computers that used the old one need to be [connected again](help:devices), and downloaded models download again when you turn them on. Backup carries on to the same place, so don’t keep using the old computer’s vault as well.
 
 ## Exporting your things
 

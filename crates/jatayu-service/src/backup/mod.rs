@@ -81,6 +81,7 @@
 //! `files/` goes back to the folder the vault had, or one a restore is told
 //! of, and one file can be brought back alone ([`restore::restore_file`]).
 
+pub mod bring_back;
 mod creds;
 pub mod folder;
 pub mod gcs;
@@ -109,6 +110,7 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::error::{CommandError, codes};
 use target::{Target, TargetError, TargetErrorKind};
 
 /// What a backup is doing.
@@ -697,8 +699,12 @@ pub async fn list_snapshots(
     destination: &Destination,
     s3_keys: Option<S3Keys>,
 ) -> Result<Vec<SnapshotInfo>, TargetError> {
-    let target = Target::open(destination, s3_keys)?;
-    let mut names = repo::snapshots(&target).await?;
+    copies_at(&Target::open(destination, s3_keys)?).await
+}
+
+/// The copies at `target`, newest first.
+async fn copies_at(target: &Target) -> Result<Vec<SnapshotInfo>, TargetError> {
+    let mut names = repo::snapshots(target).await?;
     names.reverse();
     Ok(names
         .into_iter()
@@ -707,6 +713,25 @@ pub async fn list_snapshots(
             Some(SnapshotInfo { name, created })
         })
         .collect())
+}
+
+/// What a backup's or a restore's failure is called to a caller.
+pub fn failure(e: BackupError) -> CommandError {
+    match e {
+        BackupError::Target(e) => {
+            let code = match e.kind {
+                TargetErrorKind::Unreachable => codes::UNREACHABLE,
+                TargetErrorKind::Denied | TargetErrorKind::Credentials => codes::FORBIDDEN,
+                TargetErrorKind::Missing => codes::NOT_FOUND,
+                TargetErrorKind::Other => codes::INVALID,
+            };
+            CommandError::new(code, e.message)
+        }
+        BackupError::Vault(e) => CommandError::from(e),
+        BackupError::Cancelled | BackupError::Refused(_) => {
+            CommandError::new(codes::INVALID, e.to_string())
+        }
+    }
 }
 
 /// Try `destination`: write a small object, read it back, delete it, and
