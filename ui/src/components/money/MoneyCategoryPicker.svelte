@@ -115,8 +115,7 @@
       out.push({
         key: 'new',
         value: { kind: 'new', name: typed },
-        class: 'row new',
-        attrs: { 'aria-selected': 'false' },
+        class: 'new',
         disabled: busy,
       })
     }

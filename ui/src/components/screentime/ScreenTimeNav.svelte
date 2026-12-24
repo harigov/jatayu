@@ -78,14 +78,14 @@
     />
   {/each}
 
-  <SideHead label="Devices" before={{ title: devicesTitle }} class={{ dim: !devicesApply }} />
+  <SideHead label="Devices" title={devicesTitle} class={{ dim: !devicesApply }} />
   <SideRow
     label="All devices"
     icon="layers"
     size={16}
     selected={picked === null}
     also={{ dim: !devicesApply }}
-    before={{ title: devicesTitle }}
+    title={devicesTitle}
     aria-pressed={picked === null}
     onclick={() => screentime.setDevices([])}
   />

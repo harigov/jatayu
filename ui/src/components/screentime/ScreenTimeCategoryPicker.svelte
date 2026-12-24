@@ -79,7 +79,6 @@
         out.push({
           key: 'suggested',
           value: { kind: 'suggested', category: back },
-          selected: false,
         })
       }
     }
@@ -88,8 +87,7 @@
       out.push({
         key: 'new',
         value: { kind: 'new', name: text.trim() },
-        after: 'new',
-        selected: false,
+        class: 'new',
         disabled: busy,
       })
     }

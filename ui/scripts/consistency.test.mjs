@@ -76,8 +76,9 @@ const EXCEPT = {
     'components/goals/PurposePicker.svelte':
       'a whole list with no field to narrow it, not moved yet',
     'components/library/AddItem.svelte': 'matches from a lookup on the web, not moved yet',
-    'components/mail/MailCompose.svelte': 'suggestions under the address being typed',
+    'components/mail/ComposeAddressRow.svelte': 'suggestions under the address being typed',
     'components/shell/CommandBar.svelte': 'the search of the whole app',
+    'components/ui/SearchList.svelte': 'the list itself',
     'components/ui/TagEditor.svelte': 'suggestions under the tag being typed',
   },
   size: {},

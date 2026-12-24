@@ -26,6 +26,7 @@
     flip,
     onmount,
     children,
+    class: kind = 'pop',
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, 'children'> & {
     open: boolean
@@ -71,14 +72,6 @@
   }
   const spot = $derived(open && flip ? measure(flip) : null)
 
-  // The rest is the panel's own attributes, spread in the order the caller
-  // wrote them: the phone check compares the markup of two runs as text.
-  const panel = $derived({
-    ...rest,
-    class: [rest.class ?? 'pop', spot?.up && 'up'],
-    ...(spot && { style: `--room: ${spot.room}px;` }),
-  })
-
   function mounted(node: HTMLElement) {
     onmount?.(node)
   }
@@ -91,7 +84,13 @@
   {:else if phone.on && scrim === 'quiet'}
     <div class="scrim" aria-hidden="true"></div>
   {/if}
-  <div {...panel} use:dismissable={{ onaway: () => onclose(), within }} use:mounted>
+  <div
+    {...rest}
+    class={[kind, spot?.up && 'up']}
+    style:--room={spot ? `${spot.room}px` : undefined}
+    use:dismissable={{ onaway: () => onclose(), within }}
+    use:mounted
+  >
     {@render children()}
   </div>
 {/if}

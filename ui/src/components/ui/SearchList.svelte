@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { ClassValue, HTMLButtonAttributes } from 'svelte/elements'
+  import type { ClassValue } from 'svelte/elements'
 
   /** One row of a `SearchList`. */
   export interface SearchOption<T> {
@@ -7,13 +7,10 @@
     value: T
     /** Said over the first row of each run that shares it. */
     heading?: string
-    /** The row's classes: `row`, and any of its kind. */
-    class?: string
-    /** Classes after the highlight's `on`. */
-    after?: ClassValue
+    /** A class for a row of its own kind, such as `new`. */
+    class?: ClassValue
     selected?: boolean
     disabled?: boolean
-    attrs?: HTMLButtonAttributes
   }
 </script>
 
@@ -97,43 +94,32 @@
   }
 </script>
 
-<!-- Spread, so the attributes come in the order the two pickers wrote them
-     before this part: the phone check compares the markup of two runs as
-     text. -->
 <input
-  {...{
-    class: 'search',
-    placeholder,
-    'aria-label': label,
-    autocomplete: 'off',
-    spellcheck: 'false',
-    'aria-controls': `${id}-list`,
-    onkeydown,
-    oninput: () => (active = 0),
-  }}
+  class="search"
   bind:value={text}
+  {placeholder}
+  aria-label={label}
+  aria-controls="{id}-list"
+  autocomplete="off"
+  spellcheck="false"
+  {onkeydown}
+  oninput={() => (active = 0)}
   use:focusOnMount
 />
-<div
-  {...{ class: 'rows', role: 'listbox', 'aria-label': listLabel, id: `${id}-list` }}
-  bind:this={listEl}
->
+<div class="rows" id="{id}-list" role="listbox" aria-label={listLabel} bind:this={listEl}>
   {#each list as o, i (o.key)}
     {#if o.heading && list[i - 1]?.heading !== o.heading}
       <div class="heading" aria-hidden="true">{o.heading}</div>
     {/if}
     <button
-      {...{
-        type,
-        role: 'option',
-        ...o.attrs,
-        class: [o.class ?? 'row', active === i && 'on', o.after],
-        'data-active': active === i,
-        ...(o.selected !== undefined && { 'aria-selected': o.selected }),
-        disabled: o.disabled,
-        onmouseenter: () => (active = i),
-        onclick: () => onpick(o.value),
-      }}
+      {type}
+      class={['row', o.class, active === i && 'on']}
+      data-active={active === i}
+      role="option"
+      aria-selected={o.selected ?? false}
+      disabled={o.disabled}
+      onmouseenter={() => (active = i)}
+      onclick={() => onpick(o.value)}
     >
       {@render row(o.value)}
     </button>

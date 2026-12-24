@@ -16,7 +16,6 @@
     add,
     children,
     class: kind,
-    before,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> & {
     label: string
@@ -30,22 +29,18 @@
     }
     children?: Snippet
     class?: ClassValue
-    /** Attributes ahead of the class (`SideRow`). */
-    before?: HTMLAttributes<HTMLDivElement>
   } = $props()
 </script>
 
-<div {...{ ...before, class: ['side-head', kind], ...rest }}>
+<div class={['side-head', kind]} {...rest}>
   <span class="eyebrow">{label}</span>
   {@render children?.()}
   {#if add}
     <button
-      {...{
-        class: 'side-add',
-        'aria-label': add.label,
-        disabled: add.disabled,
-        onclick: () => add.run(),
-      }}
+      class="side-add"
+      aria-label={add.label}
+      disabled={add.disabled}
+      onclick={() => add.run()}
     >
       <Icon name={add.icon ?? 'plus'} size={add.size ?? 15} />
     </button>

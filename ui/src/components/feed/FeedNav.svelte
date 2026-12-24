@@ -391,7 +391,7 @@
     label="Recommended"
     icon="sparkle"
     selected={isScope({ kind: 'recommended' })}
-    before={{ title: 'Recommended' }}
+    title="Recommended"
     onclick={() => void feed.select({ kind: 'recommended' })}
   />
 
@@ -399,7 +399,7 @@
     label="History"
     icon="clock"
     selected={isScope({ kind: 'history' })}
-    before={{ title: 'History: what you have read, heard and watched' }}
+    title="History: what you have read, heard and watched"
     onclick={() => void feed.select({ kind: 'history' })}
   />
 

@@ -29,10 +29,8 @@
     children,
     class: kind,
     also,
-    style,
-    before,
     ...rest
-  }: Omit<HTMLButtonAttributes, 'class' | 'style' | 'children'> & {
+  }: Omit<HTMLButtonAttributes, 'class' | 'children'> & {
     label: string
     /** The open row. */
     selected?: boolean
@@ -55,22 +53,14 @@
     class?: string
     /** Classes that come and go, after `sel`. */
     also?: ClassValue
-    style?: string
-    /** Attributes the row carries ahead of its class, where a screen's markup
-     *  always had them there. */
-    before?: HTMLButtonAttributes
   } = $props()
-
-  const row = $derived({
-    ...before,
-    class: ['side-row', kind, selected && 'sel', also],
-    'aria-current': current ? ('page' as const) : undefined,
-    ...rest,
-    style,
-  })
 </script>
 
-<button {...row}>
+<button
+  class={['side-row', kind, selected && 'sel', also]}
+  aria-current={current ? 'page' : undefined}
+  {...rest}
+>
   {#if leading}
     {@render leading()}
   {:else if icon}
