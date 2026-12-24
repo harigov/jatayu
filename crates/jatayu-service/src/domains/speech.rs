@@ -108,9 +108,7 @@ fn speech_id(id: &str) -> CommandResult<&str> {
 }
 
 fn parse_local_model(id: &str) -> CommandResult<LocalModel> {
-    LocalModel::ALL
-        .into_iter()
-        .find(|m| models::local_model_id(*m) == id)
+    LocalModel::from_id(id)
         .ok_or_else(|| CommandError::new(codes::INVALID, format!("{id} is not a local recogniser")))
 }
 
@@ -300,7 +298,7 @@ mod tests {
         assert!(runs_here(models::SPEECH_KIT_ID));
         assert!(runs_here("parakeetV3") && runs_here("whisperTurbo"));
         for model in LocalModel::ALL.into_iter().filter(LocalModel::on_llama) {
-            assert_eq!(runs_here(models::local_model_id(model)), cfg!(feature = "decisions"));
+            assert_eq!(runs_here(model.id()), cfg!(feature = "decisions"));
         }
     }
 
@@ -314,7 +312,7 @@ mod tests {
         let start = text.find("export const LOCAL_RECOGNISERS").expect("LOCAL_RECOGNISERS");
         let list = &text[start..start + text[start..].find("\n]").expect("the list ends")];
         for model in LocalModel::ALL {
-            let id = models::local_model_id(model);
+            let id = model.id();
             let at = list.find(&format!("id: '{id}'")).unwrap_or_else(|| panic!("{id} unlisted"));
             let entry = &list[at..list[at..].find('}').map_or(list.len(), |end| at + end)];
             assert_eq!(entry.contains("llama: true"), model.on_llama(), "{id}");

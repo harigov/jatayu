@@ -76,6 +76,23 @@ impl LocalModel {
         LocalModel::Qwen3Asr06b,
     ];
 
+    /// What it is called in the model catalogue and on the wire. Spelled out
+    /// rather than read off `serde`, though the two agree: a test below holds
+    /// them together.
+    pub fn id(self) -> &'static str {
+        match self {
+            LocalModel::ParakeetV3 => "parakeetV3",
+            LocalModel::WhisperTurbo => "whisperTurbo",
+            LocalModel::Qwen3Asr17b => "qwen3Asr17b",
+            LocalModel::Qwen3Asr06b => "qwen3Asr06b",
+        }
+    }
+
+    /// The recogniser [`id`](Self::id) names, spelled exactly.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.id() == id)
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             LocalModel::ParakeetV3 => "parakeet-tdt-0.6b-v3",
@@ -303,6 +320,15 @@ impl LocalVoice {
         match self {
             LocalVoice::Phonon => "phonon",
             LocalVoice::Kokoro => "kokoro",
+        }
+    }
+
+    /// The voice [`id`](Self::id) names, spelled exactly.
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id {
+            "phonon" => Some(Self::Phonon),
+            "kokoro" => Some(Self::Kokoro),
+            _ => None,
         }
     }
 
@@ -846,6 +872,7 @@ mod tests {
         assert_eq!(LocalVoice::Kokoro.speakers(), 28);
         assert_eq!(KOKORO_SPEAKERS[LocalVoice::Kokoro.default_speaker() as usize], "af_heart");
         for voice in [LocalVoice::Phonon, LocalVoice::Kokoro] {
+            assert_eq!(LocalVoice::from_id(voice.id()), Some(voice));
             let first = SynthesiserConfig::Local { voice, speaker: voice.default_speaker() };
             assert!(first.validate().is_ok(), "{voice:?}");
             let past = SynthesiserConfig::Local { voice, speaker: voice.speakers() };
@@ -888,6 +915,8 @@ mod tests {
         ] {
             assert_eq!(serde_json::to_value(model).unwrap(), id);
             assert_eq!(serde_json::from_value::<LocalModel>(id.into()).unwrap(), model);
+            assert_eq!(model.id(), id);
+            assert_eq!(LocalModel::from_id(id), Some(model));
         }
         assert!(LocalModel::Qwen3Asr17b.on_llama() && LocalModel::Qwen3Asr06b.on_llama());
         assert!(!LocalModel::ParakeetV3.on_llama() && !LocalModel::WhisperTurbo.on_llama());
