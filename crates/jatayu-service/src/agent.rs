@@ -113,6 +113,7 @@
 //! | File | What it holds |
 //! |---|---|
 //! | `agent.rs` | this page, the imports every part shares, [`AgentEvent`] and the live-turn counter |
+//! | `aftermath.rs` | what follows a write: the change events, and what each door leaves to be done |
 //! | `confirm.rs` | the person's side of a confirmation -- [`Asker`], [`Typist`], [`Reach`], [`Pending`] -- and the gate's rules about what must be asked |
 //! | `gate.rs` | `ConfirmGate`, the hook every tool call passes through: confirm, park, refuse, record |
 //! | `trust.rs` | where words and addresses came from: provenance, saved words, the untrusted fence |
@@ -168,6 +169,7 @@ use crate::error::{CommandError, CommandResult, codes};
 // Which tools a turn is offered, and `load_tools`: see the module's own doc.
 mod kits;
 
+pub(crate) mod aftermath;
 mod confirm;
 mod gate;
 pub mod growth;
@@ -185,6 +187,7 @@ mod trust;
 mod turn;
 mod vetting;
 
+use aftermath::*;
 pub use confirm::*;
 pub(crate) use host::ToolHost;
 use notes::*;

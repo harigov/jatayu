@@ -96,9 +96,9 @@ pub(super) async fn run_tool(
         // has no worker to ring. The job should begin as this turn ends, not
         // whenever the worker next looks. A job already going for the same
         // question answers `ok` too, and ringing for it costs nothing. See
-        // `wakes_the_worker` for the others.
-        if wakes_the_worker(name) && result.is_ok() {
-            meta.service.wake_jobs();
+        // `follow_ups` for the others.
+        if follow_ups(name, Door::Turn).contains(&FollowUp::WakeJobs) && result.is_ok() {
+            carry_out(&meta.service, FollowUp::WakeJobs);
         }
         result
     })
@@ -376,158 +376,6 @@ pub struct Turned {
     pub pictures: Vec<FileId>,
 }
 
-/// One [`Kind`] per domain the tools in `ran` wrote to, paired with every id
-/// those writes named themselves, in no order and without repeats.
-///
-/// A representative kind rather than the exact record: a tool knows which
-/// domain it belongs to and not which table it touched, and the interface
-/// routes a change to an *app* anyway -- `Kind::Task` and `Kind::Project` both
-/// reload the todo app. So one per domain is all the precision there is to
-/// have for the *kind*; the ids beside it are exact, because
-/// `docs/plans/mail.md`'s phase 5 asks specifically for a mail write's
-/// `Change` to carry them, so a thread the assistant archived leaves an open
-/// list immediately rather than only on the next full reload.
-///
-/// Reads only the tools that write. A turn that spent ten steps reading is not
-/// a reason to reload anything.
-pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
-    let mut out: Vec<(Kind, Vec<String>)> = Vec::new();
-    let mut add = |kind: Kind, ids: &[String]| match out.iter_mut().find(|(k, _)| *k == kind) {
-        Some((_, have)) => have.extend(ids.iter().cloned()),
-        None => out.push((kind, ids.to_vec())),
-    };
-    for entry in ran {
-        let Some(tool) = tools::find(&entry.call.name) else { continue };
-        if !tool.effect.is_write() {
-            continue;
-        }
-        // Answering a proposal changes the list of proposals, and accepting
-        // one saves a record of the proposal's own kind -- a task, a note --
-        // which `Domain::Agent` would misreport as a memory and leave the
-        // app that draws it stale.
-        if matches!(entry.call.name.as_str(), "accept_proposal" | "decline_proposal") {
-            add(Kind::Proposal, &[]);
-            let saved = entry.saved_kind.as_deref().and_then(ProposalKind::parse);
-            if let Some(kind) = saved.and_then(|k| Kind::try_from(RecordKind::from(k)).ok()) {
-                add(kind, &entry.ids);
-            }
-            continue;
-        }
-        let kind = match entry.call.name.as_str() {
-            // `Domain::Agent` holds more than memories now; these are the
-            // writes in it that are not one.
-            "create_skill" | "update_skill" | "delete_skill" => Kind::Skill,
-            // An event on this computer is a time block; on an account's
-            // calendar it is an event. The tool's own answer says which.
-            "create_event" | "update_event" | "delete_event" => {
-                if entry.saved_kind.as_deref() == Some("time block") {
-                    Kind::Block
-                } else {
-                    Kind::Event
-                }
-            }
-            // What `save_profile`'s own command row raises, and the mail
-            // category list -- one shared record Settings → Mail
-            // draws from.
-            "update_profile" | "save_mail_category" | "delete_mail_category" => Kind::Settings,
-            // A page of cards the assistant arranged.
-            "arrange_board" => Kind::Board,
-            // Filing a sender's mail into a category moves threads too, as
-            // does deciding about a screened sender.
-            "file_mail_from" | "screen_sender" => Kind::Thread,
-            // The Feed's two writes to a source rather than a story.
-            "follow_source" | "unfollow_source" | "follow_podcast" => Kind::NewsSource,
-            // Up Next is its own list, drawn by the player and the Feed.
-            "add_to_up_next" | "remove_from_up_next" => Kind::Queue,
-            // Money's budget lives on its category. A rule is run over the
-            // transactions already there the moment it is saved, so the
-            // interface reloads its transaction list on a rule's change too.
-            "set_budget" => Kind::MoneyCategory,
-            "create_money_rule" => Kind::MoneyRule,
-            "mark_subscription" => Kind::Subscription,
-            "save_stock" | "remove_stock" => Kind::Stock,
-            // Health's writes that are not a meal -- see `Domain::Health` below.
-            "log_dose" => Kind::Dose,
-            "log_health_reading" => Kind::HealthSample,
-            "add_lab_result" => Kind::LabResult,
-            "log_meditation" => Kind::HealthSample,
-            "log_mood" | "log_pain" | "set_injury" => Kind::HealthEntry,
-            "check_in_body" => Kind::BodyCheckin,
-            // A session of sets. An own exercise it saved along the way is in
-            // Health's settings, which a workout's reload reads again too.
-            "log_sets" => Kind::Workout,
-            _ => match tool.domain {
-                tools::Domain::Journals => Kind::Entry,
-                tools::Domain::Notes => Kind::Note,
-                tools::Domain::Tasks => Kind::Task,
-                tools::Domain::Calendars => Kind::Block,
-                tools::Domain::Library => Kind::Item,
-                tools::Domain::Trackers => Kind::Reading,
-                tools::Domain::Purpose => Kind::Goal,
-                tools::Domain::Routines => Kind::Routine,
-                tools::Domain::Jobs => Kind::Job,
-                tools::Domain::Agent => Kind::Memory,
-                tools::Domain::Mail => Kind::Thread,
-                // Read-only today -- `agent::tools::meetings` starts and ends
-                // at `list_meeting_notes`/`get_transcript` -- but the match has
-                // to cover the type, not just the tools that currently write.
-                // A meeting note is a note (`docs/plans/meeting-notes.md`'s
-                // Phase 3), so this is the same `Kind` a write through
-                // `update_note` would already report for the same row.
-                tools::Domain::Meetings => Kind::Note,
-                tools::Domain::News => Kind::Story,
-                tools::Domain::Money => Kind::Txn,
-                // Read-only: the match covers the type, not the tools.
-                tools::Domain::ScreenTime => Kind::ScreenApp,
-                tools::Domain::Files => Kind::File,
-                // What the health tools write most: a meal or a dose. The
-                // tools that write something else name it above.
-                tools::Domain::Health => Kind::Meal,
-                // A card, a case or an answer to one: all of them are items.
-                tools::Domain::Practice => Kind::PracticeItem,
-            },
-        };
-        add(kind, &entry.ids);
-    }
-    out
-}
-
-/// [`written`], and the settings if this turn changed them without a tool
-/// from the core's catalogue, which [`written`] reads: an "always allow"
-/// saved a website to the safe list -- the gate writes that itself
-/// ([`ConfirmGate::always_allow`]), which no tool call in `ran` shows -- or
-/// [`REMEMBER_PRONUNCIATION`], declared here, kept how a word is said.
-/// Without this an open Settings pane -- or another window -- would go on
-/// showing the lists as they were. Not twice when a tool already reported the
-/// settings.
-pub(super) fn written_in_turn(ran: &[Ran], site_trusted: &AtomicBool) -> Vec<(Kind, Vec<String>)> {
-    let mut wrote = written(ran);
-    let pronounced = ran
-        .iter()
-        .any(|r| r.call.name == REMEMBER_PRONUNCIATION && matches!(r.outcome, Some(Ok(_))));
-    if (site_trusted.load(Ordering::Acquire) || pronounced)
-        && !wrote.iter().any(|(kind, _)| *kind == Kind::Settings)
-    {
-        wrote.push((Kind::Settings, Vec::new()));
-    }
-    // Unfollowing company results turns them off on every stock.
-    if ran.iter().any(|r| r.call.name == "unfollow_source" && matches!(r.outcome, Some(Ok(_))))
-        && !wrote.iter().any(|(kind, _)| *kind == Kind::Stock)
-    {
-        wrote.push((Kind::Stock, Vec::new()));
-    }
-    // What was measured in a meeting goes with its note, whether a tool deleted
-    // it or an accepted proposal may have.
-    if ran.iter().any(|r| {
-        matches!(r.outcome, Some(Ok(_)))
-            && (r.call.name == "delete_note"
-                || (r.call.name == "accept_proposal" && r.saved_kind.as_deref() == Some("note")))
-    }) {
-        wrote.push((Kind::Observation, Vec::new()));
-    }
-    wrote
-}
-
 /// Which of this turn's words may approve a call the gate would otherwise stop.
 pub(super) struct WordsThatApprove {
     pub(super) spoken_request: Option<String>,
@@ -684,37 +532,6 @@ pub(super) fn confirms_destructive(setting: bool, remote: bool, job: bool) -> bo
 /// alone.
 pub(super) fn asks_remotely(asker: Option<&Arc<dyn Asker>>) -> bool {
     asker.is_some_and(|asker| asker.asks_remotely())
-}
-
-/// Whether `name` changes which stocks are followed or owned.
-pub(crate) fn writes_stocks(name: &str) -> bool {
-    matches!(name, "save_stock" | "remove_stock")
-}
-
-/// What follows a tool's change to the stocks, wherever it ran: the core can
-/// only write the vault, so ask for the price and bring the Feed's company
-/// results into line, as the interface's own save does.
-pub(crate) async fn after_stock_write(service: &Arc<Service>) {
-    crate::money::stocks::wake(service);
-    if let Err(e) = crate::news::earnings::sync_source(service).await {
-        tracing::warn!(error = %e.message, "could not bring company results up to date");
-    }
-}
-
-/// Whether a successful call to `name` leaves something for the background
-/// worker or the watch loop to act on at once, so the service rings them
-/// (`Service::wake_jobs` rings both).
-///
-/// The three that start a job -- research and a project are queued for the
-/// worker, a watch is asleep and due for the watch loop -- and `update_job`,
-/// which can say `look_now`, or shorten a watch's wait, or move its end: a
-/// watch loop that slept until its old `wake_at` would answer "look now" half
-/// an hour late. Ringing for a call that changed nothing costs nothing, which
-/// is why this does not ask what the call did. `cancel_job` is not here: a
-/// cancelled job is noticed by the worker that holds it, and a sleeping watch
-/// that was cancelled needs nothing done at all.
-pub(super) fn wakes_the_worker(name: &str) -> bool {
-    matches!(name, START_RESEARCH | START_WATCH | START_PROJECT | UPDATE_JOB)
 }
 
 /// Whether the job `id` is a project: the kind that is given somebody to ask
@@ -1487,26 +1304,16 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // failed after deleting a project must still show the deletion.
     let ran = std::mem::take(&mut *ledger.lock().unwrap());
     let wrote = written_in_turn(&ran, &site_trusted);
-    // The core's `add_to_up_next` can only write the vault; an episode it
-    // queued that has not been downloaded is asked for here, as the
-    // interface's own Add would have.
-    if ran.iter().any(|r| r.call.name == "add_to_up_next" && matches!(r.outcome, Some(Ok(_)))) {
-        let service = service.clone();
-        tokio::spawn(async move {
-            if let Err(e) = crate::news::queue::request_missing(&service).await {
-                tracing::warn!(error = %e.message, "could not ask for Up Next's episodes");
-            }
+    // What the calls that worked leave to be done once the turn is over --
+    // see `follow_ups`. What needs the network is not waited for.
+    for follow_up in AT_TURN_END {
+        let asked_for = ran.iter().any(|r| {
+            matches!(r.outcome, Some(Ok(_)))
+                && follow_ups(&r.call.name, Door::Turn).contains(&follow_up)
         });
-    }
-    // A stock added, changed or removed -- see `after_stock_write`.
-    if ran.iter().any(|r| writes_stocks(&r.call.name) && matches!(r.outcome, Some(Ok(_)))) {
-        let service = service.clone();
-        tokio::spawn(async move { after_stock_write(&service).await });
-    }
-    // A run the assistant queued ("make one now") starts at once, as the
-    // interface's Run now does, rather than at the scheduler's next tick.
-    if ran.iter().any(|r| r.call.name == "run_routine" && matches!(r.outcome, Some(Ok(_)))) {
-        service.wake_scheduler();
+        if asked_for && let Some(network) = carry_out(&service, follow_up) {
+            tokio::spawn(network);
+        }
     }
 
     match outcome {

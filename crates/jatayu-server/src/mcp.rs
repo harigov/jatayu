@@ -17,7 +17,7 @@
 //! without confirmation. Reaching past it into `tools::dispatch` would skip
 //! two things `docs/plans/mcp.md` calls out by name: the scope check on the
 //! caller's [`Ctx`], and -- for mail specifically, see
-//! `jatayu_service::domains::meta::mail_tool_change` -- the change-event
+//! `jatayu_service::agent::aftermath::change_of_direct_call` -- the change-event
 //! fan-out that lets a mail write an external agent makes appear in an open
 //! window immediately. (That second one is `run_tool`'s own doing, not
 //! `Service::call`'s: unlike every other row in `command::COMMANDS`,
@@ -140,7 +140,7 @@
 //! much when the caller was MCP. The person who turned that switch on
 //! turned it on knowing what it does; the undo window is what still stands
 //! between that and a send with genuinely no way back -- and, since
-//! `jatayu_service::domains::meta::mail_tool_change`, that window is one
+//! `jatayu_service::agent::aftermath::change_of_direct_call`, that window is one
 //! an open client actually learns about the moment it opens: `run_tool`
 //! raises the same `Draft`/`Updated` [`Change`](jatayu_service::Change) a
 //! person's own `send_draft` command would, so a window watching this
