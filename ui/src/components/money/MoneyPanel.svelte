@@ -661,10 +661,20 @@
     min-width: 0;
   }
   .tiles {
+    --tile: 150px;
     container-type: inline-size;
     display: grid;
-    /* Two across at the narrowest, and a figure's own width beyond that. */
-    grid-template-columns: repeat(auto-fit, minmax(min(160px, 50% - var(--sp-2)), 1fr));
+    /* All four in a line, or two and two: never one left over by itself. */
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(
+        min(
+          50% - var(--sp-4) / 2 - 1px,
+          max(var(--tile), (4 * var(--tile) + 3 * var(--sp-4) - 100%) * 999)
+        ),
+        1fr
+      )
+    );
     gap: var(--sp-3) var(--sp-4);
   }
   /* On a phone an amount in the tens of thousands is wider than half a card. */

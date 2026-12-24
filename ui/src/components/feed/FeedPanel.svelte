@@ -225,8 +225,19 @@
     gap: var(--sp-3);
   }
   .tiles {
+    --tile: 120px;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    /* All four in a line, or two and two: never one left over by itself. */
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(
+        max(
+          var(--tile),
+          min(50% - var(--sp-5) / 2 - 1px, (4 * var(--tile) + 3 * var(--sp-5) - 100%) * 999)
+        ),
+        1fr
+      )
+    );
     gap: var(--sp-4) var(--sp-5);
   }
 
