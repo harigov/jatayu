@@ -242,8 +242,10 @@ async fn many_clips_at_once_say_what_they_say_alone() {
     };
     let samples: Vec<i16> = std::fs::read(path)
         .unwrap()
-        .chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| i16::from_le_bytes(*b))
         .collect();
     let recogniser = speech::recogniser_async(LocalModel::Qwen3Asr06b).await.unwrap();
     tokio::task::spawn_blocking(move || {

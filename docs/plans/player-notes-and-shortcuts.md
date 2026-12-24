@@ -44,7 +44,8 @@ dictating, talking or in a meeting is answered as soon as the token being
 written is done.
 
 Measured on an RTX 3070 with the 0.6B model, on five minutes of an audiobook in
-28 clips, the better of two runs while the computer was busy with other work:
+28 clips, the better of two runs while the computer was busy with other work, in
+a context of 8192 positions (what is used has 4096):
 
 | Clips at once | Took | Times real time |
 |---|---|---|
@@ -69,8 +70,9 @@ for one piece at a time, as before.
 
 ## Shortcuts
 
-- The page hears the keys (`ui/src/lib/shortcut-press.ts`) by where they are on
-  the keyboard, not by the letter they write, which is how they are claimed.
+- The page hears the keys (`ui/src/lib/shortcut-press.ts`) and names each as the
+  system claims it: a letter by the keyboard's layout on Windows and Linux, and by
+  where the key is on a Mac.
 - It cannot hear a key Jatayu has already claimed, since the system gives that
   to the shell. While a shortcut is being recorded the shell does not act on
   those and says which was pressed instead (`hotkey::record`, `PRESSED_EVENT`).
