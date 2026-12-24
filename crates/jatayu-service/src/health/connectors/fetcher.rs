@@ -46,6 +46,7 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 use jatayu_core::Vault;
 use jatayu_core::health::{
     Connector, ConnectorInfo, HealthConnect, HealthIngestReport, HealthSource,
@@ -188,6 +189,9 @@ pub(crate) fn backoff(failures: u32, error: &ConnectorError) -> SignedDuration {
 }
 
 /// How long the loop sleeps when the next source is due at `next`.
+///
+/// Not `worker::sleep_until_due`: a source already due is looked at again
+/// after the shortest sleep here, not the longest.
 pub(crate) fn sleep_for(next: Option<Timestamp>, now: Timestamp) -> Duration {
     let Some(next) = next else { return LONGEST_SLEEP };
     let millis = next.as_millisecond() - now.as_millisecond();
@@ -565,27 +569,20 @@ pub(crate) async fn run(
         // Raced with the signal so a server that has stopped answering never
         // holds up a lock; what a fetch stores goes through the blocking
         // pool and lands whether or not anyone is still waiting.
-        let sleep = tokio::select! {
-            pass = pass(&svc, &vault, registry) => match pass {
-                Ok(sleep) => sleep,
-                // Locked between one turn and the next: wait.
-                Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
-                Err(e) => return Err(e.into()),
-            },
-            changed = stop.changed() => {
-                if changed.is_err() {
-                    return Ok(Outcome::Done);
-                }
-                continue;
-            }
+        let Some(looked) = worker::unless_stopped(&mut stop, pass(&svc, &vault, registry)).await
+        else {
+            return Ok(Outcome::Done);
         };
-        tokio::select! {
-            _ = tokio::time::sleep(sleep) => {}
-            changed = stop.changed() => {
-                if changed.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
+        let sleep = match looked {
+            Ok(sleep) => sleep,
+            // Locked between one turn and the next: wait.
+            Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
+            Err(e) => return Err(e.into()),
+        };
+        if worker::rest(&mut stop, None, Some(tokio::time::Instant::now() + sleep)).await
+            == Woke::Stop
+        {
+            return Ok(Outcome::Done);
         }
     }
 }
@@ -658,21 +655,7 @@ async fn pass(
 /// unlock and costs nothing when the task is already there. A vault with no
 /// fetched source costs one read of the sources list every [`LONGEST_SLEEP`].
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.supports_health() {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one, for
-    // the reason `calendar_refresh::ensure_task` gives.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.supports_health() => run(svc, vault, stop).await,
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, Vault::supports_health, run);
 }
 
 #[cfg(test)]

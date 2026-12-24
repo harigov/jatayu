@@ -109,6 +109,7 @@ pub mod weather;
 pub(crate) mod weather_cache;
 pub(crate) mod webpage;
 pub mod websearch;
+pub(crate) mod worker;
 pub(crate) mod writing_layout;
 
 // The bottom of this crate is a crate of its own (`jatayu-service-base`),

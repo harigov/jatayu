@@ -39,6 +39,7 @@ pub mod stocks;
 pub mod subscriptions;
 
 use crate::service::Service;
+use crate::worker;
 use jatayu_core::Vault;
 use jatayu_core::id::BankLinkId;
 use serde::Serialize;
@@ -146,16 +147,5 @@ pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
     if let Err(e) = vault.ensure_money_defaults() {
         tracing::warn!("money: could not write the starter categories: {e}");
     }
-    // Looks the vault up each time it starts rather than keeping one, for
-    // the reason `news::ensure_task` gives.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.supports_money() => refresh::run(svc, vault, stop).await,
-                _ => Ok(crate::supervisor::Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, Vault::supports_money, refresh::run);
 }

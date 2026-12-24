@@ -30,6 +30,7 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 use jatayu_core::Vault;
 use jatayu_core::id::StockId;
 use jatayu_core::money::stocks::{DayPrice, PricesKey, Stock, StockPrices};
@@ -206,21 +207,7 @@ struct Done {
 
 /// Start the loop if it is not already running, on every unlock.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.supports_money() {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one, as
-    // `money::ensure_task` does.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.supports_money() => run(svc, vault, stop).await,
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, Vault::supports_money, run);
 }
 
 /// Have the loop look now rather than when it next would: a stock was
@@ -303,28 +290,21 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
         }
         // Raced with the signal, so a provider that has stopped answering, or
         // a wait for the minute's limit, does not hold up a lock.
-        let sleep = tokio::select! {
-            turn = turn_of_loop(&svc, &vault, &Api::Real) => match turn {
-                Ok(sleep) => sleep,
-                Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
-                Err(e) => return Err(e.into()),
-            },
-            changed = stop.changed() => {
-                if changed.is_err() {
-                    return Ok(Outcome::Done);
-                }
-                continue;
-            }
+        let work = turn_of_loop(&svc, &vault, &Api::Real);
+        let Some(turn) = worker::unless_stopped(&mut stop, work).await else {
+            return Ok(Outcome::Done);
         };
-        tokio::select! {
-            _ = tokio::time::sleep(sleep) => {}
-            // A wake during the pass is kept, and ends this at once.
-            _ = svc.money.stocks.wake.notified() => {}
-            changed = stop.changed() => {
-                if changed.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
+        let sleep = match turn {
+            Ok(sleep) => sleep,
+            Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
+            Err(e) => return Err(e.into()),
+        };
+        // A wake during the pass is kept, and ends this at once.
+        let wake = Some(&svc.money.stocks.wake);
+        if worker::rest(&mut stop, wake, Some(tokio::time::Instant::now() + sleep)).await
+            == Woke::Stop
+        {
+            return Ok(Outcome::Done);
         }
     }
 }
@@ -365,12 +345,7 @@ async fn turn_of_loop(
 /// is one that could not be fetched or stored, which asking again in a minute
 /// would not help.
 fn sleep_for(next: Option<Timestamp>, now: Timestamp) -> Duration {
-    let Some(next) = next else { return LONGEST_SLEEP };
-    let millis = next.as_millisecond() - now.as_millisecond();
-    if millis <= 0 {
-        return LONGEST_SLEEP;
-    }
-    Duration::from_millis(millis as u64).clamp(SHORTEST_SLEEP, LONGEST_SLEEP)
+    worker::sleep_until_due(next, now, SHORTEST_SLEEP, LONGEST_SLEEP)
 }
 
 /// Give each stock its turn: the due ones, or with `asked` every one in
