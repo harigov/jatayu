@@ -42,12 +42,27 @@ use crate::service::Service;
 use crate::worker;
 use jatayu_core::Vault;
 use jatayu_core::id::BankLinkId;
+use jiff::SignedDuration;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 /// The supervisor key of the one refresher task.
 pub const TASK_KEY: &str = "money";
+
+/// The first wait after a failure, doubled for each one after it.
+const BACKOFF_FIRST_MINUTES: i64 = 15;
+
+/// The longest wait after failures.
+const BACKOFF_MOST_MINUTES: i64 = 24 * 60;
+
+/// How long to wait after a failure, of a bank's link or of a stock's price,
+/// given how many came before it: 15 minutes, then 30, an hour, two... capped
+/// at a day.
+fn backoff(failures_before: u32) -> SignedDuration {
+    let minutes = BACKOFF_FIRST_MINUTES.saturating_mul(1i64 << failures_before.min(16));
+    SignedDuration::from_mins(minutes.min(BACKOFF_MOST_MINUTES))
+}
 
 /// What one link's sync did -- what `sync_bank_links` answers with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

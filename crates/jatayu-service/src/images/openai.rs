@@ -4,6 +4,7 @@
 
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
+use jatayu_core::llm::vendor;
 use std::time::Duration;
 
 /// A picture is a few megabytes. This is headroom against a server that
@@ -25,7 +26,9 @@ pub struct OpenAiPainter {
 /// at OpenRouter, whose unified Image API is `{base}/images`.
 pub fn images_url(base_url: &str) -> String {
     let base = base_url.trim_end_matches('/');
-    if http::host_of(base).eq_ignore_ascii_case("openrouter.ai") {
+    // The exact host, not its subdomains. `host_of` rather than
+    // `vendor::host`: it answers a bare `openrouter.ai` with itself.
+    if http::host_of(base).eq_ignore_ascii_case(vendor::OPENROUTER_HOST) {
         format!("{base}/images")
     } else {
         format!("{base}/images/generations")

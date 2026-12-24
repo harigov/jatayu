@@ -11,8 +11,9 @@
 //! matter of one arm in [`client`], rather than two builders in two files
 //! that have to be found and changed together.
 //!
-//! Beside this file: `marks` (what is written into a chat request on its way
-//! out), `pool` (the HTTP clients they share), `meter` (what a request cost)
+//! Beside this file: `marks` (the client every chat request leaves through),
+//! `dialect` (what one address wants written into it), `pool` (the HTTP
+//! clients they share), `meter` (what a request cost)
 //! and `errors` (a refusal in words for a person).
 
 pub use crate::http::OPENROUTER_OUT_OF_CREDIT;
@@ -20,13 +21,15 @@ use jatayu_core::llm::{LLMModelConfig, LLMProviderConfig, ModelAccess, Provider,
 use rig_agent::AgentBuilder;
 use rig_agent::core::providers::openai;
 
+mod dialect;
 mod errors;
 mod marks;
 mod meter;
 mod pool;
 
+pub use dialect::mark_cache_breakpoints;
 pub use errors::{friendly, friendly_for, refused_effort, refused_pictures, refuses_effort};
-pub use marks::{CacheMarks, mark_cache_breakpoints};
+pub use marks::CacheMarks;
 
 /// The connection every model request in this crate goes out on.
 pub type Client = openai::CompletionsClient<CacheMarks>;
