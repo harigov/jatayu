@@ -1,0 +1,162 @@
+# Architecture, the third pass, December 2026
+
+> **Delivered**, December 2026, before the code was announced. The first two
+> passes are [architecture-refactor.md](architecture-refactor.md) and
+> [architecture-review.md](architecture-review.md). How to add to what came out
+> of this one is [adding-things.md](adding-things.md): read that to work here,
+> and this to know why it is as it is.
+
+The question this time was not only "what is written twice" but "what would
+two people working at once collide in". Ten read-only reviews looked at
+speech, models, integrations, commands and tools, the desktop shell, the
+network, core storage, the service's boundaries, and the interface's data and
+components. Two other models then read the findings and said what they would
+not do. About fifty of seventy findings were done.
+
+The rule was the one it has always been: **no stored byte, wire name, command,
+tool, prompt or word on a screen changes.** Bugs found on the way were fixed in
+commits of their own, each with a test that failed first. They are listed below.
+
+## What was in the way
+
+- **One file, many jobs.** `types.ts` was 12,620 lines, `mock.ts` 11,393,
+  `api.ts` 4,364 and the scheduler 3,437, so every feature touched the same
+  four files.
+- **Rules held by hand.** Which commands take a password, which records an
+  export carries, which kinds go in the trash, which windows float, which
+  stores forget themselves on lock: each was a list somewhere else, which a
+  new feature had to know to add to, and nothing said when it had not.
+- **The same loop again.** Every background worker wrote out its own wait,
+  wake and stop. Every vendor's name and address was in five tables.
+- **Dependencies running upward.** Records knew the storage and the assistant's
+  tools; the model connection knew the whole service.
+- **Platform code by habit.** The convention was written down and nothing
+  held anyone to it.
+
+## What was done
+
+**Crates.** Four came out of `jatayu-service`, each of which builds and tests
+alone:
+
+| Crate | Holds |
+|---|---|
+| `jatayu-service-base` | errors, the caller, events, the supervisor, the guarded HTTP client |
+| `jatayu-service-infer` | the engine worker's protocol and pool |
+| `jatayu-service-engines` | how a model is talked to: connection, pool, meter, refusals, streaming |
+| `jatayu-service-docs` | the document readers, writers, cache and parse worker |
+
+`tests/layering.rs` holds the directions: nothing underneath names a feature,
+speech and local models name none, and `Service` gains no fields.
+
+**Records and storage.** A record module no longer names storage, the vault or
+the assistant's tools. Each record kind's spellings, and whether an export
+carries it, are one row of one table, and so are the kinds of trash. The
+baseline schema is built from the version steps, so a new table is written
+once.
+
+**Commands and tools.** A command says beside itself that it takes a password,
+is idle, or announces nothing. A tool says its effect, its gate and its
+summary beside where it is built. `offered_tools.txt` is what every kind of
+turn is offered, in order, so a change to it shows in a diff.
+
+**Work in the background.** One set of helpers starts, waits and stops a
+worker. The minute's passes are an ordered list, `SWEEPS`, and the scheduler is
+a folder with one file a job.
+
+**Speech, models and voice.** One table a vendor in the interface, for its names,
+addresses and what the setup wizard says of it. The speech, voice and picture
+cards answer where they send, and whether that takes a key, from one type
+(`Reach`). One place decides who has the microphone or the speakers.
+
+**Services on the internet.** Google's calendar and Microsoft's are one client
+and two values of it. A client for a host this application names is built one
+way, and only a test can point it elsewhere. A search engine that wants a key is
+one file.
+
+**The network.** The server's routes are a folder; protocol and token are
+checked by two extractors, in an order that is written down; the multi-user
+server is split by job.
+
+**The desktop shell.** Offers, notices, the panel, the `jatayu:` addresses and
+meeting capture are each a folder split by job. The floating windows are
+listed once. The last platform differences in feature code are behind each
+system's own file, and `platform_convention.rs` fails when feature code asks
+which system it is on.
+
+**The interface.** Types, calls and the mock each have a file a domain. Calls
+that only pass their arguments on are generated. The mock is no longer in what
+ships. Cards are components looked up by a table the compiler holds to the
+catalogue, and an app that is not in the bar, or has no colour, does not
+compile. The shared library in `components/ui/` gained the segmented control,
+the pane header, the detail pane, the popover, the searchable list and the
+sidebar's rows, and tests keep a second one from being written.
+
+## Bugs fixed on the way
+
+- Collecting unused attachments deleted the pictures of things still in
+  Recently deleted.
+- The phone keyboards spoke an old protocol, so a computer refused them.
+- A guarded HTTP client that could not be built was replaced by a plain one.
+- Reading a Google calendar gave up at the first "slow down", and a calendar
+  write that never connected was reported as refused.
+- The quick model's switches and the mirror's status were kept after the vault
+  locked, and so were some panel cards.
+
+## What was left, and why
+
+Meant to be done, and stopped before it was so that this could ship:
+
+- **The assistant in a crate of its own.** The tools, the prompts, what is on
+  screen, the briefs' text, dreaming and `period_numbers` are about 57,000 lines of
+  `jatayu-core`, and editing one rebuilds the storage crates. The core no longer
+  depends on them: what is left is two `use` lines for `Domain`
+  (`vault/measured.rs`, `vault/experiments.rs`), two tests, and about twenty
+  `pub(crate)` items to make public. It is one mechanical move over about 180
+  files, for a day when no other branch is open.
+- **What follows an assistant's write, in one table.** A chat turn and a direct
+  call each decide which changes to announce and what to wake, in two places.
+- **`voice/session.rs` by job**: pacing, the turn, fillers, asking, dictation,
+  updates, playback and reading aloud, as `impl` blocks in child modules.
+- **`local/files.rs` by kind of model**, and each chat vendor's habits in one module
+  of `jatayu-service-engines`, beside the connection.
+
+Decided against:
+
+- **A crate for each domain, and splitting `Service`.** Both were judged to
+  cost more in plumbing than they would save. `layering.rs` stops `Service`
+  growing instead.
+- **Speech and local models in a crate of their own.** They link native
+  libraries behind features, and the build is the risk; the boundary is held
+  by a test.
+- **Moving the client half out of `jatayu-server`**, and **one description of
+  what it serves** for server, client and app: no feature is waiting on them.
+- **Sharing the wording of failures** between services. Each sentence is seen
+  by a person or a model, and they differ.
+- **The largest components**: `HealthBody`, `MailView` and `MailCompose` are
+  still over 2,500 lines. What could be taken out by moving was. The rest
+  shares state with the editor and wants a design.
+- **The app crate's modules still know each other.** Audio could come out
+  next, now that one place decides who has it.
+
+Known and unchanged, because each is a change in behaviour:
+
+- `run_tool` announces no change for most writes made from another program.
+- The Overview marks tomorrow's proposals as seen even when that card is off.
+- Writing assists, albums and recordings are not exported. The export table
+  says so.
+- The mirror's and the quick model's reads can land after a lock if they were
+  under way when it came.
+
+## How it was checked
+
+- Every test of the version before still runs: the names of the Rust tests
+  were compared, before and after, and none is lost.
+- The goldens are unchanged: the command surface, the MCP tools, the wire
+  names, the change events, the card catalogue, the record schema, the frozen
+  vaults and the pinned labels.
+- Every Rust function whose body differs, token for token, was listed by a
+  script and read, and so was every table and constant.
+- Every screen was drawn by both versions, on the desktop and the phone, and
+  the markup compared.
+- Clippy with warnings as errors for Linux and for Android. `platforms.yml` builds and
+  tests Windows, macOS, iOS and Android.

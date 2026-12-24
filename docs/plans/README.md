@@ -10,7 +10,8 @@ note and the code disagree, the code is right. How things are now is in
 [`../design.md`](../design.md). Many notes open with what went differently from
 the plan: read that part first.
 
-**Rules that still hold for every change** are in [consistency.md](consistency.md)
+**Rules that still hold for every change** are in [adding-things.md](adding-things.md)
+(where each kind of thing goes, and the steps to add one), [consistency.md](consistency.md)
 (shared parts, tooltips, words and keys), [settings.md](settings.md)
 (where a setting goes and how it is drawn), [architecture-refactor.md](architecture-refactor.md)
 (what a refactor may not change), "Platforms: the convention" in
@@ -26,6 +27,7 @@ line below. When a later note replaces one, say so on both lines.
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | [architecture-refactor.md](architecture-refactor.md)               | The first pass over the structure, and the rule that a refactor changes no stored byte or wire name |
 | [architecture-review.md](architecture-review.md)                   | The second pass, November 2026: what was found and left, and the convention for platform code       |
+| [architecture-third-pass.md](architecture-third-pass.md)           | The third pass, December 2026: what was split, what holds it, and what comes next                   |
 | [platforms-and-builtin-speech.md](platforms-and-builtin-speech.md) | CI for every platform, and the speech that comes with the system                                    |
 | [ux-review.md](ux-review.md)                                       | A product and design review of every app, November 2026                                             |
 | [consistency.md](consistency.md)                                   | One way to draw and say things: tooltips, icon buttons, dialogs, words, and what each key means      |

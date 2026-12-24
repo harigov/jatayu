@@ -1110,13 +1110,14 @@ single quotes, width 100) and ESLint for correctness only.
 
 | Workflow | When | What |
 |---|---|---|
-| `check.yml` | every push to `main`, every PR | **Rust:** fmt, clippy, `cargo test` and `cargo test -p jatayu-app` with a Postgres service. **Rust (local models):** fmt, clippy and test of `jatayu-service` with `speech,decisions`. **Interface:** `npm run check`, the browser-extension tests and a package check |
+| `check.yml` | every push to `main`, every PR | **Rust:** fmt, clippy, `cargo test` and `cargo test -p jatayu-app` with a Postgres service. **Rust (local models):** fmt, clippy and test of `jatayu-service` with `speech,decisions`. **Interface:** `npm run check`, a release build, a check that the generated client is current, the browser-extension tests and a package check |
+| `platforms.yml` | every push to `main`, every PR, and by hand on a branch | Compiles and lints the app for macOS, Windows, iOS and Android |
 | `audit.yml` | weekly, and when lockfiles change | `cargo audit` and `npm audit --omit=dev` |
 | `release.yml` | by hand only | Builds installers and extensions, and optionally a draft or published release |
 | `pages.yml` | pushes to `main` touching `site/`, and the `launch-film` release | Publishes `site/` to GitHub Pages |
 
-CI runs on Linux only. macOS and Windows are compiled only by the release
-workflow.
+The tests run on Linux only. Code for another system is compiled by
+`platforms.yml`, and run by whoever has one.
 
 ### Releasing (maintainers)
 
@@ -1164,6 +1165,11 @@ one. An asset already on a release is never replaced. How updating works is in
 There is no CONTRIBUTING file or PR template yet. Open an issue or a pull
 request.
 
+**Adding something?** [`docs/plans/adding-things.md`](docs/plans/adding-things.md)
+has the steps for each kind of thing -- a command, an assistant tool, a model
+provider, a third-party service, a platform, a card, an app -- where each goes,
+what it is named, and which test tells you it is not finished.
+
 - **Commits.** History is linear: each change lands as one squashed commit.
   The title is a single plain-English sentence in the imperative ("Keep a
   draft being written out of the thread beside it…"), with ` -- ` between the
@@ -1196,7 +1202,7 @@ request.
 
 ## Project layout
 
-The workspace has 24 crates, most of them layered from bottom to top:
+The workspace has 26 crates, most of them layered from bottom to top:
 `os` → `core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
 `service-base` → `service-infer` → `service` → `server` → `cli` / `app`.
 

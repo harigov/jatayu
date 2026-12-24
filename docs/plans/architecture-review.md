@@ -111,10 +111,9 @@ are unchanged apart from doc comments naming moved modules.
 ## What was left, and why
 
 - **macOS, Windows and iOS bodies** were not moved into per-platform
-  modules: nothing here compiles them and CI builds Linux only, so a broken
-  relative path would ship. `badge.rs`, `hotkey.rs`, `writing/` and the
-  `device_name` trio are the candidates, for a session with a Mac or a
-  cross-compiling check.
+  modules: nothing here compiled them and CI built Linux only. Since done, once
+  `platforms.yml` could prove it: see
+  [architecture-third-pass.md](architecture-third-pass.md).
 - **Trimming the phone build's dependencies** (`jatayu-vault`'s backends
   and keychain on Android/iOS): a Cargo feature change that wants a phone
   build to prove it.
@@ -129,15 +128,13 @@ are unchanged apart from doc comments naming moved modules.
   ways a merge would change.
 - **`Service`'s session state** was not regrouped: `locked()` and `close()`
   clear different things on purpose, and the order matters.
-- **Large components** (`MailCompose`, `ModelsPanel`; `OverviewWidget` has
-  since been split into `components/cards/`, and `ChatThread`, `MailView` and
-  `MailCompose` have had their composer, turn, list row, address rows and
-  attachments taken out) and
-  the 34 hand-rolled modal skeletons beyond the five moved to `Sheet`: each
-  wants screenshots per theme and phone, one at a time.
+- **Large components** (`MailCompose`, `ModelsPanel`, `OverviewWidget`,
+  `ChatThread`, `MailView`) and the 34 hand-rolled modal skeletons beyond the
+  five moved to `Sheet`: each wants screenshots per theme and phone, one at a
+  time. The components have since been split, in the third pass.
 - **Grouping `components/` and `lib/` into folders per app**: thousands of
   import lines for no change in behaviour, and a merge conflict with every
-  branch open at the time.
+  branch open at the time. Since done, by script, in the third pass.
 
 ## Ownership while the work was in flight
 
