@@ -4,7 +4,7 @@
 //!
 //! # Nothing here does the work
 //!
-//! The core cannot reach the web and has no model, so `start_research` only
+//! Nothing here can reach the web or ask a model, so `start_research` only
 //! writes a queued [`Job`] and answers at once; the worker in
 //! `jatayu-service` finds the record, runs it as a turn of its own, and
 //! comes back to the conversation that asked. Likewise `cancel_job` only

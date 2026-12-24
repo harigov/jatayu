@@ -142,7 +142,7 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
 }
 
 /// [`written`], and the settings if this turn changed them without a tool
-/// from the core's catalogue, which [`written`] reads: an "always allow"
+/// from the catalogue, which [`written`] reads: an "always allow"
 /// saved a website to the safe list -- the gate writes that itself
 /// ([`ConfirmGate::always_allow`]), which no tool call in `ran` shows -- or
 /// [`REMEMBER_PRONUNCIATION`], declared here, kept how a word is said.
@@ -288,7 +288,7 @@ pub(crate) const AT_TURN_END: [FollowUp; 3] =
 /// None is done for a call that failed.
 pub(crate) fn follow_ups(tool: &str, door: Door) -> &'static [FollowUp] {
     match (tool, door) {
-        // The core's `start_research` only writes the queued record -- it has
+        // The catalogue's `start_research` only writes the queued record -- it has
         // no worker to ring. A job queued from a script or an MCP client is
         // picked up now, the way one the rail's assistant starts is, rather
         // than at the worker's next fallback look.
@@ -304,7 +304,7 @@ pub(crate) fn follow_ups(tool: &str, door: Door) -> &'static [FollowUp] {
         // done at all.
         (START_WATCH | START_PROJECT | UPDATE_JOB, Door::Turn) => &[FollowUp::WakeJobs],
         (START_WATCH | START_PROJECT | UPDATE_JOB, Door::Direct) => &[],
-        // The core's `add_to_up_next` can only write the vault; an episode it
+        // The catalogue's `add_to_up_next` can only write the vault; an episode it
         // queued that has not been downloaded is asked for, as the interface's
         // own Add would have.
         ("add_to_up_next", Door::Turn) => &[FollowUp::UpNextDownloads],
@@ -370,7 +370,7 @@ pub(crate) fn carry_out(service: &Arc<Service>, follow_up: FollowUp) -> Option<N
     None
 }
 
-/// What follows a tool's change to the stocks, wherever it ran: the core can
+/// What follows a tool's change to the stocks, wherever it ran: the tool can
 /// only write the vault, so ask for the price and bring the Feed's company
 /// results into line, as the interface's own save does.
 async fn after_stock_write(service: &Arc<Service>) {

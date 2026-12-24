@@ -1,6 +1,6 @@
 //! What the assistant can actually do, and the arguments it must get right.
 //!
-//! This is the whole of the agent's capability, and it is here — in the core,
+//! This is the whole of the agent's capability, and it is here,
 //! synchronous, with no model provider and no socket anywhere — for the same
 //! reason [`ics`](jatayu_core::ics) and [`websearch`](jatayu_core::websearch) are. The
 //! shell above wraps each of these in whatever shape its harness wants and
@@ -490,13 +490,13 @@ pub enum Caller {
 /// ordinarily-paired one *without* trusting whatever a request's own body
 /// happens to claim about itself.
 ///
-/// This has to live here, in `jatayu-core`, rather than beside the
+/// This has to live here, in `jatayu-assistant`, rather than beside the
 /// `Device` type it actually describes, in `jatayu-server`'s `auth`
 /// module: `jatayu-service`'s `domains::meta::run_tool` -- the one place
 /// that has to turn "which device authenticated this call" into "which
 /// [`Caller`] this call may claim to be" -- cannot depend on
-/// `jatayu-server`, which is built on top of it. `jatayu-core` is the
-/// one crate both sides already share.
+/// `jatayu-server`, which is built on top of it. This crate is the one
+/// that knows what a [`Caller`] is, and both sides already share it.
 ///
 /// See `jatayu_service::domains::meta::WireCaller`'s module doc for the
 /// vulnerability this exists to close: a request's body was previously the
@@ -643,7 +643,7 @@ pub type MailRateLimit<'a> = dyn Fn(&jatayu_core::mail::Origin) -> Result<()> + 
 
 /// The type behind [`ToolContext::invite_responder`].
 ///
-/// `jatayu-core` has no dependency on `jatayu-mail` or `calcard` -- the
+/// This crate has no dependency on `jatayu-mail` or `calcard` -- the
 /// crates that actually know how to read a `text/calendar` part and build
 /// an iTIP `REPLY` -- so `respond_to_invite` (in `tools::mail`)
 /// cannot do that work itself. Instead it calls back through this closure,
@@ -679,7 +679,7 @@ pub struct MailCategoryPreview {
 /// The service's half of the mail category tools, behind
 /// [`ToolContext::mail_sorting`].
 ///
-/// `jatayu-core` has no dependency on the service's tidy pass or on the
+/// This crate has no dependency on the service's tidy pass or on the
 /// runtime state that re-sorts older mail, so `save_mail_category`,
 /// `delete_mail_category` and `preview_mail_category` call back through this
 /// hook. The service implements it over the very same selection code and
@@ -698,7 +698,7 @@ pub trait MailSortingHook {
 }
 
 /// Which decision `screen_sender` asks the service to make about one sender,
-/// named here so the core tool can pass it through [`ScreenerHook`] without
+/// named here so the tool can pass it through [`ScreenerHook`] without
 /// depending on the service's own wire enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenVerdict {
@@ -724,7 +724,7 @@ pub struct ScreenSenderRequest {
 /// The service's half of the Screener tools, behind
 /// [`ToolContext::mail_screener`].
 ///
-/// `jatayu-core` has no dependency on the service's hold store or on the
+/// This crate has no dependency on the service's hold store or on the
 /// commands `screen_sender` also calls (`sender_mail`, `unsubscribe`), so
 /// `screen_sender` calls back through this hook. The service implements it
 /// over the very same function its own `screen_sender` command wraps, so a
@@ -738,7 +738,7 @@ pub trait ScreenerHook {
 /// The calendar tools' way out to an account's server, behind
 /// [`ToolContext::calendar_writer`].
 ///
-/// `jatayu-core` has no way to reach the network -- see the crate docs --
+/// This crate has no way to reach the network -- see the crate docs --
 /// so `create_event` and its siblings cannot talk to Google, Graph or a
 /// CalDAV server themselves. The service implements this over the very same
 /// functions its own `create_event`, `load_event`, `update_event` and
@@ -810,7 +810,7 @@ pub struct ToolContext<'a> {
     pub withheld: &'a [Domain],
     /// Mail's search index, if this vault's mail storage opened cleanly this
     /// session -- `jatayu_service::Service::mail_index`'s own view, handed
-    /// down rather than reached for here, since the core has no notion of a
+    /// down rather than reached for here, since a tool has no notion of a
     /// running service to ask. `None` is read as "nothing to search" by
     /// `search_mail`, never as an error -- the same tolerance every other
     /// caller of [`jatayu_core::mailsearch::MailSearch::rebuild_needed`] already

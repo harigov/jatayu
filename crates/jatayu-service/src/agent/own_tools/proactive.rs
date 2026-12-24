@@ -20,7 +20,7 @@ pub(in crate::agent) const PROACTIVE_SPECS: &[ServiceTool] = &[
 /// The assistant's own tools for one pass: [`READ_SITUATION`] and
 /// [`REACH_OWNER`].
 ///
-/// Neither is in the core's catalogue, which has no service to sense with or
+/// Neither is in the catalogue, which has no service to sense with or
 /// channel to send through. They are not gated either: the gate asks about
 /// what a tool *is* in the catalogue, and a name it does not know runs. The
 /// limits on reaching out are `crate::agent::proactive::contact::reach`'s, which is the

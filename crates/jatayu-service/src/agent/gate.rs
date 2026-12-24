@@ -1065,7 +1065,7 @@ impl ConfirmGate {
     /// Parked only if `park_unattended` is on and this call can become a
     /// proposal -- see [`Self::park`] and `docs/plans/dreaming.md`'s Phase 5.
     /// A `search` or `fetch` confirmation is never parked: neither tool is
-    /// in the core catalogue and neither has a proposal form, and the
+    /// in the catalogue and neither has a proposal form, and the
     /// whole point of stopping to ask is that nothing has been sent to a
     /// stranger yet, which a proposal could not change. Nor is anything a
     /// background job asks for: a proposal's source is a routine's run or a
@@ -1317,12 +1317,12 @@ impl ConfirmGate {
         // takes it to `relay_call` before this is asked, which runs it unasked
         // only by the heard-right rule. Said here as well so that nothing
         // else that asks this -- `ask_together`, a test -- reads it as a call
-        // that may simply run: neither tool is in the core's catalogue, and
+        // that may simply run: neither tool is in the catalogue, and
         // would otherwise have no effect to stop on.
         if crate::notices::tools::relays(name) {
             return Some("relay");
         }
-        // `web_search` and `read_web_page` are not in the core catalogue --
+        // `web_search` and `read_web_page` are not in the catalogue --
         // `tools::find` answers `None` for both -- so they reach this hook
         // exactly like every other tool and are singled out here rather than
         // by a second hook. See the module doc's "the exfiltration path
@@ -1589,13 +1589,13 @@ impl ConfirmGate {
         if self.note_budget.is_some() {
             return false;
         }
-        // The core's tools say so themselves (`Tool::keeps`): the catalogue
+        // The catalogue's tools say so themselves (`Tool::keeps`): there
         // is where a new one is made to answer, and a test fails for one that
         // does not. What this file and `own_tools` declare is answered here.
         tools::keeps(&self.tool_context(), name, arguments) || own_tool_keeps(name)
     }
 
-    /// The context the core's predicates (`keeps`, `recoverable`) read, built
+    /// The context the catalogue's predicates (`keeps`, `recoverable`) read, built
     /// from the vault alone like [`Self::effect_of`]'s.
     pub(super) fn tool_context(&self) -> ToolContext<'_> {
         ToolContext::new(&self.vault, self.today, &self.tz)

@@ -385,7 +385,7 @@ impl JobTools {
     }
 }
 
-/// Wrap the core catalogue as rig tools and assemble the agent.
+/// Wrap the catalogue as rig tools and assemble the agent.
 ///
 /// `vault` is captured by every tool callback, which is why it arrives as an
 /// `Arc`: rig requires the callbacks to be `'static`, and the run outlives the
@@ -981,8 +981,8 @@ pub(super) fn model_for_turn(
 /// What the preamble says about the tools [`build`] chose, appended to
 /// [`jatayu_assistant::prompt::system_prompt`]'s own text.
 ///
-/// Here rather than in the core because only `build` knows what it
-/// registered: the core's prompt is written before the toolset is, and a
+/// Here rather than beside it because only `build` knows what it
+/// registered: that prompt is written before the toolset is, and a
 /// prompt that mentions `read_web_page` to a model that was never given it
 /// is a prompt that invites a call to a tool that does not exist. Short on
 /// purpose -- it is sent with every turn.

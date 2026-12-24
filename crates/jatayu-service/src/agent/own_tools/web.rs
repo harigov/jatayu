@@ -81,14 +81,14 @@ pub(in crate::agent) fn web_tools(
     offered
 }
 
-/// The first tool that was not in the core's catalogue.
+/// The first tool that was not in the catalogue.
 ///
 /// Every other tool the assistant has reaches the vault, which is synchronous
 /// and local, so it lives in `jatayu_assistant::tools` with the rest of
-/// the domain. This one opens a socket, and the core has no async runtime, no
+/// the domain. This one opens a socket, and that crate has no async runtime, no
 /// TLS stack and no way to reach the network -- the rule the calendar and the
 /// library features are both built to keep. So it is declared here, beside the
-/// crate that does have those things, rather than bending the core to hold it.
+/// crate that does have those things, rather than bending that one to hold it.
 /// [`read_web_page_tool`] and [`get_weather_tool`] followed it here for the
 /// same reason.
 ///

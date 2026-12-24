@@ -493,8 +493,8 @@ export function replay(messages: AgentMessage[]): Turn[] {
 // *what* it looked up for a shelf, *which* skill it followed -- rather than
 // only the verb a generic name would give. Most of those reach outside the
 // vault and are declared in the service beside this panel rather than in the
-// core's catalogue, so they change in step with it; `read_skill` is the one
-// core tool that earns a case here anyway, because the name alone --
+// assistant's catalogue, so they change in step with it; `read_skill` is the one
+// catalogue tool that earns a case here anyway, because the name alone --
 // "Reading skill" -- loses the one thing a person scanning a long turn most
 // wants to see, which skill it reached for.
 

@@ -1799,8 +1799,8 @@ fn run_find_address(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 /// `jatayu_service::mail::sync::contacts::ContactIndex::suggest`'s own
 /// fuzzy, typo-tolerant match: `frizbee` is a dependency of
 /// `jatayu-service`, not of this crate (see [`run_find_address`]'s own
-/// tool description and this module's docs for why a core tool's reach
-/// stops at what `jatayu-core` itself can link against), so the best a
+/// tool description and this module's docs for why a tool's reach
+/// stops at what this crate itself can link against), so the best a
 /// tool reached from here can do is a substring match. That is still enough
 /// to turn "Sarah" into `sarah@example.com` — just not enough to forgive a
 /// typo the way the compose window's own "To" field already does.

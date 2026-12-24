@@ -21,8 +21,8 @@ pub(super) fn result_ids(output: &ToolOutput) -> Vec<String> {
 /// answer when it knows one -- see that module's `done_thread` and
 /// `draft_result` -- and `done`'s own `name` is already the human subject
 /// every one of those tools reads out of the vault before it acts. Read
-/// here rather than in the core: a `Message` (this crate does not own) is
-/// what actually carries it to the panel, and the core has no notion of a
+/// here rather than in the tool: a `Message` (this crate does not own) is
+/// what actually carries it to the panel, and a tool has no notion of a
 /// transcript to draw one into.
 ///
 /// `tool` has to be in [`tools::Domain::Mail`] and a write -- a read tool
@@ -92,7 +92,7 @@ pub(super) async fn run_tool(
                 value
             })
         });
-        // The core's `start_research` only writes the queued record -- it
+        // The catalogue's `start_research` only writes the queued record -- it
         // has no worker to ring. The job should begin as this turn ends, not
         // whenever the worker next looks. A job already going for the same
         // question answers `ok` too, and ringing for it costs nothing. See
@@ -107,7 +107,7 @@ pub(super) async fn run_tool(
     match outcome {
         Ok(Ok(value)) => Ok(ToolOutput::json(value)),
         // A tool that failed is not a turn that failed. The message goes back
-        // to the model, which gets another go -- see `Args` in the core,
+        // to the model, which gets another go -- see `Args` in the catalogue,
         // where these are written to be read by one.
         Ok(Err(e)) => Err(ToolExecutionError::invalid_args(e.to_string())),
         Err(e) => Err(ToolExecutionError::other(format!("the tool did not finish: {e}"))),
@@ -278,7 +278,7 @@ pub struct Turn {
     /// [`Routine::model`]: jatayu_core::Routine::model
     pub tier: Option<ModelTier>,
     /// Set when this turn may only read: a brief's run. It is offered the
-    /// core tools that change nothing and none of those declared here that
+    /// catalogue's tools that change nothing and none of those declared here that
     /// reach beyond the vault -- the web, the browser, pictures, connections
     /// -- so a brief that runs every morning with nobody watching reads the
     /// vault, writes its answer, and does nothing else. See

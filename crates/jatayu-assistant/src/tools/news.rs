@@ -12,7 +12,7 @@
 //!
 //! # Nothing here opens a socket
 //!
-//! The core cannot, so these tools only read and write the vault.
+//! Nothing here can, so these tools only read and write the vault.
 //! `follow_source` saves a source and stops there; the service's refresher
 //! notices it, fetches it, and the stories turn up a little later. That is
 //! also why `follow_source` takes an address and does not check it: there is

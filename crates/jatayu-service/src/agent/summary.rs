@@ -2,7 +2,7 @@ use super::*;
 
 /// One line about what a tool did, for the card in the panel.
 ///
-/// Reads the shape every mutating tool returns -- see `done` in the core --
+/// Reads the shape every mutating tool returns -- see `done` in `jatayu_assistant::tools` --
 /// and falls back to saying nothing rather than dumping JSON at somebody.
 /// The tools the service declares each have a shape of their own, and a line
 /// of their own in their [`service_tools::ServiceTool`]: how far through a
@@ -18,7 +18,7 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
         return (spec.summary)(tool, result);
     }
     match tool {
-        // The core's own answer for these says `started research <question>`
+        // The tool's own answer for these says `started research <question>`
         // through the fallback below, which reads like a log line. The
         // question is the useful part, and `name` already carries it cut to a
         // length a card can hold.
