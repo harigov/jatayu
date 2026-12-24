@@ -16,10 +16,11 @@ use std::time::Duration;
 /// How much later than its first sentence alone would have the start of a
 /// reply, or of something read aloud, may be said, to take its second
 /// sentence with it: a voice handed two at once carries the first on into the
-/// second rather than starting each afresh ([`Narrator::waiting`](crate::speech::narrate::Narrator::waiting)). Waiting
-/// for the second sentence to be written and the time to make it both count,
-/// so a slow voice takes none of it, and the end of the reply, a tool call or
-/// a second sentence that would not fit ends the wait at once.
+/// second rather than starting each afresh
+/// ([`Narrator::waiting`](crate::speech::narrate::Narrator::waiting)). Waiting
+/// for the second sentence to be written and the time to make it both count, so a
+/// slow voice takes none of it, and the end of the reply, a tool call or a second
+/// sentence that would not fit ends the wait at once.
 const FIRST_WAIT: Duration = Duration::from_millis(500);
 
 /// The soonest a few words are said for a turn that has said nothing ("Hmm,

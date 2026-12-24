@@ -37,19 +37,20 @@ thread_local! {
 /// helper without a yes -- see `crate::notices::relay`).
 ///
 /// It says so only for the length of the session's call to
-/// [`VoiceAssistant::turn`](crate::voice::VoiceAssistant::turn), on that thread, so it must be read in that call
-/// and not in the future the call returns; `None` at any other time and on
-/// any other thread, which reads as not known. It travels beside the call
-/// rather than in it because `turn`'s arguments carry no figure, and every
-/// assistant and fake would otherwise have to change for something only the
-/// real one reads.
+/// [`VoiceAssistant::turn`](crate::voice::VoiceAssistant::turn), on that thread,
+/// so it must be read in that call and not in the future the call returns; `None`
+/// at any other time and on any other thread, which reads as not known. It
+/// travels beside the call rather than in it because `turn`'s arguments carry no
+/// figure, and every assistant and fake would otherwise have to change for
+/// something only the real one reads.
 pub(crate) fn spoken_confidence() -> Option<f32> {
     STARTING_CONFIDENCE.get()
 }
 
-/// Run `start` -- one call to [`VoiceAssistant::turn`](crate::voice::VoiceAssistant::turn) -- with
-/// [`spoken_confidence`] saying `confidence`, then put back what it said
-/// before, panic or not.
+/// Run `start` -- one call to
+/// [`VoiceAssistant::turn`](crate::voice::VoiceAssistant::turn) -- with
+/// [`spoken_confidence`] saying `confidence`, then put back what it said before,
+/// panic or not.
 pub(super) fn with_spoken_confidence<R>(confidence: Option<f32>, start: impl FnOnce() -> R) -> R {
     struct Restore(Option<f32>);
     impl Drop for Restore {

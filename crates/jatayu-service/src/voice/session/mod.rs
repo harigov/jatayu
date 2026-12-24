@@ -567,10 +567,10 @@ impl Session {
         // on after them -- and a reply whose words arrive in the meantime
         // needed neither. Nor for a short wait: a gap of a second is left in
         // silence, and the pulse begins only for a wait expected to be long or
-        // one that has run on ([`pulse_delay`](pacing::pulse_delay)). Told before the state, so a
-        // transport never hears it over the person.
-        // Nor while dictating (17): what they say is being typed, which takes
-        // no time worth filling, and there is no turn to wait for.
+        // one that has run on ([`pulse_delay`](pacing::pulse_delay)). Told before the
+        // state, so a transport never hears it over the person. Nor while dictating
+        // (17): what they say is being typed, which takes no time worth filling, and
+        // there is no turn to wait for.
         let silent = self.working_eligible(state);
         if silent {
             self.working_since.get_or_insert_with(Instant::now);

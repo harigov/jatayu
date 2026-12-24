@@ -18,9 +18,10 @@ const TONE_RATE: u32 = 16_000;
 
 /// The utterance ids trouble tones are played as: from the top of the range
 /// down, far above anything the narrator will number, so that the transport
-/// saying one has played is taken for nothing ([`Narrator::played`](crate::speech::narrate::Narrator::played)).
-/// The top is the largest a JavaScript number holds exactly: a browser
-/// reports what it played as one.
+/// saying one has played is taken for nothing
+/// ([`Narrator::played`](crate::speech::narrate::Narrator::played)). The top is
+/// the largest a JavaScript number holds exactly: a browser reports what it
+/// played as one.
 pub(super) const TONE_IDS: u64 = (1 << 53) - 1;
 
 impl Session {
@@ -31,8 +32,9 @@ impl Session {
     }
 
     /// Queue a sentence of the reply. The splitter hands out sentences already
-    /// made speakable, so they are not put through [`text::speakable`](crate::voice::phrases::speakable) a
-    /// second time. Nothing to say, nothing queued.
+    /// made speakable, so they are not put through
+    /// [`text::speakable`](crate::voice::phrases::speakable) a second time. Nothing
+    /// to say, nothing queued.
     pub(super) fn enqueue_reply(&mut self, sentence: String) {
         let text = sentence.trim().to_string();
         if text.is_empty() {

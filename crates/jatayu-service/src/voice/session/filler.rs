@@ -225,11 +225,11 @@ impl Session {
         }
     }
 
-    /// (6) When the wait under way becomes slow: [`SLOW_AFTER`](super::pacing::SLOW_AFTER), or twice
-    /// what it usually takes if that is longer, since the last sign of the
-    /// turn getting anywhere -- or since the tool running longest began, a
-    /// tool saying nothing while it runs. Not while a question waits on the
-    /// person, and not before it may be said again.
+    /// (6) When the wait under way becomes slow:
+    /// [`SLOW_AFTER`](super::pacing::SLOW_AFTER), or twice what it usually takes if
+    /// that is longer, since the last sign of the turn getting anywhere -- or since
+    /// the tool running longest began, a tool saying nothing while it runs. Not while
+    /// a question waits on the person, and not before it may be said again.
     fn slow_at(&self) -> Option<Instant> {
         let after = self.pacing.slow_after?;
         let t = self.working_turn()?;
@@ -303,8 +303,8 @@ impl Session {
     /// understood, and no question waiting on them. The first words of a
     /// turn may come at once -- its reply's count, so a model that said "let
     /// me check" itself is not echoed -- and later ones only once the working
-    /// sound has had the floor for [`AGAIN_AFTER`](super::pacing::AGAIN_AFTER), and longer for each said
-    /// ([`spacing`]).
+    /// sound has had the floor for [`AGAIN_AFTER`](super::pacing::AGAIN_AFTER), and
+    /// longer for each said ([`spacing`]).
     fn may_fill(&self) -> bool {
         let Some(t) = self.turn.as_ref() else { return false };
         if t.done || t.cancelling || t.failed || t.phrases >= MAX_PHRASES {
