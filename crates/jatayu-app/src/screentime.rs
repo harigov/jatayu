@@ -115,6 +115,8 @@ use crate::state::AppState;
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::gnome_token;
 #[cfg(not(target_os = "linux"))]
 mod none;
 #[cfg(not(target_os = "linux"))]
@@ -299,12 +301,6 @@ impl GnomeConfig {
             .map_err(|e| CommandError::new("internal", e.to_string()))?;
         write_private(dir, GNOME_CONFIG_FILE, text.as_bytes())
     }
-}
-
-/// The token the GNOME extension knows this app by, when it is installed.
-#[cfg(target_os = "linux")]
-pub(crate) fn gnome_token() -> Option<String> {
-    GnomeConfig::load(&jatayu_vault::config_dir()).map(|config| config.token)
 }
 
 fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> CommandResult<()> {
