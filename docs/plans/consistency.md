@@ -74,6 +74,23 @@ are `SubTabs`, and choices that carry facts or buttons of their own are cards.
 `keys` makes the arrows move the choice, as in `Choice` and the grades in
 Practice; the others do not have it yet.
 
+## Sidebars
+
+`components/ui/sidebar/` draws what `app.css`'s "Sidebars" styles.
+
+- `<SideRow label="Inbox" icon="inbox" selected={…} count={…} onclick={…} />`
+  is a row that is one button. An emoji or a picture goes in `leading`, a dot or
+  a badge is a child. `current` says `aria-current` too; only the sidebars that
+  said it before pass it. A row with controls of its own (a note with a
+  proposal on it, a calendar with its switch, a checkbox for picking sources)
+  writes itself.
+- `<SideHead label="Shelves" add={{ label: 'New shelf', run }} />` is a heading
+  and its add button. Other buttons are children, before it.
+- `<SideName bind:value placeholder="Shelf name" oncommit={…} oncancel={…} />`
+  names a new or renamed thing where its row will be.
+- The row is another component's element, so a sidebar styles it as
+  `.side-nav :global(.side-row.x)`.
+
 ## Dialogs
 
 `<Sheet title="Add a calendar" size="medium" onclose={…}>`. The sheet draws the

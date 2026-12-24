@@ -5,12 +5,14 @@
   import { sidebar } from '../../lib/shell/sidebar.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import { DEFAULT_COLORS } from '../../lib/colors'
-  import { focusOnMount } from '../../lib/ui/focus'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { colourItems } from '../../lib/shell/menus'
   import Icon from '../ui/Icon.svelte'
   import Symbol from '../ui/Symbol.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideName from '../ui/sidebar/SideName.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
   import { views } from '../../lib/views.svelte'
   import JournalSettings from './JournalSettings.svelte'
   import RecentlyDeleted from '../shell/RecentlyDeleted.svelte'
@@ -205,54 +207,49 @@
         <!-- Its sidebar has not loaded yet: see `App.svelte`'s empty stage. -->
       {:else}
         <nav class="scroll side-nav">
-          <button
-            class="side-row"
-            class:sel={app.selectedJournal === null && !app.showStarredOnly}
+          <SideRow
+            label="All entries"
+            icon="layers"
+            selected={app.selectedJournal === null && !app.showStarredOnly}
+            count={total}
             onclick={() => {
               app.showStarredOnly = false
               void app.selectJournal(null)
             }}
-          >
-            <span class="side-icon"><Symbol name="layers" size={17} /></span>
-            <span class="side-text">All entries</span>
-            <span class="side-count">{total}</span>
-          </button>
+          />
 
-          <button
-            class="side-row"
-            class:sel={app.showStarredOnly}
+          <SideRow
+            label="Starred"
+            selected={app.showStarredOnly}
             onclick={() => {
               app.showStarredOnly = true
               void app.selectJournal(null)
             }}
           >
-            <span class="side-icon star"><Symbol name="star" size={16} /></span>
-            <span class="side-text">Starred</span>
-          </button>
+            {#snippet leading()}
+              <span class="side-icon star"><Symbol name="star" size={16} /></span>
+            {/snippet}
+          </SideRow>
 
-          <div class="side-head">
-            <span class="eyebrow">Journals</span>
-            <button class="side-add" aria-label="New journal" onclick={() => (creating = true)}>
-              <Icon name="plus" size={15} />
-            </button>
-          </div>
+          <SideHead label="Journals" add={{ label: 'New journal', run: () => (creating = true) }} />
 
           {#snippet journalRow(j: Journal)}
             <div class="slot">
-              <button
-                class="side-row"
-                class:sel={app.selectedJournal === j.id && !app.showStarredOnly}
+              <SideRow
+                label={j.name}
+                selected={app.selectedJournal === j.id && !app.showStarredOnly}
                 onclick={() => {
                   app.showStarredOnly = false
                   void app.selectJournal(j.id)
                 }}
-                oncontextmenu={(e) => menu.show(e, journalMenu(j))}
+                oncontextmenu={(e: MouseEvent) => menu.show(e, journalMenu(j))}
                 title={j.description || j.name}
               >
-                <span class="side-icon">{j.icon}</span>
-                <span class="side-text">{j.name}</span>
+                {#snippet leading()}
+                  <span class="side-icon">{j.icon}</span>
+                {/snippet}
                 <span class="side-dot" style:--dot={j.color} aria-hidden="true"></span>
-              </button>
+              </SideRow>
               <button class="cog" aria-label="{j.name} settings" onclick={() => (settingsFor = j)}>
                 <Icon name="settings" size={13} />
               </button>
@@ -264,18 +261,13 @@
           {/each}
 
           {#if creating}
-            <input
-              class="side-new"
+            <SideName
               placeholder="Journal name"
               bind:value={draft}
-              use:focusOnMount
-              onblur={create}
-              onkeydown={(e) => {
-                if (e.key === 'Enter') void create()
-                if (e.key === 'Escape') {
-                  draft = ''
-                  creating = false
-                }
+              oncommit={create}
+              oncancel={() => {
+                draft = ''
+                creating = false
               }}
             />
           {/if}
@@ -289,18 +281,21 @@
           <!-- The assistant's own journal: notes it leaves itself for the day
                they are about. Theirs to read, apart from where they write. -->
           {#each app.journals.filter((j) => j.assistant) as j (j.id)}
-            <div class="side-head">
-              <span class="eyebrow">Kept by the assistant</span>
-            </div>
+            <SideHead label="Kept by the assistant" />
             {@render journalRow(j)}
           {/each}
 
           <!-- Apart from the journals above: what was deleted is no journal's,
                the assistant's least of all. -->
-          <button class="side-row quiet apart" onclick={() => (showDeleted = true)}>
-            <span class="side-icon"><Icon name="trash" size={14} /></span>
-            <span class="side-text">Recently deleted</span>
-          </button>
+          <SideRow
+            label="Recently deleted"
+            class="quiet apart"
+            onclick={() => (showDeleted = true)}
+          >
+            {#snippet leading()}
+              <span class="side-icon"><Icon name="trash" size={14} /></span>
+            {/snippet}
+          </SideRow>
         </nav>
       {/if}
       {#snippet failed(_error, reset)}
@@ -330,7 +325,7 @@
 {/if}
 
 <style>
-  .side-row.quiet .side-text {
+  .side-nav :global(.side-row.quiet .side-text) {
     color: var(--fg-muted);
   }
 
@@ -462,7 +457,7 @@
   .star {
     color: var(--star);
   }
-  .apart {
+  .side-nav :global(.apart) {
     margin-top: var(--sp-3);
   }
 

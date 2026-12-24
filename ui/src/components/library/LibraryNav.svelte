@@ -8,7 +8,6 @@
   // rename. Everything one can have done to it is on its right-click menu.
 
   import { article } from '../../lib/format'
-  import { focusOnMount } from '../../lib/ui/focus'
   import { library } from '../../lib/library/library.svelte'
   import { NO_SOURCE, sourceLabel } from '../../lib/library/websearch'
   import { menu } from '../../lib/ui/menu.svelte'
@@ -21,6 +20,9 @@
   import RecentlyDeleted from '../shell/RecentlyDeleted.svelte'
   import Icon from '../ui/Icon.svelte'
   import Symbol from '../ui/Symbol.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideName from '../ui/sidebar/SideName.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
 
   let creating = $state(false)
   let draft = $state('')
@@ -215,96 +217,84 @@
   }
 </script>
 
-<nav class="scroll side-nav" oncontextmenu={(e) => menu.show(e, navMenu())}>
-  <button
-    class="side-row"
-    class:sel={library.shelf === null && !library.favouritesOnly}
+<nav class="scroll side-nav" oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}>
+  <SideRow
+    label="Everything"
+    icon="layers"
+    selected={library.shelf === null && !library.favouritesOnly}
+    count={openEverywhere > 0 ? openEverywhere : null}
     onclick={() => {
       library.favouritesOnly = false
       void library.selectShelf(null)
     }}
-  >
-    <span class="side-icon"><Symbol name="layers" size={17} /></span>
-    <span class="side-text">Everything</span>
-    {#if openEverywhere > 0}<span class="side-count">{openEverywhere}</span>{/if}
-  </button>
+  />
 
-  <button
-    class="side-row"
-    class:sel={library.favouritesOnly}
+  <SideRow
+    label="Favourites"
+    selected={library.favouritesOnly}
     onclick={() => {
       library.favouritesOnly = true
       void library.selectShelf(null)
     }}
   >
-    <span class="side-icon star"><Symbol name="star" size={16} /></span>
-    <span class="side-text">Favourites</span>
-  </button>
+    {#snippet leading()}
+      <span class="side-icon star"><Symbol name="star" size={16} /></span>
+    {/snippet}
+  </SideRow>
 
-  <div class="side-head">
-    <span class="eyebrow">Shelves</span>
-    <button class="side-add" aria-label="New shelf" onclick={() => (creating = true)}>
-      <Icon name="plus" size={15} />
-    </button>
-  </div>
+  <SideHead label="Shelves" add={{ label: 'New shelf', run: () => (creating = true) }} />
 
   {#each library.visibleKinds as kind (kind.id)}
     {@const count = counts.get(kind.id)}
-    <button
-      class="side-row"
-      class:sel={library.shelf === kind.id && !library.favouritesOnly}
+    <!-- The count is what is still ahead of you, not the total: a shelf of
+         four hundred read books is not four hundred things to do something
+         about. The total is in the tooltip, where it belongs. -->
+    <SideRow
+      label={kind.name}
+      selected={library.shelf === kind.id && !library.favouritesOnly}
+      count={count && count.open > 0 ? count.open : null}
       onclick={() => {
         library.favouritesOnly = false
         void library.selectShelf(kind.id)
       }}
-      oncontextmenu={(e) => menu.show(e, shelfMenu(kind))}
+      oncontextmenu={(e: MouseEvent) => menu.show(e, shelfMenu(kind))}
       title={kind.name}
     >
-      <span class="side-icon">{kind.icon}</span>
-      <span class="side-text">{kind.name}</span>
-      <!-- What is still ahead of you, not the total: a shelf of four hundred
-           read books is not four hundred things to do something about. The
-           total is in the tooltip, where it belongs. -->
-      {#if count && count.open > 0}
-        <span class="side-count">{count.open}</span>
-      {/if}
+      {#snippet leading()}
+        <span class="side-icon">{kind.icon}</span>
+      {/snippet}
       <span class="side-dot" style:--dot={kind.color} aria-hidden="true"></span>
-    </button>
+    </SideRow>
   {/each}
 
   {#if creating}
-    <input
-      class="side-new"
+    <SideName
       placeholder="Shelf name"
       bind:value={draft}
-      use:focusOnMount
-      onblur={create}
-      onkeydown={(e) => {
-        if (e.key === 'Enter') void create()
-        if (e.key === 'Escape') {
-          draft = ''
-          creating = false
-        }
+      oncommit={create}
+      oncancel={() => {
+        draft = ''
+        creating = false
       }}
     />
   {/if}
 
   {#if hidden.length > 0}
-    <div class="side-head">
-      <span class="eyebrow">Hidden</span>
-    </div>
+    <SideHead label="Hidden" />
     {#each hidden as kind (kind.id)}
-      <button
-        class="side-row muted"
+      <SideRow
+        label={kind.name}
+        class="muted"
         title="{kind.name} — hidden, {kind.items} {kind.items === 1 ? 'item' : 'items'} still on it"
+        count={kind.items > 0 ? kind.items : null}
         onclick={() => library.saveShelf({ ...shelfOnly(kind), visible: true })}
-        oncontextmenu={(e) => menu.show(e, shelfMenu(kind))}
+        oncontextmenu={(e: MouseEvent) => menu.show(e, shelfMenu(kind))}
       >
-        <span class="side-icon">{kind.icon}</span>
-        <span class="side-text">{kind.name}</span>
-        {#if kind.items > 0}<span class="side-count">{kind.items}</span>{/if}
+        {#snippet leading()}
+          <span class="side-icon">{kind.icon}</span>
+        {/snippet}
         <span class="reveal"><Icon name="hidden" size={13} /></span>
-      </button>
+      </SideRow>
     {/each}
   {/if}
 
@@ -321,10 +311,11 @@
     </div>
   {/if}
 
-  <button class="side-row quiet" onclick={() => (showDeleted = true)}>
-    <span class="side-icon"><Icon name="trash" size={14} /></span>
-    <span class="side-text">Recently deleted</span>
-  </button>
+  <SideRow label="Recently deleted" class="quiet" onclick={() => (showDeleted = true)}>
+    {#snippet leading()}
+      <span class="side-icon"><Icon name="trash" size={14} /></span>
+    {/snippet}
+  </SideRow>
 </nav>
 
 {#if showDeleted}
@@ -346,7 +337,7 @@
 {/if}
 
 <style>
-  .side-row.quiet .side-text {
+  .side-nav :global(.side-row.quiet .side-text) {
     color: var(--fg-muted);
   }
 
@@ -356,7 +347,7 @@
 
   /* A hidden shelf is still a shelf: legible, one click from coming back,
      and never mistaken for a live one. */
-  .side-row.muted {
+  .side-nav :global(.side-row.muted) {
     opacity: 0.55;
   }
 

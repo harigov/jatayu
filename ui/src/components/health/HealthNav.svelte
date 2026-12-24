@@ -14,7 +14,7 @@
   import { HEALTH_VIEWS, health, type HealthView } from '../../lib/health/health.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { details } from '../../lib/phone/phone.svelte'
-  import Symbol from '../ui/Symbol.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
 
   const LABELS: Record<HealthView, string> = {
     today: 'Dashboard',
@@ -49,49 +49,51 @@
 
 <nav class="scroll side-nav" aria-label="Health">
   {#each HEALTH_VIEWS as view (view)}
-    <button
-      class="side-row"
-      class:sel={health.view === view && !(view === 'conditions' && health.conditionId)}
-      aria-current={health.view === view && !(view === 'conditions' && health.conditionId)
-        ? 'page'
-        : undefined}
+    <SideRow
+      label={LABELS[view]}
+      icon={`health-${view}`}
+      selected={health.view === view && !(view === 'conditions' && health.conditionId)}
+      current={health.view === view && !(view === 'conditions' && health.conditionId)}
       onclick={() => go(view)}
     >
-      <span class="side-icon"><Symbol name={`health-${view}`} size={17} /></span>
-      <span class="side-text">{LABELS[view]}</span>
       {#if view === 'medications' && overdue > 0}
         <span class="side-count strong" title="Doses to log"
           >{overdue}<span class="sr-only"> {overdue === 1 ? 'dose' : 'doses'} to log</span></span
         >
       {/if}
-    </button>
+    </SideRow>
 
     {#if view === 'conditions'}
       {#each health.conditions as condition (condition.id)}
         {@const open = health.view === 'conditions' && health.conditionId === condition.id}
-        <button
-          class="side-row sub"
-          class:sel={open}
-          aria-current={open ? 'page' : undefined}
+        <SideRow
+          label={condition.name}
+          class="sub"
+          selected={open}
+          current={open}
           title={condition.name}
           onclick={() => health.openCondition(condition.id)}
         >
-          <span class="side-dot"></span>
-          <span class="side-text">{condition.name}</span>
+          {#snippet leading()}
+            <span class="side-dot"></span>
+          {/snippet}
           {#if condition.status !== 'active'}
             <span class="side-count"
               >{condition.status === 'remission' ? 'in remission' : 'resolved'}</span
             >
           {/if}
-        </button>
+        </SideRow>
       {/each}
     {/if}
   {/each}
 
-  <button class="side-row settings" onclick={openSettings}>
-    <span class="side-icon"><Symbol name="settings" size={16} /></span>
-    <span class="side-text">Health settings</span>
-  </button>
+  <SideRow
+    label="Health settings"
+    icon="settings"
+    size={16}
+    class="settings"
+    onclick={openSettings}
+  />
 </nav>
 
 <style>
@@ -101,12 +103,12 @@
 
   /* A condition, a step in from its parent: the dot sits under the parent's
      icon and the name is the quieter of the two. */
-  .sub {
+  .side-nav :global(.sub) {
     padding-left: calc(var(--sp-3) + 6px);
     font-size: var(--text-sm);
   }
 
-  .settings {
+  .side-nav :global(.settings) {
     margin-top: var(--sp-4);
     color: var(--fg-subtle);
   }

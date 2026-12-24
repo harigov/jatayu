@@ -65,7 +65,8 @@
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import FeedResort from './FeedResort.svelte'
   import Icon from '../ui/Icon.svelte'
-  import Symbol from '../ui/Symbol.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
   import SourceIcon from './SourceIcon.svelte'
   import SourceSettings from './SourceSettings.svelte'
   import UnsubscribeResults from '../mail/UnsubscribeResults.svelte'
@@ -326,7 +327,7 @@
   }
 </script>
 
-<nav class="scroll side-nav" oncontextmenu={(e) => menu.show(e, navMenu())}>
+<nav class="scroll side-nav" oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}>
   <!-- The shared filter bar, with every kind named: there are only four, and
        each is a word. Over All, which it narrows, and over the rows. -->
   <div class="filters kinds" role="tablist" aria-label="Show">
@@ -356,63 +357,62 @@
     />
   {/if}
 
-  <button
-    class="side-row"
-    class:sel={isScope({ kind: 'all' })}
+  <SideRow
+    label="All"
+    icon="newspaper"
+    selected={isScope({ kind: 'all' })}
     title={feed.unreadTotal > 0 ? `All — ${feed.unreadTotal} unread` : 'All'}
+    count={feed.unreadTotal > 0 ? feed.unreadTotal : null}
+    strong
     onclick={() => void feed.select({ kind: 'all' })}
-  >
-    <span class="side-icon"><Symbol name="newspaper" size={17} /></span>
-    <span class="side-text">All</span>
-    {#if feed.unreadTotal > 0}<span class="side-count strong">{feed.unreadTotal}</span>{/if}
-  </button>
+  />
 
-  <button
-    class="side-row"
-    class:sel={isScope({ kind: 'upnext' })}
+  <SideRow
+    label="Up Next"
+    icon="play"
+    selected={isScope({ kind: 'upnext' })}
     title={upNextCount > 0 ? `Up Next — ${upNextCount} lined up` : 'Up Next'}
+    count={upNextCount > 0 ? upNextCount : null}
     onclick={() => void feed.select({ kind: 'upnext' })}
-  >
-    <span class="side-icon"><Symbol name="play" size={17} /></span>
-    <span class="side-text">Up Next</span>
-    {#if upNextCount > 0}<span class="side-count">{upNextCount}</span>{/if}
-  </button>
+  />
 
-  <button
-    class="side-row"
-    class:sel={isScope({ kind: 'inprogress' })}
+  <SideRow
+    label="In progress"
+    icon="hourglass"
+    selected={isScope({ kind: 'inprogress' })}
     title={progressCount > 0
       ? `In progress — ${progressCount} partway through`
       : 'In progress: what you have started and not finished'}
+    count={progressCount > 0 ? progressCount : null}
     onclick={() => void feed.select({ kind: 'inprogress' })}
-  >
-    <span class="side-icon"><Symbol name="hourglass" size={17} /></span>
-    <span class="side-text">In progress</span>
-    {#if progressCount > 0}<span class="side-count">{progressCount}</span>{/if}
-  </button>
+  />
 
-  <button
-    class="side-row"
-    class:sel={isScope({ kind: 'recommended' })}
-    title="Recommended"
+  <SideRow
+    label="Recommended"
+    icon="sparkle"
+    selected={isScope({ kind: 'recommended' })}
+    before={{ title: 'Recommended' }}
     onclick={() => void feed.select({ kind: 'recommended' })}
-  >
-    <span class="side-icon"><Symbol name="sparkle" size={17} /></span>
-    <span class="side-text">Recommended</span>
-  </button>
+  />
 
-  <button
-    class="side-row"
-    class:sel={isScope({ kind: 'history' })}
-    title="History: what you have read, heard and watched"
+  <SideRow
+    label="History"
+    icon="clock"
+    selected={isScope({ kind: 'history' })}
+    before={{ title: 'History: what you have read, heard and watched' }}
     onclick={() => void feed.select({ kind: 'history' })}
-  >
-    <span class="side-icon"><Symbol name="clock" size={17} /></span>
-    <span class="side-text">History</span>
-  </button>
+  />
 
-  <div class="side-head">
-    <span class="eyebrow">Following</span>
+  <SideHead
+    label="Following"
+    add={{
+      label: 'Follow something',
+      run: () => {
+        if (phone.on) sidebar.hide()
+        feed.openAdd()
+      },
+    }}
+  >
     {#if canPick || feed.selecting}
       <button
         class="side-pick"
@@ -436,17 +436,7 @@
     >
       <Icon name="compass" size={15} />
     </button>
-    <button
-      class="side-add"
-      aria-label="Follow something"
-      onclick={() => {
-        if (phone.on) sidebar.hide()
-        feed.openAdd()
-      }}
-    >
-      <Icon name="plus" size={15} />
-    </button>
-  </div>
+  </SideHead>
 
   {#if feed.selecting}
     <!-- What is done to the picked sources, under the heading of what they
@@ -531,7 +521,7 @@
         class:picked={feed.checkedSources.has(summary.source.id)}
         title={rowTitle(summary)}
         onclickcapture={(e) => e.stopPropagation()}
-        oncontextmenu={(e) => menu.show(e, sourceMenu(summary))}
+        oncontextmenu={(e: MouseEvent) => menu.show(e, sourceMenu(summary))}
       >
         <input
           type="checkbox"
@@ -543,16 +533,17 @@
         {#if summary.unread > 0}<span class="side-count">{summary.unread}</span>{/if}
       </label>
     {:else}
-      <button
-        class="side-row"
-        class:sel={isScope({ kind: 'source', id: summary.source.id })}
-        class:paused={summary.source.paused}
+      <SideRow
+        label={sourceLabel(summary.source)}
+        selected={isScope({ kind: 'source', id: summary.source.id })}
+        also={{ paused: summary.source.paused }}
         title={rowTitle(summary)}
         onclick={() => void feed.select({ kind: 'source', id: summary.source.id })}
-        oncontextmenu={(e) => menu.show(e, sourceMenu(summary))}
+        oncontextmenu={(e: MouseEvent) => menu.show(e, sourceMenu(summary))}
       >
-        <span class="side-icon"><SourceIcon source={summary.source} size={18} /></span>
-        <span class="side-text">{sourceLabel(summary.source)}</span>
+        {#snippet leading()}
+          <span class="side-icon"><SourceIcon source={summary.source} size={18} /></span>
+        {/snippet}
         {#if summary.lastError}
           <!-- Not the red of an alarm: a source that failed to refresh still has
                every story it already fetched, and is readable. -->
@@ -564,7 +555,7 @@
           ></span>
         {/if}
         {#if summary.unread > 0}<span class="side-count">{summary.unread}</span>{/if}
-      </button>
+      </SideRow>
     {/if}
   {/snippet}
 
@@ -695,7 +686,7 @@
 
   /* Paused is quiet, not gone: it can still be opened, refreshed by hand and
      read. */
-  .side-row.paused {
+  .side-nav :global(.side-row.paused) {
     opacity: 0.55;
   }
 

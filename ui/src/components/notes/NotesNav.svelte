@@ -61,6 +61,8 @@
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
   import RecordingCard from '../meetings/RecordingCard.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
 
   // On a phone this is drawn twice, and each draws half of it. The list of
   // notes is the app's home, in the stage (`home`, from `NotesView`), and
@@ -426,9 +428,7 @@
   use:pullToRefresh={{ refresh: () => notes.refresh(), disabled: searching }}
 >
   {#if phoneDrawer}
-    <div class="side-head">
-      <span class="eyebrow">{searching ? plural(notes.results.length, 'result') : heading}</span>
-    </div>
+    <SideHead label={searching ? plural(notes.results.length, 'result') : heading} />
   {:else if !phoneHome}
     <ListBar spec={listSpec} />
   {/if}
@@ -450,17 +450,16 @@
   {#if phoneDrawer}
     <!-- The order, which on a desktop is in the menu a right-click raises. A
          row, so choosing one puts the drawer away. -->
-    <div class="side-head"><span class="eyebrow">Sort by</span></div>
+    <SideHead label="Sort by" />
     {#each SORTS as sort (sort.value)}
-      <button
-        class="side-row"
-        class:sel={notes.sort === sort.value}
+      <SideRow
+        label={sort.label}
+        selected={notes.sort === sort.value}
         aria-pressed={notes.sort === sort.value}
         onclick={() => void notes.setSort(sort.value)}
       >
-        <span class="side-text">{sort.label}</span>
         {#if notes.sort === sort.value}<Icon name="check" size={15} weight={2} />{/if}
-      </button>
+      </SideRow>
     {/each}
   {:else if searching}
     {#if notes.searching && notes.results.length === 0}

@@ -19,7 +19,8 @@
   import type { IconName } from '../../lib/icons'
   import type { SymbolName } from '../../lib/symbols'
   import type { ScreenDevice } from '../../lib/types'
-  import Symbol from '../ui/Symbol.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
 
   const LABELS: Record<ScreenView, string> = {
     summary: 'Summary',
@@ -66,61 +67,59 @@
 
 <nav class="scroll side-nav" aria-label="Screen time">
   {#each SCREEN_VIEWS as view (view)}
-    <button
-      class="side-row"
-      class:sel={screentime.view === view}
-      aria-current={screentime.view === view ? 'page' : undefined}
+    <SideRow
+      label={LABELS[view]}
+      icon={ICONS[view]}
+      selected={screentime.view === view}
+      current={screentime.view === view}
+      count={view === 'summary' && today !== null && today > 0 ? formatDuration(today) : null}
+      countTitle="Today so far"
       onclick={() => screentime.setView(view)}
-    >
-      <span class="side-icon"><Symbol name={ICONS[view]} size={17} /></span>
-      <span class="side-text">{LABELS[view]}</span>
-      {#if view === 'summary' && today !== null && today > 0}
-        <span class="side-count" title="Today so far">{formatDuration(today)}</span>
-      {/if}
-    </button>
+    />
   {/each}
 
-  <div class="side-head" class:dim={!devicesApply} title={devicesTitle}>
-    <span class="eyebrow">Devices</span>
-  </div>
-  <button
-    class="side-row"
-    class:sel={picked === null}
-    class:dim={!devicesApply}
-    title={devicesTitle}
+  <SideHead label="Devices" before={{ title: devicesTitle }} class={{ dim: !devicesApply }} />
+  <SideRow
+    label="All devices"
+    icon="layers"
+    size={16}
+    selected={picked === null}
+    also={{ dim: !devicesApply }}
+    before={{ title: devicesTitle }}
     aria-pressed={picked === null}
     onclick={() => screentime.setDevices([])}
-  >
-    <span class="side-icon"><Symbol name="layers" size={16} /></span>
-    <span class="side-text">All devices</span>
-  </button>
+  />
   {#each screentime.knownDevices as d (d.device)}
-    <button
-      class="side-row"
-      class:sel={picked === d.device}
-      class:dim={!devicesApply}
+    <SideRow
+      label={d.device}
+      icon={deviceIcon(d)}
+      size={16}
+      selected={picked === d.device}
+      also={{ dim: !devicesApply }}
       aria-pressed={picked === d.device}
       title="{d.device} — last heard from {relativeTime(d.lastSeen)}"
       onclick={() => screentime.setDevices(picked === d.device ? [] : [d.device])}
     >
-      <span class="side-icon"><Symbol name={deviceIcon(d)} size={16} /></span>
-      <span class="side-text">{d.device}</span>
       {#if screentime.status && d.device === screentime.status.device}
         <span class="tag">this one</span>
       {/if}
-    </button>
+    </SideRow>
   {/each}
   {#if screentime.knownDevices.length === 0}
     <p class="hint">None has reported yet.</p>
   {/if}
 
-  <button class="side-row settings" onclick={openSettings}>
-    <span class="side-icon"><Symbol name="settings" size={16} /></span>
-    <span class="side-text">{elsewhere ? 'Screen time settings…' : 'This computer…'}</span>
+  <SideRow
+    label={elsewhere ? 'Screen time settings…' : 'This computer…'}
+    icon="settings"
+    size={16}
+    class="settings"
+    onclick={openSettings}
+  >
     {#if notTracking}
       <span class="tag">off</span>
     {/if}
-  </button>
+  </SideRow>
 </nav>
 
 <style>
@@ -129,7 +128,7 @@
 
   /* Still clickable, only quieter: the choice is kept for when the summary or
      the timeline is back. */
-  .dim {
+  .side-nav :global(.dim) {
     opacity: 0.55;
   }
 
@@ -140,7 +139,7 @@
     font-size: var(--text-sm);
   }
 
-  .settings {
+  .side-nav :global(.settings) {
     margin-top: var(--sp-4);
     color: var(--fg-subtle);
   }

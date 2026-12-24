@@ -34,7 +34,8 @@
   import { focusSearch } from '../../lib/shell/shortcuts.svelte'
   import type { AccountId, Mailbox, MailboxRole } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
-  import Symbol from '../ui/Symbol.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
   import type { SymbolName } from '../../lib/symbols'
 
   /** At least one draft a dream wrote is waiting to be sent. Not scoped to
@@ -517,7 +518,11 @@
   }
 </script>
 
-<nav class="scroll side-nav" data-mail-pane oncontextmenu={(e) => menu.show(e, navMenu())}>
+<nav
+  class="scroll side-nav"
+  data-mail-pane
+  oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}
+>
   {#if mailAccounts.length === 0}
     <p class="hint">
       No mail accounts yet. <button class="link" onclick={() => panels.openSettings('accounts')}
@@ -528,16 +533,14 @@
 
   {#snippet mailboxRow(row: Row, nested = false)}
     {@const waiting = repliesWaiting(row)}
-    <button
-      class="side-row"
-      class:sel={row.sel}
-      class:warn={row.warn}
-      class:nested
+    <SideRow
+      label={row.label}
+      icon={row.icon}
+      selected={row.sel}
+      also={{ warn: row.warn, nested }}
       onclick={row.onclick}
-      oncontextmenu={(e) => menu.show(e, mailboxMenu(row))}
+      oncontextmenu={(e: MouseEvent) => menu.show(e, mailboxMenu(row))}
     >
-      <span class="side-icon"><Symbol name={row.icon} size={17} /></span>
-      <span class="side-text">{row.label}</span>
       {#if waiting > 0}
         <span class="needs-reply" aria-label="{waiting} waiting on you">{waiting}</span>
       {/if}
@@ -559,7 +562,7 @@
           >{row.count}</span
         >
       {/if}
-    </button>
+    </SideRow>
   {/snippet}
 
   {#snippet statusFor(accountId: AccountId)}
@@ -578,9 +581,7 @@
   {/snippet}
 
   {#if unifiedRows.length > 0}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="side-head" oncontextmenu={(e) => menu.show(e, navMenu())}>
-      <span class="eyebrow">All accounts</span>
+    <SideHead label="All accounts" oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}>
       <button
         class="side-add sync-now"
         aria-label="Sync every account"
@@ -588,7 +589,7 @@
       >
         <Icon name="refresh" size={12} />
       </button>
-    </div>
+    </SideHead>
     {#each unifiedRows as row (row.id)}
       {@render mailboxRow(row)}
     {/each}
@@ -596,9 +597,7 @@
     <!-- With every inbox already above, each account folds to one row --
          its own folders and labels a click away rather than three copies of
          Inbox, Drafts and Sent stacked down the sidebar. -->
-    <div class="side-head">
-      <span class="eyebrow">Accounts</span>
-    </div>
+    <SideHead label="Accounts" />
     {#each mailAccounts as account (account.id)}
       {@const open = accountOpen(account.id)}
       {@const inbox = inboxCountFor(account.id)}
@@ -606,7 +605,7 @@
       <div
         class="account"
         class:open
-        oncontextmenu={(e) => menu.show(e, tidyMenu(accountItems(account.id)))}
+        oncontextmenu={(e: MouseEvent) => menu.show(e, tidyMenu(accountItems(account.id)))}
       >
         <button
           class="account-toggle"
@@ -637,12 +636,10 @@
     {/each}
   {:else}
     {#each mailAccounts as account (account.id)}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div
-        class="side-head"
-        oncontextmenu={(e) => menu.show(e, tidyMenu(accountItems(account.id)))}
+      <SideHead
+        label={account.displayName || account.address}
+        oncontextmenu={(e: MouseEvent) => menu.show(e, tidyMenu(accountItems(account.id)))}
       >
-        <span class="eyebrow">{account.displayName || account.address}</span>
         <button
           class="side-add sync-now"
           aria-label="Sync now"
@@ -650,7 +647,7 @@
         >
           <Icon name="refresh" size={12} />
         </button>
-      </div>
+      </SideHead>
       {#each rowsFor(account.id) as row (row.id)}
         {@render mailboxRow(row)}
       {/each}
@@ -678,7 +675,7 @@
      account rows that fold. */
 
   /* An account's own folders, set in under its name. */
-  .side-row.nested {
+  .side-nav :global(.side-row.nested) {
     padding-left: 30px;
   }
   .ghost-badge {
@@ -704,7 +701,7 @@
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
-  .side-head:hover .sync-now,
+  :global(.side-head):hover .sync-now,
   .account:hover .sync-now,
   .sync-now:focus-visible {
     opacity: 1;
@@ -794,7 +791,7 @@
     width: 44px;
     height: 44px;
   }
-  :global([data-phone]) .side-row.nested {
+  :global([data-phone]) .side-nav :global(.side-row.nested) {
     padding-left: 34px;
   }
   :global([data-phone]) .status-link {

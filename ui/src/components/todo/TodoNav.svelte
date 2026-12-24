@@ -13,7 +13,6 @@
   import { panels } from '../../lib/ui/panels.svelte'
   import { app } from '../../lib/state.svelte'
   import { DEFAULT_COLORS } from '../../lib/colors'
-  import { focusOnMount } from '../../lib/ui/focus'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { KINDS_BY_APP } from '../../lib/shell/trash.svelte'
@@ -26,6 +25,9 @@
   } from '../../lib/shell/menus'
   import Icon from '../ui/Icon.svelte'
   import Symbol from '../ui/Symbol.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideName from '../ui/sidebar/SideName.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import RecentlyDeleted from '../shell/RecentlyDeleted.svelte'
   import type { IconName } from '../../lib/icons'
@@ -278,17 +280,18 @@
   const overdue = $derived(todo.stats?.overdue ?? 0)
 </script>
 
-<nav class="scroll side-nav" oncontextmenu={(e) => menu.show(e, navMenu())}>
+<nav class="scroll side-nav" oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}>
   {#each SMART as item (item.label)}
-    <button
-      class="side-row"
-      class:sel={selected(item.scope)}
+    <SideRow
+      label={item.label}
+      selected={selected(item.scope)}
       onclick={() => todo.setScope(item.scope)}
     >
-      <span class="side-icon" class:today={item.icon === 'sun'}
-        ><Symbol name={item.icon} size={16} /></span
-      >
-      <span class="side-text">{item.label}</span>
+      {#snippet leading()}
+        <span class="side-icon" class:today={item.icon === 'sun'}
+          ><Symbol name={item.icon} size={16} /></span
+        >
+      {/snippet}
       {#if item.scope.kind === 'today' && due > 0}
         <span class="side-count strong" class:late={overdue > 0}>{due}</span>
       {:else if item.scope.kind === 'inbox' && todo.openCount(null) > 0}
@@ -296,7 +299,7 @@
       {:else if item.scope.kind === 'all' && todo.stats}
         <span class="side-count">{todo.stats.openTasks}</span>
       {/if}
-    </button>
+    </SideRow>
   {/each}
 
   <!-- Goals sit under the four queries and above the projects, because that
@@ -304,8 +307,7 @@
        this week, and then what any of it is for. They came from the Overview,
        which was a report on the work rather than the place it is done. -->
   {#if app.supportsOverview}
-    <div class="side-head">
-      <span class="eyebrow">Goals</span>
+    <SideHead label="Goals" add={{ label: 'New goal', run: newGoal }}>
       <button
         class="side-add"
         aria-label="Edit areas in Settings"
@@ -313,41 +315,41 @@
       >
         <Icon name="settings" size={14} />
       </button>
-      <button class="side-add" aria-label="New goal" onclick={newGoal}>
-        <Icon name="plus" size={15} />
-      </button>
-    </div>
-    <button class="side-row" class:sel={todo.scope.kind === 'goals'} onclick={showAllGoals}>
-      <span class="side-icon"><Symbol name="target" size={16} /></span>
-      <span class="side-text">All goals</span>
-      {#if openGoals > 0}<span class="side-count">{openGoals}</span>{/if}
-    </button>
-    <button
-      class="side-row"
-      class:sel={todo.scope.kind === 'experiments'}
+    </SideHead>
+    <SideRow
+      label="All goals"
+      icon="target"
+      size={16}
+      selected={todo.scope.kind === 'goals'}
+      count={openGoals > 0 ? openGoals : null}
+      onclick={showAllGoals}
+    />
+    <SideRow
+      label="Experiments"
+      icon="chart"
+      size={16}
+      selected={todo.scope.kind === 'experiments'}
       onclick={() => todo.setScope({ kind: 'experiments' })}
-    >
-      <span class="side-icon"><Symbol name="chart" size={16} /></span>
-      <span class="side-text">Experiments</span>
-    </button>
+    />
     {#each shownGoalRows as { goal, area } (goal.id)}
       {@const measure = targets.headline(goal.id)}
       {@const words = measure ? describeProgress(measure.tracker, measure.progress) : null}
       <!-- The area's colour is set on the whole row rather than on its dot,
            because the meter in place of the dot is drawn in it too. -->
-      <button
-        class="side-row"
-        class:sel={goalSelected(goal.id)}
-        class:paused={goal.status === 'paused'}
-        style:--dot={area.color}
+      <SideRow
+        label={goal.title}
+        selected={goalSelected(goal.id)}
+        also={{ paused: goal.status === 'paused' }}
+        style="--dot: {area.color};"
         onclick={() => openGoal(goal.id)}
-        oncontextmenu={(e) => menu.show(e, goalMenu(goal))}
+        oncontextmenu={(e: MouseEvent) => menu.show(e, goalMenu(goal))}
         title="{area.name} · {goal.title}"
       >
-        <span class="side-icon">
-          {#if area.icon}{area.icon}{:else}<Symbol name="target" size={15} />{/if}
-        </span>
-        <span class="side-text">{goal.title}</span>
+        {#snippet leading()}
+          <span class="side-icon">
+            {#if area.icon}{area.icon}{:else}<Symbol name="target" size={15} />{/if}
+          </span>
+        {/snippet}
         {#if words}
           <!-- Its first target, this period: a fill in the area's colour and
                the numbers beside it, so the bar is never the only reading.
@@ -366,76 +368,73 @@
         {:else}
           <span class="side-dot" aria-hidden="true"></span>
         {/if}
-      </button>
+      </SideRow>
     {/each}
     {#if goalRows.length > shownGoalRows.length}
-      <button class="side-row quiet" onclick={showAllGoals}>
-        <span class="side-icon"></span>
-        <span class="side-text">Show all {goalRows.length} goals</span>
-      </button>
+      <SideRow label="Show all {goalRows.length} goals" class="quiet" onclick={showAllGoals}>
+        {#snippet leading()}
+          <span class="side-icon"></span>
+        {/snippet}
+      </SideRow>
     {/if}
   {/if}
 
-  <div class="side-head">
-    <span class="eyebrow">Projects</span>
-    <button class="side-add" aria-label="New project" onclick={() => (creating = true)}>
-      <Icon name="plus" size={15} />
-    </button>
-  </div>
+  <SideHead label="Projects" add={{ label: 'New project', run: () => (creating = true) }} />
 
   {#each current as p (p.id)}
     {#if renaming?.id === p.id}
-      <input
-        class="side-new"
-        aria-label="Project name"
+      <SideName
+        label="Project name"
         bind:value={renameDraft}
-        use:focusOnMount
-        onblur={commitRename}
-        onkeydown={(e) => {
-          if (e.key === 'Enter') void commitRename()
-          if (e.key === 'Escape') renaming = null
-        }}
+        oncommit={commitRename}
+        oncancel={() => (renaming = null)}
       />
     {:else}
-      <button
-        class="side-row"
-        class:sel={selected({ kind: 'project', id: p.id })}
-        class:paused={p.status === 'paused'}
+      <SideRow
+        label={p.name}
+        selected={selected({ kind: 'project', id: p.id })}
+        also={{ paused: p.status === 'paused' }}
+        count={todo.openCount(p.id) > 0 ? todo.openCount(p.id) : null}
         onclick={() => todo.setScope({ kind: 'project', id: p.id })}
-        oncontextmenu={(e) => menu.show(e, projectMenu(p))}
+        oncontextmenu={(e: MouseEvent) => menu.show(e, projectMenu(p))}
         title={p.notes || p.name}
       >
-        <span class="side-icon">{p.icon}</span>
-        <span class="side-text">{p.name}</span>
-        {#if todo.openCount(p.id) > 0}<span class="side-count">{todo.openCount(p.id)}</span>{/if}
+        {#snippet leading()}
+          <span class="side-icon">{p.icon}</span>
+        {/snippet}
         <span class="side-dot" style:--dot={p.color} aria-hidden="true"></span>
-      </button>
+      </SideRow>
     {/if}
   {/each}
 
   {#if finished.length > 0}
-    <button
-      class="side-row quiet"
+    <SideRow
+      label="Finished"
+      class="quiet"
+      count={finished.length}
       aria-expanded={showFinished}
       onclick={() => (showFinished = !showFinished)}
     >
-      <span class="side-icon fold" class:open={showFinished}><Icon name="chevron" size={12} /></span
-      >
-      <span class="side-text">Finished</span>
-      <span class="side-count">{finished.length}</span>
-    </button>
+      {#snippet leading()}
+        <span class="side-icon fold" class:open={showFinished}
+          ><Icon name="chevron" size={12} /></span
+        >
+      {/snippet}
+    </SideRow>
     {#if showFinished}
       {#each finished as p (p.id)}
-        <button
-          class="side-row paused"
-          class:sel={selected({ kind: 'project', id: p.id })}
+        <SideRow
+          label={p.name}
+          class="paused"
+          selected={selected({ kind: 'project', id: p.id })}
           onclick={() => todo.setScope({ kind: 'project', id: p.id })}
-          oncontextmenu={(e) => menu.show(e, projectMenu(p))}
+          oncontextmenu={(e: MouseEvent) => menu.show(e, projectMenu(p))}
           title={p.status === 'archived' ? `${p.name} (archived)` : p.notes || p.name}
         >
-          <span class="side-icon">{p.icon}</span>
-          <span class="side-text">{p.name}</span>
-        </button>
+          {#snippet leading()}
+            <span class="side-icon">{p.icon}</span>
+          {/snippet}
+        </SideRow>
       {/each}
     {/if}
   {/if}
@@ -445,24 +444,19 @@
   {/if}
 
   {#if creating}
-    <input
-      class="side-new"
+    <SideName
       placeholder="Project name"
       bind:value={draft}
-      use:focusOnMount
-      onblur={create}
-      onkeydown={(e) => {
-        if (e.key === 'Enter') void create()
-        if (e.key === 'Escape') {
-          draft = ''
-          creating = false
-        }
+      oncommit={create}
+      oncancel={() => {
+        draft = ''
+        creating = false
       }}
     />
   {/if}
 
   {#if todo.stats && todo.stats.loggedMinutes > 0}
-    <div class="side-head"><span class="eyebrow">Time</span></div>
+    <SideHead label="Time" />
     <p class="logged">
       {Math.round(todo.stats.loggedMinutes / 60)}h logged across
       {todo.stats.blocks}
@@ -470,10 +464,11 @@
     </p>
   {/if}
 
-  <button class="side-row quiet" onclick={() => (showDeleted = true)}>
-    <span class="side-icon"><Icon name="trash" size={14} /></span>
-    <span class="side-text">Recently deleted</span>
-  </button>
+  <SideRow label="Recently deleted" class="quiet" onclick={() => (showDeleted = true)}>
+    {#snippet leading()}
+      <span class="side-icon"><Icon name="trash" size={14} /></span>
+    {/snippet}
+  </SideRow>
 </nav>
 
 {#if showDeleted}
@@ -509,11 +504,11 @@
     color: var(--danger);
   }
   /* A paused project or goal is still there, just not shouting. */
-  .side-row.paused .side-text {
+  .side-nav :global(.side-row.paused .side-text) {
     opacity: 0.6;
   }
 
-  .side-row.quiet .side-text {
+  .side-nav :global(.side-row.quiet .side-text) {
     color: var(--fg-subtle);
   }
 
@@ -570,7 +565,7 @@
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
-  :global([data-phone]) .side-new {
+  :global([data-phone]) .side-nav :global(.side-new) {
     height: 44px;
   }
 </style>

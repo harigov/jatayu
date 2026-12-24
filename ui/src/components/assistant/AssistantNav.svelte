@@ -30,7 +30,8 @@
   import { app } from '../../lib/state.svelte'
   import type { ConversationSummary } from '../../lib/types'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
-  import Symbol from '../ui/Symbol.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
 
   let pendingDelete = $state<ConversationSummary | null>(null)
 
@@ -131,68 +132,73 @@
   }
 </script>
 
-<nav class="scroll side-nav" data-key-list oncontextmenu={(e) => menu.show(e, navMenu())}>
-  <button class="side-row new" onclick={start} disabled={agent.busy || !agent.ready}>
-    <span class="side-icon"><Symbol name="plus" size={17} /></span>
-    <span class="side-text">New conversation</span>
-  </button>
+<nav
+  class="scroll side-nav"
+  data-key-list
+  oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}
+>
+  <SideRow
+    label="New conversation"
+    icon="plus"
+    class="new"
+    onclick={start}
+    disabled={agent.busy || !agent.ready}
+  />
 
   {#if didUnseen > 0 || (app.supportsProposals && proposals.unseen > 0) || needsYou > 0}
-    <div class="side-head"><span class="eyebrow">While you were away</span></div>
+    <SideHead label="While you were away" />
     <!-- Badged counts: these rows are here only because something is
          unseen, and they are the app bar's count broken down -- the number
          somebody pressed Assistant to find. -->
     {#if didUnseen > 0}
-      <button
-        class="side-row"
-        class:sel={assistant.pane === 'runs'}
-        aria-current={assistant.pane === 'runs' ? 'page' : undefined}
+      <SideRow
+        label="What it did"
+        icon="inbox"
+        selected={assistant.pane === 'runs'}
+        current={assistant.pane === 'runs'}
+        count={didUnseen}
+        strong
         onclick={() => openPane('runs')}
-      >
-        <span class="side-icon"><Symbol name="inbox" size={17} /></span>
-        <span class="side-text">What it did</span>
-        <span class="side-count strong">{didUnseen}</span>
-      </button>
+      />
     {/if}
     {#if app.supportsProposals && proposals.unseen > 0}
-      <button
-        class="side-row"
-        class:sel={assistant.pane === 'proposals'}
-        aria-current={assistant.pane === 'proposals' ? 'page' : undefined}
+      <SideRow
+        label="Waiting for you"
+        icon="tick"
+        selected={assistant.pane === 'proposals'}
+        current={assistant.pane === 'proposals'}
+        count={proposals.unseen}
+        strong
         onclick={() => openPane('proposals')}
-      >
-        <span class="side-icon"><Symbol name="tick" size={17} /></span>
-        <span class="side-text">Waiting for you</span>
-        <span class="side-count strong">{proposals.unseen}</span>
-      </button>
+      />
     {/if}
     {#if needsYou > 0}
       <!-- Not a pane of this app: its panes are the four standing ones. It
            opens Settings at the notices that need an answer. -->
-      <button class="side-row" onclick={() => panels.openSettings('activity', 'needs')}>
-        <span class="side-icon"><Symbol name="bell" size={17} /></span>
-        <span class="side-text">Needs you</span>
-        <span class="side-count strong">{needsYou}</span>
-      </button>
+      <SideRow
+        label="Needs you"
+        icon="bell"
+        count={needsYou}
+        strong
+        onclick={() => panels.openSettings('activity', 'needs')}
+      />
     {/if}
   {/if}
 
   {#each groups as group (group.label)}
-    <div class="side-head"><span class="eyebrow">{group.label}</span></div>
+    <SideHead label={group.label} />
     {#each group.threads as thread (thread.id)}
-      <button
-        class="side-row"
-        class:sel={assistant.pane === null && thread.id === agent.conversationId}
+      <SideRow
+        label={thread.title || 'Untitled'}
+        selected={assistant.pane === null && thread.id === agent.conversationId}
         data-row={thread.id}
         onclick={() => open(thread)}
-        oncontextmenu={(e) => {
+        oncontextmenu={(e: MouseEvent) => {
           e.stopPropagation()
           menu.show(e, threadMenu(thread))
         }}
         title={thread.title || 'Untitled'}
-      >
-        <span class="side-text">{thread.title || 'Untitled'}</span>
-      </button>
+      />
     {/each}
   {:else}
     <p class="hint">Conversations you have with it are kept here.</p>
@@ -200,14 +206,13 @@
 </nav>
 
 <footer class="foot">
-  <button
-    class="side-row"
-    class:sel={assistant.pane === 'routines' || assistant.pane === 'memory'}
+  <SideRow
+    label="Routines and memory"
+    icon="clock"
+    size={16}
+    selected={assistant.pane === 'routines' || assistant.pane === 'memory'}
     onclick={() => openPane('routines')}
-  >
-    <span class="side-icon"><Symbol name="clock" size={16} /></span>
-    <span class="side-text">Routines and memory</span>
-  </button>
+  />
 </footer>
 
 {#if pendingDelete}
@@ -230,13 +235,13 @@
   /* New conversation: the one row here that makes something rather than
      going somewhere, so it is drawn in full ink rather than the rows'
      muted grey. */
-  .side-row.new {
+  .side-nav :global(.side-row.new) {
     color: var(--fg);
     font-weight: 550;
   }
   /* Not while a reply is still coming in, or before there is a model to
      talk to -- and no hover then, which would say it could be pressed. */
-  .side-row.new:disabled {
+  .side-nav :global(.side-row.new:disabled) {
     opacity: 0.5;
     background: none;
   }
@@ -260,7 +265,7 @@
     padding-bottom: calc(var(--sp-2) + var(--bar-clear));
   }
 
-  .foot .side-row {
+  .foot :global(.side-row) {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
   }

@@ -29,6 +29,7 @@
   import { sidebar } from '../../lib/shell/sidebar.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import AddCalendar from './AddCalendar.svelte'
   import MiniMonth from './MiniMonth.svelte'
@@ -333,8 +334,7 @@
   />
 
   <!-- ── Subscribed calendars ────────────────────────────────────────── -->
-  <div class="side-head">
-    <span class="eyebrow">Calendars</span>
+  <SideHead label="Calendars">
     <div class="headtools">
       {#if anySubscribed}
         <button
@@ -350,7 +350,7 @@
         <Icon name="plus" size={15} />
       </button>
     </div>
-  </div>
+  </SideHead>
 
   {#snippet calendarRow(cal: CalendarInfo)}
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->

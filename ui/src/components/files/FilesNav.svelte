@@ -24,7 +24,7 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import type { SymbolName } from '../../lib/symbols'
   import FilesUploads from './FilesUploads.svelte'
-  import Symbol from '../ui/Symbol.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
 
   const LABELS: Record<FilesView, string> = {
     browse: 'Browse',
@@ -97,63 +97,64 @@
 <nav class="scroll side-nav" aria-label="Files">
   {#each shown as view (view)}
     {@const n = countOf(view)}
-    <button
-      class="side-row"
-      class:sel={files.view === view && (view !== 'browse' || files.dir === '')}
-      class:drop={view === 'browse' && over === ''}
-      aria-current={files.view === view ? 'page' : undefined}
+    <SideRow
+      label={LABELS[view]}
+      icon={ICONS[view]}
+      selected={files.view === view && (view !== 'browse' || files.dir === '')}
+      also={{ drop: view === 'browse' && over === '' }}
+      current={files.view === view}
+      count={n > 0 ? n : null}
       onclick={() => pick(view)}
-      ondragover={view === 'browse' ? (e) => dragOver(e, '') : undefined}
+      ondragover={view === 'browse' ? (e: DragEvent) => dragOver(e, '') : undefined}
       ondragleave={view === 'browse' ? () => (over = null) : undefined}
-      ondrop={view === 'browse' ? (e) => drop(e, '') : undefined}
-    >
-      <span class="side-icon"><Symbol name={ICONS[view]} size={17} /></span>
-      <span class="side-text">{LABELS[view]}</span>
-      {#if n > 0}<span class="side-count">{n}</span>{/if}
-    </button>
+      ondrop={view === 'browse' ? (e: DragEvent) => drop(e, '') : undefined}
+    />
 
     {#if view === 'browse' && browsing && (trail.length > 0 || inside.length > 0)}
       <div class="tree" role="group" aria-label="Folders">
         {#each trail as crumb, i (crumb.path)}
           {@const here = i === trail.length - 1}
-          <button
-            class="side-row folder"
-            class:sel={here}
-            class:drop={over === crumb.path}
-            style:--depth={i + 1}
-            aria-current={here ? 'page' : undefined}
+          <SideRow
+            label={crumb.name}
+            icon="folder"
+            size={15}
+            class="folder"
+            selected={here}
+            also={{ drop: over === crumb.path }}
+            style="--depth: {i + 1};"
+            current={here}
             onclick={() => files.openFolder(crumb.path)}
-            ondragover={(e) => dragOver(e, crumb.path)}
+            ondragover={(e: DragEvent) => dragOver(e, crumb.path)}
             ondragleave={() => (over = null)}
-            ondrop={(e) => drop(e, crumb.path)}
-          >
-            <span class="side-icon"><Symbol name="folder" size={15} /></span>
-            <span class="side-text">{crumb.name}</span>
-          </button>
+            ondrop={(e: DragEvent) => drop(e, crumb.path)}
+          />
         {/each}
         {#each inside as folder (folder.path)}
-          <button
-            class="side-row folder"
-            class:drop={over === folder.path}
-            style:--depth={trail.length + 1}
+          <SideRow
+            label={folder.name}
+            icon="folder"
+            size={15}
+            class="folder"
+            also={{ drop: over === folder.path }}
+            style="--depth: {trail.length + 1};"
+            count={folder.items > 0 ? folder.items : null}
             onclick={() => files.openFolder(folder.path)}
-            ondragover={(e) => dragOver(e, folder.path)}
+            ondragover={(e: DragEvent) => dragOver(e, folder.path)}
             ondragleave={() => (over = null)}
-            ondrop={(e) => drop(e, folder.path)}
-          >
-            <span class="side-icon"><Symbol name="folder" size={15} /></span>
-            <span class="side-text">{folder.name}</span>
-            {#if folder.items > 0}<span class="side-count">{folder.items}</span>{/if}
-          </button>
+            ondrop={(e: DragEvent) => drop(e, folder.path)}
+          />
         {/each}
       </div>
     {/if}
   {/each}
 
-  <button class="side-row settings" onclick={() => panels.openSettings('files')}>
-    <span class="side-icon"><Symbol name="settings" size={16} /></span>
-    <span class="side-text">The files folder…</span>
-  </button>
+  <SideRow
+    label="The files folder…"
+    icon="settings"
+    size={16}
+    class="settings"
+    onclick={() => panels.openSettings('files')}
+  />
 </nav>
 
 <!-- On a phone they are shown over the files, where they were started
@@ -186,18 +187,18 @@
     flex-direction: column;
     margin-bottom: var(--sp-1);
   }
-  .folder {
+  .side-nav :global(.folder) {
     height: 30px;
     padding-left: calc(var(--sp-3) + var(--depth, 1) * 14px);
     font-size: var(--text-sm);
   }
-  .side-row.drop {
+  .side-nav :global(.side-row.drop) {
     background: var(--bg-selected);
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
 
-  .settings {
+  .side-nav :global(.settings) {
     margin-top: var(--sp-4);
     color: var(--fg-subtle);
   }

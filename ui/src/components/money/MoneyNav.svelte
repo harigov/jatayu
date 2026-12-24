@@ -19,8 +19,8 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { BankAccount, BankAccountId, LinkSummary } from '../../lib/types'
-  import Icon from '../ui/Icon.svelte'
-  import Symbol from '../ui/Symbol.svelte'
+  import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SideRow from '../ui/sidebar/SideRow.svelte'
   import MoneyImport from './MoneyImport.svelte'
 
   const manual = $derived(money.visibleAccounts.filter((a) => !a.linkId))
@@ -156,16 +156,19 @@
   }
 </script>
 
-<nav class="scroll side-nav" aria-label="Money" oncontextmenu={(e) => menu.show(e, navMenu())}>
+<nav
+  class="scroll side-nav"
+  aria-label="Money"
+  oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}
+>
   {#each MONEY_VIEWS as view (view)}
-    <button
-      class="side-row"
-      class:sel={isView(view)}
-      aria-current={isView(view) ? 'page' : undefined}
+    <SideRow
+      label={VIEW_LABELS[view]}
+      icon={VIEW_ICONS[view]}
+      selected={isView(view)}
+      current={isView(view)}
       onclick={() => openView(view)}
     >
-      <span class="side-icon"><Symbol name={VIEW_ICONS[view]} size={17} /></span>
-      <span class="side-text">{VIEW_LABELS[view]}</span>
       {#if view === 'accounts' && money.attention.length > 0}
         <span
           class="side-dot"
@@ -176,20 +179,13 @@
             : 'banks need'} you"
         ></span>
       {/if}
-    </button>
+    </SideRow>
   {/each}
 
-  <div class="side-head">
-    <span class="eyebrow">Banks</span>
-    <button
-      class="side-add"
-      aria-label="Connect a bank"
-      disabled={money.linking !== null}
-      onclick={connect}
-    >
-      <Icon name="plus" size={15} />
-    </button>
-  </div>
+  <SideHead
+    label="Banks"
+    add={{ label: 'Connect a bank', run: connect, disabled: money.linking !== null }}
+  />
 
   {#if money.links.length === 0}
     <p class="hint">
@@ -200,14 +196,14 @@
 
   {#each money.links as s (s.link.id)}
     {@const bad = s.needsLogin || !!s.lastError}
-    <button
-      class="side-row bank"
-      class:paused={s.link.paused}
+    <SideRow
+      label={s.link.name}
+      class="bank"
+      also={{ paused: s.link.paused }}
       title={linkTitle(s)}
       onclick={() => money.setView('accounts')}
-      oncontextmenu={(e) => menu.show(e, linkMenu(s))}
+      oncontextmenu={(e: MouseEvent) => menu.show(e, linkMenu(s))}
     >
-      <span class="side-text">{s.link.name}</span>
       {#if s.needsLogin}
         <span class="badge">Sign in</span>
       {:else if bad}
@@ -218,49 +214,50 @@
           aria-label="Could not sync: {s.lastError}"
         ></span>
       {/if}
-    </button>
+    </SideRow>
     {#each accountsOf(s) as a (a.id)}
       {@render accountRow(a)}
     {/each}
   {/each}
 
   {#if manual.length > 0}
-    <div class="side-head">
-      <span class="eyebrow">Kept by hand</span>
-      <button class="side-add" aria-label="Import a file" onclick={() => openImport()}>
-        <Icon name="upload" size={14} />
-      </button>
-    </div>
+    <SideHead
+      label="Kept by hand"
+      add={{ label: 'Import a file', run: () => openImport(), icon: 'upload', size: 14 }}
+    />
     {#each manual as a (a.id)}
       {@render accountRow(a)}
     {/each}
   {/if}
 
   {#if hiddenCount > 0}
-    <button class="side-row quiet" onclick={() => money.setView('accounts')}>
-      <span class="side-icon"><Symbol name="hidden" size={15} /></span>
-      <span class="side-text">{hiddenCount} hidden</span>
-    </button>
+    <SideRow
+      label="{hiddenCount} hidden"
+      icon="hidden"
+      size={15}
+      class="quiet"
+      onclick={() => money.setView('accounts')}
+    />
   {/if}
 </nav>
 
 {#snippet accountRow(a: BankAccount)}
   {@const value = signed(a)}
-  <button
-    class="side-row nested"
-    class:sel={isAccount(a)}
-    aria-current={isAccount(a) ? 'page' : undefined}
+  <SideRow
+    label={a.name}
+    class="nested"
+    selected={isAccount(a)}
+    current={isAccount(a)}
     title={accountTitle(a)}
     onclick={() => openAccount(a)}
-    oncontextmenu={(e) => menu.show(e, accountMenu(a))}
+    oncontextmenu={(e: MouseEvent) => menu.show(e, accountMenu(a))}
   >
-    <span class="side-text">{a.name}</span>
     {#if value != null}
       <span class="side-count balance" class:owed={value < 0}>
         {formatMoney(value, a.currency, { compact: true })}
       </span>
     {/if}
-  </button>
+  </SideRow>
 {/snippet}
 
 {#if importing}
@@ -273,17 +270,17 @@
      heading over its accounts, the accounts set in under it, a balance in
      the count's place, and the "sign in" badge. */
 
-  .side-row.bank {
+  .side-nav :global(.side-row.bank) {
     margin-top: 2px;
     font-weight: 600;
     color: var(--fg);
   }
-  .side-row.bank.paused {
+  .side-nav :global(.side-row.bank.paused) {
     opacity: 0.55;
   }
 
   /* An account under its bank, set in so the bank reads as its heading. */
-  .side-row.nested {
+  .side-nav :global(.side-row.nested) {
     padding-left: 24px;
   }
 
@@ -305,13 +302,13 @@
     font-weight: 650;
   }
 
-  .side-row.quiet {
+  .side-nav :global(.side-row.quiet) {
     margin-top: var(--sp-2);
     color: var(--fg-faint);
     font-size: var(--text-sm);
   }
 
-  .side-add:disabled {
+  .side-nav :global(.side-add:disabled) {
     opacity: 0.4;
   }
 
