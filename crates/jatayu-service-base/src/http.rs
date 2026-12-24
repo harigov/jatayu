@@ -1,8 +1,8 @@
 //! The application's one HTTP client, and the two things every caller of it
 //! needs to get right.
 //!
-//! Six features in Jatayu send an ordinary web request through this
-//! module's clients: refreshing a subscribed calendar (`jatayu_service::feeds`);
+//! Most features in Jatayu send an ordinary web request through this
+//! module's clients, among them: refreshing a subscribed calendar (`jatayu_service::feeds`);
 //! syncing a calendar an account already has, over Google's or Microsoft's
 //! own API rather than CalDAV (`jatayu_service::accountcal::google`,
 //! `jatayu_service::accountcal::graph`); looking up what a book is called
@@ -14,10 +14,11 @@
 //! mailing list that offers it, the one-click unsubscribe its mail named
 //! (`jatayu_service::mail::unsubscribe`). Sharing the client is not about
 //! connection pooling; it is about the settings below being decided once. A
-//! second `Client::builder()` elsewhere in the tree would be a second
+//! `Client::builder()` written from scratch elsewhere in the tree is a second
 //! timeout, a second redirect policy and a second chance to forget the size
 //! cap, and the only sign of the mistake would be a wedged request some
-//! months later.
+//! months later. An API whose host this application names, and which needs a
+//! client of its own, starts from [`pinned_builder`].
 //!
 //! Two other things in this application open a socket on purpose rather than
 //! coming through here. `jatayu_service::local::files` downloads a model archive
@@ -31,7 +32,7 @@
 //! WebDAV-verb client. Mail's IMAP and SMTP connections are not HTTP at all
 //! and never come near this module.
 //!
-//! What is *not* shared, among the six that do use these clients, is the
+//! What is *not* shared, among the features that do use these clients, is the
 //! prose, or the extra caution one caller needs that the others do not. A
 //! 404 means "that subscription link has been revoked" to a calendar and
 //! "nothing was found" to a lookup, so each caller maps status codes itself.
@@ -394,6 +395,65 @@ pub fn unsubscribe_client() -> CommandResult<&'static reqwest::Client> {
         .map_err(|e| CommandError::new(codes::NETWORK, format!("could not start the fetcher: {e}")))
 }
 
+/// A client builder for a host this application names: no redirect is
+/// followed, the shared timeouts and agent, and https only.
+///
+/// `https_only` false is for a test's server on this machine: plain http, and
+/// no proxy from the environment, which would only stand between a test and
+/// its own server.
+pub fn pinned_builder(https_only: bool) -> reqwest::ClientBuilder {
+    let builder = reqwest::Client::builder()
+        .timeout(FETCH_TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .https_only(https_only)
+        .user_agent(USER_AGENT);
+    if https_only { builder } else { builder.no_proxy() }
+}
+
+/// Where a service this application names the host of is reached. A shipped
+/// build has only [`Origin::Real`], so nothing in it can point a person's
+/// credentials at another host.
+#[derive(Debug, Clone)]
+pub enum Origin {
+    Real,
+    /// A test's own server, by base address. Tests only.
+    #[cfg(any(test, feature = "test-http"))]
+    Fake(String),
+}
+
+impl Origin {
+    /// The address to ask: `real`, the service's own, or the test's server.
+    pub fn base<'a>(&'a self, real: &'a str) -> &'a str {
+        match self {
+            Origin::Real => real,
+            #[cfg(any(test, feature = "test-http"))]
+            Origin::Fake(base) => base,
+        }
+    }
+
+    /// False only for a test's server, which speaks plain http.
+    pub fn https_only(&self) -> bool {
+        matches!(self, Origin::Real)
+    }
+}
+
+/// For the tests of this crate and of those above it.
+#[cfg(any(test, feature = "test-http"))]
+pub mod testing {
+    /// Serve `app` on a port of this machine the system picks, and answer the
+    /// server's base address. It lasts as long as the test's runtime.
+    pub async fn serve(app: axum::Router) -> String {
+        let listener =
+            tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port on this machine");
+        let port = listener.local_addr().expect("the port it was given").port();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+}
+
 /// The client for an API this application names the host of and sends one of
 /// the person's keys to, in a header of that API's own.
 ///
@@ -405,15 +465,10 @@ pub fn keyed_client() -> CommandResult<&'static reqwest::Client> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
-            reqwest::Client::builder()
-                .timeout(FETCH_TIMEOUT)
-                .connect_timeout(CONNECT_TIMEOUT)
-                .redirect(reqwest::redirect::Policy::none())
-                // Only a test's own server, on this machine, speaks http. The
-                // feature is for the tests of the crates above this one, which
-                // see this crate built without `cfg(test)`.
-                .https_only(!cfg!(any(test, feature = "test-http")))
-                .user_agent(USER_AGENT)
+            // Only a test's own server, on this machine, speaks http. The
+            // feature is for the tests of the crates above this one, which
+            // see this crate built without `cfg(test)`.
+            pinned_builder(!cfg!(any(test, feature = "test-http")))
                 .build()
                 .map_err(|e| e.to_string())
         })

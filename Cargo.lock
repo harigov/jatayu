@@ -4395,6 +4395,7 @@ dependencies = [
 name = "jatayu-service-base"
 version = "1.0.0-alpha.14"
 dependencies = [
+ "axum",
  "futures",
  "image",
  "jatayu-core",

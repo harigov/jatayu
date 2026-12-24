@@ -24,10 +24,11 @@
 //!
 //! Nothing logged here names more than a stock's id.
 
-use super::prices::{self, Api, PriceError, Series};
+use super::prices::{self, PriceError, Series};
 use crate::ctx::Scope;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Level, Notification, Op};
+use crate::http::Origin;
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
 use crate::worker::{self, Woke};
@@ -223,7 +224,7 @@ pub fn wake(svc: &Service) {
 /// prices" button does.
 pub async fn refresh_now(svc: &Arc<Service>, only: Vec<StockId>) -> CommandResult<()> {
     let svc = svc.clone();
-    let work = tokio::spawn(async move { refresh_from(&svc, &Api::Real, only).await });
+    let work = tokio::spawn(async move { refresh_from(&svc, &Origin::Real, only).await });
     answer_within(work, ANSWER_WITHIN).await
 }
 
@@ -239,7 +240,7 @@ async fn answer_within(
     }
 }
 
-async fn refresh_from(svc: &Arc<Service>, api: &Api, only: Vec<StockId>) -> CommandResult<()> {
+async fn refresh_from(svc: &Arc<Service>, api: &Origin, only: Vec<StockId>) -> CommandResult<()> {
     let vault = svc.require_unlocked()?;
     if !vault.is_writable() {
         return Err(CommandError::new(
@@ -290,7 +291,7 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
         }
         // Raced with the signal, so a provider that has stopped answering, or
         // a wait for the minute's limit, does not hold up a lock.
-        let work = turn_of_loop(&svc, &vault, &Api::Real);
+        let work = turn_of_loop(&svc, &vault, &Origin::Real);
         let Some(turn) = worker::unless_stopped(&mut stop, work).await else {
             return Ok(Outcome::Done);
         };
@@ -313,7 +314,7 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
 async fn turn_of_loop(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    api: &Api,
+    api: &Origin,
 ) -> CommandResult<Duration> {
     if !vault.is_writable() || svc.money.stocks.bad_key.load(Ordering::SeqCst) {
         return Ok(LONGEST_SLEEP);
@@ -354,7 +355,7 @@ fn sleep_for(next: Option<Timestamp>, now: Timestamp) -> Duration {
 async fn pass(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    api: &Api,
+    api: &Origin,
     asked: Option<Timestamp>,
     only: &[StockId],
 ) -> CommandResult<Done> {
@@ -416,7 +417,7 @@ fn live(svc: &Service, vault: &Arc<Vault>) -> bool {
 async fn one(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    api: &Api,
+    api: &Origin,
     id: StockId,
     asked: Option<Timestamp>,
 ) -> CommandResult<Step> {
@@ -491,7 +492,7 @@ async fn one(
 async fn daily(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    api: &Api,
+    api: &Origin,
     key: &PricesKey,
     stock: &Stock,
     days: u32,
@@ -562,7 +563,7 @@ fn still(vault: &Vault, asked: &Stock) -> jatayu_core::Result<Option<Stock>> {
 async fn keep(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    api: &Api,
+    api: &Origin,
     key: &PricesKey,
     stock: Stock,
     series: Series,
@@ -661,7 +662,7 @@ fn recount(stock: &Stock, was: &str) -> Notification {
 async fn name_of(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    api: &Api,
+    api: &Origin,
     key: &PricesKey,
     stock: &Stock,
     exchange: &str,
@@ -807,7 +808,7 @@ mod tests {
     }
 
     struct Fake {
-        api: Api,
+        api: Origin,
         seen: Arc<Mutex<Vec<Seen>>>,
     }
 
@@ -839,12 +840,7 @@ mod tests {
                 response
             }
         });
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            axum::serve(listener, app).await.ok();
-        });
-        Fake { api: Api::with_base(format!("http://127.0.0.1:{port}")), seen }
+        Fake { api: Origin::Fake(crate::http::testing::serve(app).await), seen }
     }
 
     #[derive(Default)]

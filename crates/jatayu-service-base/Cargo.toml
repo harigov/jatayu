@@ -11,8 +11,10 @@ repository.workspace = true
 
 [features]
 # For the tests of the crates above: lets `http::keyed_client` speak http to a
-# test's own server, as this crate's own tests may. Never on in a build.
-test-http = []
+# test's own server, as this crate's own tests may, and gives them
+# `http::Origin::Fake` and `http::testing`. Never on in a build:
+# `tests/shipped.rs` holds every manifest to that.
+test-http = ["dep:axum"]
 
 [dependencies]
 jatayu-core.workspace = true
@@ -31,6 +33,10 @@ reqwest = { version = "0.13", features = ["gzip", "multipart"] }
 # ones `jatayu-service`'s manifest explains.
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 jpeg-encoder = "0.7.1"
+# `http::testing`'s server, for the tests of the crates above -- see
+# `test-http`.
+axum = { version = "0.8", optional = true }
 
 [dev-dependencies]
+axum = "0.8"
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "net", "io-util"] }

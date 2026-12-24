@@ -47,10 +47,11 @@
 //! was emptied of them on purpose.
 
 use super::SyncReport;
-use super::plaid::{Host, MUTATION_DURING_PAGINATION, Plaid, PlaidError};
+use super::plaid::{MUTATION_DURING_PAGINATION, Plaid, PlaidError};
 use crate::ctx::Scope;
 use crate::error::{CommandResult, codes};
 use crate::events::{Change, Kind, Notification, Op};
+use crate::http::Origin;
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
 use crate::worker::{self, Woke};
@@ -229,7 +230,7 @@ pub async fn run(
     vault: Arc<Vault>,
     mut stop: watch::Receiver<bool>,
 ) -> TaskResult {
-    let host = Host::Plaid;
+    let host = Origin::Real;
     loop {
         if *stop.borrow() {
             return Ok(Outcome::Done);
@@ -264,7 +265,7 @@ pub async fn run(
 async fn pass<L: Ledger>(
     svc: &Arc<Service>,
     ledger: &Arc<L>,
-    host: &Host,
+    host: &Origin,
 ) -> CommandResult<Duration> {
     if !ledger.writable() {
         return Ok(LONGEST_SLEEP);
@@ -300,7 +301,7 @@ fn sleep_for(next: Option<Timestamp>, now: Timestamp) -> Duration {
 /// Sync one link now. Never fails: a failure is in the report (and the
 /// link's state).
 pub async fn sync_link(svc: &Arc<Service>, vault: &Arc<Vault>, id: BankLinkId) -> SyncReport {
-    sync_one(svc, vault, &Host::Plaid, id, false).await.report
+    sync_one(svc, vault, &Origin::Real, id, false).await.report
 }
 
 /// Sync every link that is due (or every link that is not paused, with
@@ -310,7 +311,7 @@ pub async fn sync_link(svc: &Arc<Service>, vault: &Arc<Vault>, id: BankLinkId) -
 /// report says there are no keys, since a person pressed something and is
 /// owed an answer.
 pub async fn sync_due(svc: &Arc<Service>, vault: &Arc<Vault>, all: bool) -> Vec<SyncReport> {
-    match sync_many(svc, vault, &Host::Plaid, all, false).await {
+    match sync_many(svc, vault, &Origin::Real, all, false).await {
         Ok(turns) => turns.into_iter().map(|turn| turn.report).collect(),
         Err(e) => {
             tracing::warn!(error = %e, "could not list the banks to sync");
@@ -325,7 +326,7 @@ pub async fn sync_due(svc: &Arc<Service>, vault: &Arc<Vault>, all: bool) -> Vec<
 pub(crate) async fn sync_many<L: Ledger>(
     svc: &Arc<Service>,
     ledger: &Arc<L>,
-    host: &Host,
+    host: &Origin,
     all: bool,
     background: bool,
 ) -> CommandResult<Vec<Turn>> {
@@ -362,7 +363,7 @@ pub(crate) async fn sync_many<L: Ledger>(
 pub(crate) async fn sync_one<L: Ledger>(
     svc: &Arc<Service>,
     ledger: &Arc<L>,
-    host: &Host,
+    host: &Origin,
     id: BankLinkId,
     background: bool,
 ) -> Turn {

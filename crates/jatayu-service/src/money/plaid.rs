@@ -5,12 +5,12 @@
 //! bottom of this file.
 //!
 //! - **Fixed hosts.** Production code builds a [`Plaid`] only through
-//!   [`Plaid::new`] (or `Plaid::at` with `Host::Plaid`, which is the
+//!   [`Plaid::new`] (or `Plaid::at` with `Origin::Real`, which is the
 //!   same thing), which takes the base from `PlaidEnvironment::base_url`.
 //!   [`Plaid::with_base`] exists for tests against a local fake (`axum`, as
-//!   `accountcal::google`'s tests do), and `Host::Fake` is compiled into
-//!   this crate's own tests and nothing else, so no build that ships can name
-//!   a host of its own.
+//!   `accountcal::google`'s tests do), and `http::Origin::Fake` is compiled
+//!   into test builds and nothing else, so no build that ships can name a
+//!   host of its own.
 //! - **No redirects, https only in production.** A dedicated `reqwest`
 //!   client with `redirect::Policy::none()` -- the shared
 //!   `crate::http::client` follows redirects, and a 307/308 would carry the
@@ -50,7 +50,7 @@
 //! - `Plaid-Version: 2020-09-14` header on every request.
 
 use crate::error::{CommandError, codes};
-use crate::http;
+use crate::http::{self, Origin};
 use jatayu_core::money::amount::from_f64;
 use jatayu_core::money::{AccessToken, AccountKind, PlaidCredentials, SyncedAccount, SyncedTxn};
 use jiff::Timestamp;
@@ -59,7 +59,6 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::sync::OnceLock;
-use std::time::Duration;
 
 /// The API version every request names. Pinned: Plaid changes the shape of
 /// its answers between versions, and the readers below are written against
@@ -97,10 +96,6 @@ const MAX_MESSAGE_CHARS: usize = 300;
 /// garble it.
 const MIN_SECRET_CHARS: usize = 4;
 
-/// The same budget `crate::http`'s shared client has, for the same reasons.
-const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-
 /// The client every production request goes over: no redirects, https only.
 ///
 /// Built once, on first use, like `crate::http::client`, and kept apart from
@@ -110,41 +105,11 @@ fn client(https_only: bool) -> Result<&'static reqwest::Client, PlaidError> {
     static PRODUCTION: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     static FAKE: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     let cell = if https_only { &PRODUCTION } else { &FAKE };
-    cell.get_or_init(|| build_client(https_only))
+    // Both clients from one builder, so the fake's can never drift from the
+    // production one in anything but the scheme it allows.
+    cell.get_or_init(|| http::pinned_builder(https_only).build().map_err(|e| e.to_string()))
         .as_ref()
         .map_err(|e| PlaidError::local(format!("could not start the Plaid client: {e}")))
-}
-
-/// Both clients from one builder, so the fake's can never drift from the
-/// production one in anything but the scheme it allows.
-fn build_client(https_only: bool) -> Result<reqwest::Client, String> {
-    let mut builder = reqwest::Client::builder()
-        .timeout(FETCH_TIMEOUT)
-        .connect_timeout(CONNECT_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .https_only(https_only)
-        .user_agent(crate::http::USER_AGENT);
-    if !https_only {
-        // The fake is always on this machine; a proxy from the environment
-        // would only stand between a test and its own server.
-        builder = builder.no_proxy();
-    }
-    builder.build().map_err(|e| e.to_string())
-}
-
-/// Where a [`Plaid`] sends its requests.
-///
-/// Production code only ever has [`Host::Plaid`]. The fake exists only in
-/// this crate's own tests, so `link` and `refresh` can be driven end to end
-/// against a local server without a shipped build being able to point the
-/// credentials anywhere else.
-#[derive(Debug, Clone)]
-pub(crate) enum Host {
-    /// The credentials' own environment's fixed host.
-    Plaid,
-    /// A local fake, by base URL. Tests only.
-    #[cfg(test)]
-    Fake(String),
 }
 
 /// A Plaid client bound to one set of credentials and one host.
@@ -279,14 +244,11 @@ impl Plaid {
         Self { base: base.into(), creds, https_only: false }
     }
 
-    /// The client `host` names: [`Plaid::new`] for Plaid itself, which is
-    /// the only arm a shipped build has.
-    pub(crate) fn at(host: &Host, creds: PlaidCredentials) -> Self {
-        match host {
-            Host::Plaid => Self::new(creds),
-            #[cfg(test)]
-            Host::Fake(base) => Self::with_base(base.clone(), creds),
-        }
+    /// The client for `host`: [`Plaid::new`] for Plaid itself, which is the
+    /// only one a shipped build has.
+    pub(crate) fn at(host: &Origin, creds: PlaidCredentials) -> Self {
+        let base = host.base(creds.environment.base_url()).to_string();
+        Self { base, creds, https_only: host.https_only() }
     }
 
     /// `/link/token/create` with `hosted_link: {}`, `products:
@@ -939,7 +901,7 @@ fn day(text: Option<&str>) -> Option<Date> {
 /// its script says, recording every request it was sent.
 #[cfg(test)]
 pub(crate) mod fake {
-    use super::Host;
+    use crate::http::Origin;
     use crate::service::Service;
     use axum::Json;
     use axum::http::{HeaderMap, StatusCode, Uri};
@@ -967,8 +929,8 @@ pub(crate) mod fake {
     }
 
     impl Fake {
-        pub(crate) fn host(&self) -> Host {
-            Host::Fake(self.base.clone())
+        pub(crate) fn host(&self) -> Origin {
+            Origin::Fake(self.base.clone())
         }
 
         pub(crate) fn seen(&self) -> Vec<Seen> {
@@ -1017,12 +979,7 @@ pub(crate) mod fake {
                 }
             },
         );
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        tokio::spawn(async move {
-            axum::serve(listener, app).await.ok();
-        });
-        Fake { base: format!("http://127.0.0.1:{port}"), seen }
+        Fake { base: crate::http::testing::serve(app).await, seen }
     }
 
     pub(crate) fn ok(value: Value) -> Response {
@@ -1449,7 +1406,7 @@ mod tests {
         assert_eq!(plaid.base, "https://sandbox.plaid.com");
         assert!(plaid.https_only);
         let plaid = Plaid::at(
-            &Host::Plaid,
+            &Origin::Real,
             PlaidCredentials {
                 environment: jatayu_core::money::PlaidEnvironment::Production,
                 ..creds()
