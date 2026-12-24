@@ -539,7 +539,7 @@
       cssVar="--feed-list-w"
       storageKey="pane-w:feed-list"
       defaultWidth={380}
-      min={300}
+      min={270}
       max={640}
     />
   {/if}

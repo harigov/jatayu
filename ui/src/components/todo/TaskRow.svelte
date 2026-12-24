@@ -140,10 +140,10 @@
   let ticked = $state(false)
   function press() {
     todo.tick(task.id)
-    ticked = todo.isHeld(task.id)
+    ticked = todo.isHeld(task)
   }
   $effect(() => {
-    if (!todo.isHeld(task.id)) ticked = false
+    if (!todo.isHeld(task)) ticked = false
   })
 
   /** Swiping right: done, or not done again. It leaves the list when the

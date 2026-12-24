@@ -104,7 +104,17 @@ await todo.flush()
     'doing',
     'and pressed again, undone',
   )
-  assert.ok(!todo.isHeld(made.id))
+  const now = () => todo.tasks.find((t) => t.id === made.id)
+  assert.ok(!todo.isHeld(now()))
+
+  // Reopened some other way in that moment, its ring ticks it again.
+  todo.tick(made.id)
+  todo.toggleDone(made.id)
+  assert.ok(!todo.isHeld(now()), 'a reopened row is not waiting to leave')
+  todo.tick(made.id)
+  assert.equal(now().status, 'done', 'and the ring marks it done')
+  todo.tick(made.id)
+  todo.setStatus(made.id, 'doing')
 
   // Going somewhere else in that moment does not lose the tick.
   todo.tick(made.id)
@@ -112,7 +122,7 @@ await todo.flush()
   assert.equal((await api.task(made.id)).status, 'done', 'a tick outlives the list it was made in')
   await todo.setScope({ kind: 'all' })
 
-  for (let i = 0; i < 200 && todo.isHeld(made.id); i++) await new Promise((r) => setTimeout(r, 10))
+  for (let i = 0; i < 200 && todo.isHeld(now()); i++) await new Promise((r) => setTimeout(r, 10))
   assert.ok(!listed(), 'then it leaves the list')
 }
 

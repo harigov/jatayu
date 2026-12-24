@@ -924,15 +924,13 @@ class TodoState {
    * whose finger slipped, the task is what it was before.
    */
   tick(id: TaskId) {
+    const task = this.tasks.find((t) => t.id === id)
+    if (!task) return
     const held = this.#held.get(id)
-    if (held) {
-      this.#release(id)
-      this.setStatus(id, held.was)
-      return
-    }
-    const was = this.tasks.find((t) => t.id === id)?.status
+    if (held) this.#release(id)
+    const was = task.status
+    if (was === 'done') return this.setStatus(id, held?.was ?? 'todo')
     this.toggleDone(id)
-    if (!was || was === 'done') return
     const timer = setTimeout(() => this.#release(id), HOLD_MS)
     this.#held = new Map(this.#held).set(id, { was, timer })
   }
@@ -944,15 +942,16 @@ class TodoState {
     this.#held = next
   }
 
-  /** Is this row keeping its place because it was ticked a moment ago? */
-  isHeld(id: TaskId): boolean {
-    return this.#held.has(id)
+  /** Is this row keeping its place because it was ticked a moment ago? Not
+   *  once it has been reopened some other way. */
+  isHeld(task: Task): boolean {
+    return task.status === 'done' && this.#held.has(task.id)
   }
 
   /** The status a task is listed under: its own, or while it is held the one
    *  it was ticked from. */
   listedStatus(task: Task): TaskStatus {
-    return this.#held.get(task.id)?.was ?? task.status
+    return this.isHeld(task) ? this.#held.get(task.id)!.was : task.status
   }
 
   /**

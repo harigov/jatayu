@@ -98,6 +98,12 @@ has at most three controls: the search, the ⋯ and the main one last; earlier
 and later count for one. Content starts on the title's left edge: a pane has
 one, and a card's outer edge stands on it.
 
+In a narrow pane the title and the main button keep the first line. The other
+icons fold into the ⋯ together, and the step goes under the title before the
+title is cut short. A pane is dragged to a width, but gives some of it back
+when the window is too small for what is beside it. Every page is looked at in a
+window 900 pixels wide as well as in a large one.
+
 ### Surfaces
 
 | Surface | Token                                     | Holds                                         |
@@ -134,7 +140,9 @@ it and the next.
 | Failed             | the words in `--danger`, in plain language, with what to do beside them |
 
 Panes and sheets move for 220 ms on `--ease`. Ticking a task off draws its ring
-full and then its tick. All of it stops for somebody who asked for less motion.
+full and then its tick, and the row stays for a moment before it folds away. The
+task is saved as it is ticked; only the row waits, and a second press while it
+does is an undo. All of it stops for somebody who asked for less motion.
 
 ### Sizes
 
