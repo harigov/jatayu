@@ -100,7 +100,7 @@
   const DOWNLOAD_HINTS: Record<DownloadPolicy['type'], string> = {
     off: 'Only what you ask for, or put in Up Next, is downloaded.',
     newest: 'The newest of each show as they arrive, kept in your files folder.',
-    all: 'Every new episode of every show. They add up.',
+    all: 'Every new episode of every show. This can use a lot of space.',
   }
   const KEEPS: { value: KeepPolicy['type']; label: string }[] = [
     { value: 'forever', label: 'Forever' },
@@ -109,8 +109,8 @@
   ]
   const KEEP_HINTS: Record<KeepPolicy['type'], string> = {
     forever: 'Until you delete it.',
-    afterPlayed: 'Moved to the files trash that long after you play it to the end.',
-    newest: 'Older episodes of a show are moved to the files trash.',
+    afterPlayed: 'Moves to Recently deleted that long after you finish it.',
+    newest: 'Older episodes move to Recently deleted.',
   }
   const TRANSCRIBES: { value: TranscribePolicy; label: string }[] = [
     { value: 'off', label: 'Only when asked' },
@@ -275,7 +275,7 @@
     const saved = await upnext.saveSettings(only)
     allowing = false
     if (!saved) {
-      problem = upnext.error ?? 'The change could not be saved.'
+      problem = upnext.error ?? 'Couldn’t save the change.'
       return
     }
     // The draft and what it is compared with move together, so the page is not
@@ -336,7 +336,7 @@
       adopt(upnext.settings ?? next)
       notice = 'Saved.'
     } else {
-      problem = upnext.error ?? 'The settings could not be saved.'
+      problem = upnext.error ?? 'Couldn’t save the settings.'
     }
   }
 </script>
@@ -400,11 +400,11 @@
 {:else}
   {@const d = draft}
   {#if sub === 'podcasts'}
-    <SettingsSection title="Downloads" note="A show’s own page can choose otherwise for that show.">
+    <SettingsSection title="Downloads" note="Each show can override this on its page.">
       <ChoiceRow
         label="Download new episodes"
         hint={DOWNLOAD_HINTS[d.podcasts.download.type]}
-        info="Downloaded episodes are files in your files folder, under Feed, so they are searched and backed up with the rest."
+        info="Saved in your files folder under Feed, so they’re searchable and backed up."
         value={d.podcasts.download.type}
         options={DOWNLOADS}
         onchange={setDownload}
@@ -424,7 +424,7 @@
       <ChoiceRow
         label="Keep a downloaded episode"
         hint={KEEP_HINTS[d.podcasts.keep.type]}
-        info="Only episodes the Feed downloaded are ever cleaned up, and never a favourite, a saved story or something in Up Next. Transcripts and kept articles are never removed."
+        info="Never removes favorites, saved stories, Up Next, transcripts or kept articles."
         value={d.podcasts.keep.type}
         options={KEEPS}
         onchange={setKeep}
@@ -459,14 +459,14 @@
       <ChoiceRow
         label="Transcribe episodes"
         hint={TRANSCRIBE_HINTS[d.podcasts.transcribe]}
-        info="A transcript is what lets an episode be read as an article, asked about, and found by what was said."
+        info="A transcript lets you read an episode, ask about it and search it. If the show has none, your speech model makes it. With a provider for speech, the audio is sent there."
         value={d.podcasts.transcribe}
         options={TRANSCRIBES}
         onchange={(v: TranscribePolicy) => (d.podcasts.transcribe = v)}
       />
       <SwitchRow
         label="Find topics and ads in episodes you play"
-        hint="From the episode’s chapters, or the Small model reading its transcript."
+        hint="Uses the episode’s chapters, or your Fast model reads the transcript."
         info="Only for episodes you play, and once each."
         checked={d.topics}
         onchange={(on: boolean) => (d.topics = on)}
@@ -474,7 +474,7 @@
       {#if d.topics}
         <SwitchRow
           child
-          label="Skip ads by themselves"
+          label="Skip ads automatically"
           hint="Otherwise the player offers a Skip ad button."
           checked={d.skipAds}
           onchange={(on: boolean) => (d.skipAds = on)}
@@ -482,7 +482,7 @@
       {/if}
       <SwitchRow
         label="Put new episodes in Up Next"
-        hint="Each joins the end as it arrives, downloaded ahead to play offline."
+        hint="New episodes join the end and download for offline."
         checked={d.podcasts.queueNew}
         onchange={(on: boolean) => (d.podcasts.queueNew = on)}
       />
@@ -490,17 +490,17 @@
   {:else if sub === 'recommended'}
     <SettingsSection title="Ranking">
       <SwitchRow
-        label="Rank what is new for me"
-        hint="Recommended shows unread stories best first. Off, newest first."
-        info="Recommended and “For me” also lean on the shows you finish, the ones you start and drop, and your “More from this show” and “Less from this show” choices."
+        label="Sort new stories for me"
+        hint="Puts the best unread first in Recommended. Off: newest first."
+        info="Also learns from what you finish or drop, and from “More from this show” and “Less from this show”."
         checked={d.ranking.enabled}
         onchange={(on: boolean) => (d.ranking.enabled = on)}
       />
       {#if d.ranking.enabled}
         <SwitchRow
           child
-          label="Also ask about my goals"
-          hint="A story that helps with one of your active goals ranks higher."
+          label="Favor stories that help my goals"
+          hint="Uses your active goals."
           checked={d.ranking.goals}
           onchange={(on: boolean) => (d.ranking.goals = on)}
         />
@@ -524,15 +524,14 @@
             <span class="set-hint">Checking what ranks Recommended…</span>
           {:else if status.judge == null}
             <span class="set-hint">
-              Nothing to rank with, so Recommended is newest first. Set up a decision model or the
-              Small model in
+              Newest comes first until you add a Sorting or Fast model in
               <button class="set-textlink" onclick={() => panels.openSettings('models')}
                 >Models</button
               >.
             </span>
           {:else}
             <span class="set-hint">
-              Ranked by {status.judge === 'decision' ? 'the decision model' : 'the Small model'} ·
+              Ranked by your {status.judge === 'decision' ? 'Sorting model' : 'Fast model'} ·
               {status.ranked.toLocaleString()} ranked · {status.waiting.toLocaleString()} waiting
             </span>
           {/if}
@@ -542,7 +541,7 @@
           <button
             class="btn btn-sm btn-outline"
             disabled={reranking || dirty || !d.ranking.enabled || status?.judge == null}
-            title={dirty ? 'Save first' : 'Forget every rank and ask again'}
+            title={dirty ? 'Save first' : 'Score everything again'}
             onclick={() => void rerank()}
           >
             <Icon name="refresh" size={14} />
@@ -555,9 +554,9 @@
     <SettingsSection
       title="What I want more or less of"
       note={d.ranking.enabled
-        ? 'Changing these ranks everything again.'
-        : 'Ranking is off, so these wait until it is on.'}
-      info="Each is a question the decision model asks of every story, in your words, such as “a long interview with a founder”. Slide it from avoid to want more."
+        ? 'Changing these re-sorts everything.'
+        : 'Turn on sorting to use these.'}
+      info="Describe a kind of story, like “a long interview with a founder”. Slide toward Avoid or Want more."
     >
       {#if d.ranking.criteria.length > 0}
         <ul class="criteria" bind:this={list} aria-label="What I want more or less of">
@@ -589,7 +588,7 @@
               </div>
               <IconButton
                 icon="close"
-                label="Remove “{c.text.trim() || 'this criterion'}”"
+                label="Remove “{c.text.trim() || 'this one'}”"
                 size="small"
                 onclick={() => removeCriterion(c.id)}
               />
@@ -603,14 +602,14 @@
           disabled={!d.ranking.enabled}
           onclick={() => void addCriterion()}
         >
-          <Icon name="plus" size={14} /> Add a criterion
+          <Icon name="plus" size={14} /> Add a topic
         </button>
       </div>
     </SettingsSection>
 
     <SettingsSection
       title="Suggested from what you finish"
-      info="Once a week, and when you press Suggest, the Feed reads the titles of what you finished and what you dropped and proposes a few."
+      info="Weekly, or when you press Suggest now, Jatayu suggests topics from what you finished or dropped."
     >
       {#snippet aside()}
         <button
@@ -650,13 +649,13 @@
                 class="btn btn-sm btn-outline"
                 onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
               >
-                Not for me
+                Dismiss
               </button>
             </li>
           {/each}
         </ul>
       {:else if !upnext.suggesting}
-        <p class="set-pad set-empty">Nothing is waiting now.</p>
+        <p class="set-pad set-empty">No suggestions right now.</p>
       {/if}
     </SettingsSection>
   {:else if sub === 'player'}
@@ -674,7 +673,7 @@
           null,
           d.autofill,
           50,
-          d.autofill === 1 ? 'thing long' : 'things long',
+          d.autofill === 1 ? 'item' : 'items',
           (raw) => {
             const n = whole(raw, 1, 50)
             if (n !== null) d.autofill = n
@@ -684,8 +683,8 @@
       {/if}
       <SwitchRow
         label="Play the next one when one ends"
-        hint="Works down Up Next, then Recommended and the Feed, until nothing is left."
-        info="Up Next in order, an article heard aloud in the same way, then the best of Recommended, then the next episode or the latest playable podcast or Feed story."
+        hint="Plays Up Next, then Recommended and the Feed, until nothing is left."
+        info="Plays Up Next in order, then Recommended, then the next or newest episode or story."
         checked={d.autoplay}
         onchange={(on: boolean) => (d.autoplay = on)}
       />
@@ -693,9 +692,9 @@
 
     <SettingsSection title="Player">
       <SwitchRow
-        label="Pick up where it was when a conversation ends"
-        hint="Talking to the assistant pauses an episode or an article read aloud."
-        info="When the conversation ends, it carries on from the same place."
+        label="Resume after a chat"
+        hint="Playback pauses while you talk to Jatayu."
+        info="When you’re done talking, it continues from the same place."
         checked={d.resumeAfterVoice}
         onchange={(on: boolean) => (d.resumeAfterVoice = on)}
       />
@@ -713,11 +712,11 @@
       />
     </SettingsSection>
 
-    <SettingsSection title="Memory">
+    <SettingsSection title="Reading history">
       <SwitchRow
         label="Keep what I read or hear"
         hint="Saved as Markdown under Feed, Articles in your files folder."
-        info="Every article you read or have read to you. It stays after the story has expired, searched with your other files, so the Feed remembers what you took in."
+        info="Saves every article you read or hear as a searchable file, even after the story expires."
         checked={d.keepRead}
         onchange={(on: boolean) => (d.keepRead = on)}
       />
@@ -725,8 +724,8 @@
   {:else}
     <SettingsSection
       title="Clean-up"
-      note="Saved stories are kept for good."
-      info="A source’s own settings can choose another time for just that source. To bin a newsletter’s emails too, turn that on in its own settings."
+      note="Saved stories are kept forever."
+      info="Each source can set its own times. To move a newsletter’s messages to Trash too, turn that on there."
     >
       <div class="set-group">Web feeds, Hacker News and podcasts</div>
       {@render days('Keep a feed story once read', null, 'feeds', 'readDays')}
@@ -734,7 +733,7 @@
       <div class="set-group">Newsletters</div>
       {@render days(
         'Keep a newsletter once read',
-        'Only removed from the Feed. The emails stay in Mail.',
+        'Only removed from the Feed. The messages stay in Mail.',
         'newsletters',
         'readDays',
       )}
@@ -744,7 +743,7 @@
     {#if (d.notNewsletters ?? []).length > 0}
       <SettingsSection
         title="Not newsletters"
-        note="Taken out of the Feed, so not found again. Their emails are still in Mail."
+        note="Removed from the Feed. Their messages stay in Mail."
       >
         <ul class="set-list" aria-label="Not newsletters">
           {#each d.notNewsletters ?? [] as n (`${n.sender}\n${n.name ?? ''}`)}

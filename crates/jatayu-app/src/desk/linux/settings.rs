@@ -73,10 +73,10 @@ fn has_key(schema: &str, key: &str) -> bool {
 pub(in crate::desk) fn apply(setting: DeskSetting, on: Option<bool>) -> Result<bool, String> {
     let (schema, key) = location(setting);
     if !crate::gnome::running() {
-        return Err(format!("{} can't be changed on this desktop.", capitalised(setting)));
+        return Err(format!("{} can’t be changed on this desktop.", capitalised(setting)));
     }
     let settings = crate::gnome::settings(schema, &[key])
-        .ok_or_else(|| format!("{} isn't available on this computer.", capitalised(setting)))?;
+        .ok_or_else(|| format!("{} isn’t available on this computer.", capitalised(setting)))?;
     if let Some(on) = on {
         write(&settings, setting, key, on).map_err(|e| {
             tracing::warn!(setting = setting.key(), error = %e, "a setting could not be written");

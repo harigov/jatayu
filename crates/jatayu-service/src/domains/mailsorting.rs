@@ -192,7 +192,7 @@ async fn sort_older_mail(
         let decision = vault.decision_access().map_err(|e| {
             CommandError::new(
                 codes::INVALID,
-                format!("sorting older mail needs a decision model: {e}"),
+                format!("sorting older mail needs a Sorting model: {e}"),
             )
         })?;
         if let Some(model) = decision.config.local_model()
@@ -215,8 +215,7 @@ async fn sort_older_mail(
         if allowed.is_empty() {
             return Err(CommandError::new(
                 codes::FORBIDDEN,
-                "no account allows its mail to be sorted by the models; switch on sorting under \
-                 Settings → AI features → Mail",
+                "Turn on mail sorting first, in Settings → AI features.",
             ));
         }
         let since = args

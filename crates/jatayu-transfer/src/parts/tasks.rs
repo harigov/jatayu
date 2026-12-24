@@ -58,7 +58,7 @@ pub static TASKS: TasksPart = TasksPart;
 
 static SPEC: Spec = Spec {
     id: "todo",
-    label: "Todo",
+    label: "Tasks",
     summary: "Projects, tasks and subtasks as Markdown checklists, and every block of \
               time booked against them — the plan and what actually happened.",
     format: "Markdown task lists, plus CSV and iCalendar for the hours",

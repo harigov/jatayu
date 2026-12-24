@@ -41,7 +41,7 @@
   <div class="notice offline" role="status">
     <div class="text">
       <strong>Can’t reach {computer}.</strong>
-      <span>Showing what was last loaded. Changes will come through when it is back.</span>
+      <span>You’re seeing what was last loaded. It updates when the connection is back.</span>
     </div>
   </div>
 {/if}
@@ -51,8 +51,8 @@
     <div class="text">
       <strong>This entry was changed somewhere else.</strong>
       <span>
-        Nothing has been overwritten. What you see here is your version and it has not been saved;
-        the other one is in the vault.
+        Your version is on screen and isn’t saved yet. Keep it to replace the other, or discard it
+        to see the other.
       </span>
     </div>
     <div class="actions">
@@ -69,9 +69,8 @@
     <div class="text">
       <strong>Read-only.</strong>
       <span>
-        This vault is open for writing somewhere else — another window, or
-        <code>jatayu</code> on the command line. You can read and search; nothing can be saved until the
-        other one closes.
+        Another window or the <code>jatayu</code> command has your vault open. You can read and search,
+        but not save. Close that, then quit Jatayu and open it again.
       </span>
     </div>
   </div>

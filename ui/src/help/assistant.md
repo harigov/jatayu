@@ -1,0 +1,93 @@
+---
+title: Assistant
+about: Ask Jatayu in your own words, and choose how much it does on its own.
+group: What Jatayu does for you
+app: assistant
+settings: assistant, activity, skills
+order: 1
+related: ai-models, routines, memory, privacy
+words: ai, chatbot, chat, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul
+---
+
+Assistant is where you ask Jatayu for things in your own words. It can look across your apps, answer, and make changes for you. It needs an [AI provider](help:ai-models) and **Use Assistant** turned on in [Settings → Assistant](settings:assistant).
+
+## Asking
+
+Press **a** or **Ctrl+.** (**⌘.** on a Mac) to open the chat beside whatever you’re doing. In the Assistant app, the same keys put the cursor in the message box.
+
+- Ask anything: “What’s waiting on me?” or “Move my 3 o’clock to Thursday.”
+- In the chat beside another app, the line above the message box shows what Jatayu can see. Click it to leave that out.
+- Add a picture or a file, or paste or drop one.
+- Press **Escape** to stop a reply.
+- A chat goes on until you choose **New chat**. In a very long one, Jatayu rereads only the recent part.
+
+To talk instead, choose **Talk to Jatayu**. See [Voice and dictation](help:voice).
+
+## What it can do
+
+It reads and changes things in your apps: tasks, events, notes, the Library and more. It reads mail only for accounts you allow. It searches the web only when **Let Jatayu use the web** is on in [Settings → Web search](settings:web).
+
+For something longer, ask Jatayu to research it or to watch for a change. It works on while you do other things. See [Routines and background work](help:routines#background-work).
+
+## What it asks first
+
+Jatayu stops and shows a card before it:
+
+- sends a message or anything else to another person
+- deletes something, while **Ask before deleting anything** is on
+- types into a web page, or opens an address it put together that could carry your information
+- starts using your mouse and keyboard in an app
+- uses a tool of a connected service that is set to **Ask**
+
+When your own message asked for it, Jatayu may delete something you can restore, or move an event, without a card. So may a request you speak at your computer to change tasks, events, notes or the Library. These shortcuts stop once it has read something written by somebody else, such as a mail.
+
+On a card, **Don’t** refuses. **Later**, where offered, saves it as a suggestion.
+
+## Needs you
+
+Questions and suggestions wait in [Settings → Activity](settings:activity), under **Needs you**. A suggestion is something Jatayu prepared but has not saved, such as a task or a time block. Accept it with the check mark or dismiss it with the cross. An unanswered one expires within a week.
+
+## Seeing what it did, and undoing it
+
+In [Settings → Activity](settings:activity):
+
+- **What Jatayu did** lists routine runs and background work.
+- **Changes** lists what it changed without asking: your schedule, its memories and your goals. Choose **Undo** to take one back. They are kept for 30 days. Undo is refused if the item has changed since.
+- **Mail** lists what it did with your mail.
+
+Changes you asked for in a chat are not listed there. Deleted things are in [Recently deleted](settings:trash).
+
+## How much it does on its own
+
+These are under **Initiative** in [Settings → Assistant](settings:assistant), and start off.
+
+- **Let Jatayu review your day** sends your data to your AI provider overnight, plans the day and leaves suggestions. It can also move tasks and time blocks and tidy its memories, which you can undo under **Changes**.
+- **Message me first** appears once the review is on, and lets Jatayu contact you. While it’s off, Jatayu keeps what it would have said, so you can read it under **What Jatayu did** first. **Let Jatayu call me** is separate.
+
+**How much it follows up**, **Quiet hours** and **Messages a day** set the limits.
+
+## Teaching it
+
+- **Personality**, in [Settings → Assistant](settings:assistant), says how Jatayu should talk and behave. It goes with every message.
+- [Settings → Skills](settings:skills) holds instructions for one kind of task, such as planning a trip. Some come ready-made.
+- [Memory](help:memory) is what it remembers about you.
+
+## What Jatayu does here
+
+With the review off, Jatayu starts only what you set up, such as routines, briefs, reminders and things you asked it to watch. It names each new chat from what you said. It never sends mail for you without a yes.
+
+To turn it all off, switch off **Use Assistant**. **As you work** helpers have their own switches in [Settings → AI features](settings:ai).
+
+## Questions
+
+**Does it read my mail?**
+Only for accounts where you have allowed it, in [Settings → Accounts](settings:accounts).
+
+**Can it control my computer?**
+Only on the computer you’re asking from, and never from a routine. The switches are under **Computer** in [Settings → Assistant](settings:assistant).
+
+**Where do deleted chats go?**
+To [Recently deleted](settings:trash). Notes and tasks made in the chat stay.
+
+**What is sent when I ask something?**
+See [what leaves your computer](help:privacy#what-leaves-your-computer).

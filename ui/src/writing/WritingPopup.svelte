@@ -226,7 +226,9 @@
         </div>
       {:else if view.kind === 'copied'}
         <p class="status" role="status">
-          Copied instead of pasted{view.message ? ` — ${view.message}` : ''}. Paste it with {pasteKey}.
+          Couldn’t paste it, so it’s copied. Press {pasteKey} to paste.{view.message
+            ? ` ${view.message.charAt(0).toUpperCase()}${view.message.slice(1).replace(/\.$/, '')}.`
+            : ''}
         </p>
         <div class="actions"><button class="btn quiet" onclick={dismiss}>Close</button></div>
       {/if}

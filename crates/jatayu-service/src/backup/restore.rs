@@ -314,7 +314,7 @@ async fn choose_snapshot(
         }
     }
     Err(BackupError::Refused(format!(
-        "none of the {} backup file(s) here opens with this vault's key, so there is nothing to \
+        "none of the {} backup file(s) here opens with this vault’s key, so there is nothing to \
          restore. They may be damaged, or may not be backups of this vault at all.",
         names.len()
     )))
@@ -670,7 +670,7 @@ pub async fn open_server_repository(
     })?;
     let header = keys.open_header(&sealed).map_err(|_| {
         BackupError::Refused(
-            "the header here does not open with this person's backup key, so these backups \
+            "the header here does not open with this person’s backup key, so these backups \
              cannot be read"
                 .into(),
         )
@@ -772,7 +772,7 @@ pub async fn restore_user(
             match jatayu_core::lockfile::acquire(&vault)? {
                 Some(lock) => Ok(Some(lock)),
                 None => Err(BackupError::Refused(
-                    "this person's vault is open; lock it and stop its runtime first".into(),
+                    "this person’s vault is open; lock it and stop its runtime first".into(),
                 )),
             }
         })
@@ -780,7 +780,7 @@ pub async fn restore_user(
     };
     if !is_empty_or_absent(&restoring) {
         return Err(BackupError::Refused(format!(
-            "{} is not empty; a restore was left unfinished -- look at it, then remove it",
+            "{} isn’t empty: a restore was left unfinished. Look at it, then remove it",
             restoring.display()
         )));
     }

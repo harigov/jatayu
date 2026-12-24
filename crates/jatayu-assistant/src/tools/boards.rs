@@ -35,16 +35,15 @@ pub(super) static TOOLS: &[Tool] = &[
                 vec![(
                     "board",
                     text(
-                        "Which page: overview (the default), health, mail, feed, money or screentime. \
-                         Also home and dashboard for the Overview, email and inbox for the mail home, \
-                         news for the Feed, and finance for Money."
+                        "Which page: overview (the default, which is Home), health, mail, feed, money \
+                         or screentime."
                     )
                 )],
                 &[]
             ),
-            "What is on one of the app's pages of cards and what can be added to it: the \
-             Overview (default), Health's dashboard, the mail home, the Feed's home, Money's \
-             overview or Screen time's summary. Answers \
+            "What is on one of the app's pages of cards and what can be added to it: Home \
+             (the default), or the overview of Health, Mail, the Feed, Money or Screen time. \
+             Answers \
              the page's cards in drawn order, each with the id arrange_board needs, its type, \
              label, size, the sizes and day windows it may take, and any subject it is about; \
              and can_add, every card the page offers with its label, note and what it asks for. \
@@ -64,9 +63,8 @@ pub(super) static TOOLS: &[Tool] = &[
                     (
                         "board",
                         text(
-                            "Which page: overview, health, mail, feed, money or screentime. Also home \
-                             and dashboard for the Overview, email and inbox for the mail home, news \
-                             for the Feed, and finance for Money."
+                            "Which page: overview (which is Home), health, mail, feed, money or \
+                             screentime."
                         )
                     ),
                     (
@@ -476,7 +474,7 @@ mod tests {
         let ctx = ctx(&vault);
         let shown = call(&ctx, "show_board", json!({}));
         assert_eq!(shown["board"], "overview");
-        assert_eq!(shown["name"], "the Overview");
+        assert_eq!(shown["name"], "Home");
         assert_eq!(shown["arranged"], false);
         let cards = shown["cards"].as_array().unwrap();
         assert_eq!(cards[0]["id"], "brief:1");
@@ -497,7 +495,7 @@ mod tests {
         let chart = can_add
             .iter()
             .find(|card| card["card"] == "trackerChart")
-            .expect("the tracker chart can be added to the Overview");
+            .expect("the tracker chart can be added to Home");
         assert_eq!(chart["asks_for"], "tracker");
 
         // An alias for the same page.
@@ -552,7 +550,7 @@ mod tests {
             .iter()
             .find(|card| card["id"] == "reading:1")
             .expect("reading was added to the Feed's home");
-        assert_eq!(new["label"], "Reading");
+        assert_eq!(new["label"], "Unread in the Feed");
         assert_eq!(new["size"], "medium");
 
         let shown = call(&ctx, "show_board", json!({ "board": "feed" }));

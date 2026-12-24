@@ -1264,7 +1264,7 @@ fn from_decision(choice: &Choice) -> Result<Judged, String> {
     match Verdict::from_name(&choice.name) {
         Some(verdict) => Ok(Judged { verdict, update: None }),
         None => Err(format!(
-            "the decision model answered \u{201c}{}\u{201d}, which is not one of the options",
+            "the Sorting model answered \u{201c}{}\u{201d}, which is not one of the options",
             choice.name
         )),
     }
@@ -1594,8 +1594,8 @@ impl Models {
 
 /// Ask each judge in turn until one answers.
 async fn judge(models: &Models, brief: &Brief) -> Result<Judged, String> {
-    let mut last = "no model is set up to judge a watch: switch on a decision model or the \
-                    Small model in Settings \u{2192} Models"
+    let mut last = "no model is set up to judge a watch: switch on a Sorting model or the \
+                    Fast model in Settings \u{2192} Models"
         .to_string();
     for judge in &models.judges {
         match ask(judge, brief).await {
@@ -1617,14 +1617,14 @@ async fn ask(judge: &Judge, brief: &Brief) -> Result<Judged, String> {
             let asked = decision::choose(access, &content, DECISION_INSTRUCTIONS, &choices);
             let choice = match tokio::time::timeout(JUDGE_TIMEOUT, asked).await {
                 Ok(choice) => choice.map_err(|e| e.message)?,
-                Err(_) => return Err("the decision model took too long to answer".into()),
+                Err(_) => return Err("the Sorting model took too long to answer".into()),
             };
             from_decision(&choice)
         }
         Judge::Model(access) => {
             let content = brief.content(MODEL_OBSERVATION_CHARS);
             let client = crate::llm::client_for(access)
-                .map_err(|e| format!("could not reach the model: {e}"))?;
+                .map_err(|e| format!("couldn’t reach your AI provider: {e}"))?;
             let answer = crate::quick::run_prompt_within(
                 client,
                 &access.config.model,
@@ -1647,7 +1647,7 @@ async fn compose(writers: &[ModelAccess], prompt: &str) -> Result<String, String
         let client = match crate::llm::client_for(access) {
             Ok(client) => client,
             Err(e) => {
-                last = format!("could not reach the model: {e}");
+                last = format!("couldn’t reach your AI provider: {e}");
                 continue;
             }
         };
@@ -1702,7 +1702,7 @@ async fn write_draft(writers: &[ModelAccess], prompt: &str) -> Result<Option<Str
         let client = match crate::llm::client_for(access) {
             Ok(client) => client,
             Err(e) => {
-                last = format!("could not reach the model: {e}");
+                last = format!("couldn’t reach your AI provider: {e}");
                 continue;
             }
         };
@@ -2487,7 +2487,7 @@ mod tests {
         ] {
             let judged = from_decision(&choice(name)).unwrap();
             assert_eq!(judged.verdict, verdict);
-            assert_eq!(judged.update, None, "the decision model writes nothing");
+            assert_eq!(judged.update, None, "the Sorting model writes nothing");
         }
         assert!(from_decision(&choice("maybe")).unwrap_err().contains("not one of the options"));
 

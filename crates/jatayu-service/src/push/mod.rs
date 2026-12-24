@@ -805,7 +805,7 @@ fn sealed(phone: &Phone, payload: &Payload) -> Result<Vec<u8>, String> {
     let (Some(key), Some(auth)) =
         (crypto::decode_b64(&phone.p256dh), crypto::decode_b64(&phone.auth))
     else {
-        return Err("the phone's notification keys could not be read".into());
+        return Err("the phone’s notification keys could not be read".into());
     };
     crypto::encrypt(&key, &auth, &text)
 }
@@ -935,7 +935,7 @@ impl Service {
         if !readable_keys(&p256dh, &auth) {
             return Err(CommandError::new(
                 codes::INVALID,
-                "That browser's notification keys could not be read.",
+                "That browser’s notification keys could not be read.",
             ));
         }
         let vault = self.open_vault()?;
@@ -1016,7 +1016,7 @@ impl Service {
             if !valid_pass(&keys.pass) || !voip_pass || !readable_keys(&keys.p256dh, &keys.auth) {
                 return Err(CommandError::new(
                     codes::INVALID,
-                    "That phone's notification keys could not be read.",
+                    "That phone’s notification keys could not be read.",
                 ));
             }
         }
@@ -1049,7 +1049,7 @@ impl Service {
                 if relay.is_none() {
                     return Err(CommandError::new(
                         codes::INVALID,
-                        "An Android phone needs a pass for Jatayu's notification service.",
+                        "An Android phone needs a pass for Jatayu’s notification service.",
                     ));
                 }
                 (PhoneKind::Google, token, false, None)

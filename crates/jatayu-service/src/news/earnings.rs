@@ -190,7 +190,7 @@ async fn turn(
         };
         let Some(listed) = listed else {
             failed.insert(index);
-            failure = Some(Failure::new("the SEC's list of filings could not be read"));
+            failure = Some(Failure::new("the SEC’s list of filings could not be read"));
             continue;
         };
         if company.name.is_empty() {
@@ -286,7 +286,7 @@ async fn learn_numbers(
     let url = "https://www.sec.gov/files/company_tickers.json";
     let bytes = get(vault, contact, url, MAX_TICKERS_BYTES).await?;
     let Some(tickers) = blocking(move || Ok(parse_tickers(&bytes))).await? else {
-        return Err(Failure::new("the SEC's list of companies could not be read"));
+        return Err(Failure::new("the SEC’s list of companies could not be read"));
     };
     let mut found: HashMap<StockId, (String, u32)> = HashMap::new();
     for stock in stocks.iter_mut() {
@@ -363,7 +363,7 @@ async fn item(
             let html = String::from_utf8_lossy(&bytes);
             Ok(if !release {
                 management_discussion(&html, annual).unwrap_or_else(|| {
-                    let why = "Management's discussion could not be picked out of this report.";
+                    let why = "Management’s discussion could not be picked out of this report.";
                     link_only(why, &link)
                 })
             } else if html.len() > MAX_WHOLE_RELEASE {
@@ -424,8 +424,8 @@ pub fn refusal(contact_given: bool) -> &'static str {
     if contact_given {
         "The SEC refused the request for now."
     } else {
-        "The SEC refused the request. It asks who is asking: add a contact email in Money's \
-         settings."
+        "The SEC refused the request. It asks who is asking: add a contact email in \
+         Settings → Money."
     }
 }
 

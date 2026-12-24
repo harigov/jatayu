@@ -29,6 +29,7 @@
   } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
@@ -38,8 +39,8 @@
   const TABS = $derived<{ id: Tab; label: string }[]>([
     { id: 'address', label: 'Address' },
     { id: 'hackerNews', label: 'Hacker News' },
-    ...(feed.mailAvailable ? [{ id: 'mail' as const, label: 'From your mail' }] : []),
-    { id: 'opml', label: 'Import OPML' },
+    ...(feed.mailAvailable ? [{ id: 'mail' as const, label: 'Mail' }] : []),
+    { id: 'opml', label: 'OPML' },
   ])
 
   let tab = $state<Tab>('address')
@@ -80,7 +81,7 @@
     })
     busy = false
     if (added) feed.closeAdd()
-    else problem = 'That could not be followed.'
+    else problem = 'Couldn’t follow that. Check the address and try again.'
   }
 
   // ── Hacker News ──────────────────────────────────────────────────────
@@ -107,7 +108,7 @@
     })
     busy = false
     if (added) feed.closeAdd()
-    else problem = 'That could not be followed.'
+    else problem = 'Couldn’t follow that. Check the address and try again.'
   }
 
   // ── From your mail ───────────────────────────────────────────────────
@@ -144,7 +145,7 @@
     })
     following = null
     if (added) followedNow = new Set([...followedNow, sender.email])
-    else problem = 'That could not be followed.'
+    else problem = 'Couldn’t follow that. Check the address and try again.'
   }
 
   /** Every newsletter at once -- the `newsletters` source -- followed. */
@@ -156,7 +157,7 @@
     problem = null
     const added = await feed.addSource({ type: 'newsletters' })
     following = null
-    if (!added) problem = 'That could not be followed.'
+    if (!added) problem = 'Couldn’t follow that. Check the address and try again.'
   }
 
   function choose(next: Tab) {
@@ -197,7 +198,8 @@
     report = await feed.importOpml(text)
     busy = false
     input.value = ''
-    if (!report) problem = 'That file could not be read as OPML.'
+    if (!report)
+      problem = 'Couldn’t read that file. Choose an OPML file exported by another reader.'
   }
 
   /** Hand a file to the browser, the way the data export does outside the desktop shell. */
@@ -220,7 +222,7 @@
     const xml = await feed.exportOpml()
     busy = false
     if (xml === null) {
-      problem = 'Nothing could be exported.'
+      problem = 'Couldn’t export your sources. Try again.'
       return
     }
     exported = xml
@@ -233,7 +235,7 @@
       await navigator.clipboard.writeText(exported)
       copied = true
     } catch {
-      problem = 'The text could not be copied.'
+      problem = 'Couldn’t copy. Check that the file saved instead.'
     }
   }
 
@@ -243,7 +245,7 @@
       r.added === 0 ? 'Nothing new to follow.' : `Followed ${plural(r.added, 'new feed')}.`,
     ]
     if (r.skipped > 0) {
-      lines.push(`${plural(r.skipped, 'entry', 'entries')} already followed, or not a feed.`)
+      lines.push(`${plural(r.skipped, 'entry', 'entries')} already followed or not readable.`)
     }
     return lines
   }
@@ -270,7 +272,7 @@
       <input
         id="follow-address"
         class="field"
-        placeholder="A feed, or any page that has one"
+        placeholder="Paste a site or feed address"
         spellcheck="false"
         autocomplete="off"
         bind:value={address}
@@ -289,12 +291,11 @@
         disabled={!address.trim() || finding}
         onclick={() => void find()}
       >
-        {finding ? 'Looking…' : 'Find feeds'}
+        {finding ? 'Looking…' : 'Look up'}
       </button>
     </div>
     <p class="hint under">
-      A site's address is enough: its feed is found from the page. Substack, YouTube, Mastodon,
-      GitHub and most blogs and news sites have one.
+      Any site’s address works: blogs, news, YouTube, Substack, Mastodon, GitHub.
     </p>
     <p class="hint under">
       No address to hand?
@@ -304,11 +305,10 @@
     {#if found !== null}
       {#if found.length === 0}
         <p class="hint none">
-          No feed was found there. Try the address of the page itself, or a link ending in
-          <code>.xml</code>, <code>.rss</code> or <code>.atom</code>.
+          Nothing to follow at that address. Try the page’s own address or its RSS link.
         </p>
       {:else}
-        <ul class="choices" role="radiogroup" aria-label="Feeds found">
+        <ul class="choices" role="radiogroup" aria-label="Sources found">
           {#each found as f (f.url)}
             <li>
               <label class="choice" class:on={chosen === f.url}>
@@ -347,7 +347,7 @@
     </ul>
 
     <label class="field-label spaced" for="follow-points">
-      Only stories above <span class="opt">{list === 'top' ? 'points' : 'points, optional'}</span>
+      Only stories above <span class="opt">{list === 'top' ? 'points' : 'points'}</span>
     </label>
     <input
       id="follow-points"
@@ -358,22 +358,20 @@
       bind:value={minPoints}
     />
     {#if needsPoints}
-      <p class="hint under">This list is every story above a score, so it needs one.</p>
+      <p class="hint under">Enter a number of points to follow this list.</p>
     {/if}
 
     {#if problem}<p class="error spaced">{problem}</p>{/if}
   {:else if tab === 'mail'}
     <p class="hint lead">
-      Newsletters that already arrive in your mail. The messages stay in Mail and the Feed only
-      points at them, so reading one here marks it read there. A source can be set to keep its
-      issues out of the inbox in its settings.
+      Read your newsletters here. They stay in Mail, and reading one marks it read there.
     </p>
 
     <ul class="senders">
       <li class="sender">
         <span class="who">
           <b>All newsletters</b>
-          <small>Everything Mail files under Newsletters, but for senders followed below</small>
+          <small>All your newsletters, except senders you follow separately</small>
         </span>
         {#if allFollowed}
           <span class="hint following"><Icon name="tick" size={14} /> Following</span>
@@ -434,8 +432,11 @@
     {#if problem}<p class="error spaced">{problem}</p>{/if}
   {:else}
     <p class="hint lead">
-      Every feed reader can export what it follows as an OPML file. Choose one here to follow the
-      same feeds.
+      Moving from another reader? Choose its OPML file to follow the same sources.
+      <InfoTip
+        label="OPML"
+        text="OPML is a file listing the sites and shows you follow. Most readers can export one."
+      />
     </p>
 
     <div class="sheet-row top">
@@ -462,9 +463,7 @@
 
     <hr class="sep spaced" />
 
-    <p class="hint lead">
-      Or take yours with you: everything you follow, as a file any other reader will open.
-    </p>
+    <p class="hint lead">Or export everything you follow, to open in another reader.</p>
     <div class="sheet-row top">
       <button
         class="btn btn-outline"
@@ -476,7 +475,7 @@
       {#if exported !== null}
         <span class="hint">Saved as subscriptions.opml.</span>
         <button class="link" onclick={() => void copyExport()}>
-          {copied ? 'Copied' : 'Nothing saved? Copy it instead'}
+          {copied ? 'Copied' : 'Didn’t save? Copy it instead'}
         </button>
       {/if}
     </div>
@@ -535,9 +534,6 @@
     padding: var(--sp-3);
     border-radius: var(--radius-sm);
     background: var(--bg-sunken);
-  }
-  code {
-    font-size: 0.92em;
   }
 
   .find {

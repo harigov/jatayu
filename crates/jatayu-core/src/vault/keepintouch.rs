@@ -391,7 +391,7 @@ impl Vault {
         log.note = mention.note.clone();
         log.source = Some(source);
 
-        let day = date.strftime("%-d %B");
+        let day = date.strftime("%B %-d");
         let name = mention.name.trim();
         let caption = if new_contact.is_some() {
             format!("Add {name} to Contacts? You were in touch on {day}")
@@ -757,7 +757,7 @@ impl Vault {
                 let about = About { kind: AboutKind::Item, id };
                 if self.propose_task(
                     task,
-                    format!("On {}", date.on.strftime("%A %-d %B")),
+                    format!("On {}", date.on.strftime("%A, %B %-d")),
                     about,
                     &[person.id],
                     today,
@@ -808,7 +808,7 @@ impl Vault {
                 reminder_for(event.local_date, now, tz),
             );
             let about = About { kind: AboutKind::Event, id: event.id.to_string() };
-            let why = format!("On {}", event.local_date.strftime("%A %-d %B"));
+            let why = format!("On {}", event.local_date.strftime("%A, %B %-d"));
             if self.propose_named_task(task, caption, why, about, &ids, today, now, tz)? {
                 count += 1;
             }

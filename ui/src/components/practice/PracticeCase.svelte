@@ -18,7 +18,7 @@
 
   const scene = $derived(caseOf(item)!)
   const decide = $derived(scene.mode === 'decide')
-  const them = $derived(scene.counterpart?.name || (decide ? 'The file' : 'Them'))
+  const them = $derived(scene.counterpart?.name || (decide ? 'The case' : 'Them'))
   const facts = $derived(scene.facts ?? [])
   const learned = $derived(facts.filter((f) => f.revealed))
   const sending = $derived(practice.sending)
@@ -124,11 +124,11 @@
     <PracticeTurns turns={scene.turns} {them} {facts} pending={sending} />
 
     {#if answering}
-      <p class="hint">Say what you would do, why, and what would change your mind.</p>
+      <p class="hint">Say what you’d do, why, and what would change your mind.</p>
       <PracticeAnswerBox
         bind:value={() => answer, (v: string) => (practice.drafts[answerKey] = v)}
         label="Your answer"
-        placeholder="What you would do…"
+        placeholder="What you’d do…"
         rows={6}
         disabled={finishing}
         autofocus
@@ -141,7 +141,7 @@
           disabled={finishing || sending !== null || !answer.trim()}
           onclick={finish}
         >
-          Send for marking
+          Get feedback
         </button>
         <button
           type="button"
@@ -155,7 +155,7 @@
     {:else}
       {#if !decide && scene.turns.length === 0 && sending === null}
         <p class="hint">
-          {scene.mode === 'teach' ? 'Start explaining when you are ready.' : 'You speak first.'}
+          {scene.mode === 'teach' ? 'Start explaining when you’re ready.' : 'You speak first.'}
         </p>
       {/if}
       <PracticeAnswerBox
@@ -198,7 +198,7 @@
             disabled={scene.turns.length === 0 || sending !== null || finishing}
             onclick={finish}
           >
-            End and mark
+            End and get feedback
           </button>
         {/if}
       </div>

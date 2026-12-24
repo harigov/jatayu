@@ -91,7 +91,7 @@ pub async fn prepare(
         Some(m) => accept_marker(&m, keys),
         None if expect_existing => Err(BackupError::Target(super::target::TargetError::new(
             super::target::TargetErrorKind::Missing,
-            "the backups that were made here are not there any more -- if it is a disk, is it \
+            "the backups made here are gone. If it’s on a disk, is it \
              plugged in? If they were removed on purpose, press Back up now to start again there.",
         ))),
         None => {
@@ -159,10 +159,10 @@ pub(super) fn accept_marker(m: &Marker, keys: &BackupKeys) -> Result<(), BackupE
     if m.repository != keys.repository_id() {
         return Err(BackupError::Refused(match keys.scheme() {
             Scheme::Vault => {
-                "this destination holds another vault's backups; choose somewhere else".into()
+                "this destination holds another vault’s backups; choose somewhere else".into()
             }
             Scheme::Server => {
-                "this destination holds another person's backups; choose somewhere else".into()
+                "this destination holds another person’s backups; choose somewhere else".into()
             }
         }));
     }

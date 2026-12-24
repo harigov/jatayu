@@ -31,6 +31,7 @@
 {#key `${form.saves} ${address}`}
   <SecretRow
     label="API key"
+    info="An API key is a password from your AI provider that lets Jatayu use it. Models at the same provider share one."
     {hint}
     {stored}
     {storedNote}

@@ -152,7 +152,7 @@
   {#each media as m, i (`${i} ${m.fileId}`)}
     {@const file = files[m.fileId]}
     {#if file === null || broken.includes(m.fileId)}
-      <p class="missing">{m.alt || 'A file that cannot be shown here.'}</p>
+      <p class="missing">{m.alt || 'This file can’t be shown here.'}</p>
     {:else if !file}
       <Loading />
     {:else if m.kind === 'picture'}
@@ -196,7 +196,7 @@
             ></audio>
           {/if}
         {:catch}
-          <p class="missing">This cannot be played here.</p>
+          <p class="missing">This can’t be played here.</p>
         {/await}
         <figcaption>{[m.alt, span(m)].filter(Boolean).join(' · ')}</figcaption>
       </figure>

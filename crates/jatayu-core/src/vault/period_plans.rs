@@ -66,7 +66,7 @@ impl Vault {
         self.writable()?;
         let mut journal = Journal::new(PLANS_JOURNAL_NAME).with_icon("\u{1f9ed}");
         journal.description = "Your plans for the week, the month, the quarter and the year. You \
-                               and the assistant write them together, and it always reads them."
+                              and Jatayu write them together, and Jatayu always reads them."
             .into();
         journal.plans = true;
         // Looked for again, and made, under the one write lock, as the
@@ -296,7 +296,7 @@ impl Vault {
         self.change_entry_plan(id, expect, |u, entry| {
             let Some(mut plan) = entry.plan else {
                 return Err(Error::Invalid(
-                    "that page is not the plan for any period: say which period it is for first"
+                    "that page isn’t the plan for any period: say which period it is for first"
                         .into(),
                 ));
             };

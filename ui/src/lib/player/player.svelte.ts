@@ -693,7 +693,7 @@ class Player {
     this.#audio?.pause()
 
     if (!audio) {
-      this.error = 'The player is not ready.'
+      this.error = 'The player isn’t ready yet. Try again.'
       return
     }
     // The server's word on where it was left, unless a place was asked for.
@@ -858,7 +858,7 @@ class Player {
     // An episode with no file yet cannot be played; it is fetched, not streamed.
     if (item.story?.media) {
       if (!item.downloading) void upnext.download(item.story.id)
-      notify.info('That episode is being downloaded. It plays from your files when it is there.')
+      notify.info('Downloading this episode. You can play it when that’s done.')
       return
     }
 
@@ -871,7 +871,7 @@ class Player {
     // What is to be read, not played: opened, and the queue stops there.
     if (what.type === 'file' && item.file) {
       if (isReadable(item.file)) await reader.openFile(item.file.id)
-      else if (await app.goTo('files')) notify.info('Find that file in Files.')
+      else if (await app.goTo('files')) notify.info('Open Files to find it.')
       return
     }
     if (what.type === 'item') {
@@ -1631,7 +1631,7 @@ class Player {
     // play picks up from the sentence it was at (`resume`).
     const reading = current.reading
     if (reading) {
-      this.error = 'The reading was interrupted. Press play to carry on.'
+      this.error = 'Reading stopped. Press play to continue.'
       void fetchTimeline(reading.stream).then((line) => {
         if (this.current === current && line?.error) this.error = line.error
       })
@@ -1645,7 +1645,7 @@ class Player {
         .story(what.id)
         .then((story) => {
           if (this.current !== current || !story.media) return
-          this.error = 'This episode’s file is gone; it is being downloaded again.'
+          this.error = 'This download is missing, so Jatayu is getting it again.'
           void upnext.download(what.id)
         })
         .catch(() => {})

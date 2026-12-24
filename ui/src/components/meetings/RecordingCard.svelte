@@ -83,7 +83,7 @@
         {/if}
         <button class="btn btn-sm" disabled={busy} onclick={() => void discard()}>Discard</button>
         <button class="btn btn-outline btn-sm" disabled={busy} onclick={() => void retry()}
-          >Retry</button
+          >Try again</button
         >
       </div>
     {/if}

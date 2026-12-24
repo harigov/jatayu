@@ -401,7 +401,7 @@ fn search_site_tool(here: Here) -> PortableDynamicTool {
                 let names: Vec<&str> = here.sites.iter().map(|s| s.name.as_str()).collect();
                 ToolExecutionError::invalid_args(format!(
                     "there is no search site called {asked:?}; the sites are {}. They can add one \
-                     of their own in the assistant's settings.",
+                     of their own in Settings → Web search.",
                     names.join(", ")
                 ))
             })?;

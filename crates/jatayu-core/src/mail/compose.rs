@@ -96,7 +96,7 @@ fn prefixed_subject(subject: &str, prefix: &str) -> String {
 /// anything itself; it only wraps.
 pub fn quote_reply(body_html: &str, from: &Address, date: Timestamp, quoted_html: &str) -> String {
     let who = escape_html(if from.name.is_empty() { &from.email } else { &from.name });
-    let when = jiff::fmt::strtime::format("%a, %-d %b %Y at %H:%M", date)
+    let when = jiff::fmt::strtime::format("%a, %b %-d, %Y at %H:%M", date)
         .unwrap_or_else(|_| date.to_string());
     format!(
         r#"{body_html}<p>On {}, {who} wrote:</p><blockquote type="cite">{quoted_html}</blockquote>"#,

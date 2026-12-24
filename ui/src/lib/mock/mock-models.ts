@@ -28,10 +28,10 @@ function modelSlotEndpoint(args: Record<string, unknown>): string {
   const tier = args.tier as ModelSlot
   if (tier === 'decision') {
     if (!modelSettings.decision) {
-      throw new VaultError('invalid', 'no decision model is configured')
+      throw new VaultError('invalid', 'No Sorting model is set up')
     }
     const endpoint = mockDecisionEndpoint(modelSettings.decision)
-    if (!endpoint) throw new VaultError('invalid', 'a decision model on this computer needs no key')
+    if (!endpoint) throw new VaultError('invalid', 'A Sorting model on this computer needs no key')
     return endpoint
   }
   if (tier === 'speech') {

@@ -665,7 +665,7 @@ class MoneyState {
       // Typed into another month than the one on screen, it would seem to
       // have gone nowhere; say where it went.
       const month = added.date.slice(0, 7)
-      this.note = month === this.month ? null : `Added, in ${monthLabel(month)}.`
+      this.note = month === this.month ? null : `Added to ${monthLabel(month)}.`
       await Promise.all([this.#loadList(false), this.#loadSummary(true)])
       return added
     } catch (e) {
@@ -684,7 +684,7 @@ class MoneyState {
       await handle(
         new VaultError(
           'invalid',
-          'A transaction in a connected bank’s account cannot be deleted: the next sync would bring it back. Leave it out of the reports instead.',
+          'Bank transactions can’t be deleted, because a sync brings them back. Leave it out of reports instead.',
         ),
       )
       return
@@ -692,7 +692,7 @@ class MoneyState {
     const only = rows.length === 1 ? rows[0] : undefined
     const yes = await this.#ask(
       only ? `Delete “${shownPayee(only)}”?` : `Delete ${plural(ids.length, 'transaction')}?`,
-      'Typed in or imported, and gone from this vault for good. Importing the same file again would bring imported ones back.',
+      'Deleted forever. Importing the same file again brings imported ones back.',
       'Delete',
     )
     if (!yes) return
@@ -757,7 +757,7 @@ class MoneyState {
     }
     const page = linkPageUrl(start.url)
     if (!page) {
-      this.linkError = 'The bank’s sign-in page had an address this app will not open.'
+      this.linkError = 'Jatayu won’t open that sign-in address, because it isn’t Plaid’s.'
       void api.cancelBankLink(start.session).catch(() => {})
       return
     }
@@ -823,8 +823,8 @@ class MoneyState {
     const yes = await this.#ask(
       `Disconnect “${summary.link.name}”?`,
       keepHistory
-        ? `Its ${accounts} and their transactions stay, kept by hand from now on. Nothing more arrives from the bank.`
-        : `Its ${accounts} and every transaction in them are deleted from this vault.`,
+        ? `Its ${accounts} and their transactions stay, added by hand from now on. Nothing new arrives from the bank.`
+        : `Its ${accounts} and every transaction in them are deleted forever.`,
       'Disconnect',
     )
     if (!yes) return
@@ -894,14 +894,14 @@ class MoneyState {
       await handle(
         new VaultError(
           'invalid',
-          'An account from a bank comes back with the next sync. Hide it, or disconnect the bank.',
+          'Bank accounts come back at the next sync. Hide it or disconnect the bank instead.',
         ),
       )
       return
     }
     const yes = await this.#ask(
       `Delete “${target.name}”?`,
-      'It is deleted from this vault with every transaction in it.',
+      'Its transactions are deleted too. This can’t be undone.',
       'Delete',
     )
     if (!yes) return
@@ -974,13 +974,13 @@ class MoneyState {
     await this.#saveCategory({ ...$state.snapshot(category), updatedAt: new Date().toISOString() })
   }
 
-  /** Asks first; what was in it becomes uncategorised. */
+  /** Asks first; what was in it is left with no category. */
   async deleteCategory(id: MoneyCategoryId): Promise<void> {
     const target = this.categoryById(id)
     if (!target) return
     const yes = await this.#ask(
       `Delete “${target.name}”?`,
-      'What is in it becomes uncategorised, and rules that put things there stop doing so.',
+      'Its transactions will have no category, and rules that used it will stop.',
       'Delete',
     )
     if (!yes) return
@@ -1004,7 +1004,7 @@ class MoneyState {
     const category = this.categoryById(id)
     if (!category) return
     if (amount !== null && (!Number.isInteger(amount) || amount < 0)) {
-      await handle(new VaultError('invalid', 'A budget is an amount of zero or more.'))
+      await handle(new VaultError('invalid', 'Enter a budget of 0 or more.'))
       return
     }
     // The budget's row moves at once; the summary read back afterwards
@@ -1132,7 +1132,9 @@ class MoneyState {
     try {
       const changed = await this.#writes.track(api.applyMoneyRules(rule))
       this.note =
-        changed === 0 ? 'Nothing new to sort.' : `Sorted ${plural(changed, 'transaction')}.`
+        changed === 0
+          ? 'No new transactions to categorize.'
+          : `Categorized ${plural(changed, 'transaction')}.`
       await this.#reloadMonth()
       return changed
     } catch (e) {
@@ -1166,9 +1168,7 @@ class MoneyState {
       await this.#writes.track(api.updateTransactions([txn.id], { category }))
       const more = await this.#writes.track(api.applyMoneyRules(made.id))
       this.note =
-        more > 0
-          ? `Saved the rule, and sorted ${plural(more, 'more transaction')}.`
-          : 'Saved the rule.'
+        more > 0 ? `Rule saved. Categorized ${plural(more, 'more transaction')}.` : 'Rule saved.'
     } catch (e) {
       await handle(e)
     }
@@ -1308,14 +1308,14 @@ class MoneyState {
       budget: `the budget for ${month}`,
       subscriptions: 'their subscriptions',
       stocks: 'the stocks they follow',
-      reports: 'reports: cash flow, spending by category and net worth',
+      reports: 'reports: income and spending, spending by category and net worth',
       accounts: 'their accounts and linked banks',
-      rules: 'the rules that sort transactions',
+      rules: 'the rules that categorize transactions',
     }
     const listing = this.view === 'transactions'
     const words = [
       where[this.view],
-      listing && this.categoryFilter === 'none' ? 'uncategorised only' : null,
+      listing && this.categoryFilter === 'none' ? 'no category only' : null,
       listing && this.categoryFilter && this.categoryFilter !== 'none'
         ? 'narrowed to one category'
         : null,
@@ -1389,7 +1389,7 @@ class MoneyState {
       case 'waiting':
         if (Date.now() - began > LINK_GIVE_UP_MS) {
           this.#endLink()
-          this.linkError = 'The sign-in timed out.'
+          this.linkError = 'The sign-in timed out. Try connecting again.'
           void api.cancelBankLink(session).catch(() => {})
           return
         }
@@ -1402,11 +1402,11 @@ class MoneyState {
         return
       case 'failed':
         this.#endLink()
-        this.linkError = answer.message || 'The bank sign-in did not finish.'
+        this.linkError = answer.message || 'The bank sign-in didn’t finish. Try again.'
         return
       case 'expired':
         this.#endLink()
-        this.linkError = 'The sign-in timed out.'
+        this.linkError = 'The sign-in timed out. Try connecting again.'
         return
     }
   }

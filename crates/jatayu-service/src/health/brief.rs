@@ -55,8 +55,8 @@ const TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_EVENTS: usize = 40;
 
 /// What is printed under the model's page, whatever it wrote.
-const FOOTER: &str = "*A summary of records kept by the person, prepared for discussion with \
-                      their clinician. It is not medical advice.*";
+const FOOTER: &str = "*A summary of the patient’s own health notes, to talk over with their clinician. \
+                      It isn’t medical advice.*";
 
 const SYSTEM: &str = "\
 You write a one-page brief that a person will hand to their clinician at a \
@@ -130,8 +130,9 @@ pub async fn write(
     };
 
     let access = model(&vault, ModelTier::Large).await?;
-    let client = crate::llm::client_for(&access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(&access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt_within(
         client,
         &access.config.model,
@@ -482,7 +483,7 @@ fn page(markdown: &str) -> CommandResult<String> {
     let body = markdown.replace("\r\n", "\n");
     let body = body.trim();
     if body.is_empty() {
-        return Err(CommandError::new(codes::QUICK, "the model gave back nothing"));
+        return Err(CommandError::new(codes::QUICK, "Jatayu got no answer back. Try again."));
     }
     Ok(format!("{body}\n\n---\n\n{FOOTER}\n"))
 }
@@ -543,7 +544,7 @@ mod tests {
     fn the_page_is_trimmed_and_ends_with_what_it_is() {
         let page = page("\r\n## Summary\r\nTwo lines.\r\n\r\n").unwrap();
         assert!(page.starts_with("## Summary\nTwo lines.\n\n---\n\n"), "{page:?}");
-        assert!(page.ends_with("It is not medical advice.*\n"));
+        assert!(page.ends_with("It isn’t medical advice.*\n"));
         for empty in ["", "  \r\n\t "] {
             assert_eq!(super::page(empty).unwrap_err().code, codes::QUICK);
         }

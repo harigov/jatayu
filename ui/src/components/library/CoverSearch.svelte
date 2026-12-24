@@ -148,7 +148,7 @@
   }
 
   function describe(result: ImageResult): string {
-    return result.title ? `${result.title} — ${result.site}` : result.site
+    return result.title ? `${result.title}, from ${result.site}` : result.site
   }
 </script>
 
@@ -163,7 +163,7 @@
     <input
       class="field"
       type="text"
-      placeholder="What is it a picture of?"
+      placeholder="Search words"
       aria-label="Search for a picture"
       bind:value={query}
       use:focusOnMount
@@ -185,7 +185,7 @@
   {:else if error}
     <p class="error">{error}</p>
   {:else if searched && results.length === 0}
-    <p class="hint">No pictures found — try other words.</p>
+    <p class="hint">No pictures found. Try other words.</p>
   {:else if results.length > 0}
     {#key round}
       <div class="grid" role="list" style="--ratio: {ratio}">
@@ -216,7 +216,7 @@
         {/each}
       </div>
     {/key}
-    <p class="hint small">Picking one saves it as the cover. Each belongs to the site under it.</p>
+    <p class="hint small">Pick one to use it as the cover. Pictures belong to their sites.</p>
   {/if}
 </div>
 

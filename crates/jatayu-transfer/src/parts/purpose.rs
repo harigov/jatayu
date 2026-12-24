@@ -34,8 +34,7 @@ pub static PURPOSE: PurposePart = PurposePart;
 static SPEC: Spec = Spec {
     id: "purpose",
     label: "Areas and goals",
-    summary: "The areas of your life and what you are trying to do in them — the axis \
-              every balance chart is drawn against, and what the rest of the vault points at.",
+    summary: "The areas of your life and what you’re working towards in them.",
     format: "One Markdown page: a heading per area, a checklist item per goal",
     media: false,
     imports: true,

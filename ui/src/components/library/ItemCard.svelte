@@ -104,14 +104,14 @@
     {:else if item.external.length > 0}
       <!-- Somebody else's score, drawn faintly, so an unrated card is not a
            blank row -- and so the two are never mistaken for each other. -->
-      <span class="external" title="{item.external[0]!.source}: not your rating">
+      <span class="external" title="Rating from {item.external[0]!.source}">
         <Rating value={item.external[0]!.score} size={11} readonly muted />
       </span>
     {/if}
     <span class="spacer"></span>
     <IconButton
       icon="star"
-      label={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
+      label={item.favourite ? 'Remove from favorites' : 'Add to favorites'}
       size="small"
       class="fave"
       on={item.favourite}

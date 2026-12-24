@@ -211,8 +211,8 @@
       label="I’m away"
       hint={notices.away && away
         ? `${awayText(away)}.`
-        : 'What needs you goes to your phone or an open voice session.'}
-      info="While you are away, what needs you reaches your phone, or a voice session if one is open. The rest is kept and told when you are back."
+        : 'What’s waiting on you goes to your phone or a voice chat.'}
+      info="While you’re away, urgent things go to your phone or an open voice chat. The rest waits."
       checked={notices.away}
       disabled={switching}
       onchange={setAway}
@@ -220,8 +220,8 @@
     <SettingRow
       label="Back at"
       hint={notices.away
-        ? 'Change it to move when you are back.'
-        : 'Optional. Left empty, until you say you are back.'}
+        ? 'Change it to move your return.'
+        : 'Optional. Leave empty until you say you’re back.'}
       disabled={switching}
     >
       <NoticesTime
@@ -234,9 +234,9 @@
   </SettingsSection>
 {:else if part === 'sources'}
   <SettingsSection
-    title="Each source"
+    title="By source"
     note="How much each kind of thing matters, and where it reaches you."
-    info="Auto lets Jatayu choose by where you are: aloud if a voice session is open, at your desk, or your phone."
+    info="Auto picks by where you are: aloud in a voice chat, on your computer, or on your phone."
   >
     {#each notices.sources as s (s.key)}
       {@const name = sourceName(s.key, notices.sources)}
@@ -252,8 +252,7 @@
         <div class="set-rows choices">
           {#if s.ownAction}
             <p class="set-pad">
-              Feedback on something you did yourself is shown where you did it, and never sent
-              anywhere else.
+              Messages about your own actions show where you did them and go nowhere else.
             </p>
           {:else}
             <NoticesUrgency
@@ -269,8 +268,8 @@
             />
             <SwitchRow
               label="Mute"
-              hint="Jatayu sends nothing of its own. What already shows still comes."
-              info="Nothing more is sent for this source. What it already shows, like a notification on this computer, still comes."
+              hint="No new notifications from this source."
+              info="Jatayu stops sending these itself. Notifications the app already shows still appear."
               checked={c.muted}
               onchange={(muted: boolean) => choose(s, { muted })}
             />
@@ -290,8 +289,8 @@
   <SettingsSection title="When your phone can’t be reached">
     <ChoiceRow
       label="Email me from"
-      hint="The mail goes from that account to its own address."
-      info="With no phone to reach, notices and questions wait in the app’s own conversation, and go by email too when an account is chosen here."
+      hint="The email goes from that account to its own address."
+      info="If no phone can be reached, notifications wait in Jatayu and are emailed from the account chosen here."
       value={draft.emailFrom}
       options={emailOptions}
       onchange={(emailFrom: string) => save('The email account', (d) => ({ ...d, emailFrom }))}
@@ -302,8 +301,8 @@
   <SettingsSection title="Interruptions">
     <NumberRow
       label="Interruptions an hour"
-      hint="Past this, anything below Needs you waits and comes together. 0 is no limit."
-      info="Only what Jatayu sends on its own counts."
+      hint="Over the limit, less urgent ones wait and arrive together. 0 means no limit."
+      info="Counts only what Jatayu sends on its own."
       value={draft.limit}
       min={0}
       max={MAX_LIMIT}

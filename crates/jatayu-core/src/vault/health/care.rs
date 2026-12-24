@@ -201,7 +201,7 @@ fn zone_of(tz: &str, default: &TimeZone) -> Result<TimeZone> {
         return Ok(default.clone());
     }
     TimeZone::get(tz).map_err(|_| {
-        Error::Invalid(format!("{tz:?} is not a time zone; name one like Europe/London"))
+        Error::Invalid(format!("{tz:?} isn’t a time zone; name one like Europe/London"))
     })
 }
 
@@ -229,7 +229,7 @@ fn days_before(date: Date, days: i64) -> Date {
 /// Refuses a range that runs backwards or is longer than a report reads.
 fn range_days(from: Date, to: Date) -> Result<()> {
     if from > to {
-        return Err(Error::Invalid("a range's last day cannot be before its first".into()));
+        return Err(Error::Invalid("a range’s last day can’t be before its first".into()));
     }
     let days =
         from.until(to).map(|s| i64::from(s.get_days())).unwrap_or(i64::MAX).saturating_add(1);
@@ -269,7 +269,7 @@ fn existing_conditions(health: &dyn HealthStore, ids: &[ConditionId]) -> Result<
     for id in ids {
         if existing(health.get_condition(*id))?.is_none() {
             return Err(Error::Invalid(
-                "that condition does not exist; it may have been deleted".into(),
+                "that condition doesn’t exist; it may have been deleted".into(),
             ));
         }
     }
@@ -291,7 +291,7 @@ fn person_text(what: &str, text: &str, max: usize) -> Result<String> {
 fn name_text(what: &str, text: &str) -> Result<String> {
     let name = person_text(what, text, MAX_NAME)?;
     if name.is_empty() {
-        return Err(Error::Invalid(format!("{what} cannot be blank")));
+        return Err(Error::Invalid(format!("{what} can’t be blank")));
     }
     Ok(name)
 }
@@ -316,7 +316,7 @@ fn not_negative(what: &str, value: f64) -> Result<f64> {
     if number(what, value)? >= 0.0 {
         Ok(value)
     } else {
-        Err(Error::Invalid(format!("{what} cannot be negative")))
+        Err(Error::Invalid(format!("{what} can’t be negative")))
     }
 }
 
@@ -351,9 +351,9 @@ fn clean_tags(what: &str, tags: &[String]) -> Result<Vec<String>> {
 
 fn clean_codes(codes: &mut Vec<Code>) -> Result<()> {
     for code in codes.iter_mut() {
-        code.system = person_text("a code's system", &code.system, MAX_NAME)?;
+        code.system = person_text("a code’s system", &code.system, MAX_NAME)?;
         code.code = person_text("a code", &code.code, MAX_SHORT)?;
-        code.display = person_text("a code's name", &code.display, MAX_NAME)?;
+        code.display = person_text("a code’s name", &code.display, MAX_NAME)?;
     }
     codes.retain(|c| !c.code.is_empty());
     if codes.len() > MAX_CODES {

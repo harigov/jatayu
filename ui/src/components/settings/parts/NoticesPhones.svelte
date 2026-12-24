@@ -101,14 +101,14 @@
     try {
       const text = await file.text()
       if (!looksLikeKey(text)) {
-        formError = 'That file does not look like an Apple key (a .p8 file).'
+        formError = 'That file doesn’t look like an Apple key. Choose the .p8 file.'
         return
       }
       keyText = text
       fileName = file.name
       keyId = keyIdFromFileName(file.name) || keyId
     } catch {
-      formError = 'That file could not be read.'
+      formError = 'That file couldn’t be read. Choose it again.'
     }
   }
 
@@ -139,9 +139,9 @@
 <SettingsSection
   title="Your phones"
   note={reached
-    ? 'Notices, questions and results go to your phone first.'
+    ? 'Notifications and questions go to your phone first.'
     : 'Jatayu sends notifications to your phone, and rings it when it needs to talk.'}
-  info="The app, or the web app on its Home Screen. What reaches this computer reaches it too while you are away. Unreachable, things wait in the app, and go by email if an account is chosen under Sources."
+  info="Use the phone app, or the web app added to its Home Screen. If it can’t be reached, Jatayu can email you (see Sources)."
 >
   {#if phoneNotify.here}
     {#if status}
@@ -158,9 +158,7 @@
         <ChoiceRow
           child
           label="What notifications show"
-          hint={status.push
-            ? 'Private ones are about mail, health, money and your accounts.'
-            : null}
+          hint={status.push ? 'Private means mail, health, money and your accounts.' : null}
           value={previewShown(status.preview, status.push)}
           options={previewChoices(status.push)}
           disabled={phoneNotify.busy}
@@ -171,7 +169,7 @@
         <SwitchRow
           child
           label="Reminders and events even when your computer is off"
-          hint="This {phoneName} keeps the next three days. Open Jatayu here now and then."
+          hint="This {phoneName} keeps the next three days. Open Jatayu now and then to refresh them."
           info="What changes on your computer reaches this {phoneName} when you next open Jatayu on it."
           checked={status.reminders}
           disabled={phoneNotify.busy}
@@ -187,7 +185,7 @@
         Share, then <b>Add to Home Screen</b>, and open Jatayu from there.
       </p>
     {:else if !push.supported}
-      <p class="set-pad">This browser cannot take notifications from the web app.</p>
+      <p class="set-pad">This browser can’t show notifications. Try another browser.</p>
     {:else if push.on}
       <SettingRow label="Notifications are on for this device.">
         <button
@@ -244,7 +242,7 @@
               <button
                 class="btn btn-sm btn-ghost-danger"
                 title={phone.kind === 'app'
-                  ? 'It comes back when Jatayu opens on that phone, unless notifications are turned off there'
+                  ? 'Comes back if Jatayu opens there with notifications on'
                   : undefined}
                 onclick={() => void push.remove(phone.id)}>Remove</button
               >
@@ -255,9 +253,7 @@
     </ul>
   {:else if !isWeb && !phoneNotify.here}
     <p class="set-pad">
-      No phone has them yet. Turn them on in the Jatayu app on your phone, or open Jatayu in your
-      phone’s browser over your tailnet, add it to the Home Screen, and turn them on in this same
-      place there.
+      No phone gets notifications yet. Open Jatayu on your phone and turn them on here.
     </p>
   {/if}
 
@@ -272,14 +268,13 @@
         </SettingRow>
       {/if}
       <p class="set-pad">
-        Sent with your own key, a notification’s title and words can be read by Apple. Choose what
-        they show on the phone itself.
+        With your own key, Apple can read a notification’s text. Choose what they show on the phone.
       </p>
       {#if showForm}
         <SettingRow
           label="Your own key"
           hint="Apple asks for one to deliver notifications to the iPhone app."
-          info="At developer.apple.com: Certificates, Identifiers & Profiles, Keys, +. Tick Apple Push Notifications service and download the .p8 file. Your Team ID is under Membership details."
+          info="At developer.apple.com: Certificates, Identifiers & Profiles, Keys, +. Check Apple Push Notifications service and download the .p8 file. Your Team ID is under Membership details."
         />
         <div class="set-pad form">
           <label class="field-label" for="apple-key-file">The .p8 file</label>

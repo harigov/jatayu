@@ -44,7 +44,12 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<Sheet title="Snooze until…" label="Snooze this thread" onclose={oncancel} onsubmit={pickCustom}>
+<Sheet
+  title="Snooze until…"
+  label="Snooze this conversation"
+  onclose={oncancel}
+  onsubmit={pickCustom}
+>
   <div class="choices">
     {#each mail.snoozeOptions() as choice, i (choice.key)}
       <button class="choice" use:focusOnMount={i === 0} onclick={() => onchoose(choice.at)}>
@@ -62,6 +67,7 @@
   </div>
 
   {#snippet footer()}
+    <span class="hint">Only in Jatayu. Other mail apps still show it.</span>
     <span class="spacer"></span>
     <button class="btn" onclick={oncancel}>Cancel</button>
     <button class="btn btn-primary" disabled={!customDate} onclick={pickCustom}>Snooze</button>

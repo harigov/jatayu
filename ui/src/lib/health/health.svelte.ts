@@ -251,7 +251,7 @@ const MIN_PDF_CHARS = 40
 
 /** Said when the model could not read the photos, with the way forward. */
 const CHECKIN_UNREADABLE =
-  'The model could not read the photos. Set the sizes by hand, or try other photos.'
+  'Jatayu couldn’t read the photos. Set the sizes yourself, or try other photos.'
 
 /**
  * The text layer of a PDF, read with the pdf.js the attachment viewer
@@ -544,9 +544,9 @@ class HealthState {
     const where: Record<HealthView, string> = {
       today: `their health summary for ${day}`,
       activity: `their activity and workouts for ${span}`,
-      training: 'their training, recent sessions, records and load',
+      training: 'their training, recent sessions, personal bests and training load',
       sleep: `their sleep for ${span}`,
-      mind: 'their mood, meditation, check-ins, aches and injuries',
+      mind: 'their mood, meditation, mood questionnaires, aches and injuries',
       vitals: `their vitals for ${span}`,
       nutrition: `their meals and nutrition for ${span}`,
       medications: 'their medications, when each is due, and their allergies',
@@ -957,9 +957,7 @@ class HealthState {
     if (!app.supportsHealth) return false
     const plain = $state.snapshot(reading)
     if (!plain.tz) plain.tz = localZone()
-    const done = await this.#drop('The reading could not be saved', () =>
-      api.addHealthReading(plain),
-    )
+    const done = await this.#drop('Couldn’t save the reading', () => api.addHealthReading(plain))
     if (done) this.readingOpen = false
     return done
   }
@@ -968,11 +966,11 @@ class HealthState {
   deleteSamples(metric: Metric, from: string, to: string, label: string): void {
     this.#confirm(
       `Delete ${label}?`,
-      'Every reading of it in that time, from every source, is deleted from this vault for good. ' +
-        'A phone or an export that sends them again will bring them back.',
+      'This deletes every reading of it in that period, from every source, forever. ' +
+        'A phone or import that sends them again won’t bring them back.',
       'Delete',
       async () => {
-        const gone = await this.#save('The readings could not be deleted', () =>
+        const gone = await this.#save('Couldn’t delete the readings', () =>
           api.deleteHealthSamples(metric, from, to),
         )
         if (gone !== null) {
@@ -991,7 +989,7 @@ class HealthState {
     if (!app.supportsHealth) return null
     const sentId = workout.id
     const plain = { ...$state.snapshot(workout), updatedAt: new Date().toISOString() }
-    const saved = await this.#save('The workout could not be saved', () => api.saveWorkout(plain))
+    const saved = await this.#save('Couldn’t save the workout', () => api.saveWorkout(plain))
     if (saved) this.#adoptWorkout(sentId, saved)
     return saved
   }
@@ -1028,10 +1026,10 @@ class HealthState {
     const id = workout.id
     this.#confirm(
       'Delete this workout?',
-      'The workout is deleted from this vault for good. The heart rate and energy it was made from stay.',
+      'This deletes the workout forever. Its heart rate and energy readings stay.',
       'Delete',
       async () => {
-        if (await this.#drop('The workout could not be deleted', () => api.deleteWorkout(id))) {
+        if (await this.#drop('Couldn’t delete the workout', () => api.deleteWorkout(id))) {
           if (this.workoutId === id) this.openWorkout(null)
         }
       },
@@ -1064,7 +1062,7 @@ class HealthState {
       this.#cacheExercises(rows)
       return rows
     } catch (e) {
-      await this.#fail(e, 'The exercises could not be searched')
+      await this.#fail(e, 'Couldn’t search the exercises')
       return []
     }
   }
@@ -1160,7 +1158,7 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = $state.snapshot(exercise)
     const saved = await this.#save(
-      'The exercise could not be saved',
+      'Couldn’t save the exercise',
       () => api.saveOwnExercise(plain),
       'basics',
     )
@@ -1171,7 +1169,7 @@ class HealthState {
   async deleteOwnExercise(id: string): Promise<boolean> {
     if (!app.supportsHealth) return false
     const done = await this.#drop(
-      'The exercise could not be deleted',
+      'Couldn’t delete the exercise',
       () => api.deleteOwnExercise(id),
       'basics',
     )
@@ -1187,22 +1185,18 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = $state.snapshot(routine)
     plain.name = plain.name.trim()
-    return this.#save(
-      'The routine could not be saved',
-      () => api.saveTrainingRoutine(plain),
-      'basics',
-    )
+    return this.#save('Couldn’t save the workout', () => api.saveTrainingRoutine(plain), 'basics')
   }
 
   deleteRoutine(routine: TrainingRoutine): void {
     const id = routine.id
     this.#confirm(
       `Delete “${routine.name}”?`,
-      'The routine is taken off your routines. Workouts logged from it stay.',
+      'It’s removed from your saved workouts. Workouts you logged from it stay.',
       'Delete',
       async () => {
         await this.#drop(
-          'The routine could not be deleted',
+          'Couldn’t delete the saved workout',
           () => api.deleteTrainingRoutine(id),
           'basics',
         )
@@ -1222,7 +1216,7 @@ class HealthState {
     try {
       recent = await api.listWorkouts(span.from, new Date().toISOString())
     } catch (e) {
-      await this.#fail(e, 'The workout could not be opened')
+      await this.#fail(e, 'Couldn’t open the workout')
       return null
     }
     const open = openSession(recent, new Date())
@@ -1433,7 +1427,7 @@ class HealthState {
     const plain = plainWorkout(this.logger)
     plain.updatedAt = new Date().toISOString()
     const saved = await this.#save(
-      'The workout could not be saved',
+      'Couldn’t save the workout',
       () => api.saveWorkout(plain),
       'none',
     )
@@ -1484,7 +1478,7 @@ class HealthState {
       icon: 'pulse',
       source: { type: 'health', metric, stat: $state.snapshot(stat) },
     })
-    notify.success('Added to the Overview.', { key: 'health-tracked' })
+    notify.success('Added to Home.', { key: 'health-tracked' })
   }
 
   // ── medications ──────────────────────────────────────────────────────
@@ -1495,9 +1489,7 @@ class HealthState {
     plain.name = plain.name.trim()
     // Tags are what other medications' rules match against: spelled one way.
     plain.tags = [...new Set(plain.tags.map((t) => t.trim().toLowerCase()).filter(Boolean))]
-    const saved = await this.#save('The medication could not be saved', () =>
-      api.saveMedication(plain),
-    )
+    const saved = await this.#save('Couldn’t save the medication', () => api.saveMedication(plain))
     if (saved && this.editingMedication?.id === saved.id) this.editingMedication = null
     return saved
   }
@@ -1509,7 +1501,7 @@ class HealthState {
       'Every dose logged for it is deleted with it. To keep the history, stop it instead.',
       'Delete',
       async () => {
-        const done = await this.#drop('The medication could not be deleted', () =>
+        const done = await this.#drop('Couldn’t delete the medication', () =>
           api.deleteMedication(id),
         )
         if (done && this.editingMedication?.id === id) this.editingMedication = null
@@ -1542,7 +1534,7 @@ class HealthState {
       )
       if (due) due.dose = dose
     }
-    const saved = await this.#save('The dose could not be saved', () => api.logDose(dose))
+    const saved = await this.#save('Couldn’t save the dose', () => api.logDose(dose))
     // A refusal reads the screen back as the vault has it.
     if (saved === null) await this.#loadPane(true)
     return saved
@@ -1555,7 +1547,7 @@ class HealthState {
       for (const due of list) if (due.dose?.id === id) due.dose = null
     }
     this.doses = this.doses.filter((d) => d.id !== id)
-    const done = await this.#drop('The dose could not be deleted', () => api.deleteDose(id))
+    const done = await this.#drop('Couldn’t delete the dose', () => api.deleteDose(id))
     if (!done) await this.#loadPane(true)
   }
 
@@ -1563,17 +1555,17 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = { ...$state.snapshot(allergy), updatedAt: new Date().toISOString() }
     plain.substance = plain.substance.trim()
-    return this.#save('The allergy could not be saved', () => api.saveAllergy(plain))
+    return this.#save('Couldn’t save the allergy', () => api.saveAllergy(plain))
   }
 
   deleteAllergy(allergy: Allergy): void {
     const id = allergy.id
     this.#confirm(
       `Delete “${allergy.substance}”?`,
-      'It is taken off the list of allergies in this vault.',
+      'It’s taken off your list of allergies.',
       'Delete',
       async () => {
-        await this.#drop('The allergy could not be deleted', () => api.deleteAllergy(id))
+        await this.#drop('Couldn’t delete the allergy', () => api.deleteAllergy(id))
       },
     )
   }
@@ -1584,7 +1576,7 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = $state.snapshot(choice)
     const made = await this.#save(
-      'The condition could not be added',
+      'Couldn’t add the condition',
       () => api.applyConditionTemplate(key, plain),
       'none',
     )
@@ -1600,21 +1592,21 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = { ...$state.snapshot(condition), updatedAt: new Date().toISOString() }
     plain.name = plain.name.trim()
-    return this.#save('The condition could not be saved', () => api.saveCondition(plain))
+    return this.#save('Couldn’t save the condition', () => api.saveCondition(plain))
   }
 
   /** Asks first, offering to remove the trackers its plan made. */
   deleteCondition(condition: Condition): void {
     const id = condition.id
     const remove = async (removeTrackers: boolean) => {
-      const done = await this.#drop('The condition could not be deleted', () =>
+      const done = await this.#drop('Couldn’t delete the condition', () =>
         api.deleteCondition(id, removeTrackers),
       )
       if (done && this.conditionId === id) this.openCondition(null)
     }
     this.#confirm(
       `Delete “${condition.name}”?`,
-      'Its care plan is deleted. Your medications, results, readings and documents stay.',
+      'Its targets and tests are deleted. Your medications, results, readings and documents stay.',
       'Delete',
       () => remove(false),
       condition.plan.trackerIds.length > 0
@@ -1626,7 +1618,7 @@ class HealthState {
   async visitBrief(conditionId: ConditionId | null, since: string): Promise<VisitBrief | null> {
     if (!app.supportsHealth) return null
     return this.#save(
-      'The summary could not be written',
+      'Couldn’t write the summary',
       () => api.healthVisitBrief(conditionId, since, localZone()),
       'none',
     )
@@ -1637,17 +1629,17 @@ class HealthState {
   async saveLab(lab: LabResult): Promise<LabResult | null> {
     if (!app.supportsHealth) return null
     const plain = { ...$state.snapshot(lab), updatedAt: new Date().toISOString() }
-    return this.#save('The result could not be saved', () => api.saveLab(plain))
+    return this.#save('Couldn’t save the result', () => api.saveLab(plain))
   }
 
   deleteLab(lab: LabResult): void {
     const id = lab.id
     this.#confirm(
       `Delete the ${lab.name} result?`,
-      'The result is deleted from this vault. The document it came from stays.',
+      'The result is deleted. The document it came from stays.',
       'Delete',
       async () => {
-        await this.#drop('The result could not be deleted', () => api.deleteLab(id))
+        await this.#drop('Couldn’t delete the result', () => api.deleteLab(id))
       },
     )
   }
@@ -1668,13 +1660,13 @@ class HealthState {
   ): Promise<HealthDocument | null> {
     if (!app.supportsHealth || files.length === 0) return null
     const name = title.trim() || files[0]?.name.replace(/\.[^.]+$/, '') || 'Document'
-    return this.#save('The document could not be added', async () => {
+    return this.#save('Couldn’t add the document', async () => {
       const entries = await addFiles(files, { origin: 'health', encrypted: true })
       try {
         if (entries.length < files.length) {
           throw new Error(
             entries.length === 0
-              ? 'The files could not be added.'
+              ? 'Couldn’t add the files.'
               : `Only ${entries.length} of ${files.length} files could be added.`,
           )
         }
@@ -1710,14 +1702,14 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = { ...$state.snapshot(document), updatedAt: new Date().toISOString() }
     plain.title = plain.title.trim()
-    return this.#save('The document could not be saved', () => api.saveHealthDocument(plain))
+    return this.#save('Couldn’t save the document', () => api.saveHealthDocument(plain))
   }
 
   /** Asks first, offering to delete the results accepted from it too. */
   deleteDocument(document: HealthDocument): void {
     const id = document.id
     const remove = async (deleteLabs: boolean) => {
-      const done = await this.#drop('The document could not be deleted', () =>
+      const done = await this.#drop('Couldn’t delete the document', () =>
         api.deleteHealthDocument(id, deleteLabs),
       )
       if (done && this.documentId === id) this.openDocument(null)
@@ -1726,8 +1718,8 @@ class HealthState {
     this.#confirm(
       `Delete “${document.title}”?`,
       hasResults
-        ? 'The document is deleted. Its pages go to the trash in Files, where they can be restored from. The results accepted from it stay, without a document.'
-        : 'The document is deleted. Its pages go to the trash in Files, where they can be restored from.',
+        ? 'The document is deleted. Its pages move to Recently deleted in Files, where you can restore them. Saved results stay.'
+        : 'The document is deleted. Its pages move to Recently deleted in Files, where you can restore them.',
       'Delete',
       () => remove(false),
       hasResults ? { label: 'Delete with its results', run: () => remove(true) } : undefined,
@@ -1743,7 +1735,7 @@ class HealthState {
     // On screen first: it is being read.
     if (known) known.extraction = 'running'
     const done = await this.#save(
-      'The document could not be read',
+      'Couldn’t read the document',
       async () => {
         const doc = known ?? (await api.getHealthDocument(id))
         const pdf = doc.files.find((f) => f.mime === 'application/pdf')
@@ -1766,7 +1758,7 @@ class HealthState {
   async acceptLabs(id: HealthDocumentId, labs: LabResult[]): Promise<void> {
     if (!app.supportsHealth) return
     const plain = $state.snapshot(labs)
-    const saved = await this.#save('The results could not be saved', () =>
+    const saved = await this.#save('Couldn’t save the results', () =>
       api.acceptDocumentLabs(id, plain),
     )
     if (saved) {
@@ -1788,7 +1780,7 @@ class HealthState {
     try {
       return await api.searchFoods(text)
     } catch (e) {
-      await this.#fail(e, 'The food search failed')
+      await this.#fail(e, 'Couldn’t search for food')
       return []
     }
   }
@@ -1801,7 +1793,7 @@ class HealthState {
     try {
       return await api.searchFoodReferences(text, limit)
     } catch (e) {
-      await this.#fail(e, 'The foods could not be searched')
+      await this.#fail(e, 'Couldn’t search the foods')
       return []
     }
   }
@@ -1812,7 +1804,7 @@ class HealthState {
     try {
       return await api.lookupBarcode(text)
     } catch (e) {
-      await this.#fail(e, 'The barcode could not be looked up')
+      await this.#fail(e, 'Couldn’t look up the barcode')
       return null
     }
   }
@@ -1821,17 +1813,17 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = { ...$state.snapshot(food), updatedAt: new Date().toISOString() }
     plain.name = plain.name.trim()
-    return this.#save('The food could not be saved', () => api.saveFood(plain))
+    return this.#save('Couldn’t save the food', () => api.saveFood(plain))
   }
 
   deleteFood(food: Food): void {
     const id = food.id
     this.#confirm(
       `Delete “${food.name}”?`,
-      'It is taken off your list of foods. Meals already logged with it keep what they were worked out as.',
+      'It’s removed from your foods. Meals already logged with it don’t change.',
       'Delete',
       async () => {
-        await this.#drop('The food could not be deleted', () => api.deleteFood(id))
+        await this.#drop('Couldn’t delete the food', () => api.deleteFood(id))
       },
     )
   }
@@ -1840,7 +1832,7 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = { ...$state.snapshot(meal), updatedAt: new Date().toISOString() }
     plain.name = plain.name.trim()
-    const saved = await this.#save('The meal could not be saved', () => api.saveMeal(plain))
+    const saved = await this.#save('Couldn’t save the meal', () => api.saveMeal(plain))
     if (saved && this.editingMeal?.id === saved.id) this.editingMeal = null
     return saved
   }
@@ -1850,11 +1842,11 @@ class HealthState {
     this.#confirm(
       meal.name ? `Delete “${meal.name}”?` : 'Delete this meal?',
       meal.photo
-        ? 'The meal is deleted from this vault for good. Its photo goes to the trash in Files.'
-        : 'The meal is deleted from this vault for good.',
+        ? 'This deletes the meal forever. Its photo moves to Recently deleted in Files.'
+        : 'This deletes the meal forever.',
       'Delete',
       async () => {
-        const done = await this.#drop('The meal could not be deleted', () => api.deleteMeal(id))
+        const done = await this.#drop('Couldn’t delete the meal', () => api.deleteMeal(id))
         if (done && this.editingMeal?.id === id) this.editingMeal = null
       },
     )
@@ -1866,10 +1858,10 @@ class HealthState {
   async estimatePhoto(file: File): Promise<{ photo: FileId; items: MealItem[] } | null> {
     if (!app.supportsHealth) return null
     return this.#save(
-      'The photo could not be read',
+      'Couldn’t read the photo',
       async () => {
         const [entry] = await addFiles([file], { origin: 'health', encrypted: true })
-        if (!entry) throw new Error('The picture could not be added.')
+        if (!entry) throw new Error('Couldn’t add the picture.')
         try {
           return { photo: entry.id, items: await api.estimateMealPhoto(entry.id) }
         } catch (e) {
@@ -1887,10 +1879,10 @@ class HealthState {
   async readSupplementLabel(file: File): Promise<SupplementLabel | null> {
     if (!app.supportsHealth) return null
     return this.#save(
-      'The label could not be read',
+      'Couldn’t read the label',
       async () => {
         const [entry] = await addFiles([file], { origin: 'health', encrypted: true })
-        if (!entry) throw new Error('The picture could not be added.')
+        if (!entry) throw new Error('Couldn’t add the picture.')
         try {
           return await api.readSupplementLabel(entry.id)
         } finally {
@@ -1906,7 +1898,7 @@ class HealthState {
     try {
       return await api.mealResponse(id)
     } catch (e) {
-      await this.#fail(e, 'The glucose response could not be read')
+      await this.#fail(e, 'Couldn’t read the glucose around this meal')
       return null
     }
   }
@@ -1955,7 +1947,7 @@ class HealthState {
       return {
         estimate: null,
         photos: [],
-        error: 'Health is not available in this vault.',
+        error: 'This vault can’t keep health data.',
         cancelled: false,
       }
     }
@@ -1984,7 +1976,7 @@ class HealthState {
           return {
             estimate: null,
             photos: [],
-            error: 'The photos could not be added. Try again.',
+            error: 'Couldn’t add the photos. Try again.',
             cancelled: false,
           }
         }
@@ -2027,7 +2019,7 @@ class HealthState {
       return {
         estimate: null,
         photos: [],
-        error: `The photos could not be added. ${errorMessage(e)}`,
+        error: `Couldn’t add the photos. ${errorMessage(e)}`,
         cancelled: false,
       }
     } finally {
@@ -2047,7 +2039,7 @@ class HealthState {
     plain.summary = (plain.summary ?? '').trim()
     plain.note = (plain.note ?? '').trim()
     const saved = await this.#save(
-      'The check-in could not be saved',
+      'Couldn’t save the check-in',
       () => api.saveBodyCheckin(plain),
       'both',
     )
@@ -2068,15 +2060,11 @@ class HealthState {
     this.#confirm(
       'Delete this check-in?',
       (record?.photos?.length ?? 0) > 0
-        ? 'The check-in is deleted from this vault for good. Its photos go to the trash in Files.'
-        : 'The check-in is deleted from this vault for good.',
+        ? 'This deletes the check-in forever. Its photos move to Recently deleted in Files.'
+        : 'This deletes the check-in forever.',
       'Delete',
       async () => {
-        await this.#drop(
-          'The check-in could not be deleted',
-          () => api.deleteBodyCheckin(id),
-          'basics',
-        )
+        await this.#drop('Couldn’t delete the check-in', () => api.deleteBodyCheckin(id), 'basics')
       },
     )
   }
@@ -2089,7 +2077,7 @@ class HealthState {
     readings: ManualReading[],
   ): Promise<{ saved: number; error: string | null }> {
     if (readings.length === 0) return { saved: 0, error: null }
-    if (!app.supportsHealth) return { saved: 0, error: 'Health is not available in this vault.' }
+    if (!app.supportsHealth) return { saved: 0, error: 'This vault can’t keep health data.' }
     this.#busy(1)
     let saved = 0
     try {
@@ -2120,14 +2108,12 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = { ...$state.snapshot(entry), updatedAt: new Date().toISOString() }
     if (!plain.createdAt) plain.createdAt = plain.updatedAt
-    return this.#save('The entry could not be saved', () => api.saveHealthEntry(plain))
+    return this.#save('Couldn’t save the entry', () => api.saveHealthEntry(plain))
   }
 
   async logMeditation(minutes: number, at?: string): Promise<boolean> {
     if (!app.supportsHealth) return false
-    return this.#drop('The meditation session could not be saved', () =>
-      api.logMeditation(minutes, at),
-    )
+    return this.#drop('Couldn’t save the session', () => api.logMeditation(minutes, at))
   }
 
   deleteHealthEntry(entry: HealthEntry): void {
@@ -2136,18 +2122,13 @@ class HealthState {
       entry.kind.type === 'mood'
         ? 'this mood'
         : entry.kind.type === 'checkin'
-          ? `this ${entry.kind.instrument === 'phq9' ? 'PHQ-9' : 'GAD-7'} check-in`
+          ? `this ${entry.kind.instrument === 'phq9' ? 'PHQ-9' : 'GAD-7'} questionnaire`
           : entry.kind.type === 'pain'
-            ? 'this pain entry'
+            ? 'this pain note'
             : `the injury “${entry.kind.name}”`
-    this.#confirm(
-      `Delete ${what}?`,
-      'It is deleted from this vault for good.',
-      'Delete',
-      async () => {
-        await this.#drop('The entry could not be deleted', () => api.deleteHealthEntry(id))
-      },
-    )
+    this.#confirm(`Delete ${what}?`, 'This deletes it forever.', 'Delete', async () => {
+      await this.#drop('Couldn’t delete the entry', () => api.deleteHealthEntry(id))
+    })
   }
 
   // ── sources and settings ─────────────────────────────────────────────
@@ -2179,7 +2160,7 @@ class HealthState {
     // On screen first: a unit chosen changes every number at once.
     this.settings = plain
     const done = await this.#drop(
-      'The settings could not be saved',
+      'Couldn’t save the settings',
       () => api.saveHealthSettings(plain),
       'both',
     )
@@ -2192,7 +2173,7 @@ class HealthState {
     if (!app.supportsHealth) return false
     const plain = { ...$state.snapshot(source), updatedAt: new Date().toISOString() }
     plain.name = plain.name.trim()
-    return this.#drop('The source could not be saved', () => api.saveHealthSource(plain), 'basics')
+    return this.#drop('Couldn’t save the source', () => api.saveHealthSource(plain), 'basics')
   }
 
   /**
@@ -2214,11 +2195,11 @@ class HealthState {
       `Delete “${source.name}”?`,
       fromPhoneApp
         ? 'Readings from that phone stop arriving here until Health is connected again in its app. The phone stays paired, and what it already brought stays.'
-        : 'Nothing else is sent through it. What it already brought stays.',
+        : 'It stops bringing new data. What it already brought stays.',
       'Delete',
       async () => {
         const gone = await this.#drop(
-          'The source could not be deleted',
+          'Couldn’t delete the source',
           () => api.deleteHealthSource(id),
           'basics',
         )
@@ -2241,7 +2222,7 @@ class HealthState {
   async importApple(): Promise<void> {
     if (!app.supportsHealth) return
     const status = await this.#save(
-      'The import could not be started',
+      'Couldn’t start the import',
       () => api.healthImportApple(),
       'none',
     )
@@ -2263,7 +2244,7 @@ class HealthState {
   ): Promise<boolean> {
     if (!app.supportsHealth) return false
     const status = await this.#save(
-      'The import could not be started',
+      'Couldn’t start the import',
       () => api.importAppleHealthFile(file, sourceId, trashAfter),
       'none',
     )
@@ -2282,10 +2263,10 @@ class HealthState {
   async importAppleUpload(file: File, sourceId: HealthSourceId | null = null): Promise<void> {
     if (!app.supportsHealth) return
     const status = await this.#save(
-      'The import could not be started',
+      'Couldn’t start the import',
       async () => {
         const [entry] = await addFiles([file], { origin: 'health', encrypted: true })
-        if (!entry) throw new Error('The export could not be uploaded.')
+        if (!entry) throw new Error('Couldn’t upload the export.')
         try {
           return await api.importAppleHealthFile(entry.id, sourceId, true)
         } catch (e) {
@@ -2333,7 +2314,7 @@ class HealthState {
    *  after, so the new readings show. */
   async syncSource(id: HealthSourceId): Promise<HealthIngestReport | null> {
     if (!app.supportsHealth) return null
-    return this.#save('The source could not be fetched', () => api.syncHealthSource(id), 'both')
+    return this.#save('Couldn’t get new data', () => api.syncHealthSource(id), 'both')
   }
 
   /** Import a file with an imported connector. Its times are in the window's
@@ -2362,7 +2343,7 @@ class HealthState {
 
   async cancelImport(): Promise<void> {
     if (!app.supportsHealth) return
-    await this.#drop('The import could not be stopped', () => api.cancelAppleImport(), 'none')
+    await this.#drop('Couldn’t stop the import', () => api.cancelAppleImport(), 'none')
     const status = await this.#readImport()
     if (status) await this.#watchImport(status)
   }
@@ -2371,11 +2352,7 @@ class HealthState {
     if (!app.supportsHealth) return
     const key = fdcKey.trim()
     if (!key) return
-    const done = await this.#drop(
-      'The key could not be saved',
-      () => api.saveHealthKeys(key),
-      'none',
-    )
+    const done = await this.#drop('Couldn’t save the key', () => api.saveHealthKeys(key), 'none')
     if (done) {
       await this.#loadKeys()
       notify.success('Food database key saved.', { key: 'health-keys' })
@@ -2384,11 +2361,7 @@ class HealthState {
 
   async clearKeys(): Promise<void> {
     if (!app.supportsHealth) return
-    const done = await this.#drop(
-      'The key could not be removed',
-      () => api.clearHealthKeys(),
-      'none',
-    )
+    const done = await this.#drop('Couldn’t remove the key', () => api.clearHealthKeys(), 'none')
     if (done) await this.#loadKeys()
   }
 
@@ -2549,7 +2522,7 @@ class HealthState {
       status = await api.appleImportStatus()
     } catch (e) {
       // Locked, or the shell went away: stop asking.
-      if (this.#importGen.isCurrent(token)) await this.#fail(e, 'The import could not be followed')
+      if (this.#importGen.isCurrent(token)) await this.#fail(e, 'Couldn’t follow the import')
       return
     }
     if (!this.#importGen.isCurrent(token)) return

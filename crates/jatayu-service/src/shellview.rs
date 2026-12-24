@@ -138,7 +138,7 @@ impl Service {
         let live = routines.iter().filter(|r| r.enabled).count();
         match (routines.len(), live) {
             (0, _) => None,
-            (_, 0) => Some("Assistant: every routine is switched off".into()),
+            (_, 0) => Some("Assistant: every routine is off".into()),
             (_, 1) => Some("Assistant: idle, 1 routine".into()),
             (_, n) => Some(format!("Assistant: idle, {n} routines")),
         }

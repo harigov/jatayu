@@ -163,7 +163,7 @@
   const everyAccount = $derived(
     !screener.open &&
       (mail.sendsView
-        ? mail.sendsView.list === 'outbox' && mail.sendsView.account === null
+        ? mail.sendsView.account === null
         : unifiedView && !!mail.mailbox && mail.mailbox.id !== unifiedMailboxId('inbox')),
   )
 
@@ -182,7 +182,9 @@
     }
     const sends = mail.sendsView
     if (sends?.list === 'scheduled') {
-      const waiting = mail.scheduled.filter((s) => s.draft.accountId === sends.account).length
+      const waiting = mail.scheduled.filter(
+        (s) => sends.account === null || s.draft.accountId === sends.account,
+      ).length
       return waiting > 0 ? `${waiting.toLocaleString()} waiting to send` : ''
     }
     if (sends?.list === 'outbox') {
@@ -194,7 +196,9 @@
     const box = mail.mailbox
     const unread = box ? mail.unreadCounts.get(box.id) : undefined
     if (unread === undefined) return ''
-    return unread > 0 ? `${unread.toLocaleString()} unread` : 'Nothing unread'
+    if (unread > 0) return `${unread.toLocaleString()} unread`
+    // Good news in an Inbox, and nothing to say in Sent or Trash.
+    return box?.role === 'inbox' ? 'Nothing unread' : ''
   })
 
   /** Each category chip's mark. `user` for Important, which is mail a
@@ -352,8 +356,7 @@
     }
   }
   let newsletterBarHidden = $state(readBarHidden())
-  const NEWSLETTER_TIP =
-    "Too many newsletters? Unsubscribe from their senders all at once. Some aren't newsletters? Select them and choose Not newsletters."
+  const NEWSLETTER_TIP = 'Unsubscribe from many senders at once.'
   function hideNewsletterBar() {
     newsletterBarHidden = true
     try {
@@ -491,9 +494,10 @@
    *  origins and failures, per `recentActionLine`'s own rule; oldest of the
    *  handful the backend sends last, so the most recent reads first. */
   const recentActionLines = $derived(
-    (mail.openThread?.recentActions ?? [])
-      .map(recentActionLine)
-      .filter((l): l is string => l !== null),
+    (mail.openThread?.recentActions ?? []).flatMap((action) => {
+      const text = recentActionLine(action)
+      return text === null ? [] : [{ text, failed: action.state.type === 'failed' }]
+    }),
   )
   /** (p) TODO: `summarize_thread` stays out of reach until the account's
    *  own `mailAi.summaries` switch is on -- see `mail-api.ts`'s TODO(p). */
@@ -703,13 +707,13 @@
     const refs = senders.map((s) => s.ref)
     return [
       {
-        label: `Remove all from ${who}…`,
+        label: `Trash all from ${who}…`,
         icon: 'trash',
         danger: true,
         run: () => openRemoveAll(refs, false),
       },
       unsubscribable && {
-        label: `Remove all from ${who} and unsubscribe…`,
+        label: `Trash all and unsubscribe…`,
         icon: 'mail-x',
         danger: true,
         run: () => openRemoveAll(refs, true),
@@ -762,7 +766,7 @@
       // First after Open on a follow-up: being done with what it is waiting
       // on is the one thing its place at the top asks of somebody.
       t.followUp && {
-        label: 'Not needed',
+        label: 'Remove from follow-ups',
         icon: 'tick',
         run: () => void mail.dismissFollowUp(t.id),
       },
@@ -778,7 +782,7 @@
         run: () => void mail.setPriority(t.id, t.category !== 'priority'),
       },
       vip && {
-        label: `Always priority from ${vip.name || vip.email}`,
+        label: `Always prioritize ${vip.name || vip.email}`,
         icon: 'flag',
         run: () => void mail.setCategoryFor(t.id, 'priority'),
       },
@@ -948,7 +952,7 @@
 
   /** "every account's Trash", or the one account's address it is in. */
   function emptyScope(box: Mailbox): string {
-    if (isUnifiedMailbox(box)) return `every account's ${mailboxDisplayName(box)}`
+    if (isUnifiedMailbox(box)) return `every account’s ${mailboxDisplayName(box)}`
     const address = accounts.account(box.accountId)?.address
     return address ? `${mailboxDisplayName(box)} for ${address}` : mailboxDisplayName(box)
   }
@@ -961,7 +965,7 @@
     if (count === null) return
     const name = mailboxDisplayName(box)
     if (count === 0) notify.success(`${name} was already empty`)
-    else notify.success(`Deleted ${plural(count, 'conversation')} for good`, { body: name })
+    else notify.success(`Deleted ${plural(count, 'conversation')} forever`, { body: name })
   }
 
   /** The picked threads, in list order -- see `mail.checked`. The follow-ups
@@ -1174,7 +1178,7 @@
       }
     }
     if (!offer) {
-      notify.info('This conversation names no way to unsubscribe.', { key: 'mail-unsubscribe' })
+      notify.info('This sender gives no way to unsubscribe.', { key: 'mail-unsubscribe' })
       return
     }
     unsubscribeAsk = { kind: 'one', ids: [only], offer }
@@ -1200,11 +1204,11 @@
         detail: [askedLine(offer.askedAt), offerDetail(offer)].filter(Boolean).join('. '),
         options: [
           {
-            label: web ? 'Open their page' : unsubscribeLabel(offer.via),
+            label: web ? 'Open their website' : unsubscribeLabel(offer.via),
             run: () => void unsubscribeOne(ids, offer, false),
           },
           {
-            label: web ? 'Open their page and archive' : 'Unsubscribe and archive',
+            label: web ? 'Open website and archive' : 'Unsubscribe and archive',
             run: () => void unsubscribeOne(ids, offer, true),
           },
         ],
@@ -1244,7 +1248,7 @@
     const promised = offer.via === 'web'
     if (promised && outcomes.length === 1 && page && !page.done && page.url) {
       if (await openExternal(page.url)) {
-        notify.info('Their page is open in your browser', {
+        notify.info('Their website is open in your browser', {
           key: 'mail-unsubscribe',
           body: 'Finish unsubscribing there.',
         })
@@ -1508,7 +1512,7 @@
       },
       { label: 'Label…', icon: 'tag', run: () => (mail.wantsLabel = [open.thread.id]) },
       !!offer && {
-        label: offer.askedAt ? 'Unsubscribed' : 'Unsubscribe',
+        label: offer.askedAt ? 'Unsubscribe again' : 'Unsubscribe',
         icon: 'mail-x',
         run: () => unsubscribeOpen(open.thread.id, offer),
       },
@@ -1517,12 +1521,12 @@
       ...bridgeItems(open, newest),
       SEP,
       canListen && {
-        label: listeningToOpen ? 'Stop reading aloud' : 'Listen to a summary of this thread',
+        label: listeningToOpen ? 'Stop reading aloud' : 'Listen to a summary',
         icon: listeningToOpen ? 'stop' : 'play',
         run: toggleListen,
       },
       canSummarize && {
-        label: 'Summarise',
+        label: 'Summarize',
         icon: 'sparkle',
         disabled: mail.summarizing,
         run: () => void mail.summarizeOpenThread(),
@@ -1590,7 +1594,7 @@
       },
       canSummarize && {
         id: 'summarise',
-        label: 'Summarise',
+        label: 'Summarize',
         icon: 'sparkle',
         busy: mail.summarizing,
         disabled: mail.summarizing,
@@ -1617,17 +1621,27 @@
       run: () => mail.toggleOnly(key),
     }))
 
-  /** The list's one bar: beside a pointer it is drawn over the list, on a
+  let listWidth = $state(0)
+  /** Is there room for every category to say its name? About what each
+   *  chip’s words and number take; where there is not, all but the open one
+   *  are their icons, named by their tooltips. */
+  function namesFit(views: ListBarView[]): boolean {
+    const taken = views.reduce((sum, v) => sum + v.label.length * 8 + 28 + (v.count ? 24 : 0), 32)
+    return taken <= listWidth
+  }
+
+  /** The list’s one bar: beside a pointer it is drawn over the list, on a
    *  phone it is the top bar. */
   const listSpec = $derived.by((): ListBarSpec => {
     const box = mail.mailbox
     const tabs = showTabs && !mail.sendsView && !mail.searchQuery.trim()
+    const views = tabs ? categoryViews() : undefined
     return {
       title: heading,
       detail: [everyAccount && 'All accounts', unreadLine].filter(Boolean).join(' · ') || undefined,
-      views: tabs ? categoryViews() : undefined,
+      views,
       viewsLabel: 'Mail categories',
-      compact: true,
+      compact: !namesFit(views ?? []),
       filter: filterable && !mail.sendsView ? filterMenu : undefined,
       active: (filterable && !mail.sendsView ? MAIL_ONLY : [])
         .filter((o) => mail.only.has(o.key))
@@ -1639,7 +1653,7 @@
       clear: () => mail.setOnly(new Set()),
       main: {
         id: 'compose',
-        label: 'Compose',
+        label: 'New message',
         icon: 'pencil',
         shortcut: 'app:new',
         run: () => void mail.compose(),
@@ -1647,11 +1661,7 @@
       actions: [
         {
           id: 'sync',
-          label: syncing
-            ? 'Syncing…'
-            : syncHint
-              ? `Sync now — last synced ${syncHint}`
-              : 'Sync now',
+          label: syncing ? 'Syncing…' : syncHint ? `Sync now. Last synced ${syncHint}` : 'Sync now',
           row: syncing ? undefined : { label: 'Sync now', hint: syncHint },
           icon: 'refresh',
           busy: syncing,
@@ -1666,7 +1676,7 @@
             !!mail.emptiableRole &&
             !!box &&
             (mail.threads.length > 0 || mail.only.size > 0) && {
-              label: `Empty ${mailboxDisplayName(box)}`,
+              label: `Empty ${mailboxDisplayName(box)}…`,
               icon: 'trash',
               danger: true,
               run: () => (mail.wantsEmpty = box),
@@ -1863,6 +1873,7 @@
     inert={phoneDetail}
     data-key-list
     data-mail-pane
+    bind:clientWidth={listWidth}
   >
     <ListBar spec={listSpec} />
 
@@ -1873,7 +1884,7 @@
 
     {#if screener.open}
       <MailScreener />
-    {:else if mail.sendsView?.list === 'scheduled' && mail.sendsView.account}
+    {:else if mail.sendsView?.list === 'scheduled'}
       <MailScheduled accountId={mail.sendsView.account} />
     {:else if mail.sendsView?.list === 'outbox'}
       <MailOutbox accountId={mail.sendsView.account} />
@@ -1883,10 +1894,10 @@
            they were picked from rather than in a reading pane of its own:
            the list keeps the whole width while they are. A phone's is the
            last thing in the list's section. -->
-        <ActionPane spec={bulkSpec} label="Actions for the picked conversations" />
+        <ActionPane spec={bulkSpec} label="Actions for the selected conversations" />
         <p class="bulk-hint">
-          Shift-click or <kbd>Shift</kbd>+<kbd>↓</kbd> picks a run of threads, {modKey}-click adds
-          or removes one, and <kbd>X</kbd> picks the one under the cursor.
+          Shift-click or <kbd>Shift</kbd>+<kbd>↓</kbd> selects a range, {modKey}-click adds one, and
+          <kbd>X</kbd> selects the highlighted one.
         </p>
       {/if}
       {#if newsletterTipShown}
@@ -1919,7 +1930,7 @@
         <div class="follow-note" role="status">
           <Icon name="info" size={13} />
           <span class="follow-note-text" title={followUpsNotice}>
-            Follow-ups aren't running. {followUpsNotice}
+            Follow-ups aren’t running. {followUpsNotice}
           </span>
           <button class="follow-note-link" onclick={() => panels.openSettings('sorting')}>
             Open settings
@@ -1953,7 +1964,7 @@
                   disabled={mail.searching}
                   onclick={() => void mail.loadMoreSearchResults()}
                 >
-                  Nothing yet — search further back
+                  Search further back
                 </button>
               {/if}
             {/snippet}
@@ -2041,7 +2052,7 @@
       />
     {/if}
     {#if phone.on && mail.checked.size > 0 && !mail.sendsView}
-      <ActionPane spec={bulkSpec} label="Actions for the picked conversations" />
+      <ActionPane spec={bulkSpec} label="Actions for the selected conversations" />
     {/if}
   </section>
 
@@ -2066,7 +2077,10 @@
           <span class="priority-mark"><Icon name="flag" size={12} /> Priority</span>
         {/if}
         {#if sorting.categoryOf(open.thread)}
-          <span class="sorted-mark" title="Sorted by the decision model">
+          <span
+            class="sorted-mark"
+            title={open.thread.sortedAs?.by === 'person' ? 'Sorted by you' : 'Sorted by Jatayu'}
+          >
             <Icon name="tag" size={12} />
             {sorting.categoryOf(open.thread)?.name}
           </span>
@@ -2085,7 +2099,7 @@
             onclick={() => unsubscribeOpen(open.thread.id, offer)}
           >
             <Icon name="mail-x" size={12} />
-            {offer.askedAt ? 'Unsubscribed' : 'Unsubscribe'}
+            {offer.askedAt ? 'Unsubscribe again' : 'Unsubscribe'}
           </button>
         {/if}
         {#if open.thread.category === 'newsletter'}
@@ -2094,7 +2108,7 @@
           <button
             class="meta-link"
             aria-haspopup="menu"
-            title="File this sender's mail somewhere else"
+            title="Move this sender to another category"
             onclick={(e) => menu.show(e, notNewsletterItems([open.thread.id], 'Move to '))}
           >
             Not a newsletter?
@@ -2113,7 +2127,7 @@
       {#if recentActionLines.length > 0}
         <p class="recent-actions dotted">
           {#each recentActionLines as line, i (i)}
-            <span class:failed={line.startsWith("Couldn't")}>{line}</span>
+            <span class:failed={line.failed}>{line.text}</span>
           {/each}
         </p>
       {/if}
@@ -2262,7 +2276,7 @@
     title={count === 1
       ? 'Delete this conversation forever?'
       : `Delete ${plural(count, 'conversation')} forever?`}
-    detail={`${count === 1 ? 'Its' : 'Their'} messages in ${where} are deleted for good, on the server too. This can't be undone.`}
+    detail={`${count === 1 ? 'Its' : 'Their'} messages in ${where} are deleted forever, from your mail account too. This can’t be undone.`}
     confirmLabel="Delete forever"
     onconfirm={confirmForever}
     oncancel={() => (mail.wantsForever = null)}
@@ -2272,7 +2286,7 @@
 {#if mail.wantsEmpty}
   <ConfirmDialog
     title={`Empty ${mailboxDisplayName(mail.wantsEmpty)}?`}
-    detail={`Everything in ${emptyScope(mail.wantsEmpty)} is deleted for good, on the server too. This can't be undone.`}
+    detail={`Everything in ${emptyScope(mail.wantsEmpty)} is deleted forever, from your mail account too. This can’t be undone.`}
     confirmLabel={`Empty ${mailboxDisplayName(mail.wantsEmpty)}`}
     onconfirm={() => void confirmEmpty()}
     oncancel={() => (mail.wantsEmpty = null)}

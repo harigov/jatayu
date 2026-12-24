@@ -210,7 +210,7 @@ pub(crate) async fn mail_part_bytes(
 ) -> jatayu_service::error::CommandResult<Vec<u8>> {
     use jatayu_service::error::{CommandError, codes};
     let id = MailMessageId::parse(message)
-        .map_err(|_| CommandError::new(codes::INVALID, "that is not a message id"))?;
+        .map_err(|_| CommandError::new(codes::INVALID, "that isn’t a message id"))?;
     match session {
         SessionHandle::Local(service) => {
             let vault = service.require_unlocked()?;
@@ -308,7 +308,7 @@ pub(super) fn respond_body(doc: jatayu_service::mail::view::BodyDocument) -> Res
         // anything inside the sandboxed frame -- see `ui/src/lib/mailview.ts`.
         .header("x-mail-images-hidden", doc.images_hidden.to_string())
         .body(doc.html.into_bytes())
-        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not build a response"))
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t build a response"))
 }
 
 /// The `mail/part` and `mail/img` response both paths build identically.
@@ -344,7 +344,7 @@ pub(super) fn respond_bytes(
     }
     builder
         .body(bytes)
-        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not build a response"))
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t build a response"))
 }
 
 #[cfg(test)]

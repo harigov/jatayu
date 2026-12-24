@@ -492,7 +492,7 @@ async fn a_goals_area_is_unsure_when_the_model_is_or_nothing_can_answer() {
             .await
             .unwrap();
     match got {
-        AreaSuggestion::Unsure { why } => assert!(why.contains("Small model"), "{why}"),
+        AreaSuggestion::Unsure { why } => assert!(why.contains("Fast model"), "{why}"),
         other => panic!("{other:?}"),
     }
 

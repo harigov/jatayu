@@ -86,7 +86,7 @@ class Transfer {
   async exportNow() {
     if (this.busy) return
     this.outcome = null
-    this.stage = { at: 'working', what: 'Gathering', done: 0, total: 0 }
+    this.stage = { at: 'working', what: 'Collecting', done: 0, total: 0 }
     try {
       const started = await api.startExport([...this.chosen], this.media)
       if (shellPresent()) {
@@ -101,7 +101,7 @@ class Transfer {
       const bytes = await this.pull(started.handle, started.bytes)
       download(started.name, bytes)
       this.stage = { at: 'idle' }
-      this.outcome = `${started.name} has been downloaded.`
+      this.outcome = `Downloaded ${started.name}.`
     } catch (e) {
       this.stage = { at: 'failed', message: message(e) }
     }
@@ -117,7 +117,7 @@ class Transfer {
       const chunk = await api.readExport(handle, offset)
       const bytes = decode(chunk.data)
       if (bytes.length === 0 && !chunk.done) {
-        throw new VaultError('internal', 'the export stopped part way through')
+        throw new VaultError('internal', 'The export stopped partway. Try again.')
       }
       out.set(bytes, offset)
       offset = chunk.offset
@@ -197,14 +197,14 @@ class Transfer {
   async importNow() {
     if (!this.incoming || this.busy) return
     const { handle, name } = this.incoming
-    this.stage = { at: 'working', what: 'Reading it in', done: 0, total: 0 }
+    this.stage = { at: 'working', what: 'Importing', done: 0, total: 0 }
     try {
       this.result = await api.runImport(handle, [...this.importing], this.mode)
       // `run_import` releases it on the way out, so this must not also be
       // handed to `reset` -- which is why the field is cleared directly.
       this.incoming = null
       this.stage = { at: 'idle' }
-      this.outcome = `Read ${name}.`
+      this.outcome = `Imported ${name}.`
     } catch (e) {
       this.stage = { at: 'failed', message: message(e) }
     }

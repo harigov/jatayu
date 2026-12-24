@@ -860,8 +860,8 @@ pub(crate) fn admin(cli: &Cli, cmd: &AdminCmd) -> Result<()> {
             let answer = run(&layout, json!({ "op": "token", "name": name }))?;
             let token = answer.get("token").and_then(Value::as_str).unwrap_or_default();
             eprintln!(
-                "An administrator's token reaches the admin routes only -- never anybody's \
-                 vault. It is shown once."
+                "An administrator’s token only reaches the admin routes, never anybody’s \
+                 vault. It’s shown once."
             );
             println!("{token}");
             Ok(())

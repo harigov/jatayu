@@ -43,7 +43,7 @@ for (const bad of ['', 'Alma', '-a', '.a', '_a', 'a/b', '../x', 'x'.repeat(33), 
   ok(`"${bad}" is not a handle`, !a.validHandle(bad))
 }
 check('an empty box is not scolded', a.handleProblem(''), null)
-check('upper case is said', a.handleProblem('Alma'), 'Use lower-case letters.')
+check('upper case is said', a.handleProblem('Alma'), 'Use lowercase letters.')
 check('a leading dash is said', a.handleProblem('-a'), 'Start with a letter or a digit.')
 check('a good handle has no problem', a.handleProblem('alma'), null)
 ok('three days is a length', a.validDays(3))
@@ -194,7 +194,7 @@ ok(
   'state: disabled says since',
   a
     .stateLabel({ state: 'disabled', disabledSince: '2026-11-03T12:00:00Z' }, now)
-    .startsWith('Disabled since'),
+    .startsWith('Off since'),
 )
 check('last seen: never', a.lastSeenLabel(null), 'Never')
 check('storage: unmeasured', a.storageLabel(null), 'Not measured yet')
@@ -203,11 +203,11 @@ check(
   a.storageLabel({ vaultBytes: 1024 * 1024, filesBytes: 1024 * 1024, measuredAt: '' }),
   '2.0 MB',
 )
-check('vault: open', a.vaultLabel({ state: 'active', open: true, deviceUnlock: false }), 'Open')
+check('vault: open', a.vaultLabel({ state: 'active', open: true, deviceUnlock: false }), 'Unlocked')
 check(
   'vault: shut, will reopen',
   a.vaultLabel({ state: 'active', open: false, deviceUnlock: true }),
-  'Locked since restart, will reopen by itself',
+  'Locked since restart, will unlock by itself',
 )
 check('vault: not for the invited', a.vaultLabel({ state: 'invited', open: false }), '–')
 check('no backup line', a.backupLabel(undefined), 'No copies yet')
@@ -298,12 +298,8 @@ ok(
   ),
 )
 ok('turning small on is', a.endpointsChanged(current, proposed))
-check(
-  'a slot summary for a tier',
-  a.slotSummary(proposed, 'medium'),
-  'Set: m2 at the default provider',
-)
-check('a slot summary for nothing', a.slotSummary(current, 'image'), 'Not set')
+check('a slot summary for a tier', a.slotSummary(proposed, 'medium'), 'm2 at the default provider')
+check('a slot summary for nothing', a.slotSummary(current, 'image'), 'Not set up')
 
 // ── who sees the page ─────────────────────────────────────────────────
 
@@ -340,7 +336,7 @@ check(
   errors.errorMessage(new Error('quota_reached: Your share is used up.')),
   'Your share is used up.',
 )
-check('errorMessage leaves other errors', errors.errorMessage(new Error('boom')), 'boom')
+check('errorMessage leaves other errors', errors.errorMessage(new Error('boom')), 'Boom')
 check(
   'tone: quiet, warn, full',
   [usage.usageTone(10, 100), usage.usageTone(80, 100), usage.usageTone(100, 100)],
@@ -420,7 +416,7 @@ check(
 check(
   'unavailable line',
   mirror.statusLine({ ...base, state: { state: 'unavailable', reason: 'the drive is away' } }),
-  'Not available: the drive is away.',
+  'Can’t reach the folder: the drive is away.',
 )
 check(
   'first pass not done',
@@ -473,7 +469,7 @@ check(
     { channel: 'ntfy', sent: true },
     { channel: 'email', sent: false },
   ]),
-  'Sent by ntfy. Email did not get through.',
+  'Sent by ntfy. Email didn’t get through.',
 )
 
 // ── the page's sources never reach for the vault's door ───────────────

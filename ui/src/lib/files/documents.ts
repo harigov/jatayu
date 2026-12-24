@@ -157,7 +157,7 @@ export const DOC_FORMAT_PHRASES: Readonly<Record<DocFormat, string>> = {
   csv: 'a table of values (CSV)',
   rtf: 'a Rich Text document',
   audio: 'a recording',
-  video: 'a film',
+  video: 'a video',
   image: 'a picture',
 }
 
@@ -177,7 +177,7 @@ const FORMAT_NAMES: Readonly<Record<DocFormat, string>> = {
   csv: 'CSV',
   rtf: 'Rich Text',
   audio: 'Recording',
-  video: 'Film',
+  video: 'Video',
   image: 'Picture',
 }
 

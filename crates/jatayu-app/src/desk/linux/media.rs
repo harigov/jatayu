@@ -77,14 +77,14 @@ impl Status {
 pub(in crate::desk) async fn control(action: MediaAction) -> Result<Option<NowPlaying>, String> {
     match tokio::time::timeout(PATIENCE, act(action)).await {
         Ok(result) => result,
-        Err(_) => Err("The player didn't answer.".to_string()),
+        Err(_) => Err("The player didn’t answer.".to_string()),
     }
 }
 
 async fn act(action: MediaAction) -> Result<Option<NowPlaying>, String> {
     let connection = Connection::session().await.map_err(|e| {
         tracing::debug!(error = %e, "no session bus to find a media player on");
-        "I can't reach the media players on this computer.".to_string()
+        "I can’t reach the media players on this computer.".to_string()
     })?;
     let mut names = player_names(&connection).await?;
     names.sort();
@@ -112,7 +112,7 @@ async fn act(action: MediaAction) -> Result<Option<NowPlaying>, String> {
             .map_err(|e| unreachable_player(&identity, &e))?;
         proxy.call::<_, _, ()>(method, &()).await.map_err(|e| {
             tracing::debug!(error = %e, player = %name, method, "a player declined");
-            format!("{identity} wouldn't do that.")
+            format!("{identity} wouldn’t do that.")
         })?;
         tokio::time::sleep(SETTLE).await;
     }
@@ -143,7 +143,7 @@ fn method_for(action: MediaAction) -> Option<&'static str> {
 
 fn unreachable_player(identity: &str, error: &zbus::Error) -> String {
     tracing::debug!(error = %error, player = identity, "a player stopped answering");
-    format!("{identity} isn't answering.")
+    format!("{identity} isn’t answering.")
 }
 
 /// A proxy to `interface` of the player at `name`, which asks the player
@@ -167,11 +167,11 @@ async fn proxy(
 async fn player_names(connection: &Connection) -> Result<Vec<String>, String> {
     let bus = zbus::fdo::DBusProxy::new(connection).await.map_err(|e| {
         tracing::debug!(error = %e, "could not talk to the session bus");
-        "I can't reach the media players on this computer.".to_string()
+        "I can’t reach the media players on this computer.".to_string()
     })?;
     let names = bus.list_names().await.map_err(|e| {
         tracing::debug!(error = %e, "could not list the session bus's names");
-        "I can't reach the media players on this computer.".to_string()
+        "I can’t reach the media players on this computer.".to_string()
     })?;
     Ok(players_among(names.iter().map(|name| name.as_str())))
 }

@@ -328,10 +328,7 @@ fn templates(calendars: bool) -> Vec<Template> {
                 days: Weekday::WEEKDAYS.to_vec(),
                 day_of_month: None,
             },
-            note: "Recommended. Gets ahead of what is waiting on you -- replies owed, meetings \
-                   to prepare for, deadlines with no time set aside -- and tells you only when \
-                   something needs you."
-                .into(),
+            note: "Recommended. Gets ahead of replies you owe and meetings coming up.".into(),
             available: true,
         },
         Template {
@@ -342,9 +339,7 @@ fn templates(calendars: bool) -> Vec<Template> {
                 days: Weekday::WEEKDAYS.to_vec(),
                 day_of_month: None,
             },
-            note: "Recommended, with the late-morning pass: the same look again after lunch, \
-                   for what has changed since."
-                .into(),
+            note: "Recommended with the late-morning one: the same check after lunch.".into(),
             available: true,
         },
         Template {
@@ -391,7 +386,7 @@ fn templates(calendars: bool) -> Vec<Template> {
                 days: vec![Weekday::Sun],
                 day_of_month: None,
             },
-            note: "A nudge towards what is already on the shelf.".into(),
+            note: "Picks a few things from your shelves and says why.".into(),
             available: true,
         },
         Template {

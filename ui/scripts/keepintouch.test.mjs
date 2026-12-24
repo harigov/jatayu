@@ -21,7 +21,7 @@ check('a month in days', every(30), 'Every 30 days')
 check('a quarter in days', every(91), 'Every 91 days')
 
 const friendly = (iso) => `<${iso}>`
-check('never caught up', lastLine({ lastContact: null }, friendly), 'No catch-up yet')
+check('never caught up', lastLine({ lastContact: null }, friendly), 'Not caught up yet')
 check(
   'with how',
   lastLine({ lastContact: '2026-10-03', lastVia: 'call' }, friendly),

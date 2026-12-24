@@ -89,11 +89,11 @@
   const fit = (score: number) => Math.min(1, Math.max(0, (score + 1) / 2))
 
   function scoreWord(score: number): string {
-    return `Score ${score > 0 ? '+' : ''}${score.toFixed(2)} on your criteria`
+    return `Match with your interests: ${Math.round(fit(score) * 100)}%`
   }
 
   // How many reasons a row has room to show; the rest are counted.
-  const REASONS = 3
+  const REASONS = 1
 
   function toggleQueued(rec: Recommendation) {
     const ref = { type: 'story', id: rec.story.id } as const
@@ -126,7 +126,7 @@
         run: () => void feed.toggleSaved(story.id),
       },
       {
-        label: queued ? 'Take out of Up Next' : 'Add to Up Next',
+        label: queued ? 'Remove from Up Next' : 'Add to Up Next',
         icon: 'queue-add',
         run: () => toggleQueued(rec),
       },
@@ -204,6 +204,7 @@
   {#if suggestions.length > 0}
     <div class="suggested">
       <span class="suggested-lead">Suggested from what you finish:</span>
+      <span>Add one to see more like it. +2 counts for more than +1.</span>
       {#each suggestions as suggestion (suggestion.id)}
         <div class="suggestion" title={suggestion.because}>
           <span class="suggestion-words">
@@ -213,8 +214,8 @@
           <span class="suggestion-actions">
             <button
               class="btn btn-sm"
-              title={suggestion.because || 'Rank by this'}
-              aria-label="Add “{suggestion.text}” to what you want more of"
+              title={suggestion.because || 'Show me more like this'}
+              aria-label="Add “{suggestion.text}” to your interests"
               onclick={() => void upnext.answerSuggestion(suggestion.id, true)}
             >
               Add
@@ -224,7 +225,7 @@
               aria-label="Never suggest “{suggestion.text}” again"
               onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
             >
-              Not for me
+              Dismiss
             </button>
           </span>
         </div>
@@ -237,8 +238,7 @@
   {:else if recs.length === 0}
     <EmptyState lead="Nothing to recommend.">
       {#snippet note()}
-        Recommended draws on what you have not read from what you follow. Follow a few more, or come
-        back after the next refresh.
+        Picks from your unread stories show here. Follow a few more sources.
       {/snippet}
       {#snippet action()}
         <button class="btn" onclick={() => feed.openDirectory()}>Browse podcasts and feeds</button>
@@ -346,7 +346,7 @@
           </div>
         {/if}
         {#if reasons.length > 0}
-          <div class="reasons" aria-label="Why it is here">
+          <div class="reasons" aria-label="Why this?">
             {#each reasons.slice(0, REASONS) as reason, i (i)}
               <span class="tag" title={reason}>{reason}</span>
             {/each}
@@ -366,7 +366,7 @@
         class="round"
         class:on={queued}
         aria-pressed={queued}
-        aria-label={queued ? 'Take it out of Up Next' : 'Add to Up Next'}
+        aria-label={queued ? 'Remove from Up Next' : 'Add to Up Next'}
         onclick={() => toggleQueued(rec)}
       >
         <Icon name={queued ? 'tick' : 'queue-add'} size={15} />
@@ -592,14 +592,12 @@
   .reasons {
     margin-top: 2px;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
-  /* A reason is a question somebody wrote, and a long line of them is
-     shortened here and whole in the tooltips. */
+  /* A reason is a question somebody wrote: the first is shown whole, and the
+     rest are counted and listed in the tooltip. */
   .reasons .tag + .tag::before {
     content: ' · ';
   }

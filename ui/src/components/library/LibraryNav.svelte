@@ -56,8 +56,8 @@
   function deleteDetail(kind: KindInfo): string {
     const n = kind.items
     return n > 0
-      ? `Its ${n} ${n === 1 ? 'item' : 'items'} go with it, along with everything you recorded about them. It goes to Recently deleted first, where it can be put back.`
-      : 'It goes to Recently deleted first, where it can be put back.'
+      ? `Its ${n} ${n === 1 ? 'item and its notes go' : 'items and their notes go'} too. You can restore it from Recently deleted.`
+      : 'You can restore it from Recently deleted.'
   }
 
   const stats = $derived(library.stats)
@@ -118,7 +118,7 @@
       },
       SEP,
       {
-        label: 'Colour',
+        label: 'Color',
         dot: kind.color,
         items: colourItems(kind.color, (color) => library.saveShelf({ ...shelfOnly(kind), color })),
       },
@@ -146,7 +146,7 @@
         label: 'Show in this list',
         icon: kind.visible ? 'tick' : 'hidden',
         checked: kind.visible,
-        hint: kind.visible ? undefined : `${kind.items} still on it`,
+        hint: kind.visible ? undefined : `${kind.items} ${kind.items === 1 ? 'item' : 'items'}`,
         run: () => library.saveShelf({ ...shelfOnly(kind), visible: !kind.visible }),
       },
       SEP,
@@ -189,7 +189,7 @@
         },
       },
       {
-        label: 'Favourites',
+        label: 'Favorites',
         icon: 'star',
         checked: library.favouritesOnly,
         run: () => {
@@ -223,6 +223,7 @@
     icon="layers"
     selected={library.shelf === null && !library.favouritesOnly}
     count={openEverywhere > 0 ? openEverywhere : null}
+    countTitle="Not finished yet"
     onclick={() => {
       library.favouritesOnly = false
       void library.selectShelf(null)
@@ -230,7 +231,7 @@
   />
 
   <SideRow
-    label="Favourites"
+    label="Favorites"
     selected={library.favouritesOnly}
     onclick={() => {
       library.favouritesOnly = true
@@ -253,6 +254,7 @@
       label={kind.name}
       selected={library.shelf === kind.id && !library.favouritesOnly}
       count={count && count.open > 0 ? count.open : null}
+      countTitle="Not finished yet"
       onclick={() => {
         library.favouritesOnly = false
         void library.selectShelf(kind.id)
@@ -285,7 +287,7 @@
       <SideRow
         label={kind.name}
         class="muted"
-        title="{kind.name} — hidden, {kind.items} {kind.items === 1 ? 'item' : 'items'} still on it"
+        title="{kind.name}: hidden, {kind.items} {kind.items === 1 ? 'item' : 'items'}"
         count={kind.items > 0 ? kind.items : null}
         onclick={() => library.saveShelf({ ...shelfOnly(kind), visible: true })}
         oncontextmenu={(e: MouseEvent) => menu.show(e, shelfMenu(kind))}
@@ -303,7 +305,7 @@
          makes somebody open a reading list again in November. -->
     <div class="tally">
       {#if stats.active > 0}
-        <div class="line"><b>{stats.active}</b> underway</div>
+        <div class="line"><b>{stats.active}</b> in progress</div>
       {/if}
       {#if stats.finishedThisYear > 0}
         <div class="line"><b>{stats.finishedThisYear}</b> finished this year</div>

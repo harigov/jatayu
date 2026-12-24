@@ -95,7 +95,7 @@
 
 <Sheet title="Compare photos" size="medium" {onclose}>
   {#if list.length === 0}
-    <p class="note">No check-in front photos yet.</p>
+    <p class="note">No front photos yet. Use Add photos on the body card, then compare here.</p>
   {:else}
     <div class="pair">
       {#each sides as side (side.key)}

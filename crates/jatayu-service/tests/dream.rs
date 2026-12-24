@@ -308,7 +308,7 @@ async fn a_dream_is_skipped_when_dreaming_is_switched_off() {
     let runs = vault.runs(&RunQuery::default()).unwrap();
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].outcome, Outcome::Skipped);
-    assert!(runs[0].reason.contains("switched off"), "got {:?}", runs[0].reason);
+    assert!(runs[0].reason.contains("is off in Settings"), "got {:?}", runs[0].reason);
     assert!(runs[0].seen, "a skip asks for no attention on the app bar");
 }
 
@@ -461,7 +461,7 @@ async fn the_digest_is_fenced_as_other_peoples_words_and_the_instructions_ask_fo
 
     // And the account it wrote is kept after the counts, on lines of its own.
     assert!(
-        run.summary.starts_with("0 proposals, 0 memories, 0 notes.\n\nNoticed:"),
+        run.summary.starts_with("0 suggestions, 0 memories, 0 notes.\n\nNoticed:"),
         "{:?}",
         run.summary
     );
@@ -783,7 +783,7 @@ async fn a_dream_run_by_hand_with_dreaming_off_closes_its_own_row() {
     let runs = vault.runs(&RunQuery::default()).unwrap();
     assert_eq!(runs.len(), 1, "skipped in place, not skipped beside");
     assert_eq!(runs[0].outcome, Outcome::Skipped);
-    assert!(runs[0].reason.contains("switched off"), "{:?}", runs[0].reason);
+    assert!(runs[0].reason.contains("is off in Settings"), "{:?}", runs[0].reason);
     assert!(model.requests.lock().unwrap().is_empty(), "no model call");
 }
 

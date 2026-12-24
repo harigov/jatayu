@@ -1790,6 +1790,23 @@
       ],
       "changes": null,
       "effect": "write",
+      "name": "check_receiving",
+      "orScope": null,
+      "returns": "void",
+      "scope": "accounts",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "AccountId"
+        }
+      ],
+      "changes": null,
+      "effect": "write",
       "name": "check_sending",
       "orScope": null,
       "returns": "void",

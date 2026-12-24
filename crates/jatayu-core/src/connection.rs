@@ -192,12 +192,12 @@ impl Connection {
             return Err(Error::Invalid("a connection needs a name".into()));
         }
         if self.name.chars().count() > 80 {
-            return Err(Error::Invalid("a connection's name is at most 80 characters".into()));
+            return Err(Error::Invalid("a connection’s name is at most 80 characters".into()));
         }
         match &self.transport {
             Transport::Http { url, headers } => {
                 let parsed = url::Url::parse(url.trim()).map_err(|_| {
-                    Error::Invalid(format!("\u{201c}{url}\u{201d} is not a web address"))
+                    Error::Invalid(format!("\u{201c}{url}\u{201d} isn’t a web address"))
                 })?;
                 if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
                     return Err(Error::Invalid(
@@ -240,7 +240,7 @@ impl Connection {
                 }
                 if env.iter().any(|e| !valid_env_name(e)) {
                     return Err(Error::Invalid(
-                        "an environment variable's name may use letters, digits and underscores"
+                        "an environment variable’s name may use letters, digits and underscores"
                             .into(),
                     ));
                 }
@@ -689,19 +689,19 @@ pub fn presets() -> Vec<Preset> {
         Preset {
             key: "slack".into(),
             name: "Slack".into(),
-            description: "Search and read channels, threads and DMs; send messages.".into(),
+            description: "Search and read channels and messages, and send them.".into(),
             transport: http("https://mcp.slack.com/mcp"),
             auth: oauth(&[], Some(SLACK_REDIRECT_PORT)),
             needs: vec![
                 need(
                     NeedKind::ClientId,
                     "Client ID",
-                    "From your Slack app's Basic Information page.",
+                    "From your Slack app’s Basic Information page.",
                 ),
                 need(NeedKind::ClientSecret, "Client secret", "From the same page."),
             ],
             help: format!(
-                "Slack's server only signs in through an app of your own. Create one at \
+                "Slack’s server only signs in through an app of your own. Create one at \
                  api.slack.com/apps, add http://127.0.0.1:{SLACK_REDIRECT_PORT}/callback as a \
                  redirect URL under OAuth & Permissions, and paste its client ID and secret here."
             ),
@@ -710,14 +710,14 @@ pub fn presets() -> Vec<Preset> {
         Preset {
             key: "google-drive".into(),
             name: "Google Drive".into(),
-            description: "Find, read and organise files in Drive.".into(),
+            description: "Find, read and organize files in Drive.".into(),
             transport: http("https://drivemcp.googleapis.com/mcp/v1"),
             auth: oauth(&["https://www.googleapis.com/auth/drive"], None),
             needs: vec![
                 need(NeedKind::ClientId, "Client ID", "A Google OAuth client of type Desktop app."),
                 need(NeedKind::ClientSecret, "Client secret", "From the same client."),
             ],
-            help: "Google's Drive server needs an OAuth client of your own. In a Google Cloud \
+            help: "Google Drive needs an OAuth client of your own. In a Google Cloud \
                    project, enable the Drive API and the Drive MCP API \
                    (drivemcp.googleapis.com), create an OAuth client of type Desktop app, and \
                    paste its ID and secret here."
@@ -749,9 +749,9 @@ pub fn presets() -> Vec<Preset> {
                 "Personal access token",
                 "A fine-grained token with access to the repositories you want it to see.",
             )],
-            help: "GitHub's server takes a personal access token. Create one under Settings → \
+            help: "GitHub takes a personal access token. Create one under Settings → \
                    Developer settings → Personal access tokens, with the repositories and \
-                   permissions you want the assistant to have."
+                   permissions you want Jatayu to have."
                 .into(),
             help_url: Some("https://github.com/settings/personal-access-tokens/new".into()),
         },
@@ -777,9 +777,8 @@ pub fn presets() -> Vec<Preset> {
             },
             auth: AuthMethod::None,
             needs: Vec::new(),
-            help: "Runs Chrome DevTools' MCP server with Node.js, which has to be installed. It \
-                   opens a Chrome window of its own; add --isolated to the arguments for a \
-                   throwaway profile, or --headless for no window."
+            help: "Needs Node.js. Opens its own Chrome window. Add --isolated to the arguments \
+                   for a temporary profile, or --headless for no window."
                 .into(),
             help_url: Some("https://github.com/ChromeDevTools/chrome-devtools-mcp".into()),
         },
@@ -791,7 +790,7 @@ pub fn presets() -> Vec<Preset> {
             auth: oauth(&[], None),
             needs: Vec::new(),
             help: "Signs in with your Datadog account in the browser. For a site other than US1, \
-                   change the address's host (mcp.datadoghq.eu, mcp.us3.datadoghq.com, …); add \
+                   change the address’s host (mcp.datadoghq.eu, mcp.us3.datadoghq.com, …); add \
                    ?toolsets=… to choose which tools it offers."
                 .into(),
             help_url: Some("https://docs.datadoghq.com/bits_ai/mcp_server/setup/".into()),
@@ -804,7 +803,7 @@ pub fn presets() -> Vec<Preset> {
             auth: oauth(&[], None),
             needs: Vec::new(),
             help:
-                "Paste the server's MCP address. Most sign in with OAuth in the browser; for one \
+                "Paste the server’s MCP address. Most sign in with OAuth in the browser; for one \
                    that takes a token or an API key, choose Token or Headers instead."
                     .into(),
             help_url: None,
@@ -821,8 +820,8 @@ pub fn presets() -> Vec<Preset> {
             },
             auth: AuthMethod::None,
             needs: Vec::new(),
-            help: "The command and its arguments, exactly as the server's instructions give them. \
-                   API keys go in environment variables, which are kept sealed."
+            help: "The command and its arguments, exactly as the server’s instructions give them. \
+                   Put API keys in environment variables. They’re encrypted."
                 .into(),
             help_url: None,
         },

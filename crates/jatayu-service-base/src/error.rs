@@ -97,7 +97,7 @@ pub fn require_models_admin(ctx: &crate::ctx::Ctx) -> CommandResult<()> {
     if jatayu_core::host::is_multi_user() && !ctx.holds(crate::ctx::Scope::Admin) {
         return Err(CommandError::new(
             codes::FORBIDDEN,
-            "models belong to the server; ask its administrator",
+            "only the server’s administrator can change models",
         ));
     }
     Ok(())

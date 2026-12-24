@@ -60,7 +60,7 @@ for (const topic of STARTER_TOPICS) {
 // ── The session and the topic lines ─────────────────────────────────────
 
 const plan = (cards, minutes) => ({ cards, minutes, due: cards, full: false })
-assert.equal(sessionLine(plan(0, 0)), 'Nothing to go over today')
+assert.equal(sessionLine(plan(0, 0)), 'Nothing due today')
 assert.equal(sessionLine(plan(1, 1)), '1 card · about 1 minute')
 assert.equal(sessionLine(plan(5, 4)), '5 cards · about 4 minutes')
 assert.equal(sessionLine(plan(1, 0)), '1 card · about 1 minute', 'never "about 0 minutes"')
@@ -71,11 +71,11 @@ const summary = (counts = {}, more = {}) => ({
   open: more.open ?? 0,
   any: more.any ?? false,
 })
-assert.equal(topicLine(summary()), 'Nothing in it yet')
-assert.equal(topicLine(summary({ cards: 34, waiting: 20 })), '34 cards · 20 waiting')
-assert.equal(topicLine(summary({ cards: 1, stuck: 1 })), '1 card · 1 stuck')
-assert.equal(topicLine(summary({}, { open: 1 })), '1 open')
-assert.equal(topicLine(summary({}, { any: true })), 'Nothing open', 'only finished cases')
+assert.equal(topicLine(summary()), 'Nothing here yet')
+assert.equal(topicLine(summary({ cards: 34, waiting: 20 })), '34 cards · 20 not started')
+assert.equal(topicLine(summary({ cards: 1, stuck: 1 })), '1 card · 1 needs rewriting')
+assert.equal(topicLine(summary({}, { open: 1 })), '1 in progress')
+assert.equal(topicLine(summary({}, { any: true })), 'Nothing in progress', 'only finished cases')
 assert.equal(topicLine(summary({ cards: 2 }, { topic: { paused: true } })), 'Paused · 2 cards')
 
 // ── What a row says, in every state ─────────────────────────────────────
@@ -103,8 +103,8 @@ assert.equal(gaveUp({ failure: 'It could not be written.', work: null }), true)
 assert.equal(gaveUp({ failure: 'It could not be written.' }), true, 'as an item has it')
 assert.equal(gaveUp({ failure: 'At its limit.', work: 'mark' }), false, 'only waiting')
 assert.equal(gaveUp({ failure: null, work: null }), false)
-assert.equal(line({ state: 'waiting' }), 'Waiting to be begun')
-assert.equal(line({ state: 'stuck' }), 'Stuck: missed four times in a row')
+assert.equal(line({ state: 'waiting' }), 'Not started')
+assert.equal(line({ state: 'stuck' }), 'Missed 4 times in a row')
 assert.equal(line({ state: 'retired' }), 'Put away')
 assert.equal(line({ state: 'learning' }), 'Not asked yet')
 assert.equal(line({ state: 'learning', due: '2026-12-22' }), 'Due')

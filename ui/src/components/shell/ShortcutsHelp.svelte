@@ -12,6 +12,7 @@
   // what works everywhere is after it, and the keys of the text editor last.
 
   import { EDITOR_KEYS } from '../../lib/editor/editor-keys'
+  import { help } from '../../lib/help/help.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { applicableBindings, spellings } from '../../lib/shell/shortcuts.svelte'
   import { app } from '../../lib/state.svelte'
@@ -84,14 +85,23 @@
       </section>
     {:else}
       <p class="hint">
-        No shortcut for that. <Kbd keys="mod+k" /> finds everything the app can do.
+        No shortcut for that. <Kbd keys="mod+k" /> finds everything Jatayu can do.
       </p>
     {/each}
   </div>
   {#snippet footer()}
     <span class="hint">
-      A letter is a letter while you are typing. <Kbd keys="mod+k" /> finds everything else by name.
+      Single letters work when you’re not typing. <Kbd keys="mod+k" /> finds everything by name.
     </span>
+    <span class="spacer"></span>
+    <button
+      type="button"
+      class="btn"
+      onclick={() => {
+        panels.shortcuts = false
+        help.show()
+      }}>Help</button
+    >
   {/snippet}
 </Sheet>
 

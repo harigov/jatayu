@@ -501,7 +501,7 @@ fn a_tracker_counting_health_is_not_there_for_a_caller_kept_from_health() {
         ("log_reading", json!({ "tracker_id": id, "value": 1 })),
     ] {
         let said = refused(&mcp, tool, args);
-        assert!(said.contains("not found"), "{tool}: {said}");
+        assert!(said.contains("no longer here"), "{tool}: {said}");
     }
     // (`set_target`, which could once make a Health-counting tracker, is
     // refused over MCP outright now, so it is not exercised here.)

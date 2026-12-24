@@ -33,7 +33,7 @@ static SPEC: Spec = Spec {
     label: "Journal",
     summary: "Every entry, in the journal it was written in, with its date, its tags and \
               the photographs and video in it.",
-    format: "Markdown with YAML front matter, one file per entry",
+    format: "Markdown, one file per entry",
     media: true,
     imports: true,
 };

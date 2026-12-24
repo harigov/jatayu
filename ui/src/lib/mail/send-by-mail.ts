@@ -26,7 +26,7 @@ export async function sendByMail(content: MailContent): Promise<void> {
   try {
     if (!(await app.goTo('mail'))) return
     if (await mail.composeWith(content)) return
-    notify.info('Add a mail account first, in Settings → Accounts.', { key: 'send-by-mail' })
+    notify.info('Add a mail account first in Settings → Accounts.', { key: 'send-by-mail' })
   } catch (e) {
     await handle(e)
   }

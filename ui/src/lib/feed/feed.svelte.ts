@@ -906,7 +906,7 @@ class FeedState {
   async markAllRead(): Promise<void> {
     const unread = this.visible.filter((s) => !s.read)
     if (unread.length === 0) {
-      this.note = 'Everything here is read already.'
+      this.note = 'Everything here is already read.'
       return
     }
     let ids: StoryId[]
@@ -930,7 +930,7 @@ class FeedState {
       return
     }
     if (ids.length === 0) {
-      this.note = 'Everything here is read already.'
+      this.note = 'Everything here is already read.'
       return
     }
     const marked = new Set(ids)
@@ -1023,7 +1023,7 @@ class FeedState {
     // Where there is no browser to hand it to -- a window on another
     // machine's vault -- the address is said instead, to copy.
     if (!(await openExternal(url))) {
-      this.note = `This window cannot open links. The address is ${url}`
+      this.note = `Can’t open links here. Copy this address: ${url}`
     }
   }
 
@@ -1054,7 +1054,7 @@ class FeedState {
 
   /** What a refresh says under the list. */
   #refreshNote(found: number, failed: number): string {
-    const trouble = failed > 0 ? `${plural(failed, 'source', 'sources')} could not be reached` : ''
+    const trouble = failed > 0 ? `${plural(failed, 'source', 'sources')} couldn’t be reached` : ''
     if (found > 0) {
       return `${plural(found, 'new story', 'new stories')}${trouble ? `, and ${trouble}` : ''}.`
     }
@@ -1172,7 +1172,7 @@ class FeedState {
       (s) => s.source.kind.type === 'mail' && s.source.kind.sender.toLowerCase() === email,
     )
     if (!source) {
-      notify.warn('That newsletter is not in the Feed any more', { key: 'feed-unsubscribed' })
+      notify.warn('That newsletter is no longer in the Feed.', { key: 'feed-unsubscribed' })
       return null
     }
     let outcomes: UnsubscribeOutcome[]
@@ -1965,7 +1965,7 @@ class FeedState {
    */
   async #fetchBody(story: Story, part?: StoryPart): Promise<RawBody> {
     const res = await fetch(this.bodyUrl(story, part), { cache: 'no-store' })
-    if (!res.ok) throw new Error(`could not load the story (${res.status})`)
+    if (!res.ok) throw new Error('Couldn’t load this story.')
     const imagesHidden = res.headers.get('x-news-images-hidden') === '1'
     const html = await res.text()
     return { html, imagesHidden, origin: bodyOriginOf(html) }

@@ -174,12 +174,12 @@ pub fn ready(vault: &Vault, story: StoryId) -> CommandResult<()> {
 fn writer_for(vault: &Vault, story: StoryId) -> CommandResult<ModelWriter> {
     linked_transcript(vault, story)?;
     let access = vault.model_access(ModelTier::Medium).map_err(|e| {
-        CommandError::new(codes::INVALID, format!("The article could not be written: {e}."))
+        CommandError::new(codes::INVALID, format!("Couldn’t write the article: {e}."))
     })?;
     let client = crate::llm::client_for(&access).map_err(|e| {
         CommandError::new(
             codes::INVALID,
-            format!("The article could not be written: the model could not be reached: {e}."),
+            format!("Couldn’t write the article: your AI provider couldn’t be reached: {e}."),
         )
     })?;
     Ok(ModelWriter { client, model: access.config.model.clone() })
@@ -195,7 +195,7 @@ fn linked_transcript(vault: &Vault, story: StoryId) -> CommandResult<(Story, Fil
     if !vault.file_is_present(file)? {
         return Err(CommandError::new(
             codes::INVALID,
-            "This episode's transcript is in the trash or gone from the files folder, so there \
+            "This episode’s transcript is in Recently deleted or gone from the files folder, so there \
              is nothing to write an article from. Transcribe it again.",
         ));
     }
@@ -224,7 +224,7 @@ pub(super) async fn write_with(
             let text = vault.read_file_text(file, MAX_TRANSCRIPT_BYTES).map_err(|e| {
                 CommandError::new(
                     codes::NOT_FOUND,
-                    format!("The episode's transcript could not be read: {e}."),
+                    format!("The episode’s transcript could not be read: {e}."),
                 )
             })?;
             let show = vault.news_source(found.source_id).map(|s| s.title).unwrap_or_default();
@@ -238,7 +238,7 @@ pub(super) async fn write_with(
     if lines.is_empty() {
         return Err(CommandError::new(
             codes::INVALID,
-            "The episode's transcript has no words in it, so there is nothing to write an \
+            "The episode’s transcript has no words in it, so there is nothing to write an \
              article from.",
         ));
     }
@@ -506,7 +506,7 @@ async fn article(
     let reply = ask(writer, ARTICLE_SYSTEM, &user).await?;
     let markdown = unfenced(&reply);
     if markdown.trim().is_empty() {
-        return Err(CommandError::new(codes::QUICK, "The model wrote nothing."));
+        return Err(CommandError::new(codes::QUICK, "Jatayu got no answer back. Try again."));
     }
     // A title is asked for; one that did not come is the episode's own.
     if markdown.trim_start().starts_with('#') {
@@ -892,7 +892,7 @@ mod tests {
     async fn a_reply_of_nothing_is_no_article_and_a_missing_title_is_the_episodes() {
         let writer = Scripted::new(vec![Ok("   \n".into())], "");
         let e = article(&writer, &context(), "words", false).await.unwrap_err();
-        assert_eq!(e.message, "The model wrote nothing.");
+        assert_eq!(e.message, "Jatayu got no answer back. Try again.");
 
         let writer = Scripted::new(vec![Ok("Just paragraphs.\n\nAnd more.".into())], "");
         let markdown = article(&writer, &context(), "words", false).await.unwrap();

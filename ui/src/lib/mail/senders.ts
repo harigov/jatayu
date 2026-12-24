@@ -36,28 +36,28 @@ export const SENDER_FILTERS: readonly FilterRule[] = [
   {
     id: 'likelySpam',
     label: 'Likely spam',
-    title: 'Several signs of spam at once, from nobody you have written to',
+    title: 'Several signs of spam at once, from somebody you’ve never written to',
     history: true,
     test: (s) => s.likelySpam && !s.blocked,
   },
   {
     id: 'neverRead',
     label: 'Never read',
-    title: 'You have not opened one email of theirs, in any folder',
+    title: 'You haven’t opened any of their messages, in any folder',
     history: true,
     test: (s) => s.history?.read === 0,
   },
   {
     id: 'neverAnswered',
     label: 'Never answered',
-    title: 'You have never written to them',
+    title: 'You’ve never written to them',
     history: true,
     test: (s) => !!s.history && !s.answered,
   },
   {
     id: 'unusualDomain',
     label: 'Unusual domain',
-    title: 'Not .com, .org, .ai or another ending mail usually comes from',
+    title: 'Ends in something unusual, not .com, .org or .ai',
     test: (s) => s.unusualDomain,
   },
   {
@@ -75,7 +75,7 @@ export const SENDER_FILTERS: readonly FilterRule[] = [
   {
     id: 'wroteOnce',
     label: 'Wrote once',
-    title: 'One email, and nothing before or since',
+    title: 'One message, and nothing before or since',
     history: true,
     test: (s) => s.history?.received === 1,
   },
@@ -114,7 +114,7 @@ export function filterCounts(
 export type SenderSort = 'emails' | 'unread' | 'quiet' | 'space'
 
 export const SENDER_SORTS: readonly { id: SenderSort; label: string }[] = [
-  { id: 'emails', label: 'Most emails' },
+  { id: 'emails', label: 'Most messages' },
   { id: 'unread', label: 'Most unread' },
   { id: 'quiet', label: 'Quiet longest' },
   { id: 'space', label: 'Most space' },
@@ -147,12 +147,12 @@ export function senderFacts(sender: InboxSender): string[] {
     signs.has('notVerified') && 'Sender not verified',
     signs.has('inSpam') && 'Some already in Spam',
     sender.unusualDomain && `.${ending} address`,
-    signs.has('generatedAddress') && 'Address made by a machine',
+    signs.has('generatedAddress') && 'Random-looking address',
     history &&
       (history.read === 0
         ? 'Never read'
         : `Read ${history.read.toLocaleString()} of ${history.received.toLocaleString()}`),
-    history && (sender.answered ? 'You have written to them' : 'Never answered'),
+    history && (sender.answered ? 'You’ve written to them' : 'Never answered'),
   ].filter((fact): fact is string => !!fact)
 }
 
@@ -203,7 +203,7 @@ export function senderMenu(deeds: SenderDeeds): MenuItem[] {
     categories && categories.length > 0
       ? { label: 'Move to category', icon: 'inbox', items: categories }
       : null,
-    run('Leave off this list', 'close', deeds.putAway),
+    run('Hide from this list', 'close', deeds.putAway),
     SEP,
     run('Unsubscribe…', 'mail-x', deeds.unsubscribe),
     run('Archive', 'archive', deeds.archive),
@@ -212,7 +212,7 @@ export function senderMenu(deeds: SenderDeeds): MenuItem[] {
     run(`Block ${them}`, 'ban', deeds.block),
     run(`Block everyone at ${blockDomain?.domain}`, 'ban', blockDomain?.run),
     SEP,
-    run(`Remove all from ${them}…`, 'trash', deeds.removeAll, { danger: true }),
+    run(`Trash all from ${them}…`, 'trash', deeds.removeAll, { danger: true }),
     run('Trash', 'trash', deeds.trash, { danger: true }),
   ])
 }

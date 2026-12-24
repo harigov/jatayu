@@ -233,7 +233,7 @@ pub fn validate_root(
         return Err(CommandError::new(
             codes::INVALID,
             "That is the files folder of a vault on this computer. Mixing the two would have the \
-             vault take the mirror's files for its own. Choose another folder.",
+             vault take the mirror’s files for its own. Choose another folder.",
         ));
     }
     match manifest::read(root)? {

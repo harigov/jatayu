@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { api } from '../../lib/api'
+  import InfoTip from '../settings/InfoTip.svelte'
   import { sentence } from '../../lib/settings/backup'
   import { meetings } from '../../lib/meetings/meetings.svelte'
   import {
@@ -90,7 +91,13 @@
 
 {#if spoke}
   <section class="spoke" aria-label="How you spoke">
-    <span class="eyebrow" title="Only for you">How you spoke</span>
+    <span>
+      <span class="eyebrow">How you spoke</span>
+      <InfoTip
+        label="About how you spoke"
+        text="Worked out from your own part of the recording. Only you see it."
+      />
+    </span>
 
     {#if figures.length > 0}
       <dl class="figures">
@@ -116,11 +123,11 @@
             <button class="mark" disabled={busy !== null} onclick={() => void rate(n)}>{n}</button>
           {/each}
         </div>
-        <span class="detail">The model’s score is shown once you have.</span>
+        <span class="detail">Rate it first, then see Jatayu’s score.</span>
       </div>
     {:else if eloquence}
       <div class="scores">
-        <p class="overall">Eloquence {scoreLabel(overallScore(eloquence))} of 10</p>
+        <p class="overall">Speaking score: {scoreLabel(overallScore(eloquence))} of 10</p>
         <ul>
           {#each scoreAreas(eloquence) as area (area.key)}
             <li>

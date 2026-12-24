@@ -375,7 +375,7 @@ assert.equal(isWebUrl(''), false)
   ]
   assert.equal(scopeTitle({ kind: 'all' }, sources), 'All')
   assert.equal(scopeTitle({ kind: 'folder', name: 'News' }, sources), 'News')
-  assert.equal(scopeTitle({ kind: 'folder', name: '' }, sources), 'Unfiled')
+  assert.equal(scopeTitle({ kind: 'folder', name: '' }, sources), 'Other')
   assert.equal(scopeTitle({ kind: 'source', id: 'c' }, sources), 'c')
   assert.equal(scopeTitle({ kind: 'source', id: 'gone' }, sources), 'Feed', 'a source that left')
   assert.equal(scopeUnread({ kind: 'all' }, sources), 9)
@@ -392,7 +392,7 @@ const mail = (sender, name) => ({ type: 'mail', sender, ...(name ? { name } : {}
 
 assert.deepEqual(
   FEED_KINDS.map((k) => KIND_LABELS[k]),
-  ['All', 'Newsletters', 'Feeds', 'Podcasts'],
+  ['All kinds', 'Newsletters', 'Sites', 'Podcasts'],
   'the chips, in the order they are drawn',
 )
 assert.deepEqual(Object.keys(KIND_NONE).sort(), ['feed', 'newsletter', 'podcast'])
@@ -570,10 +570,7 @@ assert.deepEqual(Object.keys(KIND_NONE).sort(), ['feed', 'newsletter', 'podcast'
   assert.deepEqual(found('the'), ['dl', 'algo', 'slow'], 'the order given is the order kept')
 }
 
-assert.equal(
-  NOT_NEWSLETTER_DETAIL,
-  'It goes from the Feed and will not be found again. Its emails stay in Mail.',
-)
+assert.equal(NOT_NEWSLETTER_DETAIL, 'It leaves the Feed. Its messages stay in Mail.')
 
 // ── what a row says ──────────────────────────────────────────────────────
 
@@ -727,7 +724,7 @@ assert.equal(clampPoints(150.4), 150)
     [
       ['Tech', 9],
       ['News', 2],
-      ['Unfiled', 2],
+      ['Other', 2],
     ],
     'most unread first, a quiet folder left out, ties by name',
   )
@@ -866,22 +863,22 @@ assert.equal(clampPoints(150.4), 150)
   const note = feed.notNewslettersNote
   assert.equal(
     note(['The Download'], 'other', { moved: 4, shared: 0 }).body,
-    'Its emails are now under Other in Mail.',
+    'Its messages are now under Other in Mail.',
   )
   assert.equal(
     note(['The Download'], 'other', { moved: 0, shared: 1 }).body,
-    'Its emails stay in Newsletters in Mail: another newsletter in the Feed comes from the same address.',
+    'Its messages stay in Newsletters: another newsletter shares the sender.',
     'a sibling newsletter from the same address keeps the mail where it is',
   )
   assert.match(
     note(['A', 'B'], 'important', { moved: 3, shared: 1 }).body,
-    /^Moved 3 emails to Important in Mail\. Mail from an address another newsletter/,
+    /^Moved 3 messages to People\. Senders shared with another newsletter/,
   )
   assert.equal(
     note(['A', 'B'], 'other', { moved: 0, shared: 0 }).body,
-    'They had no emails in Mail to move.',
+    'There were no messages in Mail to move.',
   )
-  assert.equal(note(['A'], null).body, 'Its emails stay where they were in Mail.')
+  assert.equal(note(['A'], null).body, 'Its messages stay where they were in Mail.')
   assert.equal(note(['A', 'B'], null).title, 'Took 2 sources out of the Feed')
 }
 
@@ -987,15 +984,15 @@ assert.equal(clampPoints(150.4), 150)
   assert.equal(bare.kind, 'criteria', 'still links to Settings')
   assert.ok(!/newest first/.test(bare.text), 'it is no longer newest first')
   assert.match(bare.text, /shows you finish/)
-  assert.match(bare.text, /suggestion/)
-  assert.match(rankingNote(null, on([], false, [{ id: 'a' }])).text, /suggested phrase/)
+  assert.match(bare.text, /Add your interests/)
+  assert.match(rankingNote(null, on([], false, [{ id: 'a' }])).text, /suggested interests/)
   const noJudge = rankingNote(
     { judge: null, ranked: 0, waiting: 0, problem: null },
     on([{ id: 'c', text: 'x', weight: 1 }]),
   )
   assert.equal(noJudge.kind, 'judge')
   assert.ok(!/newest first/.test(noJudge.text), 'without a model it is by what you finish')
-  assert.match(noJudge.text, /what you finish/)
+  assert.match(noJudge.text, /needs a model/)
   assert.match(
     rankingNote(null, { ranking: { enabled: false, criteria: [], goals: false } }).text,
     /newest first/,

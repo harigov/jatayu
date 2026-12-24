@@ -157,12 +157,12 @@
     return tidyMenu([
       { label: 'Add a card…', icon: 'plus', run: () => (adding = true) },
       {
-        label: board.editing ? 'Stop arranging' : 'Arrange this page',
+        label: board.editing ? 'Done arranging' : 'Arrange this page',
         icon: 'grip',
         run: () => (board.editing = !board.editing),
       },
       {
-        label: 'Put the page back as it was',
+        label: 'Restore default cards',
         icon: 'refresh',
         danger: true,
         run: () => board.restoreDefaults(),
@@ -220,8 +220,8 @@
     {#if placing}
       <div class="placing" role="status">
         <span>
-          Choose where <b>{specOf(placing).label}</b> goes: {phone.on ? 'tap' : 'click'} a card to put
-          it in front of it, or the space at the end.
+          Where should <b>{specOf(placing).label}</b> go? {phone.on ? 'Tap' : 'Click'} a card to place
+          it before, or choose the end.
         </span>
         <button class="btn btn-outline btn-sm" onclick={() => (placing = null)}>Cancel</button>
       </div>
@@ -235,7 +235,7 @@
           <div class="bare-actions">
             <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
             <button class="btn" onclick={() => board.restoreDefaults()}>
-              Put the page back as it was
+              Restore default cards
             </button>
           </div>
         {/snippet}
@@ -283,7 +283,7 @@
                    sliver nobody can hit, and a card is a target. -->
               <button
                 class="target"
-                aria-label="Put {specOf(placing).label} in front of {specOf(w.type).label}"
+                aria-label="Put {specOf(placing).label} before {specOf(w.type).label}"
                 onclick={() => place(w.id)}
               >
                 <span><Icon name="plus" size={14} /> Put it here</span>

@@ -356,11 +356,11 @@ assert.deepEqual(ids(jobs.watching), ['job-4'], 'a watch that has stopped is not
 // The words a watch's card is made of.
 {
   const at = Date.parse('2026-11-20T12:00:00Z')
-  assert.equal(nextLookText('2026-11-20T12:03:00Z', at), 'Next look in 3 min')
-  assert.equal(nextLookText('2026-11-20T12:00:20Z', at), 'Next look in under a minute')
-  assert.equal(nextLookText('2026-11-20T11:59:00Z', at), 'Looking now', 'past is looking')
-  assert.equal(nextLookText('2026-11-20T13:30:00Z', at), 'Next look in 1h 30m')
-  assert.equal(nextLookText(null, at), 'Waiting for its next look')
+  assert.equal(nextLookText('2026-11-20T12:03:00Z', at), 'Next check in 3 min')
+  assert.equal(nextLookText('2026-11-20T12:00:20Z', at), 'Next check in under a minute')
+  assert.equal(nextLookText('2026-11-20T11:59:00Z', at), 'Checking now', 'past is looking')
+  assert.equal(nextLookText('2026-11-20T13:30:00Z', at), 'Next check in 1h 30m')
+  assert.equal(nextLookText(null, at), 'Waiting for its next check')
 
   assert.equal(everyText(5), '5 min')
   assert.equal(everyText(0), '5 min', 'zero is the default')
@@ -386,21 +386,21 @@ assert.deepEqual(ids(jobs.watching), ['job-4'], 'a watch that has stopped is not
   assert.equal(notifyText('when it finishes or fails'), 'when it finishes or fails')
   assert.equal(notifyText('  '), 'any change worth knowing', 'nothing said is any change')
   assert.equal(notifyText(undefined), 'any change worth knowing')
-  assert.equal(troubleText(1, ''), 'The last look failed')
+  assert.equal(troubleText(1, ''), 'The last check failed')
   assert.equal(
     troubleText(3, 'no answer from GitHub'),
-    'The last 3 looks failed: no answer from GitHub',
+    'The last 3 checks failed: no answer from GitHub',
   )
 
   assert.equal(sentToText({ delivered: false }), 'Not sent yet')
   assert.equal(sentToText({ delivered: true, sentTo: ['phone'] }), 'Sent to your phone')
   assert.equal(
     sentToText({ delivered: true, sentTo: ['thread', 'phone', 'voice'] }),
-    'Sent to the thread, your phone and the voice session',
+    'Sent to this chat, your phone and your voice chat',
   )
   assert.equal(
     sentToText({ delivered: true, sentTo: ['thread', 'held'] }),
-    'Sent to the thread · To be spoken when quiet hours end',
+    'Sent to this chat · To be spoken when quiet hours end',
   )
   assert.equal(sentToText({ delivered: true }), '', 'sent nowhere in particular says nothing')
 }

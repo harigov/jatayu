@@ -60,7 +60,7 @@ export function lastLine(
   p: Pick<PersonDue, 'lastContact' | 'lastVia'>,
   friendly: (iso: string) => string,
 ): string {
-  if (!p.lastContact) return 'No catch-up yet'
+  if (!p.lastContact) return 'Not caught up yet'
   const how = p.lastVia ? VIA_PHRASES[p.lastVia] : ''
   return `Last caught up ${friendly(p.lastContact)}${how ? ` ${how}` : ''}`
 }
@@ -75,7 +75,7 @@ export function catchUpSource(source: LogSource | null | undefined): string {
     case 'event':
       return 'From your calendar'
     case 'task':
-      return 'From a task you ticked off'
+      return 'From a task you checked off'
     default:
       return ''
   }

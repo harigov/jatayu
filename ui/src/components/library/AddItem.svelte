@@ -281,7 +281,7 @@
     {#if looksThingsUp(kind)}
       <IconButton
         icon="sparkle"
-        label="Look up details online"
+        label="Look up cover and details online. Your search words are sent out."
         size={phone.on ? 'medium' : 'small'}
         on={enrich}
         filled={enrich}
@@ -311,7 +311,7 @@
   {#if picking}
     <FilePicker
       title="Add from a file"
-      note="Choose a document in your files. It goes on the {kind.name} shelf, filled in from what the file says about itself."
+      note="Pick a document from Files. It goes on the {kind.name} shelf, with its title and author filled in."
       onchoose={addFromFile}
       onclose={() => (picking = false)}
     />
@@ -358,7 +358,7 @@
              it: Enter still adds what was typed. -->
         <div class="status err">{searchError}</div>
       {:else if !searching && hits.length === 0 && draft.trim().length > 1}
-        <div class="status">Nothing found. Press Enter to add it anyway.</div>
+        <div class="status">No matches. Press Enter to add it anyway.</div>
       {/if}
     </div>
   {/if}

@@ -79,7 +79,7 @@
   {#if loading && !progress}
     <Loading />
   {:else if failed && !progress}
-    <p class="small dim" role="status">Could not work out the week just now.</p>
+    <p class="small dim" role="status">Can’t work out this week. Try again later.</p>
   {:else if progress}
     <ul class="week">
       {#each week(progress) as line (line)}<li>{line}</li>{/each}

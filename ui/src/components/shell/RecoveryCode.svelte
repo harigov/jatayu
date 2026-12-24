@@ -1,31 +1,35 @@
 <script lang="ts">
-  // "Your recovery code": the one page that is shown exactly once.
+  // The recovery code: the one page that is shown exactly once.
   //
-  // The code is a second key to the vault, made when somebody joins a server
-  // or asks for one in Settings. The server keeps nothing that could stand in
-  // for it -- not its owner, not anybody -- so a person who forgets their
-  // password and has lost this code has lost their journal. That is said
-  // plainly here, and the way on is a box to tick, so the page cannot be
-  // clicked past by accident.
+  // The code is a second key to the vault, made with a new vault, when
+  // somebody joins a server, or when they ask for one in Settings. Nothing
+  // keeps a copy, so a person who forgets their password and has lost this
+  // code has lost what is inside. That is said plainly, and the way on is a
+  // box to tick, so the page can't be clicked past by accident.
   //
-  // Full-screen, over everything (a `fixed` layer), so the same page serves
-  // the sign-up flow (`app.screen === 'recovery'`) and Settings.
-  import Logo from '../ui/Logo.svelte'
+  // Full-screen, over everything (a `fixed` layer), in the first run's frame,
+  // so the same page serves the first run, joining a server and Settings.
+  import { app } from '../../lib/state.svelte'
+  import Stage from '../onboarding/Stage.svelte'
 
   let {
     code,
     onDone,
-    heading = 'Your recovery code',
+    onWithout = null,
+    heading = 'Save your recovery code',
   }: {
     code: string
-    /** Called when they have written it down and chosen to go on. */
+    /** Called when they have saved it and chosen to go on. */
     onDone: () => void | Promise<void>
+    /** Go on without one, which undoes it: offered with a new vault. */
+    onWithout?: (() => void | Promise<void>) | null
     heading?: string
   } = $props()
 
-  let wrote = $state(false)
+  let saved = $state(false)
   let copied = $state(false)
   let busy = $state(false)
+  let sure = $state(false)
 
   /**
    * The code in groups of four, which is how somebody copies it onto paper
@@ -60,160 +64,121 @@
     }
   }
 
-  async function go() {
-    if (!wrote || busy) return
+  async function go(then: () => void | Promise<void>) {
+    if (busy) return
     busy = true
     try {
-      await onDone()
+      await then()
     } finally {
       busy = false
     }
   }
 </script>
 
-<div class="recovery" role="dialog" aria-modal="true" aria-label={heading}>
-  <div class="card">
-    <div class="mark no-print"><Logo size={46} tile /></div>
-    <h1>{heading}</h1>
-    <p class="lead">
-      If you forget your password, this code is the only other way back into your vault. Write it
-      down and keep it somewhere safe. It is shown <strong>once</strong>, and this is the only time.
-    </p>
-
-    <p class="code" aria-label="Recovery code" data-testid="recovery-code">
-      {#each groups as group, i (i)}<span class="group">{group}</span>{/each}
-    </p>
-
-    <div class="actions no-print">
-      <button class="btn btn-outline" type="button" onclick={copy}
-        >{copied ? 'Copied' : 'Copy'}</button
-      >
-      <button class="btn btn-outline" type="button" onclick={print}>Print</button>
-    </div>
-
-    <p class="plain">
-      Nobody, not even the person who runs this server, can get you back in without it. They cannot
-      read your journal, and they cannot reset your password for you.
-    </p>
-
-    <label class="check-row no-print">
-      <input type="checkbox" bind:checked={wrote} />
-      <span>I wrote it down</span>
-    </label>
-
-    <button
-      class="btn btn-primary wide no-print"
-      type="button"
-      onclick={go}
-      disabled={!wrote || busy}
+<div
+  class="recovery"
+  class:over={app.screen !== 'recovery'}
+  role="dialog"
+  aria-modal="true"
+  aria-label={heading}
+>
+  {#if sure && onWithout}
+    <Stage
+      mark={{ app: 'lock', tint: 'var(--accent)' }}
+      title="Go without a recovery code?"
+      line="If you forget your password, nobody can open this again, not even you. You can make a code later in Settings → Security."
+      next={{ label: 'Keep my code', run: () => (sure = false) }}
+      later={{ label: 'Continue without a code', run: () => go(onWithout) }}
+    />
+  {:else}
+    <Stage
+      mark={{ app: 'lock', tint: 'var(--accent)' }}
+      title={heading}
+      line="If you forget your password, this code is the only other way in. Keep it on paper or in a password manager, not just on this {app
+        .boot?.capabilities?.runPrograms === false
+        ? 'phone'
+        : 'computer'}. You can make a new one in Settings → Security."
+      next={{ label: 'Continue', busy, disabled: !saved, run: () => go(onDone) }}
+      later={onWithout ? { label: 'Go without one', run: () => (sure = true) } : null}
     >
-      {busy ? 'One moment…' : 'Continue'}
-    </button>
-  </div>
+      <p class="code" aria-label="Recovery code" data-testid="recovery-code">
+        {#each groups as group, i (i)}<span class="group">{group}</span>{/each}
+      </p>
+      <div class="actions">
+        <button class="btn btn-outline" type="button" onclick={copy}
+          >{copied ? 'Copied' : 'Copy'}</button
+        >
+        <button class="btn btn-outline" type="button" onclick={print}>Print</button>
+      </div>
+      <label class="check-row">
+        <input type="checkbox" bind:checked={saved} />
+        <span>I’ve saved it somewhere safe</span>
+      </label>
+      {#if app.onSharedServer}
+        <p class="hint">
+          The person who runs this server can’t read what’s yours, and can’t reset your password.
+        </p>
+      {/if}
+    </Stage>
+  {/if}
 </div>
 
 <style>
   .recovery {
     position: fixed;
     inset: 0;
+    /* Under the window's own buttons, which stay on every full screen. */
+    z-index: 30;
+    background: var(--stage);
+  }
+  .over {
     z-index: 1000;
-    display: grid;
-    place-items: center;
-    overflow-y: auto;
-    background: var(--backdrop);
   }
-
-  .card {
-    width: min(460px, 100%);
-    padding: var(--sp-8) var(--sp-6) var(--sp-6);
-    text-align: center;
-  }
-
-  .mark {
-    display: flex;
-    justify-content: center;
-    margin-bottom: var(--sp-4);
-  }
-
-  h1 {
-    font-size: var(--text-2xl);
-    font-weight: 600;
-    letter-spacing: var(--track-title);
-  }
-
-  .lead,
-  .plain {
-    margin: var(--sp-3) 0 0;
-    font-size: var(--text-sm);
-    line-height: 1.55;
-    color: var(--fg-muted);
-  }
-
   .code {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: var(--sp-2) var(--sp-3);
-    margin: var(--sp-5) 0 var(--sp-3);
-    padding: var(--sp-4);
+    margin: 0 0 var(--sp-3);
+    padding: var(--sp-5);
+    border-radius: var(--radius-lg);
     background: var(--bg-sunken);
-    border-radius: var(--radius);
     font-family: var(--font-mono);
     font-size: var(--text-lg);
     letter-spacing: 0.08em;
     user-select: all;
   }
-
   .actions {
     display: flex;
     justify-content: center;
     gap: var(--sp-2);
-    margin-bottom: var(--sp-4);
   }
-
   .check-row {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin-top: var(--sp-5);
-    font-size: var(--text-sm);
-    cursor: pointer;
+    justify-content: center;
+    margin-top: var(--sp-6);
+  }
+  .hint {
+    margin: var(--sp-5) 0 0;
+    text-align: center;
   }
 
-  .wide {
-    width: 100%;
-    height: var(--ctl-lg);
-    margin-top: var(--sp-4);
-  }
-
-  :global([data-phone]) .recovery {
-    padding: calc(var(--safe-top) + var(--sp-4)) calc(var(--safe-right) + var(--sp-4))
-      calc(var(--safe-bottom) + var(--sp-4)) calc(var(--safe-left) + var(--sp-4));
-  }
-  :global([data-phone]) .wide {
-    height: 44px;
-  }
-
-  /* On paper: the code and the sentence about it, nothing else. */
+  /* On paper: the code and the words about it, nothing else. */
   @media print {
-    .no-print {
-      display: none !important;
-    }
     .recovery {
       position: static;
+      color: #000;
       background: #fff;
     }
-    .card {
-      color: #000;
+    .recovery :global(footer),
+    .recovery :global(.mark),
+    .actions,
+    .check-row {
+      display: none !important;
     }
     .code {
-      background: #fff;
-      color: #000;
       border: 1px solid #000;
-    }
-    .lead,
-    .plain {
       color: #000;
+      background: #fff;
     }
   }
 </style>

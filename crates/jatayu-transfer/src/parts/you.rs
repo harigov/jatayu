@@ -29,7 +29,7 @@ pub static YOU: YouPart = YouPart;
 static SPEC: Spec = Spec {
     id: "you",
     label: "You",
-    summary: "The handful of facts the assistant knows about you by being told: your name, \
+    summary: "What you’ve told Jatayu about yourself: your name, \
               where you live, how you describe yourself. No passwords and no keys.",
     format: "One Markdown page",
     media: false,

@@ -717,12 +717,12 @@ function playFrame(utterance, rate, samples, extra = 0) {
   check('typing is refused, by id', refuseRequest({ type: 'typeText', id: 4, text: 'hi' }), {
     type: 'typeResult',
     id: 4,
-    error: 'This device cannot type.',
+    error: 'This device can’t type.',
   })
   check('so is reading a selection', refuseRequest({ type: 'selectedText', id: 5 }), {
     type: 'selectionResult',
     id: 5,
-    error: 'This device cannot read a selection.',
+    error: 'This device can’t read a selection.',
   })
   check('anything else needs no answer', refuseRequest({ type: 'chime' }), null)
 
@@ -731,7 +731,7 @@ function playFrame(utterance, rate, samples, extra = 0) {
     microphoneTrouble({ name: 'NotAllowedError' }).includes('Allow the microphone'),
   )
   ok('no microphone', microphoneTrouble({ name: 'NotFoundError' }).startsWith('No microphone'))
-  ok('in use', microphoneTrouble({ name: 'NotReadableError' }).includes('Another app'))
+  ok('in use', microphoneTrouble({ name: 'NotReadableError' }).includes('any app using it'))
   ok('anything else reads as refused', microphoneTrouble('?').includes('Allow the microphone'))
 }
 
@@ -1049,13 +1049,13 @@ const frame = () => new ArrayBuffer(960)
   check('typing is refused', socket.texts().at(-1), {
     type: 'typeResult',
     id: 8,
-    error: 'This device cannot type.',
+    error: 'This device can’t type.',
   })
   socket.say({ type: 'selectedText', id: 9 })
   check('and so is a selection', socket.texts().at(-1), {
     type: 'selectionResult',
     id: 9,
-    error: 'This device cannot read a selection.',
+    error: 'This device can’t read a selection.',
   })
   socket.onmessage({ data: 'not json' })
   socket.onmessage({ data: new ArrayBuffer(3) })
@@ -1107,7 +1107,7 @@ const frame = () => new ArrayBuffer(960)
   check(
     'unreachable',
     [error.code, error.message],
-    ['network', 'Could not reach the computer for a voice conversation.'],
+    ['network', 'Can’t reach your computer for voice chat.'],
   )
   check('no events', events, [])
   await letGo('unreachable', socket)

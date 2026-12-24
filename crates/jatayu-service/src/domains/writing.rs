@@ -287,7 +287,7 @@ async fn answer_to(
     .await?;
     let text = answer.get("text").and_then(Value::as_str).unwrap_or_default();
     if text.trim().is_empty() {
-        return Err(CommandError::new(codes::QUICK, "the model gave back nothing"));
+        return Err(CommandError::new(codes::QUICK, "Jatayu got no answer back. Try again."));
     }
     Ok(text.replace("\r\n", "\n").trim().to_string())
 }
@@ -312,8 +312,9 @@ async fn ask(
     app: Option<&str>,
     context: Option<&str>,
 ) -> CommandResult<String> {
-    let client = crate::llm::client_for(access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     // Windows applications hand over `\r\n`. The model is shown `\n` and the
     // paste gets back what the selection had.
     let crlf = original.contains("\r\n");
@@ -470,8 +471,9 @@ async fn write_up(
     words: &[String],
     context: Option<&str>,
 ) -> CommandResult<String> {
-    let client = crate::llm::client_for(access)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(access).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt_within(
         client,
         &access.config.model,

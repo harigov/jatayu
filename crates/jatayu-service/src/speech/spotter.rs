@@ -257,7 +257,7 @@ impl Model {
             match layer {
                 LayerHeader::Conv { cin, cout, kt, kf, pad_f, weight, bias, act, slope, floor } => {
                     if *cin != channels {
-                        return Err(bad("a layer's channels do not follow on"));
+                        return Err(bad("a layer’s channels do not follow on"));
                     }
                     let f_out = (freq + 2 * pad_f + 1)
                         .checked_sub(*kf)
@@ -309,7 +309,7 @@ impl Model {
                                 return Err(bad("a dense layer is not a matrix"));
                             };
                             if inputs != width {
-                                return Err(bad("the head's layers do not follow on"));
+                                return Err(bad("the head’s layers do not follow on"));
                             }
                             width = outputs;
                             HeadLayer::Dense {

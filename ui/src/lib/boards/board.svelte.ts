@@ -164,7 +164,7 @@ export class AppBoard implements Board {
   }
 
   restoreDefaults() {
-    boards.reset(this.id)
+    boards.resetWithUndo(this.id, () => this.#borrow())
     this.#borrow()
   }
 

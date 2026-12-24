@@ -216,7 +216,7 @@ fn refuse_under_test() -> CommandResult<()> {
     if jatayu_vault::under_test() {
         return Err(CommandError::new(
             "no_keychain",
-            "a test may not use this computer's keychain",
+            "a test may not use this computer’s keychain",
         ));
     }
     Ok(())
@@ -269,7 +269,7 @@ pub fn set_trusts_login(id: &str, on: bool) -> CommandResult<()> {
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let mut file = read();
     if !file.connections.iter().any(|c| c.id == id) {
-        return Err(CommandError::new("not_found", "this computer is not paired with that vault"));
+        return Err(CommandError::new("not_found", "this computer isn’t paired with that vault"));
     }
     let changed =
         if on { file.trusts_login.insert(id.to_string()) } else { file.trusts_login.remove(id) };

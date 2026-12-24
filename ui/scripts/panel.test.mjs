@@ -63,7 +63,7 @@ check(
 check('a close the shell did nothing about runs out', [...m.stillClosed({ a: 1000 }, 5000)], [])
 check(
   'a recording’s card is hidden, not stopped',
-  m.closeLabel({ owner: 'recording' }).includes('goes on'),
+  m.closeLabel({ owner: 'recording' }).includes('Recording continues'),
   true,
 )
 check(

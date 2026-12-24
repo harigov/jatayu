@@ -262,7 +262,7 @@ pub async fn run_prompt_within(
 /// What a refused picture's sentence says ([`crate::llm::refused_pictures`]),
 /// for a caller that must tell a model that cannot see from one that is down
 /// ([`refused_pictures`]).
-const CANNOT_SEE: &str = "cannot look at pictures";
+const CANNOT_SEE: &str = "can’t look at pictures";
 
 /// Whether `e`, from [`run_prompt_with_pictures`], is the model saying it
 /// cannot look at pictures, and not a model that failed or took too long.

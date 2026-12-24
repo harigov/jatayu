@@ -28,7 +28,7 @@ impl Vault {
     /// connection is does not change under a rename.
     pub fn save_health_source(&self, source: &HealthSource) -> Result<HealthSource> {
         self.writable()?;
-        let name = name_text("a connection's name", &source.name)?;
+        let name = name_text("a connection’s name", &source.name)?;
         let now = Timestamp::now();
         let saved = self.write_in(&self.gates.health, |u| {
             let health = u.health()?;
@@ -89,9 +89,9 @@ impl Vault {
         }
         let device_id = device_id.trim();
         if device_id.is_empty() || device_id.chars().count() > MAX_NAME {
-            return Err(Error::Invalid("a phone's connection needs the phone's own id".into()));
+            return Err(Error::Invalid("a phone’s connection needs the phone’s own id".into()));
         }
-        let name = name_text("a connection's name", name)?;
+        let name = name_text("a connection’s name", name)?;
         let now = Timestamp::now();
         let (source, changed) = self.write_in(&self.gates.health, |u| {
             let health = u.health()?;
@@ -158,7 +158,7 @@ impl Vault {
         state: &serde_json::Value,
     ) -> Result<HealthSource> {
         self.writable()?;
-        let name = name_text("a connection's name", name)?;
+        let name = name_text("a connection’s name", name)?;
         let bytes = sealed_state(state)?;
         let now = Timestamp::now();
         let source = HealthSource {
@@ -210,7 +210,7 @@ impl Vault {
             let health = pick_domain(store, Domain::Health, |s| s.health())?;
             let mut held = health.get_source(id)?;
             if !held.fetched {
-                return Err(Error::Invalid("that connection is not one Jatayu fetches".into()));
+                return Err(Error::Invalid("that connection isn’t one Jatayu fetches".into()));
             }
             secrets.put_secret(CONNECTOR_STATE_OWNER_KIND, &id.to_string(), &bytes)?;
             if signed_in_again && (held.status.needs_sign_in || !held.status.last_error.is_empty())
@@ -239,7 +239,7 @@ impl Vault {
             .ok_or_else(|| Error::Invalid("this connection needs you to sign in again".into()))?;
         serde_json::from_slice(&bytes)
             // A fixed message: serde's own would quote the decrypted bytes.
-            .map_err(|_| Error::Invalid("the stored sign-in could not be read".into()))
+            .map_err(|_| Error::Invalid("the stored sign-in couldn’t be read".into()))
     }
 
     /// Note on a source what went wrong fetching it -- or, with an empty

@@ -24,7 +24,7 @@
   import { panels } from '../../lib/ui/panels.svelte'
   import { details } from '../../lib/phone/phone.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
-  import { relativeTime } from '../../lib/format'
+  import { graceText, relativeTime } from '../../lib/format'
   import { renderMarkdown } from '../../lib/editor/markdown'
   import { closesOnBack } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
@@ -105,7 +105,7 @@
   const OUTCOME_WORDS: Record<Outcome, string> = {
     running: 'Running',
     done: 'Done',
-    failed: 'Could not run',
+    failed: 'Failed',
     skipped: 'Skipped',
   }
 
@@ -167,9 +167,9 @@
 
   const TIERS: ModelTier[] = ['large', 'medium', 'small']
   const TIER_LABELS: Record<ModelTier, string> = {
-    large: 'Large',
-    medium: 'Medium',
-    small: 'Small',
+    large: 'Deep',
+    medium: 'Everyday',
+    small: 'Fast',
   }
 
   /** A tier as the model picker lists it: its name and the model it is set
@@ -178,9 +178,9 @@
     const settings = models.settings
     const config = tier === 'medium' ? settings?.medium : settings?.[tier]
     const model = config?.model.trim()
-    if (model) return `${TIER_LABELS[tier]} — ${model}`
-    if (tier === 'large') return 'Large — not set up, runs on Medium'
-    if (tier === 'small') return 'Small — not set up'
+    if (model) return `${TIER_LABELS[tier]} (${model})`
+    if (tier === 'large') return 'Deep (not set up, uses Everyday)'
+    if (tier === 'small') return 'Fast (not set up)'
     return TIER_LABELS[tier]
   }
 
@@ -328,7 +328,7 @@
   function outcomeWord(p: Proposal): string {
     const o = p.outcome
     if (o.type === 'accepted') return o.edited ? 'Accepted, edited' : 'Accepted'
-    if (o.type === 'declined') return 'Declined'
+    if (o.type === 'declined') return 'Dismissed'
     if (o.type === 'expired') return 'Expired'
     return ''
   }
@@ -393,14 +393,14 @@
   function runMenu(run: RoutineRun): MenuItem[] {
     return tidyMenu([
       {
-        label: 'Open the transcript',
+        label: 'Open the chat',
         icon: 'quote',
         disabled: !run.conversationId,
         run: () => void openRun(run),
       },
       SEP,
       {
-        label: 'Remove from the log',
+        label: 'Remove from this list',
         icon: 'trash',
         danger: true,
         run: () => void assistant.removeRun(run.id),
@@ -426,20 +426,19 @@
       {:else}
         <AssistantToday />
         {#if assistant.runs.length === 0 && jobs.jobs.length === 0}
-          <EmptyState lead="{agent.displayName} has not done anything yet">
+          <EmptyState lead="{agent.displayName} hasn’t done anything yet">
             {#snippet icon()}<Icon name="sparkle" size={34} weight={1.4} />{/snippet}
             {#snippet note()}
-              Set up a routine and it will start turning up here on its own. Whatever it makes — a
-              note, a task, an hour set aside — goes to the app that owns it.
+              Set up a routine and its work shows here. Notes, tasks and time blocks go to their own
+              apps.
               {#if jobs.enabled}
-                A question that needs more than a few searches is taken away and worked on in the
-                background, and so is something to keep an eye on. They turn up here too.
+                Longer research and things to watch run in the background and show here too.
               {/if}
             {/snippet}
             {#snippet action()}
               {#if app.supportsRoutines}
                 <button class="btn btn-primary" onclick={() => assistant.setPane('routines')}>
-                  Set one up
+                  Set up a routine
                 </button>
               {/if}
             {/snippet}
@@ -508,7 +507,7 @@
                       {#if run.conversationId}
                         <footer class="cardfoot">
                           <button class="link" onclick={() => void openRun(run)}>
-                            What it did, step by step
+                            See each step
                           </button>
                           {#if run.steps > 0}
                             <span class="dim"
@@ -538,8 +537,8 @@
             <TextRow
               label={editingIsDream ? 'Anything to add' : 'What it should do'}
               hint={editingIsDream
-                ? 'Added to what the dream is already asked. It still decides what to propose.'
-                : 'This is the whole prompt: say what to look at and what to leave behind.'}
+                ? 'Added to the usual instructions. Jatayu still only suggests.'
+                : 'Say what to look at and what you want back.'}
               lines={6}
               placeholder={editingIsDream
                 ? 'Pay particular attention to how the garden is doing.'
@@ -548,23 +547,23 @@
               oninput={(instructions: string) => write({ instructions })}
             />
             <SwitchRow
-              label="Switched on"
-              hint="Off stops it without losing what it says."
+              label="On"
+              hint="Off pauses it and keeps your words."
               checked={editing.enabled}
               onchange={(enabled: boolean) => write({ enabled })}
             />
             <Advanced>
               <ChoiceRow
                 label="Model"
-                hint="Which model it is asked on, as set up under Models."
+                hint="Which model runs it. Set them up in Settings → Models."
                 value={editing.model ?? 'medium'}
                 options={TIERS.map((value) => ({ value, label: tierLabel(value) }))}
                 onchange={setModel}
               />
               <NumberRow
-                label="Most steps"
-                hint="Empty is the assistant’s own {defaultSteps}."
-                info="Each step is a turn that may read or change something. It stops after this many."
+                label="Most steps per run"
+                hint="Leave empty to use {defaultSteps}."
+                info="Each step reads or changes something. The routine stops after this many."
                 min={1}
                 max={100}
                 clearable
@@ -577,7 +576,7 @@
 
           <SettingsSection
             title="When"
-            note="Missed by more than {editing.graceMinutes} minutes, it is recorded as skipped rather than run late."
+            note="If it’s more than {graceText(editing.graceMinutes)} late, it’s skipped."
           >
             {#if schedule}
               <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
@@ -596,7 +595,7 @@
             {:else if editing.trigger.type === 'beforeEvent'}
               <NumberRow
                 label="Before a meeting starts"
-                hint="Once per meeting. One missed while asleep is not made afterwards."
+                hint="Once per meeting. Skipped if the computer is asleep."
                 unit="minutes"
                 min={5}
                 max={1440}
@@ -609,8 +608,8 @@
             {/if}
             <Advanced>
               <NumberRow
-                label="Grace"
-                hint="How long past its moment it will still run."
+                label="Run late by up to"
+                hint="After this, a missed run is skipped."
                 unit="minutes"
                 min={0}
                 max={20160}
@@ -624,13 +623,13 @@
 
           {#if !editingIsDream}
             <SettingsSection
-              title="When it is done"
-              note="Every run is kept under What it did. It can also come to you."
+              title="When it’s done"
+              note="Every run is saved under What Jatayu did. It can also come to you."
             >
               {#if phones.offer}
                 <SwitchRow
                   label="Your phone"
-                  hint="A notification with the routine’s name, and nothing of what it found."
+                  hint="Sends a notification with the routine’s name only."
                   info="Opening it shows the run, where you can carry on."
                   checked={!!editing.delivery?.phone}
                   onchange={setPhone}
@@ -640,7 +639,7 @@
                 <SwitchRow
                   child
                   label="Ask me when it needs me"
-                  hint="Before deleting or sending. Unanswered in 30 minutes, it saves that for later."
+                  hint="Before deleting or sending. With no answer in 30 minutes, that waits for later."
                   info="It also asks when only you can answer. With no answer it makes its best guess and says so."
                   checked={editing.delivery.ask ?? false}
                   onchange={(ask: boolean) => setDelivery({ ask })}
@@ -648,8 +647,8 @@
                 <SwitchRow
                   child
                   label="Call me with it"
-                  hint="Your phone rings and the assistant tells you."
-                  info="You can ask it anything about it. If you don’t pick up, it’s the missed call on your phone."
+                  hint="Your phone rings and Jatayu tells you."
+                  info="Ask follow-up questions on the call. If you don’t pick up, you get a missed call."
                   checked={editing.delivery.call ?? false}
                   onchange={(call: boolean) => setDelivery({ call })}
                 />
@@ -709,7 +708,7 @@
                   class="switch"
                   type="checkbox"
                   role="switch"
-                  aria-label="{routine.name} switched on"
+                  aria-label="{routine.name} on"
                   checked={routine.enabled}
                   onchange={() => void assistant.toggle(routine)}
                 />
@@ -722,14 +721,17 @@
                 routine.model && routine.model !== 'medium' && TIER_LABELS[routine.model],
                 [
                   routine.delivery?.phone &&
-                    [routine.delivery.call ? 'call' : 'phone', routine.delivery.ask && 'asks']
+                    [
+                      routine.delivery.call ? 'calls you' : 'phone',
+                      routine.delivery.ask && 'asks you',
+                    ]
                       .filter(Boolean)
                       .join(', '),
                   routine.delivery?.email && 'email',
                 ]
                   .filter(Boolean)
                   .join(' and '),
-                routine.lastRunAt ? `last ran ${relativeTime(routine.lastRunAt)}` : 'never run',
+                routine.lastRunAt ? `last ran ${relativeTime(routine.lastRunAt)}` : 'not run yet',
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -750,7 +752,13 @@
               {/if}
               <button
                 class="btn btn-sm btn-outline"
-                onclick={() => void assistant.runNow(routine.id)}
+                title={agent.settings && !agent.ready
+                  ? 'Add an AI provider in Models first'
+                  : undefined}
+                onclick={() =>
+                  agent.settings && !agent.ready
+                    ? panels.openSettings('models')
+                    : void assistant.runNow(routine.id)}
               >
                 Run now
               </button>
@@ -759,7 +767,7 @@
                 aria-expanded={assistant.expanded === routine.id}
                 onclick={() => assistant.toggleExpanded(routine.id)}
               >
-                {assistant.expanded === routine.id ? 'Hide runs' : 'Runs'}
+                {assistant.expanded === routine.id ? 'Hide history' : 'History'}
               </button>
             </footer>
             {#if assistant.expanded === routine.id}
@@ -778,17 +786,17 @@
                         {#if rows.length > 0}
                           <span class="dim">
                             {rows.length}
-                            {rows.length === 1 ? 'proposal' : 'proposals'}
+                            {rows.length === 1 ? 'suggestion' : 'suggestions'}
                           </span>
                         {/if}
                       {/await}
                     {/if}
                     {#if run.conversationId}
-                      <button class="link" onclick={() => void openRun(run)}>Transcript</button>
+                      <button class="link" onclick={() => void openRun(run)}>See steps</button>
                     {/if}
                   </div>
                 {:else}
-                  <p class="hint">Nothing has run yet.</p>
+                  <p class="hint">Not run yet.</p>
                 {/each}
               </div>
             {/if}
@@ -797,7 +805,7 @@
 
         <div>
           {#if dreamRoutines.length > 0}
-            <SettingsSection title="Dreams" plain>
+            <SettingsSection title="Nightly review" plain>
               <div class="cards">
                 {#each dreamRoutines as routine (routine.id)}
                   {@render routineCard(routine)}
@@ -808,7 +816,7 @@
           {#if briefRoutines.length > 0}
             <SettingsSection
               title="Briefs"
-              note="Made by the app when a brief is switched on, and set up under Briefs."
+              note="Added when you turn a brief on. Edit them in Settings → Briefs."
               plain
             >
               <div class="cards">
@@ -820,7 +828,7 @@
           {/if}
           <SettingsSection
             title="Your routines"
-            info="A routine is a time and an instruction in your own words, run on its own and logged."
+            info="Pick a time and say what to do, in your own words. Jatayu does it on schedule."
             plain
           >
             {#snippet aside()}
@@ -838,15 +846,12 @@
               </div>
             {:else}
               <div class="set-card">
-                <p class="set-pad set-empty">No routines of your own yet.</p>
+                <p class="set-pad set-empty">No routines yet. Add one, such as a Friday review.</p>
               </div>
             {/if}
           </SettingsSection>
           {#if assistant.routines.length === 0}
-            <SettingsSection
-              title="Start from one"
-              note="A routine is a time and an instruction in your own words. Every word can be changed."
-            >
+            <SettingsSection title="Start from one" note="Pick one and change anything you like.">
               {#each assistant.templates as t (t.name)}
                 <button
                   class="set-row set-link template"
@@ -857,7 +862,7 @@
                     <span class="set-name">{t.name}</span>
                     <span class="set-hint">{t.note}</span>
                     {#if !t.available}
-                      <span class="set-hint">Needs a calendar in this vault.</span>
+                      <span class="set-hint">Needs a calendar.</span>
                     {/if}
                   </span>
                 </button>
@@ -872,11 +877,11 @@
       <!-- "Waiting for you": every pending proposal, grouped by kind, and a
            short history of what has been answered lately. -->
       {#if proposals.pending.length === 0}
-        <EmptyState lead="Nothing waiting">
+        <EmptyState lead="No suggestions right now">
           {#snippet icon()}<Icon name="tick" size={34} weight={1.4} />{/snippet}
           {#snippet note()}
-            Work it prepared but did not do turns up here — a task, a block of time, something it
-            has noticed — until you accept or decline it.
+            When Jatayu has something ready, like a task or a time block, it waits here for you to
+            accept or dismiss.
           {/snippet}
         </EmptyState>
       {:else}
@@ -901,7 +906,7 @@
       {#if loadingAnswered}
         <Loading />
       {:else if answered.length === 0}
-        <p class="hint">Nothing in the last seven days.</p>
+        <p class="hint">Nothing answered in the last seven days.</p>
       {:else}
         {#each answered as p (p.id)}
           <div class="answered">

@@ -350,7 +350,7 @@
       <section class="card page-card" aria-labelledby="mind-how">
         <div class="card-head">
           <h2 class="eyebrow" id="mind-how">How are you?</h2>
-          <span class="quiet">A mood is saved as you tell it</span>
+          <span class="quiet">Pick a mood, then Save</span>
         </div>
         <div class="scale" role="group" aria-label="Mood">
           {#each MOOD_SCALE as option (option.valence)}
@@ -381,8 +381,8 @@
         </div>
 
         <div class="chips-block">
-          <h3 class="sub-head">What's affecting you?</h3>
-          <div class="chips" role="group" aria-label="What's affecting you">
+          <h3 class="sub-head">What’s affecting you?</h3>
+          <div class="chips" role="group" aria-label="What’s affecting you">
             {#each MOOD_ABOUT as word (word)}
               <button
                 class="chip-btn"
@@ -420,7 +420,7 @@
           <h2 class="eyebrow" id="mind-mood-chart">Mood over 30 days</h2>
           <span class="quiet">
             {#if latestMoodDay}
-              Latest mean {latestMoodDay.mean.toFixed(1)}
+              Latest {moodWord(Math.round(latestMoodDay.mean))}
             {:else}
               No moods in 30 days
             {/if}
@@ -486,7 +486,7 @@
           <p class="quiet">
             {plural(moodInMonth.length, 'entry', 'entries')} ·
             {#if weekAverage !== null}
-              7-day average {weekAverage.toFixed(1)} ({moodWord(Math.round(weekAverage))})
+              7-day average: {moodWord(Math.round(weekAverage))}
             {:else}
               no 7-day average yet
             {/if}
@@ -544,12 +544,12 @@
 
       <section class="card page-card" aria-labelledby="mind-checkins">
         <div class="card-head">
-          <h2 class="eyebrow" id="mind-checkins">Check-ins</h2>
+          <h2 class="eyebrow" id="mind-checkins">Mood questionnaires</h2>
           <button
             class="checkins-switch"
             role="switch"
             aria-checked={checkinsOn}
-            aria-label="Two-week check-ins"
+            aria-label="Two-week questionnaires"
             onclick={toggleCheckins}
           >
             <span class="switch-knob" class:on={checkinsOn}></span>
@@ -559,9 +559,9 @@
 
         {#if !checkinsOn}
           <p class="quiet">
-            A PHQ-9 and a GAD-7 every two weeks, only if you turn them on. They stay on this device,
-            no reminder is sent, and the assistant cannot fill one in for you. A check-in is a
-            screening, not a diagnosis.
+            Two short questionnaires doctors use for depression (PHQ-9) and anxiety (GAD-7), every
+            two weeks. Off until you turn them on. No reminders, and Jatayu can’t fill them in. Not
+            a diagnosis.
           </p>
         {:else}
           <div class="checkin-cards">
@@ -579,7 +579,7 @@
                     <span class="disclaimer">{CHECKIN_DISCLAIMER}</span>
                   </p>
                 {:else}
-                  <p class="quiet">No check-in yet.</p>
+                  <p class="quiet">Not taken yet.</p>
                 {/if}
                 <div class="actions">
                   <button
@@ -677,12 +677,12 @@
                     >
                   {:else}
                     <button class="btn btn-primary" disabled={!answeredAll || savingCheckin}>
-                      Save check-in
+                      Save
                     </button>
                   {/if}
                 {:else}
                   <button class="btn btn-primary" disabled={!answeredAll || savingCheckin}>
-                    Save check-in
+                    Save
                   </button>
                 {/if}
               </div>
@@ -728,20 +728,22 @@
           <h2 class="eyebrow" id="mind-aches">Aches and injuries</h2>
         </div>
         {#if painEntries.length === 0}
-          <p class="quiet">Nothing logged.</p>
+          <p class="quiet">
+            No aches or injuries logged. Add pain below, and it shows on the 3D body.
+          </p>
         {:else}
           <ul class="aches">
             {#each painEntries as entry (entry.id)}
               <li>
                 <span class="ache-what">
                   {#if entry.kind.type === 'pain'}
-                    {bodyRegionName(entry.kind.region)} · {sideName(entry.kind.side)} · intensity {entry
-                      .kind.intensity}/10
+                    {bodyRegionName(entry.kind.region)} · {sideName(entry.kind.side)} · {entry.kind
+                      .intensity}/10
                   {:else if entry.kind.type === 'injury'}
                     {entry.kind.name} · {bodyRegionName(entry.kind.region)} · {sideName(
                       entry.kind.side,
                     )}
-                    {#if entry.kind.avoidLoading}· avoid loading{/if}
+                    {#if entry.kind.avoidLoading}· don’t train{/if}
                     {#if entry.kind.healed}· healed {entry.kind.healed}{/if}
                   {/if}
                 </span>
@@ -766,7 +768,7 @@
           }}
         >
           <label class="form-row small">
-            <span>Region</span>
+            <span>Body part</span>
             <select class="field" bind:value={painRegion}>
               {#each BODY_REGIONS as region (region)}
                 <option value={region}>{bodyRegionName(region)}</option>
@@ -782,7 +784,7 @@
             </select>
           </label>
           <label class="form-row small">
-            <span>Intensity (0–10)</span>
+            <span>How bad (0–10)</span>
             <input
               class="field"
               type="number"

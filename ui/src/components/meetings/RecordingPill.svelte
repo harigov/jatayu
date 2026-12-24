@@ -94,8 +94,8 @@
 
         {#if capture.systemSilentMs > SYSTEM_SILENT_WARN_MS}
           <p class="warn">
-            <Icon name="alert" size={14} /> Not hearing the call. Using speakers? Headphones give cleaner
-            notes.
+            <Icon name="alert" size={14} /> Can’t hear the call. Check your sound output. Headphones work
+            best.
           </p>
         {/if}
         {#if capture.systemUnavailable}

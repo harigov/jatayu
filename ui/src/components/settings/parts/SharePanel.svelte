@@ -17,7 +17,7 @@
    */
   export function lastUsed(device: Pick<DeviceInfo, 'expired' | 'lastSeen'>): string {
     return device.expired
-      ? 'Not used for a month — it must pair again'
+      ? 'Not used for a month. Connect it again.'
       : `Last used ${friendlyDate(isoDate(new Date(device.lastSeen)))}`
   }
 </script>
@@ -32,7 +32,7 @@
   // opening the same Postgres vault has its own answer to all of it.
   //
   // Tokens issued to other agents are rows in the same paired list. They are
-  // listed and revoked under Connections → Other agents (`McpPanel`), so they
+  // listed and removed under Connections → Other AI tools (`McpPanel`), so they
   // are left out here -- unless this build has no such tab, when this is the
   // only place left to revoke one.
   //
@@ -96,7 +96,7 @@
     setTimeout(() => (copied = false), 2000)
   }
 
-  /** Whether Connections has its Other agents tab; `ConnectionsPanel` asks the same. */
+  /** Whether Connections has its Other AI tools tab; `ConnectionsPanel` asks the same. */
   let agentsElsewhere = $state(true)
   api.mcpStatus().catch(() => (agentsElsewhere = false))
   const paired = $derived(
@@ -108,15 +108,15 @@
   <SettingsSection title="Share on your network">
     <SwitchRow
       label="Let other computers use this vault"
-      hint="This computer holds the key, so it can read the vault. Nothing is copied to others."
-      info="Jatayu on another machine connects to this one instead of opening a vault of its own. A Postgres server only ever sees ciphertext. Traffic is encrypted with a certificate the other computer pins when it pairs."
+      hint="Connected computers can read your vault. Nothing is copied to them."
+      info="Another computer shows this vault without copying it. The connection is encrypted and checked when you connect."
       checked={share.sharing}
       disabled={busy}
       onchange={toggle}
     />
 
     {#if share.sharing}
-      <FactRow label="Answering on">
+      <FactRow label="Address">
         <code>{share.address}</code>
         {#if share.listeners > 0}
           · {share.listeners}
@@ -130,7 +130,7 @@
           <div class="qr">{@html share.invitation.qrSvg}</div>
           <div class="invite-what">
             <p>
-              Paste this into Jatayu on the other computer, or scan it, and enter this vault's
+              Paste this into Jatayu on the other computer, or scan it, then enter this vault’s
               password there. It works once, for five minutes.
             </p>
             <code class="address">{share.invitation.url}</code>
@@ -155,20 +155,16 @@
               disabled={busy}
               onclick={() => run(api.shareInviteDesktop)}
             >
-              <Icon name="monitor" /> Pair another desktop…
+              <Icon name="monitor" /> Connect a computer Jatayu can use…
             </button>
           </div>
-          <p>
-            A desktop paired this way becomes a desk of yours: the assistant can use its screen and
-            keys while you sit at it.
-          </p>
+          <p>Jatayu can then use that computer’s screen and keyboard while you’re there.</p>
         </div>
       {/if}
 
       <SwitchRow
         label="Let a connected computer unlock this vault"
-        hint="Off, the password has to be typed on this machine."
-        info="Turn it off for a laptop you leave at home and unlock in the morning."
+        hint="When off, the password can only be typed on this computer."
         checked={share.allowRemoteUnlock}
         disabled={busy}
         onchange={(on: boolean) => run(() => api.setRemoteUnlock(on))}
@@ -176,7 +172,7 @@
     {:else if share.addresses.length > 0}
       <Advanced>
         <ChoiceRow
-          label="Answer on"
+          label="Networks"
           value={address}
           options={[
             { value: '', label: 'Every network on this computer' },
@@ -190,23 +186,23 @@
   </SettingsSection>
 
   {#if paired.length > 0}
-    <SettingsSection title="Paired devices">
-      <ul class="set-list" aria-label="Paired devices">
+    <SettingsSection title="Connected devices">
+      <ul class="set-list" aria-label="Connected devices">
         {#each paired as device (device.id)}
           <li class:stale={device.expired}>
             <Icon name="monitor" />
             <span class="set-item">
               <b>{device.name}</b>
-              {#if device.desktop}<span class="desk-tag">desk</span>{/if}
+              {#if device.desktop}<span class="desk-tag">screen access</span>{/if}
               <small>{lastUsed(device)}</small>
             </span>
             <button
               class="btn btn-sm btn-ghost-danger"
               disabled={busy}
-              aria-label="Revoke {device.name}"
+              aria-label="Remove {device.name}"
               onclick={() => run(() => api.revokeDevice(device.id))}
             >
-              Revoke
+              Remove
             </button>
           </li>
         {/each}

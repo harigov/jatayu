@@ -275,18 +275,22 @@ check('forecast word', FORECAST_LABELS.offTrack, 'Off track')
 check(
   'the kickoff message names the goal',
   kickoffMessage(goals[0]),
-  "Let's make a plan for my goal \u201cRun a marathon\u201d.",
+  'Let’s make a plan for my goal \u201cRun a marathon\u201d.',
 )
 check('the dial has three levels', ATTENTIONS, ['quiet', 'nudge', 'push'])
 check('the dial words', ATTENTIONS.map(attentionLabel), ['Quiet', 'Nudge', 'Push'])
 check('a goal that says nothing is Quiet', attentionLabel(undefined), 'Quiet')
-check('quiet help', attentionHelp('quiet'), 'Counts only. The assistant never writes or reminds.')
+check('quiet help', attentionHelp('quiet'), 'Jatayu only counts. No sessions, no reminders.')
 check(
   'nudge help',
   attentionHelp('nudge'),
-  'Writes sessions from the plan you agreed, reminds you, and suggests changes.',
+  'Jatayu schedules sessions from your plan, reminds you and suggests changes.',
 )
-check('push help', attentionHelp('push'), 'Also moves missed sessions on its own and follows up.')
+check(
+  'push help',
+  attentionHelp('push'),
+  'Also moves missed sessions without asking, and follows up.',
+)
 check('a date puts a goal on Reaching for', shelfOf({ horizon: '2027-01-01' }), 'reaching')
 check('no date, Keeping up', shelfOf({}), 'keeping')
 check('a null date, Keeping up', shelfOf({ horizon: null }), 'keeping')
@@ -353,7 +357,7 @@ check('a to-do with no items summarises to nothing', sessionSummary({}), '')
 check(
   'status words',
   ['collecting', 'running', 'concluded', 'abandoned'].map(experimentStatusLabel),
-  ['Collecting a baseline', 'Running', 'Concluded', 'Abandoned'],
+  ['Collecting days before', 'Running', 'Finished', 'Stopped'],
 )
 check('outcome words', ['helped', 'didNot', 'inconclusive'].map(outcomeLabel), [
   'It helped',

@@ -42,7 +42,7 @@ pub fn load(bytes: &[u8]) -> Result<Loaded, ParseError> {
     let left_out = if made_here {
         Vec::new()
     } else {
-        let mut left_out = vec!["the fonts, colours and spacing it was given".to_string()];
+        let mut left_out = vec!["the fonts, colors and spacing it was given".to_string()];
         left_out.extend(read.left_out);
         left_out
     };

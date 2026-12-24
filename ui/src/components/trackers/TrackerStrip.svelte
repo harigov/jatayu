@@ -144,11 +144,11 @@
     return tidyMenu([
       tracker.kind === 'check'
         ? {
-            label: on ? 'Clear it' : 'Record it',
+            label: on ? 'Clear it' : 'Mark done',
             icon: on ? 'close' : 'tick',
             run: () => (on ? tracking.clear(tracker.id) : tracking.log(tracker, 1)),
           }
-        : { label: 'Record…', icon: 'plus', run: () => openPanel(tracker, chip) },
+        : { label: 'Log…', icon: 'plus', run: () => openPanel(tracker, chip) },
       on &&
         tracker.kind !== 'check' && {
           label: readings.length === 1 ? 'Clear it' : `Clear all ${readings.length}`,
@@ -221,7 +221,7 @@
           aria-pressed={on}
           aria-haspopup={tracker.kind === 'check' ? undefined : 'dialog'}
           aria-expanded={tracker.kind === 'check' ? undefined : open === tracker.id}
-          title={on ? formatDay(tracker, readings) : `Record ${tracker.name}`}
+          title={on ? formatDay(tracker, readings) : `Log ${tracker.name}`}
           onclick={(e) => toggle(tracker, e)}
           oncontextmenu={(e) =>
             menu.show(e, chipMenu(tracker, e.currentTarget.getBoundingClientRect()))}
@@ -261,7 +261,7 @@
                that this whole design exists to avoid. -->
           {@const timed = date === todayIso()}
           {#if tracker.kind === 'scale'}
-            <p class="lead">How bad, out of {tracker.scaleMax}?</p>
+            <p class="lead">Rate it from 0 to {tracker.scaleMax}</p>
             <div class="scale">
               {#each Array.from({ length: tracker.scaleMax + 1 }, (_, i) => i) as n (n)}
                 <button
@@ -308,7 +308,7 @@
 
           {#if !timed}
             <p class="hint">
-              Filed under {date} with no time, because this page is not today's.
+              Saved to {date} without a time, since that isn’t today.
             </p>
           {/if}
 
@@ -321,7 +321,7 @@
                       class="time"
                       type="time"
                       value={clockValue(r.at)}
-                      aria-label="Time recorded"
+                      aria-label="Time logged"
                       onchange={(e) => {
                         const at = instantAt(e.currentTarget.value)
                         if (at) void tracking.save({ ...r, at })
@@ -339,7 +339,7 @@
                   <IconButton
                     size="small"
                     icon="close"
-                    label="Remove this reading"
+                    label="Delete this log"
                     danger
                     onclick={() => void tracking.remove(r)}
                   />
@@ -361,7 +361,7 @@
         class="add"
         aria-haspopup="dialog"
         aria-expanded={logging}
-        aria-label="Record something else"
+        aria-label="Log something else"
         onclick={() => (logging = !logging)}
       >
         <Icon name="plus" size={15} />

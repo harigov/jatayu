@@ -24,7 +24,7 @@ pub(super) fn place(kind: Kind, env: &tauri::Env) -> Result<PathBuf, String> {
     let program = std::env::current_exe().map_err(lost)?;
     if kind == Kind::AppImage {
         return appimage_of(&program, env.appimage.as_deref(), env.appdir.as_deref())
-            .ok_or_else(|| "This AppImage was unpacked, so it cannot replace itself.".to_string());
+            .ok_or_else(|| "This AppImage was unpacked, so it can’t replace itself.".to_string());
     }
     // Not `tauri::process::current_binary`, which believes `APPIMAGE` even
     // when it was another program's, inherited from a terminal or an editor.
@@ -35,7 +35,7 @@ pub(super) fn now(kind: Kind, file: &Path, place: &Path) -> Result<Finish, Strin
     match kind {
         Kind::Deb | Kind::Rpm => package(kind, file)?,
         Kind::AppImage => replace_file(file, place)?,
-        _ => return Err("This kind of installer is not for this system.".into()),
+        _ => return Err("This kind of installer isn’t for this system.".into()),
     }
     Ok(Finish::run(place, Vec::new()))
 }
@@ -94,7 +94,7 @@ fn package(kind: Kind, file: &Path) -> Result<(), String> {
     // manager writing to a pipe nobody reads stops half-way through.
     let said = file.with_extension("log");
     let log = std::fs::File::create(&said)
-        .map_err(|e| format!("The new version could not be installed: {e}"))?;
+        .map_err(|e| format!("The new version couldn’t be installed: {e}"))?;
     let status = Command::new("pkexec")
         .args(package_command(kind, file))
         .stdin(Stdio::null())
@@ -103,7 +103,7 @@ fn package(kind: Kind, file: &Path) -> Result<(), String> {
         .status()
         .map_err(|e| {
             tracing::warn!(error = %e, "pkexec did not start");
-            "This desktop has no way to ask for the administrator's password. \
+            "This desktop has no way to ask for the administrator’s password. \
              Download the new version and install it yourself."
                 .to_string()
         })?;
@@ -119,13 +119,13 @@ fn package(kind: Kind, file: &Path) -> Result<(), String> {
 /// Why a package was not installed, in words. 126 and 127 are `pkexec`'s own.
 fn package_refusal(code: Option<i32>, said: &str) -> String {
     match code {
-        Some(126) => "The password was not given, so nothing was changed.".into(),
-        Some(127) => "The administrator's password could not be asked for. Download the new \
+        Some(126) => "The password wasn’t given, so nothing was changed.".into(),
+        Some(127) => "The administrator’s password couldn’t be asked for. Download the new \
                       version and install it yourself."
             .into(),
         _ => match said.lines().rev().map(str::trim).find(|l| !l.is_empty()) {
-            Some(line) => format!("The system did not install the new version: {line}"),
-            None => "The system did not install the new version.".into(),
+            Some(line) => format!("The system didn’t install the new version: {line}"),
+            None => "The system didn’t install the new version.".into(),
         },
     }
 }
@@ -137,7 +137,7 @@ fn replace_file(file: &Path, place: &Path) -> Result<(), String> {
 
     // The file itself, not a link somebody made to it.
     let place = place.canonicalize().map_err(|e| format!("{}: {e}", place.display()))?;
-    let folder = place.parent().ok_or("Jatayu is not in a folder.")?;
+    let folder = place.parent().ok_or("Jatayu isn’t in a folder.")?;
     let beside = folder.join(format!(".jatayu-update-{}", std::process::id()));
     let put = || -> std::io::Result<()> {
         let mode = std::fs::metadata(&place)?.permissions().mode() | 0o755;
@@ -149,7 +149,7 @@ fn replace_file(file: &Path, place: &Path) -> Result<(), String> {
     };
     put().map_err(|e| {
         let _ = std::fs::remove_file(&beside);
-        format!("{} could not be replaced: {e}", place.display())
+        format!("{} couldn’t be replaced: {e}", place.display())
     })
 }
 
@@ -212,8 +212,8 @@ mod tests {
 
     #[test]
     fn a_refused_package_says_why() {
-        assert!(package_refusal(Some(126), "").contains("password was not given"));
-        assert!(package_refusal(Some(127), "").contains("could not be asked for"));
+        assert!(package_refusal(Some(126), "").contains("password wasn’t given"));
+        assert!(package_refusal(Some(127), "").contains("couldn’t be asked for"));
         let said = "Reading package lists...\nE: Unable to correct problems\n\n";
         assert!(package_refusal(Some(100), said).ends_with("E: Unable to correct problems"));
     }

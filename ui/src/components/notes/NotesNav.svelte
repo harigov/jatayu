@@ -174,8 +174,8 @@
       .map((a) => ({ ...a, count: counts.get(a.id) ?? 0 }))
   })
 
-  /** "27 notes", or "8 notes · Sakha" under the kind filter -- the chips
-   *  are icons, so the heading is where the chosen kind is named. */
+  /** "27 notes", or "8 notes · Sakha" under the kind filter, which the
+   *  sidebar keeps in a menu. */
   const heading = $derived(
     [
       plural(notes.visible.length, 'note'),
@@ -196,7 +196,7 @@
   function emptyLine(origin: NoteOrigin): string {
     if (origin === 'assistant') return `Nothing ${agent.displayName} has written here.`
     if (origin === 'web') return 'Nothing saved from the web here.'
-    return origin === 'meeting' ? 'No notes from calls here.' : 'Nothing you have written here.'
+    return origin === 'meeting' ? 'No notes from calls here.' : 'None of your own notes here.'
   }
 
   // Ghosts are only worth drawing over the plain list -- a search is asking
@@ -220,12 +220,12 @@
         run: () => void notes.setPinnedById(note.id, !note.pinned),
       },
       {
-        label: 'File under…',
+        label: 'Goal or area…',
         icon: 'compass',
         items: purposeItems(note.purpose, (next) => notes.setPurposeById(note.id, next)),
       },
       canSendByMail() && {
-        label: 'Send by email…',
+        label: 'Send by mail…',
         icon: 'mail',
         run: () => void notes.sendByMail(note.id),
       },
@@ -247,7 +247,7 @@
     return tidyMenu([
       { label: 'Open', icon: 'quote', run: () => void open(hit.id) },
       canSendByMail() && {
-        label: 'Send by email…',
+        label: 'Send by mail…',
         icon: 'mail',
         run: () => void notes.sendByMail(hit.id),
       },
@@ -314,6 +314,18 @@
       a.tag.localeCompare(b.tag, undefined, { sensitivity: 'base' }),
     )
     return tidyMenu([
+      // The kinds, in words. A phone has them in its title’s menu.
+      ...(!phone.on && (notes.mixed || notes.origin)
+        ? [
+            ...kinds.map((k) => ({
+              label: k.key ? k.label : 'All notes',
+              hint: k.count.toLocaleString(),
+              checked: notes.origin === k.key,
+              run: () => notes.setOrigin(k.key),
+            })),
+            SEP,
+          ]
+        : []),
       ...(notes.tags.length > 0 || notes.tag
         ? [
             {
@@ -349,6 +361,12 @@
 
   const listSpec = $derived.by((): ListBarSpec => {
     const active: ListBarActive[] = []
+    if (!phone.on && notes.origin)
+      active.push({
+        id: 'origin',
+        label: originLabel(notes.origin, agent.displayName),
+        clear: () => notes.setOrigin(null),
+      })
     if (notes.tag)
       active.push({ id: 'tag', label: `#${notes.tag}`, clear: () => void notes.setTag(null) })
     if (notes.area)
@@ -361,24 +379,28 @@
       title: 'Notes',
       detail: searching ? plural(notes.results.length, 'result') : heading,
       views:
-        !searching && (notes.mixed || notes.origin)
+        phone.on && !searching && (notes.mixed || notes.origin)
           ? kinds.map((k) => ({
               id: k.key ?? 'all',
               label: k.label,
               icon: k.key ? ORIGIN_ICONS[k.key] : 'list',
-              // The counts are for a phone's title menu. In the sidebar they
-              // wrapped the chips onto two lines, and the line under the
-              // title already counts the kind that is open.
-              count: phone.on ? k.count.toLocaleString() : undefined,
+              count: k.count.toLocaleString(),
               on: notes.origin === k.key,
               run: () => notes.setOrigin(k.key),
             }))
           : undefined,
       viewsLabel: 'Show notes by',
       compact: true,
-      filter: notes.tags.length > 0 || notes.tag || areaChips.length > 0 ? filterMenu : undefined,
+      filter:
+        (!phone.on && (notes.mixed || notes.origin)) ||
+        notes.tags.length > 0 ||
+        notes.tag ||
+        areaChips.length > 0
+          ? filterMenu
+          : undefined,
       active,
       clear: () => {
+        if (!phone.on) notes.setOrigin(null)
         notes.setArea(null)
         void notes.setTag(null)
       },
@@ -465,11 +487,11 @@
     {#if notes.searching && notes.results.length === 0}
       <Loading label="Searching…" />
     {:else if notes.results.length === 0}
-      <EmptyState lead={`Nothing matches “${notes.query.trim()}”`} centred={false}>
-        {#snippet note()}Try a shorter word.{/snippet}
+      <EmptyState lead={`No notes match “${notes.query.trim()}”`} centred={false}>
+        {#snippet note()}Try fewer words.{/snippet}
         {#snippet action()}
           <button class="btn btn-outline btn-sm" onclick={() => notes.clearSearch()}>
-            Clear the search
+            Clear search
           </button>
         {/snippet}
       </EmptyState>
@@ -502,20 +524,21 @@
   {:else if rows.length === 0 && ghosts.length === 0}
     {#if (notes.origin || notes.area) && notes.list.length > 0}
       <EmptyState
-        lead={notes.origin
-          ? emptyLine(notes.origin)
-          : 'Nothing filed under that goal or area here.'}
+        lead={notes.origin ? emptyLine(notes.origin) : 'No notes for this goal or area'}
         centred={false}
       >
         {#snippet note()}Clear the filter to see every note.{/snippet}
       </EmptyState>
     {:else if notes.tag}
-      <EmptyState lead={`No notes tagged ${notes.tag}.`} centred={false}>
+      <EmptyState lead={`No notes tagged ${notes.tag}`} centred={false}>
         {#snippet note()}Clear the filter to see every note.{/snippet}
       </EmptyState>
     {:else}
       <EmptyState lead="No notes yet" centred={false}>
-        {#snippet note()}A recipe, a reading list, the notes from a call.{/snippet}
+        {#snippet note()}
+          Keep anything you want to find again. Bring notes in from Settings → Import & export, as a
+          zip with a notes folder of Markdown.
+        {/snippet}
         {#snippet action()}
           <button class="btn btn-outline btn-sm" onclick={() => void start()}>New note</button>
         {/snippet}
@@ -589,7 +612,7 @@
           {#if deleteProposal}
             <span class="delete-chip">
               <ProposalGhost proposal={deleteProposal} compact color="var(--danger)">
-                Proposed: delete
+                Suggested: delete
               </ProposalGhost>
             </span>
           {/if}
@@ -611,7 +634,7 @@
     title="Delete this note?"
     detail={'“' +
       pendingDelete.title +
-      '” and anything attached to it will go to Recently deleted first, where they can be put back.'}
+      '” and its attachments go to Recently deleted, where you can restore them.'}
     confirmLabel="Delete note"
     onconfirm={remove}
     oncancel={() => (pendingDelete = null)}
@@ -638,8 +661,8 @@
     footer={recordButtons}
   >
     <p class="hint">
-      Starts recording now, on this computer. There is no calendar event behind it, so the note it
-      writes is titled whatever you give it here.
+      Recording starts now on this {phone.on ? 'phone' : 'computer'}. Jatayu writes a note with this
+      title.
     </p>
     <form
       id="record-call"

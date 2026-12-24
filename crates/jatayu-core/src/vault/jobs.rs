@@ -69,7 +69,7 @@ impl Vault {
         let job = self.job(id)?;
         if job.status == JobStatus::Running {
             return Err(crate::error::Error::Invalid(
-                "that job is still running; cancel it first".into(),
+                "that work is still running. Cancel it first.".into(),
             ));
         }
         if let Some(conversation) = job.conversation_id {

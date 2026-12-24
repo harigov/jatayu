@@ -20,7 +20,7 @@ export function settingsPath(ios: boolean): string {
  * `status.push` says a closed app can be reached.
  */
 export function stateLine(status: PhoneNotify, ios: boolean, hasKey: boolean | null): string {
-  if (!status.supported) return 'This phone cannot show notifications.'
+  if (!status.supported) return 'This phone can’t show notifications.'
   if (status.permission === 'denied') return `Turn them on in ${settingsPath(ios)}.`
   if (status.problem) return status.problem
   if (!status.on) return 'Off.'
@@ -28,7 +28,7 @@ export function stateLine(status: PhoneNotify, ios: boolean, hasKey: boolean | n
   if (status.push && !status.relayed && hasKey === false)
     return 'Allowed. Waiting for your Apple push key, below.'
   if (status.push && !status.registered)
-    return 'Allowed. Your computer does not know this phone yet.'
+    return 'Allowed. Your computer doesn’t know this phone yet.'
   return status.push ? 'Allowed.' : 'Allowed while the app is open.'
 }
 
@@ -102,8 +102,7 @@ export function mayOffer(permission: NotifyPermission, supported: boolean): bool
 export function offerLine(push: boolean, needsKey: boolean): string {
   const what = 'Questions, results and reminders reach you here'
   if (!push) return `${what} while Jatayu is running.`
-  if (needsKey)
-    return `${what}. To get them with the app closed too, add your Apple push key in Settings → Notifications.`
+  if (needsKey) return `${what} while Jatayu is open.`
   return `${what}, even when the app is closed.`
 }
 

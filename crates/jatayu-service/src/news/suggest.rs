@@ -71,8 +71,8 @@ const BECAUSE_CHARS: usize = 100;
 const CLOCK: Duration = Duration::from_secs(90);
 
 /// Said when there is too little to suggest from.
-const NOT_ENOUGH: &str = "Finish a few more things first \u{2014} there isn't enough read or \
-                          heard yet to suggest from.";
+const NOT_ENOUGH: &str = "Read or listen to a few more things first. There isn’t enough \
+                          yet to suggest from.";
 
 /// The suggestion task's own state.
 #[derive(Default)]
@@ -324,7 +324,7 @@ fn parse(answer: &Value) -> CommandResult<Vec<CriterionSuggestion>> {
     let Some(items) = answer.get("suggestions").and_then(Value::as_array) else {
         return Err(CommandError::new(
             codes::INVALID,
-            "the Small model's answer had no list of suggestions",
+            "the Fast model’s answer had no list of suggestions",
         ));
     };
     let mut out: Vec<CriterionSuggestion> = Vec::new();
@@ -365,12 +365,12 @@ fn small_model(vault: &Vault) -> CommandResult<ModelAccess> {
         Err(e) if vault.model_settings().is_ok_and(|m| m.small.is_some()) => {
             Err(CommandError::new(
                 codes::INVALID,
-                format!("The Small model is not ready to suggest descriptions: {e}"),
+                format!("The Fast model is not ready to suggest descriptions: {e}"),
             ))
         }
         Err(_) => Err(CommandError::new(
             codes::INVALID,
-            "Suggesting descriptions needs the Small model: set one up in Settings \u{2192} \
+            "Suggesting descriptions needs the Fast model: set one up in Settings \u{2192} \
              Models.",
         )),
     }
@@ -393,8 +393,9 @@ async fn make(svc: &Arc<Service>, vault: &Arc<Vault>) -> CommandResult<FeedSetti
         return Err(CommandError::new(codes::INVALID, NOT_ENOUGH));
     }
     let had: Vec<String> = settings.ranking.criteria.iter().map(|c| c.text.clone()).collect();
-    let client = crate::llm::client_for(&small)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(&small).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let answer = crate::quick::run_prompt_within(
         client,
         &small.config.model,
@@ -628,7 +629,7 @@ mod tests {
         assert!(!taste.enough());
         taste.liked.push(Pick { title: "last".into(), source: String::new() });
         assert!(taste.enough());
-        assert!(NOT_ENOUGH.starts_with("Finish a few more things first"));
+        assert!(NOT_ENOUGH.starts_with("Read or listen to a few more things first"));
     }
 
     #[test]

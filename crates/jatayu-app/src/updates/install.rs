@@ -55,7 +55,7 @@ impl Finish {
 }
 
 fn lost(e: std::io::Error) -> String {
-    format!("Jatayu could not tell where it is installed: {e}")
+    format!("Jatayu couldn’t tell where it is installed: {e}")
 }
 
 /// Where this copy of the app is, in the sense its kind replaces it.

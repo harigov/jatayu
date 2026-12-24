@@ -93,7 +93,7 @@
     {#if contact.ntfyAvailable}
       <SwitchRow
         label="Notify me with ntfy"
-        hint="A message on your phone through the ntfy app, even when Jatayu is closed."
+        hint="Sends through the ntfy app, even when Jatayu is closed."
         checked={!!contact.ntfyTopic}
         disabled={busy}
         onchange={(ntfy: boolean) => change({ ntfy })}
@@ -152,7 +152,7 @@
         </form>
       </SettingRow>
       {#if !emailOk}
-        <p class="set-pad set-problem">That does not look like an email address.</p>
+        <p class="set-pad set-problem">That doesn’t look like an email address.</p>
       {/if}
     {/if}
 

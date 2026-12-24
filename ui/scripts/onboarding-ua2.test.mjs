@@ -49,8 +49,9 @@ assert.equal(h.foundServerLink({ ...household, via: 'lan' }), '')
 
 assert.equal(h.shellQuote("it's here"), `'it'\\''s here'`)
 const cmds = h.householdCommands('/home/a b/vault', 'sam', '~/srv')
-assert.equal(cmds[0], "jatayu admin init --adopt '/home/a b/vault' --handle sam")
-assert.equal(cmds[1], 'jatayu serve --multi-user --root ~/srv')
+assert.equal(cmds[0], "jatayu --root ~/srv admin init --adopt '/home/a b/vault' --handle sam")
+assert.equal(cmds[1], 'jatayu --root ~/srv serve --multi-user')
+assert.equal(cmds[2], 'jatayu --root ~/srv users add <name>')
 assert.match(
   h.householdCommands('', '', '')[0],
   /--adopt "<path to this vault>" --handle <a sign-in name>/,

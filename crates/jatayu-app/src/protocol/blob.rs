@@ -37,7 +37,7 @@ pub(super) async fn serve_remote(
         Ok(b) => b,
         Err(e) => {
             tracing::warn!(id = %path, error = %e, "could not read a remote attachment");
-            return error(StatusCode::INTERNAL_SERVER_ERROR, "could not read the attachment");
+            return error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t read the attachment");
         }
     };
     respond(plan, bytes)
@@ -84,7 +84,7 @@ pub(super) fn serve<R: Runtime>(
         Ok(b) => b,
         Err(e) => {
             tracing::warn!(%id, error = %e, "could not read attachment");
-            return error(StatusCode::INTERNAL_SERVER_ERROR, "could not read the attachment");
+            return error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t read the attachment");
         }
     };
 
@@ -139,7 +139,7 @@ pub(super) fn respond(plan: media::ResponsePlan, bytes: Vec<u8>) -> Response<Vec
 
     builder
         .body(bytes)
-        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "could not build a response"))
+        .unwrap_or_else(|_| error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t build a response"))
 }
 
 #[cfg(test)]

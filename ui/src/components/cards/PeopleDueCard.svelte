@@ -24,7 +24,7 @@
 {#if overdue.length === 0}
   <p class="dim">
     {overview.peopleDue.length === 0
-      ? 'Nobody has a circle yet. Give people on the Contacts shelf one, and whoever is due a catch-up shows here.'
+      ? 'Choose how often to catch up with people in Contacts. Whoever is due shows here.'
       : 'Nobody is overdue a catch-up.'}
   </p>
 {:else}

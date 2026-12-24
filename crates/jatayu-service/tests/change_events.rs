@@ -355,6 +355,7 @@ const SKIPPED_COMMANDS: &[(&str, &str)] = &[
     ("begin_recording", "refuses unless the transcriber's speech kit is genuinely on disk"),
     ("cancel_oauth_sign_in", "OAuth: cancels the sign-in begin_oauth_sign_in above needs"),
     ("check_bank_link", "asks Plaid how a Hosted Link session stands"),
+    ("check_receiving", "signs in to the account's real incoming mail server"),
     ("check_sending", "signs in to the account's real outgoing mail server"),
     (
         "connect_health_source",

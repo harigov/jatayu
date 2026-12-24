@@ -74,7 +74,7 @@ fn subscribing_to_a_calendar_works_end_to_end_on_the_default_backend() {
         .unwrap_err();
     assert_eq!(err.code(), "invalid", "got {err}");
     assert_eq!(vault.event_count(calendar.id).unwrap(), 5, "a bad reply must not empty a feed",);
-    vault.mark_calendar_failed(calendar.id, "that address did not return a calendar").unwrap();
+    vault.mark_calendar_failed(calendar.id, "that address didn’t return a calendar").unwrap();
     let after = vault.calendar(calendar.id).unwrap();
     assert!(after.last_error.is_some());
     assert!(after.last_synced_at.is_some(), "a failure must not erase when it last worked");

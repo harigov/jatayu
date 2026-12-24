@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mobileShell } from '../../../lib/api'
   import {
     KNOWN_DECISION_ENDPOINTS,
     LOCAL_DECISION_MODEL,
@@ -86,10 +87,10 @@
 
   /** The request formats a provider takes; a model here takes none. */
   const DECISION_APIS: { value: DecisionApi; label: string }[] = [
-    { value: 'typeSafe', label: 'TypeSafe System One (Jev, and Jev on OpenRouter)' },
+    { value: 'typeSafe', label: 'TypeSafe (Jev)' },
     { value: 'openAi', label: 'OpenAI Decisions' },
     { value: 'google', label: 'Gemini Decisions' },
-    { value: 'llm', label: 'A language model (any OpenAI-compatible chat address)' },
+    { value: 'llm', label: 'A language model' },
   ]
 
   /** Where the decision model runs, as one of the choices offered for it. */
@@ -107,24 +108,26 @@
     const preset = KNOWN_DECISION_ENDPOINTS.find((k) => k.label === where)
     if (preset) pickDecision(d, preset)
   }
+
+  const device = mobileShell ? 'phone' : 'computer'
 </script>
 
 <SettingsSection
-  title="Decision model"
-  info="It does not write: it is shown a message and your categories, and picks one. At a provider it takes under a second and costs little beside a chat model. On this computer it is free and takes a second or a few."
+  title="Sorting model"
+  info="It doesn’t write. It picks one of your categories for each message, quickly and cheaply. On this {device} it’s free and takes a few seconds."
   aside={models.serverOwns('decision') ? serverBadge : undefined}
 >
   <SwitchRow
-    label="Use a decision model"
+    label="Use a sorting model"
     hint={draft.decision
-      ? 'It sorts mail into your own categories.'
-      : 'Off: mail is sorted on the Small model, into the five inbox tabs.'}
+      ? 'Sorts mail into your own categories.'
+      : 'Off: your Fast model uses the standard categories, and your own stay empty.'}
     checked={draft.decision != null}
     onchange={(on: boolean) => toggleDecision(on)}
   />
   <LinkRow
     label="Mail sorting"
-    hint="The categories it picks from."
+    hint="The categories it chooses from."
     tab="sorting"
     part="categories"
   />
@@ -133,13 +136,13 @@
     {@const here = decision.api === 'local'}
     {@const where = decisionWhere(decision)}
     <ChoiceRow
-      label="Where the decision model runs"
+      label="Where it runs"
       hint={here
-        ? 'Runs here, so your mail goes nowhere.'
+        ? `Runs on this ${device}, so your mail goes nowhere.`
         : 'Mail being sorted is sent to this provider.'}
       value={where}
       options={[
-        ...(models.localDecisions || here ? [{ value: 'local', label: 'On this computer' }] : []),
+        ...(models.localDecisions || here ? [{ value: 'local', label: `On this ${device}` }] : []),
         ...KNOWN_DECISION_ENDPOINTS.map((k) => ({ value: k.label, label: k.label })),
         { value: 'llm', label: 'A language model' },
         ...(where === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
@@ -150,10 +153,11 @@
     {#if here}
       {#if !models.localDecisions}
         <p class="set-pad">
-          This copy of Jatayu cannot run a decision model itself. Choose a provider above.
+          This version of Jatayu can’t run a sorting model on this {device}. Choose a provider
+          above.
         </p>
       {/if}
-      <div role="radiogroup" aria-label="Decision model on this computer" class="set-rows">
+      <div role="radiogroup" aria-label="Sorting model on this {device}" class="set-rows">
         {#each models.local as m (m.id)}
           <div>
             <PickRow
@@ -177,8 +181,8 @@
         {/each}
       </div>
       <p class="set-pad">
-        No account’s “I understand” is needed, only sorting switched on under AI features. Nothing
-        is sorted until the model is downloaded. It is let go of after 15 minutes unused.
+        No “I understand” is needed. Turn on sorting in AI features. It starts once the model is
+        downloaded.
       </p>
     {:else}
       {@const endpoint = decisionEndpointOf(decision) ?? ''}
@@ -198,18 +202,18 @@
         card="decision"
         address={endpoint}
         stored={keyed}
-        storedNote={`For ${decisionProviderLabel(decision)}${decision.api === 'llm' ? ', shared with the language models there' : ''}`}
-        placeholder={local ? 'Not needed for a model on this machine' : 'Its API key'}
+        storedNote={`For ${decisionProviderLabel(decision)}${decision.api === 'llm' ? ', shared with your language models' : ''}`}
+        placeholder={local ? `Not needed for a model on this ${device}` : 'Paste your API key'}
         removable={models.settings?.decision != null &&
           decisionEndpointOf(models.settings.decision) === endpoint}
       />
       <p class="set-pad">
-        Switching it on or changing provider changes where mail may go: tick each account’s “I
-        understand” under Accounts again before anything is sorted.
+        After you turn this on or change provider, check “I understand” again for each account under
+        Accounts. Sorting waits until you do.
       </p>
       <Advanced open={where === 'llm' || where === 'custom'}>
         <ChoiceRow
-          label="Request format"
+          label="API type"
           value={decision.api}
           options={DECISION_APIS}
           onchange={(v: DecisionApi) => setDecisionApi(decision, v)}
@@ -217,10 +221,10 @@
         <TextRow
           label="Server address"
           hint={decision.api === 'llm'
-            ? 'The chat address of an OpenAI-compatible provider, ending in /v1.'
-            : 'The whole address requests are posted to, path and all.'}
+            ? 'An OpenAI-compatible server’s address, ending in /v1.'
+            : 'The full web address, including the path.'}
           info={decision.api === 'llm'
-            ? 'It is asked to choose among your categories like any other decision model, and uses the key stored for that address: the one the language models there use.'
+            ? 'Uses the same API key as your other models at that address.'
             : null}
           value={decision.url ?? ''}
           placeholder={decisionEndpointOf({ api: decision.api, url: null }) ?? ''}

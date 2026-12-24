@@ -223,8 +223,7 @@
 {#snippet clientId()}
   <TextRow
     label={clientIdNeed?.label ?? 'Client ID (optional)'}
-    hint={needHint(clientIdNeed) ??
-      'Leave empty and the service registers this app itself, where it allows that.'}
+    hint={needHint(clientIdNeed) ?? 'Leave empty if the service sets this up itself.'}
     value={auth.type === 'oAuth' ? (auth.clientId ?? '') : ''}
     oninput={setClientId}
   />
@@ -296,15 +295,15 @@
     {#if !clientIdNeed || clientIdNeed.optional}{@render clientId()}{/if}
     {#if !clientSecretNeed || clientSecretNeed.optional}{@render clientSecret()}{/if}
     <TextRow
-      label="Scopes (optional)"
-      hint="Empty asks for what the service suggests."
+      label="Permissions (optional)"
+      hint="Leave empty for the usual permissions."
       value={scopesText}
       placeholder="Separated by spaces"
       oninput={setScopes}
     />
     <SettingRow
       label="Redirect port (optional)"
-      hint="Some services match the address exactly: use the port you registered."
+      hint="If the service asks, use the port you registered with it."
       for="{uid}-port"
     >
       <input
@@ -336,9 +335,9 @@
   <div class="set-pad named">
     <span>
       {#if http}
-        Extra headers sent with every request. Values are stored sealed and never shown again.
+        Sent with every request. Values are encrypted and never shown again.
       {:else}
-        Variables the program is started with. Values are stored sealed and never shown again.
+        Given to the program when it starts. Values are encrypted and never shown again.
       {/if}
     </span>
     {#each rows as row (row.key)}
@@ -368,7 +367,7 @@
             row.value = e.currentTarget.value
             sync()
           }}
-          placeholder={row.saved ? 'Set. Type to replace.' : 'Value'}
+          placeholder={row.saved ? 'Saved. Type to replace.' : 'Value'}
           spellcheck="false"
           autocomplete="off"
         />

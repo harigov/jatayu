@@ -288,7 +288,7 @@ impl Plaid {
         };
         let Some(hosted_link_url) = answer.hosted_link_url.as_deref().and_then(plaid_page) else {
             return Err(PlaidError::local(
-                "Plaid's sign-in page was not at a Plaid address, so it was not opened",
+                "Plaid’s sign-in page was not at a Plaid address, so it was not opened",
             ));
         };
         Ok(LinkToken { link_token, hosted_link_url })
@@ -381,7 +381,7 @@ impl Plaid {
             return Err(PlaidError::local(format!("Plaid answered {}", status.as_u16())));
         }
         let bytes = http::read_capped(response, MAX_ANSWER_BYTES, || {
-            "Plaid's answer was too large to read".to_string()
+            "Plaid’s answer was too large to read".to_string()
         })
         .await
         .map_err(|e| PlaidError::local(e.message))?;
@@ -394,9 +394,9 @@ impl Plaid {
                 path = %path,
                 line = e.line(),
                 column = e.column(),
-                "Plaid's answer could not be read"
+                "Plaid’s answer could not be read"
             );
-            PlaidError::local("Plaid's answer could not be read")
+            PlaidError::local("Plaid’s answer could not be read")
         })
     }
 

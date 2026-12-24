@@ -48,7 +48,7 @@ fn notices(news: &[SubscriptionNews]) -> Vec<Notification> {
         };
         notices.push(
             Notification::new(Level::Info, title)
-                .body("See Money, then Subscriptions.")
+                .body("See them in Money → Subscriptions.")
                 .key("money:subscription:more")
                 .domain(Scope::Money)
                 .for_user(),
@@ -82,8 +82,8 @@ fn notice(news: &SubscriptionNews) -> Notification {
         SubscriptionNewsKind::ChargedAfterCancel => {
             let day = sub.charged_after_cancel.unwrap_or(sub.last);
             (
-                format!("{} charged you after you cancelled", sub.payee),
-                format!("{amount} on {}.", day.strftime("%-d %B %Y")),
+                format!("{} charged you after you canceled", sub.payee),
+                format!("{amount} on {}.", day.strftime("%B %-d, %Y")),
             )
         }
     };

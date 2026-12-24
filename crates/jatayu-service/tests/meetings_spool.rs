@@ -258,5 +258,5 @@ async fn retry_recording_refuses_when_summarising_has_nothing_left_to_summarise(
     vault.save_recording(&recording).unwrap();
 
     let message = fails(&svc, "retry_recording", json!({ "id": id })).await;
-    assert!(message.contains("no audio left to summarise"), "{message}");
+    assert!(message.contains("no audio left to summarize"), "{message}");
 }

@@ -215,7 +215,7 @@
     try {
       const label = await health.readSupplementLabel(file)
       if (!label) {
-        labelError = 'The label could not be read. You can add the nutrients by hand.'
+        labelError = 'Couldn’t read the label. You can add the nutrients yourself.'
         return
       }
       // The panel's amounts are for its serving. A new supplement takes the
@@ -347,7 +347,7 @@
         .map((t) => t.trim().toLowerCase())
         .filter(Boolean)
       if (tags.length === 0) {
-        ruleError = 'Say which medicines or supplements, by tag: calcium, iron…'
+        ruleError = 'Enter the tags to keep apart from, like calcium or iron.'
         return
       }
       rule = { type: 'apartFrom', tags, hours: Math.max(0.5, Number(ruleHours) || 4) }
@@ -496,7 +496,7 @@
       note: st.note.trim(),
     }))
     if (doseSteps.some((st) => !st.on || !(st.dose > 0))) {
-      formError = 'Each step needs a date and an amount of more than zero.'
+      formError = 'Each change needs a date and an amount of more than zero.'
       return
     }
     saving = true
@@ -517,7 +517,7 @@
         updatedAt: new Date().toISOString(),
       })
       if (saved) close()
-      else formError = 'The medication could not be saved. Try again.'
+      else formError = 'Couldn’t save the medication. Try again.'
     } finally {
       saving = false
     }
@@ -652,6 +652,7 @@
         onchange={(e) => void onLabelFile(e)}
       />
     </div>
+    <p class="hint small">The label photo is sent to your AI provider to be read.</p>
     {#if labelError}<p class="error" role="alert">{labelError}</p>{/if}
     {#if servingNote}<p class="hint small">{servingNote}</p>{/if}
     {#if notRead.length > 0}
@@ -665,8 +666,7 @@
           {/each}
         </ul>
         <p class="hint small">
-          These lines were not matched to a nutrient. Enter the nutrient amount above if you know
-          it.
+          Jatayu couldn’t match these lines. Add the amounts above if you know them.
         </p>
       </div>
     {/if}
@@ -803,19 +803,20 @@
       </li>
     </ul>
   {:else}
-    <p class="hint small">Nothing is due; log a dose from the list whenever you take one.</p>
+    <p class="hint small">Nothing comes due. Log a dose from the list whenever you take one.</p>
   {/if}
   <p class="hint small">{scheduleText(med.schedule)}</p>
 
   <label class="check">
     <input type="checkbox" bind:checked={med.remind} />
-    Remind me at each time (when dose reminders are on in Settings)
+    Remind me at each time
   </label>
+  <p class="hint small">Dose reminders must be on in Health settings.</p>
 
   <!-- Tags and rules -->
   <h3 class="eyebrow">Tags and timing rules</h3>
   <p class="hint small">
-    A tag names what it is, so a rule on another medicine can refer to it: thyroid, calcium, iron.
+    Tags say what this is (thyroid, calcium, iron), so timing rules can refer to it.
   </p>
   <div class="tags">
     {#each med.tags as t (t)}
@@ -866,7 +867,7 @@
 
   {#if suggestions.length > 0}
     <div class="suggest">
-      <p class="hint small">From your conditions’ plans, for what this medicine carries:</p>
+      <p class="hint small">Suggested by your conditions for these tags:</p>
       {#each suggestions as s (ruleText(s.rule))}
         <div class="suggest-row">
           <span>{ruleText(s.rule)} <span class="faint">({s.tag}, {s.from})</span></span>
@@ -881,7 +882,7 @@
     <select id="rule-kind" class="field small" bind:value={ruleKind}>
       <option value="emptyStomach">Empty stomach</option>
       <option value="withFood">With food</option>
-      <option value="apartFrom">Apart from other medicines</option>
+      <option value="apartFrom">Apart from other medications</option>
     </select>
     {#if ruleKind === 'apartFrom'}
       <input
@@ -920,8 +921,8 @@
   </div>
   {#if ruleError}<p class="error" role="alert">{ruleError}</p>{/if}
   <p class="hint small">
-    Rules are yours to set with your clinician. They are checked afterwards and shown as notes,
-    never as alarms. This is not medical advice.
+    Set rules with your doctor. They’re checked afterwards and shown as notes, never as alarms. Not
+    medical advice.
   </p>
 
   <!-- Status -->
@@ -1009,17 +1010,14 @@
   </div>
 
   <!-- Steps to come -->
-  <h3 class="eyebrow">Taper or change steps</h3>
-  <p class="hint small">
-    Write the amounts ahead of time. On each date the amount changes by itself and is noted in the
-    changes of dose.
-  </p>
+  <h3 class="eyebrow">Planned dose changes</h3>
+  <p class="hint small">Enter future amounts. Each takes effect on its date.</p>
   {#if steps.length > 0}
     <ul class="steps">
       {#each steps as st, i (i)}
         <li class="step">
           <div class="stepline">
-            <label class="sr" for="step-on-{i}">Date of step {i + 1}</label>
+            <label class="sr" for="step-on-{i}">Date of change {i + 1}</label>
             <input
               id="step-on-{i}"
               class="field small"
@@ -1046,7 +1044,7 @@
               icon="close"
               size="small"
               danger
-              label="Remove step {i + 1}"
+              label="Remove change {i + 1}"
               onclick={() => removeStep(i)}
             />
           </div>
@@ -1076,7 +1074,7 @@
   {/if}
   <button type="button" class="btn btn-outline btn-sm" onclick={addStep}>
     <Icon name="plus" size={13} />
-    Add a step
+    Add a change
   </button>
 
   <!-- Supply -->
@@ -1146,7 +1144,7 @@
 
   <!-- History -->
   {#if stored}
-    <h3 class="eyebrow">Changes of dose</h3>
+    <h3 class="eyebrow">Dose history</h3>
     {#if changes.length === 0}
       <p class="hint small">
         None yet. A change of dose or strength is noted here when you save it.

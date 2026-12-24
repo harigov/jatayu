@@ -98,7 +98,7 @@ export function soulOnly(draft: InterviewDraft, answers: InterviewAnswers): Choi
 }
 
 async function writeSoul(draft: InterviewDraft, answers: InterviewAnswers): Promise<Applied> {
-  const what = 'Its soul'
+  const what = 'Personality'
   const settings = await api.agentSettings()
   settings.instructions = draft.soul.trim()
   if (answers.push === 'gentle' || answers.push === 'steady' || answers.push === 'firm') {
@@ -233,7 +233,7 @@ async function writeFamily(answers: InterviewAnswers, picked: boolean[]): Promis
   let have: Set<string>
   try {
     const kind = (await api.kinds()).find((k) => k.slug === CONTACT_SLUG)
-    if (!kind) throw new Error('There is no Contacts shelf in this vault.')
+    if (!kind) throw new Error('Your Library has no Contacts shelf.')
     kindId = kind.id
     have = new Set(
       (await api.items({ kindId, limit: 5000 })).map((i) => i.title.trim().toLowerCase()),
@@ -266,7 +266,7 @@ async function writeFamily(answers: InterviewAnswers, picked: boolean[]): Promis
         const status = await api.keepInTouch()
         if (status.settings.enabled) return ok('Keeping in touch', 'already on')
         await api.saveKeepInTouch({ ...status.settings, enabled: true })
-        return ok('Keeping in touch', 'switched on')
+        return ok('Keeping in touch', 'turned on')
       }),
     )
   }
@@ -284,7 +284,7 @@ async function writeInterests(answers: InterviewAnswers): Promise<Applied> {
   if (added.length === 0) return ok(what, 'already there')
   settings.ranking.criteria = [...settings.ranking.criteria, ...added]
   await api.saveFeedSettings(settings)
-  return ok(what, `${added.length} added to what it ranks up`)
+  return ok(what, `${added.length} added to what the Feed puts first`)
 }
 
 async function writeBrief(answers: InterviewAnswers): Promise<Applied> {
@@ -308,7 +308,7 @@ export async function applyDraft(
   choices: Choices,
 ): Promise<Applied[]> {
   const out: Applied[] = []
-  if (choices.soul) out.push(await attempt('Its soul', () => writeSoul(draft, answers)))
+  if (choices.soul) out.push(await attempt('Personality', () => writeSoul(draft, answers)))
   if (choices.about) out.push(await attempt('About you', () => writeAbout(draft, answers)))
   if (choices.month && draft.month.trim()) {
     out.push(await attempt('This month', () => writeMonth(draft)))

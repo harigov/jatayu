@@ -121,8 +121,8 @@
   <section class="empty" aria-labelledby="plan-empty">
     <h3 id="plan-empty">No plan yet</h3>
     <p class="about">
-      A plan says how you will get there: how often, how hard, what to do first. The assistant
-      writes it with you, keeps the numbers current, and puts the sessions in your calendar.
+      A plan is how you’ll get there. Jatayu writes it with you and adds the sessions to your
+      calendar.
     </p>
     {#if agent.supported}
       <button
@@ -130,7 +130,7 @@
         disabled={!writable}
         onclick={() => void talkAbout(planMessage(goal))}
       >
-        <Icon name="sparkle" size={13} /> Ask the assistant to make a plan with you
+        <Icon name="sparkle" size={13} /> Plan it with Jatayu
       </button>
     {/if}
     <button class="linkbtn" disabled={!writable} onclick={startEditing}>
@@ -145,7 +145,7 @@
       class="field"
       rows="12"
       bind:value={prose}
-      placeholder="Plain words, or Markdown. What you will do, how often, and why."
+      placeholder="What you’ll do, how often, and why."
     ></textarea>
     <label class="eyebrow lab" for="plan-limits">Never more than</label>
     <textarea
@@ -153,7 +153,7 @@
       class="field"
       rows="2"
       bind:value={guardrails}
-      placeholder="The limits the assistant keeps to: no more than 3 runs a week."
+      placeholder="A limit Jatayu keeps to, like no more than 3 runs a week."
     ></textarea>
     <label class="eyebrow lab" for="plan-reason">Why this change</label>
     <input
@@ -266,13 +266,14 @@
   {#if sessions.length === 0}
     <p class="about">
       {#if attention === 'quiet'}
-        No sessions are written for this goal. Turn on Nudge in the Overview and the assistant puts
-        them in your calendar.
+        No sessions yet. On this goal’s Overview, set Jatayu’s help to Nudge and it adds them to
+        your calendar.
       {:else}
-        No sessions written yet. The assistant adds them from this plan.
+        No sessions yet. Jatayu adds them from this plan.
       {/if}
     </p>
   {:else}
+    <p class="small dim">Sessions are the tasks Jatayu schedules from this plan.</p>
     <ul class="sessions">
       {#each sessions.slice(0, 8) as s (s.id)}
         <li>
@@ -290,10 +291,10 @@
   {/if}
   {#if stale}
     <p class="refresh" role="status">
-      Needs refresh: the plan runs out soon.
+      This plan runs out soon.
       {#if agent.supported}
         <button class="linkbtn" onclick={() => void talkAbout(reviseMessage(goal))}>
-          Talk it over
+          Talk about it
         </button>
       {/if}
     </p>

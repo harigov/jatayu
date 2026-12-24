@@ -9,8 +9,8 @@
 {#if agent.settings && !agent.settings.enabled}
   <div class="set-card set-notice">
     <LinkRow
-      label="The assistant is off"
-      hint="What is chosen here starts to matter once it is on."
+      label="Assistant is off"
+      hint="These settings take effect when you turn it on."
       tab="assistant"
     />
   </div>

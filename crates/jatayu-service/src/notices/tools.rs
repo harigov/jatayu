@@ -253,9 +253,9 @@ pub fn summarise(tool: &str, result: &Value) -> String {
         ANSWER_NOTICE => format!("answered: {}", clip(word("answer"), 100)),
         KEEP_INFORMED => word("name").to_string(),
         STANDING_REQUESTS => match count {
-            Some(0) => "no standing requests".to_string(),
-            Some(1) => "1 standing request".to_string(),
-            Some(n) => format!("{n} standing requests"),
+            Some(0) => "no Keep me posted requests".to_string(),
+            Some(1) => "1 Keep me posted request".to_string(),
+            Some(n) => format!("{n} Keep me posted requests"),
             None => String::new(),
         },
         STOP_STANDING_REQUEST => match word("name") {
@@ -677,7 +677,7 @@ async fn stop_standing_request(here: &Here, arguments: &Value) -> Result<Value, 
     .await?;
     if ended.is_empty() {
         return Err(
-            "no standing request matched. Call standing_requests and give the id of the one to \
+            "no Keep me posted request matched. Call standing_requests and give the id of the one to \
              end."
                 .into(),
         );
@@ -1491,7 +1491,7 @@ mod tests {
         assert_eq!(out["untrusted_text"]["answers"], json!(["Allow"]));
         assert_eq!(out["untrusted_text"]["recommended"], "Allow");
         assert!(out.get("text").is_none() && out.get("title").is_none());
-        assert_eq!(out["source"], "Agents and helpers");
+        assert_eq!(out["source"], "Coding tools and helpers");
         assert_eq!(out["short"], n.id.short());
         assert_eq!(out["when"], "15:00 (now)");
     }
@@ -1590,7 +1590,7 @@ mod tests {
         });
         let out = keep.execute(first).await.unwrap();
         let out = out.as_json().unwrap().clone();
-        assert_eq!(out["name"], "Background work, on your phone, until you tell me to stop");
+        assert_eq!(out["name"], "Background work, on your phone, until you stop it");
         let first = out["id"].as_str().unwrap().to_string();
         let instead = json!({
             "source": "Background work", "channel": "voice", "until": "voice_ends",

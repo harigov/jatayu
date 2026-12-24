@@ -50,11 +50,11 @@ const CALL_LIMIT: Duration = Duration::from_secs(30);
 const LEAVE_LIMIT: Duration = Duration::from_secs(8);
 
 const NOT_ALLOWED: &str =
-    "Notifications are off for Jatayu in this phone's settings. Turn them on there to get them";
-const NOT_SUPPORTED: &str = "This phone can't show notifications";
+    "Notifications are off for Jatayu in this phone’s settings. Turn them on there to get them";
+const NOT_SUPPORTED: &str = "This phone can’t show notifications";
 const OLD_COMPUTER: &str = "Update Jatayu on your computer to get notifications on this phone";
-const NO_ANSWER: &str = "The computer did not answer in time";
-const NO_ANDROID_SERVICE: &str = "Android needs Jatayu's notification service, and this build \
+const NO_ANSWER: &str = "The computer didn’t answer in time";
+const NO_ANDROID_SERVICE: &str = "Android needs Jatayu’s notification service, and this build \
      has no address for it. Update Jatayu on your computer, or use the web app on this phone";
 
 /// The relay's name for each kind of push.

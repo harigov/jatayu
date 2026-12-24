@@ -73,7 +73,7 @@ impl FolderAccess for PhoneFolders {
                 base64::engine::general_purpose::STANDARD
                     .decode(text)
                     .map(Bytes::from)
-                    .map_err(|e| FolderError::Other(format!("the phone's file was garbled: {e}")))
+                    .map_err(|e| FolderError::Other(format!("the phone’s file was garbled: {e}")))
             })
             .transpose()
         })

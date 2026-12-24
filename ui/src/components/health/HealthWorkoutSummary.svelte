@@ -55,7 +55,7 @@
 
   function recordKind(kind: PersonalRecord['kind']): string {
     if (kind === 'heaviestWeight') return 'Heaviest weight'
-    if (kind === 'bestE1rm') return 'Best estimated 1RM'
+    if (kind === 'bestE1rm') return 'Best one-rep max (estimated)'
     if (kind === 'longestDistance') return 'Longest distance'
     if (kind === 'longestDuration') return 'Longest duration'
     if (kind === 'fastestPace') return 'Fastest pace'
@@ -86,7 +86,7 @@
     routineError = ''
     const name = routineName.trim()
     if (!name) {
-      routineError = 'Give the routine a name.'
+      routineError = 'Give the workout a name.'
       return
     }
     const routine = routineFromWorkout(workout, name)
@@ -98,7 +98,7 @@
     try {
       const saved = await health.saveRoutine(routine)
       if (saved) routineSaved = saved.name
-      else routineError = 'The routine could not be saved. Try again.'
+      else routineError = 'Couldn’t save the workout. Try again.'
     } finally {
       savingRoutine = false
     }
@@ -125,11 +125,11 @@
 
   {#if records.length > 0}
     <section class="block" aria-labelledby="hws-records">
-      <h3 class="eyebrow" id="hws-records">Records</h3>
+      <h3 class="eyebrow" id="hws-records">Personal bests</h3>
       <ul class="records">
         {#each records as record, i (i)}
           <li>
-            <span class="pr">PR</span>
+            <span class="pr">Best</span>
             <span class="record-name">{record.name}</span>
             <span class="record-value">{recordValue(record)}</span>
             <span class="record-kind">{recordKind(record.kind)}</span>
@@ -153,17 +153,17 @@
   </section>
 
   <section class="block" aria-labelledby="hws-routine">
-    <h3 class="eyebrow" id="hws-routine">Save as routine</h3>
+    <h3 class="eyebrow" id="hws-routine">Save for next time</h3>
     {#if routineSaved}
       <p class="saved" role="status">
         <Icon name="check" size={15} /> Saved as “{routineSaved}”.
       </p>
     {:else}
       <div class="routine-form">
-        <label class="field-label" for="hws-routine-name">Routine name</label>
+        <label class="field-label" for="hws-routine-name">Name</label>
         <input id="hws-routine-name" class="field" bind:value={routineName} autocomplete="off" />
         <button class="btn" disabled={savingRoutine} onclick={() => void saveRoutine()}>
-          {savingRoutine ? 'Saving…' : 'Save as routine'}
+          {savingRoutine ? 'Saving…' : 'Save for next time'}
         </button>
       </div>
     {/if}

@@ -283,7 +283,7 @@ pub(super) static TOOLS: &[Tool] = &[
              forecast the date; for an ongoing one say the trend. Put any strategy change in \
              `next` as a proposal for the person -- never apply it yourself. A second review \
              on the same day replaces the first. Read goal_progress first. Direct in the \
-             weekly dream.",
+             weekly review.",
             run_review_goal
         )
     },

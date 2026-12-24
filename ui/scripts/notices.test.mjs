@@ -87,7 +87,7 @@ assert.equal(channelLabel(null), 'Wherever you are', 'no channel is the router c
 assert.equal(channelLabel(undefined), 'Wherever you are')
 
 assert.equal(urgencyLabel('low'), 'Low')
-assert.equal(urgencyLabel('high'), 'Needs you')
+assert.equal(urgencyLabel('high'), 'High')
 assert.equal(urgencyLabel('critical'), 'Must reach you')
 assert.equal(urgencyLabel(null), 'Normal', 'no urgency is the default one')
 assert.match(urgencyHint('critical'), /call/)
@@ -116,10 +116,10 @@ assert.equal(whenText('not a time', now), '')
 
 // ── Until ──────────────────────────────────────────────────────────────
 
-assert.equal(untilText({ type: 'stop' }, now), 'until you tell me to stop')
+assert.equal(untilText({ type: 'stop' }, now), 'until you stop it')
 assert.equal(untilText({ type: 'endOfDay' }, now), 'until the end of your day')
 assert.equal(untilText({ type: 'voiceEnds' }, now), 'until you end voice mode')
-assert.equal(untilText({ type: 'backAtDesk' }, now), "until you're back at your desk")
+assert.equal(untilText({ type: 'backAtDesk' }, now), 'until you’re back at your desk')
 {
   const later = new Date(2026, 11, 3, 18, 40)
   assert.equal(
@@ -156,15 +156,15 @@ assert.equal(
 )
 assert.equal(
   requestText({ source: '*', until: { type: 'stop' } }, SOURCES, now),
-  'everything, wherever you are, until you tell me to stop',
+  'everything, wherever you are, until you stop it',
 )
 assert.equal(
   requestText({ source: 'gone', channel: 'call', until: { type: 'backAtDesk' } }, SOURCES, now),
-  "gone, by calling you, until you're back at your desk",
+  'gone, by calling you, until you’re back at your desk',
 )
 assert.equal(
   requestText({ source: 'jobs', channel: 'brief', until: { type: 'stop' } }, SOURCES, now),
-  'Background work, in your brief, until you tell me to stop',
+  'Background work, in your brief, until you stop it',
 )
 
 {
@@ -247,7 +247,7 @@ assert.equal(
     }),
     now,
   ),
-  'Could not reach you by voice: no voice open',
+  'Couldn’t reach you by voice: no voice open',
 )
 assert.equal(
   deliveryLine(
@@ -262,7 +262,7 @@ assert.equal(
     notice({ deliveries: [{ channel: 'thread', at: minutesBefore(0), ok: true }] }),
     now,
   ),
-  'Written in the thread · just now',
+  'Written in the chat · just now',
 )
 assert.equal(deliveryLine(notice(), now), 'Not told yet')
 
@@ -419,11 +419,14 @@ assert.equal(
   )
   const question = answerWay(notice({ reply: { type: 'question', id: 'call-1' } }))
   assert.equal(question.way, 'none', 'a question is answered where it was asked')
-  assert.match(question.note, /on its card, or in the app/)
-  assert.match(answerWay(notice({ reply: { type: 'job', job: 'j' } })).note, /about a job/)
+  assert.match(question.note, /on the card, or in Jatayu/)
+  assert.match(
+    answerWay(notice({ reply: { type: 'job', job: 'j' } })).note,
+    /about background work/,
+  )
   assert.match(
     answerWay(notice({ reply: { type: 'conversation', conversation: 'c' } })).note,
-    /its conversation/,
+    /its chat/,
   )
   // A question put to the phone: its answers as buttons, and a box when it
   // takes words as well; words alone when it has no answers to offer.
@@ -447,8 +450,8 @@ assert.equal(
     'none',
     'nothing to press and no words: said where to answer',
   )
-  assert.match(answerWay(notice({ reply: { type: 'none' } })).note, /clears by itself/)
-  assert.match(answerWay(notice()).note, /clears by itself/, 'no reply at all')
+  assert.match(answerWay(notice({ reply: { type: 'none' } })).note, /clears on its own/)
+  assert.match(answerWay(notice()).note, /clears on its own/, 'no reply at all')
 }
 
 // The words for the phone, and what a notification on it is called.

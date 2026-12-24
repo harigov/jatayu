@@ -97,7 +97,7 @@ impl Asker for Models {
             let vault = self.vault.clone();
             let access = blocking(move || Ok(vault.model_access(tier)?)).await?;
             let client = crate::llm::client_for(&access).map_err(|e| {
-                CommandError::new(codes::QUICK, format!("could not reach the model: {e}"))
+                CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
             })?;
             crate::quick::run_prompt_within(
                 client,
@@ -128,7 +128,7 @@ pub async fn ask_for<T: DeserializeOwned>(
     let second = asker.ask(tier, prompt, within).await?;
     serde_json::from_value(second).map_err(|e| {
         tracing::debug!(error = %e, "practice: an answer that could not be read");
-        CommandError::new(codes::QUICK, "the model's answer could not be read")
+        CommandError::new(codes::QUICK, "couldn’t read the answer; try again")
     })
 }
 

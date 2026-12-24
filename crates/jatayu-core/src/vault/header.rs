@@ -173,9 +173,9 @@ impl VaultHeader {
             || !self.slots.is_empty()
         {
             return Err(Error::Invalid(
-                "this vault's header says it is not encrypted, but it holds a salt or a wrapped \
+                "this vault’s header says it isn’t encrypted, but it holds a salt or a wrapped \
                  key, which only an encrypted vault has; the header has been damaged or \
-                 tampered with, and the vault is not opened without its password on its say-so"
+                 tampered with, and the vault isn’t opened without its password on its say-so"
                     .into(),
             ));
         }
@@ -212,7 +212,7 @@ pub(super) fn refuse_downgrade(root: &Path, live: &VaultHeader) -> Result<()> {
         && spare.is_encrypted()
     {
         return Err(Error::Invalid(format!(
-            "{HEADER_FILENAME} says this vault is not encrypted, but {HEADER_BACKUP_FILENAME} \
+            "{HEADER_FILENAME} says this vault isn’t encrypted, but {HEADER_BACKUP_FILENAME} \
              says it is; one of them has been changed. Not opening it: nothing would ask for \
              the password, and what was saved next would be written unencrypted. If you \
              changed {HEADER_FILENAME} yourself, put it back from {HEADER_BACKUP_FILENAME}."
@@ -349,7 +349,7 @@ pub(super) fn write_rekeyed_header(
                     error = %e,
                     removing = %stuck,
                     path = %backup.display(),
-                    "the header's spare copy could be neither refreshed nor removed, so it still \
+                    "the header’s spare copy could be neither refreshed nor removed, so it still \
                      opens with the old password; delete it by hand"
                 );
                 return Ok(());
@@ -638,7 +638,7 @@ mod tests {
         drop(Vault::create(dir.path(), config(Some("pw")), registry()).unwrap());
         edit_live(dir.path(), |h| h.cipher = SUITE_NONE.into());
         let Err(err) = Vault::open(dir.path(), registry()) else { panic!("refused") };
-        assert!(err.to_string().contains("not encrypted"), "{err}");
+        assert!(err.to_string().contains("isn’t encrypted"), "{err}");
     }
 
     #[test]

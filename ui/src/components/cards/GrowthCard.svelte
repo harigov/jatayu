@@ -82,8 +82,8 @@
         {#if growth.checks[tryNote.id]}
           <span class="try-added" role="status">
             {growth.checks[tryNote.id] === 'added'
-              ? 'Added to your checks before sending'
-              : 'Already in your checks'}
+              ? 'Added to your send checks'
+              : 'Already in your send checks'}
           </span>
         {:else}
           <button
@@ -91,7 +91,7 @@
             disabled={growth.adding !== null}
             onclick={() => void tryAddCheck(tryNote)}
           >
-            Check this before I send
+            Add to send checks
           </button>
         {/if}
       {/if}
@@ -135,7 +135,7 @@
   <p class="dim">
     {tryView.on || tryView.settings.cadence === 'off'
       ? CADENCE_QUIET[tryView.settings.cadence]
-      : 'Feedback needs the assistant switched on, with dreaming.'}
+      : 'To get feedback, turn on Assistant and the nightly review in Settings.'}
   </p>
 {/if}
 {#if tryError}<p class="footnote" role="alert">{tryError}</p>{/if}

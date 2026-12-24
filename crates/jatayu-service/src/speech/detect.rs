@@ -365,7 +365,7 @@ pub fn build_detector(tuning: Tuning) -> CommandResult<Box<dyn SpeechDetector>> 
 /// Without feature `speech` there is nothing to detect with.
 #[cfg(not(feature = "speech"))]
 pub fn build_detector(_tuning: Tuning) -> CommandResult<Box<dyn SpeechDetector>> {
-    Err(CommandError::new(codes::UNSUPPORTED, "this build does not include local speech"))
+    Err(CommandError::new(codes::UNSUPPORTED, "this copy of Jatayu has no built-in speech"))
 }
 
 /// What the detector may hold unread, in seconds: two maximum turns, since a

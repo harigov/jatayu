@@ -258,7 +258,7 @@ pub(in crate::agent) async fn type_or_hold(
     text: &str,
 ) -> Result<bool, ToolExecutionError> {
     if text.trim().is_empty() {
-        return Err(ToolExecutionError::other("the model gave back nothing to type"));
+        return Err(ToolExecutionError::other("nothing came back to type"));
     }
     let length = text.chars().count();
     if length > MAX_TYPED_CHARS {

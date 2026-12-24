@@ -63,7 +63,7 @@ check(
 )
 const words = subs.worthSentence(look[1], today)
 ok('old and new price', words.includes('$13.99') && words.includes('$15.49'))
-ok('after cancelling', subs.worthSentence(look[0], today).includes('after you cancelled it'))
+ok('after cancelling', subs.worthSentence(look[0], today).includes('after you canceled it'))
 
 check('price words', subs.priceWords(sub('a', { cadence: 'yearly' })), '$15.49 a year')
 ok('next', subs.whenWords(sub('a'), today).startsWith('Next '))

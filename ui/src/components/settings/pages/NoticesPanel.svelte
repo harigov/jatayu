@@ -144,8 +144,8 @@
   ]
   const TASKS_HINT: Record<BadgeSources['tasks'], string | null> = {
     off: null,
-    due: 'Open tasks due today or overdue, the number beside Today in Todo.',
-    open: 'Every task not yet done, the number beside All tasks in Todo.',
+    due: 'Tasks due today or overdue. Same number as Today in Tasks.',
+    open: 'Every unfinished task. Same number as All tasks in Tasks.',
   }
 </script>
 
@@ -156,7 +156,7 @@
       hint={userAgentAndroid
         ? 'Reminders still arrive. Swipe Jatayu away and nothing runs until you open it.'
         : 'Reminders still arrive. Anything urgent waits until you open the app.'}
-      info="The phone wakes Jatayu now and then to check your mail and run your routines, when the system allows it. Anything that has to happen right away waits until you open the app."
+      info="Your phone wakes Jatayu now and then to check mail and run routines. Urgent things wait until you open it."
     />
   </div>
 {/if}
@@ -175,24 +175,24 @@
   {:else}
     <SettingsSection
       title="Tasks"
-      note="If your phone can’t be reached, the reminder comes to this computer."
-      info="Your phone is the Jatayu app on it, once its notifications are on (Devices). A task you hand to the assistant is done by it when its time comes, and what it did is sent to you."
+      note="If your phone can’t be reached, your computer shows the reminder."
+      info="Turn on notifications in the phone app (Devices tab). Jatayu does tasks you hand it and tells you the result."
     >
       <ChoiceRow
-        label="Your tasks' reminders"
+        label="Your task reminders"
         value={settings.reminders?.yours ?? 'desktop'}
         options={REMINDER_TO}
         onchange={(yours: ReminderTo) => remind({ yours })}
       />
       <ChoiceRow
         label="Time-sensitive tasks"
-        info="Reminded at a week, three days, the day before, the morning of and two hours before, then every morning until it is done."
+        info="Reminds you a week, 3 days and 1 day before, that morning, 2 hours before, then daily until done."
         value={settings.reminders?.timeSensitive ?? 'both'}
         options={REMINDER_TO}
         onchange={(timeSensitive: ReminderTo) => remind({ timeSensitive })}
       />
       <ChoiceRow
-        label="What the assistant's tasks come back with"
+        label="Results of Jatayu’s tasks"
         value={settings.reminders?.assistants ?? 'phone'}
         options={REMINDER_TO}
         onchange={(assistants: ReminderTo) => remind({ assistants })}
@@ -206,9 +206,9 @@
         onchange={(minutes: number | null) => remindEvents({ minutes })}
       />
       <SwitchRow
-        label="Use each event's own alerts"
-        hint="All-day events are only announced at their own."
-        info="An event whose calendar gives it alerts (Google's notifications, Outlook's reminder, Apple's alerts) is announced at those. Every other timed event is announced at the time chosen above."
+        label="Use each event’s own alerts"
+        hint="All-day events are announced only by their own alerts."
+        info="Events with their own alerts use those. Other timed events use the time chosen above."
         checked={eventReminders.own}
         onchange={(own: boolean) => remindEvents({ own })}
       />
@@ -229,9 +229,9 @@
     <NoticesPrefs part="away" />
     <SettingsSection title="Quiet hours">
       <SwitchRow
-        label="Keep updates quiet at night"
-        hint="No spoken updates and no calls. Updates still reach your phone."
-        info="The assistant also sends nothing of its own unless you were up in the last twenty minutes. Left off, it still treats 22:00 to 07:00 as your night when it would reach you."
+        label="Quiet at night"
+        hint="No speaking aloud or calls. Notifications still reach your phone."
+        info="Jatayu also won’t start anything unless you were active in the last 20 minutes. Off, 10 PM to 7 AM still counts as night."
         checked={quiet.enabled}
         onchange={(enabled: boolean) => setQuiet({ enabled })}
       />
@@ -264,8 +264,8 @@
   {#if badge.supported}
     <SettingsSection
       title="Icon badge"
-      note="A number on Jatayu's icon in the {iconPlace}. Nothing shows while the vault is locked."
-      info="It adds up whatever you choose here."
+      note="A number on Jatayu’s icon in the {iconPlace}. Nothing shows while the vault is locked."
+      info="The number adds up everything you turn on here."
     >
       {#if app.canShow('todo')}
         <ChoiceRow
@@ -279,15 +279,15 @@
       {#if app.canShow('mail')}
         <SwitchRow
           label="Unread mail"
-          hint="Unread in every account's inbox, leaving out snoozed ones."
+          hint="Unread inbox mail across accounts. Snoozed mail doesn’t count."
           checked={badge.sources.mail}
           onchange={(mail: boolean) => badge.set({ mail })}
         />
       {/if}
       <SwitchRow
-        label="Waiting in the assistant"
-        hint="Runs and proposals you have not looked at yet."
-        info="The number on the assistant's button."
+        label="Waiting in Assistant"
+        hint="Results and suggestions you haven’t seen."
+        info="The same number as on the Assistant button."
         checked={badge.sources.assistant}
         onchange={(assistant: boolean) => badge.set({ assistant })}
       />

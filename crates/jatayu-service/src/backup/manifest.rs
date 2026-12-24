@@ -123,7 +123,7 @@ impl Manifest {
     /// [`Manifest::unpack`].
     pub fn open(sealed: &[u8], keys: &BackupKeys, snapshot: &str) -> Result<Vec<u8>, String> {
         keys.open_manifest(snapshot, sealed)
-            .map_err(|_| format!("the backup {snapshot} does not open with this vault's key"))
+            .map_err(|_| format!("the backup {snapshot} does not open with this vault’s key"))
     }
 
     /// The manifest from [`Manifest::open`]'s bytes. Refuses one from a newer

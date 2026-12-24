@@ -89,25 +89,21 @@ export function exhausted(items: Suggestion[], taken: Taken, scope = ''): boolea
 export function askExamples(section: string): string[] {
   switch (section) {
     case 'todo':
-      return ['What should I do first today?', 'What is overdue?', 'Break down my biggest task']
+      return ['What should I do first today?', 'What’s overdue?', 'Break down my biggest task']
     case 'notes':
-      return ['Summarise my latest note', 'Find what I wrote about…', 'Turn this note into tasks']
+      return ['Summarize my latest note', 'Find what I wrote about…', 'Turn this note into tasks']
     case 'calendar':
       return [
         'What does my week look like?',
         'Find an hour for focused work',
-        'What is on tomorrow?',
+        'What’s on tomorrow?',
       ]
     case 'mail':
-      return ['What needs a reply?', 'Summarise my unread mail', 'Draft a reply to this']
+      return ['What needs a reply?', 'Summarize my unread mail', 'Draft a reply to this']
     case 'library':
       return ['What should I read next?', 'What did I finish this year?', 'Find something short']
     case 'feed':
-      return [
-        'What is new in my feed?',
-        'Summarise today’s headlines',
-        'Find an episode for a walk',
-      ]
+      return ['What’s new in my Feed?', 'Summarize today’s headlines', 'Find an episode for a walk']
     case 'money':
       return [
         'Where did my money go this month?',
@@ -121,7 +117,7 @@ export function askExamples(section: string): string[] {
         'How was my week of exercise?',
       ]
     case 'files':
-      return ['Find a file about…', 'What did I add recently?', 'Summarise this file']
+      return ['Find a file about…', 'What did I add recently?', 'Summarize this file']
     case 'journal':
       return [
         'What have I been writing about lately?',
@@ -129,7 +125,7 @@ export function askExamples(section: string): string[] {
         'Find an entry about…',
       ]
     case 'overview':
-      return ['What is on my plate today?', 'What needs my attention?', 'How is the week going?']
+      return ['What’s on my plate today?', 'What’s waiting on me?', 'How’s the week going?']
     default:
       return []
   }

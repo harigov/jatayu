@@ -73,9 +73,9 @@ pub const SHOW_IN_MAIN_EVENT: &str = "jatayu://show-in-main";
 /// trusted: a label -- and so a window -- is never made from whatever string
 /// arrived.
 const APPS: &[(&str, &str)] = &[
-    ("overview", "Overview"),
+    ("overview", "Home"),
     ("notes", "Notes"),
-    ("todo", "Todo"),
+    ("todo", "Tasks"),
     ("calendar", "Calendar"),
     ("library", "Library"),
     ("mail", "Mail"),
@@ -172,7 +172,7 @@ async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> 
     // main window's, though: every app's layout was made to fit that, and
     // without an app bar beside it there is only a little more room.
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
-        .title(format!("{name} \u{2014} Jatayu"))
+        .title(format!("{name} · Jatayu"))
         .inner_size(960.0, 720.0)
         .min_inner_size(720.0, 520.0)
         .resizable(true)

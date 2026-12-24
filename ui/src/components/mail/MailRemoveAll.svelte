@@ -88,7 +88,7 @@
   )
 
   const title = $derived.by(() => {
-    if (loading) return `Remove all from ${loadingWho}?`
+    if (loading) return `Move all from ${loadingWho} to Trash?`
     const count = threads.length
     if (count === 0) {
       return namedSenders.length === 1
@@ -117,13 +117,13 @@
     if (kept > 0) {
       parts.push(
         kept === 1
-          ? '1 conversation you replied in or starred stays where it is.'
-          : `${kept.toLocaleString()} conversations you replied in or starred stay where they are.`,
+          ? '1 conversation you replied to or starred stays put.'
+          : `${kept.toLocaleString()} conversations you replied to or starred stay put.`,
       )
     }
     parts.push(
       threads.length === 0
-        ? 'There is nothing from them to move to Trash.'
+        ? 'Nothing from them is left to move.'
         : 'Trash holds them until you empty it.',
     )
     return parts.join(' ')

@@ -98,8 +98,8 @@
       refused.length === 0
         ? null
         : refused.length === 1
-          ? `“${refused[0]}” is not an email address.`
-          : `${refused.length} of those are not email addresses.`
+          ? `“${refused[0]}” isn’t an email address.`
+          : `${refused.length} of those aren’t email addresses.`
   }
 
   function add(address: MailAddress) {

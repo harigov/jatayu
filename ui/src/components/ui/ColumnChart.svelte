@@ -165,7 +165,7 @@
         <div
           class="slot"
           class:chosen={phone.on && chosen === i}
-          title="{shortDate(point.date)} — {point.label}"
+          title="{shortDate(point.date)}: {point.label}"
         >
           {#if labelled.has(point.date)}
             <span
@@ -190,7 +190,7 @@
       <span>{first ? shortDate(first.date) : ''}</span>
       <span class="cap" class:read={!!chosenPoint && phone.on}>
         {#if chosenPoint && phone.on}
-          {shortDate(chosenPoint.date)} — {chosenPoint.label}
+          {shortDate(chosenPoint.date)}: {chosenPoint.label}
         {:else if peak && peak.value > 0}
           Most in a {every}: {peak?.label ?? ceiling.toLocaleString()}{unit &&
           !peak?.label.includes(unit)

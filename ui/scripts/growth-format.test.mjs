@@ -25,7 +25,7 @@ assert.match(talkLine({ ...stats, yourQuestions: 1 }), /asked 1 question \(/)
 assert.match(talkLine({ ...stats, yourQuestions: 0 }), /asked 0 questions/)
 assert.match(talkLine({ ...stats, longestMinutes: 0.4 }), /longest stretch under a minute$/)
 assert.doesNotMatch(talkLine({ ...stats, longestMinutes: 0 }), /longest/)
-assert.match(talkLine({ ...stats, yourWords: 0, yourShare: 0 }), /^You did not speak/)
+assert.match(talkLine({ ...stats, yourWords: 0, yourShare: 0 }), /^You didn’t speak/)
 assert.match(talkLine({ ...stats, yourShare: 0.6449 }), /65%|64%/)
 
 assert.equal(aboutLabel({ type: 'person', email: 'sam@example.com', name: 'Sam Lee' }), 'Sam Lee')

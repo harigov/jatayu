@@ -309,7 +309,7 @@
         copyTimer = null
       }, 1600)
     } catch {
-      notify.error('The email addresses could not be copied.', { key: 'mail-copy-address' })
+      notify.error('Couldn’t copy the addresses.', { key: 'mail-copy-address' })
     }
   }
 
@@ -636,7 +636,7 @@
                beside a pointer and on a phone alike. -->
           <IconButton
             icon={copied === `all:${message.id}` ? 'check' : 'copy'}
-            label="Copy all email addresses"
+            label="Copy all addresses"
             size="small"
             class={copied === `all:${message.id}` ? 'act on' : 'act'}
             onclick={() => void copyText(`all:${message.id}`, messageEmails(message).join(', '))}
@@ -654,7 +654,7 @@
           {/if}
           <IconButton
             icon="more"
-            label="Answer this message"
+            label="Message actions"
             size="small"
             class="act"
             menu
@@ -662,7 +662,7 @@
           />
           <IconButton
             icon="chevron"
-            label="Who this was sent to"
+            label="Show recipients"
             size="small"
             class={detailsOpen.has(message.id) ? 'more shown' : 'more'}
             aria-expanded={detailsOpen.has(message.id)}
@@ -702,11 +702,11 @@
                 </div>
               </div>
               <p class="invite-meta">
-                Organised by {invite.organizer.name || invite.organizer.email} ·
-                {plural(invite.attendees.length, 'attendee')}
+                Organized by {invite.organizer.name || invite.organizer.email} ·
+                {plural(invite.attendees.length, 'guest')}
               </p>
               {#if inviteIsCancelled(invite)}
-                <p class="invite-cancelled">This event has been cancelled.</p>
+                <p class="invite-cancelled">This event was canceled.</p>
               {:else}
                 <div class="invite-actions">
                   <button
@@ -738,7 +738,7 @@
           {#if !loaded || loaded === 'loading'}
             <Loading />
           {:else if loaded === 'error' || !view}
-            <p class="loading">This message could not be loaded.</p>
+            <p class="loading">Couldn’t load this message. Open the conversation again.</p>
           {:else}
             <div class="frame-wrap" class:paper={view.paper} use:autoSize={view}>
               <iframe
@@ -774,7 +774,7 @@
                   <span class="chip split">
                     <button
                       class="chip-open"
-                      title="Look at {a.filename || 'this attachment'}"
+                      title="Open {a.filename || 'this attachment'}"
                       onclick={() => (viewing = { messageId: message.id, index: a.index })}
                     >
                       <Icon name={a.preview === 'image' ? 'image' : 'paperclip'} size={12} />
@@ -862,11 +862,11 @@
 
           {#if view?.hidesImages}
             <div class="images-bar">
-              <span>Images hidden</span>
+              <span>Pictures hidden</span>
               <button class="link" onclick={() => void showOnce(message)}>Show</button>
               <span class="sep">·</span>
               <button class="link" onclick={() => void allowSender(message)}
-                >Always from sender</button
+                >Always from this sender</button
               >
               <span class="sep">·</span>
               <button class="link" onclick={() => void allowDomain(message)}

@@ -155,7 +155,7 @@ async fn answer(
 ) -> CommandResult<Snapshot> {
     let (reply, answered) = oneshot::channel();
     tell_task(message(reply));
-    answered.await.map_err(|_| CommandError::new(codes::IO, "The phone's player is not running"))
+    answered.await.map_err(|_| CommandError::new(codes::IO, "The phone’s player isn’t running"))
 }
 
 fn now() -> i64 {
@@ -394,7 +394,7 @@ impl Player {
 
 /// The phone would not load or play `key`, and so will say nothing of it.
 fn refused(key: String) {
-    let message = "The phone\u{2019}s player did not start.".to_string();
+    let message = "The phone\u{2019}s player didn’t start.".to_string();
     let failure = Failure { reason: FailureReason::Other, message };
     tell_task(Message::Heard(Heard::Failed { key, failure }));
 }

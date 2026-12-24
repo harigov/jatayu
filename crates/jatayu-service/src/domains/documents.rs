@@ -682,7 +682,7 @@ mod tests {
         let e = document_outline(svc.clone(), Ctx::local(), DocumentRef { id: note.id })
             .await
             .unwrap_err();
-        assert!(e.message.contains("trash"), "{e}");
+        assert!(e.message.contains("Recently deleted"), "{e}");
 
         let e = document_outline(svc, Ctx::local(), DocumentRef { id: FileId::new() })
             .await

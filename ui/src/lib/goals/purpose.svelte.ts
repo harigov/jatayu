@@ -56,7 +56,7 @@ export interface PurposeLabel {
  * calls time nobody filed.
  */
 export const UNATTRIBUTED: PurposeLabel = {
-  name: 'Unattributed',
+  name: 'No goal or area',
   color: 'var(--fg-faint)',
   icon: '',
   areaId: null,

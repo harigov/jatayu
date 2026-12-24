@@ -45,11 +45,11 @@ pub(in crate::desk) fn change(change: VolumeChange) -> Result<Volume, String> {
 fn read() -> Result<Volume, String> {
     let ran = super::script("get volume settings").map_err(|e| {
         tracing::warn!(error = %e, "the volume could not be read");
-        "The sound settings didn't answer.".to_string()
+        "The sound settings didn’t answer.".to_string()
     })?;
     if !ran.success {
         tracing::warn!(stderr = %ran.stderr.trim(), "the volume could not be read");
-        return Err("I couldn't tell what the volume is.".to_string());
+        return Err("I couldn’t tell what the volume is.".to_string());
     }
     parse(&ran.stdout).ok_or_else(|| {
         tracing::warn!(text = %ran.stdout.trim(), "this output has no volume to read");
@@ -62,13 +62,13 @@ fn read() -> Result<Volume, String> {
 fn write(line: &str) -> Result<(), String> {
     let ran = super::script(line).map_err(|e| {
         tracing::warn!(error = %e, "the volume could not be changed");
-        "The sound settings didn't answer.".to_string()
+        "The sound settings didn’t answer.".to_string()
     })?;
     if ran.success {
         return Ok(());
     }
     tracing::warn!(stderr = %ran.stderr.trim(), line, "the volume could not be changed");
-    Err("The Mac wouldn't change the volume.".to_string())
+    Err("The Mac wouldn’t change the volume.".to_string())
 }
 
 /// What to do to the output, found from where it is and what was asked.
@@ -169,17 +169,17 @@ pub(in crate::desk) fn set_input_muted(muted: bool) -> Result<(), String> {
 pub(in crate::desk) fn input_muted() -> Result<bool, String> {
     read_input_level()?
         .map(|level| level == 0)
-        .ok_or_else(|| "I couldn't tell whether the microphone is muted.".to_string())
+        .ok_or_else(|| "I couldn’t tell whether the microphone is muted.".to_string())
 }
 
 fn read_input_level() -> Result<Option<u32>, String> {
     let ran = super::script("get volume settings").map_err(|e| {
         tracing::warn!(error = %e, "the microphone mute could not be read");
-        "The sound settings didn't answer.".to_string()
+        "The sound settings didn’t answer.".to_string()
     })?;
     if !ran.success {
         tracing::warn!(stderr = %ran.stderr.trim(), "the microphone mute could not be read");
-        return Err("I couldn't tell whether the microphone is muted.".to_string());
+        return Err("I couldn’t tell whether the microphone is muted.".to_string());
     }
     Ok(input_level(&ran.stdout))
 }

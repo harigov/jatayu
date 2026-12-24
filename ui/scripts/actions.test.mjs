@@ -141,10 +141,11 @@ for (const action of ACTIONS) {
   assert.equal(action.keys, action.keys.trim(), `${action.label}: stray whitespace in its keys`)
   assert.ok(action.keys.length > 0, `${action.label} has an empty key sequence`)
   // Only chords with a modifier in them may fire while somebody is typing.
-  // A bare letter that did would make the search box unusable.
+  // A bare letter that did would make the search box unusable. A function
+  // key types nothing, so it is as safe as a chord.
   if (action.whileTyping) {
     assert.ok(
-      action.keys.split(/\s+/).every((step) => step.includes('+')),
+      action.keys.split(/\s+/).every((step) => step.includes('+') || /^F\d+$/.test(step)),
       `${action.label} fires while typing but has a bare-letter step: ${action.keys}`,
     )
   }

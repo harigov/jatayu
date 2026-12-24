@@ -286,7 +286,7 @@ impl Vault {
         let key = key.trim();
         // It goes out in a header, so nothing a header cannot carry.
         if !KEY_LENGTH.contains(&key.len()) || !key.bytes().all(|b| b.is_ascii_graphic()) {
-            return Err(Error::Invalid("that does not look like a Twelve Data key".into()));
+            return Err(Error::Invalid("that doesn’t look like a Twelve Data key".into()));
         }
         self.with_secrets(|s| {
             s.put_secret(PRICES_KEY_OWNER_KIND, PRICES_KEY_OWNER_ID, key.as_bytes())
@@ -309,7 +309,7 @@ impl Vault {
                 String::from_utf8(bytes)
                     .map(PricesKey)
                     // A fixed message: the bytes are the key.
-                    .map_err(|_| Error::Invalid("the stored prices key could not be read".into()))
+                    .map_err(|_| Error::Invalid("the stored prices key couldn’t be read".into()))
             })
             .transpose()
     }

@@ -143,7 +143,7 @@ pub(super) fn run(program: &str, args: &[&str]) -> Result<Ran, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("{program} could not be started: {e}"))?;
+        .map_err(|e| format!("{program} couldn’t be started: {e}"))?;
 
     // Read while it runs, not after: a pipe holds 64 KB, and a program that
     // prints more -- Xcode's Info.plist as JSON is 73 KB -- waits on the
@@ -159,10 +159,10 @@ pub(super) fn run(program: &str, args: &[&str]) -> Result<Ran, String> {
             Ok(None) if started.elapsed() > TOOL_TIME => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("{program} did not finish in {TOOL_TIME:?}"));
+                return Err(format!("{program} didn’t finish in {TOOL_TIME:?}"));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-            Err(e) => return Err(format!("{program} could not be waited for: {e}")),
+            Err(e) => return Err(format!("{program} couldn’t be waited for: {e}")),
         }
     };
     let stdout = stdout.join().unwrap_or_default();

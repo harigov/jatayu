@@ -222,7 +222,7 @@
       <span>Images hidden</span>
       {#if story.mailMessage}
         <span class="sep">·</span>
-        <span>as in Mail, until they are allowed there</span>
+        <span>until you allow them in Mail</span>
       {:else}
         <span class="sep">·</span>
         <button class="link" onclick={onsettings}>Load pictures for this source…</button>
@@ -281,14 +281,14 @@
     {/if}
     {#if tab === 'article'}
       {#if failed}
-        <p class="loading">This story could not be loaded.</p>
+        <p class="loading">Couldn’t load this story. Try again.</p>
       {:else if body === null}
         <Loading label="Loading the story" />
       {:else}
         {@render page(body, story.title || 'Story')}
       {/if}
     {:else if brokenKey === wanted}
-      <p class="loading">The {label.toLowerCase()} could not be loaded.</p>
+      <p class="loading">Couldn’t load the {label.toLowerCase()}.</p>
     {:else if loaded === null || loaded.key !== wanted}
       <Loading label={`Loading the ${label.toLowerCase()}`} />
     {:else}

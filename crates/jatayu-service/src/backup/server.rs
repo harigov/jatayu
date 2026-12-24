@@ -291,7 +291,7 @@ async fn run_loop(inner: Arc<Inner>, mut stop: watch::Receiver<bool>) {
 /// What the system vault says: the server's backup settings, and its key.
 fn server_state(system: &Vault) -> Result<(BackupSettings, Option<ServerBackupKey>), String> {
     if !system.is_unlocked() {
-        return Err("the server's backup key is locked: unlock the server's vault".into());
+        return Err("the server’s backup key is locked: unlock the server’s vault".into());
     }
     let settings = system.backup_settings().map_err(|e| e.to_string())?;
     let key = system.server_backup_key().map_err(|e| e.to_string())?;
@@ -317,7 +317,7 @@ async fn pass(inner: &Arc<Inner>, stop: &watch::Receiver<bool>) {
         Err(why) => return blocked(Some(why)),
     };
     let Some(key) = key else {
-        return blocked(Some("the server's backup key has not been set up".into()));
+        return blocked(Some("the server’s backup key has not been set up".into()));
     };
     let Some(root) = settings.destination.clone() else {
         return blocked(Some(super::task::NO_SERVER_DESTINATION.into()));

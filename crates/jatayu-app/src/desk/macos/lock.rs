@@ -35,7 +35,7 @@ unsafe extern "C" {
 pub(in crate::desk) async fn lock() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(lock_now).await.map_err(|e| {
         tracing::warn!(error = %e, "locking did not finish");
-        "That didn't finish.".to_string()
+        "That didn’t finish.".to_string()
     })?
 }
 
@@ -47,11 +47,11 @@ fn lock_now() -> Result<(), String> {
         Ok(ran) if ran.success => Ok(()),
         Ok(ran) => {
             tracing::warn!(stderr = %ran.stderr.trim(), "pmset would not sleep the display");
-            Err("The Mac wouldn't lock.".to_string())
+            Err("The Mac wouldn’t lock.".to_string())
         }
         Err(e) => {
             tracing::warn!(error = %e, "the screen could not be locked");
-            Err("The Mac wouldn't lock.".to_string())
+            Err("The Mac wouldn’t lock.".to_string())
         }
     }
 }

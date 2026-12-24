@@ -148,8 +148,7 @@
 {#if !agent.supported}
   <div class="set-card">
     <p class="set-pad">
-      This vault's storage does not carry the assistant's conversations, so there is nothing to
-      configure. A SQLite or Postgres vault does.
+      This vault’s storage can’t run Assistant. Use a vault stored in SQLite or Postgres.
     </p>
   </div>
 {:else if !settings}
@@ -159,18 +158,18 @@
     <!-- The one switch that sends what was written to a computer its owner
          does not run, so where it goes is said beside it. -->
     <SwitchRow
-      label="Use the assistant"
+      label="Use Assistant"
       hint={local
-        ? 'What you ask about is read by models on this computer. Nothing leaves it.'
-        : 'What you ask about, and what it reads, goes to your models’ providers.'}
+        ? 'Your models run on this computer, so they send nothing out.'
+        : 'What you ask, and what Jatayu reads to answer, goes to your AI provider.'}
       checked={settings.enabled}
       onchange={(enabled: boolean) => change({ enabled })}
     />
     <LinkRow
       label="Model"
       hint={!models.settings || models.usable('medium')
-        ? 'The medium model, chosen under Models.'
-        : 'It still needs a key.'}
+        ? 'The Everyday model. Change it in Models.'
+        : 'Add an API key to start.'}
       value={models.settings
         ? `${models.settings.medium.model} at ${providerLabel(models.settings.medium.baseUrl)}`
         : null}
@@ -182,9 +181,9 @@
 
   {#if sub === 'who'}
     <SettingsSection
-      title="Soul"
-      note="Who you want it to be. Sent with every message."
-      info="Its temperament and house style, read before its own instructions, which it keeps. Your assistant is called Jatayu: the wake word is trained on that name."
+      title="Personality"
+      note="How you want Jatayu to talk and behave. Sent with every message."
+      info="Tone and habits, added to Jatayu’s built-in instructions. The name stays Jatayu, so calling it by name works."
     >
       {#snippet aside()}
         <button class="btn btn-sm btn-outline" onclick={() => (helping = true)}>
@@ -195,8 +194,8 @@
         <textarea
           class="field"
           rows="7"
-          aria-label="Soul"
-          placeholder="Be terse. Call me by my first name. I plan on Sunday evenings. Never use exclamation marks."
+          aria-label="Personality"
+          placeholder="Keep it short. Call me by my first name. I plan on Sunday evenings."
           value={soul ?? settings.instructions}
           oninput={(e) => {
             soul = e.currentTarget.value
@@ -223,29 +222,29 @@
     <SettingsSection title="Permissions">
       <SwitchRow
         label="Ask before deleting anything"
-        hint="There is no undo in this application. Leaving this on is the undo."
+        hint="When you ask for it yourself, things you can restore go without a question."
         checked={settings.confirmDestructive}
         onchange={(confirmDestructive: boolean) => change({ confirmDestructive })}
       />
       {#if app.supportsProposals}
         <SwitchRow
-          label="Save a routine’s deletions and sends for me"
-          hint="Unwatched, it leaves them as proposals for you instead of giving up."
+          label="Let routines ask me later"
+          hint="A routine’s deletions and sends wait for your OK as suggestions."
           checked={settings.parkUnattended ?? false}
           onchange={(parkUnattended: boolean) => change({ parkUnattended })}
         />
       {/if}
       <SwitchRow
-        label="Let it remember things about you"
-        hint="Short notes it keeps between conversations."
+        label="Let Jatayu remember things about you"
+        hint="Short notes it keeps between chats."
         checked={settings.remember}
         onchange={(remember: boolean) => change({ remember })}
       />
       <LinkRow
-        label="What it remembers"
-        hint="Kept by topic. It reads each topic’s gist when a conversation starts."
+        label="What Jatayu remembers"
+        hint="Sorted by topic. See, edit or forget anything."
         value={remembered > 0
-          ? `${remembered} ${remembered === 1 ? 'thing' : 'things'}`
+          ? `${remembered} ${remembered === 1 ? 'memory' : 'memories'}`
           : settings.remember
             ? 'Nothing yet'
             : 'Off'}
@@ -254,8 +253,8 @@
     </SettingsSection>
     <SettingsSection title="Limits">
       <NumberRow
-        label="Steps per request"
-        hint="Tool calls before it gives up on a request. A ceiling, not a target."
+        label="Most steps per request"
+        hint="The most actions Jatayu takes for one request. Most need only a few."
         min={1}
         max={100}
         value={settings.maxSteps}
@@ -264,30 +263,32 @@
     </SettingsSection>
   {:else if sub === 'proactive'}
     {#if app.supportsProposals}
-      <SettingsSection title="Dreaming">
+      <SettingsSection title="Nightly review">
         <SwitchRow
-          label="Let it dream"
-          hint="Sends your records, and what you are doing, to your models. It only proposes."
-          info="Overnight the large model reads tasks, calendar, time, readings, notes, meeting notes and mail headers, then proposes and plans your day. Through the day the small model sees the app in front, microphone use and time away."
+          label="Let Jatayu review your day"
+          hint="Sends your data and activity to your AI provider. You can undo what it changes."
+          info="Overnight, the Deep model reads tasks, calendar, time, trackers, notes, meeting notes and mail headers, and plans your day. By day, the Fast model sees your current app, mic use and time away."
           checked={settings.dreaming ?? false}
           onchange={(dreaming: boolean) => change({ dreaming })}
         />
-        {#if settings.dreaming}
+        {#if !settings.dreaming}
+          <p class="set-pad">Turn this on to let Jatayu message you too.</p>
+        {:else}
           <SwitchRow
             child
-            label="Learn from journals opened to it"
+            label="Learn from my journals"
             hint={opened.length === 0
-              ? 'No journal is open to it. Each has its own switch in its settings.'
-              : `Open to it: ${opened.map((j) => j.name).join(', ')}.`}
-            info="Each journal has its own switch in its settings, off until you turn it on. What it learns names the journal and the day, and is never quoted back. Off here, it reads none of them."
+              ? 'No journal is shared yet. Turn one on in its settings.'
+              : `Shared: ${opened.map((j) => j.name).join(', ')}.`}
+            info="Each journal has its own switch, off by default. Jatayu notes what it learned and when, and never quotes it back. Off here, it reads none."
             checked={settings.learnFromJournals ?? true}
             onchange={(learnFromJournals: boolean) => change({ learnFromJournals })}
           />
           <div class="set-group">
-            What it may propose
+            What Jatayu may suggest
             <InfoTip
-              label="What it may propose"
-              text="A kind switched off is never proposed: the assistant behaves as though it had nothing to say about it."
+              label="What Jatayu may suggest"
+              text="Jatayu never suggests an unchecked kind."
             />
           </div>
           <div class="set-ticks">
@@ -302,27 +303,31 @@
               </label>
             {/each}
           </div>
-          <LinkRow label="Dream routines" hint="When it dreams, and what about." tab="routines" />
+          <LinkRow
+            label="Nightly review times"
+            hint="Change the times in Routines."
+            tab="routines"
+          />
         {/if}
       </SettingsSection>
     {/if}
-    <SettingsSection title="Reaching you">
-      {#if settings.dreaming}
+    {#if settings.dreaming}
+      <SettingsSection title="Reaching you">
         <SwitchRow
-          label="Reach out"
-          hint="Off, it practises: it keeps what it would have said and sends nothing."
-          info="Before letting it, read what it would have said under Activity, in What it did."
+          label="Message me first"
+          hint="Off: nothing is sent. Jatayu keeps what it would have said."
+          info="Before turning this on, read a few days of what it would have said, under What Jatayu did."
           checked={settings.reachOut ?? false}
           onchange={(reachOut: boolean) => change({ reachOut })}
         />
         <SwitchRow
-          label="Let it call"
-          hint="Only for what matters, after a message did not land, and never at night."
+          label="Let Jatayu call me"
+          hint="Only for important things you missed, and never at night."
           checked={settings.calls ?? false}
           onchange={(calls: boolean) => change({ calls })}
         />
         <ChoiceRow
-          label="How hard it pushes"
+          label="How much it follows up"
           hint={PUSHES.find((p) => p.value === push)?.about}
           value={push}
           options={PUSHES}
@@ -331,37 +336,35 @@
         <LinkRow label="Quiet hours" tab="notices" part="quiet" />
         <Advanced>
           <NumberRow
-            label="Contacts a day"
-            hint="Unprompted, besides the day’s two conversations."
-            info="The most times a day it reaches out on its own, every way together. At 0 it keeps to the two conversations."
+            label="Messages a day"
+            hint="The most it sends on its own, besides the two daily check-ins."
+            info="Counts messages, cards and calls together. At 0 you only get the two daily check-ins."
             min={0}
             max={30}
             value={settings.maxContacts ?? DEFAULT_MAX_CONTACTS}
             onchange={(n: number | null) => n !== null && change({ maxContacts: n })}
           />
           <NumberRow
-            label="Times a day to think it through"
-            hint="Uses the large model. These cost the most."
-            info="How often, through the day, it stops to think hard and rewrite its picture of your day, Think now included. The night’s planning is not counted."
+            label="Deeper reviews a day"
+            hint="Uses the Deep model, so these cost the most."
+            info="How often Jatayu may rethink your day, including Think now. Overnight planning isn’t counted."
             min={0}
             max={8}
             value={settings.maxDeep ?? DEFAULT_MAX_DEEP}
             onchange={(n: number | null) => n !== null && change({ maxDeep: n })}
           />
           <NumberRow
-            label="Quick looks a day"
-            hint="The small model, when something happens. Cheap."
-            info="A meeting ends, you come back to the desk, or a time it chose comes. Most looks end in doing nothing."
+            label="Quick checks a day"
+            hint="A cheap check by the Fast model when something changes."
+            info="For example, when a meeting ends or you return to your desk. Most checks do nothing."
             min={4}
             max={200}
             value={settings.maxChecks ?? DEFAULT_MAX_CHECKS}
             onchange={(n: number | null) => n !== null && change({ maxChecks: n })}
           />
         </Advanced>
-      {:else}
-        <p class="set-pad">It reaches out on its own only while it is dreaming.</p>
-      {/if}
-    </SettingsSection>
+      </SettingsSection>
+    {/if}
   {:else}
     <!-- Not under the web switch: opening a link in your own browser, and the
          volume, are not the assistant reaching out to anywhere. It is only
@@ -369,32 +372,32 @@
          Absent is on, as the service has it. -->
     <SettingsSection title="This computer">
       <SwitchRow
-        label="Let it act on this computer"
-        hint="Only while you are at it. Never from a chat, a routine or a job."
-        info="Opens links, apps and files, searches websites in your browser, controls music and volume, Do Not Disturb, dark mode and Night Light, locks the screen, copies, and sets timers."
+        label="Let Jatayu act on this computer"
+        hint="Only when you ask from this computer. Never from routines or background work."
+        info="Opens apps, files and links, searches sites, controls music, volume and display modes, locks the screen, copies text and sets timers."
         checked={settings.desktop ?? true}
         onchange={(desktop: boolean) => change({ desktop })}
       />
       {#if settings.desktop ?? true}
         <SwitchRow
           child
-          label="Let it see your screen"
-          hint="Sends a picture of your screen to your model when you ask. Not kept."
+          label="Let Jatayu see your screen"
+          hint="Sends a screenshot to your AI provider when you ask. It isn’t kept."
           checked={settings.seeScreen ?? true}
           onchange={(seeScreen: boolean) => change({ seeScreen })}
         />
         <SwitchRow
           child
-          label="Let it use your mouse and keyboard"
+          label="Let Jatayu use your mouse and keyboard"
           hint="Asks before sending or deleting. Touch the mouse or a key to stop it."
-          info="It clicks, types and scrolls in your apps. It asks before it starts in an app, and every time before it sends, buys or deletes something."
+          info="Jatayu clicks, types and scrolls in your apps. It asks before starting in an app, and before sending, buying or deleting."
           checked={(settings.useComputer ?? true) && (settings.seeScreen ?? true)}
           disabled={!(settings.seeScreen ?? true)}
           onchange={(useComputer: boolean) => change({ useComputer })}
         />
         <LinkRow
           label="Site shortcuts"
-          hint="Websites it can search by name in your browser."
+          hint="Websites Jatayu can search by name."
           tab="web"
           part="sites"
         />

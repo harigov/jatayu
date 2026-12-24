@@ -130,7 +130,7 @@ impl Vault {
             }
             candidate = format!("{stem} ({n}){ext}");
         }
-        Err(Error::Invalid(format!("could not find a free name for {name:?}")))
+        Err(Error::Invalid(format!("couldn’t find a free name for {name:?}")))
     }
 
     /// The records for `ids`, in that order, each once. An id the catalog

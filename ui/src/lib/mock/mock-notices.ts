@@ -53,24 +53,30 @@ export const MOCK_NOTICE_COMMANDS: ReadonlySet<string> = new Set([
 const SOURCES: readonly NoticeSource[] = [
   {
     key: 'helpers',
-    name: 'Agents and helpers',
+    name: 'Coding tools and helpers',
     urgency: 'normal',
-    about:
-      'Coding agents and other helpers on your connections: when one finishes, fails or needs you.',
+    about: 'Connected coding tools and helpers: when one finishes, fails or needs you.',
     ownAction: false,
   },
   {
     key: 'questions',
     name: 'Questions for you',
     urgency: 'high',
-    about: 'What the assistant needs you to approve or answer before it can go on.',
+    about: 'Questions Jatayu needs answered before it can carry on.',
     ownAction: false,
   },
   {
     key: 'jobs',
     name: 'Background work',
     urgency: 'normal',
-    about: 'Watches, projects and research the assistant is doing for you.',
+    about: 'Research and things Jatayu is keeping an eye on for you.',
+    ownAction: false,
+  },
+  {
+    key: 'practice',
+    name: 'Practice',
+    urgency: 'normal',
+    about: 'A practice case is ready or has been scored.',
     ownAction: false,
   },
   {
@@ -82,9 +88,9 @@ const SOURCES: readonly NoticeSource[] = [
   },
   {
     key: 'assistant',
-    name: 'The assistant',
+    name: 'Assistant',
     urgency: 'normal',
-    about: 'When the assistant reaches out on its own.',
+    about: 'When Jatayu reaches out on its own.',
     ownAction: false,
   },
   {
@@ -98,7 +104,7 @@ const SOURCES: readonly NoticeSource[] = [
     key: 'mail-waiting',
     name: 'Replies you were waiting for',
     urgency: 'high',
-    about: 'A reply on a thread you were waiting on.',
+    about: 'A reply in a conversation you were waiting on.',
     ownAction: false,
   },
   {
@@ -133,7 +139,7 @@ const SOURCES: readonly NoticeSource[] = [
     key: 'money',
     name: 'Money',
     urgency: 'low',
-    about: 'Bank links and accounts.',
+    about: 'Bank connections and accounts.',
     ownAction: false,
   },
   {
@@ -147,7 +153,7 @@ const SOURCES: readonly NoticeSource[] = [
     key: 'sync',
     name: 'Sync and connections',
     urgency: 'low',
-    about: 'Mail, calendars and accounts that stopped or came back.',
+    about: 'When mail, calendar, server or health syncing stops or comes back.',
     ownAction: false,
   },
   {
@@ -168,7 +174,7 @@ const SOURCES: readonly NoticeSource[] = [
     key: 'app',
     name: 'What you just did',
     urgency: 'low',
-    about: 'Feedback on something you did yourself, like a file imported.',
+    about: 'Messages about your own actions, like a file import.',
     ownAction: true,
   },
   {

@@ -138,7 +138,7 @@ impl Vault {
             return Err(Error::Invalid("a task needs a title".into()));
         }
         if incoming.parent_id == Some(incoming.id) {
-            return Err(Error::Invalid("a task cannot be its own subtask".into()));
+            return Err(Error::Invalid("a task can’t be its own subtask".into()));
         }
         check_time_sensitive(&incoming)?;
         if let Some(repeat) = &incoming.repeat {
@@ -545,7 +545,7 @@ impl Vault {
         let series = block
             .series
             .clone()
-            .ok_or_else(|| Error::Invalid("that block does not repeat".into()))?;
+            .ok_or_else(|| Error::Invalid("that block doesn’t repeat".into()))?;
         let from = match scope {
             SeriesScope::Following => block.local_date,
             // The first block's day, when it is still there to ask; a series

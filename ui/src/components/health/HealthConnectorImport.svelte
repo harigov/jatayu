@@ -46,7 +46,7 @@
     if (!file || working || !form) return
     tooBig = ''
     if (file.size > form.maxBytes) {
-      tooBig = `That file is larger than ${megabytes(form.maxBytes)}, more than an import takes.`
+      tooBig = `That file is larger than ${megabytes(form.maxBytes)}, the most Jatayu can import.`
       return
     }
     working = true
@@ -101,13 +101,13 @@
             <dd>{report.samplesDuplicate.toLocaleString()}</dd>
           </div>
           <div>
-            <dt>Not readable</dt>
+            <dt>Couldn’t be read</dt>
             <dd>{report.samplesRejected.toLocaleString()}</dd>
           </div>
         </dl>
         {#if skipped.length > 0}
           <p role="status">
-            {plural(skipped.length, 'kind')} of record left out, counted and still in the file: {skipped
+            {plural(skipped.length, 'kind')} of data skipped. They’re still in your file: {skipped
               .map(([name, count]) => `${name} ${count.toLocaleString()}`)
               .join(', ')}.
           </p>

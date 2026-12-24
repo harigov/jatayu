@@ -198,7 +198,9 @@
   /** Unnamed voices with next to nothing to say, behind one toggle. */
   const quiet = $derived(quietSpeakers(transcript?.speakers ?? [], transcript?.segments ?? []))
   let showQuiet = $state(false)
-  const quietLabel = $derived(showQuiet ? 'Hide who said little' : `+${quiet.size} who said little`)
+  const quietLabel = $derived(
+    showQuiet ? 'Hide quieter speakers' : `Show ${plural(quiet.size, 'quieter speaker')}`,
+  )
   const chipSpeakers = $derived(
     (transcript?.speakers ?? []).filter(
       (s) => showQuiet || !quiet.has(s.key) || namingKey === s.key,
@@ -349,7 +351,7 @@
 {:else if transcript}
   <section class="panel">
     {#if talk || feedback}
-      <div class="for-you" title="Feedback, only for you">
+      <div class="for-you" title="Only you see this">
         <span class="eyebrow">For you</span>
         {#if talk}<span class="talk">{talk}</span>{/if}
         {#if feedback}<GrowthHint note={feedback} labelled={false} />{/if}
@@ -454,7 +456,7 @@
               </div>
               {#if rewriteError}<p class="error">{rewriteError}</p>{/if}
             {:else}
-              <p class="hint">This will replace the note's body:</p>
+              <p class="hint">This will replace the note’s text:</p>
               <pre class="preview">{rewritePreview}</pre>
               <div class="row">
                 <button
@@ -466,7 +468,7 @@
                 >
                   Cancel
                 </button>
-                <button class="btn btn-primary" onclick={applyRewrite}>Replace body</button>
+                <button class="btn btn-primary" onclick={applyRewrite}>Replace text</button>
               </div>
             {/if}
           </div>
@@ -491,7 +493,7 @@
           {/each}
         </ol>
         {#if shownSegments.length === 0}
-          <p class="hint">Nothing matched.</p>
+          <p class="hint">No lines match.</p>
         {/if}
       </div>
     {/if}
@@ -500,8 +502,8 @@
 
 {#if confirmReplaceLossy}
   <ConfirmDialog
-    title="Replace the body?"
-    detail="The note has been edited since this preview was written. Replacing the body now will lose those edits."
+    title="Replace the note’s text?"
+    detail="You edited the note after this preview. Replacing it loses those edits."
     confirmLabel="Replace anyway"
     onconfirm={commitRewrite}
     oncancel={() => (confirmReplaceLossy = false)}

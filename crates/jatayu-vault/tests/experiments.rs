@@ -837,7 +837,7 @@ fn what_a_caller_may_not_see_is_left_out_of_the_numbers_altogether() {
     assert_eq!(some.exposure, None);
     assert_eq!(
         some.inconclusive_because.as_deref(),
-        Some("the deciding measure is not available here")
+        Some("the deciding measure isn’t available here")
     );
     assert_eq!(some.other_changes, ["another experiment overlapped"]);
     let said = serde_json::to_string(&some).unwrap().to_lowercase();
@@ -965,7 +965,7 @@ fn a_score_is_left_out_when_the_assistant_speaks_first() {
     assert!(unasked.measures.is_empty());
     assert_eq!(
         unasked.inconclusive_because.as_deref(),
-        Some("the deciding measure is not available here")
+        Some("the deciding measure isn’t available here")
     );
 }
 

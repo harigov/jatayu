@@ -85,7 +85,7 @@ pub(crate) fn backups(vault: Vault, cmd: BackupsCmd) -> Result<()> {
             }
             for s in snapshots {
                 let local = s.created.to_zoned(jiff::tz::TimeZone::system());
-                println!("{}  {}", s.name, local.strftime("%a %d %b %Y, %H:%M"));
+                println!("{}  {}", s.name, local.strftime("%a, %b %-d, %Y, %H:%M"));
             }
             Ok(())
         }
@@ -143,7 +143,7 @@ fn status(vault: &Vault) -> Result<()> {
     match (&status.last_success, &status.last_report) {
         (Some(at), Some(report)) => println!(
             "Last backup: {} ({}, {} sent)",
-            at.to_zoned(jiff::tz::TimeZone::system()).strftime("%a %d %b %Y, %H:%M"),
+            at.to_zoned(jiff::tz::TimeZone::system()).strftime("%a, %b %-d, %Y, %H:%M"),
             human_bytes(report.bytes),
             human_bytes(report.uploaded_bytes)
         ),
@@ -157,7 +157,7 @@ fn status(vault: &Vault) -> Result<()> {
             "Next:        {}",
             due.max(jiff::Timestamp::now())
                 .to_zoned(jiff::tz::TimeZone::system())
-                .strftime("%a %d %b %Y, %H:%M")
+                .strftime("%a, %b %-d, %Y, %H:%M")
         );
     }
     Ok(())

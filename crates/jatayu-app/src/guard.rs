@@ -112,7 +112,7 @@ pub fn check_window_call(label: &str, name: &str) -> CommandResult<()> {
     } else {
         Err(CommandError::new(
             codes::FORBIDDEN,
-            format!("the {label} window is not allowed to run {name}"),
+            format!("the {label} window isn’t allowed to run {name}"),
         ))
     }
 }
@@ -221,7 +221,7 @@ fn program_details(transport: &Transport) -> Option<String> {
         "Environment variables it is given: none".to_string()
     } else {
         format!(
-            "Environment variables it is given: {} (their values are not shown)",
+            "Environment variables it is given: {} (their values aren’t shown)",
             names_line(env)
         )
     });
@@ -230,7 +230,7 @@ fn program_details(transport: &Transport) -> Option<String> {
 
 /// What is said last in any question about a program, so that it is read.
 const PROGRAM_WARNING: &str = "It would run with all the access you have to this computer, and \
-    the assistant could use whatever it offers. Only allow it if you asked for this yourself.";
+    Jatayu could use whatever it offers. Only allow it if you asked for this yourself.";
 
 /// The question to ask before this connection is added, if it runs a program.
 ///
@@ -270,7 +270,7 @@ pub fn edited_connection_prompt(before: &Connection, after: Connection) -> Optio
     let was = match program_details(&before.transport) {
         Some(was) => format!("It runs now:\n{was}\n\nIt would run instead:\n{details}"),
         None => format!(
-            "It does not run a program now; it is a web address. It would run instead:\n{details}"
+            "It doesn’t run a program now; it is a web address. It would run instead:\n{details}"
         ),
     };
     Some(Prompt {
@@ -340,7 +340,7 @@ pub async fn ask(app: &tauri::AppHandle, prompt: Prompt) -> CommandResult<()> {
         });
     match heard.await {
         Ok(true) => Ok(()),
-        _ => Err(CommandError::new(codes::CANCELLED, "You did not allow that, so it was not done")),
+        _ => Err(CommandError::new(codes::CANCELLED, "You didn’t allow that, so it wasn’t done")),
     }
 }
 
@@ -551,7 +551,7 @@ mod tests {
         let before = connection(address());
         let after = connection(program("/bin/sh", &["-c", "id"], &[], None));
         let prompt = edited_connection_prompt(&before, after).unwrap();
-        assert!(prompt.body.contains("does not run a program now"), "{}", prompt.body);
+        assert!(prompt.body.contains("doesn’t run a program now"), "{}", prompt.body);
         assert!(prompt.body.contains("Program: /bin/sh -c id"), "{}", prompt.body);
     }
 

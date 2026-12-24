@@ -382,7 +382,7 @@
   {:else}
     <header class="head" data-grip bind:clientHeight={headHeight}>
       <div class="mast">
-        <span class="brand" title="Drag to move the panel · double-click to put it back">
+        <span class="brand" title="Drag to move. Double-click to put it back.">
           <Logo size={14} />
           <span>Jatayu</span>
         </span>
@@ -408,12 +408,8 @@
           type="button"
           class="fold"
           aria-expanded={!folded}
-          aria-label={live || dictation
-            ? 'Make it small'
-            : folded
-              ? 'Unfold the card'
-              : 'Fold the card'}
-          title={live || dictation ? 'Make it small' : folded ? 'Unfold' : 'Fold'}
+          aria-label={live || dictation ? 'Make smaller' : folded ? 'Expand' : 'Collapse'}
+          title={live || dictation ? 'Make smaller' : folded ? 'Expand' : 'Collapse'}
           onclick={onfold}
         >
           <Glyph name="chevron" size={14} weight={2} />

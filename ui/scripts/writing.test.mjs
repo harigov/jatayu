@@ -74,7 +74,7 @@ assert.deepEqual(
     'CompletionError: HttpError: Http client error: error sending request for url (http://127.0.0.1:1/v1/chat/completions)',
   ),
   {
-    message: 'The medium model could not be reached. Check it in Settings → Models.',
+    message: 'Can’t reach your AI provider. Check it in Settings → Models.',
     openMain: true,
   },
   'a model that cannot be reached is said plainly',

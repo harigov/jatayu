@@ -234,7 +234,7 @@ fn put(dir: &Path, there: Option<&Value>) -> CommandResult<Vec<String>> {
         fs::create_dir_all(parent).map_err(|e| failed(parent, e))?;
         fsutil::write_atomic(&path, bytes, &fsutil::unique_tag())?;
         if !holds(&path, bytes) {
-            let what = format!("{} did not keep what was written to it", path.display());
+            let what = format!("{} didn’t keep what was written to it", path.display());
             return Err(CommandError::new(codes::IO, what));
         }
     }
@@ -334,7 +334,7 @@ fn tell(app: &AppHandle, added: &[String]) {
 fn notice(added: &[String]) -> Notification {
     Notification::new(Level::Info, "The browser extension has new permissions")
         .body(format!(
-            "The new version also uses: {}. Your browser does not ask about these.",
+            "The new version also uses: {}. Your browser doesn’t ask about these.",
             added.join(", ")
         ))
         .for_user()

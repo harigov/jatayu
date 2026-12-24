@@ -52,11 +52,11 @@ pub(in crate::desk) async fn lock() -> Result<(), String> {
         Ok(ran) if ran.success => Ok(()),
         Ok(ran) => {
             tracing::warn!(stderr = %ran.stderr.trim(), "loginctl would not lock the session");
-            Err("I couldn't lock the screen.".to_string())
+            Err("I couldn’t lock the screen.".to_string())
         }
         Err(e) => {
             tracing::warn!(error = %e, "the screen could not be locked");
-            Err("I couldn't lock the screen.".to_string())
+            Err("I couldn’t lock the screen.".to_string())
         }
     }
 }

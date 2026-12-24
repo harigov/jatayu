@@ -399,7 +399,7 @@ export function fileMenu(file: FileEntry, hooks: MenuHooks = {}): MenuItem[] {
     !many && hooks.rename && { label: 'Rename', icon: 'pencil', run: hooks.rename },
     SEP,
     {
-      label: allFavourite ? 'Remove from favourites' : 'Add to favourites',
+      label: allFavourite ? 'Remove from favorites' : 'Add to favorites',
       icon: 'star',
       run: () => files.update(ids, { favourite: !allFavourite }),
     },
@@ -455,7 +455,7 @@ export function fileMenu(file: FileEntry, hooks: MenuHooks = {}): MenuItem[] {
     },
     { label: 'Export…', icon: 'download', run: () => files.exportFiles(ids) },
     SEP,
-    { label: 'Move to trash', icon: 'trash', danger: true, run: () => files.trash(ids) },
+    { label: 'Delete', icon: 'trash', danger: true, run: () => files.trash(ids) },
   ])
 }
 
@@ -477,7 +477,7 @@ export function folderMenu(folder: FolderInfo, hooks: MenuHooks = {}): MenuItem[
     hooks.rename && { label: 'Rename', icon: 'pencil', run: hooks.rename },
     SEP,
     {
-      label: 'Move to trash',
+      label: 'Delete',
       icon: 'trash',
       danger: true,
       run: () => files.trashFolder(folder.path),
@@ -490,7 +490,7 @@ export function newAlbumAsk(ids: FileId[]): NameAsk {
   return {
     title: 'New album',
     label: 'Name',
-    placeholder: 'Holiday in Lisbon',
+    placeholder: 'Vacation in Lisbon',
     confirm: 'Create',
     run: (text) => files.createAlbum(text.trim(), ids),
   }
@@ -549,7 +549,7 @@ export const ORIGIN_LABELS: Record<FileOrigin, string> = {
   notes: 'Notes',
   assistant: 'Assistant',
   mail: 'Mail',
-  jobs: 'Background jobs',
+  jobs: 'Background work',
   health: 'Health',
   feed: 'Feed',
 }
@@ -742,7 +742,7 @@ export function useShown(use: FileUse): boolean {
 export const USE_LABELS: Record<FileUse['owner']['kind'], string> = {
   entry: 'Journal entry',
   note: 'Note',
-  message: 'Assistant conversation',
+  message: 'Chat',
   healthDocument: 'Health document',
   meal: 'Meal',
   bodyCheckin: 'Body check-in',

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mobileShell } from '../../../lib/api'
   import { endpointOf, KNOWN_LLM_ENDPOINTS, providerLabel } from '../../../lib/accounts/accounts'
   import { isLoopback } from '../../../lib/assistant/agent'
   import { CARDS, type Card, type LangTier } from '../../../lib/models/language-cards'
@@ -97,63 +98,71 @@
     const known = KNOWN_LLM_ENDPOINTS.map((p) => ({ value: p.url, label: p.label }))
     return known.some((p) => p.value === url) ? known : [...known, { value: url, label: 'Custom' }]
   }
+
+  const device = mobileShell ? 'phone' : 'computer'
 </script>
 
-<SettingsSection title="OpenRouter">
-  {#if routerKeyed}
-    {@const left = account ? creditLeft(account) : null}
-    <SettingRow
-      label={account && left == null ? 'Credit used' : 'Credit left'}
-      hint={account
-        ? [
-            account.label ? `On the key “${account.label}”.` : '',
-            account.isFreeTier ? 'This account is on the free tier.' : '',
-          ]
-            .join(' ')
-            .trim()
-        : accountError
-          ? `The account could not be read: ${accountError}`
-          : 'Reading the account…'}
-    >
-      {#if account}
-        <span class="set-value">{dollars(left ?? account.usage)}</span>
-      {/if}
-      <button class="btn btn-sm btn-outline" onclick={() => void addCredit()}>Add credit</button>
-    </SettingRow>
-    <SettingRow
-      label="Use OpenRouter for everything"
-      hint="Large, Medium, Small and pictures will send your data there. Saves at once."
-    >
-      <button
-        class="btn btn-sm btn-outline"
-        disabled={routerBusy}
-        onclick={() => (form.confirmEverywhere = true)}>Use everywhere</button
+{#if routerKeyed || canConnect}
+  <SettingsSection title="OpenRouter">
+    {#if routerKeyed}
+      {@const left = account ? creditLeft(account) : null}
+      <SettingRow
+        label={account && left == null ? 'Credit used' : 'Credit left'}
+        hint={account
+          ? [
+              account.label ? `On the key “${account.label}”.` : '',
+              account.isFreeTier ? 'This is a free account.' : '',
+            ]
+              .join(' ')
+              .trim()
+          : accountError
+            ? `Can’t check your OpenRouter account. ${accountError}`
+            : 'Checking your account…'}
       >
-    </SettingRow>
-    {#if canConnect}
-      <SettingRow label="Connection">
+        {#if account}
+          <span class="set-value">{dollars(left ?? account.usage)}</span>
+        {/if}
+        <button class="btn btn-sm btn-outline" onclick={() => void addCredit()}>Add credit</button>
+      </SettingRow>
+      <SettingRow
+        label="Use OpenRouter for text and pictures"
+        hint="Deep, Everyday, Fast and Image will send what you ask to OpenRouter. Saves now."
+      >
         <button
           class="btn btn-sm btn-outline"
           disabled={routerBusy}
+          onclick={() => (form.confirmEverywhere = true)}>Use OpenRouter</button
+        >
+      </SettingRow>
+      {#if canConnect}
+        <SettingRow label="OpenRouter sign-in">
+          <button
+            class="btn btn-sm btn-outline"
+            disabled={routerBusy}
+            onclick={() => void form.connectRouter()}
+          >
+            {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
+          </button>
+        </SettingRow>
+      {/if}
+    {:else if canConnect}
+      <SettingRow label="One account for every model" hint="Sign in once, with no API key to copy.">
+        <button
+          class="btn btn-outline"
+          disabled={routerBusy}
           onclick={() => void form.connectRouter()}
         >
-          {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
+          {routerBusy ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
         </button>
       </SettingRow>
     {/if}
-  {:else if canConnect}
-    <SettingRow label="One account for every model" hint="No key to copy.">
-      <button
-        class="btn btn-outline"
-        disabled={routerBusy}
-        onclick={() => void form.connectRouter()}
-      >
-        {routerBusy ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
-      </button>
-    </SettingRow>
-  {/if}
-  <p class="set-pad">{OPENROUTER_PRIVACY}</p>
-</SettingsSection>
+    <p class="set-pad">{OPENROUTER_PRIVACY}</p>
+  </SettingsSection>
+{/if}
+
+<p class="hint">
+  A model is the AI that does the work. Set up Everyday first. The others are optional.
+</p>
 
 {#each CARDS as card (card.tier)}
   {@const config = form.configOf(card.tier)}
@@ -179,8 +188,8 @@
       <ChoiceRow
         label="Provider"
         hint={local
-          ? 'Runs on your own machine, so nothing is sent.'
-          : 'What you ask it about is sent to this provider.'}
+          ? `Runs on this ${device}, so nothing is sent.`
+          : 'What you ask is sent to this provider.'}
         value={url}
         options={providersFor(url)}
         onchange={(v: string) => (config.baseUrl = v || null)}
@@ -204,14 +213,14 @@
           : null}
         stored={keyed}
         storedNote={sharedNote(providerLabel(config.baseUrl), shared)}
-        placeholder={local ? 'Not needed for a model on this machine' : 'sk-…'}
+        placeholder={local ? `Not needed for a model on this ${device}` : 'sk-…'}
         removable={savedEndpoint(card.tier) === endpointOf(config.baseUrl)}
       />
     {/if}
     {#if card.tier === 'small'}
       <LinkRow
-        label="What uses the Small model"
-        hint="Chosen app by app in AI features, each switch saying what it sends."
+        label="What uses the Fast model"
+        hint="Choose in AI features, one app at a time."
         tab="ai"
       />
     {/if}
@@ -225,18 +234,18 @@
       >
         <TextRow
           label="Server address"
-          hint="Any OpenAI-compatible server. Empty means OpenAI itself."
-          info="Anything that speaks the OpenAI chat API works. Google’s and Anthropic’s do, at the addresses their provider choice fills in."
+          hint="For a server that works like OpenAI’s. Leave empty for OpenAI."
+          info="Most AI servers work, including Ollama and LM Studio. Choosing a provider above fills in its address."
           value={config.baseUrl ?? ''}
           placeholder="https://api.openai.com/v1"
           oninput={(v: string) => (config.baseUrl = v.trim() || null)}
         />
         <ChoiceRow
-          label="Reasoning effort"
+          label="Thinking time"
           hint="Higher is slower and costs more."
-          info={`${card.effortHint} The provider’s default can be no thinking at all.`}
+          info={`${card.effortHint} With Provider’s usual, it may not think at all.`}
           value={config.reasoningEffort ?? ''}
-          options={[{ value: '', label: 'Provider’s default' }, ...card.efforts]}
+          options={[{ value: '', label: 'Provider’s usual' }, ...card.efforts]}
           onchange={(v: string) => (config.reasoningEffort = (v || null) as ReasoningEffort | null)}
         />
       </Advanced>

@@ -156,7 +156,7 @@ async fn run_pass(
     })
     .await?;
     if !record.settings.enabled {
-        return Err(CommandError::new(codes::UNSUPPORTED, "keeping in touch is switched off"));
+        return Err(CommandError::new(codes::UNSUPPORTED, "keeping in touch is off"));
     }
     let today = now.to_zoned(zone(&tz)).date();
     if pass == Pass::Nightly {
@@ -306,7 +306,7 @@ async fn read_journal(
         }
         let title = entry.display_title();
         let client = crate::llm::client_for(&access)
-            .map_err(|e| format!("could not reach the model: {e}"))?;
+            .map_err(|e| format!("couldn’t reach your AI provider: {e}"))?;
         let asked = crate::quick::run_prompt_within(
             client,
             &access.config.model,

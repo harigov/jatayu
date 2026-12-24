@@ -208,7 +208,7 @@ pub fn starting_categories() -> Vec<SortCategory> {
     vec![
         category(
             "needs-you",
-            "Needs you",
+            "Priority",
             "A real person directly asks you to do, answer or decide something; a deadline or a \
              time-sensitive matter involves you; or someone is waiting on you. Not: FYI updates, \
              anything automated, threads you are only cc'd on, or a pitch from somebody you have \
@@ -274,7 +274,7 @@ pub fn starting_categories() -> Vec<SortCategory> {
 
 /// What Newsletters says now: reading, and not a shop's marketing.
 const NEWSLETTERS: &str = "Writing you subscribed to read: newsletters, digests, blog posts, \
-     columns, and updates from publications, writers, communities and organisations you follow. \
+     columns, and updates from publications, writers, communities and organizations you follow. \
      Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.";
 
 fn newsletters() -> SortCategory {
@@ -286,7 +286,7 @@ pub fn promotions() -> SortCategory {
         "promotions",
         "Promotions",
         "Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, \
-         product launches and new arrivals, loyalty and reward programmes, and invitations to \
+         product launches and new arrivals, loyalty and reward programs, and invitations to \
          buy, book, upgrade or come back.",
         Category::Promotion,
     )
@@ -475,7 +475,7 @@ fn starting_id(kind: Category) -> &'static str {
 
 fn kind_label(kind: Category) -> &'static str {
     match kind {
-        Category::Priority => "Needs you",
+        Category::Priority => "Priority",
         Category::Important => "People",
         Category::Newsletter => "Newsletters",
         Category::Promotion => "Promotions",
@@ -593,7 +593,7 @@ mod tests {
     #[test]
     fn names_must_differ_and_be_present() {
         let mut s = MailSorting::default();
-        s.categories[1].name = " needs YOU ".into();
+        s.categories[1].name = " PRIORITY ".into();
         let err = s.validate().unwrap_err().to_string();
         assert!(err.contains("two categories"), "{err}");
 
@@ -618,7 +618,7 @@ mod tests {
     fn an_answer_is_matched_by_name_as_written() {
         let s = MailSorting::default();
         assert_eq!(s.by_name("receipts").unwrap().id, "receipts");
-        assert_eq!(s.by_name(" Needs you ").unwrap().treat_as, Category::Priority);
+        assert_eq!(s.by_name(" Priority ").unwrap().treat_as, Category::Priority);
         assert!(s.by_name("Spam").is_none());
     }
 

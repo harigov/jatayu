@@ -37,9 +37,9 @@ check(
 )
 
 check(
-  'one unused for a month says it must pair again',
+  'one unused for a month says it must connect again',
   lastUsed(device(older, true)),
-  'Not used for a month — it must pair again',
+  'Not used for a month. Connect it again.',
 )
 
 await close()

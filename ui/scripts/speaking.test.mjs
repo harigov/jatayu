@@ -60,7 +60,7 @@ const scored = {
 assert.equal(fmt.scoreLabel(fmt.overallScore(scored)), '6.6')
 assert.equal(fmt.scoreLabel(7), '7')
 assert.equal(fmt.scoreMethod(scored), 'm/rubric.1')
-assert.match(fmt.opinionLine(false), /not been checked/)
+assert.match(fmt.opinionLine(false), /haven’t been checked/)
 assert.doesNotMatch(fmt.opinionLine(true), /checked/)
 assert.ok(fmt.sameModel(null, undefined))
 assert.ok(!fmt.sameModel(null, { model: 'm', baseUrl: null }))
@@ -73,7 +73,7 @@ const view = (meetingsIn, extra = {}) => ({
   ...extra,
 })
 const two = [{ scored: true, own: 5 }, { scored: false }]
-assert.equal(fmt.checkCost(view(two)), 'About 2 calls to the model, two for each meeting.')
+assert.equal(fmt.checkCost(view(two)), 'About 2 requests to your AI model, two per meeting.')
 assert.equal(fmt.checkProgress(view(two)), '1 of 2 scored · 1 rated')
 assert.match(fmt.trustBlocked(view([])), /rate at least 12/)
 assert.match(fmt.trustBlocked(view([], { method: null })), /model/)
@@ -87,7 +87,7 @@ const report = {
   passed: false,
   shortOn: ['Too alike.'],
 }
-assert.equal(fmt.trustBlocked(view([], { report })), 'The check has not passed.')
+assert.equal(fmt.trustBlocked(view([], { report })), 'The check hasn’t passed.')
 assert.equal(fmt.trustBlocked(view([], { report: { ...report, passed: true } })), null)
 assert.equal(fmt.trustBlocked(view([], { trusted: true })), null, 'it can always be turned off')
 assert.deepEqual(fmt.reportLines(report).slice(1), ['Too alike.'], 'why it has not passed')
@@ -98,7 +98,7 @@ assert.match(fmt.reportLines({ ...passed, allOneNumber: 0.4 })[3], /40%/)
 // An older version serves no scoring settings, which stops no save.
 assert.equal(fmt.eloquenceProblem(undefined), null)
 assert.equal(fmt.eloquenceProblem({ enabled: true }), null)
-assert.match(fmt.eloquenceProblem({ enabled: true, model: { model: ' ' } }), /Name the/)
+assert.match(fmt.eloquenceProblem({ enabled: true, model: { model: ' ' } }), /Choose a model/)
 
 // ── the mock ──────────────────────────────────────────────────────────
 

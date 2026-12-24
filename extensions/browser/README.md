@@ -90,16 +90,16 @@ Safari has no side panel, so the assistant opens in a small window of its own.
 1. In Jatayu, open **Settings → Connections → Browser** and choose **Connect a browser**.
 2. Tick what this browser may do:
    - **Screen time** is always on.
-   - **Save links and pages** gives the menus, shortcuts and buttons that
+   - **Save links and pages to Jatayu** gives the menus, shortcuts and buttons that
      save to your Library and your notes. On by default.
-   - **Ask the assistant about pages** gives the assistant beside the page.
+   - **Ask Jatayu about pages** gives the assistant beside the page.
      Off by default.
 3. Copy the code it shows (it starts with `jatayu-screentime:`).
 4. Open the extension's options (right-click its toolbar button → Options, or
    the popup's **Options** link), paste the code and choose **Connect**.
 
 The options page shows what this connection can do and how to get the rest:
-make a new code with more boxes ticked and connect again. A code made before
+make a new code with more boxes checked and connect again. A code made before
 these features existed still works, for screen time.
 
 The extension checks the code with the app before keeping it. A code for the

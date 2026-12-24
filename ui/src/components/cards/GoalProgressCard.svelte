@@ -38,7 +38,7 @@
 
 <!-- ── Goals under way ───────────────────────────────────────────── -->
 {#if goalRows.length === 0}
-  <p class="dim">No goals are open. They live in the Todo app, under Goals.</p>
+  <p class="dim">No open goals. Add one to see how far along it is.</p>
   <button class="btn btn-outline btn-sm action" onclick={() => void openGoals()}>Open Goals</button>
 {:else}
   <div class="goals">
@@ -50,8 +50,8 @@
           color={row.area ? shownColor(row.area.color) : 'var(--app-todo)'}
           note={row.total === 0
             ? row.minutes > 0
-              ? `${formatMinutes(row.minutes)} recorded, no tasks yet`
-              : 'Nothing points at this yet'
+              ? `${formatMinutes(row.minutes)} logged, no tasks yet`
+              : 'Nothing filed under it yet'
             : `${row.done} of ${plural(row.total, 'task')} done`}
           onpick={() => void openGoal(row.goal.id)}
         />

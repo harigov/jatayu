@@ -136,7 +136,7 @@ export function groupChoices(purposeEnabled: boolean): { id: GroupBy; label: str
     { id: 'status', label: 'Status' },
     { id: 'priority', label: 'Priority' },
     ...(purposeEnabled ? [{ id: 'purpose' as const, label: 'Goal or area' }] : []),
-    { id: 'none', label: 'Nothing' },
+    { id: 'none', label: 'None' },
   ]
 }
 
@@ -172,7 +172,7 @@ export const FILTER_LABELS: Record<TaskFilter, string> = {
   doing: 'Doing',
   blocked: 'Blocked',
   done: 'Done',
-  cancelled: 'Cancelled',
+  cancelled: 'Canceled',
 }
 
 /** A task and the subtasks hanging off it. What the list view draws. */
@@ -779,8 +779,8 @@ class TodoState {
   }
 
   #refuseMove() {
-    notify.info('That deadline cannot be moved', {
-      body: 'It is time-sensitive. Open the task to change its date.',
+    notify.info('Can’t move this deadline', {
+      body: 'It’s time-sensitive. Open the task to change the date.',
       reach: 'app',
       key: 'todo.fixed-deadline',
     })

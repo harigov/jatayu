@@ -53,7 +53,7 @@ impl Companion {
                 && word.chars().count() <= MAX_COMPANION_WORD_CHARS
                 && word.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
             if !fits {
-                return Err(Error::Invalid(format!("{word:?} is not a plumage this app draws")));
+                return Err(Error::Invalid(format!("{word:?} isn’t a plumage this app draws")));
             }
         }
         Ok(())
@@ -523,7 +523,7 @@ impl AgentSettings {
         // labels, each matching the thing the person is looking at.
         if self.instructions.len() > MAX_INSTRUCTIONS_BYTES {
             return Err(Error::Invalid(format!(
-                "the soul is {} bytes; the limit is {MAX_INSTRUCTIONS_BYTES}",
+                "Personality is too long: {} bytes, and the limit is {MAX_INSTRUCTIONS_BYTES}",
                 self.instructions.len()
             )));
         }
@@ -539,7 +539,7 @@ impl AgentSettings {
         if let Some(tz) = &self.timezone
             && jiff::tz::TimeZone::get(tz).is_err()
         {
-            return Err(Error::Invalid(format!("{tz:?} is not a time zone this machine knows")));
+            return Err(Error::Invalid(format!("{tz:?} isn’t a time zone this computer knows")));
         }
         // Only when they are on. A time input that was cleared while quiet
         // hours are off is nothing to refuse every other setting for; the
@@ -1149,7 +1149,7 @@ impl Memory {
 
     pub fn validate(&self) -> Result<()> {
         if self.text.trim().is_empty() {
-            return Err(Error::Invalid("a memory cannot be empty".into()));
+            return Err(Error::Invalid("a memory can’t be empty".into()));
         }
         if self.text.chars().count() > MAX_MEMORY_CHARS {
             return Err(Error::Invalid(format!(
@@ -1284,25 +1284,24 @@ impl Skill {
         }
         if self.name.len() > MAX_SKILL_NAME_BYTES {
             return Err(Error::Invalid(format!(
-                "a skill's name must be under {MAX_SKILL_NAME_BYTES} bytes"
+                "a skill’s name must be under {MAX_SKILL_NAME_BYTES} bytes"
             )));
         }
         if self.description.trim().is_empty() {
             return Err(Error::Invalid(
-                "a skill needs a description of when to use it, or the assistant has no way to \
-                 recognise that it applies"
+                "a skill needs a line saying when to use it, so Jatayu knows when it applies"
                     .into(),
             ));
         }
         if self.description.chars().count() > MAX_SKILL_DESCRIPTION_CHARS {
             return Err(Error::Invalid(format!(
-                "a skill's description must be under {MAX_SKILL_DESCRIPTION_CHARS} characters; \
+                "a skill’s description must be under {MAX_SKILL_DESCRIPTION_CHARS} characters; \
                  say when to use it, and put the rest in the instructions"
             )));
         }
         if self.instructions.trim().is_empty() {
             return Err(Error::Invalid(
-                "a skill needs instructions: what should the assistant actually do?".into(),
+                "a skill needs instructions: what should Jatayu do?".into(),
             ));
         }
         if self.instructions.len() > MAX_SKILL_INSTRUCTIONS_BYTES {

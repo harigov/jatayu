@@ -888,8 +888,8 @@ class MailState {
     await this.refresh()
   }
 
-  /** The Scheduled row picked in the nav -- see `sendsView`. */
-  selectScheduled(accountId: AccountId) {
+  /** A Scheduled row picked in the nav: one account’s, or every account’s. */
+  selectScheduled(accountId: AccountId | null) {
     this.sendsView = { list: 'scheduled', account: accountId }
     this.selectedThread = null
     this.openThread = null

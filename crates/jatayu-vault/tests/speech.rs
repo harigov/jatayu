@@ -42,7 +42,7 @@ fn a_speech_key_is_kept_while_speech_points_at_its_endpoint() {
 
     choose(&vault, Some(google()));
     let err = vault.speech_access().unwrap_err().to_string();
-    assert!(err.contains("API key") && err.contains("speech"), "{err}");
+    assert!(err.contains("Add an API key for") && err.contains("Settings → Models"), "{err}");
 }
 
 /// The speech card's key commands: filed under its endpoint, which at
@@ -54,7 +54,7 @@ fn the_speech_card_sets_and_clears_its_endpoints_key() {
     let vault = vault(dir.path());
 
     let err = vault.set_model_key(ModelSlot::Speech, "k").unwrap_err().to_string();
-    assert!(err.contains("no speech model"), "{err}");
+    assert!(err.contains("Set up the speech model"), "{err}");
 
     choose(&vault, Some(TranscriberConfig::Local { model: LocalModel::WhisperTurbo }));
     let err = vault.set_model_key(ModelSlot::Speech, "k").unwrap_err().to_string();

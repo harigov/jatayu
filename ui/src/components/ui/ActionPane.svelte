@@ -86,35 +86,23 @@
       {#if spec.selected !== undefined && !phone.on}
         <span class="count" role="status">{spec.selected.toLocaleString()} selected</span>
       {/if}
-      {@render slot(
-        spec.listen ?? {
-          id: 'listen',
-          label: 'Nothing to listen to',
-          icon: 'play',
-          disabled: true,
-        },
-        '',
-      )}
-      <span class="main" class:none={!spec.main}>
-        {@render slot(
-          spec.main ?? { id: 'main', label: 'Nothing to do first', icon: 'tick', disabled: true },
-          'primary',
-        )}
-        {#if spec.variants}
-          <button
-            class="variants"
-            aria-haspopup="menu"
-            aria-label="Other ways to {(spec.main?.label ?? 'do it').toLowerCase()}"
-            onclick={(e) => raise(e, spec.variants!)}
-          >
-            <Icon name="chevron" size={12} />
-          </button>
-        {/if}
-      </span>
-      {@render slot(
-        spec.voice ?? { id: 'voice', label: 'Nothing to say here', icon: 'mic', disabled: true },
-        '',
-      )}
+      {#if spec.listen}{@render slot(spec.listen, '')}{/if}
+      {#if spec.main}
+        <span class="main">
+          {@render slot(spec.main, 'primary')}
+          {#if spec.variants}
+            <button
+              class="variants"
+              aria-haspopup="menu"
+              aria-label="Other ways to {spec.main.label.toLowerCase()}"
+              onclick={(e) => raise(e, spec.variants!)}
+            >
+              <Icon name="chevron" size={12} />
+            </button>
+          {/if}
+        </span>
+      {/if}
+      {#if spec.voice}{@render slot(spec.voice, '')}{/if}
       <!-- What answers it, then what puts it somewhere. -->
       <span class="split"></span>
       {#each fitted.shown as action (action.id)}
@@ -220,11 +208,6 @@
   .foot .main {
     background: var(--accent);
     color: var(--fg-on-accent);
-  }
-  /* Nothing for it to do here: as quiet as the other buttons that wait. */
-  .main.none {
-    background: none;
-    color: var(--fg-muted);
   }
   .count {
     padding: 0 var(--sp-2);

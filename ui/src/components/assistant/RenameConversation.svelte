@@ -24,7 +24,7 @@
   }
 </script>
 
-<Sheet title="Rename conversation" {onclose} onsubmit={save}>
+<Sheet title="Rename chat" {onclose} onsubmit={save}>
   <form id="rename-conversation" onsubmit={save}>
     <input
       class="field"

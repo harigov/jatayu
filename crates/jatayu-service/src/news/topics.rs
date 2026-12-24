@@ -89,7 +89,7 @@ const MAX_TRANSCRIPT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ID3_BYTES: u64 = 64 * 1024 * 1024;
 
 /// What is said when there is no Small model to read a transcript with.
-const NO_SMALL_MODEL: &str = "Topics need the Small model: set one up in Settings \u{2192} Models.";
+const NO_SMALL_MODEL: &str = "Topics need the Fast model: set one up in Settings \u{2192} Models.";
 
 /// What the Small model is told, the same for every episode. The episode, its
 /// part and its lines come after, in the message.
@@ -260,7 +260,7 @@ pub fn ready(vault: &Vault, story: StoryId) -> CommandResult<()> {
     if !present(found.files.media)? && !present(found.files.transcript)? {
         return Err(CommandError::new(
             codes::INVALID,
-            "There is nothing to find this episode's topics in yet: download it or transcribe \
+            "There is nothing to find this episode’s topics in yet: download it or transcribe \
              it first.",
         ));
     }
@@ -329,7 +329,7 @@ pub async fn find(
             vault.read_file_text(transcript, MAX_TRANSCRIPT_BYTES).map(Some).map_err(|e| {
                 CommandError::new(
                     codes::NOT_FOUND,
-                    format!("The episode's transcript could not be read: {e}."),
+                    format!("The episode’s transcript could not be read: {e}."),
                 )
             })
         }
@@ -342,7 +342,7 @@ pub async fn find(
     if lines.is_empty() {
         return Err(CommandError::new(
             codes::INVALID,
-            "The episode's transcript has no words in it, so there are no topics to find.",
+            "The episode’s transcript has no words in it, so there are no topics to find.",
         ));
     }
     // A publisher's transcript of plain text is one paragraph at the start:
@@ -350,7 +350,7 @@ pub async fn find(
     if paragraphs.len() < 2 || paragraphs.iter().all(|p| p.start_ms == 0) {
         return Err(CommandError::new(
             codes::INVALID,
-            "The episode's transcript has no times in it, so its topics cannot be placed.",
+            "The episode’s transcript has no times in it, so its topics cannot be placed.",
         ));
     }
 
@@ -547,7 +547,7 @@ fn small_model(vault: &Vault) -> CommandResult<SmallModel> {
             CommandError::new(
                 codes::INVALID,
                 format!(
-                    "Topics are found by the Small model, and it is not ready: {}.",
+                    "Topics are found by the Fast model, and it is not ready: {}.",
                     why.trim_end_matches('.')
                 ),
             )
@@ -557,7 +557,7 @@ fn small_model(vault: &Vault) -> CommandResult<SmallModel> {
     let client = crate::llm::client_for(&access).map_err(|e| {
         CommandError::new(
             codes::INVALID,
-            format!("Topics could not be found: the Small model could not be reached: {e}."),
+            format!("Topics could not be found: the Fast model could not be reached: {e}."),
         )
     })?;
     let mut model = access.config.model.clone();

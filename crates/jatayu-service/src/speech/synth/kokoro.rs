@@ -242,7 +242,7 @@ mod engine {
             let g2p = G2p::new(dialect, OovFallback::Neural).map_err(|e| {
                 CommandError::new(
                     codes::INTERNAL,
-                    format!("could not get the voice's pronunciations ready: {e}"),
+                    format!("could not get the voice’s pronunciations ready: {e}"),
                 )
             })?;
             Ok(cell.get_or_init(|| g2p))

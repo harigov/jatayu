@@ -78,9 +78,9 @@
         {@const pct = (row.load / ceiling) * 100}
         <div
           class="slot"
-          title="{dayText(row.date)} — load {valueText(row.load)}, acute {valueText(
+          title="{dayText(row.date)}: load {valueText(row.load)}, last 7 days {valueText(
             row.acute,
-          )}, chronic {valueText(row.chronic)}"
+          )}, usual week {valueText(row.chronic)}"
         >
           {#if row.load > 0}
             <span
@@ -114,7 +114,7 @@
     </p>
     <div class="axis">
       <span>{dayText(rows[0]!.date)}</span>
-      <span>{valueText(ceiling)} at most</span>
+      <span>Scale to {valueText(ceiling)}</span>
       <span>{dayText(last!.date)}</span>
     </div>
     <ul class="key">
@@ -123,13 +123,13 @@
         <svg width="16" height="3" aria-hidden="true">
           <line x1="1" x2="15" y1="1.5" y2="1.5" class="acute" />
         </svg>
-        Acute (7-day sum)
+        Last 7 days
       </li>
       <li>
         <svg width="16" height="3" aria-hidden="true">
           <line x1="0" x2="16" y1="1.5" y2="1.5" class="chronic" />
         </svg>
-        Chronic (28-day average)
+        Usual week (4-week average)
       </li>
     </ul>
   </div>

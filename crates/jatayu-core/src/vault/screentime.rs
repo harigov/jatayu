@@ -272,7 +272,7 @@ impl Vault {
         }
         let mut app = app.clone();
         app.key = key;
-        app.name = label_name("an app's name", &app.name, false)?;
+        app.name = label_name("an app’s name", &app.name, false)?;
         if app.category.is_some() {
             app.uncategorized = false;
         }
@@ -280,7 +280,7 @@ impl Vault {
             let host = app.key.strip_prefix("site:").unwrap_or_default();
             if kind != SpanKind::Site || domain::registrable(host) != host {
                 return Err(Error::Invalid(
-                    "only a site's registrable domain (google.com, not mail.google.com) can be \
+                    "only a site’s registrable domain (google.com, not mail.google.com) can be \
                      split into its hosts"
                         .into(),
                 ));
@@ -367,10 +367,10 @@ impl Vault {
     pub fn save_screen_category(&self, category: &ScreenCategory) -> Result<()> {
         self.writable()?;
         let mut category = category.clone();
-        category.name = label_name("a category's name", &category.name, true)?;
+        category.name = label_name("a category’s name", &category.name, true)?;
         category.color = category.color.trim().to_string();
         if !category.color.is_empty() && !is_hex_colour(&category.color) {
-            return Err(Error::Invalid("a category's colour must be like #2563eb".into()));
+            return Err(Error::Invalid("a category’s color must be like #2563eb".into()));
         }
         self.write_in(&self.gates.screen, |u| {
             let screen = u.screentime()?;
@@ -493,7 +493,7 @@ impl Vault {
             }
             if id.chars().count() > MAX_BROWSER_ID {
                 return Err(Error::Invalid(format!(
-                    "a browser's id can be at most {MAX_BROWSER_ID} characters"
+                    "a browser’s id can be at most {MAX_BROWSER_ID} characters"
                 )));
             }
             if seen.insert(id.to_lowercase()) {
@@ -662,7 +662,7 @@ fn far_future(now: Timestamp) -> Timestamp {
 /// longer than [`MAX_REPORT_DAYS`].
 fn range_days(from: Date, to: Date) -> Result<i32> {
     if from > to {
-        return Err(Error::Invalid("a range's last day cannot be before its first".into()));
+        return Err(Error::Invalid("a range’s last day can’t be before its first".into()));
     }
     let days = from.until(to).map(|s| s.get_days()).unwrap_or(i32::MAX).saturating_add(1);
     if days > MAX_REPORT_DAYS {
@@ -703,7 +703,7 @@ fn existing_category(screen: &dyn ScreenTimeStore, id: ScreenCategoryId) -> Resu
 fn parse_key(key: &str) -> Result<(String, SpanKind)> {
     let bad = || {
         Error::Invalid(format!(
-            "{key:?} is not an app or a site: a key looks like app:firefox or site:github.com"
+            "{key:?} isn’t an app or a site: a key looks like app:firefox or site:github.com"
         ))
     };
     let (prefix, rest) = key.trim().split_once(':').ok_or_else(bad)?;
@@ -739,7 +739,7 @@ fn label_name(what: &str, text: &str, required: bool) -> Result<String> {
         return Err(Error::Invalid(format!("{what} can be at most {MAX_LABEL_NAME} characters")));
     }
     if required && name.is_empty() {
-        return Err(Error::Invalid(format!("{what} cannot be blank")));
+        return Err(Error::Invalid(format!("{what} can’t be blank")));
     }
     Ok(name.to_string())
 }

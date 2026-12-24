@@ -76,7 +76,7 @@ fn a_save_cannot_forge_rename_or_unmark_the_journal_and_it_cannot_be_deleted() {
     assert!(kept.plans && kept.color == "#123456" && kept.name == PLANS_JOURNAL_NAME);
 
     let err = v.delete_journal(plans.id).unwrap_err().to_string();
-    assert!(err.contains("cannot be deleted"), "{err}");
+    assert!(err.contains("can’t be deleted"), "{err}");
     assert!(v.journal(plans.id).is_ok());
 }
 
@@ -188,7 +188,7 @@ fn a_plan_can_be_agreed_put_back_to_draft_and_made_an_ordinary_page() {
     let page = v.mark_period_plan(plan.id, PlanMark::NotAPlan).unwrap();
     assert_eq!(page.plan, None);
     let err = v.mark_period_plan(plan.id, PlanMark::Agreed(MONDAY)).unwrap_err();
-    assert!(err.to_string().contains("not the plan"), "{err}");
+    assert!(err.to_string().contains("isn’t the plan"), "{err}");
 }
 
 #[test]

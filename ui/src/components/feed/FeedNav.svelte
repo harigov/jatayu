@@ -117,7 +117,7 @@
   function rowTitle(summary: SourceSummary): string {
     const name = sourceLabel(summary.source)
     const state = summary.source.paused ? ' (paused)' : ''
-    return summary.unread > 0 ? `${name}${state} — ${summary.unread} unread` : `${name}${state}`
+    return summary.unread > 0 ? `${name}${state}, ${summary.unread} unread` : `${name}${state}`
   }
 
   const upNextCount = $derived(upnext.items.length)
@@ -248,10 +248,10 @@
       // one that is ticked takes it back.
       ...leanItems(summary),
       SEP,
-      { label: 'Settings…', icon: 'settings', run: () => (editing = summary) },
+      { label: 'Source settings…', icon: 'settings', run: () => (editing = summary) },
       site !== '' && { label: 'Open site', icon: 'globe', run: () => void openExternal(site) },
       web && {
-        label: show ? 'Treat as a feed' : 'Treat as a podcast',
+        label: show ? 'Show as a blog or site' : 'Show as a podcast',
         icon: show ? 'newspaper' : 'podcast',
         run: () => void feed.setPodcastKind(id, !show),
       },
@@ -259,12 +259,12 @@
       // Reads a few of its issues with the decision model, for the one answer a
       // newsletter can be wrong about: what it is.
       letter && {
-        label: 'Check what this is…',
+        label: 'Check if it’s a newsletter…',
         icon: 'sparkle',
         run: () => feed.openResort([id]),
       },
       summary.total > 0 && {
-        label: 'Delete all articles…',
+        label: 'Delete all stories…',
         icon: 'trash',
         danger: true,
         run: () => (pendingClear = feed.clearTargetFor({ kind: 'source', id })),
@@ -312,7 +312,7 @@
         run: () => void markScopeRead({ kind: 'all' }),
       },
       clearable && {
-        label: 'Delete all articles…',
+        label: 'Delete all stories…',
         icon: 'trash',
         danger: true,
         run: () => (pendingClear = feed.clearTargetFor(feed.scope)),
@@ -361,7 +361,7 @@
     label="All"
     icon="newspaper"
     selected={isScope({ kind: 'all' })}
-    title={feed.unreadTotal > 0 ? `All — ${feed.unreadTotal} unread` : 'All'}
+    title={feed.unreadTotal > 0 ? `All, ${feed.unreadTotal} unread` : 'All'}
     count={feed.unreadTotal > 0 ? feed.unreadTotal : null}
     strong
     onclick={() => void feed.select({ kind: 'all' })}
@@ -371,7 +371,7 @@
     label="Up Next"
     icon="play"
     selected={isScope({ kind: 'upnext' })}
-    title={upNextCount > 0 ? `Up Next — ${upNextCount} lined up` : 'Up Next'}
+    title={upNextCount > 0 ? `Up Next, ${upNextCount} queued` : 'Up Next'}
     count={upNextCount > 0 ? upNextCount : null}
     onclick={() => void feed.select({ kind: 'upnext' })}
   />
@@ -380,9 +380,7 @@
     label="In progress"
     icon="hourglass"
     selected={isScope({ kind: 'inprogress' })}
-    title={progressCount > 0
-      ? `In progress — ${progressCount} partway through`
-      : 'In progress: what you have started and not finished'}
+    title={progressCount > 0 ? `In progress, ${progressCount} started` : 'Started and not finished'}
     count={progressCount > 0 ? progressCount : null}
     onclick={() => void feed.select({ kind: 'inprogress' })}
   />
@@ -399,7 +397,7 @@
     label="History"
     icon="clock"
     selected={isScope({ kind: 'history' })}
-    title="History: what you have read, heard and watched"
+    title="What you’ve read, played and watched"
     onclick={() => void feed.select({ kind: 'history' })}
   />
 
@@ -418,8 +416,8 @@
         class="side-pick"
         class:on={feed.selecting}
         title={feed.selecting
-          ? 'Stop picking sources'
-          : 'Pick sources to unsubscribe from, sort again or delete the articles of'}
+          ? 'Done selecting'
+          : 'Select sources to unsubscribe, sort or delete stories'}
         onclick={toggleSelecting}
       >
         {feed.selecting ? 'Done' : 'Select'}
@@ -441,7 +439,7 @@
   {#if feed.selecting}
     <!-- What is done to the picked sources, under the heading of what they
          are picked from, and held there while a long list scrolls under it. -->
-    <div class="pick" role="group" aria-label="Picked sources">
+    <div class="pick" role="group" aria-label="Selected sources">
       <div class="pick-line">
         <label class="pick-all">
           <input
@@ -449,7 +447,7 @@
             checked={allShownPicked}
             indeterminate={someShownPicked && !allShownPicked}
             disabled={pickableShown.length === 0}
-            aria-label="Pick every source shown"
+            aria-label="Select all"
             onchange={pickAll}
           />
           <span>All</span>
@@ -475,35 +473,33 @@
             disabled={!allNewsletters}
             onclick={() => (pendingNotNewsletters = picked)}
           >
-            Not newsletters…
+            These aren’t newsletters…
           </button>
           <button
             class="btn btn-sm btn-outline"
             disabled={!anyNewsletter}
-            title="Ask the decision model what each newsletter is"
+            title="Let Jatayu check what each newsletter is"
             onclick={() => feed.openResort(picked.map((s) => s.id))}
           >
             Sort again…
           </button>
           {#if unfollowApart}
             <button class="btn btn-sm btn-outline" onclick={() => (pendingUnfollowMany = picked)}>
-              Just unfollow…
+              Unfollow only…
             </button>
           {/if}
           <button
             class="btn btn-sm btn-outline"
             onclick={() => (pendingClear = feed.clearTargetForPicked())}
           >
-            Delete articles…
+            Delete stories…
           </button>
         </div>
         {#if !allNewsletters}
-          <p class="pick-note">Pick only newsletters to say they aren’t newsletters.</p>
+          <p class="pick-note">Select only newsletters to mark them as not newsletters.</p>
         {/if}
       {:else}
-        <p class="pick-note">
-          Tick sources to unsubscribe from them, sort them again, or delete their articles.
-        </p>
+        <p class="pick-note">Select sources to unsubscribe, sort or delete their stories.</p>
       {/if}
     </div>
   {/if}
@@ -551,7 +547,7 @@
             class="side-dot"
             style:--dot="var(--danger)"
             role="img"
-            aria-label="Could not refresh: {summary.lastError}"
+            aria-label="Couldn’t refresh: {summary.lastError}"
           ></span>
         {/if}
         {#if summary.unread > 0}<span class="side-count">{summary.unread}</span>{/if}
@@ -562,9 +558,9 @@
   {#if shown.length === 0}
     <p class="hint">
       {#if searching}
-        No feeds match “{search.trim()}”.
+        No sources match “{search.trim()}”.
       {:else if feed.kind === 'all'}
-        Nothing followed yet. The plus above is the way in.
+        Nothing followed yet. Press + to follow a site or show.
       {:else}
         {KIND_NONE[feed.kind]}
       {/if}
@@ -630,7 +626,7 @@
     <ConfirmDialog
       title={clearTitle(target.names, target.label)}
       detail={clearDetail(target.articles, target.letters)}
-      confirmLabel="Delete articles"
+      confirmLabel="Delete stories"
       onconfirm={() => clearArticles(target)}
       oncancel={() => (pendingClear = null)}
     />

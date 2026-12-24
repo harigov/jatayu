@@ -217,7 +217,7 @@ pub fn sign_in_needed(svc: &Service, vault: &Vault, account_id: AccountId) {
     svc.events().notify(
         Notification::warning(format!("Sign in to {} again", account.address))
             .body(format!(
-                "{} until you do. Sign in from Settings \u{2192} Accounts.",
+                "{} until you do. Sign in again in Settings \u{2192} Accounts.",
                 what_stopped(&account)
             ))
             .domain(Scope::Accounts)
@@ -249,7 +249,7 @@ pub fn mail_failed(
     svc.events().notify(
         Notification::warning(format!("Mail from {} is not syncing", account.address))
             .body(format!(
-                "Nothing new has come in for {} minutes. The last try said: {}",
+                "No new mail for {} minutes. Check your connection. The server said: {}",
                 lasted / 60,
                 short(reason)
             ))

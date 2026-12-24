@@ -1042,7 +1042,7 @@ fn ended_notice(
 /// The service stopped answering.
 fn down_notice(about: &Following, why: &str) -> Notice {
     let text = format!(
-        "{} stopped answering, so I can't see your {}s for now.",
+        "{} stopped answering, so I can’t see your {}s for now.",
         about.service, about.helper_word
     );
     about.notice(&about.itself(), &text, Urgency::High).with_detail(why).with_key(about.down_key())
@@ -1052,7 +1052,7 @@ fn down_notice(about: &Following, why: &str) -> Notice {
 /// to mend it: a phone or a voice carries only the line, never the detail.
 fn sign_in_notice(about: &Following, why: &str) -> Notice {
     let text = format!(
-        "{} refused my sign-in, so I can't see your {}s. Its password or token goes in Settings \
+        "{} refused my sign-in, so I can’t see your {}s. Its password or token goes in Settings \
          \u{2192} Connections.",
         about.service, about.helper_word
     );
@@ -1066,7 +1066,7 @@ fn sign_in_notice(about: &Following, why: &str) -> Notice {
 /// job, whose notices are withdrawn with it: this one is the news of that.
 fn stopped_notice(about: &Following, why: &str) -> Notice {
     let text = format!(
-        "I've stopped following the {}s on {}: its connection is gone from Settings \u{2192} \
+        "I’ve stopped following the {}s on {}: its connection is gone from Settings \u{2192} \
          Connections.",
         about.helper_word, about.connection
     );
@@ -1663,7 +1663,7 @@ mod tests {
         let n = sign_in_notice(&following(), "Paseo refused the credentials");
         assert_eq!(
             n.text,
-            "Paseo refused my sign-in, so I can't see your agents. Its password or token goes in \
+            "Paseo refused my sign-in, so I can’t see your agents. Its password or token goes in \
              Settings \u{2192} Connections."
         );
         assert_eq!(n.key.as_deref(), Some("helpers:Paseo:sign-in"));
@@ -1677,7 +1677,7 @@ mod tests {
         let n = stopped_notice(&about, "There is no connection called \u{201c}Paseo\u{201d}.");
         assert_eq!(
             n.text,
-            "I've stopped following the helpers on Paseo: its connection is gone from Settings \
+            "I’ve stopped following the helpers on Paseo: its connection is gone from Settings \
              \u{2192} Connections."
         );
         assert_eq!(n.job, None, "the job's own notices are withdrawn; this one stays");

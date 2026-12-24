@@ -109,11 +109,11 @@
         return openFile(link)
       case 'entry':
         if ((await app.revealEntry(link.id)) === 'gone') {
-          notify.warn('That page is no longer in your journal.')
+          notify.warn('That entry is no longer in your journal.')
         }
         return
       case 'note':
-        if (!(await stillThere(() => api.note(link.id), 'That note has been deleted.'))) return
+        if (!(await stillThere(() => api.note(link.id), 'That note was deleted.'))) return
         if (!(await app.goTo('notes'))) return
         await notes.openNote(link.id)
         if (phone.on) details.open('notes')
@@ -128,11 +128,11 @@
         return openConversation(link.id)
       case 'web':
         if (!isWebUrl(link.url) || !(await openExternal(link.url))) {
-          notify.warn('That page could not be opened.', { body: link.url })
+          notify.warn('Couldn’t open that page.', { body: link.url })
         }
         return
       case 'item':
-        if (!(await stillThere(() => api.practiceItem(link.id), 'That has been deleted.'))) return
+        if (!(await stillThere(() => api.practiceItem(link.id), 'That was deleted.'))) return
         // A sheet left open would stand over the page being gone to.
         practice.closeSheet()
         await practice.reveal(link.id)
@@ -144,12 +144,12 @@
       // A conversation that has been deleted has no messages rather than
       // being an error.
       if ((await api.conversationMessages(id)).length === 0) {
-        notify.warn('That conversation has been deleted.')
+        notify.warn('That chat was deleted.')
         return
       }
     } catch (e) {
       if (isLocked(e)) return void (await handle(e))
-      notify.warn('That conversation could not be opened.')
+      notify.warn('Couldn’t open that chat.')
       return
     }
     await agent.load()

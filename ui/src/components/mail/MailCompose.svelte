@@ -99,7 +99,7 @@
     { mode: 'longer', label: 'Longer' },
     { mode: 'friendlier', label: 'Friendlier' },
     { mode: 'formal', label: 'More formal' },
-    { mode: 'fix', label: 'Fix spelling & grammar' },
+    { mode: 'fix', label: 'Fix spelling and grammar' },
   ]
 
   const FIELD_LABELS = { to: 'To', cc: 'Cc', bcc: 'Bcc' }
@@ -783,7 +783,7 @@
             // No keyboard shortcut to name on a phone; the sparkle in the
             // bar below is the way to the assistant there.
             untrack(() => writingEnabled) && !phone.on
-              ? `Write something, or press ${keyName('mod+g')} for AI`
+              ? `Write something, or press ${keyName('mod+g')} and Jatayu drafts it`
               : 'Write something…',
         }),
         Link.configure({
@@ -1264,9 +1264,9 @@
       notify.dismiss(unsavedNotice)
       return true
     }
-    unsavedNotice = notify.error('This message could not be saved, so it has not been sent', {
+    unsavedNotice = notify.error('Couldn’t save this message, so it wasn’t sent', {
       key: 'mail-draft-not-saved',
-      body: 'It is still here, and saving it is being tried again.',
+      body: 'It’s still here. Jatayu keeps trying to save it.',
     })
     return false
   }
@@ -1366,7 +1366,7 @@
       // Not a reason to stop every message, and not to say nothing: said
       // under one key, so it replaces itself instead of stacking.
       if (report.off) {
-        notify.info("Checks before sending didn't run", {
+        notify.info('Checks before sending didn’t run', {
           key: 'mail-send-checks-off',
           body: report.off,
         })
@@ -1495,7 +1495,7 @@
               : 'Forward'
             : working.subject || 'New message',
           detail: underThread && recipients ? `to ${recipients}` : undefined,
-          back: { label: underThread ? 'the thread' : 'Mail', run: () => void discard() },
+          back: { label: underThread ? 'the conversation' : 'Mail', run: () => void discard() },
           actions: [
             !proposal && {
               id: 'send',
@@ -1678,11 +1678,11 @@
       {/if}
       {#if proposal}
         <span class="assistant-mark proposal-mark" title={proposal.why || proposal.caption}
-          ><Icon name="sparkle" size={12} /> Proposed to send — review before accepting</span
+          ><Icon name="sparkle" size={12} /> Jatayu suggests sending this. Check it first.</span
         >
       {:else if working.origin.type === 'assistant'}
         <span class="assistant-mark"
-          ><Icon name="sparkle" size={12} /> Drafted by the assistant — review before sending</span
+          ><Icon name="sparkle" size={12} /> Drafted by Jatayu. Check it before sending.</span
         >
       {/if}
       {#if !phone.on}
@@ -1831,7 +1831,7 @@
       />
       <IconButton
         icon="close"
-        label="Close the prompt"
+        label="Close"
         size="small"
         disabled={aiBusy || dictating}
         onclick={closeAiPrompt}
@@ -1907,7 +1907,7 @@
         aria-expanded={choosingReason}
         onclick={toggleReasons}
       >
-        Decline
+        Dismiss
       </button>
     {:else}
       {#if !phone.on}
@@ -1956,7 +1956,7 @@
                 </button>
               {/each}
               <button role="menuitem" onclick={() => (pickingDateTime = true)}>
-                Pick date &amp; time…
+                Pick date and time…
               </button>
             {/if}
           </div>
@@ -1970,7 +1970,7 @@
     <button
       class="icon-button small tool"
       class:active={aiPromptOpen}
-      aria-label="Write with AI"
+      aria-label="Write with Jatayu"
       title={writingEnabled ? undefined : writingDisabledReason}
       data-shortcut="mail:write-ai"
       disabled={!writingEnabled}
@@ -1983,11 +1983,11 @@
         class="icon-button small tool"
         class:active={dictating}
         class:listening={dictating}
-        aria-label={dictating ? 'Stop and write it' : 'Write with your voice'}
+        aria-label={dictating ? 'Stop and write' : 'Write by voice'}
         aria-pressed={dictating}
         title={dictating
-          ? 'Stop and write it (Escape throws it away)'
-          : 'Write with your voice. It stops by itself after 15 seconds of quiet, or after 3 minutes.'}
+          ? 'Stop and write. Esc discards it.'
+          : 'Write by voice. Stops after 15 seconds of quiet.'}
         disabled={aiBusy || (dictation.active && !dictating)}
         onclick={() => void toggleDictation()}
       >

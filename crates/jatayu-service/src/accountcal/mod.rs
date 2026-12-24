@@ -246,7 +246,7 @@ pub async fn discover(
     vault: &Arc<Vault>,
     account: &Account,
 ) -> CommandResult<Vec<RemoteCalendar>> {
-    if !account.services.calendar {
+    if !account.services.calendar || !account.has_calendars() {
         return Ok(Vec::new());
     }
     let source = source_for_provider(account.provider);
@@ -317,7 +317,7 @@ pub async fn sync(
     let CalendarOrigin::Account { account_id, source, .. } = &calendar.origin else {
         return Err(CommandError::new(
             codes::INVALID,
-            "accountcal::sync was asked to sync a calendar that is not an account's",
+            "accountcal::sync was asked to sync a calendar that is not an account’s",
         ));
     };
     let account_id = *account_id;
@@ -414,15 +414,15 @@ async fn writable_target(
     if !account.services.calendar {
         return Err(CommandError::new(
             codes::INVALID,
-            format!("calendar is switched off for {}", account.address),
+            format!("calendar is off for {}", account.address),
         ));
     }
     if !account.can_write_calendars() {
         return Err(CommandError::new(
             codes::FORBIDDEN,
             format!(
-                "{} was signed in to read its calendars only. Sign in to it again from Settings \
-                 \u{2192} Accounts to let Jatayu add and change events.",
+                "{} can only read calendars. Sign in again in Settings \
+                 \u{2192} Accounts so Jatayu can add and change events.",
                 account.address
             ),
         ));

@@ -31,7 +31,7 @@
     { id: 'glucose', metric: 'blood_glucose', name: 'Blood glucose' },
     { id: 'temperature', metric: 'body_temperature', name: 'Body temperature' },
     { id: 'pulse', metric: 'heart_rate', name: 'Heart rate' },
-    { id: 'oxygen', metric: 'oxygen_saturation', name: 'Blood oxygen (SpO2)' },
+    { id: 'oxygen', metric: 'oxygen_saturation', name: 'Blood oxygen' },
     { id: 'fat', metric: 'body_fat', name: 'Body fat' },
     // From a body scan report. Visceral fat is typed in the weight unit the
     // person reads, bone density in g/cm² (`displayUnit` says which).
@@ -80,7 +80,7 @@
   async function save() {
     if (!positive(value) || (pressure && !positive(second)) || !timeOk || busy) return
     if (pressure && second !== null && value < second) {
-      problem = 'The top number is the larger one. Check the two are not the wrong way round.'
+      problem = 'The top number is the larger one. Check they aren’t the wrong way round.'
       return
     }
     busy = true
@@ -96,7 +96,7 @@
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       })
       if (ok) health.readingOpen = false
-      else problem = health.error ?? 'The reading could not be saved.'
+      else problem = health.error ?? 'Couldn’t save the reading. Try again.'
     } finally {
       busy = false
     }
@@ -190,7 +190,7 @@
     </div>
 
     {#if !timeOk}
-      <p class="error">A reading cannot be from the future.</p>
+      <p class="error">A reading can’t be from the future.</p>
     {:else if problem}
       <p class="error">{problem}</p>
     {/if}
@@ -200,7 +200,7 @@
     <span class="spacer"></span>
     <button type="button" class="btn" disabled={busy} onclick={close}>Cancel</button>
     <button type="submit" class="btn btn-primary" form="health-reading" disabled={!ready}>
-      {busy ? 'Saving…' : 'Add'}
+      {busy ? 'Saving…' : 'Add reading'}
     </button>
   {/snippet}
 </Sheet>

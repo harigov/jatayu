@@ -45,11 +45,11 @@ export function attentionLabel(a: Attention | undefined): string {
 
 /** What a level means, in one plain sentence. */
 export function attentionHelp(a: Attention | undefined): string {
-  if (a === 'push') return 'Also moves missed sessions on its own and follows up.'
+  if (a === 'push') return 'Also moves missed sessions without asking, and follows up.'
   if (a === 'nudge') {
-    return 'Writes sessions from the plan you agreed, reminds you, and suggests changes.'
+    return 'Jatayu schedules sessions from your plan, reminds you and suggests changes.'
   }
-  return 'Counts only. The assistant never writes or reminds.'
+  return 'Jatayu only counts. No sessions, no reminders.'
 }
 
 // ── Shelves and the plan's clock ─────────────────────────────────────────
@@ -95,10 +95,10 @@ export function sessionSummary(task: Task): string {
 // ── Experiments ──────────────────────────────────────────────────────────
 
 const EXPERIMENT_STATUS_LABELS: Record<ExperimentStatus, string> = {
-  collecting: 'Collecting a baseline',
+  collecting: 'Collecting days before',
   running: 'Running',
-  concluded: 'Concluded',
-  abandoned: 'Abandoned',
+  concluded: 'Finished',
+  abandoned: 'Stopped',
 }
 
 export function experimentStatusLabel(s: ExperimentStatus): string {
@@ -148,11 +148,11 @@ export function repeatLabel(r: Repeat | null | undefined): string {
 // Both say "goal" on purpose: the word is what brings the assistant's goal
 // tools into the conversation from its first step.
 export function kickoffMessage(goal: Goal): string {
-  return `Let's make a plan for my goal \u201c${goal.title}\u201d.`
+  return `Let’s make a plan for my goal \u201c${goal.title}\u201d.`
 }
 
 export function talkMessage(goal: Goal): string {
-  return `Let's talk about my goal \u201c${goal.title}\u201d: how it is going, and whether the plan still fits.`
+  return `Let’s talk about my goal \u201c${goal.title}\u201d: how it is going, and whether the plan still fits.`
 }
 
 // ── Measuring by workouts ────────────────────────────────────────────────

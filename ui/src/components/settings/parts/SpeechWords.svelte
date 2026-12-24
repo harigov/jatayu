@@ -42,11 +42,11 @@
 {#if shown && text !== undefined}
   <SettingsSection
     title="Words to spell right"
-    info="Told to the speech model and the note writer in every meeting, with the names on the invite, and used to correct near misses. Talking to the assistant and voice typing use them too."
+    info="Helps Jatayu spell names and special words right in meeting notes, voice typing and chats."
   >
     <TextRow
-      label="Names and words to spell right"
-      hint="One per line. They are sent to whichever model listens or writes the notes."
+      label="Names and words"
+      hint="One per line. Sent to the models that transcribe and write notes."
       lines={4}
       value={text}
       placeholder="One per line: product names, acronyms, people"

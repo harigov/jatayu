@@ -116,7 +116,7 @@ impl Identity {
             return Err(CommandError::new(
                 "invalid",
                 format!(
-                    "the certificate in {} does not cover the names this server answers on ({}), \
+                    "the certificate in {} doesn’t cover the names this server answers on ({}), \
                      and it is not replaced automatically because every person's devices pin it. \
                      Restore its files, or remove server.crt, server.key and server.names from \
                      that directory to make a new one -- everybody will have to sign in again.",

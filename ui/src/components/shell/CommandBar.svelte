@@ -35,9 +35,17 @@
   import { agent } from '../../lib/assistant/agent.svelte'
   import { APPS } from '../../lib/apps'
   import { calendar } from '../../lib/calendar/calendar.svelte'
-  import { headingOf, keyOf, mentionsWhen, rankActions, type Row } from '../../lib/shell/commandbar'
+  import {
+    gathered,
+    headingOf,
+    keyOf,
+    mentionsWhen,
+    rankActions,
+    type Row,
+  } from '../../lib/shell/commandbar'
   import { feed } from '../../lib/feed/feed.svelte'
   import { library } from '../../lib/library/library.svelte'
+  import { errorMessage } from '../../lib/errors'
   import { notes } from '../../lib/notes/notes.svelte'
   import { notify } from '../../lib/ui/notify.svelte'
   import { toWire } from '../../lib/shell/onscreen'
@@ -165,7 +173,7 @@
         kind: 'capture',
         label: `Follow ${typed}`,
         icon: 'rss',
-        hint: 'finds its feed',
+        hint: 'adds it to the Feed',
         run: async () => {
           if (await app.goTo('feed')) feed.follow(typed)
         },
@@ -194,7 +202,7 @@
     if (app.canShow('notes')) {
       add('notes', {
         kind: 'capture',
-        label: `Keep as a note: ${typed}`,
+        label: `Add a note: ${typed}`,
         icon: 'pencil',
         hint: '',
         run: () => notes.create(typed),
@@ -208,9 +216,9 @@
       if (isRecordable(reading)) {
         add('overview', {
           kind: 'capture',
-          label: `Record: ${describeQuickTrack(reading)}`,
+          label: `Log: ${describeQuickTrack(reading)}`,
           icon: 'compass',
-          hint: reading.target.kind === 'new' ? 'makes the tracker' : '',
+          hint: reading.target.kind === 'new' ? 'starts a new tracker' : '',
           run: () => tracking.logLine(typed),
         })
       }
@@ -222,15 +230,15 @@
     // here it is written straight to that server -- invitations and all --
     // with no editor in between to see it in first.
     //
-    // Only when the line names a day or a time: "Book: buy milk" offered for
+    // Only when the line names a day or a time: an event offered for
     // every sentence is a row that can only answer "which day?".
     if (app.canShow('calendar') && quickState.enabled('calendar.parse') && mentionsWhen(typed)) {
       const target = calendar.defaultCalendar
       add('calendar', {
         kind: 'capture',
-        label: target ? `Book on ${target.name}: ${typed}` : `Book: ${typed}`,
+        label: target ? `Add to ${target.name}: ${typed}` : `Add an event: ${typed}`,
         icon: 'calendar',
-        hint: 'reads the date and time from the sentence',
+        hint: 'finds the date and time',
         run: () => calendar.bookFromSentence(typed),
       })
     }
@@ -254,9 +262,7 @@
     if (!open) return []
     const out: Row[] = []
     const searchRow: Row[] =
-      search && needle
-        ? [{ kind: 'search', label: `Search ${appName.toLowerCase()} for “${needle}”` }]
-        : []
+      search && needle ? [{ kind: 'search', label: `Search ${appName} for “${needle}”` }] : []
     const actions = applicableActions().filter((a) => a.keys !== 'mod+k')
     if (commanding) {
       // Commands first: that is what this mode is for, and Enter takes the
@@ -281,7 +287,8 @@
     if (needle && agent.supported && app.section !== 'assistant') {
       out.push({ kind: 'ask', label: `Ask ${agent.displayName}: “${needle}”` })
     }
-    return out
+    // One heading to a group, however its rows were ranked.
+    return gathered(out)
   })
 
   // `before` belongs to the app it was read from. Changing app while the bar
@@ -399,7 +406,7 @@
       else if (row.kind === 'capture') await row.run()
       else await ask(typed)
     } catch (e) {
-      notify.error(e instanceof Error ? e.message : String(e))
+      notify.error(errorMessage(e))
     } finally {
       busy = false
     }
@@ -474,7 +481,7 @@
     commanding
       ? phone.on
         ? 'Type a command…'
-        : 'Type a command, or something to keep…'
+        : 'Type a command, or a task to add…'
       : `${search!.placeholder}…`,
   )
 
@@ -596,7 +603,7 @@
             {:else if row.kind === 'ask'}
               <span class="glyph"><Icon name="sparkle" size={15} /></span>
               <span class="label">{row.label}</span>
-              <span class="note">with what is on screen</span>
+              <span class="note">sends what’s on screen too</span>
             {:else}
               <span class="glyph"><Icon name="search" size={15} /></span>
               <span class="label">{row.label}</span>

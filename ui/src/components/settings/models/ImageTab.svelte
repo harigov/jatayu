@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mobileShell } from '../../../lib/api'
   import { imageEndpointOf, imageProviderLabel } from '../../../lib/accounts/accounts'
   import { isLoopback } from '../../../lib/assistant/agent'
   import { humanBytes } from '../../../lib/format'
@@ -66,16 +67,18 @@
   const imageUnsaved = $derived(
     JSON.stringify(draft?.image ?? null) !== JSON.stringify(models.settings?.image ?? null),
   )
+
+  const device = mobileShell ? 'phone' : 'computer'
 </script>
 
 <SettingsSection
   title="Image"
-  info="What makes a picture when one is asked for. It is set here once, the same way the voice is."
+  info="Makes pictures when you ask Jatayu for one."
   aside={models.serverOwns('image') ? serverBadge : undefined}
 >
   <SwitchRow
     label="Use an image model"
-    hint={draft.image ? null : 'Off: nothing can make a picture.'}
+    hint={draft.image ? null : 'Off: Jatayu can’t make pictures.'}
     checked={draft.image != null}
     onchange={(on: boolean) => toggleImage(on)}
   />
@@ -88,13 +91,13 @@
     {@const needsKey =
       g.type !== 'local' && (g.type !== 'compatible' || (!!endpoint && !isLoopback(endpoint)))}
     <ChoiceRow
-      label="Which image model"
+      label="Image model"
       hint={g.type === 'local'
-        ? 'Runs on this computer, so the prompt stays here.'
+        ? `Runs on this ${device}, so your description stays here.`
         : needsKey
-          ? `The prompt is sent to ${imageProviderLabel(g)}, and the picture comes back.`
+          ? `Your description is sent to ${imageProviderLabel(g)}, which sends back the picture.`
           : endpoint
-            ? 'The prompt never leaves this computer: the server runs here.'
+            ? `Your description stays on this ${device}, because the server runs here.`
             : null}
       value={g.type === 'local' ? g.model : g.type}
       options={IMAGE_CHOICES.map((c) => ({ value: c.kind, label: c.label }))}
@@ -116,9 +119,7 @@
           <DownloadFailed error={m.error} />
         </div>
       {/each}
-      <p class="set-pad">
-        Download the engine and the model first. A picture at 512 pixels can take a few minutes.
-      </p>
+      <p class="set-pad">Download both first. Each picture can take a few minutes.</p>
     {:else}
       {#if g.type === 'openAi'}
         <ChoiceRow
@@ -131,7 +132,7 @@
         <NameRow
           id="model-image"
           value={g.model}
-          placeholder={g.type === 'google' ? GOOGLE_IMAGE_MODELS[0] : 'a model name'}
+          placeholder={g.type === 'google' ? GOOGLE_IMAGE_MODELS[0] : 'Model name'}
           names={namesAt('image', endpoint, g.type === 'google' ? GOOGLE_IMAGE_MODELS : [])}
           set={(v: string) => (g.model = v)}
         />
@@ -147,7 +148,12 @@
       />
     {/if}
 
-    <SettingRow label="Try a prompt" for="image-prompt" hint="Uses what is saved." stack>
+    <SettingRow
+      label="Try it out"
+      for="image-prompt"
+      hint="Describe a picture. Uses your saved settings."
+      stack
+    >
       <div class="set-inline">
         <input id="image-prompt" class="field" bind:value={form.imagePrompt} spellcheck="true" />
         <button
@@ -162,7 +168,7 @@
     {#if imageTried}
       <p class="set-pad" role="status">{imageTried}</p>
     {:else if imageUnsaved}
-      <p class="set-pad" role="status">Try it uses what is saved, so save first.</p>
+      <p class="set-pad" role="status">Save first, then try it.</p>
     {/if}
     {#if imageUrl}
       <div class="set-pad"><img class="picture" src={imageUrl} alt={imagePrompt} /></div>
@@ -171,7 +177,7 @@
       <Advanced open>
         <TextRow
           label="Server address"
-          hint="Any server that speaks OpenAI’s images API."
+          hint="A server that works like OpenAI’s image service."
           info="OpenRouter works here: its address is https://openrouter.ai/api/v1."
           value={g.baseUrl}
           placeholder="https://openrouter.ai/api/v1"

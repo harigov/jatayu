@@ -69,7 +69,7 @@ fn a_journal_starts_each_days_entry_from_its_rules() {
     friday.local_date = Date::constant(2026, 11, 13);
     assert!(vault.start_entry_from_template(&mut friday).unwrap());
     assert_eq!(friday.title, "Friday");
-    assert!(friday.body.to_markdown().contains("Friday 13 November 2026"));
+    assert!(friday.body.to_markdown().contains("Friday, November 13, 2026"));
     assert_eq!(friday.tags, vec!["daily".to_string()]);
 
     // Deleting the Sunday template leaves the rule naming nothing: Sunday

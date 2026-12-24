@@ -51,6 +51,7 @@
   import MeasuredTrackers from '../trackers/MeasuredTrackers.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
   let { journal, onclose }: { journal: Journal; onclose: () => void } = $props()
@@ -315,7 +316,7 @@
       tracker.sortOrder = tracking.trackers.length
       return tracker
     } catch {
-      app.error = 'The tracker could not be created.'
+      app.error = 'Couldn’t create the tracker. Try again.'
       return null
     }
   }
@@ -336,7 +337,7 @@
           await purpose.load()
         }
       } catch {
-        app.error = 'The goal for this tracker could not be made.'
+        app.error = 'Couldn’t create the goal for this tracker. Try again.'
       }
     }
     // Made here, so it is drawn here. Adding a tracker from a journal's own
@@ -467,18 +468,14 @@
       case 'dose':
         return `Doses in ${tracker.unit || 'units'}${goal}`
       case 'scale':
-        return `Severity out of ${tracker.scaleMax}${goal}`
+        return `Rated out of ${tracker.scaleMax}${goal}`
       default:
         return `${tracker.unit ? `Counted in ${tracker.unit}` : 'A number'}${goal}`
     }
   }
 
-  function deleteDetail(tracker: Tracker): string {
-    return (
-      `Every reading of “${tracker.name}” goes with it, to Recently deleted, where it can be put back. ` +
-      'To stop recording it but keep the history, archive it instead.'
-    )
-  }
+  const DELETE_DETAIL =
+    'Its history goes to Recently deleted too. To stop tracking but keep the history, archive it.'
 
   // Escape and a phone's back step out of what is open inside the sheet
   // before the sheet itself: the icon picker, then the tracker being edited.
@@ -536,14 +533,14 @@
         />
       </label>
       <label class="lbl narrow">
-        Symbol (an emoji)
+        Emoji
         <input class="text mid" bind:value={draft.icon} onchange={save} maxlength="4" />
       </label>
     </div>
 
     {#if draft.plans}
       <p class="hint" id="plans-name-why">
-        Plans keeps its name: it is where you and the assistant keep your plans.
+        You can’t rename Plans. You and Jatayu keep your plans here.
       </p>
     {/if}
 
@@ -553,13 +550,13 @@
         class="text"
         bind:value={draft.description}
         onchange={save}
-        placeholder="What goes in here"
+        placeholder="What this journal is for"
       />
     </label>
 
     <div class="lbl">
-      Colour
-      <div class="swatches" role="radiogroup" aria-label="Colour">
+      Color
+      <div class="swatches" role="radiogroup" aria-label="Color">
         {#each DEFAULT_COLORS as c (c)}
           <button
             class="swatch"
@@ -581,12 +578,12 @@
   <!-- ── The assistant ───────────────────────────────────────────── -->
   {#if draft.plans}
     <section>
-      <h3>The assistant</h3>
-      <p class="hint">The assistant always reads your plans.</p>
+      <h3>Jatayu</h3>
+      <p class="hint">Jatayu always reads your plans.</p>
     </section>
   {:else if agent.supported}
     <section>
-      <h3>The assistant</h3>
+      <h3>Jatayu</h3>
       <label class="check-row">
         <input
           type="checkbox"
@@ -597,20 +594,17 @@
           }}
         />
         <span>
-          <b>The assistant may learn from this journal</b>
+          <b>Let Jatayu learn from this journal</b>
           <small>
-            When it works on its own — dreaming, feedback, keeping in touch — it may read new pages
-            here and remember what they show, naming the page. It never quotes one to anybody. Off
-            until you turn it on.
+            In the background, Jatayu can read new entries and remember what it learns. It never
+            quotes them to anyone.
           </small>
         </span>
       </label>
       {#if agent.settings?.learnFromJournals === false}
         <p class="hint">
-          Learning from journals is switched off for all of them, so this does nothing yet.
-          <button class="inline" onclick={openAssistantSettings}
-            >Change it in the assistant's settings</button
-          >
+          Learning from journals is off, so this does nothing yet.
+          <button class="inline" onclick={openAssistantSettings}>Open Assistant settings</button>
         </p>
       {/if}
     </section>
@@ -621,8 +615,7 @@
     <section>
       <h3>Template</h3>
       <p class="hint">
-        What a new day's entry starts with. The first rule that matches the day wins; any other day
-        starts from the default.
+        The template a new entry starts with. The first matching rule is used.
         <button class="inline" onclick={openTemplates}>Edit templates</button>
       </p>
 
@@ -782,7 +775,7 @@
               </div>
 
               <div class="use">
-                <span class="dim">start from</span>
+                <span class="dim">use</span>
                 <select
                   class="text"
                   aria-label="Template"
@@ -826,7 +819,7 @@
 
       {#if templates.loaded && templates.for('journal').length === 0}
         <p class="hint">
-          No template is offered for the journal yet.
+          No journal templates yet.
           <button class="inline" onclick={openTemplates}>Make one</button>
         </p>
       {:else}
@@ -846,10 +839,8 @@
     <section>
       <h3>Tracking</h3>
       <p class="hint">
-        Anything you want to record beside an entry — a habit, a dose, a symptom, a number. Trackers
-        belong to the vault rather than to one journal, so the tick beside each says whether <em
-          >this</em
-        > journal offers its chip. Unticking one keeps it and every reading it has ever made.
+        Track a habit, a dose, a symptom or a number. Checked trackers show in this journal.
+        Unchecking one keeps its history.
       </p>
 
       {#if live.length}
@@ -921,7 +912,7 @@
             >
               <TrackerIcon name={editing.icon} color={editing.color} size={38} />
             </button>
-            <input class="text" bind:value={editing.name} placeholder="What are you recording?" />
+            <input class="text" bind:value={editing.name} placeholder="What are you tracking?" />
           </div>
 
           {#if pickingIcon}
@@ -1000,11 +991,11 @@
             </div>
           {/if}
 
-          <!-- A reading nothing else measures is taken by asking. The
-                 assistant asks it on the day; the answer is the reading. -->
+          <!-- A reading nothing else measures is taken by asking. Jatayu
+                 asks it on the day; the answer is the reading. -->
           {#if isManual(editing) && agent.supported}
             <label class="lbl">
-              The assistant asks
+              Jatayu asks
               <input
                 class="text"
                 value={editing.question ?? ''}
@@ -1014,8 +1005,7 @@
                 }}
               />
               <small class="hint">
-                Optional. The question it asks to take this reading on the day, then it records your
-                answer. Leave it empty and it never asks.
+                Optional. Jatayu asks this during the day and records your answer.
               </small>
             </label>
           {/if}
@@ -1026,7 +1016,7 @@
           {#if !adding}
             {@const users = goalsUsing(editing)}
             <div class="lbl">
-              Targets live on the goal
+              Targets are set on a goal
               {#if users.length > 0}
                 <span class="goal-links">
                   {#each users as g (g.id)}
@@ -1035,9 +1025,7 @@
                 </span>
               {:else}
                 <small class="hint">
-                  No goal aims for this yet. Add it as a target on a goal, with how much and how
-                  often, and Karma for it is set there too. Until then it can have Karma of its own
-                  below.
+                  No goal uses this yet. Add it as a goal’s target, or give it Karma below.
                 </small>
               {/if}
             </div>
@@ -1054,10 +1042,17 @@
                 .join(', ')}.
             </small>
           {:else}
-            <label class="lbl">
-              Karma
+            <div class="lbl">
+              <span>
+                Karma
+                <InfoTip
+                  label="About Karma"
+                  text="Points a tracker adds to or takes from your day. 0 counts for nothing."
+                />
+              </span>
               <select
                 class="text"
+                aria-label="Karma"
                 value={editing.karma == null ? '' : String(editing.karma)}
                 onchange={(e) => {
                   const v = e.currentTarget.value
@@ -1069,17 +1064,14 @@
                   <option value={String(k)}>{karmaChoice(k)}</option>
                 {/each}
               </select>
-            </label>
+            </div>
           {/if}
 
           <label class="check-row on-calendar">
             <input type="checkbox" bind:checked={editing.onCalendar} />
             <span>
               <b>Show on the calendar</b>
-              <small>
-                Only worth it when the time of day is real — a migraine at 14:20, not a box ticked
-                at bedtime for the whole day.
-              </small>
+              <small> Useful when the time matters, like a migraine at 2:20 pm. </small>
             </span>
           </label>
 
@@ -1157,7 +1149,7 @@
                 <TrackerIcon name={tracker.icon} color={tracker.color} size={30} />
                 <div class="what">
                   <span class="tname">{tracker.name}</span>
-                  <span class="sub">Archived — its readings are kept</span>
+                  <span class="sub">Archived. Its history is kept.</span>
                 </div>
                 <button class="btn btn-sm" onclick={() => toggleArchived(tracker)}>Restore</button>
               </li>
@@ -1172,8 +1164,8 @@
     <section>
       <h3>Delete</h3>
       <p class="hint">
-        Removes the journal, its entries and everything recorded in it. It goes to Recently deleted
-        first, where it can be put back.
+        Deletes the journal, its entries and what you logged there. You can restore them from
+        Recently deleted.
       </p>
       <button class="btn btn-danger" onclick={() => (pendingJournalDelete = true)}>
         Delete this journal
@@ -1184,8 +1176,8 @@
 
 {#if pendingDelete}
   <ConfirmDialog
-    title={'Delete “' + pendingDelete.name + '” and its readings?'}
-    detail={deleteDetail(pendingDelete)}
+    title={'Delete “' + pendingDelete.name + '” and its history?'}
+    detail={DELETE_DETAIL}
     confirmLabel="Delete tracker"
     onconfirm={reallyDelete}
     oncancel={() => (pendingDelete = null)}
@@ -1195,7 +1187,7 @@
 {#if pendingJournalDelete}
   <ConfirmDialog
     title={'Delete “' + draft.name + '”?'}
-    detail="Its entries and everything tracked in it will be removed. It goes to Recently deleted first, where it can be put back."
+    detail="Its entries and what you logged there go to Recently deleted too, where you can restore them."
     confirmLabel="Delete journal"
     onconfirm={async () => {
       pendingJournalDelete = false

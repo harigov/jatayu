@@ -85,7 +85,7 @@ pub(super) fn refuse_own_click(name: &str, args: &Value) -> CommandResult<()> {
     {
         return Err(CommandError::new(
             "invalid",
-            "The assistant was using the mouse just then. Press it again.",
+            "Jatayu was using the mouse just then. Press it again.",
         ));
     }
     Ok(())

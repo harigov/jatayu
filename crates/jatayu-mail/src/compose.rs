@@ -613,7 +613,7 @@ fn display_name(from: Option<&crate::mime::Address>) -> String {
 /// message body, so there is no single zone that would stay correct for
 /// every later reader of the thread.
 fn format_quote_date(date: jiff::Timestamp) -> String {
-    jiff::fmt::strtime::format("%a, %-d %b %Y at %H:%M", date).unwrap_or_else(|_| date.to_string())
+    jiff::fmt::strtime::format("%a, %b %-d, %Y at %H:%M", date).unwrap_or_else(|_| date.to_string())
 }
 
 /// Escapes the five characters that matter inside an HTML text node or a

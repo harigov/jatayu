@@ -662,7 +662,7 @@ async fn paseo_going_down_and_coming_back_offers_to_carry_on_or_start_again() {
     let down = keyed(&svc, "helpers:Paseo:down");
     assert_eq!(down.len(), 1);
     assert_eq!(down[0].urgency, Urgency::High);
-    assert_eq!(down[0].text, "Paseo stopped answering, so I can't see your agents for now.");
+    assert_eq!(down[0].text, "Paseo stopped answering, so I can’t see your agents for now.");
     assert_eq!(vault.job(id).unwrap().observed.unwrap().failures, 2);
 
     {
@@ -895,7 +895,7 @@ async fn a_connection_that_is_gone_ends_following_and_says_so_once() {
     assert_eq!(stopped.len(), 1, "{:?}", svc.notices_now());
     assert_eq!(stopped[0].state, NoticeState::Open);
     assert_eq!(stopped[0].job, None);
-    assert!(stopped[0].text.starts_with("I've stopped following"), "{}", stopped[0].text);
+    assert!(stopped[0].text.starts_with("I’ve stopped following"), "{}", stopped[0].text);
 
     // The next pass, with the job no longer live, leaves that news alone.
     follow::pass(&svc).await;

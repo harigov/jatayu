@@ -409,12 +409,12 @@ fn a_call_with_no_event_asks_whether_it_is_one() {
 fn an_offer_that_is_not_ready_asks_to_set_up_instead() {
     let calendar =
         notice_text(&calendar_payload(&meeting(false, false), OfferSource::Calendar, None), None);
-    assert_eq!(calendar.body, "Work \u{b7} starting now. Meeting notes aren't set up yet.");
+    assert_eq!(calendar.body, "Work \u{b7} starting now. Meeting notes aren’t set up yet.");
     assert_eq!(keys(&calendar), ["setup", "notNow"]);
     assert_eq!(calendar.actions[0].1, "Set up meeting notes");
 
     let mic = notice_text(&mic_payload(1, Some("Zoom".into()), false), None);
-    assert_eq!(mic.body, "Zoom is using your microphone. Meeting notes aren't set up yet.");
+    assert_eq!(mic.body, "Zoom is using your microphone. Meeting notes aren’t set up yet.");
     assert_eq!(keys(&mic), ["setup", "notNow"]);
 
     // A join link does not bring "Join" back: nothing could be taken.
@@ -436,7 +436,7 @@ fn an_automatic_start_offers_to_stop() {
 #[test]
 fn a_call_that_ended_says_so_without_buttons() {
     let text = call_ended_text("Design sync", Some("Zoom"));
-    assert_eq!(text.summary, "Call ended \u{2014} writing your notes");
+    assert_eq!(text.summary, "Call ended. Writing your notes.");
     assert_eq!(text.body, "Recording of Design sync stopped when Zoom let go of the microphone.");
     assert!(text.actions.is_empty());
     assert!(call_ended_text("Call", None).body.contains("when the call let go"));
@@ -827,7 +827,7 @@ fn the_hours_and_the_day_are_the_persons_own() {
     let day = |start: &str| day_words(start.parse().unwrap(), wednesday, &zone);
     assert_eq!(day("2026-11-26T01:00:00Z"), "Today", "5 pm the same day there");
     assert_eq!(day("2026-11-26T17:00:00Z"), "Tomorrow");
-    assert_eq!(day("2026-11-27T17:00:00Z"), "Fri 27 Nov");
+    assert_eq!(day("2026-11-27T17:00:00Z"), "Fri, Nov 27");
     assert_eq!(day_words(wednesday, wednesday, &TimeZone::UTC), "Today");
 }
 
@@ -1297,7 +1297,7 @@ fn a_notification_carries_the_brief_under_what_it_already_says() {
         notice_text(&calendar_payload(&not_ready, OfferSource::Calendar, None), Some(&brief));
     assert_eq!(
         setup.body,
-        format!("Work \u{b7} starting now. Meeting notes aren't set up yet.\n{line}")
+        format!("Work \u{b7} starting now. Meeting notes aren’t set up yet.\n{line}")
     );
 
     let auto = automatic_notice_text(&p, Some(&brief));

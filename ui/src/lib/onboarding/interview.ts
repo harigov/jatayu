@@ -50,7 +50,7 @@ export const PUSHES: (Chip & { says: string })[] = [
   {
     id: 'firm',
     label: 'Firmly',
-    hint: 'Keeps at it until it is done.',
+    hint: 'Keeps at it until it’s done.',
     says: 'Push me when I put things off.',
   },
 ]
@@ -88,7 +88,7 @@ export const HOBBIES: (Chip & { noun: string; habit?: string })[] = [
   { id: 'writing', label: 'Writing', noun: 'writing', habit: 'Write' },
   { id: 'cooking', label: 'Cooking', noun: 'cooking' },
   { id: 'gardening', label: 'Gardening', noun: 'gardening' },
-  { id: 'music', label: 'Playing music', noun: 'playing music', habit: 'Practise music' },
+  { id: 'music', label: 'Playing music', noun: 'playing music', habit: 'Practice music' },
   { id: 'photography', label: 'Photography', noun: 'photography' },
   { id: 'gaming', label: 'Gaming', noun: 'gaming' },
   { id: 'travel', label: 'Travel', noun: 'travel' },

@@ -125,7 +125,7 @@ fn build_local_transcriber(
 fn build_local_transcriber(
     _model: jatayu_core::meeting::LocalModel,
 ) -> CommandResult<Box<dyn Transcriber>> {
-    Err(CommandError::new(codes::UNSUPPORTED, "this build does not include local speech"))
+    Err(CommandError::new(codes::UNSUPPORTED, "this copy of Jatayu has no built-in speech"))
 }
 
 #[cfg(test)]

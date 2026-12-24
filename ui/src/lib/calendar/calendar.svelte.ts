@@ -29,7 +29,7 @@
 import { api } from '../api'
 import { SHOW_THIS_COMPUTER } from './calendar-visibility'
 import type { DayMove } from './day-move'
-import { dayHeading, timeOfDay } from '../format'
+import { dayHeading, plural, timeOfDay } from '../format'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { notify } from '../ui/notify.svelte'
 import { seen, type Showing } from '../shell/onscreen'
@@ -863,10 +863,10 @@ class CalendarState {
     const target = this.defaultCalendar
     if (target || this.thisComputerOn) return target
     const stale = this.calendars.find((c) => c.isDefault)
-    notify.info('Nowhere to put it', {
+    notify.info('Choose a calendar first', {
       body: stale
-        ? `New events go to ${stale.name}, which needs you to sign in to its account again.`
-        : 'Choose a calendar for new events first.',
+        ? `Sign in again to add events to ${stale.name}.`
+        : 'Pick where new events go, then try again.',
       reach: 'app',
     })
     return false
@@ -1514,8 +1514,8 @@ class CalendarState {
       // do nothing, which is the worst answer available. `info` rather than
       // `error`: a sentence with no day in it is a thing the person can fix,
       // not a fault.
-      notify.info('Nothing to book', {
-        body: `“${line}” does not say which day.`,
+      notify.info('Add a day', {
+        body: `“${line}” has no day. Try “tomorrow” or “Friday”.`,
         reach: 'app',
       })
       return null
@@ -1561,7 +1561,7 @@ class CalendarState {
     try {
       const created = await api.createEvent(target.id, event)
       notify.success(`Added to ${target.name}`, {
-        body: created ? `“${created.title}”` : `“${draft.title}” will appear once it has synced.`,
+        body: created ? `“${created.title}”` : `“${draft.title}” appears after the next sync.`,
         reach: 'app',
       })
       // Moved before the reload rather than through `goto`, whose own
@@ -1579,7 +1579,7 @@ class CalendarState {
         await app.lock()
         return null
       }
-      notify.error(`Could not add it to ${target.name}`, { body: errorMessage(e), reach: 'app' })
+      notify.error(`Couldn’t add it to ${target.name}`, { body: errorMessage(e), reach: 'app' })
       return null
     }
   }
@@ -1839,7 +1839,7 @@ class CalendarState {
     }
     this.selection = null
     const name = this.calendarOf(calendarId)?.name ?? 'the calendar'
-    this.syncNote = `Saved to ${name}. It will appear here once it has synced.`
+    this.syncNote = `Saved to ${name}. It appears here after the next sync.`
   }
 
   /**
@@ -2121,7 +2121,7 @@ class CalendarState {
         // one they send. Their sync may not have said so (`own`); the
         // server just has, and it is remembered until the vault locks.
         this.#theirs.add(id)
-        notify.info(`Only ${loaded.organizer || 'whoever organised it'} can move this`, {
+        notify.info(`Only ${loaded.organizer || 'the organizer'} can move this`, {
           body: `“${event.title}” is their meeting, so it stays where it was.`,
           reach: 'app',
         })
@@ -2147,7 +2147,7 @@ class CalendarState {
     } catch (e) {
       if (isLocked(e)) return void (await app.lock())
       if (locks !== this.#locks) return
-      notify.error(`Could not move “${event.title}”`, { body: errorMessage(e), reach: 'app' })
+      notify.error(`Couldn’t move “${event.title}”`, { body: errorMessage(e), reach: 'app' })
     } finally {
       if (locks === this.#locks) this.moves.delete(id)
     }
@@ -2178,7 +2178,7 @@ class CalendarState {
     if (!sameRecurrence(rule, draft.recurrence, loaded.draft.start, tz)) return draft
     const preset = loaded.customRecurrence ? 'custom' : matchPreset(rule, loaded.draft.start, tz)
     if (preset === 'custom' || preset === 'none') {
-      return 'Its repeat cannot follow it to another day from here, so only this one can move.'
+      return 'Only this one can move to another day. The series stays as it is.'
     }
     return { ...draft, recurrence: carryRule(rule, from, to, tz) }
   }
@@ -2210,12 +2210,12 @@ class CalendarState {
       guests.length === 0
         ? ''
         : guests.length === 1 && first
-          ? `${first.name || first.email} is sent the new time.`
-          : 'Everyone invited is sent the new time.'
+          ? `${first.name || first.email} is told the new time.`
+          : 'Everyone invited is told the new time.'
     const why = typeof series === 'string' ? series : ''
     const detail = [
       `To ${whenOf(moved)}.`,
-      loaded.recurring ? 'It is one of a series.' : '',
+      loaded.recurring ? 'It’s part of a series.' : '',
       why,
       told,
     ]
@@ -2230,7 +2230,7 @@ class CalendarState {
         title: `Move “${title}”?`,
         detail,
         options: !loaded.recurring
-          ? [{ label: 'Move and notify guests', run: answer('occurrence') }]
+          ? [{ label: 'Move and tell guests', run: answer('occurrence') }]
           : why
             ? [{ label: 'This event', run: answer('occurrence') }]
             : [
@@ -2700,10 +2700,10 @@ class CalendarState {
     try {
       const report = await api.syncCalendar(id)
       await this.refresh()
-      this.syncNote = `Refreshed ${subscription.name}, ${report.events} events.`
+      this.syncNote = `Refreshed ${subscription.name}: ${plural(report.events, 'event')}.`
     } catch (e) {
       if (isLocked(e)) return void (await app.lock())
-      this.syncNote = `Could not refresh ${subscription.name}.`
+      this.syncNote = `Couldn’t refresh ${subscription.name}.`
       await this.refresh()
     } finally {
       this.syncing = false
@@ -2726,8 +2726,8 @@ class CalendarState {
       // Every subscription was tried, so none coming back means all of them failed.
       this.syncNote =
         reports.length === 0
-          ? 'Could not refresh your calendars.'
-          : `Refreshed ${reports.length} ${reports.length === 1 ? 'calendar' : 'calendars'}, ${total} events.`
+          ? 'Couldn’t refresh your calendars. Check your connection.'
+          : `Refreshed ${plural(reports.length, 'calendar')}: ${plural(total, 'event')}.`
     } catch (e) {
       // A feed that is down is recorded on the calendar it belongs to and
       // shown beside it. It is not an error over the whole application.

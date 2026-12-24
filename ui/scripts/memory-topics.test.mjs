@@ -104,7 +104,7 @@ assert.deepEqual(
 )
 
 const taste = assistant.memories.find((m) => m.id === 'mem-5')
-assert.equal(trackRecord(taste), 'Held 2 of 3 times')
+assert.equal(trackRecord(taste), 'Right 2 of 3 times')
 assert.equal(trackRecord(assistant.memories.find((m) => m.id === 'mem-1')), null)
 
 // ── saving a topic ───────────────────────────────────────────────────

@@ -72,15 +72,15 @@
   }
 
   function linkTitle(s: LinkSummary): string {
-    if (s.needsLogin) return `${s.link.name} — wants you to sign in again`
-    if (s.lastError) return `${s.link.name} — could not sync: ${s.lastError}`
+    if (s.needsLogin) return `${s.link.name}: sign in again`
+    if (s.lastError) return `${s.link.name}: couldn’t sync. ${s.lastError}`
     if (s.link.paused) return `${s.link.name} (paused)`
     return s.link.name
   }
 
   function accountTitle(a: BankAccount): string {
     const value = signed(a)
-    const balance = value == null ? '' : ` — ${formatMoney(value, a.currency)}`
+    const balance = value == null ? '' : `: ${formatMoney(value, a.currency)}`
     return `${a.name}${a.mask ? ` ··${a.mask}` : ''}${balance}`
   }
 
@@ -111,12 +111,12 @@
       SEP,
       // Two kinds, and the store asks about either, saying what will go.
       {
-        label: 'Disconnect, keeping the history…',
+        label: 'Disconnect, keep history…',
         icon: 'close',
         run: () => void money.disconnect(link.id, true),
       },
       {
-        label: 'Disconnect and delete the history…',
+        label: 'Disconnect, delete history…',
         icon: 'trash',
         danger: true,
         run: () => void money.disconnect(link.id, false),
@@ -126,7 +126,7 @@
 
   function accountMenu(a: BankAccount): MenuItem[] {
     return tidyMenu([
-      { label: 'Show its transactions', icon: 'list', run: () => openAccount(a) },
+      { label: 'Show transactions', icon: 'list', run: () => openAccount(a) },
       !a.linkId && {
         label: 'Import a statement…',
         icon: 'upload',
@@ -134,7 +134,7 @@
       },
       SEP,
       {
-        label: 'Hide',
+        label: 'Hide account',
         icon: 'hidden',
         run: () => void money.saveAccount({ ...$state.snapshot(a), hidden: true }),
       },
@@ -145,9 +145,9 @@
   function navMenu(): MenuItem[] {
     return tidyMenu([
       { label: 'Connect a bank…', icon: 'plus', run: connect },
-      { label: 'Import a file…', icon: 'upload', run: () => openImport() },
+      { label: 'Import a statement…', icon: 'upload', run: () => openImport() },
       money.links.length > 0 && {
-        label: 'Sync every bank',
+        label: 'Sync all banks',
         icon: 'refresh',
         disabled: money.syncing,
         run: () => void money.syncNow(),
@@ -175,8 +175,8 @@
           style:--dot="var(--danger)"
           role="img"
           aria-label="{money.attention.length} {money.attention.length === 1
-            ? 'bank needs'
-            : 'banks need'} you"
+            ? 'bank is'
+            : 'banks are'} waiting on you"
         ></span>
       {/if}
     </SideRow>
@@ -189,7 +189,7 @@
 
   {#if money.links.length === 0}
     <p class="hint">
-      None connected.
+      No banks yet.
       <button class="inline" onclick={connect}>Connect a bank</button>
     </p>
   {/if}
@@ -211,7 +211,7 @@
           class="side-dot"
           style:--dot="var(--danger)"
           role="img"
-          aria-label="Could not sync: {s.lastError}"
+          aria-label="Couldn’t sync: {s.lastError}"
         ></span>
       {/if}
     </SideRow>
@@ -222,8 +222,8 @@
 
   {#if manual.length > 0}
     <SideHead
-      label="Kept by hand"
-      add={{ label: 'Import a file', run: () => openImport(), icon: 'upload', size: 14 }}
+      label="Added by hand"
+      add={{ label: 'Import a statement', run: () => openImport(), icon: 'upload', size: 14 }}
     />
     {#each manual as a (a.id)}
       {@render accountRow(a)}

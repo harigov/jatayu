@@ -121,7 +121,7 @@ fn a_name_that_fits_two_people_is_asked_and_answered_with_a_choice() {
     let asks = pending(&vault, ProposalKind::Log);
     assert_eq!(asks.len(), 1);
     let p = &asks[0];
-    assert_eq!(p.caption, "Which Rafa were you in touch with on 5 November?");
+    assert_eq!(p.caption, "Which Rafa were you in touch with on November 5?");
     assert_eq!(p.about.as_ref().map(|a| a.kind), Some(AboutKind::Entry));
 
     // Asked again, the same question is not asked twice.
@@ -149,7 +149,7 @@ fn somebody_new_is_offered_as_a_contact_and_a_no_is_remembered() {
     let done = vault.log_mentions(EntryId::new(), TODAY, &said, 5, "UTC", now()).unwrap();
     assert_eq!(done.asked, 1);
     let p = pending(&vault, ProposalKind::Log).remove(0);
-    assert_eq!(p.caption, "Add Petra to Contacts? You were in touch on 5 November");
+    assert_eq!(p.caption, "Add Petra to Contacts? You were in touch on November 5");
 
     vault.accept_proposal(p.id, None, false, now()).unwrap();
     let petra = vault.contacts().unwrap().into_iter().find(|c| c.title == "Petra").unwrap();
@@ -396,7 +396,7 @@ fn something_the_writer_meant_to_do_becomes_one_proposal_and_not_two() {
     let tasks = pending(&vault, ProposalKind::Task);
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0].caption, "Get in touch with Rafa Kumar");
-    assert_eq!(tasks[0].why, "From your journal, 5 Nov: meant to call him");
+    assert_eq!(tasks[0].why, "From your journal, Nov 5: meant to call him");
     let about = tasks[0].about.as_ref().unwrap();
     assert_eq!((about.kind, about.id.as_str()), (AboutKind::Entry, entry.to_string().as_str()));
     assert_eq!(vault.keep_in_touch().unwrap().tracked[0].people, [rafa.id], "followed");

@@ -111,12 +111,10 @@
     }
     const id = block.id
     choice = {
-      title: 'Delete a repeating block?',
+      title: 'Delete a repeating time block?',
       detail:
         `${describeRecurrence(block.series.rule, block.start, block.tz)}.` +
-        (block.subject.type === 'adhoc'
-          ? ''
-          : ' The task or project it points at is not affected.'),
+        (block.subject.type === 'adhoc' ? '' : ' The task or project stays.'),
       options: [
         { label: 'Only this one', run: () => calendar.removeBlock(id) },
         {
@@ -149,9 +147,9 @@
     const invited = (ev.attendees?.length ?? 0) > 0 || (loaded?.draft.attendees.length ?? 0) > 0
     const consequence =
       loaded && !loaded.own
-        ? ` ${loaded.organizer || 'Somebody else'} organised it; this only takes it off ${name}.`
+        ? ` ${loaded.organizer || 'Someone else'} organized this, so it’s only removed from ${name}.`
         : invited
-          ? ' Everyone invited is sent a cancellation.'
+          ? ' Everyone invited is told it’s canceled.'
           : ''
     const run = (scope: EventScope) => async () => {
       eventError = await calendar.deleteEvent(ev.id, scope)
@@ -159,7 +157,7 @@
     choice = loaded?.recurring
       ? {
           title: `Delete “${ev.title}”?`,
-          detail: `It is one of a series.${consequence}`,
+          detail: `It’s part of a series.${consequence}`,
           options: [
             { label: 'This event', run: run('occurrence') },
             { label: 'All events', danger: true, run: run('series') },
@@ -167,7 +165,7 @@
         }
       : {
           title: `Delete “${ev.title}”?`,
-          detail: `It is removed from ${name}.${consequence}`,
+          detail: `It’s removed from ${name}.${consequence}`,
           options: [{ label: 'Delete', danger: true, run: run('occurrence') }],
         }
   }
@@ -240,7 +238,7 @@
   // somebody else's, and "#2 @ Acme" in it is not a tag and a date.
   async function makeTask(ev: CalendarEvent) {
     const task = await todo.addFrom(ev.title)
-    if (task) notify.info(`Added “${task.title}” to your tasks`)
+    if (task) notify.info(`Added “${task.title}” to Tasks`)
   }
 
   // Meeting notes' own settings decide whether "Take notes" can work, and
@@ -379,7 +377,7 @@
     }
     if (!details.isOpen('calendar')) return null
     return {
-      title: 'Not scheduled',
+      title: 'To schedule',
       back: { label: 'Calendar', run: () => details.close('calendar') },
     }
   })
@@ -393,7 +391,7 @@
     'Edit…',
     'Email everyone…',
     'Set this time aside',
-    "I'm in it now",
+    'Track time on this',
   ])
 
   /** A block of time on this computer: nothing to do first, and deleting it. */
@@ -487,7 +485,7 @@
         },
         !!briefKey && {
           id: 'brief',
-          label: brief ? 'Refresh the brief' : 'Prepare brief',
+          label: brief ? 'Refresh brief' : 'Prepare brief',
           icon: 'sparkle',
           busy: briefBusy,
           disabled: briefBusy,
@@ -508,14 +506,14 @@
           !!join &&
           !needsSetup && {
             id: 'join-notes',
-            label: 'Join and take notes',
+            label: 'Join & take notes',
             icon: 'globe',
             disabled: meetings.starting,
             run: () => void takeNotes(now, join),
           },
         {
           id: 'timer',
-          label: "I'm in it now",
+          label: 'Track time on this',
           icon: 'hourglass',
           run: () => calendar.startTimer({ type: 'adhoc' }, now.title),
         },
@@ -551,7 +549,7 @@
     {@const colour = calendar.colorOfBlock(block)}
     <!-- Straight above the block beside a pointer; a phone has it floating at
          the foot, below. -->
-    <DetailShell spec={blockSpec} label="Actions for this block of time">
+    <DetailShell spec={blockSpec} label="Actions for this time block">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="panel scroll"
@@ -561,7 +559,7 @@
         <header class="phead">
           <span class="kind">
             <span class="cdot" aria-hidden="true"></span>
-            This computer
+            Jatayu
           </span>
         </header>
 
@@ -602,18 +600,18 @@
         </div>
 
         {#if block.subject.type === 'adhoc' && anyAccountCalendar}
-          <!-- Where it lives. On this computer, until an account calendar is
+          <!-- Where it lives. On the Jatayu calendar, until an account calendar is
              picked -- which opens it as a draft bound there, to be saved
              (with guests, if it wants them) or cancelled. -->
           <div class="setting">
             <span class="lbl">Calendar</span>
             <button
               class="field pick choose"
-              title="Move it onto an account's calendar"
+              title="Move to an account calendar"
               onclick={(e) => chooseCalendarFor(e, block)}
             >
               <span class="pdot" aria-hidden="true"></span>
-              <span class="pname">This computer</span>
+              <span class="pname">Jatayu</span>
               <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
             </button>
           </div>
@@ -640,10 +638,10 @@
                  stays here until it is carried forward on purpose. -->
             <button
               class="btn btn-outline btn-sm small"
-              title="Make the blocks after this one match it"
+              title="Change later blocks to match this one"
               onclick={() => calendar.applyToFollowing(block.id)}
             >
-              Apply changes to following
+              Update later blocks
             </button>
           {/if}
         </div>
@@ -654,7 +652,7 @@
             <Icon name="check" size={14} weight={1.6} />
             <span class="stitle">{task?.title ?? 'A task'}</span>
             {#if task?.estimateMinutes}
-              <span class="est">est. {formatMinutes(task.estimateMinutes)}</span>
+              <span class="est">about {formatMinutes(task.estimateMinutes)}</span>
             {/if}
           </div>
         {:else if block.subject.type === 'project'}
@@ -711,7 +709,7 @@
           </p>
 
           {#if event.status !== 'confirmed'}
-            <p class="badge">{event.status === 'cancelled' ? 'Cancelled' : 'Tentative'}</p>
+            <p class="badge">{event.status === 'cancelled' ? 'Canceled' : 'Tentative'}</p>
           {/if}
 
           {#if event.location}
@@ -762,13 +760,13 @@
                a change made here would only diverge from the one they send. -->
             <p class="readonly">
               <Icon name="lock" size={13} />
-              Only {edit.event.organizer || 'whoever organised it'} can change this event.
+              Only {edit.event.organizer || 'the organizer'} can change this event.
             </p>
           {:else if event.own === false && cal?.access === 'writable'}
             <!-- The same, known from the sync without asking the server. -->
             <p class="readonly">
               <Icon name="lock" size={13} />
-              Only {event.organizer || 'whoever organised it'} can change this event.
+              Only {event.organizer || 'the organizer'} can change this event.
             </p>
           {/if}
 
@@ -787,7 +785,7 @@
                copy, and editing it here would not reach the people in the room. -->
             <p class="readonly">
               <Icon name="globe" size={13} />
-              Read-only. Changes belong on {cal?.name ?? 'the calendar this came from'}.
+              Read-only. Make changes in {cal?.name ?? 'the calendar this came from'}.
             </p>
           {/if}
 
@@ -802,8 +800,7 @@
                 <MeetingBriefView {brief} onchange={(next: MeetingBrief) => (brief = next)} />
               {:else if !briefBusy}
                 <p class="hint">
-                  Who is coming, the agenda, and what you meant to raise with them. One is prepared
-                  on its own shortly before a meeting.
+                  Who’s coming and what to raise with them. Jatayu prepares one before each meeting.
                 </p>
               {/if}
               {#if briefError}<p class="notes-error">{briefError}</p>{/if}
@@ -818,14 +815,14 @@
   {:else}
     <div class="panel scroll">
       <div class="phead desktop-only">
-        <span class="eyebrow">Not scheduled</span>
+        <span class="eyebrow">To schedule</span>
       </div>
       {#if phone.on}
         <!-- The timer: what is running, or the way to start one. -->
         <div class="timer"><TrackNow /></div>
-        <p class="blurb">Tap one to give it the next free slot.</p>
+        <p class="blurb">Tap a task to book the next free time.</p>
       {:else}
-        <p class="blurb">Drag any of these onto the grid to set time aside for it.</p>
+        <p class="blurb">Drag a task onto the calendar to set time aside for it.</p>
       {/if}
 
       {#each calendar.unscheduled as task (task.id)}
@@ -833,12 +830,12 @@
         <!-- A button, not a div with a drag handler. Dragging is the better
              gesture and the rail is built around it, but a feature only a
              mouse can reach is one that half the people using it do not
-             have -- so Enter finds the task a slot instead. -->
+             have -- so Enter finds the task a time instead. -->
         <button
           class="todo"
           class:overdue={!!task.dueDate && task.dueDate < currentDay()}
           style="--c: {project?.color ?? 'var(--fg-subtle)'}"
-          title="Drag onto the grid, or press Enter to find it a slot"
+          title="Drag onto the calendar, or press Enter to book the next free time"
           draggable={!phone.on}
           ondragstart={(e) => onTaskDragStart(e, task)}
           onclick={() => calendar.scheduleNext(task.id)}
@@ -867,10 +864,7 @@
       {/each}
 
       {#if calendar.unscheduled.length === 0}
-        <p class="blank">
-          Everything open has time booked against it. That is either very organised or a sign the
-          todo list needs a look.
-        </p>
+        <p class="blank">Every open task has time booked.</p>
       {/if}
     </div>
   {/if}
@@ -878,8 +872,8 @@
 
 {#if pendingDelete}
   <ConfirmDialog
-    title="Delete this block of time?"
-    detail="The task or project it points at is not affected."
+    title="Delete this time block?"
+    detail="The task or project stays."
     confirmLabel="Delete"
     onconfirm={remove}
     oncancel={() => (pendingDelete = null)}

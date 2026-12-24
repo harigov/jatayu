@@ -966,7 +966,7 @@ pub trait JournalStore: Send + Sync {
 
     fn put_assistant_book(&self, book: &crate::agent::proactive::AssistantBook) -> Result<()> {
         let _ = book;
-        Err(Error::Unsupported("keeping the assistant's book"))
+        Err(Error::Unsupported("keeping Jatayu’s notes"))
     }
 
     // ---- setting up -------------------------------------------------------

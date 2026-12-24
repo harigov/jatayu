@@ -1539,7 +1539,7 @@ export const BODY_SIDES: readonly { value: Side; label: string }[] = [
   { value: 'left', label: 'Left' },
   { value: 'right', label: 'Right' },
   { value: 'both', label: 'Both' },
-  { value: 'centre', label: 'Centre' },
+  { value: 'centre', label: 'Center' },
 ]
 
 export function sideName(side: Side | undefined): string {
@@ -1568,9 +1568,9 @@ export const INSTRUMENTS: readonly InstrumentInfo[] = [
       'Trouble falling or staying asleep, or sleeping too much',
       'Feeling tired or having little energy',
       'Poor appetite or overeating',
-      'Feeling bad about yourself — or that you are a failure or have let yourself or your family down',
+      'Feeling bad about yourself, or that you are a failure or have let yourself or your family down',
       'Trouble concentrating on things, such as reading the newspaper or watching television',
-      'Moving or speaking so slowly that other people could have noticed? Or the opposite — being so fidgety or restless that you have been moving around a lot more than usual',
+      'Moving or speaking so slowly that other people could have noticed? Or the opposite, being so fidgety or restless that you have been moving around a lot more than usual',
       'Thoughts that you would be better off dead or of hurting yourself in some way',
     ],
     maxScore: 27,
@@ -1604,10 +1604,10 @@ export const CHECKIN_ANSWERS: readonly { label: string; value: number }[] = [
 export const CHECKIN_DISCLAIMER = 'A screening, not a diagnosis.'
 
 export const SUPPORT_LINES: readonly string[] = [
-  "If you're thinking about hurting yourself, you deserve support now.",
+  'If you’re thinking about hurting yourself, you deserve support now.',
   'In the US, call or text 988.',
   'Elsewhere, findahelpline.com lists free, confidential lines.',
-  "If you're in danger, call your local emergency number.",
+  'If you’re in danger, call your local emergency number.',
 ]
 
 export function instrumentInfo(instrument: Instrument): InstrumentInfo {

@@ -33,19 +33,19 @@
 <plist version="1.0">
 <dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Jatayu connects to the computer that holds your vault, on your network or your tailnet. Nothing else on the network is contacted.</string>
+  <string>Jatayu uses your network to reach the computer that holds your vault. It contacts nothing else on the network.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Jatayu uses the microphone when you talk to the assistant or dictate from its keyboard. What you say is transcribed by this device's own recogniser if you choose it in Settings, or otherwise by the computer that holds your vault.</string>
+  <string>Jatayu listens when you talk to the assistant or dictate with its keyboard. Your words are transcribed on this device if you choose that in Settings, or otherwise by the computer that holds your vault.</string>
   <key>NSCameraUsageDescription</key>
-  <string>Jatayu uses the camera only when you take a photo to add to an entry, a note, Health or Files, or scan the code another computer shows to connect to it.</string>
+  <string>Jatayu uses the camera only when you take a photo to add to an entry, a note, Health or Files, or scan the code on your computer to connect to it.</string>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>Jatayu uses your photo library only when you choose a photo to add to an entry, a note, Health or Files.</string>
   <key>NSFaceIDUsageDescription</key>
-  <string>Jatayu uses Face ID to check it is you before it opens, if you turn that on in Settings.</string>
+  <string>Jatayu uses Face ID to check it’s you before it opens, if you turn that on in Settings.</string>
   <key>NSHealthShareUsageDescription</key>
-  <string>Jatayu reads Apple Health data you choose -- activity, sleep, vitals, workouts (including their routes and precise location), and medications and dose events -- and sends what it reads to the computer that holds your vault.</string>
+  <string>Jatayu reads the Apple Health data you choose, such as activity, sleep, vitals, workouts (including their routes and precise location), and medications and doses. It sends what it reads to the computer that holds your vault.</string>
   <key>NSHealthUpdateUsageDescription</key>
-  <string>Jatayu does not write anything to Health. It only reads the data you allow, to show in its own Health app on your computer.</string>
+  <string>Jatayu doesn’t write anything to Health. It only reads the data you allow, and shows it in Health in Jatayu.</string>
   <!--
     Background audio, so a conversation, a reading aloud or a dictation goes
     on when the phone locks or the app is left. Without a background mode iOS

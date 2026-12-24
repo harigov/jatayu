@@ -150,7 +150,7 @@ impl ChunkSink for RecordingSink {
         self.drain_pending();
         if self.pending_ms > MAX_PENDING.as_millis() as u64 {
             return Err(CaptureError(format!(
-                "{} minutes of audio could not be sent to the vault; stopping",
+                "{} minutes of audio couldn’t be sent to the vault; stopping",
                 MAX_PENDING.as_secs() / 60
             )));
         }
@@ -164,7 +164,7 @@ impl ChunkSink for RecordingSink {
     fn finish(&mut self) -> Result<(), CaptureError> {
         self.drain_pending();
         if !self.pending.is_empty() {
-            return Err(CaptureError("could not send every chunk before finishing".into()));
+            return Err(CaptureError("couldn’t send every chunk before finishing".into()));
         }
         let mut args = json!({ "id": self.id });
         if let Some(mic) = &self.mic {

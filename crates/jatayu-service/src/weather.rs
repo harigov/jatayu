@@ -100,7 +100,7 @@ async fn find(place: &str) -> CommandResult<Place> {
     Err(CommandError::new(
         codes::NOT_FOUND,
         format!(
-            "{PROVIDER} knows no place called \u{201c}{}\u{201d}. Try the town or city's own \
+            "{PROVIDER} knows no place called \u{201c}{}\u{201d}. Try the town or city’s own \
              name, or the city and its country.",
             place.trim()
         ),
@@ -148,7 +148,7 @@ fn explain_status(status: reqwest::StatusCode, reason: Option<String>) -> String
         (401 | 403, _) => format!("{PROVIDER} refused the request."),
         (404 | 410, _) => format!("{PROVIDER} had nothing at that address."),
         (429, _) => format!(
-            "{PROVIDER} asked us to slow down -- it limits how often it is asked. Try again \
+            "{PROVIDER} asked us to slow down. It limits how often it is asked. Try again \
              in a minute."
         ),
         (500..=599, _) => format!("{PROVIDER} is having trouble ({status})."),

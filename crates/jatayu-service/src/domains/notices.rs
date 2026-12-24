@@ -377,7 +377,7 @@ async fn answer_notice(svc: Arc<Service>, ctx: Ctx, args: AnswerNotice) -> Comma
     if matches!(ctx.caller, Caller::Assistant(_)) {
         return Err(CommandError::new(
             codes::FORBIDDEN,
-            "only you can answer a notice; the assistant asks you first",
+            "only you can answer this; Jatayu asks you first",
         ));
     }
     svc.require()?;

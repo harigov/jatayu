@@ -747,6 +747,7 @@ export interface Commands {
     }
     result: PracticeCheck
   }
+  checkReceiving: { args: { id: AccountId }; result: void }
   checkSending: { args: { id: AccountId }; result: void }
   checkWebSearch: {
     args: { engine?: SearchEngine | null; braveKey?: string | null; exaKey?: string | null }
@@ -1923,6 +1924,7 @@ export const COMMAND_NAMES = {
   checkConnection: 'check_connection',
   checkDraft: 'check_draft',
   checkPracticeAnswer: 'check_practice_answer',
+  checkReceiving: 'check_receiving',
   checkSending: 'check_sending',
   checkWebSearch: 'check_web_search',
   clearApplePushKey: 'clear_apple_push_key',
@@ -2731,6 +2733,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'check_connection',
   'check_draft',
   'check_practice_answer',
+  'check_receiving',
   'check_sending',
   'check_web_search',
   'clear_apple_push_key',
@@ -3513,6 +3516,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'change_password',
   'check_bank_link',
   'check_connection',
+  'check_receiving',
   'check_sending',
   'clear_apple_push_key',
   'clear_backup_keys',

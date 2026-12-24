@@ -19,7 +19,7 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   doing: 'Doing',
   blocked: 'Blocked',
   done: 'Done',
-  cancelled: 'Cancelled',
+  cancelled: 'Canceled',
 }
 
 /** How a goal's status reads, wherever one is shown. */
@@ -42,7 +42,7 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 /** What the Time-sensitive switch says, in the panel and in the task menu. */
 export const TIME_SENSITIVE = {
   label: 'Time-sensitive',
-  hint: 'A deadline nobody can move — taxes, a renewal, a payment. Reminded more often as it comes; never offered for rescheduling.',
+  hint: 'For deadlines that can’t move, like taxes or a renewal. You’re reminded more often, and the date won’t change without asking you.',
   needsDate: 'Set a due date first',
 } as const
 

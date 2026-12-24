@@ -19,7 +19,7 @@
 
 {#if picture}
   <section>
-    <p class="heading">Its picture of your life</p>
+    <p class="heading">What’s going on in your life</p>
     <div class="picture">
       <!-- Safe by construction, and checked: `renderMarkdown` escapes the
            text before it converts any of it, so every angle bracket that
@@ -30,7 +30,7 @@
       <div class="said">{@html renderMarkdown(picture.markdown)}</div>
     </div>
     <p class="hint">
-      What it believes about your life right now; it rewrites this as it goes. Updated {relativeTime(
+      Jatayu’s current understanding, rewritten as things change. Updated {relativeTime(
         picture.updatedAt,
       )}.
       <button class="link" onclick={() => void openNote(picture.noteId)}>Open note</button>

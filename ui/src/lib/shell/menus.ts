@@ -66,7 +66,7 @@ export function colourItems(current: string, choose: (colour: string) => unknown
 }
 
 /**
- * A "File under…" submenu: the areas, with their goals nested under each.
+ * A "Goal or area…" submenu: the areas, with their goals nested under each.
  *
  * Offered from a project, a block, an entry, a shelf item and a subscribed
  * calendar. Two levels rather than one flat list, because the flat version
@@ -86,7 +86,7 @@ export function purposeItems(
   if (areas.length === 0) {
     // Nothing to file under yet. Said rather than shown as an empty menu,
     // which reads as a bug.
-    return [{ label: 'No areas yet — add one in About you', disabled: true }]
+    return [{ label: 'No areas yet. Add one in Settings → About you.', disabled: true }]
   }
 
   const items: MenuItem[] = [
@@ -150,7 +150,7 @@ export function goalAreaItems(goal: Goal): MenuItem[] {
   return areas.map((area) => ({
     label: area.name,
     dot: area.color,
-    hint: area.archived ? 'retired' : undefined,
+    hint: area.archived ? 'archived' : undefined,
     checked: area.id === goal.areaId,
     run: () => {
       if (area.id !== goal.areaId) void purpose.saveGoal({ ...goal, areaId: area.id })
@@ -333,14 +333,14 @@ export function taskMenu(task: Task, hooks: TaskMenuHooks): MenuItem[] {
       ]),
     },
     {
-      label: 'File under…',
+      label: 'Goal or area…',
       icon: 'compass',
       items: purposeItems(task.purpose, (next) => todo.patch(task.id, { purpose: next })),
     },
     // Taking a task back is offered here; handing one over is not. Handed
     // over, the assistant starts on it within a minute with its own tools,
     // and that is a choice for the task's panel, where the hint beside the
-    // field says so -- not a row in a menu one slip away from "File under…".
+    // field says so -- not a row in a menu one slip away from "Goal or area…".
     task.assignee === 'assistant' && {
       label: 'Do it myself',
       icon: 'sparkle',
@@ -386,7 +386,7 @@ export function taskMenu(task: Task, hooks: TaskMenuHooks): MenuItem[] {
       },
     reorder &&
       todo.canMakeTopLevel(task.id) && {
-        label: 'Make top-level',
+        label: 'Make it a task of its own',
         icon: 'list',
         run: () => todo.makeTopLevel(task.id),
       },
@@ -425,7 +425,7 @@ export function calendarChoiceItems(
   return tidyMenu([
     opts.local !== false &&
       calendar.thisComputerOn && {
-        label: 'This computer',
+        label: 'Jatayu calendar',
         icon: 'monitor',
         hint: 'your own time',
         checked: current === null,
@@ -496,7 +496,7 @@ export function blockMenu(block: TimeBlock): MenuItem[] {
     },
     SEP,
     {
-      label: 'Track time on it now',
+      label: 'Track time on this',
       icon: 'play',
       run: () => calendar.startTimer(block.subject, block.title),
     },
@@ -505,7 +505,7 @@ export function blockMenu(block: TimeBlock): MenuItem[] {
     // task and that task's project. Mostly used on an adhoc block: the
     // dentist appointment that belongs under looking after yourself.
     {
-      label: 'File under…',
+      label: 'Goal or area…',
       icon: 'compass',
       items: purposeItems(block.purpose, (purpose) => calendar.patch(block.id, { purpose })),
     },
@@ -542,7 +542,7 @@ export function blockMenu(block: TimeBlock): MenuItem[] {
       },
     SEP,
     {
-      label: 'Hide “This computer”',
+      label: 'Hide the Jatayu calendar',
       icon: 'hidden',
       run: () => calendar.setThisComputerVisible(false),
     },
@@ -659,7 +659,7 @@ export function eventMenu(event: CalendarEvent): MenuItem[] {
         }),
     },
     {
-      label: "I'm in it now",
+      label: 'Track time on this',
       icon: 'play',
       run: () => calendar.startTimer({ type: 'adhoc' }, event.title),
     },
@@ -706,7 +706,7 @@ export async function copyGuestAddresses(event: CalendarEvent): Promise<void> {
       key: 'copy-addresses',
     })
   } catch {
-    notify.error('The addresses could not be copied.', { key: 'copy-addresses' })
+    notify.error('Couldn’t copy the addresses. Try again.', { key: 'copy-addresses' })
   }
 }
 
@@ -723,19 +723,19 @@ export async function copyGuestAddresses(event: CalendarEvent): Promise<void> {
 export function calendarTaskMenu(task: Task): MenuItem[] {
   return tidyMenu([
     {
-      label: 'Find it a slot',
+      label: 'Find time for it',
       icon: 'calendar',
       hint: task.estimateMinutes ? formatMinutes(task.estimateMinutes) : undefined,
       run: () => calendar.scheduleNext(task.id),
     },
     {
-      label: 'Track time on it now',
+      label: 'Track time on this',
       icon: 'play',
       run: () => calendar.startTimer({ type: 'task', id: task.id }, task.title),
     },
     SEP,
     app.canShow('todo') && {
-      label: 'Open in the todo app',
+      label: 'Open in Tasks',
       icon: 'check',
       run: async () => {
         // Stops in a window of one app, which hands the todo app to the main
@@ -827,7 +827,7 @@ export function dayMenu(iso: string): MenuItem[] {
 export function readingMenu(reading: Reading, tracker: Tracker): MenuItem[] {
   return tidyMenu([
     !!reading.entryId && {
-      label: 'Open the entry it was recorded under',
+      label: 'Open its journal entry',
       icon: 'quote',
       run: async () => {
         if (!(await app.goTo('journal'))) return
@@ -903,7 +903,7 @@ export function itemMenu(item: Item, hooks: ItemMenuHooks): MenuItem[] {
       run: () => reader.openFile(item.files[0]!, { item: item.id }),
     },
     {
-      label: item.favourite ? 'Remove from favourites' : 'Add to favourites',
+      label: item.favourite ? 'Remove from favorites' : 'Add to favorites',
       icon: 'star',
       run: () => library.toggleFavourite(item.id),
     },
@@ -951,7 +951,7 @@ export function itemMenu(item: Item, hooks: ItemMenuHooks): MenuItem[] {
       },
     SEP,
     {
-      label: 'File under…',
+      label: 'Goal or area…',
       icon: 'compass',
       items: purposeItems(item.purpose, (purpose) => library.patch(item.id, { purpose })),
     },

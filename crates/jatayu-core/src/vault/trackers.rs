@@ -30,7 +30,7 @@ const FROM_LATER: &str = "this tracker counts something a newer version of Jatay
 
 /// Why nothing can be aimed at on a loudness.
 pub(super) const NO_LOUDNESS_TARGET: &str =
-    "a loudness only means something against the same microphone, so it cannot have a target";
+    "a loudness only means something against the same microphone, so it can’t have a target";
 
 impl Vault {
     /// Does this vault's backend store trackers at all?
@@ -100,12 +100,12 @@ impl Vault {
         let TrackerSource::Measure { measure, only } = &tracker.source else { return Ok(()) };
         let Some(info) = measure::find(measure).filter(|m| m.is_observed()) else {
             return Err(Error::Invalid(format!(
-                "a tracker cannot follow \u{201c}{measure}\u{201d}: nothing writes it down"
+                "a tracker can’t follow \u{201c}{measure}\u{201d}: nothing writes it down"
             )));
         };
         if let Some(only) = only.iter().find(|o| !info.known_by.contains(&o.key.as_str())) {
             return Err(Error::Invalid(format!(
-                "\u{201c}{}\u{201d} is not something a {} is known by",
+                "\u{201c}{}\u{201d} isn’t something a {} is known by",
                 only.key, info.event
             )));
         }
@@ -199,7 +199,7 @@ impl Vault {
     pub fn merge_trackers(&self, from: TrackerId, into: TrackerId) -> Result<u64> {
         self.writable()?;
         if from == into {
-            return Err(Error::Invalid("a tracker cannot be merged into itself".into()));
+            return Err(Error::Invalid("a tracker can’t be merged into itself".into()));
         }
         // Both must exist before anything moves: merging into a tracker that
         // is not there would strand every reading under an id nothing names.
@@ -208,8 +208,8 @@ impl Vault {
         let (a, b) = self.with_trackers(|t| Ok((t.get_tracker(from)?, t.get_tracker(into)?)))?;
         if let Some(worked_out) = [&a, &b].into_iter().find(|t| !t.is_manual()) {
             return Err(Error::Invalid(format!(
-                "\u{201c}{}\u{201d} is worked out from what the vault already records, so there \
-                 are no readings to merge into it or out of it",
+                "\u{201c}{}\u{201d} is worked out from what you already keep, so there’s \
+                 nothing to merge into it or out of it",
                 worked_out.name
             )));
         }
@@ -916,7 +916,7 @@ impl Vault {
         self.writable()?;
         if self.tracker(&Access::everything(), reading.tracker_id).is_err() {
             return Err(Error::Invalid(
-                "this reading's tracker is gone; put the tracker back first".into(),
+                "this reading’s tracker is gone; put the tracker back first".into(),
             ));
         }
         self.with_trackers(|t| t.put_reading(reading))?;
@@ -934,8 +934,8 @@ fn refuse_derived(tracker: &Tracker) -> Result<()> {
         return Err(Error::Invalid(FROM_LATER.into()));
     }
     Err(Error::Invalid(format!(
-        "\u{201c}{}\u{201d} is worked out from what the vault already records, and cannot be \
-         recorded by hand",
+        "\u{201c}{}\u{201d} is worked out from what you already keep, and can’t be logged \
+         by hand",
         tracker.name
     )))
 }

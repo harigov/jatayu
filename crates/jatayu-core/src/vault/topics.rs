@@ -40,7 +40,7 @@ impl Vault {
             for _ in 0..=MAX_TOPIC_DEPTH + 1 {
                 let Some(here) = at.and_then(|id| all.iter().find(|t| t.id == id)) else { break };
                 if here.id == topic.id {
-                    return Err(Error::Invalid("a topic cannot sit under itself".into()));
+                    return Err(Error::Invalid("a topic can’t sit under itself".into()));
                 }
                 at = here.parent_id;
             }
@@ -81,7 +81,7 @@ impl Vault {
                 }
                 if is_under(&all, into, id) {
                     return Err(Error::Invalid(
-                        "a topic's contents cannot move into the topic itself or under it".into(),
+                        "a topic’s contents can’t move into the topic itself or under it".into(),
                     ));
                 }
                 Some(into)
@@ -94,7 +94,7 @@ impl Vault {
         for (i, child) in children.iter().enumerate() {
             if target_depth + 1 + subtree_height(&all, child.id) > MAX_TOPIC_DEPTH {
                 return Err(Error::Invalid(format!(
-                    "{} cannot move up or across: topics go {MAX_TOPIC_DEPTH} deep at most",
+                    "{} can’t move up or across: topics go {MAX_TOPIC_DEPTH} deep at most",
                     topics::path(&all, child.id)
                 )));
             }
@@ -104,7 +104,7 @@ impl Vault {
                 || children[..i].iter().any(|c| same_name(&c.name, &child.name));
             if clash {
                 return Err(Error::Invalid(format!(
-                    "{} cannot move there: a topic called \"{}\" is already there",
+                    "{} can’t move there: a topic called \"{}\" is already there",
                     topics::path(&all, child.id),
                     child.name.trim()
                 )));
@@ -151,7 +151,7 @@ impl Vault {
             && let Some(m) = found.iter().find(|m| m.protected() && m.kind != kind)
         {
             return Err(Error::Invalid(format!(
-                "{} is in your own words, so it cannot be made a pattern, a taste or a judgment; \
+                "{} is in your own words, so it can’t be made a pattern, a taste or a judgment; \
                  file it as it is",
                 quoted(&m.text)
             )));
@@ -185,7 +185,7 @@ impl Vault {
         }
         if let Some(m) = originals.iter().find(|m| m.protected()) {
             return Err(Error::Invalid(format!(
-                "{} is in your own words, so it cannot be merged away",
+                "{} is in your own words, so it can’t be merged away",
                 quoted(&m.text)
             )));
         }
@@ -223,7 +223,7 @@ impl Vault {
         let memory = self.find_memories(&[id])?.remove(0);
         if memory.protected() {
             return Err(Error::Invalid(format!(
-                "{} is in your own words, so it cannot be retired",
+                "{} is in your own words, so it can’t be retired",
                 quoted(&memory.text)
             )));
         }
@@ -343,7 +343,7 @@ fn is_under(all: &[MemoryTopic], id: MemoryTopicId, ancestor: MemoryTopicId) -> 
 /// no dream merges it back in or lets it go.
 fn struck_out(m: &Memory) -> Error {
     Error::Invalid(format!(
-        "{} was struck out, and is kept so that it is not learned again",
+        "{} was struck out, and is kept so that it isn’t learned again",
         quoted(&m.text)
     ))
 }

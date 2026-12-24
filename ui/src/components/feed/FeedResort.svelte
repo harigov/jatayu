@@ -89,8 +89,7 @@
   onsubmit={() => void apply()}
 >
   <p class="hint lead">
-    The decision model looks at a few recent issues of each newsletter and says what they are. You
-    decide before anything moves.
+    Jatayu reads a few recent issues and suggests where each belongs. Nothing moves yet.
   </p>
 
   {#if loading}
@@ -110,7 +109,7 @@
             {#if s.category}
               <span class="votes">{votesLine(s)}</span>
             {:else}
-              <span class="votes">{s.reason || 'This one cannot be sorted.'}</span>
+              <span class="votes">{s.reason || 'Couldn’t sort this one.'}</span>
             {/if}
           </div>
           {#if s.category}
@@ -131,8 +130,8 @@
     {#if sortable.length > 0}
       <p class="hint">
         {#if leaving > 0}
-          Applying takes {leaving === 1 ? 'one newsletter' : `${leaving} newsletters`} out of the Feed
-          and moves their emails to the tab chosen in Mail.
+          Apply removes {leaving === 1 ? 'one newsletter' : `${leaving} newsletters`} from the Feed and
+          moves {leaving === 1 ? 'its' : 'their'} messages to the chosen Mail tab.
         {:else}
           Everything here stays a newsletter, so there is nothing to move.
         {/if}

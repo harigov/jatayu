@@ -719,7 +719,7 @@ impl Pronunciation {
         // The marks a spoken reply writes a pronunciation with
         // (`{word|say}`), which a word holding one could break open.
         if word.chars().any(|c| matches!(c, '{' | '}' | '|') || c.is_control()) {
-            return Err(Error::Invalid(format!("{word:?} has a character a word cannot have")));
+            return Err(Error::Invalid(format!("{word:?} has a character a word can’t have")));
         }
         let say = self.say.trim();
         if !say.chars().any(char::is_alphabetic) {

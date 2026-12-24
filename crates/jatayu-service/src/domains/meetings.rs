@@ -354,27 +354,27 @@ fn usable(
     }
     let no_kit = || {
         format!(
-            "the speech kit has not been downloaded yet -- download it {FIX_IN_MODELS}; it is \
-             needed to detect speech before any audio is sent"
+            "download the speech kit {FIX_IN_MODELS} first. It detects speech before any audio \
+             is sent"
         )
     };
     match transcriber {
         TranscriberConfig::Local { model } => {
             if !cfg!(feature = "speech") {
                 return Err(format!(
-                    "this build does not include local speech -- choose another speech model \
+                    "this copy of Jatayu has no built-in speech. Choose another speech model \
                      {FIX_IN_MODELS}"
                 ));
             }
             if !local_recogniser_installed {
                 return Err(format!(
-                    "{} has not been downloaded yet -- download it {FIX_IN_MODELS}",
+                    "{} isn’t downloaded yet. Download it {FIX_IN_MODELS}",
                     model.as_str()
                 ));
             }
             if !speech_kit_installed {
                 return Err(format!(
-                    "the speech kit has not been downloaded yet -- download it {FIX_IN_MODELS}"
+                    "the speech kit isn’t downloaded yet. Download it {FIX_IN_MODELS}"
                 ));
             }
             Ok(())
@@ -399,7 +399,7 @@ fn usable(
         }
         TranscriberConfig::Compatible { .. } => {
             if transcriber.needs_key() && !has_key {
-                return Err(format!("add a key for the speech model's server {FIX_IN_MODELS}"));
+                return Err(format!("add a key for the speech model’s server {FIX_IN_MODELS}"));
             }
             if transcriber.is_remote() && !speech_kit_installed {
                 return Err(no_kit());
@@ -409,7 +409,7 @@ fn usable(
         TranscriberConfig::Builtin => {
             if !local_recogniser_installed {
                 return Err(format!(
-                    "this device has no speech recognition of its own that can be used -- choose \
+                    "this device has no speech recognition of its own that can be used. Choose \
                      another speech model {FIX_IN_MODELS}"
                 ));
             }
@@ -452,10 +452,7 @@ pub(crate) fn view(
     let (speech, has_key) = vault.speech_and_keyed()?;
 
     let (usable, problem) = match &speech {
-        None => (
-            false,
-            Some(format!("choose a speech model {FIX_IN_MODELS} before turning meeting notes on")),
-        ),
+        None => (false, Some(format!("Choose a speech model {FIX_IN_MODELS} first."))),
         Some(s) => {
             let (local_installed, speech_kit) = installation_state(&s.transcriber);
             match self::usable(&s.transcriber, has_key, local_installed, speech_kit) {
@@ -1145,7 +1142,7 @@ mod tests {
         let err = save_meeting_settings(svc, Ctx::local(), SaveMeetingSettings { settings: on })
             .await
             .unwrap_err();
-        assert!(err.message.contains("choose a speech model"), "{}", err.message);
+        assert!(err.message.contains("Choose a speech model"), "{}", err.message);
     }
 
     /// What `use_assistant_key` did by hand, with nothing to switch: OpenAI

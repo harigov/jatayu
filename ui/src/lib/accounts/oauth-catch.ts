@@ -69,7 +69,7 @@ export function parsePastedAddress(text: string): CaughtCode | { error: string }
   const failed = params.get('error')
   if (failed) {
     const why = params.get('error_description')
-    return { error: `The provider said no: ${why ? why : failed.replace(/_/g, ' ')}.` }
+    return { error: `Sign-in didn’t work: ${why ? why : failed.replace(/_/g, ' ')}.` }
   }
   const code = params.get('code')
   const state = params.get('state')
@@ -143,7 +143,7 @@ export async function beginCatching<T extends { url: string }>(
         got = await oauthCatchWait(catchId, authUrl)
       } catch (e) {
         if (cancelled || errorCode(e) === 'cancelled') {
-          throw Object.assign(new Error('the sign-in was cancelled'), { code: 'cancelled' })
+          throw Object.assign(new Error('the sign-in was canceled'), { code: 'cancelled' })
         }
         // Timed out, declined, or no way to listen: the pasted address still works.
         return
@@ -151,7 +151,7 @@ export async function beginCatching<T extends { url: string }>(
       const { api } = await import('../api')
       const answer = await api.deliverOauthCode(got.state, got.code)
       if (!answer.delivered) {
-        throw Object.assign(new Error('That sign-in has ended; start again.'), { code: 'expired' })
+        throw Object.assign(new Error('That sign-in expired. Start again.'), { code: 'expired' })
       }
     },
     cancel() {

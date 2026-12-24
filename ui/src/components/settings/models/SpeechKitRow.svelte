@@ -18,7 +18,7 @@
     <SettingRow
       label="Speech kit"
       hint={`${kit.description} · ${humanBytes(kit.bytes)}`}
-      info="Needed whichever way speech becomes text: it finds the speech in a call before anything is transcribed, and tells voices apart."
+      info="Needed for any speech model. It finds the talking in a recording and tells voices apart."
     >
       <Download
         {form}

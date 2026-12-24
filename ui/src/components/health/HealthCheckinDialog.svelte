@@ -266,7 +266,7 @@
         measurements = cleared
         if (token !== run) return
         if (failed) {
-          error = `The measurements could not be saved. ${failed}`
+          error = `Couldn’t save the measurements. ${failed}`
           return
         }
       }
@@ -279,7 +279,7 @@
       if (result.error || !result.estimate) {
         error =
           result.error ??
-          'The model could not read the photos. Set the sizes by hand, or try other photos.'
+          'Jatayu couldn’t read the photos. Set the sizes yourself, or try other photos.'
         step = 'photos'
         return
       }
@@ -368,7 +368,7 @@
       saving = false
     }
     if (saved) close()
-    else error = 'The check-in could not be saved. Try again.'
+    else error = 'Couldn’t save the check-in. Try again.'
   }
 
   onDestroy(() => {
@@ -386,7 +386,10 @@
   }}
 >
   {#if step === 'photos'}
-    <p class="tip">Same spot, same light, fitted clothes. A front photo is enough.</p>
+    <p class="tip">
+      Same spot, same light, fitted clothes. One front photo is enough. Jatayu sends the photos to
+      your AI provider to estimate body fat and sizes.
+    </p>
 
     <div class="tiles">
       {#each VIEWS as view (view.value)}
@@ -433,13 +436,13 @@
     {#if error}
       <div class="problem">
         <p class="error" role="alert">{error}</p>
-        <button type="button" class="btn btn-sm" onclick={startHand}>Set by hand</button>
+        <button type="button" class="btn btn-sm" onclick={startHand}>Enter it myself</button>
       </div>
     {/if}
 
     <details class="measurements">
       <summary>Add measurements</summary>
-      <p class="measure-tip">Any you know. They help the estimate.</p>
+      <p class="measure-tip">Add any you know. They improve the estimate.</p>
       <div class="measure-grid">
         {#each MEASUREMENTS as item (item.key)}
           <label class="measure">
@@ -461,7 +464,7 @@
     </details>
 
     <div class="alt">
-      <button type="button" class="link" onclick={startHand}>Set by hand instead</button>
+      <button type="button" class="link" onclick={startHand}>Enter it myself</button>
     </div>
   {:else if step === 'reading'}
     <div class="reading" role="status" aria-live="polite">
@@ -501,7 +504,7 @@
     </div>
 
     <details class="adjust" bind:open={adjustOpen}>
-      <summary>Adjust</summary>
+      <summary>Adjust sizes</summary>
       <div class="sizes">
         {#each SIZE_GROUPS as group (group.value)}
           {@const value = sizeValue(group.value)}

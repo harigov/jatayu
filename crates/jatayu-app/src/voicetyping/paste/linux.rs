@@ -53,13 +53,13 @@ mod wayland {
     /// the desktop to tell it the clipboard is new.
     const PORTAL_SETTLE: Duration = Duration::from_millis(100);
 
-    const REFUSED: &str = "the desktop would not let Jatayu type here";
-    const REFUSED_COPY: &str = "the desktop would not let Jatayu copy it";
+    const REFUSED: &str = "the desktop wouldn’t let Jatayu type here";
+    const REFUSED_COPY: &str = "the desktop wouldn’t let Jatayu copy it";
 
     /// The helper window, or an error in words for the card.
     fn helper_window(app: &AppHandle) -> Result<WebviewWindow, String> {
         pill::existing(app)
-            .ok_or_else(|| "voice typing's paste window has not been made".to_string())
+            .ok_or_else(|| "voice typing’s paste window hasn’t been made".to_string())
     }
 
     /// Show the helper window and ask the desktop to give it the keyboard, and

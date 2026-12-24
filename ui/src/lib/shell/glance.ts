@@ -274,13 +274,13 @@ export function formatGlance(
       return counted(
         data.unreadMail,
         'unread',
-        (n) => `${count(n)} unread ${n === 1 ? 'email' : 'emails'}`,
+        (n) => `${count(n)} unread ${n === 1 ? 'message' : 'messages'}`,
       )
     case 'needsYou':
       return counted(
         data.needsYou,
-        'need you',
-        (n) => `${count(n)} ${n === 1 ? 'email is' : 'emails are'} waiting on you`,
+        'waiting on you',
+        (n) => `${count(n)} ${n === 1 ? 'message is' : 'messages are'} waiting on you`,
         (n) => (n > 0 ? 'warn' : null),
       )
     case 'goalProgress':

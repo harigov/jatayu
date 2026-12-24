@@ -30,7 +30,7 @@
 
 <div class="devices">
   {#if !list}
-    <Loading label="Looking at their devices…" />
+    <Loading label="Loading their devices…" />
   {:else if list.length === 0}
     <p class="hint">No devices are signed in.</p>
   {:else}
@@ -40,10 +40,10 @@
           <span class="name">
             <b>{d.name}</b>
             <small>
-              {d.desktop ? 'Desktop' : 'Phone or browser'} · added {shortDate(d.created)} · last seen
+              {d.desktop ? 'Computer' : 'Phone or browser'} · added {shortDate(d.created)} · last seen
               {lastSeenLabel(d.lastSeen)}
               {#if d.expired}· sign-in expired{/if}
-              {#if d.unlock}· can reopen the vault{/if}
+              {#if d.unlock}· can unlock after a restart{/if}
             </small>
           </span>
           <button
@@ -51,7 +51,7 @@
             disabled={admin.busy}
             onclick={() => (revoking = d)}
           >
-            Revoke
+            Remove
           </button>
         </li>
       {/each}
@@ -61,9 +61,9 @@
 
 {#if revoking}
   <ConfirmDialog
-    title={`Revoke ${revoking.name}?`}
-    detail={`It is signed out of @${handle}’s account${revoking.unlock ? ' and loses the half of the key that reopens their vault after a restart' : ''}. They sign in again with their password.`}
-    confirmLabel="Revoke device"
+    title={`Remove ${revoking.name}?`}
+    detail={`This signs it out of @${handle}’s account${revoking.unlock ? ', and it can no longer unlock their vault after a restart' : ''}. They can sign in again with their password.`}
+    confirmLabel="Remove device"
     onconfirm={() => void revoke()}
     oncancel={() => (revoking = null)}
   />

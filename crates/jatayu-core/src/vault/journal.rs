@@ -101,8 +101,8 @@ impl Vault {
         }
         self.writable()?;
         let mut journal = Journal::new(name).with_icon("\u{2728}");
-        journal.description = "Notes the assistant leaves itself, filed under the day they \
-                               are about."
+        journal.description = "Notes Jatayu leaves itself, filed under the day they’re \
+                               about."
             .into();
         journal.assistant = true;
         // Looked for again, and made, under the one write lock: two runs
@@ -143,7 +143,7 @@ impl Vault {
         self.writable()?;
         if let Some(plans) = self.plans_journal()?.filter(|j| j.id == id) {
             return Err(crate::error::Error::Invalid(format!(
-                "{} cannot be deleted: it is where your plans are kept. Delete the plans you no \
+                "{} can’t be deleted: it is where your plans are kept. Delete the plans you no \
                  longer want instead",
                 plans.name
             )));

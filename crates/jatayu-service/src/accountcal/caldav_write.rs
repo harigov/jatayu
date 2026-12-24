@@ -303,7 +303,7 @@ fn failure<E: std::fmt::Display>(e: WebDavError<E>) -> CommandError {
         // holds tasks, not events -- an iCloud Reminders list, say.
         WebDavError::PreconditionFailed(_) => CommandError::new(
             codes::INVALID,
-            "this calendar does not take events -- it may be a list of reminders or tasks",
+            "this calendar doesn’t take events. It may be a list of reminders or tasks",
         ),
         other => CommandError::new(
             codes::NETWORK,
@@ -324,7 +324,7 @@ fn status_failure(status: http::StatusCode) -> CommandError {
     match status.as_u16() {
         401 => CommandError::new(
             codes::FORBIDDEN,
-            "the CalDAV server refused this account's credential",
+            "the CalDAV server refused this account’s credential",
         ),
         403 => CommandError::new(
             codes::INVALID,
@@ -333,7 +333,7 @@ fn status_failure(status: http::StatusCode) -> CommandError {
         404 | 410 => gone(),
         412 => CommandError::new(
             codes::CONFLICT,
-            "it changed on the server since it was last synced -- refresh and try again",
+            "it changed on the server since the last sync. Refresh and try again",
         ),
         _ => CommandError::new(codes::NETWORK, format!("the CalDAV server answered {status}")),
     }
@@ -346,7 +346,7 @@ fn is_gone(status: http::StatusCode) -> bool {
 fn gone() -> CommandError {
     CommandError::new(
         codes::NOT_FOUND,
-        "this event is no longer on the server -- it may have been deleted somewhere else; \
+        "this event is no longer on the server. It may have been deleted somewhere else; \
          refresh and try again",
     )
 }

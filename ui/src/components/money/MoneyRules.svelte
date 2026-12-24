@@ -139,7 +139,7 @@
     },
     {
       id: 'run-rules',
-      label: running ? 'Sorting…' : 'Run on everything unsorted',
+      label: running ? 'Categorizing…' : 'Categorize the rest',
       icon: 'tag',
       busy: running,
       disabled: running || rules.length === 0,
@@ -162,21 +162,21 @@
 
   async function save(rule: MoneyRule) {
     if (!text.trim()) {
-      formError = 'Say what to look for.'
+      formError = 'Enter the payee to look for.'
       return
     }
     const lo = amountOf(min)
     const hi = amountOf(max)
     if (lo === undefined || hi === undefined) {
-      formError = 'An amount could not be read.'
+      formError = 'Enter amounts as numbers, like 25 or 25.50.'
       return
     }
     if (lo !== null && hi !== null && lo > hi) {
-      formError = 'The smallest amount is larger than the largest.'
+      formError = 'The smallest amount must not be larger than the largest.'
       return
     }
     if (!category && !rename.trim() && !exclude) {
-      formError = 'Choose something for the rule to do.'
+      formError = 'Choose what the rule should do.'
       return
     }
     editing = null
@@ -254,15 +254,13 @@
         />
       </div>
       <span></span>
-      <p class="hint small">
-        Optional. Money out is negative, as in the list: −50 to −10 is a spend of ten to fifty.
-      </p>
+      <p class="hint small">Optional. Money out is negative: −50 to −10 means spending 10 to 50.</p>
 
       <span class="lab">Put it in</span>
       <MoneyCategoryPicker
         value={category}
         onchange={(id: MoneyCategoryId | null) => (category = id)}
-        placeholder="Leave the category alone"
+        placeholder="Don’t change the category"
         label="Category"
       />
 
@@ -271,7 +269,7 @@
         id="rule-rename"
         class="field small"
         bind:value={rename}
-        placeholder="Leave the name alone"
+        placeholder="Don’t rename"
         autocomplete="off"
       />
 
@@ -296,8 +294,7 @@
   {#if rules.length === 0 && !fresh}
     <EmptyState lead="No rules yet.">
       {#snippet note()}
-        Open a transaction and choose “Always put … in …” under its category, and everything from
-        that payee is sorted the same way from then on — or write one here.
+        Open a transaction and choose “Always put … in …”. Or write a rule here.
       {/snippet}
       {#snippet action()}
         <button class="btn" onclick={startNew}>New rule</button>
@@ -307,8 +304,8 @@
     <div class="page">
       <div class="intro">
         <p class="hint">
-          New transactions are sorted by the first rule that matches. A category you choose by hand
-          always stands; rules only fill in what is still open.
+          The first matching rule categorizes each new transaction. A category you choose yourself
+          always wins.
         </p>
       </div>
 
@@ -366,7 +363,7 @@
                   {cat || rule.rename ? ' and ' : ''}leave it out of reports
                 {/if}
                 {#if rule.category && !cat}
-                  <span class="gone">(its category is gone)</span>
+                  <span class="gone">(category deleted)</span>
                 {/if}
               </p>
 
@@ -413,7 +410,7 @@
 {#if deleting}
   <ConfirmDialog
     title={`Delete the rule for “${deleting.text}”?`}
-    detail="What it already sorted stays sorted. New transactions from this payee will not be."
+    detail="Transactions it already categorized keep their category. New ones won’t."
     onconfirm={() => {
       const doomed = deleting
       deleting = null

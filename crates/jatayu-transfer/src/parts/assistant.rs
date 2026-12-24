@@ -54,10 +54,9 @@ pub static ASSISTANT: AssistantPart = AssistantPart;
 static SPEC: Spec = Spec {
     id: "assistant",
     label: "Assistant",
-    summary: "Every conversation as a readable transcript, the standing work you set it, \
-              the skills you wrote for it, and what it has been asked to remember. A \
-              reading copy: this part is not read back in.",
-    format: "Markdown, one file per conversation",
+    summary: "Your chats with Jatayu, your routines and skills, and what it remembers. \
+              For reading only: it isn’t imported back.",
+    format: "Markdown, one file per chat",
     media: false,
     imports: false,
 };
@@ -88,7 +87,7 @@ impl Portable for AssistantPart {
 
             let mut body = front.render();
             let title = match conversation.title.trim() {
-                "" => "Untitled conversation".to_string(),
+                "" => "Untitled chat".to_string(),
                 title => title.to_string(),
             };
             let _ = write!(body, "# {title}\n\n");
@@ -172,7 +171,7 @@ impl Portable for AssistantPart {
         let memories = agent.list_memories()?;
         let topic_list = agent.list_memory_topics()?;
         if !memories.is_empty() || !topic_list.is_empty() {
-            let mut body = String::from("# What the assistant remembers\n\n");
+            let mut body = String::from("# What Jatayu remembers\n\n");
 
             // Told and confirmed read as one group -- both are things the
             // assistant stands behind, whether because it was told or
@@ -185,7 +184,7 @@ impl Portable for AssistantPart {
                 .filter(|m| matches!(m.origin, MemoryOrigin::Told | MemoryOrigin::Confirmed))
                 .collect();
             if !told.is_empty() {
-                let _ = writeln!(body, "## What it was told\n");
+                let _ = writeln!(body, "## What you told Jatayu\n");
                 for memory in told {
                     let pin = if memory.pinned { " *(yours)*" } else { "" };
                     let _ = writeln!(
@@ -201,7 +200,7 @@ impl Portable for AssistantPart {
             let inferred: Vec<_> =
                 memories.iter().filter(|m| m.origin == MemoryOrigin::Inferred).collect();
             if !inferred.is_empty() {
-                let _ = writeln!(body, "## What it has noticed\n");
+                let _ = writeln!(body, "## What Jatayu noticed\n");
                 for memory in inferred {
                     let as_of = memory
                         .last_supported

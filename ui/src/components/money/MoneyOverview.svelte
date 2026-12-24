@@ -79,8 +79,8 @@
                 <b>{s.link.name}</b>
                 <span class="why">
                   {s.needsLogin
-                    ? 'Wants you to sign in again. It will not sync until you do.'
-                    : `Could not sync: ${s.lastError ?? 'unknown error'}`}
+                    ? 'Sign in again. Nothing syncs until you do.'
+                    : `Couldn’t sync: ${s.lastError ?? 'no reason given'}`}
                 </span>
               </span>
               {#if s.needsLogin}
@@ -105,17 +105,19 @@
             <li>
               <span class="mark"><Icon name="tag" size={16} /></span>
               <span class="what">
-                <b>{plural(uncategorized.count, 'transaction')} with no category</b>
+                <b
+                  >{plural(uncategorized.count, 'transaction needs', 'transactions need')} a category</b
+                >
                 <span class="why">
                   {formatMoney(uncategorized.spent, currency)} of {monthLabel(thisMonth())}'s
-                  spending is in no budget.
+                  spending has no budget.
                 </span>
               </span>
               <button
                 class="btn btn-sm btn-outline"
                 onclick={() => void money.showTransactions({ category: 'none' })}
               >
-                Sort them
+                Categorize
               </button>
             </li>
           {/if}
@@ -127,9 +129,9 @@
 
     {#if money.links.length === 0 && money.accounts.length > 0}
       <p class="hint">
-        Every account here is kept by hand.
+        All your accounts are added by hand.
         <button class="link inline" onclick={connect}>Connect a bank</button>
-        to have transactions arrive by themselves.
+        and transactions arrive on their own.
       </p>
     {/if}
   </div>

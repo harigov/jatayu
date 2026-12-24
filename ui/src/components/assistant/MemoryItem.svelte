@@ -69,7 +69,7 @@
     {#if editing}
       <input
         class="field text"
-        aria-label="What it remembers"
+        aria-label="Memory"
         bind:value={draft}
         use:focusOnMount
         onblur={commit}
@@ -87,7 +87,7 @@
     {#if !editing && !struck}
       <IconButton
         icon="pin"
-        label={memory.pinned ? 'Pinned: it will not forget this' : 'Pin: keep this'}
+        label={memory.pinned ? 'Pinned: Jatayu keeps this' : 'Pin to keep'}
         size="small"
         on={memory.pinned}
         onclick={() => void assistant.togglePinned(memory)}
@@ -103,7 +103,7 @@
     {/if}
     {#if hasReasons(memory)}
       <button class="link" aria-expanded={open} onclick={() => (open = !open)}>
-        {open ? 'Hide why' : 'Why it thinks so'}
+        {open ? 'Hide why' : 'Why?'}
       </button>
     {/if}
   </div>
@@ -116,7 +116,7 @@
         </ul>
       {/if}
       {#if memory.prediction}
-        <p>It predicts: {memory.prediction}</p>
+        <p>Expects: {memory.prediction}</p>
       {/if}
       {#if record}<p class="dim">{record}</p>{/if}
     </div>

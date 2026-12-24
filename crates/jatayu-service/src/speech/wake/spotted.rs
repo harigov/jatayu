@@ -423,7 +423,7 @@ impl Service {
         if !model.hears(NAME) {
             return Err(CommandError::new(
                 codes::INTERNAL,
-                format!("the wake word's built-in model does not hear {NAME}"),
+                format!("the wake word’s built-in model does not hear {NAME}"),
             ));
         }
         // Not judged: this hears the room all day, and would ask the judge

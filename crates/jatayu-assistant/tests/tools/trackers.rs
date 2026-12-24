@@ -254,7 +254,7 @@ mod targets {
         // Time is worked out, not recorded: the assistant cannot log it.
         let id = time.id.to_string();
         let err = call_err(&v, "log_reading", serde_json::json!({ "tracker_id": id, "value": 30 }));
-        assert!(err.contains("cannot be recorded by hand"), "got {err}");
+        assert!(err.contains("can’t be logged by hand"), "got {err}");
     }
 
     #[test]

@@ -90,7 +90,7 @@
   let filing = $state<ReadonlySet<number>>(new Set())
   let filed = $state<ReadonlySet<number>>(new Set())
 
-  const COULD_NOT = 'This file could not be shown here. Save it to open it.'
+  const COULD_NOT = 'Can’t show this file here. Save it to open it.'
 
   function address(messageId: string, a: MailAttachment): string {
     const url =
@@ -319,7 +319,7 @@
         class="picture"
         src={shown.url}
         alt={name}
-        onerror={() => failed('This picture could not be shown. Save it to open it.')}
+        onerror={() => failed('Can’t show this picture. Save it to open it.')}
       />
     {:else if shown.state === 'media'}
       {#if shown.video}
@@ -329,7 +329,7 @@
           class="film"
           src={shown.url}
           controls
-          onerror={() => failed("This video can't be played here. Save it to open it.")}
+          onerror={() => failed('This video can’t be played here. Save it to open it.')}
         ></video>
       {:else}
         <div class="recording">
@@ -338,7 +338,7 @@
           <audio
             src={shown.url}
             controls
-            onerror={() => failed("This recording can't be played here. Save it to open it.")}
+            onerror={() => failed('This recording can’t be played here. Save it to open it.')}
           ></audio>
         </div>
       {/if}

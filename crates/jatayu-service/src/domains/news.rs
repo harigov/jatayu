@@ -1359,7 +1359,7 @@ fn web_address(input: &str) -> CommandResult<String> {
     if !is_http(&address) {
         return Err(CommandError::new(
             codes::INVALID,
-            "a feed's address must start with https:// or http://",
+            "a feed’s address must start with https:// or http://",
         ));
     }
     Ok(address)
@@ -1419,7 +1419,7 @@ fn refuse_duplicate(existing: &[NewsSource], kind: &SourceKind) -> CommandResult
         let what = match kind {
             SourceKind::Web { .. } => "that feed",
             SourceKind::HackerNews { .. } => "that Hacker News list",
-            SourceKind::Mail { .. } => "that sender's newsletter",
+            SourceKind::Mail { .. } => "that sender’s newsletter",
             SourceKind::Newsletters => "your newsletters",
             SourceKind::Earnings => "company results",
         };

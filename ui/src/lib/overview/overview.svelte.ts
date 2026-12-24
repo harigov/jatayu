@@ -751,7 +751,7 @@ class OverviewState {
 
   /** Put the page back to the one a new vault opens on. */
   restoreDefaults() {
-    boards.reset('overview')
+    boards.resetWithUndo('overview', () => void this.refresh())
     void this.refresh()
   }
 

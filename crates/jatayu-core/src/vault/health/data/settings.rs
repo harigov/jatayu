@@ -46,8 +46,8 @@ impl Vault {
             "" => format!("own:{}", uuid::Uuid::now_v7()),
             id => id.to_string(),
         };
-        cleaned.name = name_text("an exercise's name", &exercise.name)?;
-        cleaned.equipment = person_text("an exercise's equipment", &exercise.equipment, MAX_NAME)?;
+        cleaned.name = name_text("an exercise’s name", &exercise.name)?;
+        cleaned.equipment = person_text("an exercise’s equipment", &exercise.equipment, MAX_NAME)?;
         if cleaned.primary.len() + cleaned.secondary.len() > 50 {
             return Err(Error::Invalid("an exercise has too many muscles".into()));
         }
@@ -74,7 +74,7 @@ impl Vault {
         self.writable()?;
         let id = id.trim();
         if id.is_empty() {
-            return Err(Error::Invalid("an exercise id cannot be blank".into()));
+            return Err(Error::Invalid("an exercise id can’t be blank".into()));
         }
         self.write_in(&self.gates.health, |u| {
             let health = u.health()?;
@@ -118,7 +118,7 @@ impl Vault {
         self.writable()?;
         let id = id.trim();
         if id.is_empty() {
-            return Err(Error::Invalid("a routine id cannot be blank".into()));
+            return Err(Error::Invalid("a routine id can’t be blank".into()));
         }
         self.write_in(&self.gates.health, |u| {
             let health = u.health()?;
@@ -154,10 +154,10 @@ impl Vault {
             return self.clear_health_keys();
         }
         if fdc_key.len() > MAX_KEY || !fdc_key.chars().all(|c| c.is_ascii_graphic()) {
-            return Err(Error::Invalid("that does not look like a FoodData Central key".into()));
+            return Err(Error::Invalid("that doesn’t look like a FoodData Central key".into()));
         }
         let bytes = serde_json::to_vec(&HealthKeys { fdc_key: fdc_key.to_string() })
-            .map_err(|_| Error::Invalid("the key could not be sealed".into()))?;
+            .map_err(|_| Error::Invalid("couldn’t encrypt the key".into()))?;
         self.with_secrets(|s| s.put_secret(HEALTH_KEYS_OWNER_KIND, KEYS_OWNER_ID, &bytes))
     }
 
@@ -261,7 +261,7 @@ fn priority_names(names: &[String]) -> Result<Vec<String>> {
         }
         if name.chars().count() > MAX_NAME {
             return Err(Error::Invalid(format!(
-                "a source's name can be at most {MAX_NAME} characters"
+                "a source’s name can be at most {MAX_NAME} characters"
             )));
         }
         kept.push(name.to_string());
@@ -285,7 +285,7 @@ pub(super) fn person_text(what: &str, text: &str, max: usize) -> Result<String> 
 pub(super) fn name_text(what: &str, text: &str) -> Result<String> {
     let name = person_text(what, text, MAX_NAME)?;
     if name.is_empty() {
-        return Err(Error::Invalid(format!("{what} cannot be blank")));
+        return Err(Error::Invalid(format!("{what} can’t be blank")));
     }
     Ok(name)
 }
@@ -306,7 +306,7 @@ fn read_keys(store: &dyn JournalStore) -> Result<Option<HealthKeys>> {
         Some(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
             // A fixed message: serde's own would quote the decrypted bytes.
-            .map_err(|_| Error::Invalid("the stored food-lookup key could not be read".into())),
+            .map_err(|_| Error::Invalid("the stored food-lookup key couldn’t be read".into())),
         None => Ok(None),
     }
 }
@@ -315,7 +315,7 @@ fn read_keys(store: &dyn JournalStore) -> Result<Option<HealthKeys>> {
 /// connector keeps, as long as it is not larger than any real one.
 pub(super) fn sealed_state(state: &serde_json::Value) -> Result<Vec<u8>> {
     let bytes = serde_json::to_vec(state)
-        .map_err(|_| Error::Invalid("the sign-in could not be sealed".into()))?;
+        .map_err(|_| Error::Invalid("couldn’t encrypt the sign-in".into()))?;
     if bytes.len() > MAX_CONNECTOR_STATE {
         return Err(Error::Invalid("that connection keeps more than Jatayu will seal".into()));
     }

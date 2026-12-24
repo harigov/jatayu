@@ -242,7 +242,7 @@ mod tests {
           <table:table table:name="Merged"><table:table-row><table:table-cell table:number-columns-spanned="2" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p><office:annotation><text:p>note</text:p></office:annotation></table:table-cell><table:covered-table-cell/></table:table-row></table:table>"#;
         let loaded = load(&elsewhere(body, styles)).unwrap();
         assert!(!loaded.made_here);
-        assert_eq!(loaded.left_out[0], "its colours, borders and fonts");
+        assert_eq!(loaded.left_out[0], "its colors, borders and fonts");
         assert!(loaded.left_out.contains(&"merged cells".to_string()), "{:?}", loaded.left_out);
         assert!(loaded.left_out.contains(&"comments".to_string()));
         let Source::Sheets(book) = loaded.source else { panic!() };

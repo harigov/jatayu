@@ -397,7 +397,7 @@
       },
       stacked && { label: 'Unstack', icon: 'layers', run: () => void files.unstack(ids) },
       {
-        label: hidden ? 'Show in the timeline' : 'Hide from the timeline',
+        label: hidden ? 'Show in Photos' : 'Hide from Photos',
         icon: 'hidden',
         run: () => void files.update(ids, { hidden: !hidden }),
       },
@@ -484,7 +484,7 @@
                   class="dot fav"
                   class:on={file.favourite}
                   tabindex="-1"
-                  aria-label={file.favourite ? 'Take out of favourites' : 'Favourite'}
+                  aria-label={file.favourite ? 'Remove from favorites' : 'Add to favorites'}
                   aria-pressed={file.favourite}
                   onclick={() => void files.toggleFavourite(file.id)}
                 >
@@ -519,7 +519,7 @@
                   </div>
                 {/if}
                 {#if file.kind === 'video'}
-                  <span class="chip film" title="A film">
+                  <span class="chip film" title="Video">
                     <Icon name="play" size={9} filled />
                     {#if file.media.durationMs}{formatDuration(file.media.durationMs)}{/if}
                   </span>

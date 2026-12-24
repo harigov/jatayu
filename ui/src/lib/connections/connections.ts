@@ -101,13 +101,13 @@ function addressProblem(raw: string): string | null {
   try {
     url = new URL(text)
   } catch {
-    return 'That is not a web address. It should start with https://.'
+    return 'That isn’t a web address. It should start with https://.'
   }
   if (url.protocol === 'https:') return null
   if (url.protocol === 'http:') {
     return isLoopback(url.hostname)
       ? null
-      : 'An http:// address only works for this computer (127.0.0.1 or localhost). Use https://.'
+      : 'An http:// address only works on this computer. Use https:// for anything else.'
   }
   return 'The address must start with https://.'
 }

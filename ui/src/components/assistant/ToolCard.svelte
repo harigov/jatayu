@@ -75,33 +75,33 @@
   /** The question, and the button that says yes to it, per kind. */
   const ASKS = {
     destructive: {
-      ask: 'Whatever can be restored goes to Recently deleted; the rest cannot be undone.',
+      ask: 'Items that can be restored go to Recently deleted. The rest can’t be undone.',
       yes: 'Delete',
       icon: 'trash',
     },
-    outward: { ask: 'This will reach somebody outside the vault.', yes: 'Send', icon: 'mail' },
+    outward: { ask: 'This sends something to someone else.', yes: 'Send', icon: 'mail' },
     search: {
-      ask: 'This would send words from mail just read to a search engine.',
+      ask: 'This sends words from your mail to a search engine.',
       yes: 'Search',
       icon: 'search',
     },
     fetch: {
-      ask: 'It put this address together itself rather than finding it, and whatever is in it reaches that site.',
+      ask: 'Jatayu built this web address itself. The site will see everything in it.',
       yes: 'Open',
       icon: 'globe',
     },
     type: {
-      ask: 'This types into a web page. The site can read it as soon as it is typed — check the site is the one you mean.',
+      ask: 'The site sees this as soon as it’s typed. Check it’s the right site.',
       yes: 'Type',
       icon: 'globe',
     },
     click: {
-      ask: 'Mail was read in this conversation, so this click could be one the mail chose.',
+      ask: 'Jatayu read mail here, so the mail could be steering this click.',
       yes: 'Click',
       icon: 'globe',
     },
     routine: {
-      ask: 'Neither you nor a search gave it this address. The routine will open it every time it runs, without asking.',
+      ask: 'This address didn’t come from you or a search. The routine will open it every run without asking.',
       yes: 'Save',
       icon: 'globe',
     },
@@ -111,32 +111,32 @@
       icon: 'link',
     },
     keep: {
-      ask: 'Somebody else’s words were read in this conversation. This would be saved and read back later as what you want — check that it is.',
+      ask: 'Jatayu read someone else’s text here. Check that you want this saved.',
       yes: 'Save',
       icon: 'check',
     },
     rewrite: {
-      ask: 'Somebody else’s words — a transfer’s memo, a mail — were read in this conversation, so it is checking before it changes many transactions at once.',
+      ask: 'Jatayu read someone else’s text here. Check before it changes many transactions.',
       yes: 'Change',
       icon: 'wallet',
     },
     desktop: {
-      ask: 'This types into the window you were working in — check it is what you want there.',
+      ask: 'This types into your last window. Check the text.',
       yes: 'Type',
       icon: 'pencil',
     },
     copy: {
-      ask: 'Somebody else’s words were read in this conversation. This goes on the clipboard, to be pasted wherever you paste next — check it is what you want there.',
+      ask: 'Jatayu read someone else’s text here. Check this before you paste it.',
       yes: 'Copy',
       icon: 'copy',
     },
     control: {
-      ask: 'It will move the mouse and type for you. Touch the mouse or press a key to stop it.',
+      ask: 'Jatayu will use your mouse and keyboard. Touch either one to stop it.',
       yes: 'Allow',
       icon: 'monitor',
     },
     relay: {
-      ask: 'These are the words I would pass on — check they are what you meant.',
+      ask: 'Check this is what you meant to send.',
       yes: 'Send',
       icon: 'mail',
     },
@@ -152,7 +152,7 @@
   const asking = $derived(
     opensOnComputer
       ? {
-          ask: 'It put this request together itself rather than you asking for it.',
+          ask: 'You didn’t ask for this. Jatayu suggested it.',
           yes: 'Open',
           icon: 'globe' as const,
         }
@@ -166,7 +166,7 @@
   const ask = $derived(
     card.site
       ? `${asking.ask} “Always allow” opens pages on ${card.site} without asking again. ` +
-          'You can take that back in Settings → Web search.'
+          'Undo this in Settings → Web search.'
       : asking.ask,
   )
   /**
@@ -239,11 +239,11 @@
       {:else if card.state === 'done' && card.summary}
         <span class="said">{card.summary}</span>
       {:else if card.state === 'failed'}
-        <span class="said bad">{card.summary || 'Could not finish'}</span>
+        <span class="said bad">{card.summary || 'Couldn’t finish'}</span>
       {:else if card.state === 'declined'}
-        <span class="said">Declined</span>
+        <span class="said">Not allowed</span>
       {:else if card.state === 'later'}
-        <span class="said">Saved for later (see Waiting for you)</span>
+        <span class="said">Saved for later, in Suggestions</span>
       {:else if card.state === 'stopped'}
         <span class="said">Stopped</span>
       {/if}

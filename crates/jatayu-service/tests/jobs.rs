@@ -468,7 +468,7 @@ async fn a_job_whose_assistant_is_switched_off_fails_with_the_reason() {
 
     let job = vault.job(queued.id).unwrap();
     assert_eq!(job.status, JobStatus::Failed, "{job:?}");
-    assert!(job.reason.contains("switched off"), "the reason is the useful part: {:?}", job.reason);
+    assert!(job.reason.contains("turned off"), "the reason is the useful part: {:?}", job.reason);
     assert_eq!(model.asked.load(Ordering::SeqCst), 0);
     let notes = vault.notes(&Default::default()).unwrap();
     assert!(notes.is_empty(), "no note for a job that cannot run");

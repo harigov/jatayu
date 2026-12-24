@@ -140,7 +140,7 @@ impl StoreFactory for PostgresFactory {
     }
 
     fn describe(&self) -> &'static str {
-        "A Postgres database \u{2014} Supabase or your own, reachable from more than one computer"
+        "In a Postgres database you run or rent, such as Supabase. For people who already have one."
     }
 
     fn settings(&self) -> Vec<SettingSpec> {

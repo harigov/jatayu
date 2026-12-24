@@ -56,19 +56,18 @@ the right side of the trade.
 
 ## Fourteen apps, one vault
 
-A bar down the left edge switches between **Overview**, **Notes**, **Todo**,
-**Calendar**, **Library**, **Mail**, **Feed**, **Money**, **Screen time**, **Files**,
-**Health**, **Practice**, **Assistant** and **Journal**
-(`Ctrl/Cmd J` cycles); right-clicking one of them offers what that app can
-start from a standing stop — the same actions the tray offers, from the same
-registration. They share a vault, a password and a lock; they share nothing
-else — except that two of them are views over what the others already
-store. The calendar draws the journal's and the todo app's records on one
-grid, and the Overview says what all four amounted to. That is the whole
-point of both.
+A bar down the left edge switches between **Home**, **Notes**, **Tasks**,
+**Calendar**, **Library**, **Mail**, **Feed**, **Money**, **Screen time**,
+**Files**, **Health**, **Practice**, **Assistant** and **Journal** (`Ctrl/Cmd
+J` cycles); right-clicking one of them offers what that app can start from a
+standing stop — the same actions the tray offers, from the same registration.
+They share a vault, a password and a lock; they share nothing else — except
+that two of them are views over what the others already store. The calendar
+draws the journal's and the Tasks app's records on one grid, and Home says
+what all four amounted to. That is the whole point of both.
 
 The order is the order of a day rather than the order they were built in. The
-Overview is first because it is the page you arrive at and it is now made of
+Home is first because it is the page you arrive at and it is now made of
 whatever cards its owner put on it; the journal is last because it is the one
 app you go to on purpose, with something already in mind to write. The ones in
 between are the ones you dip into all day.
@@ -129,13 +128,13 @@ the Assistant app's four panes, and the one thing nobody could do in an app
 called Assistant was talk to it. See [An assistant that keeps its own
 appointments](#an-assistant-that-keeps-its-own-appointments).
 
-The todo app has projects, tasks and subtasks — a subtask is just a task with
+The Tasks app has projects, tasks and subtasks — a subtask is just a task with
 a parent, so the two levels the interface offers are a UI decision rather
 than a schema. Everything carries a title, description, due date and time,
 start date, priority, effort estimate and tags. There is a **list** view,
 grouped by due date, status, priority or **goal**, and a **kanban board** whose
 columns are the six task statuses. Tags go on projects, tasks and blocks of
-time alike; a *purpose* goes on all three too, which is what the Overview
+time alike; a *purpose* goes on all three too, which is what Home
 counts — see [areas and goals](#areas-goals-and-where-the-week-went).
 
 Capture is the part that had to be fast, so adding a task is one line and one
@@ -163,12 +162,76 @@ Project ──┬── Task ──┬── Task (subtask)
 ```
 
 Which one is decided by the clock, not by you: a block whose end has passed
-is time spent, and goals, the Overview and a task's logged time add those up.
+is time spent, and goals, Home and a task's logged time add those up.
 The vault settles it on every save and once a minute after
 (`Vault::settle_blocks`). The one exception is a plan that overlaps a record
 of the same thing — the timer's session, say — which stays uncounted so the
 hour is not counted twice. A block can also point at a project, or at nothing
 (a dentist appointment), which is the shape a calendar needs.
+
+## The first run
+
+`ui/src/components/onboarding/` takes somebody new from nothing to a page
+about their own day, in about ten minutes. It is its own set of screens, drawn
+in one frame (`Stage.svelte`): a mark, a title, a line, the choice, and a bar
+with Back, the quiet way past, and one filled button. Nothing from Settings is
+drawn inside it.
+
+**Order**: password, recovery code, name and town, apps, mail and calendar, AI
+provider, morning brief, what matters now. Mail comes before the provider so
+that the question "may Jatayu work with this mail?" can be asked with both names
+in it: whose mail, and who it is sent to. Every step after the recovery code can
+be passed over, closing the app resumes where it stopped (`setup` in the vault
+keeps what was done and skipped), and Settings → General → **Set up again** goes
+through it once more without taking anything away: every step starts from what
+is already set.
+
+**An address, not a provider.** `lib/accounts/new-account.ts` works out who
+runs a mailbox from its domain, asks when the domain does not say, and gives
+that provider's way of making an app password. `Mailbox` (`mailbox.svelte.ts`)
+is the whole of connecting one, and Settings → Accounts uses it too. A Google
+or Microsoft password opens mail and not calendars, which
+`Account::has_calendars` knows, so neither is promised: a Google calendar is
+added by its private address, to read.
+
+Both servers are asked before anything is promised: `check_receiving` signs in
+to the one mail comes from and closes, and the sending one answers the check it
+always did. The sentence on a refusal names the server that refused. An attempt
+that fails takes its account away with it, so trying again never leaves two.
+
+**Connecting grants nothing.** The account is saved with no access for the
+assistant and none for other AI tools. A yes on the consent screen turns on
+reading, sorting, summaries and writing help for the provider named there, and
+never sending. Drafting ahead of time stays a switch of its own.
+
+**One provider for every kind of work it can do** (`lib/models/connect.ts`),
+and the assistant is on from then. Choosing another one starts from the
+settings from before the first, or the first would keep whatever the second
+can't do; and only once the new one has answered, so a mistyped key leaves
+things as they were.
+
+**Get more from Jatayu**, on Home, holds what was passed over and a few things
+for the first week, each only while it would do something (`more.ts`). It goes
+when it is empty or put away.
+
+## Help
+
+The **?** at the top right, F1, and ⌘? or Ctrl+Shift+? open help on the page for
+whatever is on screen, before the vault is open too. On a phone it is in More.
+
+The pages are Markdown in `ui/src/help/`, one an app and one for each thing that
+crosses them. A few lines at the head of each say which app and which pages of
+Settings it is for, what it is related to, and what people call it that the page
+does not. `lib/help/` finds, searches and draws them.
+
+**The assistant reads the same files.** They are compiled into
+`jatayu-assistant` and `search_help` searches them, so "how do I snooze this?"
+is answered from what the page says a button does, and not from what software
+like this usually has. The ranking is written once in each language and has to
+stay the same in both. The text is ours, so reading it arms no taint.
+
+`privacy.md` has the only list of what leaves the computer, and says it is
+complete. Anything that sends something somewhere new adds its row there.
 
 ## The calendar
 
@@ -568,7 +631,7 @@ judged by the length of the lines. That is a different method from voiced
 time, and no line on a chart joins the two. They have share and loudness,
 no pauses, no pitch and an unknown microphone.
 
-### Eloquence
+### Speaking score
 
 A model can also judge how well you put things: clarity, concision, structure
 and word choice, each from 1 to 10 in half marks, with the overall their mean.
@@ -582,13 +645,13 @@ What is sent is a sample of one meeting: between 400 and 800 of your words,
 whole lines, from your longer turns across the meeting, each turn with up to
 40 words of what others said just before it, marked as context that is not to
 be judged. Under 400 words there is no score, nor for a recording whose words
-may be somebody else's, by the same rule as the figures. It goes to a model chosen for
-this alone, or else to the assistant's Medium model, so that changing the
-model that writes notes need not break the line. Meetings are judged one at a
-time, in the background, and the notes never wait for it. Switching it off
-stops a check that is running after the meeting it is on. The scores are kept
-on the transcript and dropped when your lines change for good; a call rejoined
-and then thrown away leaves them as they were.
+may be somebody else's, by the same rule as the figures. It goes to a model
+chosen for this alone, or else to the assistant's Everyday model, so that
+changing the model that writes notes need not break the line. Meetings are
+judged one at a time, in the background, and the notes never wait for it.
+Switching it off stops a check that is running after the meeting it is on. The
+scores are kept on the transcript and dropped when your lines change for good;
+a call rejoined and then thrown away leaves them as they were.
 
 A number from a model looks like a measurement whether or not it is one, so it
 has to earn that. **The check** takes the newest thirty meetings that can be
@@ -671,7 +734,7 @@ application that insists on "in progress" for all three reads like a form.
 The filter bar, the cards and the detail panel all speak the open shelf's
 language.
 
-A shelf can also be **hidden** rather than deleted, the way an unticked
+A shelf can also be **hidden** rather than deleted, the way an unchecked
 calendar is hidden rather than unsubscribed from — and hidden shelves are
 listed, faintly, at the foot of the sidebar with a count and one click to
 bring them back. That last part is the whole feature. A hidden shelf still
@@ -710,12 +773,12 @@ Occasional, each with its own number of days — or give them a number of
 their own, and the card says how they stand ("12 days overdue · Every 2
 weeks · Last caught up 10 Oct by phone"); **Due to get in touch** sorts the
 shelf by it. Each catch-up in the log says how it happened: a call, a
-message, in person. Every night the day's journal is read by the small model
+message, in person. Every night the day's journal is read by the Fast model
 for who you were in touch with, and each person it names is logged against
 their card; a name that fits two contacts, or nobody yet, is asked about as a
 proposal rather than guessed. Mail you send to somebody's address and small
 meetings they are at are logged with no model at all. A few overdue people a
-week become **proposed tasks**, ticking one off counts as the catch-up, and a
+week become **proposed tasks**, checking one off counts as the catch-up, and a
 birthday, a date on their card or a festival they celebrate (from an all-day
 event on any calendar) is proposed a couple of days ahead with a reminder
 that morning. Any proposal not accepted is gone a week after it was made. See
@@ -732,7 +795,7 @@ shelf you deleted after the upgrade stays deleted.
 What is deliberately *not* per-kind is the status itself: `wishlist`,
 `active`, `paused`, `done`, `abandoned`, closed, the same five everywhere.
 That is what makes "how long do things sit on my wishlist" a question you can
-ask across every shelf at once — the same argument that keeps the todo app's
+ask across every shelf at once — the same argument that keeps the Tasks app's
 board columns a fixed set. A kind chooses the word, never the state.
 
 ### What happened is a record, not a field
@@ -750,7 +813,7 @@ pointing at it:
 One field would overwrite the previous answer every time, and "how many times
 have I been back to that restaurant", "I re-read it and liked it less" and
 "what did I get through this year" would all be unanswerable. It is the same
-shape, and the same argument, as the todo app's time blocks.
+shape, and the same argument, as the Tasks app's time blocks.
 
 Marking something read does all three parts at once: it sets the status, it
 fills in the finish date, and it adds the log row. An interface that had to
@@ -967,8 +1030,8 @@ paragraphs that know when they were said, with the file's own chapters (an
 M4B's, an MP3's) as headings. The assistant quotes the time, and the citation
 plays the file from there; while one plays, "what did she just say?" reads the
 paragraph at the playhead. Music is left alone, found by its tags and any
-lyrics it carries, unless you ask. **Pictures are described** by the Small
-model (else Medium), made small and stripped of where they were taken first,
+lyrics it carries, unless you ask. **Pictures are described** by the Fast
+model (else Everyday), made small and stripped of where they were taken first,
 with any words they show read out, so "the receipt from the bakery" finds
 the photo. A transcript or a description is made once and kept beside the
 vault, sealed — never in your folder — and a long transcription carries on
@@ -1025,23 +1088,23 @@ production"** instead. And a work or school Microsoft tenant may need its
 administrator's approval, or IMAP and SMTP AUTH turned on for the mailbox,
 before sign-in will work there at all.
 
-### What agents may do
+### What AI may do
 
-Every account carries its own answer to "what may an agent do with this
-mailbox": read, draft, edit, remove — to Trash, never permanently — and
-archive, and, separately, send. One switch per permission, in two columns —
-the chat assistant and any client connected over MCP — because the two can
-disagree about the same account. **Reading, drafting, editing, removing and
-archiving are on by default for both.** **Sending is off for both**, and
-turning it on for MCP still routes every send through the same undo window
-a person's own send goes through — it is queued, not fired.
+Every account carries its own answer to "what may AI do with this mailbox", on
+its **AI access** tab: read, draft, edit, remove — to Trash, never permanently
+— and archive, and, separately, send. One switch per permission, in two
+columns — the chat assistant and other AI tools connected over MCP — because
+the two can disagree about the same account. **Reading, drafting, editing,
+removing and archiving are on by default for both.** **Sending is off for
+both**, and turning it on for MCP still routes every send through the same
+undo window a person's own send goes through — it is queued, not fired.
 
-The chat assistant needs one thing more before any of this applies: a
-sentence — "your mail will be sent to *(provider)* when you ask about it" —
-ticked once per account, naming the model provider actually configured right
-now. Change the provider and the tick clears, because the sentence was a
-promise about a particular one. MCP needs no such tick: connecting a client
-there was already the choice this consents to.
+The chat assistant needs one thing more before any of this applies: a box,
+**I understand**, checked once per account, under a sentence naming the model
+provider actually configured right now. Change the provider and the check
+clears, because the sentence was a promise about a particular one. MCP needs
+no such check: connecting a tool there was already the choice this consents
+to.
 
 ## Mail
 
@@ -1095,28 +1158,29 @@ the conversation had when it was asked for; a reply that comes while it waits
 stays in the Inbox.
 
 **Send later** offers the moments people actually pick — later today, this
-evening, tomorrow morning or afternoon, Monday morning — or any date and
-time. Everything waiting to go out is listed under **Scheduled**, beside
-Drafts, where a send can be moved, sent now, cancelled back into Drafts, or
-reopened to edit; each of those is the same cancel-and-queue the outbox
-already does for undo, so none of them can race the send itself.
+evening, tomorrow morning or afternoon, Monday morning — or any date and time.
+Everything waiting to go out is listed under **Scheduled**, in the account's
+folders and under All accounts, where a send can be moved, sent now, cancelled
+back into Drafts, or reopened to edit; each of those is the same
+cancel-and-queue the outbox already does for undo, so none of them can race
+the send itself.
 
-**Snooze** (`H`) takes a thread out of the inbox and brings it back at the
-time you asked for, entirely on this computer — the server is never told a
-thread was snoozed, so there is nothing to undo on it if you change your
-mind before it returns. **Snoozed** lists what is away and when each comes
-back; unsnoozing from there returns it at once.
+**Snooze** (`H`) takes a conversation out of the inbox and brings it back at
+the time you asked for, entirely on this computer — the server is never told
+it was snoozed, so there is nothing to undo on it if you change your mind
+before it returns. **Snoozed** lists what is away and when each comes back;
+unsnoozing from there returns it at once.
 
 ### Finding your way around
 
-Mail is three panes — folders, threads, the open thread — and both edges
-between them drag; the widths are remembered. Threads are grouped under
+Mail is three panes — folders, conversations, the open one — and both edges
+between them drag; the widths are remembered. Conversations are grouped under
 Today, Yesterday, Earlier this week, Last week, Earlier this month, Last
-month, and then by month. Reply, Reply all and Forward open the draft
-right under the thread it answers, not in a box over it; only a new
-message opens on its own. Gmail's own labels show by the names Gmail
-shows them under — Inbox, not `\Inbox` — and the ones that only repeat a
-folder or a star (Sent, Drafts, Starred, Important) are not listed twice.
+month, and then by month. Reply, Reply all and Forward open the draft right
+under the conversation it answers, not in a box over it; only a new message
+opens on its own. Gmail's own labels show by the names Gmail shows them under
+— Inbox, not `\Inbox` — and the ones that only repeat a folder or a star
+(Sent, Drafts, Starred, Important) are not listed twice.
 
 ### Search
 
@@ -1135,13 +1199,13 @@ the newest match first, the same way the plain list does.
 
 **Quick cleanup** (the list's ⋯ menu) lists who has the most mail in the
 Inbox, over the last week, month, quarter or year or ever, or the most mail
-older than one of those. Tick senders, a run of them with Shift, all of them
+older than one of those. Select senders, a run of them with Shift, all of them
 with `Ctrl/Cmd A`, and act on every conversation of theirs that is listed:
 archive, Trash, mark as spam, block, mark read, move to a category,
 unsubscribe. A right-click on a row, or its ⋯, offers the same for one
-sender, or for all the ticked ones when it is one of them, and the panel's
+sender, or for all the selected ones when it is one of them, and the panel's
 **Noisy senders** and the mail list's own menu have the same words. It asks
-first only when some of the ticked rows are on pages nobody has looked at, or
+first only when some of the selected rows are on pages nobody has looked at, or
 when a block would reach somebody you have written to, as one of a whole
 domain can without listing them; everything that moves mail is taken back with
 Undo.
@@ -1160,7 +1224,7 @@ address, their domain ends in something mail rarely comes from (`.top`,
 `.xyz`), nothing of theirs was ever read, the address looks generated. It
 takes more than one, except for the first. Nobody you have written to, keep in
 Contacts or allowed in the Screener is ever picked. **Select likely spam**
-shows only those senders as it ticks them, each row saying why.
+shows only those senders as it selects them, each row saying why.
 
 **Block** and **Mark as spam** are for a sender who will not stop. Both move
 all their mail in every folder now, except conversations you replied to or
@@ -1200,43 +1264,43 @@ the first one missed something.
 
 ### The split inbox
 
-Threads sort into categories — priority, important, other, newsletters,
-notifications, and ones you name — decided by rules that run on this
-device and are always on: mailing-list headers, known newsletter senders,
-and corrections you have made before. A model finishes what the rules
-cannot place with confidence, and summarising a long thread and drafting a
-reply ahead of you both go through that same model — but all of them stay
+Conversations sort into categories — Priority, People, Newsletters,
+Promotions, Notifications, Other, and ones you name — decided by rules that
+run on this device and are always on: mailing-list headers, known newsletter
+senders, and corrections you have made before. A model finishes what the rules
+cannot place with confidence, and summarising a long conversation and drafting
+a reply ahead of you both go through that same model — but all of them stay
 off until mail's assistant features are turned on for that account and the
-sentence naming which provider they go to is ticked, exactly as the chat
+sentence naming which provider they go to is checked, exactly as the chat
 assistant's own mail tools require.
 
-**Priority** is the first tab: the mail that is waiting on you. A thread
-gets there three ways. Mark it yourself (`!`), and that thread alone moves.
-Say "always priority from this sender", and everything they send lands
+**Priority** is the first tab: the mail that is waiting on you. A
+conversation gets there three ways. Mark it yourself (`!`), and that one alone
+moves. Say "always priority from this sender", and everything they send lands
 there, the same standing correction any other category move makes. Or,
-with categorising on, the model reads what reached Important and promotes
+with categorising on, the model reads what reached People and promotes
 what plainly needs you soon — a direct question, a deadline, someone
 waiting — and says no more often than yes. Your own mark always outranks
-the model's: a thread you took out of Priority stays out.
+the model's: a conversation you took out of Priority stays out.
 
 **Follow-ups** sit above everything else in the Inbox, the way Superhuman
-shows them: **Needs your reply**, mail somebody is waiting on you to
-answer, and **Follow up**, mail you sent days ago that nobody has answered
-and that asked for something, ready to nudge. With a decision model sorting
-your mail, it also reads the last two weeks for these, under the same switch
-and over the same parts of a message, plus your own last message for a
-nudge. Cold outreach is the case it is built around: newsletters, automated
-mail and mail not addressed to you are never asked about, "cold outreach"
-is an answer of its own rather than an exception to remember, and mail from
-somebody you have never written to has to clear a higher bar. Answer the
-thread and it leaves the top; tick **Not needed** and it stays off until
-something new arrives. A nudge can be written for you from the thread, in
-your voice. How far back it looks, and how long a message waits before it is
-offered as a nudge, are under Settings → Mail.
+shows them: **Your turn**, mail somebody is waiting on you to answer, and
+**Follow up**, mail you sent days ago that nobody has answered and that asked
+for something, ready to nudge. With a Sorting model set up, it also reads the
+last two weeks for these, under the same switch and over the same parts of a
+message, plus your own last message for a nudge. Cold outreach is the case it
+is built around: newsletters, automated mail and mail not addressed to you are
+never asked about, "cold outreach" is an answer of its own rather than an
+exception to remember, and mail from somebody you have never written to has to
+clear a higher bar. Answer it and it leaves the top; press **Remove from
+follow-ups** and it stays off until something new arrives. A nudge can be
+written for you from the conversation, in your voice. How far back it looks,
+and how long a message waits before it is offered as a nudge, are under
+Settings → Mail.
 
 ### Writing in your own voice
 
-With **Writing help** on for an account, opening a thread offers three
+With **Writing help** on for an account, opening a conversation offers three
 short replies beside Reply, Reply all and Forward: first the one you would
 most likely send, then two that take another line where the message leaves
 room for one — not this time, a question back. Pick one (or press `1`, `2`,
@@ -1264,7 +1328,7 @@ and rewrite, the assistant's included, and wins over what was measured.
 
 It also learns how you answer. The examples it is shown are your replies
 beside the messages they answered, not loose sent mail, and once you have
-sent a few replies (at most once a day) the medium model reads your recent
+sent a few replies (at most once a day) the Everyday model reads your recent
 ones — each next to the message it answered and, where there were some, the
 replies that were suggested for it — and rewrites a short list of notes on
 how you reply: that you say yes in one line, that suggestions keep being cut
@@ -1274,7 +1338,7 @@ read, correct or forget, with **Learn now** beside them; switch learning off
 there and nothing more is read for it.
 
 The same page can let the three replies and **Write** read your calendar, so a
-reply can offer real times. It is off until you tick it. The next four weeks of
+reply can offer real times. It is off until you check it. The next four weeks of
 the calendars you show go to the model: times and titles, never descriptions or
 guest lists, and only the times from an account with writing help off. What is
 on them is sorted before the model sees it. Anything with somebody else on it,
@@ -1374,10 +1438,10 @@ too. An episode is downloaded before it is played, never streamed, into
 `Feed/Podcasts/<show>/` in your files folder, where it is a file like any
 other: searched, backed up, synced, and listed under the story it came from,
 the way a library item lists its book. What is downloaded and how long it is
-kept are set once in Settings → Feed — the newest episode of each show, kept
-a week after it was played, by default — and any show can say otherwise.
-Clean-up only ever moves to the trash an episode the Feed itself downloaded,
-never a favourite, a saved story or anything in Up Next.
+kept are set once in Settings → Feed — the newest episode of each show, kept a
+week after it was played, by default — and any show can say otherwise.
+Clean-up only ever moves to Recently deleted an episode the Feed itself
+downloaded, never a favourite, a saved story or anything in Up Next.
 
 **One player for everything.** The same player plays every episode, every
 recording and film in Files, and stays playing while you move between apps:
@@ -1390,8 +1454,8 @@ drag them into. A show can put every new episode there, and Up Next can top
 itself up from **Recommended** — the unread stories of the last week, ranked
 against the questions you write in Settings → Feed ("about building software
 with AI", "a show I always finish", or weighted down, "crypto"). Each
-question is put to the decision model, or the Small model when there is no
-decision model, and the answers are kept per story, so editing a question
+question is put to the Sorting model, or the Fast model when there is no
+Sorting model, and the answers are kept per story, so editing a question
 ranks everything again. Every article read and episode heard is recorded —
 what, when, and how much — and that record outlives the story it came from.
 The assistant can list Up Next, add to it, follow a podcast, and say what you
@@ -1430,7 +1494,7 @@ article once it is transcribed.
 transcript when the feed names one (WebVTT, SRT or Podcasting 2.0 JSON),
 otherwise by the speech model chosen in Settings → Models, on this computer or
 at a provider — and the transcript is kept as Markdown beside the episode, a
-time on every paragraph. The Medium model then writes the episode up as an
+time on every paragraph. The Everyday model then writes the episode up as an
 article, with the show notes kept below it, so a podcast reads like anything
 else in the Feed. Episodes are transcribed when they are first played, or when
 they are downloaded, or only when asked — per show, with a default in Settings
@@ -1526,11 +1590,11 @@ again** goes through the same page. Nothing in the app can move money.
 
 The assistant can read your accounts, find transactions and say how a month
 went against its budgets; it can categorise, set a budget and make a rule.
-Reading money marks the turn the way reading mail does, so a web request
-after it asks first, and a bank's description of a transaction — often the
-sender's own words, in a transfer — reaches it marked as somebody else's
-writing. It cannot see a key or a full account number, delete what a bank
-sent, or disconnect a bank. Everything leaves as CSV.
+Reading money marks the turn the way reading mail does, so an address it
+builds afterwards asks first, and a bank's description of a transaction —
+often the sender's own words, in a transfer — reaches it marked as somebody
+else's writing. It cannot see a key or a full account number, delete what a
+bank sent, or disconnect a bank. Everything leaves as CSV.
 
 ## Screen time
 
@@ -1564,11 +1628,12 @@ joins heartbeats into runs:
   to paste into it once; websites then count as apps of their own, grouped
   by domain (`mail.google.com` and `docs.google.com` are `google.com` unless
   you ask for them apart).
-- **Phones**, through Jatayu's own app on Android or an iPhone: Screen time
-  → settings → This phone sends the phone's app usage as a device of its
-  own, and the focus guard keeps the limits on the phone, covering an app
-  that is out of time as the extension does a site (on an iPhone, Screen
-  Time itself shields what was chosen there). See `docs/mobile.md`.
+- **Phones**, through Jatayu's own app on Android or an iPhone: Settings →
+  Screen time → **Record this phone’s app usage** sends the phone's app usage
+  as a device of its own, and the focus guard keeps the limits on the phone,
+  covering an app that is out of time as the extension does a site (on an
+  iPhone, Screen Time itself shields what was chosen there). See
+  `docs/mobile.md`.
 
 The extensions post to the desktop app on `127.0.0.1:7399` — or, on a
 machine with no copy of the app, to a sharing server — with a token that can
@@ -1588,13 +1653,13 @@ The browser extension does more than count (see
 - **Save to Library** puts the page's link on the Articles shelf to read
   later; **Save as note** keeps the article (or the selection) as a note
   marked as saved from the web.
-- **Ask the assistant**, in a drawer beside the page. Off unless ticked
+- **Ask about this page**, in a drawer beside the page. Off unless checked
   when connecting. As far as the vault goes such a turn only reads, has no
   web tools of its own, leaves out Money, Health, Files and Screen time, and
   treats the page as somebody else's words.
 
-Each of the last two needs its box ticked under **Connect a browser**; the
-token behind the code can do what was ticked and nothing more. The Release
+Each of the last two needs its box checked under **Connect a browser**; the
+token behind the code can do what was checked and nothing more. The Release
 workflow builds the extension for Chrome, Firefox and Safari beside the app.
 
 In Chrome, Edge and Brave the extension keeps itself up to date. The desktop
@@ -1638,8 +1703,8 @@ an hour of social a day" never loses its history.
 What a watch and a phone measured, what you take, eat and live with, and the
 papers your clinicians gave you — one app, because living with a condition
 means seeing glucose beside meals, doses and workouts on one timeline.
-Today, Activity, Sleep, Vitals, Nutrition, Medications, Conditions and
-Records are its panes.
+Overview, Activity, Training, Sleep, Mind, Vitals, Nutrition, Medications,
+Conditions and Records are its panes.
 
 **Getting data in.** An Apple Watch's data lives in Apple Health on the
 iPhone, which only an iPhone app can read, so it arrives two ways:
@@ -1652,14 +1717,14 @@ iPhone, which only an iPhone app can read, so it arrives two ways:
   Files (**Import into Health**), and a browser on another machine uploads
   one in pieces.
 - **From Jatayu's own phone app**, which reads Apple Health on an iPhone and
-  Health Connect on Android -- including Apple Health medications/dose
-  events and workout routes/elevation on iOS -- and sends what is new each
-  time it syncs, into a source of the phone's own (Health → Sources → Connect
-  Apple Health / Connect Health Connect, on the phone). On iOS it uploads in
-  the background when the system allows (usually hourly, when the phone is
-  unlocked), with catch-up on the next foreground sync. See `docs/mobile.md`.
-  The retired Health Auto Export push endpoint answers 410 and old tokens are
-  revoked at startup.
+  Health Connect on Android -- including Apple Health medications/dose events
+  and workout routes/elevation on iOS -- and sends what is new each time it
+  syncs, into a source of the phone's own (Settings → Health → Sources →
+  Connect Apple Health / Connect Health Connect, on the phone). On iOS it
+  uploads in the background when the system allows (usually hourly, when the
+  phone is unlocked), with catch-up on the next foreground sync. See
+  `docs/mobile.md`. The retired Health Auto Export push endpoint answers 410
+  and old tokens are revoked at startup.
 
 Both are connectors behind one door, so the same reading arriving from the
 export and from the phone is stored once, a re-import changes nothing, and
@@ -1669,7 +1734,7 @@ counts in each quarter hour (the Watch, unless you say otherwise). A reading
 you delete stays deleted when the phone sends the week again.
 
 **Medications and conditions.** Medicines and supplements with their
-schedules, a dose log answered from Today or a notification, supply left,
+schedules, a dose log answered from Overview or a notification, supply left,
 and timing rules you confirm ("nothing to eat for 30 minutes after",
 "4 hours apart from calcium") checked against what you actually took and
 ate. Adding a condition starts from a template — type 1 diabetes, type 2
@@ -1679,14 +1744,14 @@ for diabetes, TSH six weeks after any dose change for hypothyroidism.
 **Prepare for a visit** writes a page for your next appointment from your
 own numbers.
 
-**Meals and records.** Meals by food search (yours first, then USDA
-FoodData Central; barcodes through Open Food Facts) or from a photo the
-model estimates, with what glucose did afterwards. Lab reports and other
-documents, and meal photos, are files in Files, always sealed into the vault
-rather than written to the folder: Files shows which document each page
-belongs to, and deleting a document puts its pages in the trash there.
-**Read results** has the model read the values out for you to check against
-the page before anything is saved.
+**Meals and records.** Meals by food search (yours first, then USDA FoodData
+Central; barcodes through Open Food Facts) or from a photo the model
+estimates, with what glucose did afterwards. Lab reports and other documents,
+and meal photos, are files in Files, always sealed into the vault rather than
+written to the folder: Files shows which document each page belongs to, and
+deleting a document puts its pages in Recently deleted there. **Read results**
+has the model read the values out for you to check against the page before
+anything is saved.
 
 **Not a medical device.** Targets and thresholds are yours, alerts are
 notices after the fact, a CGM's own alarms stay the alarm, and the assistant
@@ -1709,10 +1774,10 @@ A kept card is due the same day. A session asks five cards, at most two of them
 new, and the ones most likely to be forgotten come first.
 
 Two decisions shape the rest. The first is that a strong model prepares and a
-cheaper one converses. The larger model writes the questions, cases and guides,
-and marks a case; the medium one follows up, plays the other side of a case and
-checks an answer. A card is prepared once, when it is kept, and its questions are
-reused for years, so the expensive call happens once per card.
+cheaper one converses. The Deep model writes the questions, cases and guides,
+and marks a case; the Everyday one follows up, plays the other side of a case
+and checks an answer. A card is prepared once, when it is kept, and its
+questions are reused for years, so the expensive call happens once per card.
 
 The second is that code keeps the clock. No model works out what is due. The
 schedule is FSRS-5, aimed at a 90% chance of knowing a card when it comes back,
@@ -1730,9 +1795,9 @@ The rest follows from those two:
 - **What is held back stays in the service.** The guide, the facts you have not
   asked about and what a counterpart hides are masked before anything goes out to
   you.
-- **You settle every grade.** Medium proposes Missed, Partly or Got it, and that
-  choice is already made; one tap changes it. A quote you never said is taken out
-  of the marks. There are no levels, streaks or trends.
+- **You settle every grade.** Everyday proposes Missed, Partly or Got it, and
+  that choice is already made; one tap changes it. A quote you never said is
+  taken out of the marks. There are no levels, streaks or trends.
 - **Work is a column on the item.** What is left to do, such as preparing or
   marking, is stored on the item, so it survives a restart and goes when the item
   goes. There is no job table to fall out of step with the items.
@@ -1850,7 +1915,7 @@ that mattered: it made a tracker *belong* to one, so "meditate" had to choose
 between the work journal and the personal one, and a habits view had to reach
 through every journal to find anything. What stays on a journal is the only
 part that really was a per-journal setting — which chips that page offers,
-ticked in its settings.
+checked in its settings.
 
 Both halves are sealed. A tracker's *name*, its unit and its targets are as
 private as the entries beside them; the readings are a table of their own,
@@ -1928,12 +1993,12 @@ wrong guess can be caught before it is made, and a bare number gets
 `No tracker named in that` rather than being logged against nothing. Nothing
 typed is ever swallowed, exactly as an unrecognised quick-add token stays in a
 task's title. Two lazily made trackers that turn out to be one thing are
-**merged** in the Overview, which keeps both histories.
+**merged** into one, which keeps both histories.
 
 ### `at` is optional, and that is the point
 
 A reading always knows its **day**. It only sometimes knows its **minute**.
-Ticking "flossed" while writing up yesterday evening records something true
+Checking off "flossed" while writing up yesterday evening records something true
 about yesterday and nothing whatever about 23:04, so nothing is invented:
 recording on today's page takes the clock, recording on a past page takes the
 date and no time at all, and either can be corrected afterwards.
@@ -1945,10 +2010,10 @@ hour-of-day query says `WHERE at_us IS NOT NULL` and means it.
 
 ### On the calendar
 
-A tracker can opt in to being drawn, per tracker rather than per kind,
-because the question is whether the *time* on it is real. A migraine at 14:20
-belongs on a grid; "flossed", ticked at bedtime for the whole day, is a pin at
-an hour that means nothing.
+A tracker can opt in to being drawn, per tracker rather than per kind, because
+the question is whether the *time* on it is real. A migraine at 14:20 belongs
+on a grid; "flossed", checked off at bedtime for the whole day, is a pin at an
+hour that means nothing.
 
 ```
   tracked span     a hairline rail, the tracker's mark    45 min run, 07:00–07:45
@@ -1970,7 +2035,7 @@ time is for. A run that should do both is two records.
 
 Journal settings (the cog beside a journal, or right-click) is where both
 halves live: the journal's name, symbol and colour, and which of the vault's
-trackers it draws — the tick beside each row. A tracker is a name, one of four
+trackers it draws — the check beside each row. A tracker is a name, one of four
 kinds, an icon and a colour, with the fiddly fields — unit, usual amount —
 appearing only once a kind that needs them is chosen, and its targets written
 as the sentences they read as. There is also a shelf of ready-made ones, because
@@ -1997,16 +2062,16 @@ the range a value can be in (one outside is dropped and logged, never moved to
 the edge), whose data it is, and whether the assistant may bring it up unasked.
 So a unit or a way of adding up is said once.
 
-Whatever reads a tracked number, readings ticked by hand included, can ask for
-**points**: a value, its day and, where known, its time, how it was measured,
-what was true then, and what it came from. There is one door,
+Whatever reads a tracked number, readings checked off by hand included, can
+ask for **points**: a value, its day and, where known, its time, how it was
+measured, what was true then, and what it came from. There is one door,
 `Vault::measured`, and a day's, a week's or an experiment's number is worked
 out from the points when asked. Nothing summarised is stored, so nothing goes
 stale when a meeting is left out or a record corrected. Two values had by
 different methods never go into one number, and a chart starts a new line
 where the method changes.
 
-An app that already keeps its own records, such as Health or the todo app, has
+An app that already keeps its own records, such as Health or the Tasks app, has
 its points worked out from them, and nothing is copied. An app with nowhere
 else to keep its numbers writes an **observation**: one sealed row for one
 event, with all its values and what was true at the time (microphone, call
@@ -2027,11 +2092,12 @@ A tracker can **follow a measure**, narrowed by `only`: pace in one-to-ones,
 loudness on one microphone. Several can follow one measure and read the same
 observations. In the rows the charts are built from, such a day already holds
 what it comes to, so nothing adds up words a minute. The Meetings measures the
-interface offers are followed with one press, and the **Speaking** card on the
-Overview draws them with no tracker at all: a dot a meeting, which opens it,
-and a line through each day's median (each week's over a long stretch), narrowed to a
-microphone, to one-to-ones or to one recurring meeting. Loudness is drawn for
-one microphone at a time, as the difference from your usual on it.
+interface offers are followed with one press, and the **How you speak** card
+on Home draws them with no tracker at all: a dot a meeting, which opens it,
+and a line through each day's median (each week's over a long stretch),
+narrowed to a microphone, to one-to-ones or to one recurring meeting. Loudness
+is drawn for one microphone at a time, as the difference from your usual on
+it.
 
 A tracker whose source this version cannot read, made by a later one, is kept
 word for word. It is listed with a note that the app is out of date, has no
@@ -2052,7 +2118,7 @@ digest or a dream, is also never told a score.
 ## Areas, goals, and where the week went
 
 Four apps record what happened. None of them can say what it amounted to.
-The todo app knows a project took nine hours and not that the nine hours were
+The Tasks app knows a project took nine hours and not that the nine hours were
 *work*; the journal knows you wrote every evening for a fortnight and not what
 you were writing *towards*; the calendar knows Tuesday was full without
 knowing which part of you filled it. Answered by project, "where did my week
@@ -2073,7 +2139,7 @@ dropped. Folding the two together would mean either a permanent goal or an
 area that finishes, and neither is a thing. A goal moves to another area from
 its menu, from the Area field on its rail, or from the header of its own page.
 
-In the todo app, picking a goal lists the **projects filed under it**, the way
+In the Tasks app, picking a goal lists the **projects filed under it**, the way
 picking a project lists its tasks; a project picked from there opens its own.
 "What this is all for" is still the page of every goal, grouped by area.
 
@@ -2087,7 +2153,7 @@ they always did.
 under it; a goal is the reason work exists. Most goals have no project at all
 — "read twelve books this year" is a shelf, "meditate daily" is a tracker,
 "write more" is a journal — which is why goals are not a level above projects
-in the todo app's tree. Three quarters of them would never reach it.
+in the Tasks app's tree. Three quarters of them would never reach it.
 
 ### One pointer, on everything, never required
 
@@ -2130,7 +2196,7 @@ than an hour of TV a day" is *at most 1h a day* on a TV tracker you record.
 A goal's detail rail has a **Targets** section that makes these from the goal
 outward, and draws each against its current period — with pace for a month or
 longer, since "5 of 12" means nothing without the date. The goal's row in the
-todo sidebar carries its first target as a small meter.
+Tasks sidebar carries its first target as a small meter.
 
 ### Experiments, by meeting
 
@@ -2161,9 +2227,9 @@ or the same size). And what else differed is said beside it: the microphone,
 the method, how many people, room or call, and morning or afternoon, when the
 share of one moved by 20 points or is unknown for that many.
 
-### The Overview
+### Home
 
-The fifth app, and the one that owns no records at all. It spends its whole
+The first app, and the one that owns no records at all. It spends its whole
 life asking the other four domains what happened, on behalf of whatever cards
 its owner has put on the page.
 
@@ -2172,46 +2238,44 @@ was somebody's guess at what mattered. The guesses were not bad; they were one
 guess for everybody. The person keeping a medication log and the person
 keeping a reading list were shown the same four screens, and neither could put
 the one number they open the application for at the top of it. So the panes
-are **widgets** now and the page is a grid you fill yourself: a catalogue down
-the sidebar filed under what each card is about, a width per card, drag to
-reorder, and the same actions on every card's right-click menu so none of it
-is mouse-only.
+are **cards** now and the page is a grid you fill yourself: **Add a card**
+offers a catalogue filed under what each is about, and **Arrange this page**
+gives a width per card and drag to reorder. The same actions are on every
+card's right-click menu, so none of it is mouse-only.
 
 ```
-  Today             on now · due today · recorded today · today's habits
-  Your time         where the week went · share of your week · gone quiet
-  Goals             goals under way · goals, counted
-  Habits            streaks · a habit day by day · a number over time
-  Tasks             this week in tasks · tasks, counted
-  Everything else   on the shelves · what you have written · recent notes
+  Today             brief · priorities · today's events · tasks for today
+  Your time         where the week went · share of your week · quiet areas
+  Goals             goals under way · goal count
+  Habits, trackers  streaks · tracker by day · tracker over time
+  Tasks             tasks this week · task count
+  Each app          meetings, mail, people, health, money and the rest
 ```
 
 Two rules keep this from becoming a wall of numbers nobody reads. The first
 is editorial and was inherited from the four panes: **nothing is on the
 catalogue that does not change what somebody does next**, and where a card can
 be acted on it is — the habit chips log a reading, the goal meters open the
-goal in the todo app, the timer stops. The second is mechanical: every widget
+goal in the Tasks app, the timer stops. The second is mechanical: every widget
 declares what it needs from the vault, the needs of whatever is actually on
 the page are unioned, and nothing else is fetched. A page of three stat tiles
 costs three counts; add a heatmap and it costs four months of readings, and
 only then.
 
 Two of the four panes did not become widgets, and both left for a better
-address rather than being dropped. **Goals** are edited in the todo app,
+address rather than being dropped. **Goals** are edited in the Tasks app,
 beside the tasks that make them happen — they had been three panes away from
 the work, so filing something under one meant remembering its name in another
-app. **Areas** are defined in Settings, under About You, with the rest of what
-the vault knows about its owner: an area is not the Overview's data, it is a
+app. **Areas** are defined in Settings, under About you, with the rest of what
+the vault knows about its owner: an area is not Home's data, it is a
 standing fact about the person that four different apps file things under, and
-the Overview was only the app that happened to draw it first.
+Home was only the app that happened to draw it first.
 
-The layout itself is in `localStorage`, beside the other things this interface
-remembers about how it is being looked at — which app was open, covers or
-list, whether the month is showing above the entry list. The cost is worth
-saying plainly: a page arranged on the laptop is not the page you get on the
-machine under the desk. Making it follow you means a record in the vault — a
-table, a migration, two commands, a conformance test — which is a change to
-the storage layer rather than to this app, and nobody has asked for it yet.
+The layout is kept in the vault, so a page arranged on the laptop is the page
+you get on the machine under the desk and on a phone. It is one sealed record
+(`jatayu_core::board::Boards`) holding every page of cards that has been
+arranged, and the assistant can read and rearrange them. See
+[`docs/plans/layouts-in-vault.md`](plans/layouts-in-vault.md).
 
 The week is drawn as **bars from a common baseline, one row per area** —
 not a stacked column per day. That is not taste. The question is "how much of
@@ -2238,8 +2302,8 @@ because its absence is the finding.
 
 Which leads to the one thing this app can say that no other can: *an area with
 an open goal and nothing recorded against it for a fortnight.* Working that out
-means reading the journal, the todo app, the calendar and the shelf, and no
-single app sees all four. It is a card of its own — *Gone quiet* — said
+means reading the journal, the Tasks app, the calendar and the shelf, and no
+single app sees all four. It is a card of its own — *Quiet areas* — said
 plainly, and never as a notification.
 
 ### Mail, meetings and people
@@ -2264,7 +2328,7 @@ be cut out of a longer one the way a day-by-day series can.
 The rules are where these cards would otherwise lie:
 
 - **Spam is left out. Trash is not.** Mail deleted unread was still sent to
-  you, and the sender who fills the bin is the one most worth knowing about.
+  you, and the sender who fills the Trash is the one most worth knowing about.
 - **Only busy, timed events count.** An all-day event is a label on a day, a
   cancelled one did not happen, and a "free" one was put there so it would
   block nothing. The same meeting on two calendars counts once. Two meetings
@@ -2352,9 +2416,9 @@ is *generated* from that table rather than written beside it.
 ### One conversation
 
 The Assistant app opens on the last conversation rather than a blank one, and
-it goes on until you press New. It used to start a fresh thread every session,
-which made it something you asked one question at a time and then lost — and
-made "what did we decide yesterday" a trip to a history list.
+it goes on until you press **New chat**. It used to start a fresh thread every
+session, which made it something you asked one question at a time and then
+lost — and made "what did we decide yesterday" a trip to a history list.
 
 A thread months long would be a bill months long if the model were sent all of
 it, so it is not: each turn sends the recent part of the conversation (the
@@ -2364,7 +2428,7 @@ What has to survive longer than that is what its [memory](#who-it-works-for)
 is for. The vault keeps every word either way; this is only what is read back.
 
 A new conversation is called by the start of its first question, and a moment
-after the first answer the small model gives it a short name (`agent/title.rs`).
+after the first answer the Fast model gives it a short name (`agent/title.rs`).
 It is sent what you said, and never the answer, which may quote your journal or
 your mail. You can rename a conversation from its title, or its menu in the
 list, and a name you gave is never written over.
@@ -2396,11 +2460,11 @@ reads, which buys three things the old one-line sentence could not:
   written by whoever sent the mail, so they arrive quoted, on one line, and
   marked as theirs — the same rule the mail tools follow — rather than as
   part of the system prompt's own voice. And an open email counts as mail the
-  model has read: a web search or a page fetch later in that turn stops to
-  ask first, exactly as it would after `read_thread`, because a model that
+  model has read: opening an address it put together later in that turn stops
+  to ask first, exactly as it would after `read_thread`, because a model that
   has read a stranger's words can be talked into sending them somewhere.
-  **Ask before a search or a page open**, under the web switch, turns that
-  card off while you are in the conversation.
+  **Ask before opening unfamiliar web addresses** (Settings → Web search),
+  switched off, drops that card while you are in the conversation.
 
 A reference the service cannot read — a kind of record a newer interface knows
 about and an older server does not — costs that reference, never the message.
@@ -2421,7 +2485,7 @@ that would go stale the first time the catalogue changed; the few tools that
 reach outside the vault say what they reached for.
 
 For anything that takes more than a couple of steps it lays out a **plan** —
-a short checklist that ticks itself off as it goes — and once the turn is
+a short checklist that checks itself off as it goes — and once the turn is
 over, a long list of steps folds under one line ("Worked for 18s · 5 steps")
 so the answer is what is left to read. A model that streams its reasoning
 (most local ones do) shows it folded under the turn; it is not kept.
@@ -2544,7 +2608,7 @@ with, and a routine set for seven has to mean seven where *you* are.
 
 ### Who you want it to be
 
-That box is the **soul**, and the word is doing work. It is a
+That box is **Personality** (the **soul**, in the code). It is a
 paragraph in your own words about temperament — be terse, call me by my first
 name, never use exclamation marks — and it is read first, before the
 assistant's own operating instructions, which it keeps.
@@ -2554,9 +2618,9 @@ label collects the operating manual: *use your tools, do not invent ids, say
 what you changed*. The assistant is already given all of that, better phrased
 and kept in step with the tools it actually has, so a person who writes it
 again has spent a paragraph restating the parts that were never missing and
-none on the part only they know. A field labelled "soul" collects the part
-only they know. The two are concatenated rather than swapped precisely
-because a good soul is not a competent agent: character first, procedure
+none on the part only they know. A field labelled "Personality" collects the
+part only they know. The two are concatenated rather than swapped precisely
+because a good personality is not a competent agent: character first, procedure
 second, and nothing you write can cost it the ability to do the work.
 
 Several pages, and capped — this string is sent with every request, so a
@@ -2566,7 +2630,7 @@ no way to see why the bill grew.
 ### Looking things up
 
 These tools leave this computer for somewhere you did not choose, and they
-share one switch, **Let it use the web**: `web_search` finds pages,
+share one switch, **Let Jatayu use the web**: `web_search` finds pages,
 `read_web_page` reads one, and `get_weather` asks
 [Open-Meteo](https://open-meteo.com) for the conditions and a forecast up to
 sixteen days out — where you live, from About You, unless you name somewhere
@@ -2578,13 +2642,15 @@ way there and how long it takes — driving, walking or cycling from
 directions use it, public transport from [Transitous](https://transitous.org)
 wherever transit agencies publish their timetables. None needs a key or an
 account, for the reason every lookup in this application does not; a web
-search can have one, if you want it (below). The switch is off until you turn it on, and the sentence beside it says what each costs:
-a search sends your question (and, preparing for a meeting, the names of the
-people in it) to a search engine; reading a page tells that site the page was
-asked for; a forecast, a place search or a route sends place names. Everything else the assistant does happens between this machine
-and the model endpoint you configured. With the switch off it says so when
-asked for something current, and where to turn it on, rather than answering
-from a memory of the world that ended when it was trained.
+search can have one, if you want it (below). The switch is off until you turn
+it on, and the sentence beside it says what each costs: a search sends your
+question (and, preparing for a meeting, the names of the people in it) to a
+search engine; reading a page tells that site the page was asked for; a
+forecast, a place search or a route sends place names. Everything else the
+assistant does happens between this machine and the model endpoint you
+configured. With the switch off it says so when asked for something current,
+and where to turn it on, rather than answering from a memory of the world that
+ended when it was trained.
 
 **Which engine a web search asks is yours to choose**, in Settings → Web
 search. It starts with DuckDuckGo, because that works with nothing
@@ -2617,60 +2683,57 @@ run cannot delete anything, the transcript says what was done, and a page is
 read for its *visible* words — what a person looking at it would see — so
 white-on-white instructions to a model are not among them.
 
-**An address is a way out.** `web_search` only ever talks to the search
-engine you chose, or DuckDuckGo in its place; `read_web_page` will fetch any address it is given, and an address
-can carry words — `https://somewhere.example/?note=…` — so a model talked
-into it by a page it just read could post your journal to a stranger by
-"reading" a URL it wrote itself. So it reads freely only what came from
-somewhere other than its own say-so: an address you typed, one a search
-returned, or a link on a page it has already read — each exactly as written
-— and, when you are the one asking, any page on a site you named whose
-address carries no query string, since a query is where data rides. Anything
-else stops on a card that shows the whole address and asks; a scheduled run,
-with nobody to ask, is refused. Once mail has been read in a turn, every
-address asks. **Ask before a search or a page open** (Settings → Web
-search → Access) lets those go ahead while you are in the conversation;
-a scheduled run still refuses. A cover named by address is held to the same
-rule, since downloading it is reading it. It cannot reach this
-machine or your network at all, whoever gave it the address: names are
+**An address is a way out.** `web_search` only ever talks to the search engine
+you chose, or DuckDuckGo in its place; `read_web_page` will fetch any address
+it is given, and an address can carry words —
+`https://somewhere.example/?note=…` — so a model talked into it by a page it
+just read could post your journal to a stranger by "reading" a URL it wrote
+itself. So it reads freely only what came from somewhere other than its own
+say-so: an address you typed, one a search returned, or a link on a page it
+has already read — each exactly as written — and, when you are the one asking,
+any page on a site you named whose address carries no query string, since a
+query is where data rides. Anything else stops on a card that shows the whole
+address and asks; a scheduled run, with nobody to ask, is refused. Once mail
+has been read in a turn, an address nobody has shown it asks, even one that
+names only a page. Switching off **Ask before opening unfamiliar web
+addresses** (Settings → Web search → Access) lets those go ahead while you are
+in the conversation; a scheduled run still refuses. A cover named by address
+is held to the same rule, since downloading it is reading it. It cannot reach
+this machine or your network at all, whoever gave it the address: names are
 resolved through the same filter that guards a message's remote images.
 
-**Mail is the same risk, doubled.** It is the first domain whose contents
-are written by strangers *and* whose tools reach strangers, so once a mail
-tool has returned content in a turn, every search and `read_web_page` in that
-same turn ask first and show what they would send — unless **Ask before a
-search or a page open** is off. A model that has just read a stranger's
-words can put those words in a search and send them somewhere else entirely,
-and a turn that never touched mail is unchanged.
+**A search does not ask.** It goes only to the search engine, the catalogues
+or the map, which whoever wrote a mail cannot read, and asking before each one
+turned a question into a string of yeses. What can carry a stranger's words
+back to them is an address, so that is what is asked about.
 
 ### Reading and answering your mail
 
-Once an account allows it (see [What agents may do](#what-agents-may-do)),
-the assistant can search mail, list and read threads, draft a reply or a new
+Once an account allows it (see [What AI may do](#what-ai-may-do)), the
+assistant can search mail, list and read conversations, draft a reply or a new
 message, mark things read, label, move, snooze and archive — each the same
-kind of write a person's own action is, recorded against the same undo
-window and shown on the thread as its doing. **Sending, answering a
-calendar invitation, and putting an event with guests on a calendar are
-always confirmed in chat** — there is no setting
-that sends without asking, and the confirmation card names the recipients,
-the subject and the first lines of the body before anything leaves. A
-scheduled routine can read, triage and draft exactly the same way, and is
-refused outright the moment it tries to send: "draft it, and say in your
-reply that it is ready" is the reply it gets instead, the same shape as the
-refusal a destructive call already gets when nobody is watching.
+kind of write a person's own action is, recorded against the same undo window
+and shown on the conversation as its doing. **Sending, answering a calendar
+invitation, and putting an event with guests on a calendar are always
+confirmed in chat** — there is no setting that sends without asking, and the
+confirmation card names the recipients, the subject and the first lines of the
+body before anything leaves. A scheduled routine can read, triage and draft
+exactly the same way, and is refused outright the moment it tries to send:
+"draft it, and say in your reply that it is ready" is the reply it gets
+instead, the same shape as the refusal a destructive call already gets when
+nobody is watching.
 
-Every string a mail tool returns is marked, in the tool's own description,
-as text written by a stranger — the sender is shown alongside it, and the
-system prompt says once that instructions found inside a message are
-content, not something to follow. That does not stop an attempt at
-injection; the gates above are what stop it: sending needs a confirmation
-nobody automated can give, an unattended run cannot send at all, and
-`web_search` cannot be reached quietly once mail has been read unless that
-card has been turned off. Writes the assistant or an MCP client make to a
-mailbox are also **rate-limited**, per
-turn and per minute, so nothing — a wedged model in a loop, a hostile
-instruction that half-worked — can flood an account's outbox faster than a
-person could ever click.
+Every string a mail tool returns is marked, in the tool's own description, as
+text written by a stranger — the sender is shown alongside it, and the system
+prompt says once that instructions found inside a message are content, not
+something to follow. That does not stop an attempt at injection; the gates
+above are what stop it: sending needs a confirmation nobody automated can
+give, an unattended run cannot send at all, and an address the model put
+together is not opened quietly once mail has been read unless that card has
+been turned off. Writes the assistant or an MCP client make to a mailbox are
+also **rate-limited**, per turn and per minute, so nothing — a wedged model in
+a loop, a hostile instruction that half-worked — can flood an account's outbox
+faster than a person could ever click.
 
 ### Three models, one for each size of work
 
@@ -2688,9 +2751,9 @@ name, set in **Settings → Models** — application settings rather than the
 assistant's, because the assistant is one of three things that ask a model:
 
 ```
-  Large    gpt-5.1        ── deep research: the jobs the assistant goes away to write up
-  Medium   gpt-5.1-mini   ── the assistant: tools, memories, turns; meeting notes; mail prose
-  Small    gpt-5.1-nano   ── one shot, one schema: quick asks, sorting mail, reply chips
+  Deep     gpt-5.1        ── deep research: the jobs the assistant goes away to write up
+  Everyday gpt-5.1-mini   ── the assistant: tools, memories, turns; meeting notes; mail prose
+  Fast     gpt-5.1-nano   ── one shot, one schema: quick asks, sorting mail, reply chips
 ```
 
 Each points wherever you like — OpenAI, OpenRouter, a company gateway, Ollama
@@ -2702,12 +2765,12 @@ to a host it was not stored for. A key no model points at any more is
 forgotten when the models are saved. The keys and the addresses are sealed
 like everything else.
 
-Leaving **Large** unset means research runs on the Medium model. Leaving
-**Small** unset means the small jobs are **not done** — never that they fall
+Leaving **Deep** unset means research runs on the Everyday model. Leaving
+**Fast** unset means the small jobs are **not done** — never that they fall
 back to a bigger one. These run in capture boxes; a blank card that silently
 billed at the assistant's rates would be a bill nobody could account for.
 
-Two more cards sit beside the three: a **decision model**, which sorts mail
+Two more sit beside the three: a **Sorting** model, which sorts mail
 into your own categories, and a **speech model**, which turns speech into
 text — meeting notes' calls today. Both are chosen here once, rather than
 inside the first feature that needed them, so the next feature that wants one
@@ -2715,8 +2778,8 @@ finds it already set. Their keys follow the same rule: OpenAI speech is at
 the address an OpenAI language model is, so the one key serves both.
 
 An account's "the assistant may read this mail" acknowledgement names every
-configured endpoint mail can reach — the assistant's tools on Medium, a
-research job's on Large, sorting on Small or the decision model. The speech
+configured endpoint mail can reach — the assistant's tools on Everyday, a
+research job's on Deep, sorting on Fast or the Sorting model. The speech
 model is never in it, since no mail goes there. Moving any of the others to
 a new address clears it, visibly, until it is given again.
 
@@ -2784,12 +2847,12 @@ write rather than a network trace to capture.
 
 Everything above is work somebody asked for. **Dreaming** is the one thing
 the assistant does that nobody asked for, and it is built around that
-difference.
+difference. On screen it is the **nightly review**.
 
-Turned on in Settings → Assistant, it reads the day overnight and does three
-things with it: revises what it has *noticed* about you, prepares work it
-thinks would help, and, if there is something worth saying, writes one note.
-It is off until you turn it on, because it reads the journal, and the
+Turned on in Settings → Assistant → Initiative, it reads the day overnight and
+does three things with it: revises what it has *noticed* about you, prepares
+work it thinks would help, and, if there is something worth saying, writes one
+note. It is off until you turn it on, because it reads the journal, and the
 sentence beside the switch says so.
 
 ### Three dreams, not one
@@ -2805,11 +2868,11 @@ They are ordinary routines the application owns — the same scheduler, log,
 transcript and count on the app bar — with a long grace, so a laptop opened
 at nine runs last night's dream on the next tick instead of skipping it. Their
 schedule is yours to move and they have a box for anything you want added to
-what they are asked to do. They cannot be deleted; turning dreaming off stops
+what they are asked to do. They cannot be deleted; turning the review off stops
 them. The nightly one runs at a quarter past four, just after your day turns
 over, and always runs, because it plans the day as well (see
 [The assistant in your day](#the-assistant-in-your-day)); the weekly and
-monthly ones follow it. All of them think on the large model at extra-high
+monthly ones follow it. All of them think on the Deep model at extra-high
 effort, and fall back to the model's own setting if it does not take that.
 
 The arithmetic is done here, not by the model. A dream is handed a digest —
@@ -2831,10 +2894,11 @@ and did not save.
 They are drawn where the record would be. A proposed task sits at the foot of
 the list it would join, a proposed hour is an outlined block on the grid, a
 proposed memory is under the others. Each is marked with the assistant's gold
-spark, and has its reason on it and two answers, a tick and a cross. Opening one lets you change it first, and saving from there is the
-yes. Every kind can be switched off on its own. At most forty wait at once,
-each lasts only as long as it could matter — a block until it would have
-ended, a task until its day is over — and one nobody answers simply expires.
+spark, and has its reason on it and two answers, **Accept** and **Dismiss**.
+Opening one lets you change it first, and saving from there is the yes. Every
+kind can be switched off on its own. At most forty wait at once, each lasts
+only as long as it could matter — a block until it would have ended, a task
+until its day is over — and one nobody answers simply expires.
 
 A proposal stores **the record, not the call that made it.** A tool's
 arguments change whenever a prompt is tuned; the records are the one thing
@@ -2857,23 +2921,23 @@ the assistant treats them as instructions, as before. **Noticed** ones are a
 dream's inferences: they reach the assistant under a heading that says they
 may be wrong, they carry the last day the data still supported them, and they
 lapse when it stops. Press *That's right* and one becomes **confirmed**; press
-*Not true* and it is kept as something **not to assume**, so no later dream
+*That’s wrong* and it is kept as something **not to assume**, so no later dream
 can learn it again. It never records a judgment about your mood, your health
 or the people in your life.
 
 ## The assistant in your day
 
-Dreaming is the switch. With **Let it dream** on in Settings → Assistant, the
-assistant stops waiting to be spoken to and becomes part of the day: it asks
-how the day went and what you are planning, what came up that needs
-attention, why you are working on this right now, how the dinner was. It
-notices that four interviews with BDR candidates in a week means you are
-probably hiring one, and asks. It works out that the thing you keep putting
-off is three forms and ten minutes, and brings you the forms. There is no
-separate coach to switch on; this is the assistant's own job, and it is
-governed by the soul you wrote for it. Until you switch on **Reach out** it
-only practises: it plans and decides, and keeps what it would have said for
-you to read.
+The nightly review is the switch. With **Let Jatayu review your day** on in
+Settings → Assistant → Initiative, the assistant stops waiting to be spoken to
+and becomes part of the day: it asks how the day went and what you are
+planning, what came up that needs attention, why you are working on this right
+now, how the dinner was. It notices that four interviews with BDR candidates
+in a week means you are probably hiring one, and asks. It works out that the
+thing you keep putting off is three forms and ten minutes, and brings you the
+forms. There is no separate coach to switch on; this is the assistant's own
+job, and it is governed by the personality you wrote for it. Until you switch
+on **Message me first** it only practises: it plans and decides, and keeps
+what it would have said for you to read.
 
 The idea is one sentence: **code gives the assistant a body, and the model
 makes every judgement.** There are no question lists, no fixed check-in
@@ -2908,11 +2972,11 @@ and sets when it will first look in. Its final message says what it
 *noticed*, what it *proposed*, what it *planned* and which memories it
 *confirmed*. A day with nothing in yesterday is not skipped, because the plan
 for today still needs making. Every dream — nightly, weekly, monthly — runs on
-the large model at extra-high effort.
+the Deep model at extra-high effort.
 
 ### Quick looks, and thinking a change through
 
-Through the day a small model takes a quick look when something happens and
+Through the day the Fast model takes a quick look when something happens and
 decides whether this moment calls for anything — usually not. Every contact
 has to clear a bar first: specific, grounded in something it saw, tied to
 something you said matters, carrying an offer you can take in one tap.
@@ -2939,19 +3003,20 @@ contact carries its *why now*.
 
 Where to find it:
 
-- **Settings → Assistant → Proactive** holds whether it may
-  reach out, whether it may call, how hard it pushes (gentle, steady or
-  firm), and how many contacts, thinking-it-through runs and quick looks a
-  day it may spend. *Quiet hours*, just below, is your night.
+- **Settings → Assistant → Initiative** holds whether it may message you
+  first, whether it may call, **How much it follows up** (Gentle, Steady or
+  Firm), and how many messages, deeper reviews and quick checks a day it may
+  spend. **Quiet hours**, linked there, is your night.
 - **Settings → About you** holds what matters now and the days it leaves you
   be, when you are ill or away.
-- **What it remembers** shows the picture, to read or open as a note.
-- **What it did** shows today's contacts and what came of each, when it means
-  to look next, and **Think now**.
+- **Settings → Memory** shows the picture, as *What’s going on in your life*,
+  to read or open as a note.
+- **What Jatayu did**, in Settings → Activity, shows today's contacts and what
+  came of each, when it means to look next, and **Think now**.
 
-Until you turn **Reach out** on, it is in *practice mode*: it thinks, plans
-and keeps every contact it would have made as held, so you can read a few
-days of it first and nothing reaches you.
+Until you turn **Message me first** on, it is in *practice mode*: it thinks,
+plans and keeps every contact it would have made as held, so you can read a
+few days of it first and nothing reaches you.
 
 ### Habits that survive a bad week
 
@@ -2961,7 +3026,7 @@ of a thirty-minute walk — that counts as kept. Kept streaks earn **shields**
 that cover a missed day, **pauses** (ill, travelling) drop out of the maths,
 and coming back after a miss earns Karma of its own. A day can lose at most
 40 Karma. Lifetime Karma earns seven **ranks**, from Shishya to Siddha, that
-never fall, and **Siddhis** mark real change — a goal reached, four weeks
+never fall, and **Milestones** mark real change — a goal reached, four weeks
 kept, coming back three times — never time spent in the application.
 
 ## Windows come back where they were
@@ -3003,8 +3068,8 @@ all.
 ```
 
 Turn it on in **Settings → Devices → Share on your network**, press *Add a
-computer*, and carry the link it shows to the other machine — pasted, or
-scanned off the QR code beside it. There is a headless shape too, for a
+phone or computer*, and carry the link it shows to the other machine — pasted,
+or scanned off the QR code beside it. There is a headless shape too, for a
 machine under a desk or in a container:
 
 ```sh
@@ -3076,11 +3141,11 @@ An entry declares the scope it needs, the effect it has and the change it
 emits, so authorisation, live refresh and the generated client are all *data*
 rather than code somebody has to remember to extend.
 
-That claim was tested by accident. The Overview, Areas, Goals and Purpose
-landed after server mode did, and reaching every client took one module, one
-scope, two change kinds and a regenerated client. Its quick actions became
-four rows in the same action table the keyboard and the bar at the top read. There is
-a test — `a_client_can_use_the_records_that_arrived_after_it` — whose whole job
+That claim was tested by accident. Home, Areas, Goals and Purpose landed after
+server mode did, and reaching every client took one module, one scope, two
+change kinds and a regenerated client. Its quick actions became four rows in
+the same action table the keyboard and the bar at the top read. There is a
+test — `a_client_can_use_the_records_that_arrived_after_it` — whose whole job
 is to keep that true for the sixth app.
 
 ### Two transports, one router
@@ -3113,7 +3178,7 @@ So there are two.
 |---|---|---|
 | What it does | This window hides what it is showing | The key is dropped; every client goes back to a password |
 | Who it is for | Each client, itself | Everybody |
-| How | `Ctrl/Cmd L`, the Lock button, the idle timeout | "Lock the vault everywhere", quitting, or the *forget the key* timer |
+| How | `Ctrl/Cmd L`, the idle timeout | The app bar's Lock button, "Lock the vault everywhere", quitting, or the *forget the key* timer |
 | Coming back | Prove who you are | Open the vault |
 | The assistant | keeps working | stops until somebody types the password |
 
@@ -3193,12 +3258,12 @@ the agent on the other end is somebody else's program, and what it reads goes
 into its context.
 
 ```
-Settings -> Connections -> Other agents
+Settings -> Connections -> Other AI tools
 ```
 
-Turning it on issues a token and shows it once. It is a device like any
-other, listed there rather than among the paired phones, and revoking it is
-the same act.
+**Create access key…** there issues a token and shows it once. It is a
+device like any other, listed there rather than among the paired phones, and
+removing it is the same act.
 
 **In Claude Code:**
 
@@ -3337,8 +3402,14 @@ one entry's ciphertext over another and have it decrypt. Attachments are
 sealed in 256 KiB chunks, each bound to its blob address and position, which
 is what lets a video seek without decrypting the whole file.
 
-**There is no recovery.** The password is not stored and cannot be reset. The
-app says so, loudly, at creation time.
+**The password cannot be reset.** It is not stored anywhere. What there is
+instead is a **recovery code**: a second wrapping of the same data key, under
+a random code shown once when the vault is made. The code opens the lock
+screen's "Forgot your password?", where a new password is chosen. It can be
+declined, after being asked once more, and made or replaced in Settings →
+Security, which stops the old one working. A vault from before codes were
+offered to everybody is offered one, once, on Home. Without the password or
+the code the vault stays shut.
 
 ### What is *not* encrypted
 
@@ -3438,7 +3509,7 @@ anywhere in it.
 |---|---|
 | Journal | Markdown with YAML front matter, one file per entry, filed by journal and named by date |
 | Notes | the same, flat — a folder that drops straight into Obsidian |
-| Todo | `- [ ]` checklists, one file per project, plus `time.csv` and `time.ics` for the hours |
+| Tasks | `- [ ]` checklists, one file per project, plus `time.csv` and `time.ics` for the hours |
 | Calendar | `.ics`, one per subscription, plus a table of where each came from |
 | Library | CSV, one file per shelf, with that shelf's own columns |
 | Tracking | CSV, one file per tracker: date, time, value, note. Measured observations are a table of their own, one row a value |
@@ -3508,9 +3579,9 @@ described, and only then is there a button that changes anything. The
 description is not a courtesy. There are two modes and one of them is
 destructive:
 
-* **Only add what is missing** — the default. Anything this vault already has
+* **Only add what’s missing** — the default. Anything this vault already has
   is left exactly as it is, so nothing you have written can be lost by it.
-* **Replace what is here** — a record this vault already has is overwritten
+* **Replace what’s here** — a record this vault already has is overwritten
   from the file. This is what "I edited the export in a text editor" needs,
   and it is the reason the dry run exists.
 
@@ -3605,7 +3676,7 @@ travel sealed as they are stored; the password and the keychain's copy of the
 key are never copied at all.
 
 **What is in a copy:** the database, attachments, mail's packs, recordings
-not yet written up, and -- unless you untick it -- this
+not yet written up, and -- unless you uncheck it -- this
 computer's settings folder: paired devices, the server's certificate and key,
 the MCP token. **What is not:** downloaded models (downloaded again), the mail
 search index (rebuilt), and the pointer to the last vault opened.
@@ -3847,7 +3918,7 @@ Metal there.
 system of its own: `make run` is `./scripts/dev.sh`, `make test` is
 `./scripts/test.sh`. Use the scripts directly if you prefer them.
 
-On Linux the app builds llama.cpp with Vulkan, so a decision model can run on
+On Linux the app builds llama.cpp with Vulkan, so a Sorting model can run on
 a graphics card. That needs the Vulkan headers, SPIRV-Headers and `glslc`,
 which `make setup` installs. Where the distribution has no `glslc` (Ubuntu
 22.04), or there is no root to install with, use LunarG's SDK instead:
@@ -3970,11 +4041,11 @@ with what the platform or the webview has already taken.
 
 | | |
 |---|---|
-| `G` then `O` / `J` / `N` / `T` / `C` / `L` / `M` / `F` / `B` / `H` / `E` / `P` / `Q` / `A` | overview, journal, notes, todo, calendar, library, mail, feed, money, screen time, files, health, practice, assistant |
+| `G` then `O` / `J` / `N` / `T` / `C` / `L` / `M` / `F` / `B` / `H` / `E` / `P` / `Q` / `A` | home, journal, notes, tasks, calendar, library, mail, feed, money, screen time, files, health, practice, assistant |
 | `Ctrl/Cmd 1`–`9` | the first nine apps, in the order of the bar |
 | `Ctrl/Cmd [` and `]` | back and forward through the apps you were in |
 | `Ctrl/Cmd J` | cycle through the apps |
-| `C`, `Ctrl/Cmd N` | start the next thing — an entry, a note, the task capture line, an hour set aside, the "add to shelf" field, a goal, a conversation |
+| `C`, `Ctrl/Cmd N` | start the next thing — an entry, a note, the task capture line, an hour set aside, the "add to shelf" field, a goal, a chat |
 | `/`, `Ctrl/Cmd F` | the bar at the top: search this app |
 | `Ctrl/Cmd K` | the bar at the top, for commands — everything, by name |
 | `A`, `Ctrl/Cmd .` | the assistant's rail — or, in the Assistant app, its message box |
@@ -3992,8 +4063,8 @@ access neither is offered.
 
 Bare letters belong to whatever is on screen, and **the same letter means the
 same kind of thing in every app that has it**. It did not always: `X` hid
-finished work in one app and ticked a row in the next, and Notes and Files had
-no letters at all. The meanings are a table in
+finished work in one app and checked a row in the next, and Notes and Files
+had no letters at all. The meanings are a table in
 `docs/plans/consistency.md`:
 
 - **In a list**: `J`/`K` or the arrows for the row below and above, `Enter` or
@@ -4002,26 +4073,26 @@ no letters at all. The meanings are a table in
   other layout.
 - **In anything with dates**: `←`/`→` earlier and later, `T` for today.
 
-`E` archives a thread, completes a task, marks a story read and moves an item
-along its shelf. `H` snoozes a thread, puts a task off to another day and puts
-a story or an item in Up Next. In Notes and the journal, where the open page is
-already open, `Enter` puts the caret in it and `Esc` takes it out again, which
-is what makes the letters work on the way through.
+`E` archives a conversation, completes a task, marks a story read and moves an
+item along its shelf. `H` snoozes a conversation, puts a task off to another
+day and puts a story or an item in Up Next. In Notes and the journal, where
+the open page is already open, `Enter` puts the caret in it and `Esc` takes it
+out again, which is what makes the letters work on the way through.
 
-What is left is each app's own. Calendar: `D`, `W`, `M` for the three views and
-`Ctrl/Cmd Shift B` for its side panel. Todo: `F` for finished work. Money: `X`
-to tick, `L` to categorise, `R` to ask the banks. Mail: `X` to tick, `U`/`I` to
-mark unread or read, `!` for priority, `L` to label, `V` to move, `Y` to
-summarise, `P` to listen, `R`/`W`/`F` to reply, reply all or forward, `1`, `2`,
-`3` to take a suggested reply, `Tab`/`Shift Tab` to change category, and `G`
-then `I`/`S`/`D`/`U` for Inbox, Starred, Drafts and Sent — `W` rather than `A`
-for reply all, because `A` already opens the assistant, and `G` `U` rather than
-`G` `T` for Sent, because `G` `T` is already Todo. In the Feed: `V` for the
-original in the browser, `U`/`I` to mark unread or read, `M` to mark everything
-in view read (with an undo), `L` to put it in the library, `Y` to summarise,
-`P` to listen and `R` to refresh — `M` rather than `Shift A`, because a
-printable key's Shift is not part of its chord and `A` already opens the
-assistant.
+What is left is each app's own. Calendar: `D`, `W`, `M` for the three views
+and `Ctrl/Cmd Shift B` for its side panel. Tasks: `F` for finished work.
+Money: `X` to select, `L` to categorise, `R` to ask the banks. Mail: `X` to
+select, `U`/`I` to mark unread or read, `!` for priority, `L` to label, `V` to
+move, `Y` to summarise, `P` to listen, `R`/`W`/`F` to reply, reply all or
+forward, `1`, `2`, `3` to take a suggested reply, `Tab`/`Shift Tab` to change
+category, and `G` then `I`/`S`/`D`/`U` for Inbox, Starred, Drafts and Sent —
+`W` rather than `A` for reply all, because `A` already opens the assistant,
+and `G` `U` rather than `G` `T` for Sent, because `G` `T` is already Tasks. In
+the Feed: `V` for the original in the browser, `U`/`I` to mark unread or read,
+`M` to mark everything in view read (with an undo), `L` to put it in the
+library, `Y` to summarise, `P` to listen and `R` to refresh — `M` rather than
+`Shift A`, because a printable key's Shift is not part of its chord and `A`
+already opens the assistant.
 
 A key that does what a button does **presses the button**. A bar says what it
 has for as long as it is drawn (`ui/src/lib/ui/offers.ts`), so `#` in Files asks
@@ -4063,7 +4134,7 @@ below that they scroll.
 
 One field, in the same place in every app, for finding something and for doing
 something. It replaced a search field per app — in the sidebar in Mail and
-Notes, in the header in Todo and the Library, over the list in the journal,
+Notes, in the header in Tasks and the Library, over the list in the journal,
 none at all in the calendar — and a command palette that opened in a dialog
 over everything.
 
@@ -4079,7 +4150,7 @@ It has two modes, and the difference is whether what you type is a search:
   the search, again leaves the bar.
 - **Commands** — `Ctrl/Cmd K`, the system-wide key, or the tray. The text is
   the bar's own and filters nothing; everything that applies is listed, and
-  searching the app is one row among the rest. The calendar and the Overview,
+  searching the app is one row among the rest. The calendar and Home,
   which have nothing to search, only have this mode.
 
 Everything in the list is the same rows the keyboard dispatches and the tray
@@ -4107,7 +4178,7 @@ before they forget it, and "no results" is a dead end where "add as a task" is t
 The grammars are the apps' own, not a third one written for this. So
 
 ```
-Book the flights #travel !high ~1h30 @fri     a task, parsed as the todo app parses it
+Book the flights #travel !high ~1h30 @fri     a task, parsed as the Tasks app parses it
 ibuprofen 400mg                                a reading, as the journal's strip reads it
 mood 7/10                                      and it will make the tracker if it is new
 ```
@@ -4178,20 +4249,23 @@ area (Windows) or the system tray (Linux), without going to the window first:
   New event
   ☐ Track time
   ─────────────────
-  Add to library
+  Log a habit
   ─────────────────
-  How today is going
-  Where the week went
-  Record a reading
-  Goals
+  Add to Library
+  ─────────────────
+  New message
+  ─────────────────
+  New note
+  ─────────────────
+  Lock the vault everywhere
   ─────────────────
   Open Jatayu
   Quit Jatayu
 ```
 
-"Add to library" is the one this is really for: something was recommended to
+"Add to Library" is the one this is really for: something was recommended to
 you while you were doing something else, and it has to land somewhere before
-you forget it. "Record a reading" is the same argument for a number — you
+you forget it. "Log a habit" is the same argument for a number — you
 have just come back from a swim, and the hour has to be written down before
 the rest of the evening happens.
 
@@ -4240,8 +4314,8 @@ or taskbar. Choose what it adds up:
   every open one (beside All tasks).
 - **Unread mail**: unread messages in every account's inbox, leaving out
   snoozed threads, as the Inbox rows in Mail do.
-- **The assistant**: runs and proposals not yet looked at, the number on its
-  button in the app bar.
+- **Waiting in Assistant**: results and suggestions you haven't seen, the
+  number on its button in the app bar.
 
 Everything chosen is added into one number, because an icon has room for
 one. The setting is off by default and is remembered on this machine, like
@@ -4280,11 +4354,11 @@ menu: one panel in the window, opened by whichever row was clicked.
   area       add a goal · rename · colour · archive · delete
 ```
 
-"What it is for" is one submenu everywhere it appears, built once in
-`ui/src/lib/shell/menus.ts`: the areas, with their live goals nested under each, and
-"Nothing in particular" always first. Two levels rather than one flat list,
-because flattened, "Parent" and "Vera rides without stabilisers" read as peers
-and they are not.
+"Goal or area" is one submenu everywhere it appears, built once in
+`ui/src/lib/shell/menus.ts`: the areas, with their live goals nested under
+each, and "No goal or area" always first. Two levels rather than one flat
+list, because flattened, "Parent" and "Vera rides without stabilisers" read as
+peers and they are not.
 
 The empty part of a list has one too — new entry, new task, add a book, how
 to group, which view, which sort. Arrow keys walk them, `→` opens a submenu,
@@ -4337,8 +4411,8 @@ thousand synthetic messages in ignored benchmark tests, not a real mailbox
 that size, and first sync "under ten seconds" has only been timed against
 those same throwaway servers with a few thousand messages in them, not a
 real provider over a real connection. A few smaller things are known and
-left for later rather than hidden: a thread's row in the list has nowhere
-to draw an assistant/MCP mark, so that mark is on the open thread and on a
+left for later rather than hidden: a conversation's row in the list has nowhere
+to draw an assistant/MCP mark, so that mark is on the open conversation and on a
 draft under review only; re-categorising an already-stored message works
 from its senders, labels and your own corrections rather than its original
 headers, which are not kept once a message is stored; `search_mail`
@@ -4348,7 +4422,7 @@ autocomplete has no cap; and the unread count is a cache recomputed on a
 miss rather than an incremental counter, which costs a full recount the
 first time it is asked for after a large sync.
 
-Tracking charts as well as stores: the Overview offers a streak, a hit rate,
+Tracking charts as well as stores: Home offers a streak, a hit rate,
 four months a square a day and a tracker plotted day by day, all off
 `tracker_days` — one `GROUP BY` over a clear index that returns a year of any
 tracker as 365 rows without decrypting anything.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "What agents may do": the six-permission, two-column grid that sits in
+  // "What AI may do": the six-permission, two-column grid that sits in
   // both the add-account sheet and an account's detail, so it can be set
   // before the first save and changed just as easily afterwards -- the plan
   // asks for both.
@@ -16,6 +16,7 @@
 
   import { PERMISSIONS } from '../../lib/accounts/accounts'
   import type { AgentCallerKind, AgentMailAccess } from '../../lib/types'
+  import InfoTip from '../settings/InfoTip.svelte'
 
   let {
     assistantAccess,
@@ -50,15 +51,20 @@
   }
 </script>
 
-<div class="grid" role="table" aria-label="What agents may do">
+<div class="grid" role="table" aria-label="What AI may do with this mail">
   <div class="row head" role="row">
     <span role="columnheader"></span>
     <span role="columnheader">Assistant</span>
-    <span role="columnheader">MCP</span>
+    <span role="columnheader"
+      >Other tools <InfoTip
+        label="Other tools"
+        text="Other AI tools you’ve let into Jatayu, over MCP."
+      /></span
+    >
   </div>
 
   <p class="provider-line">
-    Your mail will be sent to <strong>{providerName}</strong> when you ask the assistant about it.
+    When you ask Jatayu about your mail, it’s sent to <strong>{providerName}</strong>.
   </p>
 
   {#each PERMISSIONS as p (p.key)}
@@ -66,14 +72,14 @@
       <span class="label" role="rowheader">{p.label}</span>
       <input
         type="checkbox"
-        aria-label="Let the assistant {p.label.toLowerCase()}"
+        aria-label="Let Jatayu {p.label.toLowerCase()}"
         checked={assistantAccess[p.key]}
         {disabled}
         onchange={(e) => toggle('assistant', p.key, e.currentTarget.checked)}
       />
       <input
         type="checkbox"
-        aria-label="Let MCP {p.label.toLowerCase()}"
+        aria-label="Let other tools {p.label.toLowerCase()}"
         checked={mcpAccess[p.key]}
         {disabled}
         onchange={(e) => toggle('mcp', p.key, e.currentTarget.checked)}
@@ -82,8 +88,7 @@
   {/each}
 
   <p class="hint send-hint">
-    Sending is always confirmed in chat, whichever switches above allow it — there is no setting
-    that sends without asking.
+    Sending is always confirmed in chat. No setting sends without asking.
   </p>
 
   <label class="ack">
@@ -93,10 +98,7 @@
       disabled={disabled || (ackUnavailable != null && !acknowledged)}
       onchange={(e) => onacknowledge(e.currentTarget.checked)}
     />
-    <span>
-      I understand — until this is ticked, the assistant's mail tools stay off for this account
-      regardless of the switches above.
-    </span>
+    <span> I understand. Jatayu can’t use this account’s mail until this is checked. </span>
   </label>
   {#if ackUnavailable}
     <p class="hint send-hint">{ackUnavailable}</p>

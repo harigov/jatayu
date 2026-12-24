@@ -24,6 +24,7 @@
   // worst of the three.
 
   import { agent } from '../../lib/assistant/agent.svelte'
+  import { models } from '../../lib/models/models.svelte'
   import { lookOf } from '../../lib/assistant/companion'
   import { panels } from '../../lib/ui/panels.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
@@ -53,6 +54,8 @@
   // rather than everybody else seeing it jump.
 
   const bird = $derived(agent.settings === null || lookOf(agent.settings.companion) !== null)
+  /** No model to run on: the fix is under Models, not the Assistant's page. */
+  const noModel = $derived(!models.usable('medium'))
   /** The bird's canvas, in CSS pixels. */
   const BIRD_W = 104
   const BIRD_H = 88
@@ -183,7 +186,7 @@
     class="resizer"
     role="separator"
     aria-orientation="vertical"
-    aria-label="Width of the assistant"
+    aria-label="Width of the Assistant panel"
     aria-valuenow={applied}
     tabindex="0"
     onpointerdown={startResize}
@@ -197,7 +200,7 @@
   <header class="head">
     <IconButton
       icon="layers"
-      label="Past conversations"
+      label="Past chats"
       onclick={() => (showHistory = !showHistory)}
       aria-expanded={showHistory}
     />
@@ -212,7 +215,7 @@
     {/if}
     <IconButton
       icon="plus"
-      label="New conversation"
+      label="New chat"
       onclick={() => void agent.startThread()}
       disabled={agent.busy}
     />
@@ -221,7 +224,7 @@
     {#if app.canShow('assistant')}
       <IconButton
         icon="monitor"
-        label="Open in the Assistant app"
+        label="Open in Assistant"
         class="desktop-only"
         onclick={() => void app.goTo('assistant')}
       />
@@ -237,7 +240,7 @@
   {#if showHistory}
     <div class="history">
       {#if agent.threads.length === 0}
-        <EmptyState lead="No past conversations yet." centred={false} />
+        <EmptyState lead="No past chats yet." centred={false} />
       {:else}
         {#each agent.threads as thread (thread.id)}
           <div class="thread" class:on={thread.id === agent.conversationId}>
@@ -278,14 +281,24 @@
          that fails on the first message. -->
     <div class="unset">
       <!-- No sparkle under a bird: the bird, asleep, is the picture. -->
-      <EmptyState lead="{agent.displayName} is not set up yet." icon={bird ? undefined : sparkle}>
+      <EmptyState
+        lead={noModel ? `Set up ${agent.displayName}` : 'Assistant is off'}
+        icon={bird ? undefined : sparkle}
+      >
         {#snippet note()}
-          Choose a model and add a key in Settings. A model running on this machine — Ollama or LM
-          Studio — needs only its address, and nothing you write leaves the machine.
+          {#if noModel}
+            Choose an AI provider and add its API key. Or run one on this computer with Ollama or LM
+            Studio, so no AI company sees what you write.
+          {:else}
+            Turn it on to ask {agent.displayName} about anything you keep here.
+          {/if}
         {/snippet}
         {#snippet action()}
-          <button class="btn btn-primary" onclick={() => panels.openSettings('assistant')}>
-            Set it up
+          <button
+            class="btn btn-primary"
+            onclick={() => panels.openSettings(noModel ? 'models' : 'assistant')}
+          >
+            {noModel ? 'Set up' : 'Open Settings'}
           </button>
         {/snippet}
       </EmptyState>

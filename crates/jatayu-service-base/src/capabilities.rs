@@ -74,7 +74,7 @@ pub fn refuse_unless(can: bool, what: &str) -> CommandResult<()> {
     } else {
         Err(CommandError::new(
             codes::UNSUPPORTED,
-            format!("{what} isn't available on this device."),
+            format!("{what} isn’t available on this device."),
         ))
     }
 }
@@ -88,7 +88,7 @@ mod tests {
         assert!(refuse_unless(true, "Recording a meeting").is_ok());
         let no = refuse_unless(false, "Recording a meeting").unwrap_err();
         assert_eq!(no.code, codes::UNSUPPORTED);
-        assert_eq!(no.message, "Recording a meeting isn't available on this device.");
+        assert_eq!(no.message, "Recording a meeting isn’t available on this device.");
     }
 
     #[test]

@@ -194,7 +194,7 @@ async fn or_duckduckgo(
         Ok(hits) => Ok(Found {
             hits,
             note: Some(format!(
-                "{} These results are DuckDuckGo's instead.",
+                "{} These results are DuckDuckGo’s instead.",
                 sentence(&failed.message)
             )),
         }),
@@ -391,7 +391,7 @@ async fn get(request: &Request) -> CommandResult<String> {
             codes::NETWORK,
             format!(
                 "DuckDuckGo is turning away searches from this network for now, because it takes \
-                 them for a robot's. Try again later, or search with Brave Search or Exa instead: \
+                 them for a robot’s. Try again later, or search with Brave Search or Exa instead: \
                  {WHERE}."
             ),
         ));
@@ -784,7 +784,7 @@ pub(crate) fn settle_cover(
     let Some(fetched) = fetched else { return };
     let note = match fetched {
         CoverFetch::Failed { reason } => format!(
-            "not saved -- the picture could not be fetched ({}). Everything else was saved; \
+            "not saved: the picture couldn’t be fetched ({}). Everything else was saved; \
              try another picture.",
             reason.trim_end_matches('.')
         ),
@@ -801,7 +801,7 @@ pub(crate) fn settle_cover(
                 Some(Ok(())) => "saved".to_string(),
                 Some(Err(e)) => {
                     tracing::warn!(error = %e, "could not put a fetched cover on its item");
-                    "not saved -- the item could not be updated with it".to_string()
+                    "not saved: the item couldn’t be updated with it".to_string()
                 }
                 None => return,
             }

@@ -86,7 +86,7 @@ pub fn load(bytes: &[u8]) -> Result<Loaded, ParseError> {
         left_out.push("rows or columns past the limit".to_string());
     }
     if !made_here {
-        left_out.insert(0, "its colours, borders and fonts".to_string());
+        left_out.insert(0, "its colors, borders and fonts".to_string());
         left_out.extend(notes.list);
     }
     Ok(Loaded {

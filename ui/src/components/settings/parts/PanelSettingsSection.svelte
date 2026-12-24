@@ -47,17 +47,17 @@
     {
       key: 'notes',
       label: 'Meeting notes and action items',
-      hint: 'A recorded meeting’s notes, with each action item to accept or reject.',
+      hint: 'A recorded meeting’s notes, with each action item to accept or dismiss.',
     },
     {
       key: 'asks',
-      label: 'Assistant questions',
-      hint: 'A yes, no or answer it needs while working alone, or in a chat you’re not viewing.',
+      label: 'Questions from Jatayu',
+      hint: 'When Jatayu needs a yes, no or answer and you aren’t looking.',
     },
   ]
 
   const ROUTE_CHOICES: { value: PanelRoute; label: string }[] = [
-    { value: 'panel', label: 'Panel' },
+    { value: 'panel', label: 'Mini window' },
     { value: 'notification', label: 'System notification' },
   ]
 
@@ -113,7 +113,7 @@
     placeNotice = null
     try {
       await api.panelResetPlace()
-      placeNotice = 'The panel opens in the top-right corner again.'
+      placeNotice = 'The mini window opens in the top-right corner again.'
     } catch (e) {
       placeNotice = errorMessage(e)
     }
@@ -124,9 +124,9 @@
   <!-- Not `desktop-only`: the desktop app in a narrow window is laid out as
        a phone is, and its panel is still there to set. -->
   <SettingsSection
-    title="Panel"
-    note="Cards in a corner of the screen, for what you can deal with in a moment."
-    info="Choose what goes on a card, without coming back to this window, and what stays a notification from your desktop."
+    title="Mini window"
+    note="A small window in a corner, for what you can deal with in a moment."
+    info="Choose what shows in the mini window and what stays a normal notification."
   >
     <!-- Cards for an app that is switched off are never raised, so their
        choice is not offered. -->
@@ -142,8 +142,8 @@
       {#if r.key === 'mail' && settings.mail === 'panel'}
         <ChoiceRow
           child
-          label="Keep mail cards up for"
-          info="A card waits while the pointer is on it or it holds words you have not sent."
+          label="Keep mail up for"
+          info="It stays while your pointer is on it or it has unsent text."
           value={settings.mailSeconds}
           options={durations(MAIL_SECONDS, settings.mailSeconds)}
           disabled={busy}
@@ -152,8 +152,8 @@
       {:else if r.key === 'notes' && settings.notes === 'panel'}
         <ChoiceRow
           child
-          label="Leave action items to decide for"
-          hint="Then the card goes, and what you did not decide waits in Proposals."
+          label="Keep action items up for"
+          hint="Undecided ones then move to Suggestions."
           value={settings.notesSeconds}
           options={durations(NOTES_SECONDS, settings.notesSeconds)}
           disabled={busy}
@@ -163,17 +163,17 @@
     {/each}
 
     <SwitchRow
-      label="Show a card while a meeting is recorded"
-      hint="Time, sound level, your own notes, and questions about what’s been said."
+      label="Show it while a meeting is recorded"
+      hint="Shows the time and sound level, takes notes and answers questions."
       checked={settings.recordingCard}
       disabled={busy}
       onchange={(recordingCard: boolean) => save({ recordingCard })}
     />
 
     <ActionRow
-      label="Panel position"
-      hint={placeNotice ?? 'Drag a card by its top to move it; it opens where you leave it.'}
-      button="Put the panel back in its corner"
+      label="Position"
+      hint={placeNotice ?? 'Drag it by the top to move it. It opens where you left it.'}
+      button="Reset position"
       onclick={resetPlace}
     />
 

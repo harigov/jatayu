@@ -28,7 +28,7 @@
 </script>
 
 <details class="guide">
-  <summary>How to get a client id for {provider === 'google' ? 'Google' : 'Microsoft'}</summary>
+  <summary>How to get a client ID for {provider === 'google' ? 'Google' : 'Microsoft'}</summary>
 
   {#if provider === 'google'}
     <ol>
@@ -36,7 +36,7 @@
         Create a project in the
         <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noreferrer"
           >Google Cloud console</a
-        >, if you do not already have one to use.
+        >, if you don’t have one yet.
       </li>
       <li>
         Enable the
@@ -49,7 +49,7 @@
             href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"
             target="_blank"
             rel="noreferrer">Calendar API</a
-          > since calendar is ticked below{/if}.
+          > for the calendar{/if}.
       </li>
       <li>
         Configure the
@@ -58,17 +58,16 @@
           target="_blank"
           rel="noreferrer">OAuth consent screen</a
         >, and add the Gmail{calendar ? ' and Calendar' : ''} scopes this account needs to it{#if calendar}
-          — for calendar, both <code>calendar.readonly</code> and <code>calendar.events</code>, the
-          second being what lets a new event, or a change to one, be written back{/if}.
+          . For the calendar, add both <code>calendar.readonly</code> and
+          <code>calendar.events</code>, so Jatayu can add and change events{/if}.
       </li>
       <li>
-        Create credentials for a <strong>Desktop app</strong> client — not "Web application", which expects
-        a server to receive the redirect. Copy its client id and client secret into the two fields below.
+        Create a <strong>Desktop app</strong> client, not “Web application”. Copy its client ID and secret
+        into the fields below.
       </li>
       <li class="loud">
-        Publish the app as <strong>"In production"</strong>, not "Testing". This is the step that
-        matters most: a project left in Testing mode has Google expire its refresh token every seven
-        days, so signing in would work once and then quietly stop.
+        Publish the app as <strong>“In production”</strong>, not “Testing”. Don’t skip this: in
+        Testing mode, Google signs you out every seven days.
       </li>
     </ol>
   {:else}
@@ -81,26 +80,24 @@
       </li>
       <li>
         Set supported account types to
-        <strong>"Accounts in any organizational directory and personal Microsoft accounts"</strong>,
-        so both a work address and an outlook.com one can sign in through the same client.
+        <strong>“Accounts in any organizational directory and personal Microsoft accounts”</strong>,
+        so both a work address and an outlook.com one can sign in.
       </li>
       <li>
-        Add a redirect under the <strong>"Mobile and desktop applications"</strong> platform, set to
+        Add a redirect under the <strong>“Mobile and desktop applications”</strong> platform, set to
         <code>http://localhost</code>.
       </li>
       <li>
         Add the delegated permissions <code>IMAP.AccessAsUser.All</code>,
         <code>SMTP.Send</code>{calendar ? ', ' : ' and '}<code>offline_access</code>{#if calendar},
-          and <code>Calendars.ReadWrite</code> — read and write, so events can be added and changed from
-          here as well as shown{/if}.
+          and <code>Calendars.ReadWrite</code>, so Jatayu can add and change events{/if}.
       </li>
       <li>
-        Copy the client id, and a client secret if Entra ID issued one for this registration, into
-        the two fields below.
+        Copy the client ID, and a client secret if Entra ID gave you one, into the fields below.
       </li>
       <li>
-        A work or school tenant's administrator may need to approve this app, or turn on IMAP and
-        SMTP AUTH for the mailbox, before sign-in will work there.
+        At work or school, an administrator may need to approve this app, or turn on IMAP and SMTP
+        AUTH for your mailbox, before you can sign in.
       </li>
     </ol>
   {/if}

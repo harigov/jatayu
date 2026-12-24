@@ -314,7 +314,7 @@
     if (mine !== suggestion) return;
     const now = (text) => [text, () => void send(text, false)];
     const wanted = [
-      now("Summarise this page"),
+      now("Summarize this page"),
       now("What are the key points?"),
     ];
     if (form) wanted.push(now("Help me fill in this form"));

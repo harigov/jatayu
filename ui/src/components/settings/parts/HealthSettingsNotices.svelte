@@ -49,7 +49,7 @@
     const highest = which === 'glucoseLow' ? other : next
     if (lowest !== null && lowest !== undefined && highest !== null && highest !== undefined) {
       if (lowest >= highest) {
-        glucoseProblem = 'The low threshold has to be below the high one.'
+        glucoseProblem = '“Below” must be lower than “Above”.'
         return
       }
     }
@@ -77,21 +77,21 @@
   <SettingsSection title="Reminders">
     <SwitchRow
       label="Remind me when a dose is due"
-      hint="At the time you set for each medicine. It never says whether or how much to take."
+      hint="At the time you set for each medication. It never says whether or how much to take."
       checked={settings.doseReminders}
       onchange={(doseReminders: boolean) => health.patchSettings({ doseReminders })}
     />
     <ChoiceRow
-      label="Body check-in reminder"
-      hint="After you have checked in, a nudge to take a few fresh photos."
+      label="Body photo reminder"
+      hint="After your first check-in, reminds you to take new photos."
       value={settings.bodyCheckinWeeks}
       options={checkins(settings.bodyCheckinWeeks)}
       onchange={(bodyCheckinWeeks: number) => health.patchSettings({ bodyCheckinWeeks })}
     />
     <NumberRow
-      label="Tell me when a source goes quiet"
-      hint="One notice a day until it sends something again."
-      info="How long a source, your phone for one, may send nothing before you are told."
+      label="Tell me when data stops arriving"
+      hint="One notification a day until the source sends again."
+      info="How long a source, such as your phone, can stay silent before you’re notified."
       value={settings.staleHours}
       min={1}
       max={720}
@@ -101,9 +101,9 @@
   </SettingsSection>
 
   <SettingsSection
-    title="Glucose notices"
-    note="Told afterwards, never an alarm: your sensor’s own alarms stay your safety alarm."
-    info="A notice in the app that your glucose went below or above these. Nothing here is advice about what your range should be. Leave one empty for no notice."
+    title="Glucose notifications"
+    note="Sent after the fact. Keep your sensor’s own alarms on."
+    info="Tells you in the app after glucose goes below or above these. Leave one empty for none. This isn’t medical advice."
   >
     <NumberRow
       label="Below"

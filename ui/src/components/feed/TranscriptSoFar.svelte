@@ -59,7 +59,7 @@
   <div class="so-far card">
     {#each parts as part, i (part.fromMs)}
       {#if i === 0 && part.fromMs > 0}
-        <p class="gap">Started near where you are listening. The beginning comes after.</p>
+        <p class="gap">Starting near where you’re listening. The beginning comes after.</p>
       {:else if i > 0}
         <p class="gap">Still to be transcribed, up to {formatDuration(part.fromMs)}.</p>
       {/if}

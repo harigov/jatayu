@@ -77,7 +77,7 @@
   /** A category's name, for the legend and the rows: colour alone is not
    *  how anyone should have to tell them apart. */
   function catName(id: TimelineRun['category']): string {
-    return screentime.categoryOf(id)?.name ?? 'Uncategorised'
+    return screentime.categoryOf(id)?.name ?? 'No category'
   }
 
   /** The categories this day used, in the stack's order. */
@@ -87,7 +87,7 @@
       .filter((c) => used.has(c.id))
       .map((c) => ({ id: c.id, name: c.name }))
     return used.has('') || known.length < used.size
-      ? [...known, { id: null as TimelineRun['category'], name: 'Uncategorised' }]
+      ? [...known, { id: null as TimelineRun['category'], name: 'No category' }]
       : known
   })
 

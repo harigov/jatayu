@@ -24,7 +24,7 @@ export const OPENROUTER_CREDITS_URL = 'https://openrouter.ai/settings/credits'
 
 /** Why Jatayu never offers or accepts these: said wherever OpenRouter is. */
 export const OPENROUTER_PRIVACY =
-  'Jatayu never sends to OpenRouter providers that keep or train on your data.'
+  'OpenRouter is one account for many AI providers. Jatayu only uses ones that don’t keep or train on your data.'
 
 /** Whether this shell can catch the redirect (the desktop and phone apps can; a browser can't). */
 export async function canConnectOpenRouter(): Promise<boolean> {
@@ -39,16 +39,16 @@ export async function canConnectOpenRouter(): Promise<boolean> {
 export function openRouterModelRefusal(model: string): string | null {
   const id = model.trim().toLowerCase()
   if (id.endsWith(':free') || id.endsWith(':batch')) {
-    return 'Jatayu does not use :free or :batch models. Free models are paid for with your data, and Jatayu never sends to OpenRouter providers that keep or train on it.'
+    return 'Jatayu can’t use models ending in :free or :batch. Free models are paid for with your data.'
   }
   return null
 }
 
 /** A plain sentence for what went wrong. */
 function plainly(e: unknown): Error {
-  if (errorCode(e) === 'cancelled') return new Error('The sign-in was cancelled.')
+  if (errorCode(e) === 'cancelled') return new Error('Sign-in canceled.')
   const message = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
-  return new Error(message || 'OpenRouter could not be connected. Try again.')
+  return new Error(message || 'Can’t connect to OpenRouter. Try again.')
 }
 
 /**

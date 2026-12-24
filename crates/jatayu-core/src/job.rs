@@ -225,7 +225,7 @@ impl Probe {
             Probe::Connection { connection, tool, .. } => {
                 format!("calls {} on {}", tool.trim(), connection.trim())
             }
-            Probe::Assistant { how } => format!("asks the assistant: {}", how.trim()),
+            Probe::Assistant { how } => format!("asks Jatayu: {}", how.trim()),
         }
     }
 }
@@ -296,7 +296,7 @@ impl JobRules {
             let grace = jiff::SignedDuration::from_secs(END_GRACE_SECS);
             if until < since - grace {
                 return Err(Error::Invalid(
-                    "a watch cannot stop before it starts: its end is in the past".into(),
+                    "a watch can’t stop before it starts: its end is in the past".into(),
                 ));
             }
             let latest = since.max(Timestamp::now())
@@ -369,7 +369,7 @@ impl JobRules {
             ));
         }
         if self.call_me {
-            parts.push("rings them with it when they are not already talking to you".to_string());
+            parts.push("rings them with it when they aren’t already talking to you".to_string());
         }
         if !self.draft.trim().is_empty() {
             parts.push(format!(
@@ -760,7 +760,7 @@ impl Job {
             JobKind::Research { question, brief } => {
                 if question.trim().is_empty() {
                     return Err(Error::Invalid(
-                        "a research job needs a question: what should it find out?".into(),
+                        "research needs a question: what should Jatayu find out?".into(),
                     ));
                 }
                 if question.len() > MAX_QUESTION_BYTES {
@@ -779,7 +779,7 @@ impl Job {
             }
             JobKind::Task { title, .. } => {
                 if title.trim().is_empty() {
-                    return Err(Error::Invalid("a task job needs the task's title".into()));
+                    return Err(Error::Invalid("this needs the task’s title".into()));
                 }
             }
             JobKind::Watch { what, probe } => {
@@ -799,14 +799,14 @@ impl Job {
                     Probe::Connection { connection, tool, arguments } => {
                         if connection.trim().is_empty() || tool.trim().is_empty() {
                             return Err(Error::Invalid(
-                                "a watch on a connection needs the connection's name and the \
-                                 tool's"
+                                "a watch on a connection needs the connection’s name and the \
+                                 tool’s"
                                     .into(),
                             ));
                         }
                         if !arguments.is_object() {
                             return Err(Error::Invalid(
-                                "a watch's tool arguments must be an object, {} for none".into(),
+                                "a watch’s tool arguments must be an object, {} for none".into(),
                             ));
                         }
                     }
@@ -829,12 +829,12 @@ impl Job {
             JobKind::Follow { connection } => {
                 if connection.trim().is_empty() {
                     return Err(Error::Invalid(
-                        "following needs the connection's name, as Settings shows it".into(),
+                        "following needs the connection’s name, as Settings shows it".into(),
                     ));
                 }
                 if connection.len() > MAX_WHAT_BYTES {
                     return Err(Error::Invalid(format!(
-                        "the connection's name is {} bytes; the limit is {MAX_WHAT_BYTES}",
+                        "the connection’s name is {} bytes; the limit is {MAX_WHAT_BYTES}",
                         connection.len()
                     )));
                 }
@@ -890,7 +890,7 @@ impl Job {
     pub fn cancel(&mut self, reason: impl Into<String>) -> Result<()> {
         if self.status.is_finished() {
             return Err(Error::Invalid(format!(
-                "that job is already {}; there is nothing to cancel",
+                "that work is already {}, so there’s nothing to cancel",
                 self.status.as_str()
             )));
         }
@@ -1693,7 +1693,7 @@ mod tests {
         assert_eq!(ci().in_words(), "calls get_pull_request on Work GitHub");
         assert_eq!(
             look().in_words(),
-            "asks the assistant: Check my inbox for a reply from Sam about the lease"
+            "asks Jatayu: Check my inbox for a reply from Sam about the lease"
         );
     }
 
@@ -1715,7 +1715,7 @@ mod tests {
             full.in_words(Some(&ci()), &utc),
             "tells them: when it finishes or fails; also does this when it has something to \
              tell: read the failing step's log and say why; looks every 2 minutes; stops at \
-             2026-11-20 18:40; rings them with it when they are not already talking to you"
+             2026-11-20 18:40; rings them with it when they aren’t already talking to you"
         );
 
         let plain = JobRules { until: Some(until), ..Default::default() };

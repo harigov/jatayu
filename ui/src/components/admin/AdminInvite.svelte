@@ -104,7 +104,7 @@
       use:focusOnMount
     />
     <p class="hint" class:bad={problem}>
-      {problem ?? 'Lower-case letters, digits, dots, dashes and underscores. They sign in with it.'}
+      {problem ?? 'Lowercase letters, digits, dots, dashes and underscores. They sign in with it.'}
     </p>
 
     <label class="field-label" for="invite-name">Name to show</label>
@@ -128,16 +128,13 @@
 
     <label class="field-label" for="invite-host">They reach this server at</label>
     <input id="invite-host" class="field" bind:value={host} autocomplete="off" spellcheck="false" />
-    <p class="hint">
-      The address goes in the link. If this computer reaches the server by a name only your network
-      knows, give the one they will use.
-    </p>
+    <p class="hint">This goes in their link. Use an address their phone or computer can reach.</p>
 
     {#if admin.error}<p class="error" role="alert">{admin.error}</p>{/if}
     <div class="buttons">
       <button class="btn" type="button" onclick={onclose}>Cancel</button>
       <button class="btn btn-primary" type="submit" disabled={!ready || admin.busy}>
-        Make an invitation
+        Create invitation
       </button>
     </div>
   </form>

@@ -316,13 +316,13 @@ pub(crate) fn clean_device(raw: &str) -> CommandResult<String> {
     if name.chars().count() > MAX_DEVICE {
         return Err(CommandError::new(
             codes::INVALID,
-            format!("a phone's name can be at most {MAX_DEVICE} characters"),
+            format!("a phone’s name can be at most {MAX_DEVICE} characters"),
         ));
     }
     if name.chars().any(char::is_control) {
         return Err(CommandError::new(
             codes::INVALID,
-            "a phone's name cannot hold control characters",
+            "a phone’s name can’t hold control characters",
         ));
     }
     Ok(name.to_string())

@@ -246,10 +246,10 @@ impl ConnectionSignIns {
         let decided = outcome
             .wait_for(|o| o.is_some())
             .await
-            .map_err(|_| HubError::coded(codes::CANCELLED, "the sign-in was cancelled"))?
+            .map_err(|_| HubError::coded(codes::CANCELLED, "the sign-in was canceled"))?
             .clone();
         decided
-            .unwrap_or_else(|| Err(HubError::coded(codes::CANCELLED, "the sign-in was cancelled")))
+            .unwrap_or_else(|| Err(HubError::coded(codes::CANCELLED, "the sign-in was canceled")))
     }
 
     /// Withdraw a sign-in nobody is going to finish. A no-op for one that is
@@ -400,7 +400,7 @@ async fn finish(
     // Withdrawn (or the vault locked) while the exchange was in flight: the
     // token is thrown away rather than sealed into a vault nobody asked.
     if *withdrawn.borrow() {
-        return Err(HubError::coded(codes::CANCELLED, "the sign-in was cancelled"));
+        return Err(HubError::coded(codes::CANCELLED, "the sign-in was canceled"));
     }
 
     let sealed = OAuthGrant {
@@ -435,7 +435,7 @@ fn loopback_error(e: LoopbackError) -> HubError {
             codes::TIMED_OUT,
             "nobody came back from the browser in ten minutes; sign in again",
         ),
-        LoopbackError::Cancelled => HubError::coded(codes::CANCELLED, "the sign-in was cancelled"),
+        LoopbackError::Cancelled => HubError::coded(codes::CANCELLED, "the sign-in was canceled"),
         other => HubError::coded(codes::PROVIDER, other.to_string()),
     }
 }

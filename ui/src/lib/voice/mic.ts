@@ -11,7 +11,7 @@
 // has been awaited.
 
 export const MIC_REFUSED =
-  "Jatayu needs the microphone to hear you. Allow it when asked, or in the phone's settings for the app."
+  'Jatayu needs the microphone to hear you. Allow it when asked, or in the phone’s settings for the app.'
 
 /** The shell's microphone door, where there is one. */
 type JatayuMic = { granted(): boolean; request(): void }

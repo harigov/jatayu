@@ -111,12 +111,12 @@ class Measures {
   async openOrigin(origin: Origin | null | undefined) {
     const nothing = (why: string) => notify.info(why, { key: 'measure:open' })
     if (!origin || origin.kind !== 'transcript') {
-      nothing('There is nothing to open for this one.')
+      nothing('There’s nothing to open for this one.')
       return
     }
     try {
       const note = await api.transcriptNote(origin.id)
-      if (!note) nothing('Its note is no longer here.')
+      if (!note) nothing('Its note is gone.')
       else if (await app.goTo('notes')) await notes.openNote(note)
     } catch (e) {
       await quietly(e)

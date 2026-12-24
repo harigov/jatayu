@@ -117,12 +117,12 @@
 
 <SettingsSection
   title="Voice"
-  info="What the assistant sounds like when you talk to it, with the microphone beside the message box. It is set here once, with its own key."
+  info="How Jatayu sounds when you talk with it, using the microphone beside the message box."
   aside={models.serverOwns('voice') ? serverBadge : undefined}
 >
   <SwitchRow
     label="Use a voice model"
-    hint={draft.voice ? null : 'Off: the assistant has no voice, so it cannot be talked to.'}
+    hint={draft.voice ? null : 'Off: Jatayu has no voice, so you can’t talk with it.'}
     checked={draft.voice != null}
     onchange={(on: boolean) => toggleVoice(on)}
   />
@@ -139,18 +139,18 @@
 
     <LinkRow
       label="Speech model"
-      hint="Talking also needs it, and its speech kit: they are how you are heard."
+      hint="Talking also needs a speech model, so Jatayu can hear you."
       onclick={onspeech}
     />
 
     <ChoiceRow
       label="Where the voice is made"
       hint={t.type === 'local'
-        ? 'Runs here, so what the assistant says is never sent anywhere.'
+        ? 'Runs on this computer, so nothing Jatayu says is sent anywhere.'
         : needsKey
-          ? `What the assistant says is sent to ${voiceProviderLabel(t)}, a sentence at a time.`
+          ? `What Jatayu says is sent to ${voiceProviderLabel(t)}, a sentence at a time.`
           : endpoint
-            ? 'What the assistant says never leaves this computer: the server runs here.'
+            ? 'What Jatayu says stays on this computer, because the server runs here.'
             : null}
       value={t.type}
       options={[
@@ -165,7 +165,7 @@
     {#if t.type === 'local'}
       {#if !models.localVoice}
         <p class="set-pad">
-          This copy of Jatayu cannot make a voice itself. Choose a provider above.
+          This version of Jatayu can’t make a voice on this computer. Choose a provider above.
         </p>
       {/if}
       <div role="radiogroup" aria-label="Voice on this computer" class="set-rows">
@@ -198,7 +198,7 @@
       </div>
       <p class="set-pad">English only. Nothing is spoken until the voice is downloaded.</p>
       {@const speakers = LOCAL_VOICES[t.voice].speakers}
-      <SettingRow label="Speaker" for="voice-speaker">
+      <SettingRow label="Voice" for="voice-speaker">
         <select
           id="voice-speaker"
           class="field set-select"
@@ -216,9 +216,8 @@
       </SettingRow>
       {#if speaksOtherThanEnglish(draft.speech?.language)}
         <p class="set-pad">
-          The speech model is set to “{draft.speech?.language}”, but this voice speaks only English,
-          so replies in another language will sound wrong. OpenAI or a compatible server above can
-          speak it.
+          Your speech language is “{draft.speech?.language}”, but this voice only speaks English.
+          For other languages, choose OpenAI or a compatible server above.
         </p>
       {/if}
     {:else if t.type !== 'builtin'}
@@ -268,7 +267,7 @@
           : null}
         stored={keyed}
         storedNote={sharedNote(voiceProviderLabel(t), shared)}
-        placeholder={needsKey ? 'Its API key' : 'Not needed for a server on this machine'}
+        placeholder={needsKey ? 'Paste your API key' : 'Not needed for a server on this computer'}
         removable={savedVoiceEndpoint === endpoint}
       />
     {/if}
@@ -286,7 +285,7 @@
       />
     </SettingRow>
 
-    <SettingRow label="Hear it" hint="Plays what is saved.">
+    <SettingRow label="Hear it" hint="Plays your saved voice.">
       <button
         class="btn btn-sm btn-outline"
         disabled={tryingVoice || !models.settings?.voice || voiceUnsaved}
@@ -298,13 +297,13 @@
     {#if voiceTried}
       <p class="set-pad" role="status">{voiceTried}</p>
     {:else if voiceUnsaved}
-      <p class="set-pad" role="status">Try it plays what is saved, so save first.</p>
+      <p class="set-pad" role="status">Save first, then try it.</p>
     {/if}
     {#if t.type === 'compatible'}
       <Advanced open>
         <TextRow
           label="Server address"
-          hint="Any server that speaks OpenAI’s speech API. Its address ends in /v1."
+          hint="A server that works like OpenAI’s speech. The address ends in /v1."
           info="For example Kokoro-FastAPI or OpenRouter."
           value={t.baseUrl}
           placeholder="http://localhost:8880/v1"
@@ -318,8 +317,8 @@
 
 <SettingsSection
   title="Pronunciations"
-  note="Words every voice says your way. Saved as you add or remove one."
-  info="Spell how each sounds in plain letters, hyphens between syllables and the stressed one in capitals, like “shiv-AWN” for Siobhan. You can also tell the assistant, while you talk, that it said something wrong."
+  note="Teach Jatayu to say names and words. Changes save right away."
+  info="Spell the sound in plain letters, with the stressed part in capitals: “shiv-AWN” for Siobhan. You can also correct Jatayu while you talk."
 >
   {#if pronunciations.length > 0}
     <ul class="set-list" aria-label="Pronunciations">
@@ -338,7 +337,7 @@
       {/each}
     </ul>
   {:else}
-    <p class="set-pad set-empty">None yet.</p>
+    <p class="set-pad set-empty">No pronunciations yet. Add a name Jatayu gets wrong.</p>
   {/if}
   <div class="set-pad set-inline">
     <input

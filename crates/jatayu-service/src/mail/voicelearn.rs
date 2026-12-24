@@ -722,8 +722,9 @@ async fn learn(
     let origin = Origin::Assistant { conversation: LEARN_CONVERSATION.into() };
     service.check_mail_rate_limit(&origin, &uuid::Uuid::now_v7().to_string())?;
 
-    let client = crate::llm::client_for(chosen)
-        .map_err(|e| CommandError::new(codes::QUICK, format!("could not reach the model: {e}")))?;
+    let client = crate::llm::client_for(chosen).map_err(|e| {
+        CommandError::new(codes::QUICK, format!("couldn’t reach your AI provider: {e}"))
+    })?;
     let user = learn_user_prompt(&before.notes, before.edited, &cases);
     let answer = crate::quick::run_prompt_within(
         client,

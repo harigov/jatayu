@@ -7,7 +7,8 @@
   import { app } from '../../lib/state.svelte'
   import { isFilled, shortcutOf } from '../../lib/ui/topbar'
   import { menu } from '../../lib/ui/menu.svelte'
-  import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import { help } from '../../lib/help/help.svelte'
   import { focusSearch } from '../../lib/shell/shortcuts.svelte'
   import {
     BUTTON,
@@ -103,6 +104,8 @@
     // In the press itself, or a phone does not raise its keyboard.
     run: focusSearch,
   }
+  /** Last in every ⋯, as the `?` is last in a computer's top bar. */
+  const HELP: MenuItem = { label: 'Help', icon: 'help', run: () => help.show() }
 </script>
 
 {#snippet words()}
@@ -220,7 +223,8 @@
       aria-label="More actions"
       aria-haspopup="menu"
       aria-expanded={menu.owner === owner('more')}
-      onclick={(e) => void under(e, 'more', () => moreMenu(spec, fitted.rest, command))}
+      onclick={(e) =>
+        void under(e, 'more', () => [...moreMenu(spec, fitted.rest, command), SEP, HELP])}
     >
       <span class="glyph"><Icon name="more" size={19} /></span>
     </button>

@@ -63,7 +63,7 @@ impl<'a> Reach<'a> {
 /// anywhere but this machine.
 pub(crate) fn validate_server(base_url: &str) -> Result<()> {
     if base_url.trim().is_empty() {
-        return Err(Error::Invalid("a compatible server needs a base URL".into()));
+        return Err(Error::Invalid("a compatible server needs an address".into()));
     }
     LLMProviderConfig { provider: Provider::OpenAi, base_url: Some(base_url.to_string()) }
         .validate()
@@ -81,14 +81,14 @@ mod tests {
     /// Every compatible address that behaves differently: what is typed, what
     /// the endpoint is, whether it needs a key, and what saving it says.
     const SERVERS: &[(&str, Option<&str>, bool, Option<&str>)] = &[
-        ("", None, true, Some("a compatible server needs a base URL")),
-        ("  ", Some("  "), true, Some("a compatible server needs a base URL")),
-        ("/", None, true, Some("the base URL must start with http:// or https://")),
+        ("", None, true, Some("a compatible server needs an address")),
+        ("  ", Some("  "), true, Some("a compatible server needs an address")),
+        ("/", None, true, Some("the address must start with http:// or https://")),
         (
             "gateway.example.com/v1",
             Some("gateway.example.com/v1"),
             true,
-            Some("the base URL must start with http:// or https://"),
+            Some("the address must start with http:// or https://"),
         ),
         ("https://gateway.example.com/v1//", Some("https://gateway.example.com/v1"), true, None),
         (
@@ -96,16 +96,11 @@ mod tests {
             Some("http://gateway.example.com/v1"),
             true,
             Some(
-                "an http:// endpoint would send your API key unencrypted; \
-                 use https:// unless the model runs on this machine",
+                "use an https:// address. With http:// your API key is sent unencrypted, so that is \
+                 only for a model on this computer",
             ),
         ),
-        (
-            "https://a b/v1",
-            Some("https://a b/v1"),
-            true,
-            Some("the base URL cannot contain spaces"),
-        ),
+        ("https://a b/v1", Some("https://a b/v1"), true, Some("the address can’t contain spaces")),
         ("http://localhost:1234/v1/", Some("http://localhost:1234/v1"), false, None),
         ("http://127.0.0.1:8000", Some("http://127.0.0.1:8000"), false, None),
     ];

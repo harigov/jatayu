@@ -116,7 +116,7 @@
     reading
       ? 'Stop reading aloud'
       : canListen
-        ? 'Listen to a summary of this thread'
+        ? 'Listen to a summary'
         : 'Listen to the newest message',
   )
 
@@ -144,7 +144,7 @@
   /** The words, an answer being opened for them, or an answer that could not
    *  be opened -- kept with why, so nothing said is lost. */
   let opening = $state(false)
-  const NOT_OPENED = 'Could not open your reply'
+  const NOT_OPENED = 'Couldn’t open your reply'
   let stuck = $state<{ text: string; heading: string; error: string } | null>(null)
 
   /** What the voice answer is for, fixed when the microphone was pressed:
@@ -200,7 +200,7 @@
       stuck = {
         text,
         heading: NOT_OPENED,
-        error: 'The conversation changed while you were talking.',
+        error: 'You moved to another conversation while you were talking.',
       }
       return
     }
@@ -211,7 +211,7 @@
       // Another sheet left open says nothing about this one: only the reply's
       // own answer does.
       const opened = await mail.reply(aim.messageId, spokenWay === 'all')
-      if (!opened || !mail.composing) throw new Error('The reply could not be opened.')
+      if (!opened || !mail.composing) throw new Error('Couldn’t open the reply. Try again.')
     } catch (e) {
       mailwrite.dropWriteOnNextCompose()
       stuck = { text, heading: NOT_OPENED, error: errorMessage(e) }
@@ -327,7 +327,7 @@
     data-bottom-bar={phone.on ? '' : undefined}
     class:top={!phone.on}
     role="group"
-    aria-label="Answer this conversation"
+    aria-label="Reply to this conversation"
   >
     <div class="voice">
       <div class="head">
@@ -362,7 +362,7 @@
           disabled={opening}
           onclick={cancelVoice}
           title={stuck ? 'Discard' : 'Cancel'}
-          aria-label={stuck ? 'Throw away what you said' : 'Cancel, and throw away what you said'}
+          aria-label="Discard what you said"
         >
           <Icon name="close" size={20} />
         </button>

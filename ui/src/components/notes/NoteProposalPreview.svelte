@@ -48,7 +48,7 @@
     <div class="scroll canvas">
       <div class="page">
         <header class="head">
-          <span class="badge"><Icon name="sparkle" size={12} /> Proposed note</span>
+          <span class="badge"><Icon name="sparkle" size={12} /> Suggested note</span>
           <h1 class="title">{note.title || 'Untitled note'}</h1>
           {#if proposal.why}<p class="why">{proposal.why}</p>{/if}
           {#if note.tags.length > 0}
@@ -68,7 +68,7 @@
           <p class="body">Nothing written yet.</p>
         {/each}
         <p class="wordcount">{plural(text.split(/\s+/).filter(Boolean).length, 'word')}</p>
-        <p class="accepts">Accepting saves this as a note you can edit.</p>
+        <p class="accepts">Accept to save it. You can edit it after.</p>
       </div>
     </div>
 
@@ -82,7 +82,7 @@
         aria-expanded={choosing}
         onclick={toggleReasons}
       >
-        Decline
+        Dismiss
       </button>
       <button class="btn btn-outline" disabled={busy} onclick={accept}>Accept</button>
     </footer>

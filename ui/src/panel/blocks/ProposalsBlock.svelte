@@ -46,8 +46,8 @@
             <button
               type="button"
               class="round reject"
-              title="Decline"
-              aria-label="Decline: {item.title}"
+              title="Dismiss"
+              aria-label="Dismiss: {item.title}"
               disabled={view.locked}
               onclick={() => ondecide(item, 'rejected')}
             >
@@ -70,7 +70,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5 10 17l8.5-9.5" /></svg>
               Added
             {:else}
-              Declined
+              Dismissed
             {/if}
           </span>
         {/if}

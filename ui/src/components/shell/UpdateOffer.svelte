@@ -24,8 +24,8 @@
     downloading: 'Downloading the new version',
     backingUp: 'Backing up your vault',
     installing: 'Installing',
-    waiting: 'Installed. Jatayu starts again when your meeting or conversation is over',
-    restarting: 'Starting again',
+    waiting: 'Installed. Jatayu restarts after your meeting or chat',
+    restarting: 'Restarting',
   }
 
   /** What pressing the button does to the vault, and to whoever is here. */
@@ -66,11 +66,12 @@
         <p class="hint">Your vault is backed up first.</p>
       {:else if offer.installs && (status.backup === 'notSetUp' || status.backup === 'locked')}
         <p class="hint">
-          A new version can change {needed ? 'the vault on this computer' : 'your vault'} so that an older
-          one no longer opens it, and
+          After updating, older versions may not open {needed
+            ? 'the vault on this computer'
+            : 'your vault'}.
           {status.backup === 'locked'
-            ? 'the vault has to be unlocked to be backed up first.'
-            : 'backups are not set up, so there will be no copy from before.'}
+            ? 'Unlock it first so it can be backed up.'
+            : 'Backups aren’t set up, so there’s no copy from before.'}
           {#if status.backup === 'notSetUp' && !needed}
             <button class="link" type="button" onclick={() => panels.openSettings('backup')}>
               Set up backups
@@ -92,11 +93,11 @@
           >
             Download
           </button>
-          <small>This copy was not put here by an installer, so it cannot update itself.</small>
+          <small>This copy can’t update itself. Download the new version and install it.</small>
         {/if}
         {#if !needed}
           <button class="btn" type="button" onclick={() => void updates.skip(!offer.skipped)}>
-            {offer.skipped ? 'Remind me about it' : 'Skip this version'}
+            {offer.skipped ? 'Remind me again' : 'Skip this version'}
           </button>
         {/if}
       </div>

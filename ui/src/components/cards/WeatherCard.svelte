@@ -81,9 +81,9 @@
 
 <!-- ── Weather ──────────────────────────────────────────────────── -->
 {#if overview.weatherNoLocation}
-  <p class="dim">Add where you live in Settings to see the weather here.</p>
+  <p class="dim">See the weather here. Tell Jatayu the town or city you live in.</p>
   <button class="btn btn-outline btn-sm action" onclick={() => panels.openSettings('profile')}>
-    Set your location
+    Add your city
   </button>
 {:else if overview.weather}
   {@const w = overview.weather}
@@ -147,7 +147,7 @@
     {/if}
   </div>
 {:else if overview.weatherError}
-  <p class="dim">Could not load the weather. {overview.weatherError}</p>
+  <p class="dim">Can’t load the weather. {overview.weatherError}</p>
 {:else}
   <Loading label="Loading the weather…" />
 {/if}

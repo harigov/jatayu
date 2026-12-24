@@ -234,7 +234,7 @@ fn client_for(credential: Credential, server: &Uri) -> CommandResult<Client> {
     if plain_http_refused(server) {
         return Err(CommandError::new(
             codes::INVALID,
-            "this calendar server's address starts with http://, which would send the account's \
+            "this calendar server’s address starts with http://, which would send the account’s \
              password unencrypted; use https:// unless the server is on this computer, your own \
              network or your tailnet",
         ));
@@ -369,7 +369,7 @@ fn describe<E: std::fmt::Display>(e: WebDavError<E>) -> CommandError {
     match &e {
         WebDavError::BadStatusCode(status) if status.as_u16() == 401 => CommandError::new(
             codes::FORBIDDEN,
-            "the CalDAV server refused this account's credential",
+            "the CalDAV server refused this account’s credential",
         ),
         // The transport's own failure: the request never got an answer.
         WebDavError::Request(_) => CommandError::new(
@@ -411,7 +411,7 @@ pub async fn discover(
         .map_err(|e| {
             CommandError::new(
                 codes::NETWORK,
-                format!("could not find this account's CalDAV principal: {e}"),
+                format!("could not find this account’s CalDAV principal: {e}"),
             )
         })?
         .map(|uri| uri.path().to_string())
@@ -428,7 +428,7 @@ pub async fn discover(
         .ok_or_else(|| {
             CommandError::new(
                 codes::NOT_FOUND,
-                "this account's CalDAV server offers no calendar home",
+                "this account’s CalDAV server offers no calendar home",
             )
         })?;
 

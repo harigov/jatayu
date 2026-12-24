@@ -247,8 +247,8 @@ const EMAIL_ACCOUNT: &str = "Which of their mail accounts to email from, by addr
      the first one.";
 
 const MODEL: &str = "Which of their models it runs on, as set up in Settings \u{2192} Models: \
-     large for work that needs the most thought, medium (the assistant's own, and the default) \
-     for most, small for something quick and simple. Only if they ask.";
+     large is Deep, for the hardest work; medium, the default, is Everyday; small is Fast. \
+     Only if they ask.";
 
 const MODELS: [&str; 3] = ["large", "medium", "small"];
 
@@ -588,8 +588,8 @@ fn run_update_routine(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 fn refuse_if_dream(routine: &Routine) -> Result<()> {
     if routine.kind.is_dream() {
         return Err(Error::Invalid(
-            "a dream's schedule and grace can be changed directly in Settings; it cannot be \
-             proposed as a change for somebody to accept."
+            "the nightly review's schedule and grace can be changed directly in Settings; they \
+             cannot be proposed as a change for somebody to accept."
                 .into(),
         ));
     }
@@ -621,8 +621,8 @@ fn build_update_routine(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Built>
 fn refuse_delete_if_dream(routine: &Routine) -> Result<()> {
     if routine.kind.is_dream() {
         return Err(Error::Invalid(
-            "a dream is set up by the application when dreaming is switched on and cannot be \
-             deleted on its own; turn dreaming off in Settings to remove it."
+            "a review is set up when the nightly review is turned on and can’t be deleted on \
+             its own; turn the nightly review off in Settings → Assistant to remove it."
                 .into(),
         ));
     }

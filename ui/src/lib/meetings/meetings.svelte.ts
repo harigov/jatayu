@@ -331,9 +331,7 @@ class MeetingsState {
     try {
       vp = await api.voiceEnrol(20)
     } catch {
-      throw new Error(
-        'Recording your voice needs the desktop app’s microphone access, which is not in this build yet.',
-      )
+      throw new Error('Can’t record your voice here. Use the desktop app and allow the microphone.')
     }
     await this.loadVoiceprints()
     return vp

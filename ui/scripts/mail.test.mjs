@@ -322,7 +322,7 @@ assert.equal(
 assert.deepEqual(
   CATEGORY_TABS.map((t) => t.key),
   ['priority', 'important', 'other', 'newsletter', 'promotion', 'notification'],
-  'Priority leads, ahead of Important -- mirrors Category::ALL in jatayu_core::mail',
+  'Priority leads, ahead of People -- mirrors Category::ALL in jatayu_core::mail',
 )
 
 const catSettings = (extra = {}) => ({
@@ -443,7 +443,7 @@ assert.equal(
 )
 assert.match(
   deleteCategoryProblem(SORT_CATEGORIES, SORT_CATEGORIES[0]) ?? '',
-  /Priority.*before removing/,
+  /Needs you before removing/,
   'the last category of a kind says why it cannot go',
 )
 assert.equal(deleteCategoryProblem(SORT_CATEGORIES, SORT_CATEGORIES[4]), null)
@@ -453,7 +453,7 @@ assert.equal(
 )
 assert.equal(
   categoryPreviewSentence({ archive: 0, trash: 0, keepNewest: 0, spread: false }),
-  'Right now this would not change anything.',
+  'Right now this wouldn’t change anything.',
 )
 assert.equal(
   categoryPreviewSentence({ archive: 1, trash: 0, keepNewest: 0, spread: false }),
@@ -592,8 +592,8 @@ assert.equal(remoteImagesAllowed(settings, 'not-an-address'), false, 'no domain 
 // ── Marks from origin ────────────────────────────────────────────────
 
 assert.equal(originPhrase({ type: 'person' }), null, 'a person needs no mark')
-assert.equal(originPhrase({ type: 'assistant', conversation: 'c' }), 'the assistant')
-assert.equal(originPhrase({ type: 'mcp', client: 'Claude Desktop' }), 'an MCP client')
+assert.equal(originPhrase({ type: 'assistant', conversation: 'c' }), 'Jatayu')
+assert.equal(originPhrase({ type: 'mcp', client: 'Claude Desktop' }), 'a connected app')
 assert.equal(originPhrase({ type: 'routine', run: 'r' }), 'a routine')
 
 assert.equal(
@@ -603,7 +603,7 @@ assert.equal(
     at: '2026-09-01T00:00:00Z',
     state: { type: 'done' },
   }),
-  'Archived by the assistant',
+  'Archived by Jatayu',
 )
 assert.equal(
   recentActionLine({
@@ -612,7 +612,7 @@ assert.equal(
     at: '2026-09-01T00:00:00Z',
     state: { type: 'done' },
   }),
-  'Moved by an MCP client',
+  'Moved by a connected app',
 )
 assert.equal(
   recentActionLine({
@@ -621,7 +621,7 @@ assert.equal(
     at: '2026-09-01T00:00:00Z',
     state: { type: 'failed', permanent: true, message: 'over quota' },
   }),
-  "Couldn't archive it: over quota",
+  'Couldn’t archive it: over quota',
 )
 assert.equal(
   recentActionLine({
@@ -1628,7 +1628,7 @@ assert.equal(followUpScope(null), null)
     'one waiting section, then nudges, then the dates -- and r1 only at the top',
   )
   const labels = drawn.filter((r) => r.type === 'header').map((r) => r.label)
-  assert.deepEqual(labels.slice(0, 2), ['Waiting on you · 2', 'Follow up'])
+  assert.deepEqual(labels.slice(0, 2), ['Your turn · 2', 'Follow up'])
   // `MailView`'s own `rowKey`: two rows with one key freeze a keyed list.
   const keys = drawn.map((r) => (r.type === 'header' ? `header:${r.key}` : r.thread.id))
   assert.equal(new Set(keys).size, keys.length, 'no key twice')
@@ -1651,7 +1651,7 @@ assert.equal(followUpScope(null), null)
     'nothing at the top: the date sections alone',
   )
 
-  // Invitations join replies in the one "Waiting on you" section, a thread
+  // Invitations join replies in the one "Your turn" section, a thread
   // in both drawn once as an invitation, and urgents go to the top.
   const inviteThread = (id, extra = {}) => ({
     ...waiting(id, 'reply', extra),
@@ -1716,7 +1716,7 @@ assert.equal(followUpScope(null), null)
       .filter((r) => r.type === 'header')
       .map((r) => r.label)
       .slice(0, 2),
-    ['Waiting on you · 3', 'Follow up'],
+    ['Your turn · 3', 'Follow up'],
     'the waiting heading counts both',
   )
   const urgent = inviteThread('u1', { lastDate: '2026-09-14T08:00:00' })
@@ -1755,8 +1755,8 @@ assert.equal(followUpScope(null), null)
   )
 
   // How long each has waited.
-  assert.equal(followUpPill({ kind: 'reply', since: '2026-09-10T09:00:00' }, now), 'Reply')
-  assert.equal(followUpPill({ kind: 'nudge', since: '2026-09-10T09:00:00' }, now), 'Nudge · 4d')
+  assert.equal(followUpPill({ kind: 'reply', since: '2026-09-10T09:00:00' }, now), 'Needs reply')
+  assert.equal(followUpPill({ kind: 'nudge', since: '2026-09-10T09:00:00' }, now), 'No reply · 4d')
   assert.equal(followUpDays('2026-09-14T09:00:00', now), 1, 'an hour is a day, never none')
   assert.equal(followUpDays('not a date', now), 1)
   assert.match(waitingSinceLabel('2026-09-14T08:30:00', now), /^since \d/, 'today: the time')
@@ -1842,11 +1842,11 @@ assert.equal(followUpScope(null), null)
   assert.equal(agoLabel(ago(3 * 24 * 60 + 5), now), '3 days ago')
 
   // Which model decides.
-  assert.equal(followUpModelLine('small'), 'Follow-ups are decided on the Small model.')
-  assert.equal(followUpModelLine('decision'), 'Follow-ups are decided on the decision model.')
+  assert.equal(followUpModelLine('small'), 'Your Fast model picks follow-ups.')
+  assert.equal(followUpModelLine('decision'), 'Your Sorting model picks follow-ups.')
   assert.equal(
     followUpModelLine('decision', 'd3-mini on this computer'),
-    'Follow-ups are decided on the decision model (d3-mini on this computer).',
+    'Your Sorting model (d3-mini on this computer) picks follow-ups.',
   )
   assert.equal(followUpModelLine(null), null, 'none to ask: followUpHint says so')
 
@@ -1867,35 +1867,35 @@ assert.equal(followUpScope(null), null)
   const none = { asked: 0, found: 0, marked: 0, waitingForSorting: 0, waitingForTurn: 0 }
   assert.equal(
     followUpAccountLine(account(), now),
-    'Looked 3 min ago · 9 asked · 2 to follow up · 41 set aside by the rules · 5 waiting for sorting',
+    'Checked 3 min ago · 9 checked · 2 to follow up · 41 skipped as automated · 5 waiting for sorting',
   )
   assert.equal(
     followUpAccountLine(account({ found: 0, waitingForSorting: 0 }), now),
-    'Looked 3 min ago · 9 asked · 41 set aside by the rules',
+    'Checked 3 min ago · 9 checked · 41 skipped as automated',
     'a count of nothing is left out',
   )
   assert.equal(
     followUpAccountLine(account({ ...none, waitingForSorting: 12 }), now),
-    'Looked 3 min ago · 12 waiting for sorting',
+    'Checked 3 min ago · 12 waiting for sorting',
   )
   assert.equal(
     followUpAccountLine(account({ waitingForTurn: 12 }), now),
-    'Looked 3 min ago · 9 asked · 2 to follow up · 41 set aside by the rules · 5 waiting for sorting · 12 waiting their turn',
+    'Checked 3 min ago · 9 checked · 2 to follow up · 41 skipped as automated · 5 waiting for sorting · 12 still to check',
     'threads left for a later look come last',
   )
   assert.equal(
     followUpAccountLine(account({ ...none, waitingForTurn: 12 }), now),
-    'Looked 3 min ago · 12 waiting their turn',
+    'Checked 3 min ago · 12 still to check',
     'something waiting its turn is not nothing to ask about',
   )
   assert.equal(
     followUpAccountLine(account(none), now),
-    'Looked 3 min ago · nothing to ask about',
+    'Checked 3 min ago · nothing new to check',
     'looked, and there was nothing: said, not left hanging after the time',
   )
   assert.equal(
     followUpAccountLine(account({ ...none, lookedAt: null, fullLookAt: null }), now),
-    'Not looked at yet',
+    'Not checked yet',
   )
 
   // Why no model can be asked, for the pane.
@@ -1948,7 +1948,7 @@ assert.equal(followUpScope(null), null)
   }
   assert.match(
     followUpStall(allHeld, true),
-    /^No mail account is ready for follow-ups\./,
+    /^Follow-ups need two things/,
     'all of them held back, for reasons of their own: one sentence for All inboxes',
   )
 }

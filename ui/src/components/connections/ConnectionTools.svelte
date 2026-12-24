@@ -81,12 +81,12 @@
               value={row.policy}
               options={POLICIES.map((p) => ({ value: p.value, label: p.label, title: p.hint }))}
               onchange={(policy: ToolPolicy) => void connections.setPolicy(id, t.name, policy)}
-              label="What happens when the assistant uses {t.name}"
+              label="What happens when Jatayu uses {t.name}"
             />
             {#if row.chosen}
               <button
                 class="btn btn-sm"
-                title="Follow the tool’s own hints again"
+                title="Back to the default"
                 onclick={() => void connections.setPolicy(id, t.name, null)}
               >
                 Reset

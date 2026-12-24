@@ -18,7 +18,7 @@ use std::path::Path;
 /// was, with the day it was eaten (in `zone`, the person's own, as the Files
 /// app shows every time).
 pub(super) fn meal_title(meal: &crate::health::Meal, zone: &TimeZone) -> String {
-    let day = meal.at.to_zoned(zone.clone()).date().strftime("%-d %B %Y");
+    let day = meal.at.to_zoned(zone.clone()).date().strftime("%B %-d, %Y");
     let name = match meal.name.trim() {
         "" => meal.slot.word(),
         name => name,
@@ -27,12 +27,12 @@ pub(super) fn meal_title(meal: &crate::health::Meal, zone: &TimeZone) -> String 
 }
 
 pub(super) fn unavailable(path: &str, reason: &str) -> Error {
-    Error::Invalid(format!("the files folder at {path} is not available: {reason}"))
+    Error::Invalid(format!("the files folder at {path} isn’t available: {reason}"))
 }
 
 pub(super) fn not_there(entry: &FileEntry) -> Error {
     Error::Invalid(format!(
-        "{} is not in the files folder (it is missing); forget it, or put it back",
+        "{} isn’t in the files folder (it is missing); forget it, or put it back",
         entry.name
     ))
 }
@@ -67,7 +67,7 @@ pub(super) fn validate_file_name(name: &str) -> Result<String> {
     if disk::is_skipped(&name) {
         return Err(Error::Invalid(format!(
             "{name:?} is a name the folder ignores (hidden files, and the leftovers of sync \
-             and download tools), so it could not be kept there"
+             and download tools), so it couldn’t be kept there"
         )));
     }
     Ok(name)

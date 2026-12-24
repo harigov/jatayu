@@ -51,7 +51,7 @@
 <!-- ── This week, in tasks ───────────────────────────────────────── -->
 {#if widget.type === 'weekTasks'}
   {#if weekTasks.scheduled === 0}
-    <StatTile value="0 of 0" note="Nothing is dated to this week." />
+    <StatTile value="0 of 0" note="No tasks due this week." />
   {:else}
     <div class="week" data-fill>
       <div class="week-head">
@@ -64,7 +64,7 @@
         />
         <StatTile
           value="{weekTasks.done} of {weekTasks.scheduled}"
-          note="dated to this week, and done"
+          note="tasks due this week are done"
         />
       </div>
       <div class="foot">
@@ -81,7 +81,7 @@
     <p class="dim">Tasks aren’t available on this device.</p>
   {:else if todayRows.length === 0}
     <p class="dim">
-      {overview.loading ? 'Reading the list…' : 'Nothing is due today, and nothing has slipped.'}
+      {overview.loading ? 'Reading the list…' : 'Nothing due today or overdue.'}
     </p>
   {:else}
     <ul class="plain">

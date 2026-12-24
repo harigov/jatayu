@@ -78,7 +78,7 @@ pub async fn post_notification(
     if deliver(&app, &key, &title, &body, url.as_deref(), private).await {
         Ok(())
     } else {
-        Err(CommandError::new(codes::UNSUPPORTED, "the desktop did not take the notification"))
+        Err(CommandError::new(codes::UNSUPPORTED, "the desktop didn’t take the notification"))
     }
 }
 

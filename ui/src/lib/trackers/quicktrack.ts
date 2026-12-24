@@ -197,15 +197,15 @@ function newTarget(name: string, measured: Measured | null): Target {
  */
 export function describeQuickTrack(parsed: QuickTrack): string {
   const { target, value } = parsed
-  if (!target) return parsed.rest ? 'No tracker named in that' : ''
+  if (!target) return parsed.rest ? 'Add a name, like “swim 60min”' : ''
 
   if (target.kind === 'existing') {
     const t = target.tracker
-    if (!isManual(t)) return `“${t.name}” is worked out for you, not recorded by hand`
-    if (t.kind === 'check') return `${t.name} — done`
+    if (!isManual(t)) return `Jatayu works out “${t.name}” for you. You can’t log it.`
+    if (t.kind === 'check') return `${t.name}: done`
     const unit = t.unit ? ` ${t.unit}` : ''
-    if (t.kind === 'scale') return `${t.name} — ${value} out of ${t.scaleMax}`
-    return `${t.name} — ${format(value)}${unit}`
+    if (t.kind === 'scale') return `${t.name}: ${value} out of ${t.scaleMax}`
+    return `${t.name}: ${format(value)}${unit}`
   }
 
   // A new tracker says so, and says what it will be: the one moment to
@@ -218,7 +218,7 @@ export function describeQuickTrack(parsed: QuickTrack): string {
         : target.unit
           ? `in ${target.unit}`
           : 'a number'
-  return `New tracker “${target.name}” (${what}) — ${
+  return `New tracker “${target.name}” (${what}): ${
     target.trackerKind === 'check' ? 'done' : format(value)
   }`
 }

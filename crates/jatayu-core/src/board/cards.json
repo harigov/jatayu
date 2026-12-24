@@ -3,7 +3,7 @@
     {
       "key": "brief",
       "label": "Brief",
-      "note": "The newest brief the assistant wrote: the day in a sentence, its counts and timeline, and the full brief in an expandable panel.",
+      "note": "Your day in a sentence, with a timeline. Open it to read the whole brief.",
       "app": "assistant",
       "size": "large",
       "sizes": [
@@ -20,7 +20,7 @@
     {
       "key": "karma",
       "label": "Karma",
-      "note": "What each day came to, a square a day: earned for what you did, lost for the habits you are breaking.",
+      "note": "Karma for each day, a square a day. Habits you’re breaking take it away.",
       "app": "overview",
       "size": "large",
       "sizes": [
@@ -37,7 +37,7 @@
     {
       "key": "practice",
       "label": "Practice",
-      "note": "The cards to go over today, and the cases you have open.",
+      "note": "Flashcards due today, and the cases you have open.",
       "app": "practice",
       "size": "small",
       "sizes": [
@@ -54,7 +54,7 @@
     {
       "key": "priorities",
       "label": "Priorities",
-      "note": "What matters this month, this week and today, in your own words. Click one to change it.",
+      "note": "What matters this month, this week and today, in your own words.",
       "app": "assistant",
       "size": "medium",
       "sizes": [
@@ -72,7 +72,7 @@
     {
       "key": "growth",
       "label": "One thing to try",
-      "note": "The one small thing the assistant suggests today, with what it noticed -- and, when it is due, how the last one went.",
+      "note": "One small thing to try today, and later, how it went.",
       "app": "assistant",
       "size": "medium",
       "sizes": [
@@ -89,8 +89,8 @@
     },
     {
       "key": "todayEvents",
-      "label": "Today's events",
-      "note": "What is on the calendar today, with the one under way picked out.",
+      "label": "Today’s events",
+      "note": "Today’s events, with the one happening now highlighted.",
       "app": "calendar",
       "size": "medium",
       "sizes": [
@@ -108,7 +108,7 @@
     {
       "key": "todayTasks",
       "label": "Tasks for today",
-      "note": "Open tasks due today and the ones that have slipped, each ready to tick off.",
+      "note": "Tasks due today and overdue ones, ready to check off.",
       "app": "todo",
       "size": "medium",
       "sizes": [
@@ -125,8 +125,8 @@
     },
     {
       "key": "whatsGoingOn",
-      "label": "What's going on",
-      "note": "What you are in the middle of these days: projects, what you are reading and watching, the goals you are working on.",
+      "label": "What’s going on",
+      "note": "Projects, goals, books and shows you’re in the middle of.",
       "app": "overview",
       "size": "large",
       "sizes": [
@@ -142,8 +142,8 @@
     },
     {
       "key": "onNow",
-      "label": "On now",
-      "note": "What is being tracked this minute, and a way to stop it.",
+      "label": "Timer",
+      "note": "The timer that’s running, and a button to stop it.",
       "app": "calendar",
       "size": "small",
       "sizes": [
@@ -160,7 +160,7 @@
     {
       "key": "dueToday",
       "label": "Due today",
-      "note": "Open tasks dated today, and whether any have already slipped.",
+      "note": "How many tasks are due today, and how many are overdue.",
       "app": "todo",
       "size": "small",
       "sizes": [
@@ -177,7 +177,7 @@
     {
       "key": "recordedToday",
       "label": "Time logged today",
-      "note": "Hours you have logged so far, against the hours you set aside.",
+      "note": "Time you’ve logged today, next to the time you planned.",
       "app": "calendar",
       "size": "small",
       "sizes": [
@@ -193,8 +193,8 @@
     },
     {
       "key": "habitsToday",
-      "label": "Today's habits",
-      "note": "Every tracker as a chip, ticked or not, with its streak.",
+      "label": "Today’s habits",
+      "note": "Check off today’s habits and see your streaks.",
       "app": "overview",
       "size": "large",
       "sizes": [
@@ -211,7 +211,7 @@
     {
       "key": "planTomorrow",
       "label": "Plan for tomorrow",
-      "note": "Tomorrow's proposed tasks and time, so you can answer them all before bed.",
+      "note": "Tasks and time blocks Jatayu suggests for tomorrow.",
       "app": "calendar",
       "size": "medium",
       "sizes": [
@@ -228,7 +228,7 @@
     {
       "key": "weather",
       "label": "Weather",
-      "note": "Current conditions where you live, with air quality and the next couple of days.",
+      "note": "Weather and air quality where you live, and the next few days.",
       "app": "overview",
       "size": "medium",
       "sizes": [
@@ -246,7 +246,7 @@
     {
       "key": "areaBalance",
       "label": "Where the week went",
-      "note": "One bar per area: what you recorded, against what you planned.",
+      "note": "Time logged against time planned, for each area of your life.",
       "app": "calendar",
       "size": "large",
       "sizes": [
@@ -262,8 +262,8 @@
     },
     {
       "key": "weekInWords",
-      "label": "The week, in words",
-      "note": "Two sentences about what changed, written by the quick model from the totals above.",
+      "label": "Week in words",
+      "note": "Two sentences on what changed this week, written by a small AI model.",
       "app": "overview",
       "size": "medium",
       "sizes": [
@@ -280,7 +280,7 @@
     {
       "key": "areaShare",
       "label": "Share of your week",
-      "note": "The same hours as a single bar, so the proportions are the point.",
+      "note": "How your week’s hours divide between your areas.",
       "app": "calendar",
       "size": "medium",
       "sizes": [
@@ -296,8 +296,8 @@
     },
     {
       "key": "neglected",
-      "label": "Gone quiet",
-      "note": "Areas with a goal still open and nothing recorded against it.",
+      "label": "Quiet areas",
+      "note": "Areas with an open goal and no time logged for two weeks.",
       "app": "calendar",
       "size": "medium",
       "sizes": [
@@ -314,7 +314,7 @@
     {
       "key": "goalProgress",
       "label": "Goals under way",
-      "note": "How far through each open goal its tasks have got.",
+      "note": "How many of each goal’s tasks are done.",
       "app": "overview",
       "size": "medium",
       "sizes": [
@@ -330,8 +330,8 @@
     },
     {
       "key": "goalTally",
-      "label": "Goals, counted",
-      "note": "How many you are pursuing, and how many you have finished.",
+      "label": "Goal count",
+      "note": "Goals you have open, and how many you’ve finished.",
       "app": "overview",
       "size": "small",
       "sizes": [
@@ -348,7 +348,7 @@
     {
       "key": "habitStreaks",
       "label": "Streaks",
-      "note": "Every tracker, longest chain first, with how often it is kept.",
+      "note": "Your longest streaks first, and how often you keep each habit.",
       "app": "overview",
       "size": "medium",
       "sizes": [
@@ -364,8 +364,8 @@
     },
     {
       "key": "habitHeatmap",
-      "label": "A habit, day by day",
-      "note": "Four months of one tracker, a square a day.",
+      "label": "Tracker by day",
+      "note": "One habit or tracker over four months, a square a day.",
       "app": "overview",
       "size": "large",
       "sizes": [
@@ -381,8 +381,8 @@
     },
     {
       "key": "trackerChart",
-      "label": "A number over time",
-      "note": "Pages, minutes, glasses — one tracker plotted day by day.",
+      "label": "Tracker over time",
+      "note": "One tracker charted by day: pages, minutes, glasses.",
       "app": "overview",
       "size": "medium",
       "sizes": [
@@ -402,8 +402,8 @@
     },
     {
       "key": "weekTasks",
-      "label": "This week, in tasks",
-      "note": "What was dated to this week, and how much of it is done.",
+      "label": "Tasks this week",
+      "note": "Tasks due this week, and how many are done.",
       "app": "todo",
       "size": "medium",
       "sizes": [
@@ -419,8 +419,8 @@
     },
     {
       "key": "taskTally",
-      "label": "Tasks, counted",
-      "note": "Open, finished, and how many hours have gone into them.",
+      "label": "Task count",
+      "note": "Open and finished tasks, and the time logged on them.",
       "app": "todo",
       "size": "small",
       "sizes": [
@@ -458,7 +458,7 @@
     {
       "key": "meetingLoad",
       "label": "Time in meetings",
-      "note": "Hours under a calendar event, a day or a week at a time, overlaps counted once.",
+      "note": "Hours in meetings by day or week. Overlaps count once.",
       "app": "calendar",
       "size": "medium",
       "sizes": [
@@ -479,8 +479,8 @@
     },
     {
       "key": "speaking",
-      "label": "Speaking",
-      "note": "How you spoke in each recorded meeting: pace, pauses, loudness and more, a dot a meeting.",
+      "label": "How you speak",
+      "note": "Pace, pauses, loudness and more in your recorded meetings.",
       "app": "calendar",
       "size": "medium",
       "sizes": [
@@ -501,7 +501,7 @@
     {
       "key": "importantMail",
       "label": "Important mail",
-      "note": "Priority and important mail that is unread or waiting on your reply.",
+      "note": "Priority and important mail that’s unread or waiting on your reply.",
       "app": "mail",
       "size": "small",
       "sizes": [
@@ -520,7 +520,7 @@
     {
       "key": "mailFollowUps",
       "label": "Mail to follow up",
-      "note": "Who is waiting on your reply, whose reply you are waiting on, and for how long.",
+      "note": "Who’s waiting on your reply, whose you’re waiting on, and for how long.",
       "app": "mail",
       "size": "small",
       "sizes": [
@@ -539,7 +539,7 @@
     {
       "key": "snoozedMail",
       "label": "Snoozed mail",
-      "note": "What you put off, soonest back first, and when each one returns.",
+      "note": "Snoozed mail, and when each one comes back.",
       "app": "mail",
       "size": "small",
       "sizes": [
@@ -625,7 +625,7 @@
     {
       "key": "mailCounts",
       "label": "Mail at a glance",
-      "note": "Waiting on you, to follow up, in the Screener and unread, each opening its list.",
+      "note": "Counts of mail to answer, follow up, screen and read. Select one to see it.",
       "app": "mail",
       "size": "large",
       "sizes": [
@@ -643,7 +643,7 @@
     {
       "key": "mailArrivals",
       "label": "Mail arriving",
-      "note": "What reached the Inbox each day of the last fortnight, personal and bulk.",
+      "note": "Mail that reached your Inbox in the last two weeks, personal and bulk.",
       "app": "mail",
       "size": "large",
       "sizes": [
@@ -661,7 +661,7 @@
     {
       "key": "mailNoisy",
       "label": "Noisy senders",
-      "note": "Who sent the most this week and how much of it you opened; click one to see their mail.",
+      "note": "Who sent the most this week, and how much of it you opened.",
       "app": "mail",
       "size": "large",
       "sizes": [
@@ -679,7 +679,7 @@
     {
       "key": "mailSuggestions",
       "label": "Mail suggestions",
-      "note": "One-click ways to clear the Inbox out; click one to see the mail it is about.",
+      "note": "Quick ways to clear out your Inbox.",
       "app": "mail",
       "size": "large",
       "sizes": [
@@ -697,7 +697,7 @@
     {
       "key": "mailWorthALook",
       "label": "Worth a look",
-      "note": "A few threads worth opening that are not waiting on you.",
+      "note": "A few conversations worth opening that aren’t waiting on you.",
       "app": "mail",
       "size": "medium",
       "sizes": [
@@ -738,7 +738,7 @@
     {
       "key": "peopleDue",
       "label": "Who to get in touch with",
-      "note": "Contacts past due for a catch-up, by how often you meant to.",
+      "note": "People you’re overdue to catch up with.",
       "app": "library",
       "size": "medium",
       "sizes": [
@@ -756,7 +756,7 @@
     {
       "key": "meetWith",
       "label": "Who you meet with most",
-      "note": "Hours in meetings with each person. An all-hands is not time with anybody.",
+      "note": "Hours in meetings with each person. Big meetings are left out.",
       "app": "calendar",
       "size": "medium",
       "sizes": [
@@ -852,7 +852,7 @@
     {
       "key": "healthTrends",
       "label": "Health trends",
-      "note": "How the measures you follow have moved over recent weeks.",
+      "note": "How your readings have moved over recent weeks.",
       "app": "health",
       "size": "large",
       "sizes": [
@@ -870,7 +870,7 @@
     {
       "key": "healthInsights",
       "label": "Health insights",
-      "note": "What changed between the last week and the weeks before it.",
+      "note": "What changed in your health in the last week.",
       "app": "health",
       "size": "medium",
       "sizes": [
@@ -981,7 +981,7 @@
     {
       "key": "healthGlucose",
       "label": "Glucose today",
-      "note": "Time in range and the day split by band.",
+      "note": "Time in your target range, and the rest of the day around it.",
       "app": "health",
       "size": "medium",
       "sizes": [
@@ -999,7 +999,7 @@
     },
     {
       "key": "healthTiming",
-      "label": "Medicine timing",
+      "label": "Medication timing",
       "note": "Notes on doses taken early, late or close together.",
       "app": "health",
       "size": "medium",
@@ -1055,7 +1055,7 @@
     {
       "key": "screenToday",
       "label": "Screen time today",
-      "note": "How long you have been at a screen so far today, and what took most of it.",
+      "note": "How long you’ve been at a screen today, and what took most of it.",
       "app": "screentime",
       "size": "small",
       "sizes": [
@@ -1072,7 +1072,7 @@
     {
       "key": "screenGlance",
       "label": "Screen time at a glance",
-      "note": "How long you were at a screen, against the stretch before, and what a day comes to.",
+      "note": "Your screen time compared with the period before, and your daily average.",
       "app": "screentime",
       "size": "large",
       "sizes": [
@@ -1091,7 +1091,7 @@
     {
       "key": "screenWhen",
       "label": "When you were at a screen",
-      "note": "A day hour by hour, or a week or month day by day, in the colours of what it went on.",
+      "note": "Hour by hour or day by day, colored by what you were doing.",
       "app": "screentime",
       "size": "large",
       "sizes": [
@@ -1109,7 +1109,7 @@
     {
       "key": "screenCategories",
       "label": "Screen time by category",
-      "note": "How the time divides between work, news, video and the rest. Click one to see only it.",
+      "note": "How the time divides between work, news, video and the rest. Select one to see only it.",
       "app": "screentime",
       "size": "medium",
       "sizes": [
@@ -1164,8 +1164,8 @@
     },
     {
       "key": "reading",
-      "label": "Reading",
-      "note": "What is unread in the Feed, folder by folder, and the few stories to open first.",
+      "label": "Unread in the Feed",
+      "note": "Unread stories by folder, and a few to start with.",
       "app": "feed",
       "size": "medium",
       "sizes": [
@@ -1183,7 +1183,7 @@
     {
       "key": "feedGlance",
       "label": "Feed at a glance",
-      "note": "Unread, lined up, in progress, and how much you read this week.",
+      "note": "Unread, Up Next, in progress and this week’s reading.",
       "app": "feed",
       "size": "large",
       "sizes": [
@@ -1201,7 +1201,7 @@
     {
       "key": "feedActivity",
       "label": "Reading and listening",
-      "note": "Stories read and episodes heard, a day at a time over the last fortnight.",
+      "note": "Stories read and episodes played each day for two weeks.",
       "app": "feed",
       "size": "medium",
       "sizes": [
@@ -1236,8 +1236,8 @@
     },
     {
       "key": "feedBacklog",
-      "label": "Piling up",
-      "note": "The sources with the most unread, and how old their oldest unread story is.",
+      "label": "Unread piling up",
+      "note": "Sources with the most unread, and the oldest story in each.",
       "app": "feed",
       "size": "medium",
       "sizes": [
@@ -1255,7 +1255,7 @@
     {
       "key": "moneyMonth",
       "label": "Money this month",
-      "note": "What came in, what went out, and what is left over so far this month.",
+      "note": "What came in, what went out and what’s left over so far this month.",
       "app": "money",
       "size": "small",
       "sizes": [
@@ -1367,7 +1367,7 @@
     {
       "key": "moneyCategories",
       "label": "Spending by category",
-      "note": "This month, the biggest category first. Click one to see its transactions.",
+      "note": "This month, the biggest category first. Select one to see its transactions.",
       "app": "money",
       "size": "medium",
       "sizes": [
@@ -1404,7 +1404,7 @@
     {
       "key": "moneyMerchants",
       "label": "Who you paid most",
-      "note": "The shops and companies the most went to.",
+      "note": "Where most of your money went.",
       "app": "money",
       "size": "medium",
       "sizes": [
@@ -1427,7 +1427,7 @@
     {
       "key": "moneyHeatmap",
       "label": "Spending by day",
-      "note": "A square a day, darker the more was spent.",
+      "note": "A square a day. Darker means you spent more.",
       "app": "money",
       "size": "large",
       "sizes": [
@@ -1521,7 +1521,7 @@
     {
       "key": "moneySubscriptions",
       "label": "Subscriptions",
-      "note": "What they come to a month, the dearest, and any that are new or went up.",
+      "note": "Monthly total, the most expensive, and any new or raised prices.",
       "app": "money",
       "size": "medium",
       "sizes": [
@@ -1762,13 +1762,6 @@
         "days": null
       },
       {
-        "id": "karma:1",
-        "type": "karma",
-        "size": "large",
-        "subject": null,
-        "days": null
-      },
-      {
         "id": "todayEvents:1",
         "type": "todayEvents",
         "size": "medium",
@@ -1813,6 +1806,13 @@
       {
         "id": "habitsToday:1",
         "type": "habitsToday",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "karma:1",
+        "type": "karma",
         "size": "large",
         "subject": null,
         "days": null

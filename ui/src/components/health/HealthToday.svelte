@@ -76,7 +76,7 @@
         <p class="stale" role="status">
           <Icon name="info" size={15} />
           <span>
-            Some sources have gone quiet: {stale.map((s) => `${s.name} (${heard(s)})`).join(', ')}.
+            Nothing new from {stale.map((s) => `${s.name} (${heard(s)})`).join(', ')}.
             <button class="link" onclick={openSettings}>Open Health settings</button>
           </span>
         </p>

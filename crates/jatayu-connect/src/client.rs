@@ -42,7 +42,7 @@ const MAX_SERVER_TEXT_BYTES: usize = 8 * 1024;
 /// What is appended to a description whose schema was too big to keep, so
 /// that a model reading it knows the arguments are not described.
 const SCHEMA_DROPPED_NOTE: &str =
-    " [This tool's input schema was too large to keep; its arguments are not described here.]";
+    " [This tool’s input schema was too large to keep; its arguments aren’t described here.]";
 
 const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_INFO: &str = "io.modelcontextprotocol/clientInfo";
@@ -201,7 +201,7 @@ impl Client {
             object @ Value::Object(_) => object,
             _ => {
                 return Err(ConnectError::Protocol(
-                    "a tool's arguments must be a JSON object".into(),
+                    "a tool’s arguments must be a JSON object".into(),
                 ));
             }
         };
@@ -299,7 +299,7 @@ async fn handshake(
                 .and_then(Value::as_str)
                 .ok_or_else(|| {
                     ConnectError::Protocol(
-                        "the server's answer to initialize named no protocol version".into(),
+                        "the server’s answer to initialize named no protocol version".into(),
                     )
                 })?
                 .to_string();
@@ -307,7 +307,7 @@ async fn handshake(
             // here is confused, and so would this client be.
             if !SUPPORTED_VERSIONS[1..].contains(&version.as_str()) {
                 return Err(ConnectError::Protocol(format!(
-                    "the server chose protocol revision {version}, which this client does not speak"
+                    "the server chose protocol revision {version}, which this client doesn’t speak"
                 )));
             }
             transport.use_protocol(&version, false);

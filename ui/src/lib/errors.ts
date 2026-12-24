@@ -106,7 +106,16 @@ export function gapOf(e: unknown): VersionGap | null {
  */
 export function errorMessage(e: unknown): string {
   const raw = e instanceof Error ? e.message : String(e)
-  return quotaSentence(raw) ?? raw
+  return quotaSentence(raw) ?? tidy(raw)
+}
+
+/** An older service’s "invalid data: " and a record’s id, neither of which is
+ *  for a person. What is left starts with a capital, as a sentence does. */
+function tidy(raw: string): string {
+  const said = raw
+    .replace(/^invalid data:\s*/i, '')
+    .replace(/ ?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '')
+  return said.replace(/^[a-z](?=[a-z ])/, (first) => first.toUpperCase())
 }
 
 /**

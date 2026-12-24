@@ -1069,7 +1069,7 @@ async fn run(
             // said as the service says it, which names where to fix it.
             tracing::info!(error = %e, "a dictation could not be written up");
             let message = if e.code == codes::QUICK {
-                "The model could not write it up. You can copy what was heard.".to_string()
+                "Jatayu couldn’t write it up. You can copy what was heard.".to_string()
             } else {
                 e.message
             };
@@ -1117,7 +1117,7 @@ async fn run(
         Put::Typed => Ok(()),
         // Never pasted as well: a desktop that was only slow would then have
         // typed it twice.
-        Put::Unknown => Err("The desktop did not say whether it was typed.".to_string()),
+        Put::Unknown => Err("The desktop didn’t say whether it was typed.".to_string()),
         Put::Refused => {
             let token = locked(&app).token.clone();
             paste::paste(&app, &result, token).await
@@ -1286,7 +1286,7 @@ async fn hear(
             }
             Err(_) => {
                 tracing::warn!("the last of a voice typing was not worked out in time");
-                return Err("The speech model did not finish in time.".to_string().into());
+                return Err("The speech model didn’t finish in time.".to_string().into());
             }
         };
         match message {
@@ -1529,7 +1529,7 @@ async fn copy(app: &AppHandle, copied: bool) {
         // select the text from.
         let inner = locked(app);
         if inner.last.as_ref().is_some_and(|t| t.seq == seq) {
-            let note = format!("Could not copy it: {why}.");
+            let note = format!("Couldn’t copy it: {why}.");
             panel::update(app, CARD, |shown| shown.body = Some(note));
         }
         return;
@@ -1616,14 +1616,14 @@ pub async fn set_voice_typing_settings(
     };
     // One key cannot start two things -- while both are switched on.
     if claim.is_some() && crate::writing::configured_shortcut() == claim {
-        return Err(CommandError::new("invalid", "that is already writing help's shortcut"));
+        return Err(CommandError::new("invalid", "that is already writing help’s shortcut"));
     }
     // The talk key is a fourth that cannot share it. Where the combination is
     // already registered the desktop's claim succeeds without registering
     // anything, so without this the key would go on starting a conversation
     // while this setting said it was voice typing's.
     if claim.is_some() && talk_shortcut() == claim {
-        return Err(CommandError::new("invalid", "that is already the talk key's shortcut"));
+        return Err(CommandError::new("invalid", "that is already the talk key’s shortcut"));
     }
     save_config(&config).map_err(|e| CommandError::new("voice-typing", e))?;
     let hotkeys = app.state::<Hotkeys>();
@@ -1872,7 +1872,7 @@ mod tests {
 
     #[test]
     fn a_failure_says_why_and_offers_the_text_to_copy() {
-        let why = "the desktop would not let Jatayu type here";
+        let why = "the desktop wouldn’t let Jatayu type here";
         let panel = card(&failed(Some(why), Some("Dear Sam,")));
         assert_eq!(panel.tone, Tone::Trouble);
         assert_eq!(panel.title, why);

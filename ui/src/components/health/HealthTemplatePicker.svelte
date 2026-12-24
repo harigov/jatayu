@@ -60,16 +60,20 @@
   }
   function shown(t: CareTarget, v: number | null | undefined): string {
     if (v == null) return ''
-    const n = t.measure.type === 'metric' && !isShare(t) ? health.toDisplay(t.measure.metric, v) : v
+    // A share is kept as 0..=1 and read and typed as a percentage.
+    const n = isShare(t)
+      ? v * 100
+      : t.measure.type === 'metric'
+        ? health.toDisplay(t.measure.metric, v)
+        : v
     return String(Math.round(n * 100) / 100)
   }
   function stored(t: CareTarget, raw: string): number | null {
     const n = Number(raw.replace(',', '.'))
     if (raw.trim() === '' || !Number.isFinite(n)) return null
+    if (isShare(t)) return Math.min(100, Math.max(0, n)) / 100
     const units = health.settings?.units
-    return t.measure.type === 'metric' && !isShare(t) && units
-      ? fromDisplay(t.measure.metric, n, units)
-      : n
+    return t.measure.type === 'metric' && units ? fromDisplay(t.measure.metric, n, units) : n
   }
   function statWords(t: CareTarget): string {
     if (t.measure.type !== 'metric') return 'latest result'
@@ -124,7 +128,7 @@
   let diagnosed = $state('')
   let busy = $state(false)
   let failed = $state(false)
-  const FAILED = 'The condition could not be added. Try again.'
+  const FAILED = 'Couldn’t add the condition. Try again.'
 
   function unitFor(days: number): Unit {
     if (days % 365 === 0) return 'years'
@@ -255,7 +259,7 @@
 
   const watching = $derived.by((): string[] => {
     const c = chosen
-    return c ? c.plan.watch.map((m) => measureName(c.plan, m)) : []
+    return c ? [...new Set(c.plan.watch.map((m) => measureName(c.plan, m)))] : []
   })
 </script>
 
@@ -266,13 +270,11 @@
       {#if !phone.on}<button class="btn btn-sm" onclick={onclose}>Cancel</button>{/if}
     </div>
     <p class="hint">
-      A template fills in what is usually worth watching: readings, targets, tests and the questions
-      worth tracking. You choose what to keep before anything is added, and the plan is yours to
-      change afterwards.
+      A template suggests readings, targets, tests and symptoms to watch. You choose what to add.
     </p>
 
     {#if health.templates.length === 0}
-      <p class="quiet">No templates are available.</p>
+      <p class="quiet">No templates yet. Go back and add a condition of your own.</p>
     {:else}
       <ul class="cards">
         {#each health.templates as t (t.key)}
@@ -300,12 +302,12 @@
     </div>
     <p class="hint">{chosen.summary}</p>
     <p class="hint">
-      Everything below is a suggestion. Untick what you do not want and change what you do. Targets
-      are yours to set with your clinician. This is not medical advice.
+      These are suggestions. Uncheck what you don’t want and change the rest. Set targets with your
+      doctor. Not medical advice.
     </p>
 
     {#if watching.length > 0}
-      <p class="watch"><b>It will watch:</b> {watching.join(', ')}.</p>
+      <p class="watch"><b>Watches:</b> {watching.join(', ')}.</p>
     {/if}
 
     <label class="field-label diag" for="tp-diagnosed">Diagnosed (optional)</label>
@@ -337,7 +339,7 @@
               </span>
             </label>
             {#if t.useReferenceRange}
-              <span class="refnote">Uses each report’s own reference range</span>
+              <span class="refnote">Uses the normal range on each report</span>
             {:else}
               <span class="bounds">
                 <label class="bound">
@@ -381,7 +383,7 @@
                 {#if row.test.afterChangeDays != null}
                   <span class="rsub">
                     Also checked after a change of dose of a {row.test.afterChangeTag || 'related'}
-                    medicine.
+                    medication.
                   </span>
                 {/if}
               </span>
@@ -426,10 +428,7 @@
     <!-- Symptoms -->
     {#if symptoms.length > 0}
       <h3 class="eyebrow section">Symptoms to track</h3>
-      <p class="hint small">
-        Each becomes a 0 to 10 tracker you can log from the Overview, so how you feel sits beside
-        the numbers.
-      </p>
+      <p class="hint small">Rate each from 0 to 10 on Home, next to your other numbers.</p>
       <div class="symptoms">
         {#each symptoms as s, i (i)}
           <label class="check inline">
@@ -444,8 +443,7 @@
     {#if rules.length > 0}
       <h3 class="eyebrow section">Medication timing rules</h3>
       <p class="hint small">
-        Offered for any medication you tag with the name shown. They are checked afterwards and
-        shown as notes, never as alarms.
+        For medications with the tag shown. Slips are noted afterwards, never as alarms.
       </p>
       <ul class="rows">
         {#each rules as r, i (i)}
@@ -454,7 +452,7 @@
               <input type="checkbox" bind:checked={r.on} />
               <span class="rtext">
                 <span class="rname">{ruleText(r.rule)}</span>
-                <span class="rsub">For medicines tagged “{r.tag}”</span>
+                <span class="rsub">For medications tagged “{r.tag}”</span>
               </span>
             </label>
           </li>

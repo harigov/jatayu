@@ -35,7 +35,7 @@
   const topic = $derived<PracticeTopic | null>(summary?.topic ?? null)
   /** Deleted, on this device or another, while its page was open. */
   const gone = $derived(id !== null && practice.home !== null && !summary)
-  const title = $derived(id === null ? 'Unsorted' : (topic?.name ?? ''))
+  const title = $derived(id === null ? 'No topic' : (topic?.name ?? ''))
 
   const rows = $derived(practice.rows)
   const cards = $derived(rows?.filter((r) => r.kind === 'card') ?? [])
@@ -111,7 +111,7 @@
   function moveRows(ids: PracticeItemId[]): MenuItem[] {
     const to: { id: PracticeTopicId | null; name: string }[] = [
       ...practice.topics,
-      { id: null, name: 'Unsorted' },
+      { id: null, name: 'No topic' },
     ]
     return to
       .filter((t) => t.id !== id)
@@ -196,7 +196,7 @@
     if (selecting) {
       return {
         selected: picked.length,
-        back: phone.on ? undefined : { label: 'Clear the ticks', run: clear },
+        back: phone.on ? undefined : { label: 'Clear selection', run: clear },
         actions: [
           {
             id: 'begin',
@@ -232,15 +232,7 @@
     const about = topic
     return {
       back,
-      main: {
-        id: 'case',
-        label: 'New case',
-        icon: 'plus',
-        menu: () => [
-          { label: 'A decision…', icon: 'scan', run: () => startCase('decide') },
-          { label: 'A conversation…', icon: 'people', run: () => startCase('talk') },
-        ],
-      },
+      main: { id: 'card', label: 'New card', icon: 'plus', run: () => practice.create() },
       actions: [
         // A window of Practice alone has no assistant beside it to answer.
         agent.supported &&
@@ -250,10 +242,6 @@
             icon: 'sparkle',
             run: () => teachMe(about),
           },
-        { id: 'gaps', label: 'Find my gaps', icon: 'target', run: findGaps },
-        { id: 'teach-back', label: 'Teach it back', icon: 'mic', run: () => startCase('teach') },
-        { id: 'card', label: 'New card', icon: 'file', run: () => practice.create() },
-        { id: 'import', label: 'Import', icon: 'upload', run: bringIn },
       ],
       more: () => [
         {
@@ -272,9 +260,21 @@
     }
   })
 
+  /** Everything else that starts here, under one word, as on Practice's first page. */
+  function newMenu(): MenuItem[] {
+    return [
+      { label: 'Decision…', icon: 'scan', run: () => startCase('decide') },
+      { label: 'Conversation…', icon: 'people', run: () => startCase('talk') },
+      { label: 'Teach it back…', icon: 'mic', run: () => startCase('teach') },
+      { label: 'Find my gaps…', icon: 'target', run: findGaps },
+      SEP,
+      { label: 'Import…', icon: 'upload', run: bringIn },
+    ]
+  }
+
   inTopBar(() =>
     selecting
-      ? { title: `${picked.length} selected`, back: { label: 'Clear the ticks', run: clear } }
+      ? { title: `${picked.length} selected`, back: { label: 'Clear selection', run: clear } }
       : {
           title: title || 'Practice',
           back: { label: 'Back to Practice', run: () => practice.back() },
@@ -310,7 +310,7 @@
     {/if}
 
     {#if gone}
-      <EmptyState lead="This topic is no longer here.">
+      <EmptyState lead="This topic was deleted.">
         {#snippet action()}
           <button class="btn" onclick={() => practice.goHome()}>Back to Practice</button>
         {/snippet}
@@ -320,13 +320,25 @@
         {#if !phone.on}<h1>{title}</h1>{/if}
         {#if topic?.aim}<p class="aim">{topic.aim}</p>{/if}
         {#if topic?.paused}
-          <p class="quiet">Paused: its cards are asked only when you start them here.</p>
+          <p class="quiet">Paused. These cards are asked only when you start them here.</p>
+        {/if}
+        {#if topic && !selecting}
+          <div class="buttons">
+            <button class="btn btn-sm" onclick={() => practice.create()}>New card</button>
+            <button
+              class="btn btn-sm"
+              aria-haspopup="menu"
+              onclick={(e) => menu.show(e, newMenu())}
+            >
+              New
+            </button>
+          </div>
         {/if}
       </header>
 
       {#if underWay || toGoOver}
-        <section class="page-card today" aria-label="This topic's cards">
-          <p>{underWay ? 'A session is under way.' : 'There are cards to go over.'}</p>
+        <section class="page-card today" aria-label="This topic’s cards">
+          <p>{underWay ? 'You have a session in progress.' : 'Cards are due.'}</p>
           <button class="btn btn-primary" onclick={() => void practice.startSession(id)}>
             {underWay ? 'Continue' : 'Start'}
           </button>
@@ -336,7 +348,7 @@
       {#if topic}
         <section class="page-card" aria-labelledby="practice-noticed">
           <div class="head">
-            <h2 class="eyebrow" id="practice-noticed">What has been noticed</h2>
+            <h2 class="eyebrow" id="practice-noticed">Weak spots</h2>
             {#if draft === null}
               <button class="btn btn-sm" onclick={() => (draft = topic.notes)}>Edit</button>
             {/if}
@@ -355,10 +367,7 @@
           {:else if topic.notes.trim()}
             <PracticeContentView content={{ text: topic.notes }} compact />
           {:else}
-            <p class="quiet">
-              Nothing yet. What a round of questions or a case shows you to be shaky on is written
-              here.
-            </p>
+            <p class="quiet">Weak spots from your rounds and cases appear here.</p>
           {/if}
         </section>
       {/if}
@@ -366,11 +375,11 @@
       {#if rows === null}
         <Loading />
       {:else if rows.length === 0}
-        <EmptyState lead="Nothing in it yet." centred={false}>
+        <EmptyState lead="Nothing here yet" centred={false}>
           {#snippet note()}
             {id === null
-              ? 'Cards kept without a topic are listed here.'
-              : 'Find my gaps is a quick way to fill it: a round of questions, and cards for what was shaky.'}
+              ? 'Cards without a topic appear here.'
+              : 'Find my gaps asks a few questions and makes cards for what’s shaky.'}
           {/snippet}
           {#snippet action()}
             {#if id === null}
@@ -383,7 +392,7 @@
       {:else}
         {#if others.length > 0}
           <section class="page-card" aria-labelledby="practice-cases">
-            <h2 class="eyebrow" id="practice-cases">Cases and rounds</h2>
+            <h2 class="eyebrow" id="practice-cases">Cases and gap checks</h2>
             <ul>
               {#each others as row (row.id)}
                 <li>
@@ -395,8 +404,9 @@
                     <span class="text">
                       <span class="name">{row.title}</span>
                       <span class="line" class:failed={gaveUp(row)}>
-                        {#if row.unseen}<span class="state">New</span> ·
-                        {/if}{rowLine(row)}
+                        {#if row.unseen}<span class="state">New</span>{/if}{row.unseen
+                          ? ` · ${rowLine(row)}`
+                          : rowLine(row)}
                       </span>
                     </span>
                   </button>
@@ -530,6 +540,10 @@
   }
   .buttons {
     justify-content: flex-end;
+  }
+  header .buttons {
+    justify-content: flex-start;
+    margin-top: var(--sp-3);
   }
   li + li {
     border-top: 1px solid var(--border);

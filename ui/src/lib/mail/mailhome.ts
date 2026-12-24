@@ -19,11 +19,11 @@ export function bulkSentence(days: readonly HomeDay[]): string {
   const total = personal + bulk
   if (total === 0) return ''
   const bulkShare = Math.round((bulk / total) * 100)
-  if (bulk > personal) return `Most of it was bulk mail: ${bulkShare}% this week.`
+  if (bulk > personal) return `This week, ${bulkShare}% of your mail was bulk.`
   if (personal > bulk) {
-    return `Most of it was personal mail: ${100 - bulkShare}% this week.`
+    return `This week, ${100 - bulkShare}% of your mail was personal.`
   }
-  return `Half of it was bulk mail: ${bulkShare}% this week.`
+  return 'This week, half your mail was bulk.'
 }
 
 /** A suggestion's headline, mapped from its typed kind -- never a string the
@@ -32,14 +32,13 @@ export function recommendationText(kind: MailRecommendationKind): string {
   switch (kind.type) {
     case 'archiveOld': {
       const old = kind.days === 7 ? 'a week' : kind.days === 1 ? 'a day' : `${kind.days} days`
-      const name = (kind.name || kind.category).toLowerCase()
-      return `${kind.count.toLocaleString()} ${name} older than ${old}`
+      return `${plural(kind.count, 'conversation')} in ${kind.name || kind.category} older than ${old}`
     }
     case 'archiveAutomatically':
       return `You archived ${kind.name} by hand ${plural(kind.byHand, 'time')} this week`
     case 'unsubscribe': {
       const name = (kind.name ?? '').trim() || kind.email
-      return `You haven't opened ${name}'s last ${kind.unopened}`
+      return `You haven’t opened ${name}’s last ${kind.unopened}`
     }
     case 'clearCodes':
       return `${kind.count.toLocaleString()} old sign-in codes`
@@ -84,7 +83,7 @@ export function recommendationActions(kind: MailRecommendationKind): HomeAction[
     case 'clearCodes':
       return [
         { id: 'trash', label: 'Move to Trash' },
-        { id: 'autoTrash', label: 'Automatically after a day' },
+        { id: 'autoTrash', label: 'Trash them after a day' },
       ]
     case 'archiveInvites':
       return [{ id: 'archiveInvites', label: 'Archive them', primary: true }]
@@ -114,7 +113,7 @@ export function noisyId(sender: Pick<NoisySender, 'account' | 'email'>): string 
 /** "Tidied 214 today", or empty when nothing was tidied today. */
 export function tidiedLine(summary: Pick<TidySummary, 'today'>): string {
   if (summary.today <= 0) return ''
-  return `Tidied ${summary.today.toLocaleString()} today`
+  return `Tidied ${plural(summary.today, 'conversation')} today`
 }
 
 /** One search value, quoted when it has a space or a quote in it. A double

@@ -58,7 +58,7 @@ If you only want to use it, start with the project website (its source is in
   password.
 - **Sealed:** encrypted under the vault's key (see
   [Network and privacy](#network-and-privacy)).
-- **Decision model:** a model that does not write. It is shown a message and
+- **Sorting model:** a model that does not write. It is shown a message and
   your mail categories and picks one. It runs on this computer or at a
   provider.
 - **Tailnet:** the devices on your Tailscale network.
@@ -86,12 +86,12 @@ for a vault.
 
 | App | What it does |
 |---|---|
-| Overview | A dashboard of cards you pick from every app: priorities, tasks for today, where the week went, mail to follow up, money this month, health today and more |
+| Home | A page of cards you pick from every app: priorities, tasks for today, where the week went, mail to follow up, money this month, health today and more |
 | Notes | Named notes with tags and pins. They export as Markdown with YAML front matter, which drops into Obsidian |
-| Todo | Projects, tasks and subtasks, as a list or a board by status (Backlog, Todo, Doing, Blocked, Done, plus Cancelled once a task is cancelled). Capture takes one line: `Book the flights #travel !high ~1h30 @fri @16:30` |
+| Tasks | Projects, tasks and subtasks, as a list or a board by status (Backlog, To do, Doing, Blocked, Done, plus Canceled once a task is canceled). Capture takes one line: `Book the flights #travel !high ~1h30 @fri @16:30` |
 | Calendar | Day, week and month views of your own time blocks, read-only iCalendar subscriptions, and writable Google, Microsoft and CalDAV calendars |
 | Library | Shelves whose kinds are data. New vaults start with Books, Movies, TV Shows, Music, Games, Articles, Podcasts, Audiobooks, Restaurants, Recipes, Drinks, Places and Contacts |
-| Mail | IMAP/SMTP accounts with a unified inbox, a split inbox, sorting by a decision model, writing help, snooze and send later |
+| Mail | IMAP/SMTP accounts with a unified inbox, a split inbox, sorting into categories, writing help, snooze and send later |
 | Feed | RSS, Atom and JSON Feed, Hacker News, newsletters already in Mail, and podcasts with an Up Next queue and a player |
 | Money | Accounts linked through Plaid with keys you bring, or kept by hand from OFX/QFX/CSV. It has budgets, cash flow and net worth. *Not yet tried against a real Plaid account* |
 | Screen time | Which app or site had your attention, from this computer, a GNOME Shell extension, the browser extension and the phone |
@@ -99,11 +99,11 @@ for a vault.
 | Health | Activity, sleep, vitals, medications, meals, records and body composition (photo check-ins, body scan reports, healthy ranges and suggested targets), from the Jatayu phone app (with background uploads and Apple Health medications), an Apple export, or a FreeStyle Libre sensor through LibreLinkUp and LibreView. *Not yet tried against a real phone, export or sensor* |
 | Practice | Cards to keep and cases to talk or write through, each held against a guide written beforehand. A strong model prepares them, a cheaper one plays the other side, and you have the last word on every mark. Code decides when a card comes back. *Not yet tried with the real models* |
 | Journal | Rich-text entries with photos and video, in several journals, with tracker chips for habits, doses and mood |
-| Assistant | One long conversation. In every other app it opens as a rail beside the app and sees what is on screen |
+| Assistant | One long chat. In every other app it opens as a rail beside the app and sees what is on screen |
 
-**The assistant** is off until a Medium model is set in Settings → Models (see
-[AI models](#ai-models)). It is always called "Jatayu", because the wake word
-is trained on that name.
+**The assistant** is off until an Everyday model is set in Settings → Models
+(see [AI models](#ai-models)). It is always called "Jatayu", because calling
+it by name is trained on that word.
 
 - **Tools.** About two hundred, across the apps. A message sent from the rail
   carries what is on screen: the open email, task or week.
@@ -111,9 +111,9 @@ is trained on that name.
   background jobs (research, watching something for changes, a longer
   project) run in the background service, not in a window, and only while the
   vault is unlocked.
-- **Off by default:** Dreaming (reviews of your day, week and month that leave
-  proposals waiting for your yes), the talk key (Ctrl+Alt+A), the wake word,
-  web lookups and headless-browser control.
+- **Off by default:** the nightly review (with weekly and monthly ones, which
+  leave suggestions waiting for your yes), Talk to Jatayu from anywhere
+  (Ctrl+Alt+A), calling it by name, web lookups and headless-browser control.
 - **On by default:** writing help on selected text in any app
   (Ctrl+Alt+Space) and voice typing (Ctrl+Alt+M).
 - **Documents.** The assistant writes Word, PowerPoint and Excel files (or
@@ -121,7 +121,7 @@ is trained on that name.
   changes them later. A PDF is printed by Chrome or Chromium, so one must be
   installed. Before rewriting a file made in another program, the assistant
   asks, because that file's own look is lost. The earlier version of a
-  changed file always goes to the Files trash.
+  changed file always goes to Recently deleted.
 - **Meeting notes** are desktop only. When a calendar call with other
   attendees starts, the app asks before recording. It transcribes locally or
   with your provider and deletes the audio once the note is written.
@@ -191,20 +191,34 @@ each one.
 
 ## First run
 
-The first screen has two tabs: **Set up a new Jatayu** and **Connect to an
-existing one**. A phone only ever gets Connect.
+Setup takes about ten minutes, and every step but the password can be left for
+later. It asks for:
 
-Setting up asks who will use the vault ("Just me", or "Me and others" for a
-household server where each person has a private vault), whether you will use
-it from phones and other computers, its name, and a password of at least 8
-characters. **The password cannot be recovered or reset**: a recovery code is
-offered only for a vault on a household server. Under **Advanced** you can
-choose Postgres storage instead of the default SQLite folder, or turn
-encryption off after an explicit confirmation.
+1. **A password** of at least 8 characters. Nobody can reset it, so a
+   **recovery code** comes next: the only other way in. **Storage options**
+   there choose Postgres instead of the default SQLite folder, or turn
+   encryption off after a confirmation.
+2. **What to call you**, and your town, for the weather and travel times.
+3. **Which apps** you want. The rest can be turned on later.
+4. **Your mail and calendar**, by address. Gmail, iCloud, Yahoo and Fastmail use
+   an app password, and setup says how to make one. Microsoft accounts need an
+   app registration of your own first, so they can wait.
+5. **An AI provider**, or a model on this computer through Ollama. Then, if there
+   is mail, whether Jatayu may work with it.
+6. **When your morning brief should be ready**, and **what matters to you** now.
 
-A six-step setup follows: AI, You, Accounts, Apps, Devices, Done. Any step can
-be skipped, and skipped steps become a "Finish setting up" card on Home.
-Settings → General → **Run setup again** reopens it without undoing anything.
+What was skipped, and a few things worth doing in the first week, wait on Home
+under **Get more from Jatayu**. Settings → General → **Set up again** goes
+through setup once more without removing anything.
+
+To use a Jatayu that is already set up, choose **I already use Jatayu** on the
+first screen. A phone can connect to a computer, or keep a vault of its own.
+A household server, where each person has a private vault, is set up from
+Settings → Devices.
+
+Press **?** at the top right of any screen for help with it. The same pages are
+in [`ui/src/help/`](ui/src/help), and the assistant answers from them.
+
 On macOS, the app asks for microphone and system-audio permission the first
 time you use meeting notes or voice.
 
@@ -413,7 +427,7 @@ audio headers:
 ```sh
 git clone <repository URL> jatayu && cd jatayu
 cargo build --release --locked -p jatayu-cli                       # target/release/jatayu
-cargo build --release --locked -p jatayu-cli --features decisions  # adds local decision models and Qwen3-ASR
+cargo build --release --locked -p jatayu-cli --features decisions  # adds local sorting models and Qwen3-ASR
 sudo install -m 755 target/release/jatayu /usr/local/bin/
 ```
 
@@ -655,9 +669,8 @@ key. Nobody's vault is open at start: each opens when its owner signs in, and
 the machine keeps no key that could open any of them. This setup is Unix only.
 `--root` and `--runtime` are global flags (or `JATAYU_ROOT`,
 `JATAYU_RUNTIME`). Pass the same values to `users` and `admin` as to `serve`.
-If you copied commands from the app's household guide, add the same `--root`
-(and `--runtime`) to each one; without `--root` they fail with "this needs
---root".
+The commands in the app's household guide carry `--root`; add `--runtime` to
+each one if you use it.
 
 ```sh
 sudo install -d -o "$USER" -m 700 /srv/jatayu
@@ -700,7 +713,7 @@ inviting anybody.
 - **Restrictions.** The server's HTTP client reaches public addresses only, and
   stdio MCP connections are refused. Gmail sign-in redirects to the server's
   web-access address, so it needs `--web`. Build with `--features decisions`
-  for local decision models.
+  for local sorting models.
 
 Design: [`docs/plans/multi-user.md`](docs/plans/multi-user.md).
 
@@ -749,31 +762,32 @@ These apply to every setup, a single desktop included.
 
 ### AI models
 
-Settings → Models has seven slots. Keys are sealed in the vault and sent only
-to the endpoint they were saved for.
+Settings → Models has a model for each kind of work. Keys are sealed in the
+vault and sent only to the endpoint they were saved for.
 
-| Slot | Used for | If unset |
+| Model | Used for | If unset |
 |---|---|---|
-| Large | research jobs | research runs on Medium |
-| Medium | conversations, routines, dreams, meeting and mail summaries | the assistant is off |
-| Small | quick asks, mail sorting, reply chips, auto-drafts | not done (reply chips use Medium) |
-| Decision | sorting mail into your own categories | Small sorts mail, into the five inbox tabs |
-| Speech to text | meeting notes, voice, calls | nothing turns speech into text, so meeting notes cannot be switched on |
+| Deep | research, the weekly brief and the nightly review | Everyday does it |
+| Everyday | chats, routines, meeting and mail summaries | the assistant is off |
+| Fast | quick help as you type, mail sorting, reply chips, drafting replies ahead | not done (reply chips use Everyday) |
+| Voice mode | answering when you talk | Everyday answers |
+| Sorting | sorting mail into your own categories | Fast sorts into the standard categories |
+| Speech | meeting notes, voice, calls | nothing turns speech into text, so meeting notes cannot be switched on |
 | Voice | spoken answers | the assistant cannot be talked to |
-| Pictures | making images | nothing can make a picture |
+| Image | making pictures | nothing can make a picture |
 
 - **One protocol.** Every chat model is reached over the OpenAI
   chat-completions API. The presets are OpenAI, Google and OpenRouter (every
-  slot); Anthropic (chat and decision slots only); Local (everything on this
+  model); Anthropic (chat and Sorting only); Local (everything on this
   computer, with chat through Ollama at `http://localhost:11434/v1`; LM Studio
   is at `http://localhost:1234/v1`); and Custom (any OpenAI-compatible
-  server, slot by slot).
+  server, model by model).
 - **Plain `http://` is refused unless the address is loopback,** so an Ollama
   on another machine needs HTTPS or a tunnel. Loopback endpoints need no key.
   Reasoning effort is unset by default, so nothing is sent.
 - **Local models** are downloaded in Settings → Models, each pinned by URL,
   size and SHA-256, from github.com and huggingface.co. They include speech
-  recognisers (Parakeet V3, Whisper Turbo, Qwen3-ASR), decision models (d3
+  recognisers (Parakeet V3, Whisper Turbo, Qwen3-ASR), sorting models (d3
   lite, nano, mini), voices (Phonon, Kokoro) and image models (FLUX.2 klein,
   Z-Image Turbo, through sd-cli). They live in the data folder's `models/`
   (inside the default vault's folder, or beside a vault kept elsewhere).
@@ -797,7 +811,7 @@ there whether notifications show the message or only that there is one. Event
 reminders, and task reminders that go to your phone, are kept by the iPhone
 itself for three days ahead, so they come with your computer off.
 
-When no phone app can be reached, a notice goes to the app's own conversation,
+When no phone app can be reached, a notification goes to Jatayu's own chat,
 and by email from the mail account chosen in Settings → Notifications → Sources when
 one is set. A call rings the phone app; if nobody answers, the result goes as
 a notification when possible, and by email when one is set. A call needs a
@@ -805,10 +819,10 @@ speech model and a voice.
 
 ### MCP: agents in, and connections out
 
-**Letting an agent use the vault.** The MCP server is off by default. Turn it
-on in Settings → Connections → Other agents. It serves
+**Letting other AI tools use the vault.** The MCP server is off by default.
+Turn it on in Settings → Connections → Other AI tools. It serves
 Streamable HTTP at `http://127.0.0.1:7398/mcp` and refuses a browser `Origin`
-that is not local. The panel shows the token once:
+that is not local. The panel shows an access key, the token, once:
 
 ```sh
 claude mcp add --transport http jatayu http://127.0.0.1:7398/mcp \
@@ -823,7 +837,7 @@ endpoint. If no token exists it makes one and writes it to `mcp-token` in the
 settings folder (mode 0600); the token is never printed. `--mcp-listen` on an
 address other than loopback warns that traffic is plaintext.
 
-A token is a device: revoke it as you would a phone. The panel can narrow a
+A token is a device: remove it as you would a phone. The panel can narrow a
 token to particular apps, and Money, Screen time, Files and Health tools are
 offered only to a token that names those scopes. Delete tools are absent
 unless you allow them, and a locked vault lists no tools.
@@ -927,7 +941,7 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
   60,000 characters), what is on screen, and tool results. Mail access is
   switched per account; the assistant always asks before sending, and
   routines can draft but never send. A fully local setup is possible, with a
-  loopback LLM and downloaded speech, voice and decision models.
+  loopback LLM and downloaded speech, voice and sorting models.
 
 ### Ports and environment variables
 

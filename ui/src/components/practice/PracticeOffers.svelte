@@ -66,7 +66,7 @@
     <div role="status">
       {#if kept.length > 0}
         <p class="hint">
-          Kept {plural(kept.length, 'card')}. A kept card waits until you begin it.
+          Kept {plural(kept.length, 'card')}. A kept card isn’t asked until you press Begin.
         </p>
         <ul class="kept">
           {#each kept as offer (offer.index)}

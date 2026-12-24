@@ -479,7 +479,7 @@ pub async fn unlock_with_device_wrap(
         v.unlock_with_device_wrap(&wrap, &device_key_hex, &user, &device_id).map_err(|e| match e {
             jatayu_core::Error::Decrypt | jatayu_core::Error::BadPassword => CommandError::new(
                 crate::error::codes::BAD_DEVICE_KEY,
-                "this device's key no longer opens the vault; sign in with your password",
+                "this device’s key no longer opens the vault; sign in with your password",
             ),
             other => CommandError::from(other),
         })

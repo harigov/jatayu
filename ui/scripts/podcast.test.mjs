@@ -118,8 +118,8 @@ const MIN = 60_000
   assert.equal(downloadPolicyLabel({ type: 'all' }), 'Every episode')
 
   assert.equal(keepPolicyLabel({ type: 'forever' }), 'Keep forever')
-  assert.equal(keepPolicyLabel({ type: 'afterPlayed', days: 7 }), '7 days after played')
-  assert.equal(keepPolicyLabel({ type: 'afterPlayed', days: 1 }), '1 day after played')
+  assert.equal(keepPolicyLabel({ type: 'afterPlayed', days: 7 }), '7 days after playing')
+  assert.equal(keepPolicyLabel({ type: 'afterPlayed', days: 1 }), '1 day after playing')
   assert.equal(keepPolicyLabel({ type: 'newest', count: 5 }), 'Keep newest 5')
 
   assert.equal(transcribePolicyLabel('off'), 'Only when asked')
@@ -135,7 +135,7 @@ const MIN = 60_000
   assert.equal(addedByLabel('show'), 'New episode')
   assert.equal(addedByLabel('recommended'), 'Recommended')
   assert.equal(addedByLabel('daily'), 'From your daily podcast')
-  assert.equal(addedByLabel('assistant'), 'Added by the assistant')
+  assert.equal(addedByLabel('assistant'), 'Added by Jatayu')
 }
 
 // ── audio or video ───────────────────────────────────────────────────────
@@ -745,12 +745,12 @@ const show = { author: 'A' }
 
   const working = rankingNote({ judge: 'small', ranked: 12, waiting: 30 }, settings())
   assert.equal(working?.kind, 'working')
-  assert.match(working?.text ?? '', /Small model/)
+  assert.match(working?.text ?? '', /your interests/)
   assert.match(working?.text ?? '', /12/)
   assert.match(working?.text ?? '', /30/)
   assert.match(
     rankingNote({ judge: 'decision', ranked: 12, waiting: 0 }, settings())?.text ?? '',
-    /decision model/,
+    /Ranked by your interests/,
   )
 }
 
@@ -807,15 +807,12 @@ const show = { author: 'A' }
   assert.equal(workLine(work()), 'Transcribing 50%')
   assert.equal(workLine(work({ progress: null })), 'Transcribing')
   assert.equal(workLine(work({ state: 'waiting', progress: null })), 'Waiting to transcribe')
-  assert.equal(workLine(work({ state: 'failed' })), 'Transcription failed')
+  assert.equal(workLine(work({ state: 'failed' })), 'Couldn’t transcribe')
   assert.equal(workLine(work({ kind: 'article', progress: 0.25 })), 'Writing the article 25%')
-  assert.equal(
-    workLine(work({ kind: 'article', state: 'failed' })),
-    'The article could not be written',
-  )
+  assert.equal(workLine(work({ kind: 'article', state: 'failed' })), 'Couldn’t write the article')
   assert.equal(workLine(work({ kind: 'audio', state: 'waiting' })), 'Waiting to save as audio')
   assert.equal(workLine(work({ kind: 'audio' })), 'Saving as audio 50%')
-  assert.equal(workLine(work({ kind: 'audio', state: 'failed' })), 'Saving as audio failed')
+  assert.equal(workLine(work({ kind: 'audio', state: 'failed' })), 'Couldn’t save as audio')
   assert.equal(workLine(undefined), '')
   assert.equal(workLine(null), '')
 

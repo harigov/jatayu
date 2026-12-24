@@ -164,7 +164,7 @@ impl Manifest {
             if part.records > 0 {
                 let _ = writeln!(
                     out,
-                    " — {} record{} in {} file{}.",
+                    ": {} item{} in {} file{}.",
                     part.records,
                     plural(part.records),
                     part.files,
@@ -179,10 +179,10 @@ impl Manifest {
              Open Jatayu, go to **Settings → Import & export**, and choose **Import**. \
              Pick this file, tick what you want, and it will tell you what it is \
              about to do before it does any of it.\n\n\
-             You can edit the files first. Every record keeps its `id` in the front \
-             matter of its file, and that id is what an import matches on: leave it \
-             alone and your edit lands on the record it came from, delete it and the \
-             record arrives as a new one.\n\n",
+             You can edit the files first. Every item keeps its `id` at the top of \
+             its file, and that id is what an import matches on: leave it \
+             alone and your edit lands on the item it came from, delete it and the \
+             item arrives as a new one.\n\n",
         );
         if !self.media {
             out.push_str(

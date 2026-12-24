@@ -287,7 +287,7 @@ pub fn at_rate(speech: Speech, rate: u32) -> CommandResult<Vec<i16>> {
     }
     let converted = resample::clip(&pcm::to_f32(&speech.samples), speech.sample_rate, rate)
         .map_err(|e| {
-            CommandError::new(codes::INTERNAL, format!("could not convert a voice's audio: {e}"))
+            CommandError::new(codes::INTERNAL, format!("could not convert a voice’s audio: {e}"))
         })?;
     Ok(pcm::to_i16(&converted))
 }

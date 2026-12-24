@@ -622,7 +622,7 @@ fn present_file(ctx: &ToolContext<'_>, args: &Args<'_>, id: FileId) -> Result<Fi
             file.name
         ))),
         FileStatus::Trashed { .. } => {
-            Err(args.bad(format!("{:?} is in the trash, so it cannot be used", file.name)))
+            Err(args.bad(format!("{:?} is in Recently deleted, so it cannot be used", file.name)))
         }
     }
 }

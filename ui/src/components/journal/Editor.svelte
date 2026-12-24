@@ -100,7 +100,7 @@
   let found = $state<QuickReading[]>([])
   let reading = $state(false)
   let title = $state('')
-  /** What one press of "Read the day back" comes home with. */
+  /** What one press of "Suggest tags and tracking" comes home with. */
   type DayRead = { entry: Entry; rows: QuickReading[]; tags: string[] }
   const readSlot = slot<DayRead>()
 
@@ -299,9 +299,9 @@
   <div class="empty">
     <EmptyState lead="Pick a day">
       {#snippet icon()}<Icon name="quote" size={34} weight={1.4} />{/snippet}
-      {#snippet note()}Choose a day from the list, or start today's entry.{/snippet}
+      {#snippet note()}Choose an entry, or write today’s.{/snippet}
       {#snippet action()}
-        <button class="btn btn-outline" onclick={() => app.newEntry()}>Today's entry</button>
+        <button class="btn btn-outline" onclick={() => app.newEntry()}>Today’s entry</button>
       {/snippet}
     </EmptyState>
   </div>
@@ -365,7 +365,7 @@
               <Suggestions
                 scope={entry.id}
                 items={[{ key: 'title', label: title }]}
-                label="Call it:"
+                label="Title:"
                 onaccept={() => {
                   entry.title = title
                   title = ''
@@ -416,17 +416,17 @@
                   <button
                     class="quick-btn"
                     disabled={reading}
-                    title="Your quick model offers readings and tags from this day. Nothing is kept until you accept."
+                    title="Jatayu suggests tracker entries and tags from this page. You choose what to keep."
                     onclick={() => void readTheDay()}
                   >
                     <Icon name="sparkle" size={12} />
-                    Read the day back
+                    Suggest tags and tracking
                   </button>
                 {/if}
                 {#if quick.enabled('journal.title') && !entry.title.trim()}
                   <button
                     class="quick-btn"
-                    title="Your quick model reads this day and offers a title. Nothing changes until you accept."
+                    title="Jatayu suggests a title. Nothing changes until you accept."
                     onclick={() => void suggestTitle()}
                   >
                     <Icon name="sparkle" size={12} />
@@ -439,7 +439,7 @@
               scope={entry.id}
               items={readingChips}
               busy={reading}
-              label="Record:"
+              label="Track:"
               onaccept={(key: string) => void acceptReading(key)}
               ondismiss={() => readSlot.dismiss(() => (readingChips = []))}
             />
@@ -459,7 +459,7 @@
         <span class="dot">·</span>
         <span>
           {#if storing}Storing {storing}…
-          {:else if app.untouched}From a template — saved once you write in it
+          {:else if app.untouched}From a template. Saved once you write.
           {:else if app.saving}Saving…
           {:else if app.lastSaved}Saved {relativeTime(app.lastSaved)}
           {:else}Edited {relativeTime(entry.updatedAt)}{/if}
@@ -477,7 +477,7 @@
       title="Delete this entry?"
       detail={'“' +
         (entry.title || 'Untitled entry') +
-        '” and anything attached to it will be removed. It goes to Recently deleted first, where it can be put back.'}
+        '” and its attachments go to Recently deleted, where you can restore them.'}
       confirmLabel="Delete entry"
       onconfirm={deleteEntry}
       oncancel={() => (confirmingDelete = false)}

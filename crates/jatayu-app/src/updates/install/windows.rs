@@ -18,7 +18,7 @@ pub(super) fn now(kind: Kind, file: &Path, _place: &Path) -> Result<Finish, Stri
             let (program, arguments) = windows_command(kind, file);
             Ok(Finish::run(program, arguments))
         }
-        _ => Err("This kind of installer is not for this system.".into()),
+        _ => Err("This kind of installer isn’t for this system.".into()),
     }
 }
 

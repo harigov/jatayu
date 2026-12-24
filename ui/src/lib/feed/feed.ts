@@ -54,16 +54,16 @@ export type KindChoice = (typeof FEED_KINDS)[number]
 
 /** What each kind chip says. */
 export const KIND_LABELS: Record<KindChoice, string> = {
-  all: 'All',
+  all: 'All kinds',
   newsletter: 'Newsletters',
-  feed: 'Feeds',
+  feed: 'Sites',
   podcast: 'Podcasts',
 }
 
 /** What the sidebar says when a chip is on and there is nothing of that kind to list. */
 export const KIND_NONE: Record<FeedKind, string> = {
   newsletter: 'No newsletters yet.',
-  feed: 'No feeds followed.',
+  feed: 'No sites followed.',
   podcast: 'No podcasts followed.',
 }
 
@@ -78,13 +78,13 @@ export const HN_LIST_LABELS: Record<HnList, string> = {
 /** One line under each list in the add sheet. */
 export const HN_LIST_NOTES: Record<HnList, string> = {
   front: 'The stories on the front page at each refresh.',
-  show: 'What people have made and are showing.',
-  ask: 'Questions put to the whole site.',
+  show: 'Things people built and want to show.',
+  ask: 'Questions people ask the community.',
   top: 'Every story above the points you set, newest first.',
 }
 
 /** The sidebar's name for the folder that has no name. */
-export const UNFILED = 'Unfiled'
+export const UNFILED = 'Other'
 
 /** How long stories are kept when a source says nothing: read, then unread. */
 export const DEFAULT_RETENTION = { readDays: 30, unreadDays: 90 } as const
@@ -359,8 +359,7 @@ export function isHackerNews(source: NewsSource | undefined | null): boolean {
 }
 
 /** What the confirmation before taking a found newsletter out of the Feed says. */
-export const NOT_NEWSLETTER_DETAIL =
-  'It goes from the Feed and will not be found again. Its emails stay in Mail.'
+export const NOT_NEWSLETTER_DETAIL = 'It leaves the Feed. Its messages stay in Mail.'
 
 /** What the confirmation before unfollowing says is lost, and what is not. */
 export function unfollowDetail(source: NewsSource): string {
@@ -372,7 +371,7 @@ export function unfollowDetail(source: NewsSource): string {
         : 'Anything you added to the Library stays there.'
   const money =
     source.kind.type === 'earnings' ? ' Results stop being followed for every stock in Money.' : ''
-  return `Its stories are removed from this device, saved ones included. ${kept}${money}`
+  return `Its stories are deleted from this device, saved ones too. ${kept}${money}`
 }
 
 // ── Stopping several at once ─────────────────────────────────────────────
@@ -387,7 +386,7 @@ export function unfollowDetail(source: NewsSource): string {
 /** Mail's tabs, by the names they have there: where a newsletter's emails can be moved. */
 const MAIL_TABS: Record<MailCategory, string> = {
   priority: 'Priority',
-  important: 'Important',
+  important: 'People',
   other: 'Other',
   newsletter: 'Newsletters',
   promotion: 'Promotions',
@@ -441,7 +440,7 @@ export function unsubscribeDetail(sources: readonly NewsSource[]): string {
   const said: string[] = []
   if (letters > 0) said.push(askedSentence(letters, others === 0))
   if (others > 0) said.push(unfollowedSentence(others, letters === 0))
-  if (letters > 0) said.push('Emails you already have stay in Mail.')
+  if (letters > 0) said.push('Messages you already have stay in Mail.')
   return said.join(' ')
 }
 
@@ -459,10 +458,10 @@ function askedSentence(count: number, alone: boolean): string {
 function unfollowedSentence(count: number, alone: boolean): string {
   if (count === 1) {
     const what = alone ? 'It is' : 'The other source is'
-    return `${what} unfollowed, and its stories are removed from this device, saved ones included.`
+    return `${what} unfollowed, and its stories are deleted from this device, saved ones too.`
   }
   const what = alone ? 'They are' : 'The other sources are'
-  return `${what} unfollowed, and their stories are removed from this device, saved ones included.`
+  return `${what} unfollowed, and their stories are deleted from this device, saved ones too.`
 }
 
 /**
@@ -491,9 +490,7 @@ export function notNewslettersTitle(names: readonly string[]): string {
 
 /** What saying `count` newsletters are not newsletters does, before choosing where emails go. */
 export function notNewslettersDetail(count: number): string {
-  return count === 1
-    ? NOT_NEWSLETTER_DETAIL
-    : 'They go from the Feed and will not be found again. Their emails stay in Mail.'
+  return count === 1 ? NOT_NEWSLETTER_DETAIL : 'They leave the Feed. Their messages stay in Mail.'
 }
 
 /** One answer to "not newsletters?": where their emails go in Mail, `null` for nowhere. */
@@ -511,10 +508,10 @@ export interface NotNewsletterChoice {
 export function notNewsletterChoices(count: number): NotNewsletterChoice[] {
   const their = count === 1 ? 'its' : 'their'
   return [
-    { label: `Move ${their} emails to ${MAIL_TABS.promotion}`, category: 'promotion' },
-    { label: `Move ${their} emails to ${MAIL_TABS.other}`, category: 'other' },
-    { label: `Move ${their} emails to ${MAIL_TABS.important}`, category: 'important' },
-    { label: `Leave ${their} emails where they are`, category: null },
+    { label: `Move ${their} messages to ${MAIL_TABS.promotion}`, category: 'promotion' },
+    { label: `Move ${their} messages to ${MAIL_TABS.other}`, category: 'other' },
+    { label: `Move ${their} messages to ${MAIL_TABS.important}`, category: 'important' },
+    { label: `Leave ${their} messages where they are`, category: null },
   ]
 }
 
@@ -534,14 +531,14 @@ export function notNewslettersNote(
   // another newsletter in the Feed comes from the same address, or when
   // there was nothing of theirs to move.
   let body: string
-  if (!category) body = `${its} emails stay where they were in Mail.`
+  if (!category) body = `${its} messages stay where they were in Mail.`
   else if (report.moved > 0 && report.shared === 0)
-    body = `${its} emails are now under ${MAIL_TABS[category]} in Mail.`
+    body = `${its} messages are now under ${MAIL_TABS[category]} in Mail.`
   else if (report.moved > 0)
-    body = `Moved ${plural(report.moved, 'email')} to ${MAIL_TABS[category]} in Mail. Mail from an address another newsletter in the Feed still uses stays in Newsletters.`
+    body = `Moved ${plural(report.moved, 'message')} to ${MAIL_TABS[category]}. Senders shared with another newsletter stay in Newsletters.`
   else if (report.shared > 0)
-    body = `${its} emails stay in Newsletters in Mail: another newsletter in the Feed comes from the same address.`
-  else body = `${names.length === 1 ? 'It' : 'They'} had no emails in Mail to move.`
+    body = `${its} messages stay in Newsletters: another newsletter shares the sender.`
+  else body = `There were no messages in Mail to move.`
   return { title, body }
 }
 
@@ -555,9 +552,9 @@ export function notNewslettersNote(
 /** What the confirmation before deleting every article of `count` sources is titled. */
 export function clearTitle(names: readonly string[], scopeName?: string): string {
   const [only] = names
-  if (names.length === 1 && only !== undefined) return `Delete all articles from “${only}”?`
-  if (scopeName) return `Delete all articles in ${scopeName}?`
-  return `Delete the articles of ${plural(names.length, 'source')}?`
+  if (names.length === 1 && only !== undefined) return `Delete all stories from “${only}”?`
+  if (scopeName) return `Delete all stories in ${scopeName}?`
+  return `Delete the stories of ${plural(names.length, 'source')}?`
 }
 
 /**
@@ -568,12 +565,12 @@ export function clearTitle(names: readonly string[], scopeName?: string): string
 export function clearDetail(articles: number | null, anyNewsletter: boolean): string {
   const goes =
     articles === null
-      ? 'The articles are deleted from this device.'
+      ? 'These stories are deleted from this device.'
       : // Up to: the count is every article there, and the saved ones stay.
-        `Up to ${plural(articles, 'article')} will be deleted from this device.`
-  const kept = ' Saved articles are kept.'
-  const mail = anyNewsletter ? ' A newsletter’s emails stay in Mail.' : ''
-  return `${goes}${kept}${mail} They are not brought back when the feed refreshes.`
+        `Up to ${plural(articles, 'story', 'stories')} will be deleted from this device.`
+  const kept = ' Saved stories are kept.'
+  const mail = anyNewsletter ? ' A newsletter’s messages stay in Mail.' : ''
+  return `${goes}${kept}${mail} They won’t come back on the next refresh.`
 }
 
 /** What the confirmation before unfollowing several feeds at once says. */
@@ -582,14 +579,14 @@ export function unfollowManyDetail(sources: readonly NewsSource[]): string {
   const money = sources.some((s) => s.kind.type === 'earnings')
     ? ' Results stop being followed for every stock in Money.'
     : ''
-  return `Their stories are removed from this device, saved ones included.${
-    letters ? ' A newsletter’s emails stay in Mail.' : ''
+  return `Their stories are deleted from this device, saved ones too.${
+    letters ? ' A newsletter’s messages stay in Mail.' : ''
   } Nobody is asked to stop sending.${money}`
 }
 
 /** What the toast says once articles have been deleted. */
 export function deletedNote(count: number): string {
-  return count === 0 ? 'Nothing to delete' : `Deleted ${plural(count, 'article')}`
+  return count === 0 ? 'Nothing to delete' : `Deleted ${plural(count, 'story', 'stories')}`
 }
 
 // ── Sorting newsletters again ────────────────────────────────────────────
@@ -649,7 +646,7 @@ export function sortedNote(moved: number, kept: number): { title: string; body: 
     kept > 0 && moved > 0
       ? `${plural(kept, 'newsletter')} stayed in the Feed.`
       : moved > 0
-        ? 'Their emails are in their new tabs in Mail.'
+        ? 'Their messages moved to the new tabs in Mail.'
         : 'Every newsletter stays in the Feed.'
   return { title, body }
 }
@@ -1111,7 +1108,7 @@ export function rankingNote(
   if (ranking && !ranking.enabled) {
     return {
       kind: 'off',
-      text: 'Ranking is switched off, so Recommended is newest first. Switch it on in',
+      text: 'Ranking is off, so Recommended is newest first. Turn it on in',
     }
   }
   if (ranking && ranking.criteria.length === 0 && !ranking.goals) {
@@ -1120,26 +1117,25 @@ export function rankingNote(
       kind: 'criteria',
       text:
         waiting > 0
-          ? 'Recommended is ordered by the shows you finish and how new they are. Take a suggested phrase, or write your own, in'
-          : 'Recommended is ordered by the shows you finish and how new they are. Add phrases about what you like to read and hear, or take a suggestion, in',
+          ? 'Sorted by the shows you finish and what’s new. Choose from suggested interests in'
+          : 'Sorted by the shows you finish and what’s new. Add your interests in',
     }
   }
   if (!status) return null
   if (!status.judge) {
     return {
       kind: 'judge',
-      text: 'There is no model to rank by your phrases yet, so Recommended is ordered by what you finish and how new it is. Set one up in',
+      text: 'To rank by your interests, Jatayu needs a model. Set one up in',
     }
   }
   if (status.problem) return { kind: 'problem', text: status.problem }
-  const judge = status.judge === 'small' ? 'the Small model' : 'the decision model'
   if (status.waiting > 0) {
     return {
       kind: 'working',
-      text: `Ranking with ${judge}: ${status.ranked.toLocaleString()} done, ${status.waiting.toLocaleString()} to go.`,
+      text: `Ranking by your interests: ${status.ranked.toLocaleString()} done, ${status.waiting.toLocaleString()} to go.`,
     }
   }
-  return { kind: 'ready', text: `Ranked by your criteria with ${judge}.` }
+  return { kind: 'ready', text: 'Ranked by your interests.' }
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────

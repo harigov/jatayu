@@ -61,7 +61,7 @@ pub async fn share_start(
         ));
     }
     if state.sink().is_none() {
-        return Err(CommandError::new("internal", "the window is not ready yet"));
+        return Err(CommandError::new("internal", "the window isn’t ready yet"));
     }
 
     let mut config = crate::sharing::Sharing::config();
@@ -75,7 +75,7 @@ pub async fn share_start(
         None | Some("") | Some("0.0.0.0") => std::net::IpAddr::from([0, 0, 0, 0]),
         Some(other) => other
             .parse()
-            .map_err(|_| CommandError::new("invalid", format!("{other} is not an address")))?,
+            .map_err(|_| CommandError::new("invalid", format!("{other} isn’t an address")))?,
     };
     config.listen = std::net::SocketAddr::new(ip, port);
 
@@ -181,7 +181,7 @@ pub async fn mcp_start(
         ));
     }
     if state.sink().is_none() {
-        return Err(CommandError::new("internal", "the window is not ready yet"));
+        return Err(CommandError::new("internal", "the window isn’t ready yet"));
     }
 
     let mut config = crate::mcp::Mcp::config();
@@ -193,7 +193,7 @@ pub async fn mcp_start(
         None | Some("") => std::net::IpAddr::from([127, 0, 0, 1]),
         Some(other) => other
             .parse()
-            .map_err(|_| CommandError::new("invalid", format!("{other} is not an address")))?,
+            .map_err(|_| CommandError::new("invalid", format!("{other} isn’t an address")))?,
     };
     config.listen = std::net::SocketAddr::new(ip, port);
 
@@ -243,7 +243,7 @@ pub async fn web_start(
         ));
     }
     if state.sink().is_none() {
-        return Err(CommandError::new("internal", "the window is not ready yet"));
+        return Err(CommandError::new("internal", "the window isn’t ready yet"));
     }
     let mut config = crate::web::WebAccess::config();
     if let Some(port) = port {

@@ -478,7 +478,7 @@ async fn say_limited(desk: &Desk<'_>) {
 }
 
 const LIMIT_REACHED: &str =
-    "The model's account has reached its limit for now; this will be done when it can be.";
+    "The model’s account has reached its limit for now; this will be done when it can be.";
 
 fn gave_up(work: PracticeWork, kind: PracticeKind) -> &'static str {
     match (work, kind) {

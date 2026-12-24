@@ -196,8 +196,8 @@
   const paceNote = $derived.by(() => {
     if (!running.hasLast) return 'Nothing last month to compare with.'
     const gap = running.spent - running.lastSoFar
-    if (gap === 0) return 'The same as by this day last month.'
-    return `${fmt(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than by this day last month.`
+    if (gap === 0) return 'The same as at this point last month.'
+    return `${fmt(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than at this point last month.`
   })
 
   const saved = $derived(savedMonths(moneyHome.cashFlow ?? []).slice(large ? -12 : -6))
@@ -277,7 +277,7 @@
   const flagged = $derived(subs.filter((s) => s.flag).length)
 
   const FLAGS: Record<SubscriptionFlag, string> = {
-    after: 'Charged after you cancelled',
+    after: 'Charged after you canceled',
     up: 'Price went up',
     new: 'New',
   }
@@ -323,17 +323,17 @@
 {:else if !ready}
   {#if moneyHome.error}
     <div class="state">
-      {@render quiet('These figures could not be read.')}
+      {@render quiet('Your money figures couldn’t be loaded. Try again.')}
       <button class="btn btn-sm btn-outline" onclick={() => load(type, days, worthDays)}>
         Try again
       </button>
     </div>
   {:else}
-    <Loading label="Reading your money…" />
+    <Loading label="Loading your money…" />
   {/if}
 {:else if shownAccounts.length === 0}
   <div class="state">
-    {@render quiet('No accounts yet.')}
+    {@render quiet('No accounts yet')}
     <button class="btn btn-sm btn-outline" onclick={() => void view('accounts')}>
       Add an account
     </button>
@@ -417,7 +417,7 @@
   </div>
 {:else if type === 'moneyNetWorth'}
   {#if worth.length === 0}
-    {@render quiet('No balances yet, so there is nothing to draw.')}
+    {@render quiet('Your net worth appears once an account has a balance.')}
   {:else}
     <div class="stack" data-fill>
       <div class="head">
@@ -462,7 +462,7 @@
   </div>
 {:else if type === 'moneyCashFlow'}
   {#if cashMonths.every((m) => m.income === 0 && m.spending === 0)}
-    {@render quiet('Nothing has moved in the last year.')}
+    {@render quiet('No income or spending in the last year.')}
   {:else}
     <div class="stack grow" data-fill>
       <PairedColumns
@@ -483,13 +483,13 @@
   {/if}
 {:else if type === 'moneyFlow'}
   {#if !flow || flow.total === 0}
-    {@render quiet('Nothing has moved yet this month.')}
+    {@render quiet('No income or spending yet this month.')}
   {:else}
     <FlowDiagram
       sources={flow.sources.map(flowNode)}
       targets={flow.targets.map(flowNode)}
       format={fmt}
-      label="Where this month's money went"
+      label="Where this month’s money went"
       onpick={(id: string) => showCategory(id)}
     />
   {/if}
@@ -499,7 +499,7 @@
   {:else}
     <div class="stack">
       {#if !small}
-        <div class="split" role="img" aria-label="This month's spending by category">
+        <div class="split" role="img" aria-label="This month’s spending by category">
           {#each shares as c (c.id)}
             <span
               class="viz-part"
@@ -544,7 +544,7 @@
   />
 {:else if type === 'moneyMerchants'}
   {#if payees.length === 0}
-    {@render quiet('Nobody paid in this window.')}
+    {@render quiet('No payments in this period.')}
   {:else}
     <div class="rows payees">
       {#each payees as p (p.payee)}
@@ -562,7 +562,7 @@
   {/if}
 {:else if type === 'moneyHeatmap'}
   {#if spending.every((d) => d.value === 0)}
-    {@render quiet('No spending to show yet.')}
+    {@render quiet('No spending yet.')}
   {:else}
     <DayHeatmap
       days={spending}
@@ -574,16 +574,16 @@
   {/if}
 {:else if type === 'moneySavings'}
   {#if saved.every((m) => m.rate === null)}
-    {@render quiet('No income yet, so there is no share to show.')}
+    {@render quiet('This appears once you have income.')}
   {:else}
     <div class="stack" class:grow={!small} data-fill={small ? undefined : true}>
       <StatTile
-        label="Kept this month"
+        label="Left over this month"
         value={savedNow === null ? '—' : percent(savedNow)}
         note={savedNow === null
           ? 'Nothing has come in yet'
           : summary!.net < 0
-            ? `${fmt(-summary!.net)} more out than in`
+            ? `Spent ${fmt(-summary!.net)} more than came in`
             : `${fmt(summary!.net)} of ${fmt(summary!.income)}`}
         warn={savedNow !== null && savedNow < 0}
         onpick={() => void view('reports')}
@@ -600,7 +600,7 @@
           }))}
           format={percent}
           height={large ? 150 : 110}
-          label="Share of income kept, month by month"
+          label="Share of income left over, month by month"
         />
       {/if}
     </div>
@@ -610,14 +610,14 @@
     <div class="state">
       {@render quiet('No budgets yet.')}
       <button class="btn btn-sm btn-outline" onclick={() => void view('budget')}>
-        Set a budget
+        Set budget
       </button>
     </div>
   {:else if small}
     <StatTile
       label={budgetLeftTotal < 0 ? 'Over budget by' : 'Left in budgets'}
       value={fmt(Math.abs(budgetLeftTotal))}
-      note={overCount ? `${plural(overCount, 'budget')} running over` : 'None running over'}
+      note={overCount ? `${plural(overCount, 'budget')} running over` : 'All within budget'}
       warn={overCount > 0}
       onpick={() => void view('budget')}
     />

@@ -47,17 +47,17 @@
     {
       id: 'minutes',
       label: 'Minutes a day',
-      help: 'Its sites and apps close for the day once the time is used.',
+      help: 'Websites and apps close for the day once time is up.',
     },
     {
       id: 'sessions',
       label: 'Sessions',
-      help: 'Its sites and apps open only when you start a session on purpose, for a set time.',
+      help: 'Closed until you start a timed session.',
     },
     {
       id: 'block',
       label: 'Block',
-      help: 'Its sites and apps stay closed while the limit is in force.',
+      help: 'Closed whenever the limit applies.',
     },
   ]
 
@@ -115,7 +115,7 @@
     const next = [...draft.apps]
     for (const id of ids) if (!next.includes(id)) next.push(id)
     if (next.length > MAX_APPS) {
-      appProblem = `A limit names at most ${MAX_APPS} apps.`
+      appProblem = `A limit can have up to ${MAX_APPS} apps.`
       return
     }
     draft.apps = next
@@ -159,7 +159,7 @@
     }
     const { apps, bad } = parseApps(typed)
     if (bad.length > 0) {
-      appProblem = `“${bad[0]}” is not an app id such as com.instagram.android.`
+      appProblem = `“${bad[0]}” isn’t an app ID, like com.instagram.android.`
       return
     }
     addApps(apps)
@@ -266,11 +266,11 @@
 
 <SettingsSection
   title="Limits"
-  note="Nothing is blocked unless a limit is set here."
-  info="The browser extension keeps to a limit’s websites, counting each browser on its own. Jatayu keeps to its apps on Android with the focus guard on; on an iPhone, to the apps you choose for it there."
+  note="Set how long, or when, a website or app is open."
+  info="Websites need the browser extension, counted per browser. Apps need Focus guard on your phone."
 >
   {#if limits.length === 0 && !draft}
-    <p class="set-pad set-empty">No limits yet.</p>
+    <p class="set-pad set-empty">No limits yet. Add one to cap time on a site or app.</p>
   {/if}
 
   {#if limits.length > 0}
@@ -288,7 +288,7 @@
                 class="btn btn-sm btn-outline btn-ghost-danger"
                 onclick={() => remove(limit)}
               >
-                Delete it
+                Delete limit
               </button>
               <button type="button" class="btn btn-sm" onclick={() => (confirming = null)}>
                 Keep
@@ -330,7 +330,7 @@
                 class="btn btn-sm btn-outline"
                 disabled={working !== null || phoneSync.busy}
                 aria-label="Choose on this iPhone what {limitTitle(limit, nameOf)} covers"
-                onclick={() => void choose(limit)}>Choose on this iPhone…</button
+                onclick={() => void choose(limit)}>Choose apps…</button
               >
             </span>
           {/if}
@@ -355,8 +355,8 @@
 
       <TextRow
         label="Websites"
-        hint="For the browser extension. One a line, or separated by commas."
-        info="A pasted address is fine. Each website covers its own subdomains."
+        hint="Needs the browser extension. One per line, or use commas."
+        info="Paste any address. A site includes its subdomains, like m.youtube.com."
         value={draft.sites}
         lines={3}
         placeholder="youtube.com, reddit.com"
@@ -370,9 +370,9 @@
         labelId="limit-apps"
         hintId="limit-apps-hint"
         hint={iphone
-          ? 'For Android phones. On this iPhone, choose apps once the limit is saved.'
-          : 'For an Android phone with Jatayu’s focus guard on.'}
-        info="Choose from the apps Screen time has seen, or type an app’s id, such as com.instagram.android."
+          ? 'On an iPhone, save the limit first, then choose apps.'
+          : 'Needs Focus guard on your Android phone.'}
+        info="Pick an app Screen time has seen, or type its ID, like com.instagram.android."
         stack
       >
         <div class="apps">
@@ -396,7 +396,7 @@
             class="field"
             type="search"
             bind:value={appQuery}
-            placeholder="Find an app, or type its id"
+            placeholder="Search apps or type an ID"
             aria-label="Find an app to add"
             aria-describedby="limit-apps-hint"
             spellcheck="false"
@@ -433,7 +433,7 @@
                     <Icon name="plus" size={14} />
                     <span class="found-words">
                       <b>{id}</b>
-                      <small>Add it as it is typed</small>
+                      <small>Add as typed</small>
                     </span>
                   </button>
                 </li>
@@ -448,14 +448,13 @@
         <p class="set-pad nothing">
           <Icon name="info" size={14} />
           <span>
-            No websites or apps yet. As it stands it covers only apps you choose on an iPhone: the
-            browser extension and an Android phone pass it by.
+            Add a website or an app. With neither, only iPhone apps you pick are limited.
           </span>
         </p>
       {/if}
 
       <ChoiceRow
-        label="Kind"
+        label="Type"
         hint={KINDS.find((k) => k.id === draft?.kind)?.help}
         value={draft.kind}
         options={KINDS.map((k) => ({ value: k.id, label: k.label }))}
@@ -502,7 +501,7 @@
           />
           <span class="set-unit">sessions a day</span>
         </SettingRow>
-        <SettingRow label="With a break of" for="limit-break">
+        <SettingRow label="Break between sessions" for="limit-break">
           <input
             id="limit-break"
             class="field set-number"
@@ -514,7 +513,7 @@
           />
           <span class="set-unit">minutes between (optional)</span>
         </SettingRow>
-        <SettingRow label="And no more than" for="limit-cap">
+        <SettingRow label="Daily cap" for="limit-cap">
           <input
             id="limit-cap"
             class="field set-number"
@@ -528,7 +527,7 @@
         </SettingRow>
       {/if}
 
-      <SettingRow label="Days" labelId="limit-days" hint="None picked means every day.">
+      <SettingRow label="Days" labelId="limit-days" hint="Leave empty for every day.">
         <DayPicker
           week={NUMBERED_WEEK}
           picked={draft.days}
@@ -539,7 +538,7 @@
 
       <SwitchRow
         label="Only between certain hours"
-        hint="Nothing is limited outside them. An end before the start runs past midnight."
+        hint="Open outside these hours. An end before the start runs past midnight."
         checked={draft.useWindow}
         onchange={(on: boolean) => {
           if (draft) draft.useWindow = on

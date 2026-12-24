@@ -316,7 +316,7 @@ impl Remote {
                     sink.notify(
                         jatayu_service::Notification::warning("Not connected")
                             .body(
-                                "This vault is on another computer and it is not answering. \
+                                "This vault is on another computer and it isn’t answering. \
                                  Your work is safe there; nothing can be saved until it is back.",
                             )
                             .for_user()

@@ -85,7 +85,7 @@ pub(super) async fn read(app: &AppHandle) -> CommandResult<Vec<u8>> {
         .map_err(|_| {
             CommandError::new(
                 codes::TIMED_OUT,
-                "the program that copied the picture did not hand it over in time",
+                "the program that copied the picture didn’t hand it over in time",
             )
         })?
         // The sender is dropped unused only if the main thread dropped the

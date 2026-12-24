@@ -69,7 +69,7 @@ const MAX_NAME_CHARS: usize = 200;
 /// What `money_key` hashes for Plaid's `client_user_id`.
 const PLAID_USER: &str = "plaid-user";
 
-const CLOSED: &str = "The bank's sign-in was closed before it finished.";
+const CLOSED: &str = "The bank’s sign-in was closed before it finished.";
 const NOTHING_LINKED: &str = "Plaid finished without linking a bank.";
 const KEYS_CHANGED: &str =
     "The Plaid keys changed to another environment while the bank was being linked. Start again.";

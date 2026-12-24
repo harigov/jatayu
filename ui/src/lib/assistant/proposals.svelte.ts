@@ -66,7 +66,7 @@ export const DECLINE_REASONS: { reason: DeclineReason; label: string }[] = [
  */
 export function declineItems(answer: (reason: DeclineReason | null) => unknown): MenuItem[] {
   return [
-    { label: 'Just decline', run: () => answer(null) },
+    { label: 'Just dismiss', run: () => answer(null) },
     ...DECLINE_REASONS.map((r) => ({ label: r.label, run: () => answer(r.reason) })),
   ]
 }

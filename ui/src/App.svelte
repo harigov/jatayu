@@ -41,6 +41,7 @@
   import { meetings } from './lib/meetings/meetings.svelte'
   import { menu } from './lib/ui/menu.svelte'
   import { notify } from './lib/ui/notify.svelte'
+  import { help } from './lib/help/help.svelte'
   import { panels } from './lib/ui/panels.svelte'
   import { shortcuts } from './lib/shell/shortcuts.svelte'
   import { sidebar } from './lib/shell/sidebar.svelte'
@@ -64,8 +65,8 @@
   // they are loaded when first shown. See `lib/views.svelte.ts`.
   import LockScreen from './components/shell/LockScreen.svelte'
   import RecoveryCode from './components/shell/RecoveryCode.svelte'
-  import Setup from './components/onboarding/Setup.svelte'
-  import Onboarding from './components/onboarding/Onboarding.svelte'
+  import Welcome from './components/onboarding/Welcome.svelte'
+  import FirstRun from './components/onboarding/FirstRun.svelte'
   import ErrorScreen from './components/shell/ErrorScreen.svelte'
   import Logo from './components/ui/Logo.svelte'
   import Notices from './components/shell/Notices.svelte'
@@ -88,6 +89,7 @@
   import PhoneNotifyOffer from './components/shell/PhoneNotifyOffer.svelte'
   import PlayerHost from './components/player/PlayerHost.svelte'
   import TopBar from './components/shell/TopBar.svelte'
+  import HelpButton from './components/help/HelpButton.svelte'
   import WindowControls from './components/shell/WindowControls.svelte'
 
   void app.start()
@@ -235,7 +237,7 @@
       reader.close()
       if (reloadStale()) return
       notify.error(
-        'The reader could not be loaded',
+        'Couldn’t open the reader',
         isWeb ? { action: { label: 'Reload', run: () => retryView('reader') } } : {},
       )
     })
@@ -246,6 +248,9 @@
   $effect(() => {
     if (panels.shortcuts) void views.ensure('shortcuts')
   })
+  $effect(() => {
+    if (help.open) void views.ensure('help')
+  })
   const viewKey = $derived<ViewKey>(reader.open && stage === reader.host ? 'reader' : stage)
   // Until the reader has loaded, the app it was opened from goes on showing
   // -- and if it cannot be, until the reader has been closed.
@@ -254,6 +259,7 @@
   )
   const Settings = $derived(panels.settings !== null ? views.view('settings') : undefined)
   const Shortcuts = $derived(panels.shortcuts ? views.view('shortcuts') : undefined)
+  const Help = $derived(help.open ? views.view('help') : undefined)
 
   // A tab on web access can outlive the build that served it, and then
   // cannot load the apps it had not opened yet: it reloads, once, for what
@@ -261,7 +267,8 @@
   const unloaded = $derived(
     (!View && views.failed(viewKey)) ||
       (panels.settings !== null && views.failed('settings')) ||
-      (panels.shortcuts && views.failed('shortcuts')),
+      (panels.shortcuts && views.failed('shortcuts')) ||
+      (help.open && views.failed('help')),
   )
   $effect(() => {
     if (unloaded) untrack(reloadStale)
@@ -400,7 +407,7 @@
   // windows of one app apart from the main one and from each other.
   $effect(() => {
     const open = panels.settings !== null ? 'Settings' : APPS[app.section].label
-    document.title = app.screen === 'main' ? `${open} — Jatayu` : 'Jatayu'
+    document.title = app.screen === 'main' ? `${open} · Jatayu` : 'Jatayu'
   })
 
   // A rough guess at the first-run wait: past a few seconds on the boot
@@ -503,7 +510,7 @@
      is most likely a page older than the build now serving it. -->
 {#snippet unloadedView(label: string, key: ViewKey)}
   <div class="failed" role="alert">
-    <p>Something went wrong showing {label}.</p>
+    <p>Jatayu couldn’t show {label}. Try again.</p>
     {#if isWeb}
       <p>Jatayu may have been updated since this page was opened.</p>
     {/if}
@@ -543,7 +550,7 @@
 {#if updates.noBackup}
   <ConfirmDialog
     title="Update without a backup?"
-    detail="{updates.noBackup} If the new version changes your vault, there will be no copy from just before it."
+    detail="{updates.noBackup} There will be no copy of your vault from before the update."
     confirmLabel="Update anyway"
     onconfirm={() => void updates.install(true)}
     oncancel={() => (updates.noBackup = null)}
@@ -618,6 +625,7 @@
          macOS the window has none of its own, so without this strip the
          lock screen could be neither moved nor closed. -->
     <div class="titlebar" data-tauri-drag-region>
+      {#if app.screen !== 'loading'}<HelpButton />{/if}
       <WindowControls />
     </div>
   {/if}
@@ -642,13 +650,17 @@
   {:else if app.screen === 'error'}
     <ErrorScreen />
   {:else if app.screen === 'setup'}
-    <Setup />
+    <Welcome />
   {:else if app.screen === 'onboarding'}
-    <Onboarding />
+    <FirstRun />
   {:else if app.screen === 'locked'}
     <LockScreen />
   {:else if app.screen === 'recovery' && app.recovery}
-    <RecoveryCode code={app.recovery.code} onDone={() => app.finishRecovery()} />
+    <RecoveryCode
+      code={app.recovery.code}
+      onDone={() => app.finishRecovery()}
+      onWithout={app.recovery.without ? () => app.declineRecovery() : null}
+    />
   {:else}
     <!-- Above the panes, not inside one: a conflict or a read-only vault is
          a fact about the whole window, and it must be visible whichever app
@@ -738,7 +750,7 @@
                 {/if}
                 {#snippet failed(_error, reset)}
                   <div class="failed" role="alert">
-                    <p>Something went wrong showing {APPS[stage].label}.</p>
+                    <p>Jatayu couldn’t show {APPS[stage].label}. Try again.</p>
                     <button class="btn" onclick={reset}>Try again</button>
                   </div>
                 {/snippet}
@@ -808,6 +820,12 @@
         {shortcuts.pending.join(' ').toUpperCase()} …
       </div>
     {/if}
+  {/if}
+
+  <!-- Help, over whatever screen is showing: the lock screen and the first
+       run have a way to it too, and nothing in it comes from the vault. -->
+  {#if Help}
+    <Help />
   {/if}
 </div>
 

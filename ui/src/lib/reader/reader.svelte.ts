@@ -525,7 +525,7 @@ class ReaderState {
   }
 
   #gone(name: string): void {
-    notify.info(`${name} is no longer in the files folder.`, { key: 'reader-gone' })
+    notify.info(`${name} isn’t in your files folder anymore.`, { key: 'reader-gone' })
     this.close()
   }
 

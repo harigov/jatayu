@@ -46,7 +46,7 @@
   } from '../../../lib/brief/brief'
   import { briefs } from '../../../lib/brief/brief.svelte'
   import { feed } from '../../../lib/feed/feed.svelte'
-  import { plural, relativeTime } from '../../../lib/format'
+  import { graceText, relativeTime } from '../../../lib/format'
   import type { IconName } from '../../../lib/icons'
   import { models } from '../../../lib/models/models.svelte'
   import { overview } from '../../../lib/overview/overview.svelte'
@@ -281,9 +281,9 @@
 
   const TIERS: ModelTier[] = ['large', 'medium', 'small']
   const TIER_LABELS: Record<ModelTier, string> = {
-    large: 'Large',
-    medium: 'Medium',
-    small: 'Small',
+    large: 'Deep',
+    medium: 'Everyday',
+    small: 'Fast',
   }
 
   /** A tier as the model picker lists it: its name and the model it is set
@@ -292,9 +292,9 @@
     const settings = models.settings
     const config = tier === 'medium' ? settings?.medium : settings?.[tier]
     const model = config?.model.trim()
-    if (model) return `${TIER_LABELS[tier]} — ${model}`
-    if (tier === 'large') return 'Large — not set up, runs on Medium'
-    if (tier === 'small') return 'Small — not set up'
+    if (model) return `${TIER_LABELS[tier]}: ${model}`
+    if (tier === 'large') return 'Deep: not set up, uses Everyday'
+    if (tier === 'small') return 'Fast: not set up'
     return TIER_LABELS[tier]
   }
 
@@ -383,7 +383,7 @@
     notice = 'Saved.'
   }
 
-  /** Leave Settings for the Overview, where the Brief panel lives. */
+  /** Leave Settings for Home, where the Brief panel lives. */
   async function openInOverview() {
     void overview.openBrief()
     panels.closeSettings()
@@ -391,22 +391,11 @@
   }
 
   const making = $derived(briefs.isMaking(kind))
-
-  /** How long a missed brief may still be made, as people say it: "4 hours",
-   *  not "240 minutes" -- minutes only when it is not a whole number of hours. */
-  function graceText(minutes: number): string {
-    return minutes >= 60 && minutes % 60 === 0
-      ? plural(minutes / 60, 'hour')
-      : plural(minutes, 'minute')
-  }
 </script>
 
 {#if !briefs.enabled}
   <div class="set-card">
-    <p class="set-pad">
-      This vault's storage does not keep routines, and a brief is one. A SQLite or Postgres vault
-      does.
-    </p>
+    <p class="set-pad">Briefs need a vault stored in SQLite or Postgres.</p>
   </div>
 {:else}
   <SubTabs
@@ -429,14 +418,14 @@
         <SwitchRow
           label={KIND_INFO[kind].name}
           hint={HINTS[kind]}
-          info="It holds what helps you act, written from this vault without changing anything. To hear it, press Listen in the Brief panel on the Overview, or say “read me my brief” in voice mode."
+          info="Read it on Home, press Listen there, or say “read me my brief” in voice mode. Writing it changes nothing of yours."
           checked={on}
           disabled={switching}
           onchange={setOn}
         />
         {#if on && routine}
           <FactRow
-            label="Set for"
+            label="Schedule"
             value="{routine.when}{routine.lastRunAt
               ? ` · last made ${relativeTime(routine.lastRunAt)}`
               : ''}"
@@ -444,7 +433,7 @@
         {/if}
         <ActionRow
           label="Make one now"
-          hint={dirty ? 'Save first.' : 'Written now rather than at its time.'}
+          hint={dirty ? 'Save first.' : 'Writes one right away.'}
           button={making ? 'Making it…' : 'Make one now'}
           busy={making}
           disabled={dirty}
@@ -454,8 +443,8 @@
           }}
         />
         <LinkRow
-          label="Open in Overview"
-          hint="Every brief is kept in the Brief panel there."
+          label="Open on Home"
+          hint="Past briefs are on the brief card there."
           onclick={openInOverview}
         />
         {#if briefs.error && !unsaved}
@@ -470,9 +459,9 @@
             ? 'On its day, it takes the morning brief’s place. '
             : kind === 'podcast'
               ? 'Ready a few minutes after this time. No day chosen means every day. '
-              : 'No day chosen means every day. '}Missed by over {graceText(
+              : 'No day chosen means every day. '}If it’s more than {graceText(
             draft.graceMinutes,
-          )} (asleep or shut), it is skipped."
+          )} late, for example while asleep, it’s skipped."
         >
           {#if schedule}
             <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
@@ -495,7 +484,7 @@
             <PickRow
               group="podcast-sources"
               label="Everything I follow"
-              hint="Every podcast, newsletter and feed in your Feed that is new since the last."
+              hint="Anything new from all you follow since the last one."
               picked={!picking}
               onpick={coverEverything}
             />
@@ -560,7 +549,7 @@
                       checked={included}
                       disabled={included && spec.sections.length === 1}
                       title={included && spec.sections.length === 1
-                        ? 'A brief covers one section at least'
+                        ? 'Keep at least one section'
                         : undefined}
                       onchange={(e) =>
                         setSections(toggleSection(spec.sections, s, e.currentTarget.checked, kind))}
@@ -624,24 +613,19 @@
               live
               onchange={(n: number | null) => n !== null && setMinutes(n)}
             />
-            <LinkRow
-              label="Who says it"
-              hint="One voice for now, chosen in Models. Two hosts come later."
-              tab="models"
-              part="voice"
-            />
+            <LinkRow label="Who says it" hint="Chosen in Models." tab="models" part="voice" />
           </SettingsSection>
         {/if}
 
         <SettingsSection title="Where it goes">
           <FactRow
-            label="In the Overview"
+            label="On Home"
             value={kind === 'podcast' ? 'Always, and in Up Next' : 'Always'}
           />
           {#if phoneChoice.offer}
             <SwitchRow
               label="Your phone"
-              hint="A notification that it is ready, with nothing of what it says."
+              hint="Notifies you when it’s ready, without its contents."
               info="Opening it shows the brief."
               checked={!!draft.delivery?.phone}
               onchange={setPhone}
@@ -651,8 +635,8 @@
             <SwitchRow
               child
               label="Call me with it"
-              hint="Your phone rings at its time and the assistant says the brief."
-              info="You can ask it anything about it. If you don’t pick up, it’s the missed call on your phone."
+              hint="Jatayu calls and reads it to you."
+              info="You can ask Jatayu about it on the call. If you don’t pick up, your phone shows a missed call."
               checked={draft.delivery.call ?? false}
               onchange={setCall}
             />
@@ -680,7 +664,7 @@
         <SettingsSection title="How it is written">
           <TextRow
             label="Anything else to include"
-            hint="Added to the app’s own instructions. For what no section above covers."
+            hint="For anything the sections above don’t cover."
             lines={4}
             placeholder="End with one line about my Spanish practice."
             value={draft.instructions}
@@ -696,8 +680,8 @@
             />
             <NumberRow
               label="Most steps"
-              hint="Empty is the assistant’s own {defaultSteps}."
-              info="Each step is a look at a note, a thread or a meeting’s notes for one more useful fact."
+              hint="Leave empty to use {defaultSteps}."
+              info="Each step looks up one more thing in your notes or mail."
               min={1}
               max={100}
               clearable

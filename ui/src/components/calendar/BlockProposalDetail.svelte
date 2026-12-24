@@ -87,7 +87,7 @@
     actions: [
       {
         id: 'dismiss',
-        label: 'Decline',
+        label: 'Dismiss',
         icon: 'close',
         disabled: busy,
         menu: () => declineItems(decline),
@@ -98,10 +98,10 @@
 
 {#if draft}
   {@const colour = calendar.colorOfBlock(draft)}
-  <DetailShell {spec} label="Actions for this proposal">
+  <DetailShell {spec} label="Actions for this suggestion">
     <div class="panel scroll" style="--c: {colour}">
       <header class="phead">
-        <span class="badge"><Icon name="sparkle" size={12} /> Proposed block</span>
+        <span class="badge"><Icon name="sparkle" size={12} /> Suggested time block</span>
       </header>
 
       {#if proposal.why}<p class="why">{proposal.why}</p>{/if}

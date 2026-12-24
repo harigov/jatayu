@@ -413,7 +413,7 @@ impl ServerBackup {
 /// `..`, an absolute path, a backslash -- since it names who owns what is
 /// kept there, and two people must never share one.
 pub fn under_prefix(destination: &Destination, prefix: &str) -> Result<Destination, String> {
-    let refused = || format!("{prefix:?} is not a folder name a person's backups can go in");
+    let refused = || format!("{prefix:?} is not a folder name a person’s backups can go in");
     let prefix = prefix.trim_matches('/');
     if prefix.is_empty() {
         return Err(refused());
@@ -454,7 +454,7 @@ pub fn under_prefix(destination: &Destination, prefix: &str) -> Result<Destinati
         // A phone's folder is one tree the person picked, not a place that
         // can be divided, so two people cannot have their own in it.
         Destination::PhoneFolder { .. } => {
-            return Err("a folder on the phone cannot hold several people's backups".to_string());
+            return Err("a folder on the phone cannot hold several people’s backups".to_string());
         }
     };
     Ok(inside.normalized())
@@ -747,7 +747,7 @@ async fn try_destination(
         (None, _) => Ok(format!("Works. Nothing is kept at {} yet.", destination.label())),
         (Some(marker), Some(keys)) if marker.repository != keys.repository_id() => {
             Err(BackupError::Refused(format!(
-                "{} holds another vault's backups; choose somewhere else",
+                "{} holds another vault’s backups. You can restore from here, but to back up this vault, choose somewhere else",
                 destination.label()
             )))
         }

@@ -214,7 +214,7 @@
 {#if !measures.loaded && !tracker}
   <Loading />
 {:else if !key}
-  <p class="dim">There is nothing about your meetings to show here.</p>
+  <p class="dim">No meeting figures yet. Record a meeting to see them.</p>
 {:else}
   {#if !tracker}
     <div class="choices">
@@ -255,9 +255,7 @@
       notes are written.
     </p>
   {:else if noMic}
-    <p class="dim">
-      The microphone is not known for these meetings, so their loudness cannot be compared.
-    </p>
+    <p class="dim">Can’t compare loudness: these meetings don’t say which microphone was used.</p>
   {:else if shown.length === 0}
     <p class="dim">No meeting on these days matches.</p>
   {:else}

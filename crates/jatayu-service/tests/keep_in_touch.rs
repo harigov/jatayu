@@ -223,7 +223,7 @@ async fn with_the_assistant_off_the_journal_is_left_unread_and_says_why() {
     let (svc, _dir, _rafa) = env(&fake.endpoint, false);
     let report = call(&svc, "run_keep_in_touch").await;
     assert_eq!(report["entriesRead"], 0);
-    assert!(report["journalProblem"].as_str().unwrap_or("").contains("switched off"), "{report}");
+    assert!(report["journalProblem"].as_str().unwrap_or("").contains("turned off"), "{report}");
     assert_eq!(fake.calls.load(Ordering::SeqCst), 0, "nothing was sent anywhere");
 }
 

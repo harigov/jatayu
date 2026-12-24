@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Minimise, maximise and close, for the desktops where the window has no
+  // Minimize, maximize and close, for the desktops where the window has no
   // title bar of its own -- see `lib/shell/window.svelte.ts`. Nothing on macOS,
   // which keeps the system's.
 
@@ -11,12 +11,12 @@
 
 {#if win.drawn}
   <div class="controls">
-    <button onclick={() => win.minimize()} aria-label="Minimise">
+    <button onclick={() => win.minimize()} aria-label="Minimize">
       <Icon name="minus" size={15} weight={1.6} />
     </button>
     <button
       onclick={() => win.toggleMaximize()}
-      aria-label={win.maximized ? 'Restore' : 'Maximise'}
+      aria-label={win.maximized ? 'Restore' : 'Maximize'}
     >
       <Icon name={win.maximized ? 'restore' : 'maximize'} size={15} weight={1.6} />
     </button>

@@ -48,7 +48,7 @@
   const SUGGESTED_CHECKS = [
     'The tone is friendly',
     'The grammar and spelling are correct',
-    "It says clearly what I'm asking for",
+    'It says clearly what I’m asking for',
   ]
 
   /** A check as this pane edits it: `on` always there to bind to, on when
@@ -109,8 +109,8 @@
   let learnedError = $state<string | null>(null)
   /** The notes as they stand in the box: edited, perhaps, and not saved. */
   let notes = $state('')
-  /** Which of the block's three things is under way. */
-  let busy = $state<'save' | 'learn' | 'forget' | null>(null)
+  /** Which of the block’s two things is under way. */
+  let busy = $state<'learn' | 'forget' | null>(null)
   /** "Forget what it learned" is asking first. */
   let forgetting = $state(false)
 
@@ -133,7 +133,7 @@
 
   const learnedLine = $derived.by(() => {
     if (!learned || !learned.notes.trim()) {
-      return 'Nothing learned yet. It learns on its own once you have sent a few replies.'
+      return 'Nothing yet. Jatayu learns after you send a few replies.'
     }
     const parts = [`Learned from ${learned.repliesRead.toLocaleString()} of your replies`]
     if (learned.learnedAt) parts.push(relativeTime(learned.learnedAt))
@@ -148,17 +148,6 @@
     else notify.error(title, { body: errorMessage(e) })
   }
 
-  async function saveNotes() {
-    busy = 'save'
-    try {
-      show(await api.saveVoiceLearning(notes))
-    } catch (e) {
-      await fail('The notes could not be saved', e)
-    } finally {
-      busy = null
-    }
-  }
-
   /** A pass now, on the medium model: several seconds, and refused, saying
    *  why, when there is no reply it may read. */
   async function learnNow() {
@@ -166,7 +155,7 @@
     try {
       show(await api.learnFromReplies())
     } catch (e) {
-      await fail('Could not learn from your replies', e)
+      await fail('Couldn’t learn from your replies', e)
     } finally {
       busy = null
     }
@@ -178,7 +167,7 @@
     try {
       show(await api.saveVoiceLearning(''))
     } catch (e) {
-      await fail('Could not forget what it learned', e)
+      await fail('Couldn’t forget the notes', e)
     } finally {
       busy = null
     }
@@ -223,7 +212,7 @@
     addCheck()
     const sendChecks = draft.sendChecks.map((c) => ({ text: c.text.trim(), on: c.on }))
     if (sendChecks.some((c) => !c.text)) {
-      problem = 'A check before sending has no words. Write it, or remove it.'
+      problem = 'A check is empty. Write it or remove it.'
       return
     }
     saving = true
@@ -231,6 +220,9 @@
       draft = editable(await api.saveMailWriting({ ...$state.snapshot(draft), sendChecks }))
       savedLearn = draft.learn
       savedKey = JSON.stringify(draft)
+      // The notes go with the page’s Save. With learning off they are not
+      // editable, and are left as they are.
+      if (learnOn && notesEdited) show(await api.saveVoiceLearning(notes))
       notice = 'Saved.'
       if (noticeTimer) clearTimeout(noticeTimer)
       noticeTimer = setTimeout(() => {
@@ -246,7 +238,7 @@
 </script>
 
 {#if !draft && loadError}
-  <p class="set-problem" role="alert">Mail writing could not be read: {loadError}</p>
+  <p class="set-problem" role="alert">Can’t load mail writing. {loadError}</p>
 {:else if !draft}
   <Loading />
 {:else}
@@ -256,7 +248,7 @@
     <div class="set-card set-notice">
       <LinkRow
         label="Writing help is off on every account"
-        hint="None of this is used until it is switched on under AI features."
+        hint="Turn it on in AI features to use any of this."
         tab="ai"
         part="mail"
       />
@@ -266,8 +258,8 @@
   {#if sub === 'how'}
     <SettingsSection
       title="How you write"
-      note="What it cannot work out from your sent mail. This wins where the two disagree."
-      info="Used for suggested replies, Write with AI, rewrites, drafts prepared ahead and mail the assistant drafts. It cannot make up facts for you. For something true of one account only, say which address."
+      note="Anything your sent mail doesn’t show. This takes priority."
+      info="Used whenever Jatayu writes mail for you. It won’t invent facts. If something applies to one account only, name the address."
     >
       <div class="set-pad">
         <textarea
@@ -275,7 +267,7 @@
           aria-label="How you write"
           rows="9"
           maxlength={MAX_INSTRUCTIONS}
-          placeholder="Short and direct, no pleasantries. I never say &quot;hope you're well&quot;. First names, always. A bit warmer with customers. I sign off &quot;Thanks&quot; with colleagues and with nothing at all with friends. No meetings before 10 or on Fridays."
+          placeholder="Short and direct, no pleasantries. I never say “hope you’re well”. First names, always. A bit warmer with customers. I sign off “Thanks” with colleagues and with nothing at all with friends. No meetings before 10 or on Fridays."
           bind:value={draft.instructions}
         ></textarea>
       </div>
@@ -284,8 +276,8 @@
     <SettingsSection title="Your calendar">
       <SwitchRow
         label="Use my calendar to suggest meeting times"
-        hint="Sends the next four weeks of your shown calendars to the model: times and titles."
-        info="Never descriptions or guest lists. Accounts with writing help off get times only. Events with others or a place are busy; your own blocks can give way. Weekdays 9 to 5 unless you say otherwise. An unreadable calendar means no times."
+        hint="Sends your next four weeks of event times and titles to your AI provider."
+        info="Never descriptions or guests. Calendars of accounts with writing help off send times only. Events with people or a place count as busy; your own blocks can move. Suggests weekdays 9 to 5 unless you say otherwise."
         checked={draft.useCalendar}
         onchange={(on: boolean) => draft && (draft.useCalendar = on)}
       />
@@ -293,8 +285,8 @@
   {:else if sub === 'checks'}
     <SettingsSection
       title="Checks before sending"
-      note="Your sorting or smaller model reads each message on Send. You can still send."
-      info="Each check that is on is run when you press Send, and one that does not pass warns you. It needs writing help on for the account you send from."
+      note="Jatayu checks each message with your sorting or Fast model. You can still send it."
+      info="Write a check in your own words. If a message fails one, you’re warned. Needs writing help on for that account."
     >
       {#if draft.sendChecks.length > 0}
         <ul class="set-list" aria-label="Checks before sending">
@@ -337,14 +329,14 @@
             class="field"
             bind:value={newCheck}
             maxlength={MAX_CHECK_CHARS}
-            placeholder="The tone is friendly"
+            placeholder="I didn’t promise a date I can’t keep"
             aria-label="A new check"
             disabled={checkFull}
           />
           <button class="btn btn-outline" disabled={checkFull || !newCheck.trim()}>Add</button>
         </form>
         {#if checkFull}
-          <p class="set-after">That is the most there can be: {MAX_CHECKS}.</p>
+          <p class="set-after">You can have up to {MAX_CHECKS} checks.</p>
         {:else if draft.sendChecks.length === 0}
           <div class="set-buttons set-after">
             {#each SUGGESTED_CHECKS as suggestion (suggestion)}
@@ -364,27 +356,25 @@
     <SettingsSection title="Your replies">
       <SwitchRow
         label="Learn from the replies I send"
-        hint="Your replies are read by the model and kept as short notes on how you reply."
-        info="Now and then each reply, the message it answered and any suggestions are read. Only accounts with writing help on, same model. The notes go with everything it writes; How you write wins."
+        hint="Your replies go to your AI provider and become short notes on your style."
+        info="Now and then your replies, what they answered and any suggestions are read, only for accounts with writing help on. How you write takes priority."
         checked={draft.learn}
         onchange={(on: boolean) => draft && (draft.learn = on)}
       />
     </SettingsSection>
 
-    <!-- Apart from the switch above: what is in it is saved by its own
-         buttons, and the Save at the foot is only for the switch. -->
-    <SettingsSection title="What it has learned" note="The notes have their own Save notes button.">
+    <SettingsSection title="What Jatayu has learned">
       <div class="set-pad">
         {#if learnedError}
           <p class="set-problem" role="alert">
-            What it has learned could not be read: {learnedError}
+            Can’t load the notes. {learnedError}
           </p>
         {:else if !learned}
           <Loading />
         {:else}
           <textarea
             class="field"
-            aria-label="What it has learned"
+            aria-label="What Jatayu has learned"
             rows="7"
             maxlength={MAX_NOTES}
             placeholder="Nothing yet."
@@ -402,13 +392,7 @@
             >
               {busy === 'learn' ? 'Learning…' : 'Learn now'}
             </button>
-            <button
-              class="btn btn-sm btn-outline"
-              disabled={!learnOn || !notesEdited || busy !== null}
-              onclick={() => void saveNotes()}
-            >
-              {busy === 'save' ? 'Saving…' : 'Save notes'}
-            </button>
+
             <!-- Not held back with learning off: forgetting is what somebody
                  switching it off may well want next. -->
             {#if learned.notes.trim()}
@@ -417,29 +401,27 @@
                 disabled={busy !== null}
                 onclick={() => (forgetting = true)}
               >
-                {busy === 'forget' ? 'Forgetting…' : 'Forget what it learned'}
+                {busy === 'forget' ? 'Forgetting…' : 'Forget what Jatayu learned'}
               </button>
             {/if}
           </div>
           {#if !learnOn}
-            <p class="set-after">
-              Learning is off, so these notes are left as they are and nothing new is learned.
-            </p>
+            <p class="set-after">Learning is off, so these notes stay as they are.</p>
           {:else if !savedLearn}
-            <p class="set-after">Save to switch learning on, then it can learn.</p>
+            <p class="set-after">Save to turn learning on first.</p>
           {/if}
         {/if}
       </div>
     </SettingsSection>
   {/if}
 
-  <SaveBar {dirty} {saving} {notice} {problem} onsave={save} />
+  <SaveBar dirty={dirty || (learnOn && notesEdited)} {saving} {notice} {problem} onsave={save} />
 {/if}
 
 {#if forgetting}
   <ConfirmDialog
-    title="Forget what it learned?"
-    detail="The notes go, and the next time it learns it starts again from your recent replies. What you wrote under How you write stays."
+    title="Forget what Jatayu learned?"
+    detail="The notes are deleted and learning starts again from recent replies. How you write stays."
     confirmLabel="Forget"
     onconfirm={() => void forget()}
     oncancel={() => (forgetting = false)}

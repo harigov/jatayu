@@ -1888,7 +1888,7 @@ export function mockDefaultSorting(): MailSorting {
     categories: [
       c(
         'needs-you',
-        'Needs you',
+        'Priority',
         "A real person directly asks you to do, answer or decide something; a deadline or a time-sensitive matter involves you; or someone is waiting on you. Not: FYI updates, anything automated, threads you are only cc'd on, or a pitch from somebody you have never written to, however personal or urgent it sounds.",
         'priority',
       ),
@@ -1901,13 +1901,13 @@ export function mockDefaultSorting(): MailSorting {
       c(
         'newsletters',
         'Newsletters',
-        "Writing you subscribed to read: newsletters, digests, blog posts, columns, and updates from publications, writers, communities and organisations you follow. Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.",
+        "Writing you subscribed to read: newsletters, digests, blog posts, columns, and updates from publications, writers, communities and organizations you follow. Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.",
         'newsletter',
       ),
       c(
         'promotions',
         'Promotions',
-        'Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, product launches and new arrivals, loyalty and reward programmes, and invitations to buy, book, upgrade or come back.',
+        'Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, product launches and new arrivals, loyalty and reward programs, and invitations to buy, book, upgrade or come back.',
         'promotion',
       ),
       c(
@@ -2556,7 +2556,7 @@ export function mockSendDraft(id: DraftId, delaySeconds: number, sendAt?: string
     // send stays queued, with why, and shows in the Outbox being retried.
     const stuck = [...d.to, ...d.cc, ...d.bcc].find((a) => a.email.endsWith('@stuck.example'))
     if (stuck) {
-      d.sendError = 'network error: connection timed out'
+      d.sendError = 'Can’t reach the mail server. Connection timed out.'
       mockRaiseChange({ kind: 'draft', op: 'updated', id: d.id, origin: 'mock-outbox' })
       return
     }
@@ -3666,7 +3666,7 @@ function mockFollowUpStatus(): FollowUpStatus {
     model,
     blocked:
       model === null
-        ? 'No model can read mail for follow-ups: switch on a decision model or the Small model in Settings → Models.'
+        ? 'No model can read mail for follow-ups: turn on a Sorting model or the Fast model in Settings → Models.'
         : null,
     accounts: accounts
       .filter((a) => a.services.mail)
@@ -3686,7 +3686,7 @@ function mockFollowUpStatus(): FollowUpStatus {
             }
           : {
               accountId: a.id,
-              blocked: `${a.address} does not have AI categorisation switched on. Turn it on in Settings → AI features → Mail.`,
+              blocked: `${a.address} isn’t sorted by AI. Turn it on in Settings → AI features → Mail.`,
               lookedAt: null,
               fullLookAt: null,
               asked: 0,
@@ -4102,7 +4102,7 @@ export async function mockMailCommands(
       if (!modelSettings.decision) {
         throw new VaultError(
           'invalid',
-          'sorting older mail needs a decision model: no decision model is configured; set one in Settings → Models',
+          'Sorting older mail needs a Sorting model. Choose one in Settings → Models.',
         )
       }
       const ack = modelSettingsView().acknowledgement
@@ -4116,7 +4116,7 @@ export async function mockMailCommands(
       if (allowed.length === 0) {
         throw new VaultError(
           'forbidden',
-          'no account allows its mail to be sorted by the models; switch on sorting under Settings → AI features',
+          'No account lets Jatayu sort its mail. Turn on sorting in Settings → AI features.',
         )
       }
       mockSortOlderMail(

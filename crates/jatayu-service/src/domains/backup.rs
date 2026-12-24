@@ -58,7 +58,7 @@ pub struct BackupView {
 /// What a person on a shared server is told when they try to change where
 /// their backups go.
 const MANAGED: &str = "backups on this server are arranged by its administrator: where they go, \
-    how often, and how many are kept. What is in them stays sealed under your own password, so \
+    how often, and how many are kept. What is in them stays encrypted with your own password, so \
     the administrator can restore a copy for you but cannot read one.";
 
 /// Refuse, with a sentence, a change that is the administrator's on a shared

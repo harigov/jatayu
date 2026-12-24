@@ -104,7 +104,7 @@ pub async fn health_import_apple(app: AppHandle) -> CommandResult<Option<Value>>
     let session = app.state::<AppState>().session().as_session();
     if !session.is_remote() {
         let path = path.to_str().ok_or_else(|| {
-            CommandError::new(codes::INVALID, "that file's name cannot be read by this app")
+            CommandError::new(codes::INVALID, "that file’s name can’t be read by this app")
         })?;
         let status =
             session.call(Ctx::local(), "import_apple_health", json!({ "path": path })).await?;
@@ -123,7 +123,7 @@ pub async fn health_import_apple(app: AppHandle) -> CommandResult<Option<Value>>
     let file = uploaded
         .first()
         .map(|entry| entry.id)
-        .ok_or_else(|| CommandError::new(codes::INTERNAL, "the export did not arrive"))?;
+        .ok_or_else(|| CommandError::new(codes::INTERNAL, "the export didn’t arrive"))?;
     let args = json!({ "file": file, "trashAfter": true });
     match session.call(Ctx::local(), "import_apple_health_file", args).await {
         Ok(status) => Ok(Some(status)),

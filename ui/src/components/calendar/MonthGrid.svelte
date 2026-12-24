@@ -256,7 +256,7 @@
               {Number(iso.slice(8, 10))}
             </button>
             {#if calendar.hasEntry(iso)}
-              <span class="wrote" role="img" aria-label="You wrote something on this day">
+              <span class="wrote" role="img" aria-label="Journal entry on this day">
                 <Icon name="quote" size={10} weight={2} />
               </span>
             {/if}
@@ -272,8 +272,11 @@
                 class:movable={!!row.move}
                 class:saving={row.saving}
                 style="--c: {row.color}"
-                title={(row.ghost ? `Proposed: ${row.label}` : row.label) +
-                  (row.time ? ` · ${row.time}` : '')}
+                title={(row.ghost
+                  ? `Suggested: ${row.label}`
+                  : row.kind === 'reading'
+                    ? `Tracked: ${row.label}`
+                    : row.label) + (row.time ? ` · ${row.time}` : '')}
                 draggable={!!row.move}
                 ondragstart={(e) => row.move && startDayMove(e, row.move)}
                 ondragend={() => (dropOn = null)}

@@ -79,7 +79,7 @@
   </div>
   {#if stored && !box}
     <div class="set-stored">
-      <span>Stored{storedNote ? `. ${storedNote}` : ''}</span>
+      <span>Saved{storedNote ? `. ${storedNote}` : ''}</span>
       <button
         type="button"
         class="btn btn-sm btn-outline"

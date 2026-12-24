@@ -128,8 +128,8 @@
       <section class="page-card wide" aria-label="Prices key">
         <h2>Prices need a free key</h2>
         <p class="hint">
-          Daily prices come from Twelve Data. Make a free account there, copy its key and paste it
-          here. Only tickers and what you search for are sent to them, never what you own.
+          Get daily prices with a free Twelve Data key. Only tickers and searches are sent to them,
+          never what you own.
         </p>
         <button class="link" onclick={() => void openExternal(PRICES_SIGNUP)}>
           Get a free key <Icon name="link" size={13} />
@@ -154,7 +154,9 @@
             {savingKey ? 'Saving…' : 'Save key'}
           </button>
         </form>
-        {#if keyFailed}<p class="error" role="alert">The key was not saved.</p>{/if}
+        {#if keyFailed}<p class="error" role="alert">
+            The key wasn’t saved. Check it and try again.
+          </p>{/if}
       </section>
     {/if}
 
@@ -169,8 +171,7 @@
       <div class="wide">
         <EmptyState lead="No stocks yet." centred={false}>
           {#snippet note()}
-            Follow a company or fund to see its price, and say how many shares you own to see what
-            they are worth.
+            Follow a stock or fund to see its price. Add your shares to see what they’re worth.
           {/snippet}
           {#snippet action()}
             <!-- The title row's + is the filled one. -->
@@ -199,7 +200,7 @@
           {#if history === undefined}
             <Loading />
           {:else if history.length < 2}
-            <p class="hint">Not enough days to draw a line yet.</p>
+            <p class="hint">The chart appears after a few days of prices.</p>
           {:else}
             <LineChart
               points={history}
@@ -211,7 +212,7 @@
           {/if}
           {#if portfolio.otherCurrencies.length > 0}
             <p class="hint">
-              Totals are in {currency}. Not counted: {portfolio.otherCurrencies.join(', ')}.
+              Totals are in {currency}. {portfolio.otherCurrencies.join(', ')} isn’t included.
             </p>
           {/if}
         </section>
@@ -272,7 +273,7 @@
           {#if closes === undefined}
             <Loading />
           {:else if closes.length < 2}
-            <p class="hint">Not enough prices to draw a line yet.</p>
+            <p class="hint">The chart appears after a few days of prices.</p>
           {:else}
             <LineChart
               points={closes.map((c) => ({ day: c.day, value: c.close }))}
@@ -285,7 +286,7 @@
             {#if moved}
               {@render delta(
                 moved.change,
-                `${changeWords(moved.change, moved.percent, s.currency)} in this window`,
+                `${changeWords(moved.change, moved.percent, s.currency)} over this period`,
               )}
             {/if}
           {/if}
@@ -330,7 +331,7 @@
                 s.alertBelow != null ? `${formatPrice(s.alertBelow, s.currency)} or less` : '',
               ]
                 .filter(Boolean)
-                .join(', ') || 'No alert set'}
+                .join(', ') || 'Not set'}
             </dd>
           </dl>
 
@@ -348,7 +349,7 @@
           </label>
           {#if s.followEarnings && secContact === ''}
             <button class="link" onclick={() => panels.openSettings('money')}>
-              Add a contact email, which the SEC may ask for
+              Add your email for the SEC
             </button>
           {/if}
 
@@ -375,8 +376,8 @@
   <ConfirmDialog
     title="Remove {titleOf(open.stock)}?"
     detail={open.stock.shares
-      ? `Your ${sharesWords(open.stock.shares)} and what you paid for them are forgotten, with its prices.`
-      : 'Its prices and alerts are forgotten.'}
+      ? `Your ${sharesWords(open.stock.shares)}, cost and price history are deleted.`
+      : 'Its price history and price notifications are deleted.'}
     confirmLabel="Remove"
     onconfirm={() => void remove()}
     oncancel={() => (removing = false)}

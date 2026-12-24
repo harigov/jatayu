@@ -56,6 +56,7 @@
   import { portal } from '../../lib/ui/portal'
   import Figure from '../ui/Figure.svelte'
   import HealthCompareDialog from './HealthCompareDialog.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -87,10 +88,10 @@
   const DAY = 86_400_000
   const LENSES: { value: Lens; label: string }[] = [
     { value: 'muscles', label: 'Muscles' },
-    { value: 'recovery', label: 'Recovery' },
+    { value: 'recovery', label: 'Readiness' },
     { value: 'pain', label: 'Pain' },
     { value: 'growth', label: 'Growth' },
-    { value: 'composition', label: 'Composition' },
+    { value: 'composition', label: 'Body fat' },
   ]
   const GROWTH_GIRTHS: { metric: Metric; label: string }[] = [
     { metric: 'upper_arm_circumference', label: 'Arm' },
@@ -109,10 +110,10 @@
     { value: 'right', label: 'Right' },
   ]
   const STATE_WORDS: Record<TintState, string> = {
-    fatigued: 'Fatigued',
+    fatigued: 'Tired',
     recovering: 'Recovering',
     fresh: 'Fresh',
-    untrained: 'Untrained in 14 days',
+    untrained: 'Not trained in 14 days',
   }
 
   const startLens = untrack(() => initialLens)
@@ -526,8 +527,9 @@
       active: active != null && active > 0 ? formatEnergy(active, units) : '',
       kcal: kcal != null ? formatEnergy(kcal, units) : '',
       protein: proteinG != null ? formatGrams(proteinG) : '',
-      nowKcal: current?.kcal != null ? formatEnergy(current.kcal, units) : 'not set',
-      nowProtein: current?.proteinG != null ? formatGrams(current.proteinG) : 'not set',
+      nowKcal: current?.kcal != null ? `now ${formatEnergy(current.kcal, units)}` : 'no target yet',
+      nowProtein:
+        current?.proteinG != null ? `now ${formatGrams(current.proteinG)}` : 'no target yet',
       patch: current ? targetsPatch(current, c.suggested) : null,
     }
   })
@@ -550,13 +552,13 @@
     try {
       const made = await health.addDocument(files, 'Body scan', 'imaging')
       if (!made) {
-        scanProblem = 'The report could not be added.'
+        scanProblem = 'Couldn’t add the report. Try again.'
         return
       }
       await health.extractDocument(made.id)
       health.openDocument(made.id)
     } catch {
-      scanProblem = 'The report could not be added.'
+      scanProblem = 'Couldn’t add the report. Try again.'
     } finally {
       scanBusy = false
     }
@@ -735,7 +737,7 @@
       if (!group) return '—'
       if (!growth.then || !growth.now) return 'No comparison yet'
       const change = groupChange(group, growth.then.sizes, growth.now.sizes)
-      if (change.delta === null) return 'Not set'
+      if (change.delta === null) return 'No size'
       if (change.word === 'same') return 'Same'
       return `${change.delta > 0 ? '+' : '-'}${formatNumber(Math.abs(change.delta), 2)} · ${change.word}`
     }
@@ -880,7 +882,7 @@
   const readinessWord = $derived.by(() => {
     const score = readiness?.score
     if (score == null) return ''
-    return score >= 75 ? 'Ready' : score >= 50 ? 'Moderate' : 'Take it easy'
+    return score >= 75 ? 'Ready' : score >= 50 ? 'Go steady' : 'Take it easy'
   })
 
   /** The readiness ring's circumference, for its dash. */
@@ -1112,7 +1114,7 @@
     }
     if (recoveryLatest.oxygen_saturation) {
       lungs.push({
-        label: 'Oxygen',
+        label: 'Blood oxygen',
         value: health.display('oxygen_saturation', recoveryLatest.oxygen_saturation.value),
       })
     }
@@ -1198,7 +1200,7 @@
       <Segmented
         class="lenses"
         optionClass="lens"
-        label="Body lens"
+        label="What the body shows"
         value={lens}
         options={LENSES}
         onchange={(l: Lens) => {
@@ -1211,7 +1213,7 @@
         class="btn btn-outline btn-sm checkin-btn"
         onclick={() => (health.checkinOpen = true)}
       >
-        Check in
+        Add photos
       </button>
     </div>
   </div>
@@ -1224,7 +1226,7 @@
         <canvas
           bind:this={canvas}
           class="body-canvas"
-          aria-label="3D body for the selected lens"
+          aria-label="3D body"
           onpointermove={() => {
             if (lens === 'recovery') scheduleAnchors()
           }}
@@ -1241,7 +1243,7 @@
           </svg>
         {/if}
       {:else}
-        <p class="fallback">The 3D view is not available here. Every region is listed below.</p>
+        <p class="fallback">The 3D view isn’t available here. Every body part is listed below.</p>
       {/if}
     </div>
 
@@ -1275,15 +1277,14 @@
             <section class="panel growth-empty" aria-labelledby="body-growth-empty">
               <h3 class="panel-title" id="body-growth-empty">Growth</h3>
               <p class="growth-empty-text">
-                See your progress. Take a front photo now and every few weeks; the body here will
-                grow with you.
+                Take a front photo every few weeks to see how your body changes.
               </p>
               <button
                 type="button"
                 class="btn btn-outline btn-sm growth-action"
                 onclick={() => (health.checkinOpen = true)}
               >
-                Check in
+                Add photos
               </button>
             </section>
           {:else}
@@ -1306,10 +1307,10 @@
                 </div>
               {/if}
               {#if health.bodyCheckins.length === 1}
-                <p class="panel-note">Check in again in a few weeks to see what changed.</p>
+                <p class="panel-note">Add photos again in a few weeks to see what changed.</p>
               {:else if !growth.then}
                 <p class="panel-note">
-                  No earlier check-in to compare with this one. Pick a later check-in.
+                  There’s nothing earlier to compare with. Pick a later check-in.
                 </p>
               {:else}
                 <div class="vital-rows">
@@ -1403,8 +1404,8 @@
                 <span class="figure-label">{totalSets === 1 ? 'set' : 'sets'}</span>
                 <span class="figure-note">
                   {sessionCount > 0
-                    ? `in ${plural(sessionCount, 'session', 'sessions')}`
-                    : 'No sessions yet'}
+                    ? `in ${plural(sessionCount, 'workout', 'workouts')}`
+                    : 'No workouts yet'}
                 </span>
               </div>
               <div class="figure">
@@ -1430,15 +1431,23 @@
 
           <section class="panel" aria-labelledby="body-key">
             <div class="panel-head">
-              <h3 class="panel-title" id="body-key">
-                {bySets ? 'Sets vs target' : 'Muscle state'}
-              </h3>
-              <div class="mode-switch" role="group" aria-label="Colour the body by">
+              <div class="panel-named">
+                <h3 class="panel-title" id="body-key">
+                  {bySets ? 'Sets this week' : 'Muscles'}
+                </h3>
+                {#if !bySets}
+                  <InfoTip
+                    label="Muscle recovery"
+                    text="A rough guess from the sets you logged and how hard they were. Big muscles take longer to recover."
+                  />
+                {/if}
+              </div>
+              <div class="mode-switch" role="group" aria-label="Color the body by">
                 <button
                   type="button"
                   class:on={!bySets}
                   aria-pressed={!bySets}
-                  onclick={() => (bySets = false)}>State</button
+                  onclick={() => (bySets = false)}>Recovery</button
                 >
                 <button
                   type="button"
@@ -1480,7 +1489,13 @@
           </section>
         {:else if lens === 'recovery'}
           <section class="panel" aria-labelledby="body-readiness">
-            <h3 class="panel-title" id="body-readiness">Readiness</h3>
+            <div class="panel-head">
+              <h3 class="panel-title" id="body-readiness">Readiness</h3>
+              <InfoTip
+                label="Readiness"
+                text="Out of 100: how recovered you look today. It compares heart rate variability, resting heart rate, sleep, wrist temperature and breathing with your last 30 days."
+              />
+            </div>
             <div class="readiness">
               <div class="ring">
                 <svg viewBox="0 0 96 96" aria-hidden="true">
@@ -1501,14 +1516,18 @@
               </div>
               <div class="readiness-words">
                 <b>{readinessWord || 'No score yet'}</b>
-                <span>{readiness?.score != null ? 'out of 100 today' : 'Not enough readings'}</span>
+                <span
+                  >{readiness?.score != null
+                    ? 'out of 100 today'
+                    : 'Needs a week of heart and sleep data'}</span
+                >
               </div>
             </div>
             {#if (readiness?.parts ?? []).length > 0}
               <ul class="parts" aria-label="What readiness is made of">
                 {#each readiness?.parts ?? [] as part (part.key)}
                   <li
-                    title={`${part.label}: ${formatNumber(part.value, 1)} against a usual ${formatNumber(part.baseline, 1)}`}
+                    title={`${part.label}: ${formatNumber(part.value, 1)}, usually ${formatNumber(part.baseline, 1)}`}
                   >
                     <span class="part-label">{part.label}</span>
                     <span class="part-gap">{against(part.value, part.baseline, part.unit)}</span>
@@ -1522,7 +1541,7 @@
           </section>
         {:else if lens === 'composition'}
           <section class="panel" aria-labelledby="body-composition">
-            <h3 class="panel-title" id="body-composition">Composition</h3>
+            <h3 class="panel-title" id="body-composition">Body fat</h3>
             {#if compRows.length > 0}
               <ul class="comp-rows">
                 {#each compRows as row (row.key)}
@@ -1577,7 +1596,9 @@
                 No body figures yet. A scan report or a check-in fills this in.
               </p>
             {:else if compositionFailed}
-              <p class="panel-note">Body composition could not be read.</p>
+              <p class="panel-note">
+                Can’t show your body figures. Close Health and open it again.
+              </p>
             {:else}
               <p class="panel-note">Reading your body figures…</p>
             {/if}
@@ -1631,7 +1652,7 @@
                 {/each}
               </ul>
             {:else}
-              <p class="panel-note">No aches logged. Pick a region to log one.</p>
+              <p class="panel-note">No aches logged. Pick a body part to log one.</p>
             {/if}
           </section>
         {/if}
@@ -1689,15 +1710,13 @@
                     Log a workout
                   </button>
                 {:else}
-                  <p class="panel-note">This region has no training muscles.</p>
+                  <p class="panel-note">No muscles to train here.</p>
                 {/if}
               {:else if lens === 'recovery'}
-                <p class="panel-note">
-                  Readiness is for the whole body; no region has a score of its own.
-                </p>
+                <p class="panel-note">Readiness is one score for your whole body.</p>
               {:else if lens === 'growth'}
                 <p class="panel-note">
-                  Growth compares the whole body by check-in; the numbers are in “By group”.
+                  Growth compares your check-ins. The numbers are under “By group”.
                 </p>
               {:else if lens === 'composition'}
                 {#if picked.region === 'abdominals' && waistRow}
@@ -1706,12 +1725,12 @@
                     {#if waistRow.word}<span class="muted">· {waistRow.word}</span>{/if}
                   </p>
                   <p class="panel-note">
-                    The abdominals are tinted by waist-to-height, the everyday sign of visceral fat
-                    between scans.
+                    The belly is colored by your waist compared with your height, a simple sign of
+                    fat around the organs.
                   </p>
                 {:else}
                   <p class="panel-note">
-                    Composition is for the whole body; only the abdominals are tinted, by
+                    These figures are for your whole body. Only the belly is colored, by
                     waist-to-height.
                   </p>
                 {/if}
@@ -1725,7 +1744,7 @@
                         {:else if entry.kind.type === 'injury'}
                           <span>
                             {entry.kind.name} · {entry.kind.healed ? 'healed' : 'active'}
-                            {#if entry.kind.avoidLoading}· avoid loading{/if}
+                            {#if entry.kind.avoidLoading}· don’t train{/if}
                           </span>
                         {/if}
                         <span class="muted">{relativeTime(entry.at)}</span>
@@ -1908,7 +1927,7 @@
               </div>
             {:else}
               <p class="panel-note">
-                A body scan report (DEXA, for instance) adds lean mass, visceral fat and bone
+                Add a DEXA or other body scan report to see lean mass, visceral fat and bone
                 density.
               </p>
             {/if}
@@ -1929,6 +1948,7 @@
               <Icon name="upload" size={13} />
               {scanBusy ? 'Reading the report…' : 'Add a scan report'}
             </button>
+            <p class="panel-note">Jatayu reads the report with your AI provider.</p>
             {#if scanProblem}
               <p class="scan-problem" role="alert">{scanProblem}</p>
             {/if}
@@ -1942,7 +1962,7 @@
                   {#if energy.resting}
                     <div class="vital-row">
                       <span class="vital-label">
-                        Resting
+                        Burned at rest
                         <small>{energy.restingSource}</small>
                       </span>
                       <span class="vital-value"><Figure text={energy.resting} /></span>
@@ -1951,7 +1971,7 @@
                   {#if energy.active}
                     <div class="vital-row">
                       <span class="vital-label">
-                        Active
+                        Burned moving
                         <small>14-day average</small>
                       </span>
                       <span class="vital-value"><Figure text={energy.active} /></span>
@@ -1963,8 +1983,8 @@
                 <div class="suggest">
                   <div class="suggest-head">
                     <span class="suggest-title">
-                      Suggested each day
-                      <small>For keeping your weight steady</small>
+                      Suggested daily targets
+                      <small>To keep your weight steady</small>
                     </span>
                     {#if energy.patch?.changes}
                       <button type="button" class="btn btn-outline btn-sm" onclick={useSuggested}>
@@ -1977,7 +1997,7 @@
                       <span class="suggest-label">Calories</span>
                       <span class="suggest-value">
                         {energy.kcal}
-                        <small>now {energy.nowKcal}</small>
+                        <small>{energy.nowKcal}</small>
                       </span>
                     </div>
                   {/if}
@@ -1986,7 +2006,7 @@
                       <span class="suggest-label">Protein</span>
                       <span class="suggest-value">
                         {energy.protein}
-                        <small>now {energy.nowProtein}</small>
+                        <small>{energy.nowProtein}</small>
                       </span>
                     </div>
                   {/if}
@@ -2016,8 +2036,7 @@
                             {bodyRegionName(region)} · since {relativeTime(entry.at)}
                           </small>
                         </span>
-                        {#if entry.kind.avoidLoading}<span class="chip warn">Avoid loading</span
-                          >{/if}
+                        {#if entry.kind.avoidLoading}<span class="chip warn">Don’t train</span>{/if}
                       </button>
                     </li>
                   {/if}
@@ -2033,7 +2052,7 @@
   </div>
 
   <details class="regions" bind:open={listOpen}>
-    <summary>All body regions</summary>
+    <summary>All body parts</summary>
     <ul>
       {#each BODY_REGIONS as region (region)}
         <li>
@@ -2092,6 +2111,9 @@
   }
   .head-actions :global(.lenses) {
     flex-wrap: wrap;
+  }
+  .head-actions :global(.lens) {
+    white-space: nowrap;
   }
   .checkin-btn {
     flex: none;
@@ -2340,6 +2362,11 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-2);
+  }
+  .panel-named {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
   }
   .panel-title {
     margin: 0;

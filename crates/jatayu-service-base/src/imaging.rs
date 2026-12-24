@@ -126,8 +126,8 @@ pub struct Prepared {
 }
 
 /// Why a picture was refused, in words for the person who sent it.
-pub const UNREADABLE: &str = "That picture could not be read. JPEG, PNG, WebP, GIF and BMP \
-                          pictures can be sent to the assistant.";
+pub const UNREADABLE: &str = "Couldn’t read that picture. Use a JPEG, PNG, WebP, \
+                          GIF or BMP.";
 
 /// `bytes` made into a picture for the model -- see the module doc -- or the
 /// reason it cannot be.

@@ -86,8 +86,7 @@ type Invoke = <T>(cmd: string, args?: InvokeArgs, requestId?: string) => Promise
 export let invoke: Invoke = async () => {
   throw new VaultError(
     'unavailable',
-    'Jatayu could not reach its storage backend. Your journal has not been ' +
-      'touched; this is a problem with the application, not with your data.',
+    'Jatayu couldn’t open where your data is kept. Nothing was changed. Restart Jatayu.',
   )
 }
 
@@ -375,7 +374,7 @@ export let sendMessage: (
   files: FileId[],
   onEvent: (event: AgentEvent) => void,
 ) => Promise<void> = async () => {
-  throw new VaultError('unavailable', 'The assistant could not reach its backend.')
+  throw new VaultError('unavailable', 'Jatayu couldn’t answer. Restart Jatayu and try again.')
 }
 
 /**
@@ -396,7 +395,7 @@ export let voiceStart: (
   onScreen: OnScreen | null,
   onEvent: (event: VoiceEvent) => void,
 ) => Promise<void> = async () => {
-  throw new VaultError('unavailable', 'Talking to the assistant is only in the desktop app.')
+  throw new VaultError('unavailable', 'Talking to Jatayu needs the desktop app.')
 }
 
 /**
@@ -417,7 +416,7 @@ export let listenStart: (
   /** The sentence to begin at: where it was left. 0, or absent, from the top. */
   from?: number,
 ) => Promise<void> = async () => {
-  throw new VaultError('unavailable', 'Listening is only in the desktop app.')
+  throw new VaultError('unavailable', 'Listening needs the desktop app.')
 }
 
 /**
@@ -427,7 +426,7 @@ export let listenStart: (
 export let dictationStart: (
   onEvent: (event: DictationEvent) => void,
 ) => Promise<void> = async () => {
-  throw new VaultError('unavailable', 'Dictating is only in the desktop app.')
+  throw new VaultError('unavailable', 'Dictation needs the desktop app.')
 }
 
 if (SHELL) {

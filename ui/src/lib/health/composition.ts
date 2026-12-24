@@ -150,7 +150,7 @@ export function sourceLine(
     case 'worked':
       switch (key) {
         case 'waistToHeight':
-          return 'Waist over height'
+          return 'Your waist divided by your height'
         case 'leanMassIndex':
           return 'Worked out from your lean mass and height'
         case 'restingEnergy':

@@ -69,11 +69,11 @@
     {#if !data}
       {#if mailHome.error}
         <div class="state">
-          <p class="quiet">The mail home could not be read: {mailHome.error}</p>
+          <p class="quiet">Couldn’t load your mail overview. {mailHome.error}</p>
           <button class="btn btn-outline" onclick={() => void mailHome.refresh()}>Try again</button>
         </div>
       {:else}
-        <Loading label="Reading your mail…" centred />
+        <Loading label="Loading your mail…" centred />
       {/if}
     {:else}
       <BoardTools board={mailBoard} bind:adding />

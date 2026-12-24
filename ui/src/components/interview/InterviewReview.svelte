@@ -82,20 +82,19 @@
 
 <section class="review">
   {#if results === null}
-    <h3>Here's what I'll set up</h3>
+    <h3>Here’s what will be set up</h3>
     <p class="hint">
-      Change any of it, or untick what you would rather I leave alone. All of it can be changed
-      later in Settings.
+      Edit anything, or uncheck what you don’t want. You can change it all later in Settings.
     </p>
 
     <div class="block">
       <label class="check-row">
         <input type="checkbox" bind:checked={pick.soul} />
         <span
-          ><b>My soul</b><small
+          ><b>Jatayu’s personality</b><small
             >{hadSoul
-              ? 'You already wrote one. Tick this to replace it with the one below.'
-              : 'Who I am to you, sent with every message.'}</small
+              ? 'You already have one. Check to replace it.'
+              : 'How Jatayu talks to you. Sent with every message.'}</small
           ></span
         >
       </label>
@@ -104,17 +103,15 @@
         rows="6"
         bind:value={d.soul}
         disabled={!pick.soul}
-        aria-label="Soul"
-        placeholder="Nothing was said that belongs here. Write what you want true of me."
+        aria-label="Personality"
+        placeholder="Nothing yet. Write how you want Jatayu to be."
       ></textarea>
     </div>
 
     <div class="block">
       <label class="check-row">
         <input type="checkbox" bind:checked={pick.about} />
-        <span
-          ><b>About you</b><small>What I know of you; it joins what is already there.</small></span
-        >
+        <span><b>About you</b><small>Added to what’s already in About you.</small></span>
       </label>
       <textarea
         class="field"
@@ -129,8 +126,7 @@
       <div class="block">
         <label class="check-row">
           <input type="checkbox" bind:checked={pick.month} />
-          <span><b>This month</b><small>What matters most, so I weigh your days by it.</small></span
-          >
+          <span><b>This month</b><small>What matters most. Jatayu plans around it.</small></span>
         </label>
         <input class="field" bind:value={d.month} disabled={!pick.month} aria-label="This month" />
       </div>
@@ -176,7 +172,7 @@
             </span>
           </label>
         {/each}
-        <p class="hint">Added to Contacts, and Keeping in touch is switched on for them.</p>
+        <p class="hint">Added to Contacts, and Keeping in touch is turned on for them.</p>
       </div>
     {/if}
 
@@ -210,13 +206,13 @@
       {#if onback}<button class="btn" onclick={onback} disabled={busy}>Back</button>{/if}
       <span class="grow"></span>
       <button class="btn btn-primary" onclick={() => void apply()} disabled={busy}>
-        {busy ? 'Setting up…' : mode === 'wizard' ? 'Set this up' : 'Use this soul'}
+        {busy ? 'Setting up…' : mode === 'wizard' ? 'Set up' : 'Use this personality'}
       </button>
     </div>
   {:else}
     <h3>{failures.length ? 'Mostly done' : 'All set'}</h3>
     {#if results.length === 0}
-      <p class="hint">Nothing was ticked, so nothing was changed.</p>
+      <p class="hint">Nothing was checked, so nothing changed.</p>
     {/if}
     <ul class="done">
       {#each results as r, i (i)}
@@ -227,9 +223,7 @@
       {/each}
     </ul>
     {#if failures.length}
-      <p class="hint">
-        What did not go in can be added by hand in Settings; nothing else was affected.
-      </p>
+      <p class="hint">Add the rest yourself in Settings.</p>
     {/if}
     <div class="save-row">
       <span class="grow"></span>

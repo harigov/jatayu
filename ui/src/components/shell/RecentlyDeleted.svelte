@@ -14,6 +14,7 @@
   // `trash` change and a window never reloads for its own writes.
 
   import { onMount } from 'svelte'
+  import { api } from '../../lib/api'
   import { plural } from '../../lib/format'
   import { RELOAD, RELOADS } from '../../lib/live.svelte'
   import { notify } from '../../lib/ui/notify.svelte'
@@ -41,9 +42,24 @@
 
   const { kinds, title = 'Recently deleted', sheet = false, onclose }: Props = $props()
 
+  /** How long the vault keeps a deleted thing; 0 is until it is deleted by hand. */
+  let keptDays = $state<number | null>(null)
+
   onMount(() => {
     void store.load()
+    api
+      .filesStatus()
+      .then((s) => (keptDays = s.settings.trashDays))
+      .catch(() => {})
   })
+
+  const kept = $derived(
+    keptDays === null
+      ? ''
+      : keptDays === 0
+        ? ' Items stay here until you delete them.'
+        : ` Anything left here is deleted after ${plural(keptDays, 'day')}.`,
+  )
 
   /** Emptying is the whole list's, so only the Settings page, which shows it all, offers it. */
   const canEmpty = $derived(!kinds && !sheet)
@@ -76,7 +92,7 @@
     busy = new Set(busy)
     if (!restored) return
     reloadFor(t.kind)
-    notify.success(`Put back ${t.title || KIND_LABELS[t.kind].toLowerCase()}`)
+    notify.success(`Restored ${t.title || KIND_LABELS[t.kind].toLowerCase()}`)
   }
 
   async function removeForGood() {
@@ -89,7 +105,7 @@
   async function emptyAll() {
     pendingEmpty = false
     const n = await store.empty()
-    if (n !== null) notify.success(`Deleted ${plural(n, 'thing')} for good`)
+    if (n !== null) notify.success(`Deleted ${plural(n, 'item')} forever`)
   }
 </script>
 
@@ -101,7 +117,7 @@
         {#if kinds && !sheet}<h2 class="pane-title">{title}</h2>{/if}
         <span class="pane-sub">
           {#if store.loaded}
-            {shown.length === 0 ? 'Nothing here' : plural(shown.length, 'thing')}
+            {shown.length === 0 ? 'Nothing deleted' : plural(shown.length, 'item')}
           {:else}
             &nbsp;
           {/if}
@@ -109,18 +125,19 @@
       </div>
       {#if canEmpty && shown.length > 0}
         <button class="btn btn-ghost-danger btn-outline" onclick={() => (pendingEmpty = true)}>
-          Empty Recently deleted
+          Empty
         </button>
       {/if}
     </header>
-    <p class="hint">
-      Restore brings a thing back as it was. Left here, it goes for good when its time is up.
-    </p>
+    <p class="hint">Restore puts an item back as it was.{kept}</p>
 
     {#if !store.loaded}
       <Loading />
     {:else if shown.length === 0}
-      <EmptyState lead="Nothing has been deleted lately." centred={false} />
+      <EmptyState
+        lead="Anything you delete waits here, in case you want it back."
+        centred={false}
+      />
     {:else}
       <ul class="set-card set-list rows">
         {#each shown as t (t.id)}
@@ -167,8 +184,8 @@
 
 {#if pendingDelete}
   <ConfirmDialog
-    title={'Delete “' + (pendingDelete.title || KIND_LABELS[pendingDelete.kind]) + '” for good?'}
-    detail="It cannot be put back after this."
+    title={'Delete “' + (pendingDelete.title || KIND_LABELS[pendingDelete.kind]) + '” forever?'}
+    detail="You can’t get it back."
     confirmLabel="Delete forever"
     onconfirm={() => void removeForGood()}
     oncancel={() => (pendingDelete = null)}
@@ -177,9 +194,9 @@
 
 {#if pendingEmpty}
   <ConfirmDialog
-    title="Empty Recently deleted?"
-    detail={`Everything in it (${plural(store.items.length, 'thing')}) is deleted for good. It cannot be put back after this.`}
-    confirmLabel="Empty it"
+    title={`Delete ${plural(store.items.length, 'item')} forever?`}
+    detail="This empties Recently deleted. You can’t undo it."
+    confirmLabel="Delete all"
     onconfirm={() => void emptyAll()}
     oncancel={() => (pendingEmpty = false)}
   />

@@ -32,6 +32,7 @@
   import type { ExerciseLog, Muscle, Workout, WorkSet } from '../../lib/types'
   import DetailShell from '../ui/DetailShell.svelte'
   import HealthLine from './HealthLine.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -298,7 +299,7 @@
         value: health.display('active_energy', w.activeEnergyKcal),
         note:
           w.totalEnergyKcal && w.totalEnergyKcal > 0
-            ? `${health.display('active_energy', w.totalEnergyKcal)} in all`
+            ? `${health.display('active_energy', w.totalEnergyKcal)} including resting`
             : undefined,
       })
     } else if (w.totalEnergyKcal && w.totalEnergyKcal > 0) {
@@ -333,7 +334,7 @@
       })
     }
     if (w.effort && w.effort > 0) {
-      out.push({ key: 'effort', label: 'Effort', value: String(Math.round(w.effort * 10) / 10) })
+      out.push({ key: 'effort', label: 'Effort', value: `${Math.round(w.effort * 10) / 10} of 10` })
     }
     return out
   })
@@ -362,7 +363,7 @@
     if (!zones) return []
     return zones.minutes.map((min, i) => ({
       id: `z${i + 1}`,
-      name: `Z${i + 1} · ${ZONE_BOUNDS[i] ?? ''}`,
+      name: `Zone ${i + 1} · ${ZONE_BOUNDS[i] ?? ''}`,
       value: min,
       label: `${formatNumber(min, min >= 10 ? 0 : 1)} min`,
       color: ZONE_COLORS[i] ?? 'var(--info)',
@@ -457,8 +458,14 @@
 
         {#if zones}
           <section class="card page-card" aria-labelledby="hw-zones">
-            <h2 class="eyebrow" id="hw-zones">Heart-rate zones</h2>
-            <p class="meta">Against a maximum of {Math.round(zones.maxHr)} bpm</p>
+            <div class="named">
+              <h2 class="eyebrow" id="hw-zones">Heart-rate zones</h2>
+              <InfoTip
+                label="Heart-rate zones"
+                text="Bands of your maximum heart rate. Zone 1 is easy, zone 5 all out. Add your birth date in Health settings for a closer maximum."
+              />
+            </div>
+            <p class="meta">Based on a maximum of {Math.round(zones.maxHr)} bpm</p>
             <ShareBar slices={zoneSlices} empty="No heart rate recorded for this workout." />
           </section>
         {/if}
@@ -573,7 +580,7 @@
                           inputmode="decimal"
                           min="0"
                           step="any"
-                          aria-label="Metres for {log.name}, set {setIndex + 1}"
+                          aria-label="Meters for {log.name}, set {setIndex + 1}"
                           value={set.metres != null ? String(set.metres) : ''}
                           onchange={(e) =>
                             setNumber(logIndex, setIndex, 'metres', e.currentTarget.value)}
@@ -611,8 +618,8 @@
                           min="1"
                           max="10"
                           step="0.5"
-                          placeholder="RPE"
-                          aria-label="RPE for {log.name}, set {setIndex + 1}"
+                          placeholder="Effort"
+                          aria-label="Effort for {log.name}, set {setIndex + 1}"
                           value={set.rpe != null ? String(set.rpe) : ''}
                           onchange={(e) =>
                             setNumber(logIndex, setIndex, 'rpe', e.currentTarget.value)}
@@ -655,7 +662,7 @@
             </svg>
             <p class="foot">
               <span class="swatch from"></span> Start
-              <span class="swatch to"></span> Finish · drawn from the recorded points, with no map
+              <span class="swatch to"></span> Finish. The route is drawn without a map.
             </p>
           </section>
         {/if}
@@ -688,6 +695,11 @@
 </DetailShell>
 
 <style>
+  .named {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
   .workout {
     flex: 1;
     min-height: 0;

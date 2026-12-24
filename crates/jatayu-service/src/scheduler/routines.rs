@@ -94,7 +94,7 @@ fn subjects_for(vault: &Arc<Vault>, routine: &Routine, now: &jiff::Zoned) -> Vec
                     Subject {
                         key: e.id.to_string(),
                         label: jatayu_core::hidden::strip_hidden(&e.title).into_owned(),
-                        detail: fenced_as_untrusted("the meeting's invitation", &detail),
+                        detail: fenced_as_untrusted("the meeting’s invitation", &detail),
                     }
                 })
                 .collect()
@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn an_invitation_is_handed_to_a_run_as_somebody_elses_words() {
         let detail =
-            fenced_as_untrusted("the meeting's invitation", &describe_event(&hostile_invitation()));
+            fenced_as_untrusted("the meeting’s invitation", &describe_event(&hostile_invitation()));
         assert!(detail.starts_with(UNTRUSTED_OPEN), "{detail}");
         assert!(detail.ends_with(UNTRUSTED_CLOSE), "{detail}");
         assert!(!detail.chars().any(jatayu_core::hidden::is_hidden), "{detail:?}");

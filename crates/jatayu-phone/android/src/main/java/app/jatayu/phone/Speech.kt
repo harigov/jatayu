@@ -115,14 +115,14 @@ class Speech(private val context: Context, private val scope: CoroutineScope) {
 
             override fun onError(error: Int) {
               answer.completeExceptionally(
-                SpeechException("The phone could not say which languages it recognises on the device (error $error)"),
+                SpeechException("The phone could not say which languages it recognizes on the device (error $error)"),
               )
             }
           },
         )
       }
       val support = withTimeoutOrNull(PREPARE_TIMEOUT_MS) { answer.await() }
-        ?: throw SpeechException("The phone's speech recogniser did not say which languages it has")
+        ?: throw SpeechException("The phone's speech recognizer did not say which languages it has")
       when (SpeechCodec.pack(tag, support.installedOnDeviceLanguages, support.pendingOnDeviceLanguages, support.supportedOnDeviceLanguages)) {
         Pack.READY -> Unit
         Pack.DOWNLOAD -> {
@@ -132,7 +132,7 @@ class Speech(private val context: Context, private val scope: CoroutineScope) {
           delay(DOWNLOAD_GRACE_MS)
         }
         Pack.UNSUPPORTED ->
-          throw SpeechException("This phone cannot recognise ${SpeechCodec.languageName(tag)} on the device")
+          throw SpeechException("This phone cannot recognize ${SpeechCodec.languageName(tag)} on the device")
       }
     } finally {
       destroy(recognizer)
@@ -155,7 +155,7 @@ class Speech(private val context: Context, private val scope: CoroutineScope) {
       var again: Boolean
       do {
         heard = withTimeoutOrNull(length + ANSWER_GRACE_MS) { listen(samples, language, expect) }
-          ?: throw SpeechException("The phone's speech recogniser did not answer in time")
+          ?: throw SpeechException("The phone's speech recognizer did not answer in time")
         again = heard is Heard.Failed && heard.code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY && tries < BUSY_TRIES
         if (again) {
           tries++
@@ -164,7 +164,7 @@ class Speech(private val context: Context, private val scope: CoroutineScope) {
       } while (again)
       when (val last = heard) {
         is Heard.Texts -> SpeechCodec.segments(last.texts, length)
-        is Heard.Failed -> throw SpeechException(SpeechCodec.errorSentence(last.code) ?: "The phone's speech recogniser failed")
+        is Heard.Failed -> throw SpeechException(SpeechCodec.errorSentence(last.code) ?: "The phone's speech recognizer failed")
       }
     }
   }

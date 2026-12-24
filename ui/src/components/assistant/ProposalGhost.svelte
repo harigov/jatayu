@@ -104,13 +104,13 @@
   out:slide={leaving(compact ? null : hold)}
 >
   {#if !compact}
-    <span class="spark" class:done={answer === 'yes'} title="Proposed by the assistant">
+    <span class="spark" class:done={answer === 'yes'} title="Suggested by Jatayu">
       <Icon name={answer === 'yes' ? 'tick' : 'sparkle'} size={14} />
     </span>
   {/if}
   <div class="body">
     {#if onopen}
-      <button class="open" onclick={onopen} aria-label="Open proposal: {proposal.caption}">
+      <button class="open" onclick={onopen} aria-label="Open suggestion: {proposal.caption}">
         {#if children}{@render children()}{:else}{proposal.caption}{/if}
       </button>
     {:else}
@@ -119,7 +119,7 @@
       </span>
     {/if}
     {#if !compact}
-      <span class="why">{proposal.why || 'Proposed'}</span>
+      <span class="why">{proposal.why || 'Suggested'}</span>
     {/if}
   </div>
 
@@ -137,7 +137,7 @@
         {c.name}
       </button>
     {:else}
-      <button class="yes" disabled={busy} onclick={accept} aria-label="Accept proposal">
+      <button class="yes" disabled={busy} onclick={accept} aria-label="Accept suggestion">
         <Icon name="tick" size={compact ? 13 : 15} />
       </button>
     {/each}
@@ -146,7 +146,7 @@
       disabled={busy}
       data-menu-trigger
       onclick={toggleReasons}
-      aria-label="Decline proposal"
+      aria-label="Dismiss suggestion"
       aria-haspopup="menu"
       aria-expanded={choosing}
     >

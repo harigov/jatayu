@@ -12,6 +12,8 @@
   import { quick, slot } from '../../lib/assistant/quick.svelte'
   import { todo } from '../../lib/todo/todo.svelte'
   import { QUICK_ADD_HINT, parseQuickAdd } from '../../lib/todo/quickadd'
+  import { PRIORITY_LABELS, STATUS_LABELS } from '../../lib/todo/labels'
+  import InfoTip from '../settings/InfoTip.svelte'
   import { friendlyDate, formatClock, formatMinutes } from '../../lib/format'
   import { focusOnMount } from '../../lib/ui/focus'
   import Icon from '../ui/Icon.svelte'
@@ -243,6 +245,14 @@
   {#if !compact && !value}
     <span class="hint">{QUICK_ADD_HINT}</span>
   {/if}
+  {#if !compact}
+    <span class="about">
+      <InfoTip
+        label="What you can type"
+        text="Type #tag, !high, ~30m for an estimate, and @friday or @4pm for when. Add !deadline with a date to make it time-sensitive."
+      />
+    </span>
+  {/if}
 </div>
 
 <!-- After the task exists, never before. A suggestion that delayed the Enter
@@ -250,7 +260,7 @@
 <Suggestions
   scope={pending?.task.id ?? ''}
   items={chips}
-  label="Also:"
+  label="Suggested:"
   onaccept={accept}
   ondismiss={() => suggestSlot.dismiss(() => (chips = []))}
 />
@@ -264,7 +274,9 @@
       </span>
     {/if}
     {#if parsed.priority !== 'none'}
-      <span class="bit p-{parsed.priority}"><Icon name="flag" size={11} /> {parsed.priority}</span>
+      <span class="bit p-{parsed.priority}"
+        ><Icon name="flag" size={11} /> {PRIORITY_LABELS[parsed.priority]}</span
+      >
     {/if}
     {#if parsed.estimateMinutes}
       <span class="bit"
@@ -272,7 +284,7 @@
       >
     {/if}
     {#if parsed.status}
-      <span class="bit"><Icon name="board" size={11} /> {parsed.status}</span>
+      <span class="bit"><Icon name="board" size={11} /> {STATUS_LABELS[parsed.status]}</span>
     {/if}
     {#each parsed.tags as tag (tag)}
       <span class="bit">#{tag}</span>
@@ -307,7 +319,7 @@
   .field {
     width: 100%;
     height: 40px;
-    padding: 0 var(--sp-3) 0 36px;
+    padding: 0 36px;
     border: 1px solid transparent;
     border-radius: var(--radius);
     background: transparent;
@@ -345,13 +357,21 @@
   .hint {
     display: none;
     position: absolute;
-    right: var(--sp-3);
+    right: 36px;
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     pointer-events: none;
   }
   .quickadd:focus-within .hint {
     display: block;
+  }
+  .about {
+    position: absolute;
+    top: 0;
+    right: var(--sp-2);
+    display: flex;
+    align-items: center;
+    height: 40px;
   }
 
   .parsed {
@@ -396,6 +416,9 @@
     top: 0;
     height: 44px;
     align-items: center;
+  }
+  :global([data-phone]) .about {
+    height: 44px;
   }
   :global([data-phone]) .compact .mark {
     height: 40px;

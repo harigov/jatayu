@@ -23,7 +23,9 @@
       await done(next)
     } catch (err) {
       error =
-        codeOf(err) === 'unauthorized' ? 'That passphrase was not accepted.' : errorMessage(err)
+        codeOf(err) === 'unauthorized'
+          ? 'That passphrase didn’t work. Check it and try again.'
+          : errorMessage(err)
     } finally {
       busy = false
     }
@@ -32,10 +34,7 @@
 
 <form class="narrow" onsubmit={submit}>
   <h1>{site.server || 'Jatayu server'}</h1>
-  <p class="hint">
-    Sign in as the administrator with the server’s passphrase. The same passphrase unlocks the
-    server’s own vault, where the shared models, backup settings and sign-in registrations are kept.
-  </p>
+  <p class="hint">Sign in with the administrator passphrase.</p>
   <label class="field-label" for="site-passphrase">Passphrase</label>
   <!-- svelte-ignore a11y_autofocus -->
   <input
@@ -51,8 +50,8 @@
     Sign in
   </button>
   <p class="hint">
-    The first time, your browser may warn about this server’s own certificate. Put a reverse proxy
-    with a real certificate in front of it and the warning goes away.
+    Your browser may warn about this server’s certificate the first time. A certificate from a
+    trusted provider stops the warning.
   </p>
 </form>
 

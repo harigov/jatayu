@@ -123,7 +123,7 @@ fn capitalised(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => "The computer did not say what went wrong".to_string(),
+        None => "The computer didn’t say what went wrong".to_string(),
     }
 }
 
@@ -207,13 +207,13 @@ mod tests {
                 medications_available: false,
                 medications_permitted: false,
                 unmatched_doses: 0,
-                note: Some("Health data is not available on this device".into()),
+                note: Some("Health data isn’t available on this device".into()),
             },
             note: Some("Run xcodegen generate".into()),
         };
         let value = serde_json::to_value(&status).unwrap();
         assert_eq!(value["note"], "Run xcodegen generate");
-        assert_eq!(value["health"]["note"], "Health data is not available on this device");
+        assert_eq!(value["health"]["note"], "Health data isn’t available on this device");
         assert_eq!(value["guard"]["picked"], json!({ "social": "3 apps, 1 category" }));
         assert!(value["health"].get("sourceId").is_none());
     }
@@ -230,7 +230,7 @@ mod tests {
         );
         assert_eq!(
             said(&CommandError::new(codes::INTERNAL, "  ")),
-            "The computer did not say what went wrong"
+            "The computer didn’t say what went wrong"
         );
     }
 }

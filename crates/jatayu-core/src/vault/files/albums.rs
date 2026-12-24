@@ -49,12 +49,12 @@ impl Vault {
         let length = album.name.chars().count();
         if length == 0 || length > MAX_ALBUM_NAME {
             return Err(Error::Invalid(format!(
-                "an album's name is 1 to {MAX_ALBUM_NAME} characters"
+                "an album’s name is 1 to {MAX_ALBUM_NAME} characters"
             )));
         }
         if album.description.chars().count() > MAX_CAPTION_LEN {
             return Err(Error::Invalid(format!(
-                "an album's description is at most {MAX_CAPTION_LEN} characters"
+                "an album’s description is at most {MAX_CAPTION_LEN} characters"
             )));
         }
         let now = Timestamp::now();

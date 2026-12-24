@@ -293,7 +293,7 @@ pub struct SaveMailPart {
 const MAX_CHUNK: usize = 64 * 1024 * 1024;
 
 /// Why a caller that is not the shell on this machine may not name a folder.
-const FOLDER_IS_LOCAL: &str = "the files folder can be chosen only from this computer's own \
+const FOLDER_IS_LOCAL: &str = "the files folder can be chosen only from this computer’s own \
     window: a folder named from anywhere else could be any folder this computer can read";
 
 /// Why nobody chooses a folder on a server that keeps each person's files in
@@ -552,7 +552,7 @@ async fn import_files(
     if !ctx.is_local() {
         return Err(CommandError::new(
             codes::FORBIDDEN,
-            "files can be picked by path only from this computer's own window; upload them \
+            "files can be picked by path only from this computer’s own window; upload them \
              instead",
         ));
     }

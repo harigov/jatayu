@@ -294,7 +294,7 @@ async fn recent_mail_is_sorted_into_the_persons_own_categories_over_typesafe() {
     assert_eq!(q["type"], "choice");
     // Every category, by name, with the person's description as criteria.
     for name in [
-        "Needs you",
+        "Priority",
         "People",
         "Newsletters",
         "Promotions",
@@ -630,7 +630,7 @@ async fn the_categories_are_saved_and_checked() {
     assert!(view["decisionModel"].as_str().unwrap().starts_with("jev-latest at http://127.0.0.1"));
 
     let mut sorting = view["sorting"].clone();
-    sorting["categories"][1]["name"] = json!("Needs you");
+    sorting["categories"][1]["name"] = json!("Priority");
     let err = svc
         .call(Ctx::local(), "save_mail_sorting", json!({ "sorting": sorting }))
         .await

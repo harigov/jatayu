@@ -72,8 +72,8 @@
         <h2 class="eyebrow">Missed four times in a row</h2>
         <PracticeContentView content={{ text: cardOf(stuck)?.statement ?? '' }} />
         <p class="quiet">
-          It is out of the queue for now. A card that keeps being missed usually asks too much at
-          once, or says it in words that do not stick.
+          Jatayu won’t ask it for now. A card you keep missing usually asks too much at once.
+          Rewrite it, or split it.
         </p>
         <div class="choices">
           <button class="btn btn-outline" onclick={() => (mending = 'rewrite')}>Rewrite</button>
@@ -110,13 +110,13 @@
     {:else if session}
       <section class="page-card end" aria-label="The end of the session">
         {#if session.cards.length === 0}
-          <p class="count">Nothing to go over here today.</p>
+          <p class="count">Nothing due here today.</p>
         {:else}
           <p class="count">{plural(session.cards.length, 'card')}</p>
           <p class="quiet">
             {tally
-              ? `You marked them ${tally}. Each comes back when it is due.`
-              : 'None of them was graded.'}
+              ? `You marked them ${tally}. Each comes back when it’s due.`
+              : 'No cards graded.'}
           </p>
         {/if}
         <div class="choices">

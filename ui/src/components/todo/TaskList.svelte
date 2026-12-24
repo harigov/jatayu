@@ -37,7 +37,10 @@
 
   /** The same bucket a real task's row would fall into, for a ghost's task too. */
   function bucketOf(task: Task, today: string): Bucket {
-    if (todo.groupBy === 'due') return dueBucket(task, today)
+    // A task just checked off stays where it was until it leaves the list.
+    if (todo.groupBy === 'due') {
+      return dueBucket({ ...task, status: todo.listedStatus(task) }, today)
+    }
     if (todo.groupBy === 'purpose') {
       // The resolved purpose, not the task's own: a task under a filed
       // project belongs in that project's section, which is the whole
@@ -131,7 +134,7 @@
   function listMenu(): MenuItem[] {
     return tidyMenu([
       {
-        label: 'New task',
+        label: 'Add a task',
         icon: 'plus',
         shortcut: 'app:new',
         // The capture line is `TodoView`'s, and this component is inside it
@@ -159,7 +162,7 @@
         })),
       },
       todo.narrowed && {
-        label: 'Clear the filters',
+        label: 'Clear filters',
         icon: 'close',
         run: () => todo.clearFilters(),
       },
@@ -199,24 +202,23 @@
          over those the total is honest and worth saying. -->
     {#if todo.filter.trim()}
       <EmptyState lead={`Nothing matches “${todo.filter.trim()}”`}>
-        {#snippet note()}Try fewer words, or a different list.{/snippet}
+        {#snippet note()}Try fewer words, or look in another list.{/snippet}
         {#snippet action()}
-          <button class="btn" onclick={() => todo.clearFilters()}>Clear the filters</button>
+          <button class="btn" onclick={() => todo.clearFilters()}>Clear filters</button>
         {/snippet}
       </EmptyState>
     {:else if todo.narrowed}
-      <EmptyState lead="Nothing under these filters">
+      <EmptyState lead="No tasks match these filters">
         {#snippet note()}
-          {plural(todo.tasks.length, 'task')}
-          {todo.tasks.length === 1 ? 'is' : 'are'} in this list in all.
+          This list has {plural(todo.tasks.length, 'task')} in all.
         {/snippet}
         {#snippet action()}
-          <button class="btn" onclick={() => todo.clearFilters()}>Clear the filters</button>
+          <button class="btn" onclick={() => todo.clearFilters()}>Clear filters</button>
         {/snippet}
       </EmptyState>
     {:else if todo.scope.kind === 'today'}
       <EmptyState lead="Nothing due today">
-        {#snippet note()}Anything overdue would be here too.{/snippet}
+        {#snippet note()}Tasks due today and overdue ones show here.{/snippet}
       </EmptyState>
     {:else if todo.scope.kind === 'upcoming'}
       <EmptyState lead="Nothing coming up">
@@ -224,12 +226,13 @@
       </EmptyState>
     {:else if todo.scope.kind === 'inbox'}
       <EmptyState lead="The inbox is empty">
-        {#snippet note()}Tasks land here when you add one without a project.{/snippet}
+        {#snippet note()}Tasks with no project wait here until you sort them.{/snippet}
       </EmptyState>
     {:else}
       <EmptyState lead="No tasks yet">
         {#snippet note()}
-          Add one above — try <code>Buy milk @tomorrow !high</code>.
+          Type one above, like <code>Buy milk @tomorrow !high</code>. Bring tasks in from Settings →
+          Import & export, as a zip with a tasks folder of Markdown.
         {/snippet}
       </EmptyState>
     {/if}

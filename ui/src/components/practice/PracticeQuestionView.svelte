@@ -57,7 +57,7 @@
   const announced = $derived.by(() => {
     if (checking) return 'Checking your answer.'
     if (!told) return ''
-    if (answering.problem) return 'The answer is shown. Yours could not be checked.'
+    if (answering.problem) return 'The answer is shown. Yours couldn’t be checked.'
     const { check } = answering
     if (!check) return 'The answer is shown.'
     return `The answer is shown. Proposed grade: ${gradeLabel(check.grade)}. ${check.missing}`
@@ -117,7 +117,7 @@
         {#if checking}
           <span class="quiet">
             <span class="spinner" aria-hidden="true"></span>
-            Checking what you wrote…
+            Checking your answer…
           </span>
         {/if}
       </div>
@@ -125,7 +125,7 @@
       <section class="answer" tabindex="-1" aria-label="The answer" use:focusOnMount>
         {#if answering.problem}
           <p class="hint">
-            It could not be checked, so compare it yourself. {answering.problem}
+            Couldn’t check it. Compare your answer yourself. {answering.problem}
           </p>
         {/if}
         {#if answering.said.trim()}
@@ -136,12 +136,12 @@
         <PracticeContentView content={question.answer} />
         {#if keptFrom}
           <details>
-            <summary>The words it was kept from</summary>
+            <summary>Source text</summary>
             <p class="said">{keptFrom}</p>
           </details>
         {/if}
         {#if answering.check?.missing}
-          <h3 class="eyebrow">What was missing</h3>
+          <h3 class="eyebrow">What you missed</h3>
           <p class="said">{answering.check.missing}</p>
         {/if}
         {#if question.mistakes.length > 0}

@@ -831,7 +831,7 @@ fn spawn_reader(lane: &Arc<Lane>, conn: Arc<Conn>, mut reader: UnixStream) {
 /// A [`Reply`] out of a reply frame, or the error it carries.
 pub(crate) fn reply_of(frame: Frame) -> CommandResult<Reply> {
     let header: ReplyHeader = frame.header_as().map_err(|e| {
-        CommandError::new(codes::INTERNAL, format!("the engine's answer was not understood: {e}"))
+        CommandError::new(codes::INTERNAL, format!("the engine’s answer was not understood: {e}"))
     })?;
     match header {
         ReplyHeader { err: Some(e), .. } => Err(e.into()),

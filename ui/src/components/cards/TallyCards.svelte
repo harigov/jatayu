@@ -15,7 +15,7 @@
 {#if widget.type === 'onNow'}
   {#if calendar.timer}
     <StatTile
-      label={calendar.timer.title || 'Tracking'}
+      label={calendar.timer.title || 'Timer'}
       value={formatMinutes(calendar.runningMinutes)}
       note="Running since {new Date(calendar.timer.since).toLocaleTimeString(undefined, {
         hour: '2-digit',
@@ -27,7 +27,7 @@
   {:else}
     <StatTile value="Nothing" note="No timer is running.">
       <button class="btn btn-outline btn-sm" onclick={() => calendar.startTimer({ type: 'adhoc' })}>
-        Start one
+        Start timer
       </button>
     </StatTile>
   {/if}
@@ -36,8 +36,8 @@
   <StatTile
     value={plural(overview.taskStats?.dueToday ?? 0, 'task')}
     note={(overview.taskStats?.overdue ?? 0) > 0
-      ? `${plural(overview.taskStats?.overdue ?? 0, 'is', 'are')} already overdue`
-      : 'Nothing has slipped.'}
+      ? `${(overview.taskStats?.overdue ?? 0).toLocaleString()} overdue`
+      : 'Nothing overdue.'}
     warn={(overview.taskStats?.overdue ?? 0) > 0}
   />
   <!-- ── Recorded today ────────────────────────────────────────────── -->
@@ -65,7 +65,7 @@
   <!-- ── On the shelves ────────────────────────────────────────────── -->
 {:else if widget.type === 'shelves'}
   <StatTile
-    value={plural(overview.libraryStats?.active ?? 0, 'thing')}
+    value={plural(overview.libraryStats?.active ?? 0, 'item')}
     note="under way · {overview.libraryStats?.finishedThisYear ?? 0} finished this year"
   />
 {/if}

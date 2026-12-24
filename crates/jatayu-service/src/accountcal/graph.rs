@@ -78,7 +78,7 @@ use crate::service::{Service, blocking};
 pub(super) const GRAPH: RestApi = RestApi {
     base: Cow::Borrowed("https://graph.microsoft.com/v1.0"),
     name: "Microsoft Graph",
-    possessive: "Microsoft Graph's",
+    possessive: "Microsoft Graph’s",
     writer: "Graph",
     product: "Outlook",
     signer: "Microsoft Graph",
@@ -367,7 +367,7 @@ async fn delta_sync(
             if require_same_origin(link, base, "Microsoft Graph").is_err() {
                 return Err(CommandError::new(
                     codes::CONFLICT,
-                    "Microsoft Graph's delta link has expired",
+                    "Microsoft Graph’s delta link has expired",
                 ));
             }
             link.to_string()
@@ -560,7 +560,7 @@ async fn get_json_full_url<T: serde::de::DeserializeOwned>(
         if status == 401 {
             return Err(CommandError::new(
                 codes::FORBIDDEN,
-                "Microsoft Graph refused this account's credential",
+                "Microsoft Graph refused this account’s credential",
             ));
         }
         if status == 403 {
@@ -591,7 +591,7 @@ async fn get_json_full_url<T: serde::de::DeserializeOwned>(
             // never presents a token Graph could reject.
             return Err(CommandError::new(
                 codes::CONFLICT,
-                "Microsoft Graph's delta link has expired",
+                "Microsoft Graph’s delta link has expired",
             ));
         }
         if !response.status().is_success() {
@@ -601,13 +601,13 @@ async fn get_json_full_url<T: serde::de::DeserializeOwned>(
             ));
         }
         let body = http::read_capped(response, MAX_API_BYTES, || {
-            "Microsoft Graph's answer was larger than this app will read".to_string()
+            "Microsoft Graph’s answer was larger than this app will read".to_string()
         })
         .await?;
         serde_json::from_slice(&body).map(Step::Done).map_err(|e| {
             CommandError::new(
                 codes::NETWORK,
-                format!("could not read Microsoft Graph's answer: {e}"),
+                format!("could not read Microsoft Graph’s answer: {e}"),
             )
         })
     })

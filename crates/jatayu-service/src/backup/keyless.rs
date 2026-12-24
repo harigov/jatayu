@@ -60,7 +60,7 @@ pub struct AtRestInput {
 /// whose backend has no way for the server to copy it. (Postgres has one:
 /// [`pgdump`].)
 pub const NO_AT_REST_COPY: &str =
-    "this person's database is on a server, which is backed up by whoever runs it";
+    "this person’s database is on a server, which is backed up by whoever runs it";
 
 /// Make one backup of a person's vault directory as it lies on disk, as
 /// `plan` says. `plan.config_dir` and `plan.files` are ignored: a person's
@@ -91,7 +91,7 @@ pub async fn run_at_rest(
                 files.push((Area::Vault, pgdump::stage_dump(&schema, staging)?));
             }
             let header: VaultHeader = serde_json::from_slice(&staged.header)
-                .map_err(|e| BackupError::Refused(format!("the vault's header is damaged: {e}")))?;
+                .map_err(|e| BackupError::Refused(format!("the vault’s header is damaged: {e}")))?;
             let sealed = keys.seal_header(&staged.header)?;
             Ok(Staged {
                 files,
@@ -144,7 +144,7 @@ pub fn supports_at_rest(registry: &BackendRegistry, vault_dir: &Path) -> Result<
     let bytes = read_header_file(vault_dir)
         .ok_or_else(|| BackupError::Refused("there is no vault here to back up".into()))?;
     let header: VaultHeader = serde_json::from_slice(&bytes)
-        .map_err(|e| BackupError::Refused(format!("the vault's header is damaged: {e}")))?;
+        .map_err(|e| BackupError::Refused(format!("the vault’s header is damaged: {e}")))?;
     let factory = registry.factory(&header.backend).ok_or_else(|| {
         BackupError::Refused(format!("this server cannot read a {} store", header.backend))
     })?;
@@ -188,7 +188,7 @@ pub async fn run_for_person(
 ) -> Result<BackupReport, BackupError> {
     if matches!(run.destination, Destination::S3 { credentials: S3Credentials::Stored, .. }) {
         return Err(BackupError::Refused(
-            "the server's backup destination must use the server's own credentials, not a \
+            "the server’s backup destination must use the server’s own credentials, not a \
              stored access key"
                 .into(),
         ));

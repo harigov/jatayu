@@ -371,7 +371,7 @@ pub(crate) fn export(
     for id in &parts {
         if !jatayu_transfer::PARTS.iter().any(|p| p.spec().id == id) {
             return Err(Error::Invalid(format!(
-                "no such part: {id} -- `jatayu export --list` says which there are"
+                "no such part: {id}. `jatayu export --list` says which there are"
             )));
         }
     }
@@ -754,8 +754,8 @@ fn refusal(name: &str, e: jatayu_service::error::CommandError) -> Error {
         )),
         // Anything else is the tool itself failing rather than being refused,
         // and this is the one place that knows it is not a complaint about the
-        // arguments. Reporting it as `Invalid` put "invalid data:" in front of
-        // a disk that was full.
+        // arguments. Reporting it as `Invalid` would call a disk that was full
+        // a bad argument.
         _ => Error::Backend(Box::new(e)),
     }
 }

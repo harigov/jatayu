@@ -417,7 +417,7 @@ pub fn load(bytes: &[u8]) -> Result<Loaded, ParseError> {
     let deck = Deck { title: meta.title, theme: theme_of(named.as_ref()), slides };
     let mut left_out = Vec::new();
     if !made_here {
-        left_out.push("its design (backgrounds, fonts, colours and where things sit)".to_string());
+        left_out.push("its design (backgrounds, fonts, colors and where things sit)".to_string());
         left_out.extend(seen.flags.names(&doc));
     }
     if too_many {

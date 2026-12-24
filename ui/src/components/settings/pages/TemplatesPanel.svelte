@@ -216,10 +216,9 @@
     if (!pendingDelete) return ''
     const out: string[] = []
     const journals = journalUse.get(pendingDelete.id)
-    if (journals)
-      out.push(`It starts days in ${journals.join(', ')}, which will start empty instead.`)
+    if (journals) out.push(`New days in ${journals.join(', ')} will start empty.`)
     if (meetingDefault === pendingDelete.id) {
-      out.push('It is the default for meeting notes, which will use the built-in shape instead.')
+      out.push('Meeting notes will use the built-in template.')
     }
     return out.join(' ')
   })
@@ -269,7 +268,7 @@
     {#if forWriting}
       <TextRow
         label="Title"
-        placeholder="Week {'{{week}}'} review (empty starts untitled)"
+        placeholder="Week {'{{week}}'} review"
         value={editing.title}
         oninput={(v: string) => editing && (editing.title = v)}
       />
@@ -279,8 +278,8 @@
       label="Text"
       for="template-body"
       stack
-      hint="Markdown. Headings are kept; the line under one is a prompt for who writes it."
-      info="That is you in an entry or a note, and the model in meeting notes."
+      hint="Headings stay. The line under each says what to write."
+      info="You can use Markdown. In journals and notes, you write under each heading. In meeting notes, Jatayu does."
     >
       <textarea
         id="template-body"
@@ -299,20 +298,20 @@
           <dd>
             <code>{'{{date}}'}</code> <code>{'{{weekday}}'}</code> <code>{'{{day}}'}</code>
             <code>{'{{month}}'}</code> <code>{'{{year}}'}</code> <code>{'{{week}}'}</code>
-            <code>{'{{quarter}}'}</code> — the day it is used for. Add an offset to move it:
+            <code>{'{{quarter}}'}</code>: the day it’s used. Add an offset to move it:
             <code>{'{{date+7d}}'}</code>, <code>{'{{weekday-1d}}'}</code>,
             <code>{'{{month+1m}}'}</code> (<code>d</code>, <code>w</code>, <code>m</code>,
             <code>y</code>). <code>{'{{date:%a %-d %b}}'}</code> picks its own format.
           </dd>
           <dt>Journal</dt>
-          <dd><code>{'{{journal}}'}</code> — the journal's name.</dd>
+          <dd><code>{'{{journal}}'}</code>: the journal’s name.</dd>
           <dt>Meeting notes</dt>
           <dd>
             <code>{'{{title}}'}</code> <code>{'{{start}}'}</code> <code>{'{{end}}'}</code>
             <code>{'{{duration}}'}</code> <code>{'{{organizer}}'}</code>
             <code>{'{{attendees}}'}</code> <code>{'{{present}}'}</code>
-            <code>{'{{calendar}}'}</code> — and a heading of <code>{'{{topics}}'}</code> becomes one section
-            per topic discussed.
+            <code>{'{{calendar}}'}</code>. A heading of <code>{'{{topics}}'}</code> becomes one section
+            per topic.
           </dd>
         </dl>
       </div>
@@ -321,7 +320,7 @@
     {#if forWriting}
       <TextRow
         label="Tags"
-        hint="What an entry or a note started from it is tagged with."
+        hint="Added to entries and notes made from this template."
         placeholder="review, weekly"
         value={tagsText}
         oninput={(v: string) => (tagsText = v)}
@@ -356,7 +355,7 @@
           <button
             class="btn btn-outline"
             disabled={previewing}
-            title="Writes up a sample call with your model"
+            title="Uses your AI on a sample meeting"
             onclick={() => void previewMeeting()}
           >
             {previewing ? 'Writing…' : 'Preview meeting notes'}
@@ -364,7 +363,7 @@
         {/if}
       </div>
       {#if editing.uses.includes('meetings')}
-        <p class="after">Previewing meeting notes sends a sample call to your model.</p>
+        <p class="after">Preview sends a sample meeting to your AI provider.</p>
       {/if}
       {#if previewError}<p class="set-problem" role="alert">{previewError}</p>{/if}
       {#if preview}
@@ -393,7 +392,7 @@
         </button>
       </div>
       {#if !canSave}
-        <p class="after">A template needs a name, and some text or a title, to be saved.</p>
+        <p class="after">To save, add a name and some text or a title.</p>
       {/if}
     </div>
   </SettingsSection>
@@ -401,8 +400,8 @@
   <SettingsSection
     title="Your templates"
     plain
-    note="Journals choose theirs in their own settings, from the journal’s menu in the sidebar."
-    info="A template is the page a journal entry, a note or a meeting's notes starts with."
+    note="Choose a journal’s template from its menu in the sidebar."
+    info="A template is the page a journal entry, a note or meeting notes start with."
   >
     {#snippet aside()}
       <button class="btn btn-primary btn-sm new" onclick={() => void draft()}>New template</button>
@@ -412,9 +411,8 @@
       <EmptyState lead="No templates yet">
         {#snippet icon()}<Icon name="layers" size={34} weight={1.4} />{/snippet}
         {#snippet note()}
-          A template is the page you start from: a daily page with the same three headings, a weekly
-          review on Sundays, the shape of a one-to-one's notes. Placeholders like {'{{weekday}}'} are
-          filled in for the day.
+          A page to start from, like a daily check-in or a Sunday review. Placeholders like
+          {'{{weekday}}'} fill in for the day.
         {/snippet}
         {#snippet action()}
           <button class="btn btn-outline" onclick={() => void draft()}>Add a template</button>
@@ -431,7 +429,7 @@
                 {#each t.uses as place (place)}
                   <span class="tag">{USE_LABELS[place]}</span>
                 {/each}
-                {#if t.uses.length === 0}<span class="tag">Not offered</span>{/if}
+                {#if t.uses.length === 0}<span class="tag">Not in use</span>{/if}
               </header>
               {#if outline(t.body)}<p class="said">{outline(t.body)}</p>{/if}
               {#if journalUse.get(t.id) || meetingDefault === t.id}
@@ -460,7 +458,7 @@
   <div class="set-card set-notice links">
     <LinkRow
       label="Meeting notes template"
-      hint="The one a recording is written up from is chosen under Meetings."
+      hint="Choose which template meeting notes use in Settings → Meetings."
       tab="meetings"
     />
   </div>
@@ -471,7 +469,7 @@
     title="Delete this template?"
     detail={'“' +
       pendingDelete.name +
-      '” will be gone. Entries, notes and meeting notes already written from it keep their text. ' +
+      '” will be deleted. Entries and notes already made from it keep their text. ' +
       deleteUses}
     confirmLabel="Delete template"
     onconfirm={remove}

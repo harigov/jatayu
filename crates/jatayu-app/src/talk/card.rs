@@ -129,7 +129,7 @@ impl Confirm {
         }
         let line = match self.kind.as_str() {
             "destructive" => {
-                "Whatever can be restored goes to Recently deleted; the rest can't be undone."
+                "Whatever can be restored goes to Recently deleted; the rest can’t be undone."
             }
             "outward" => "This goes to someone besides you.",
             "search" => "This sends the search to a search engine.",
@@ -553,7 +553,7 @@ impl State {
 
     fn title(&self) -> String {
         match &self.over {
-            Some(Over::Refused(_)) => return "Couldn't start".to_string(),
+            Some(Over::Refused(_)) => return "Couldn’t start".to_string(),
             Some(_) => return "Conversation ended".to_string(),
             None => {}
         }
@@ -616,16 +616,16 @@ impl State {
             return None;
         }
         if self.dictation_shown() {
-            return Some("Say “stop dictating” when you're done".to_string());
+            return Some("Say “stop dictating” when you’re done".to_string());
         }
         let key = if self.key.trim().is_empty() { "the talk key" } else { self.key.trim() };
         Some(match self.hint {
             Hint::End => format!("Press {key} to end"),
             // Nothing is heard while it is muted: the key is what is left.
             Hint::Say if self.muted => format!("Press {key} to end"),
-            Hint::Say => "Say “that's all” when you're done".to_string(),
+            Hint::Say => "Say “that’s all” when you’re done".to_string(),
             Hint::Hold => format!("Hold {key} to talk"),
-            Hint::Release => format!("Let go of {key} when you've finished"),
+            Hint::Release => format!("Let go of {key} when you’ve finished"),
         })
     }
 
@@ -764,7 +764,7 @@ impl State {
         if let Some(confirm) = &self.confirm {
             let mut actions = vec![
                 Action::new("allow", "Allow").primary().icon("check"),
-                Action::new("deny", "Don't allow").icon("x"),
+                Action::new("deny", "Don’t allow").icon("x"),
             ];
             if let Some(site) = confirm.site.as_deref() {
                 actions.push(Action::new("always", format!("Always allow {site}")).icon("check"));
@@ -1035,19 +1035,19 @@ fn made_block(made: &Made, name: &str, today: Option<Date>) -> Block {
                     made.progress,
                     format!("Noting it to raise with {person}…"),
                     format!("To raise with {person}"),
-                    "Couldn't note it",
+                    "Couldn’t note it",
                 ),
                 (None, true) => line_for(
                     made.progress,
                     format!("Adding it for {name} to do…"),
                     format!("For {name} to do"),
-                    "Couldn't add it",
+                    "Couldn’t add it",
                 ),
                 (None, false) => line_for(
                     made.progress,
                     "Adding to your tasks…".to_string(),
                     "Added to your tasks".to_string(),
-                    "Couldn't add it",
+                    "Couldn’t add it",
                 ),
             };
             let due = due.map(|(day, at)| match at {
@@ -1078,14 +1078,14 @@ fn made_block(made: &Made, name: &str, today: Option<Date>) -> Block {
                     made.progress,
                     "Changing your note…".to_string(),
                     "Note changed".to_string(),
-                    "Couldn't change it",
+                    "Couldn’t change it",
                 )
             } else {
                 line_for(
                     made.progress,
                     "Writing it to your notes…".to_string(),
                     "Saved to your notes".to_string(),
-                    "Couldn't save it",
+                    "Couldn’t save it",
                 )
             };
             Block::Note(NoteCard {
@@ -1157,10 +1157,10 @@ fn day_words(day: Date, today: Option<Date>) -> String {
             return day.strftime("%a").to_string();
         }
         if day.year() != today.year() {
-            return day.strftime("%a %-d %b %Y").to_string();
+            return day.strftime("%a, %b %-d, %Y").to_string();
         }
     }
-    day.strftime("%a %-d %b").to_string()
+    day.strftime("%a, %b %-d").to_string()
 }
 
 /// The first line of a note's text that says something, without the marks
@@ -1470,7 +1470,7 @@ mod tests {
         state.hint = Hint::Release;
         assert_eq!(
             build(&state).body.as_deref(),
-            Some("Let go of Ctrl+Alt+A when you've finished")
+            Some("Let go of Ctrl+Alt+A when you’ve finished")
         );
         state.key.clear();
         state.hint = Hint::End;
@@ -1482,7 +1482,7 @@ mod tests {
         let mut state = state_in(VoiceState::Listening);
         state.hint = Hint::Say;
         let card = build(&state);
-        assert_eq!(card.body.as_deref(), Some("Say “that's all” when you're done"));
+        assert_eq!(card.body.as_deref(), Some("Say “that’s all” when you’re done"));
         assert_eq!(ids(&card), ["end", "mute", "open"], "the buttons are the same");
 
         // Muted, nothing is heard: the key is what is left to end it with.
@@ -1506,7 +1506,7 @@ mod tests {
         assert_eq!(tool.icon, ToolIcon::Mail);
         assert_eq!(
             card.body.as_deref(),
-            Some("Say “that's all” when you're done"),
+            Some("Say “that’s all” when you’re done"),
             "the tool is not said twice"
         );
         state.hear(&VoiceEvent::Trouble { message: "Sorry, that didn't work.".into() });
@@ -1549,7 +1549,7 @@ mod tests {
         assert_eq!(card.title, "Dictating");
         assert_eq!(card.tone, Tone::Listening);
         assert_eq!(mode(&card), Mode::Dictating);
-        assert_eq!(card.body.as_deref(), Some("Say “stop dictating” when you're done"));
+        assert_eq!(card.body.as_deref(), Some("Say “stop dictating” when you’re done"));
         assert!(card.meter, "the microphone is open, and is shown to be");
         assert!(turns(&card).is_empty(), "what was said before it is not what is happening");
         assert!(input(&card).is_none(), "what is said goes elsewhere; nothing is typed here");
@@ -1952,7 +1952,7 @@ mod tests {
         assert_eq!(icons(&card), [Some("check"), Some("x")]);
         assert_eq!(card.actions[0].label, "Allow");
         assert!(card.actions[0].primary);
-        assert_eq!(card.actions[1].label, "Don't allow");
+        assert_eq!(card.actions[1].label, "Don’t allow");
         assert!(!card.actions[1].primary);
         assert_eq!(state.confirm().map(|c| c.call_id.as_str()), Some("c1"));
         assert!(input(&card).unwrap().busy, "the turn is waiting on the answer");
@@ -1977,7 +1977,7 @@ mod tests {
         assert_eq!(card.actions[2].icon.as_deref(), Some("later"));
         assert_eq!(
             card.body.as_deref(),
-            Some("Whatever can be restored goes to Recently deleted; the rest can't be undone.")
+            Some("Whatever can be restored goes to Recently deleted; the rest can’t be undone.")
         );
         assert!(state.confirm().is_some_and(|c| c.can_park));
 
@@ -2111,7 +2111,7 @@ mod tests {
         let mut state = State::new();
         state.refused("A meeting is being recorded, and it has the microphone.");
         let card = build(&state);
-        assert_eq!(card.title, "Couldn't start");
+        assert_eq!(card.title, "Couldn’t start");
         assert_eq!(card.tone, Tone::Trouble);
         assert_eq!(
             card.body.as_deref(),
@@ -2218,7 +2218,7 @@ mod tests {
         state.hear(&tool_started("c1", "create_task", serde_json::json!({"title": "Call"})));
         state.hear(&tool_finished("c1", "create_task", false));
         let card = build(&state);
-        assert_eq!(tasks(&card)[0].detail.as_deref(), Some("Couldn't add it"));
+        assert_eq!(tasks(&card)[0].detail.as_deref(), Some("Couldn’t add it"));
         assert_eq!(tasks(&card)[0].due, None);
     }
 
@@ -2444,10 +2444,10 @@ mod tests {
         assert_eq!(day_words(date(2026, 11, 25), today), "Yesterday");
         assert_eq!(day_words(date(2026, 11, 30), today), "Mon");
         assert_eq!(day_words(date(2026, 12, 2), today), "Wed", "six days on");
-        assert_eq!(day_words(date(2026, 12, 3), today), "Thu 3 Dec", "a week on");
-        assert_eq!(day_words(date(2026, 11, 20), today), "Fri 20 Nov", "the past, written out");
-        assert_eq!(day_words(date(2027, 1, 8), today), "Fri 8 Jan 2027");
-        assert_eq!(day_words(date(2026, 11, 27), None), "Fri 27 Nov", "no today, no Tomorrow");
+        assert_eq!(day_words(date(2026, 12, 3), today), "Thu, Dec 3", "a week on");
+        assert_eq!(day_words(date(2026, 11, 20), today), "Fri, Nov 20", "the past, written out");
+        assert_eq!(day_words(date(2027, 1, 8), today), "Fri, Jan 8, 2027");
+        assert_eq!(day_words(date(2026, 11, 27), None), "Fri, Nov 27", "no today, no Tomorrow");
     }
 
     #[test]

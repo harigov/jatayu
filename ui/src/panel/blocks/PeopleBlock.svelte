@@ -37,7 +37,7 @@
         <span class="words">
           <span class="name">
             <span class="named">{person.name}</span>
-            {#if person.organizer}<span class="tag">Organiser</span>{/if}
+            {#if person.organizer}<span class="tag">Organizer</span>{/if}
             {#if person.you}<span class="tag">You</span>{/if}
           </span>
           {#if person.detail}

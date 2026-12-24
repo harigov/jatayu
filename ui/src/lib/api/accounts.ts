@@ -21,6 +21,8 @@ export const accountsApi = {
   /** Connect to the account's outgoing server and sign in, sending nothing.
    *  Throws with the server's own words when it refuses. */
   checkSending: (id: AccountId) => call('checkSending', { id }),
+  /** The same for its incoming server, reading nothing. */
+  checkReceiving: (id: AccountId) => call('checkReceiving', { id }),
   /** Store or replace a password-authenticated account's credential. */
   saveAccountPassword: (id: AccountId, password: string) =>
     call('saveAccountPassword', { id, password }),

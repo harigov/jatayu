@@ -78,9 +78,9 @@ export const DEFAULT_MAIL_AI: MailAi = {
 /** The four Superhuman-layer switches, in the order Settings → AI features
  *  draws them. */
 export const MAIL_AI_SWITCHES: { key: keyof MailAi; label: string }[] = [
-  { key: 'categorize', label: 'Categorise' },
-  { key: 'autoDraft', label: 'Draft ahead' },
-  { key: 'summaries', label: 'Summarise' },
+  { key: 'categorize', label: 'Sort mail' },
+  { key: 'autoDraft', label: 'Draft replies ahead' },
+  { key: 'summaries', label: 'Summaries' },
   { key: 'writing', label: 'Writing help' },
 ]
 
@@ -105,20 +105,20 @@ export const MAIL_NOTIFY_CHOICES: { type: MailNotify['type']; label: string; hin
   {
     type: 'important',
     label: 'Important mail',
-    hint: 'What lands on the Priority and Important tabs: people you have written to as it arrives, someone new only if they are waiting on your reply, never a pitch or a list.',
+    hint: 'People you know, and new senders waiting on your reply. No pitches or lists.',
   },
   { type: 'all', label: 'All new mail', hint: 'Every new message that reaches the Inbox.' },
   {
     type: 'categories',
     label: 'Categories I choose',
-    hint: 'Only what lands in the ones ticked here. Nothing, until something is.',
+    hint: 'Only the categories you check here.',
   },
   {
     type: 'replies',
-    label: 'Threads I have replied to',
-    hint: 'New messages in a conversation you have written in.',
+    label: 'Conversations I’ve replied to',
+    hint: 'New messages in a conversation you’ve written in.',
   },
-  { type: 'off', label: 'Nothing', hint: 'Mail still arrives; it just does not interrupt you.' },
+  { type: 'off', label: 'Nothing', hint: 'Mail arrives without notifying you.' },
 ]
 
 /** What an account's setting comes to, absent being the default. */
@@ -220,8 +220,8 @@ export function signInArgs(
  * open) is caught before `save_account` sends it to the vault.
  */
 export function validateCustomEndpoint(imap: Endpoint, smtp: Endpoint): string | null {
-  if (!imap.host.trim()) return 'Give the incoming (IMAP) server a host.'
-  if (!smtp.host.trim()) return 'Give the outgoing (SMTP) server a host.'
+  if (!imap.host.trim()) return 'Enter the incoming mail server (IMAP).'
+  if (!smtp.host.trim()) return 'Enter the outgoing mail server (SMTP).'
   if (!validPort(imap.port)) return 'The incoming (IMAP) port must be between 1 and 65535.'
   if (!validPort(smtp.port)) return 'The outgoing (SMTP) port must be between 1 and 65535.'
   return null
@@ -249,7 +249,7 @@ export interface StatusLabel {
 export function statusLabel(status: AccountStatus): StatusLabel {
   switch (status.type) {
     case 'ok':
-      return { label: 'Ok', detail: null, tone: 'ok' }
+      return { label: 'Connected', detail: null, tone: 'ok' }
     case 'needsSignIn':
       return { label: 'Needs sign-in', detail: status.reason, tone: 'warn' }
     case 'error':
@@ -342,6 +342,10 @@ export function decisionProviderLabel(d: Pick<DecisionConfig, 'api' | 'url'>): s
   if (endpoint == null) return 'this computer'
   const known = KNOWN_DECISION_ENDPOINTS.find((k) => k.url === endpoint)
   if (known) return known.provider
+  // A provider's usual address, given a decision model's path.
+  const maker = KNOWN_LLM_ENDPOINTS.find((p) => p.url && endpoint.startsWith(p.url))
+  if (maker) return maker.label
+  if (endpoint.startsWith('https://api.openai.com/')) return 'OpenAI'
   try {
     return new URL(endpoint).hostname
   } catch {
@@ -491,6 +495,22 @@ export function providersLabel(settings: ModelSettings | null | undefined): stri
   ]
   if (labels.length <= 1) return labels[0] ?? 'OpenAI'
   return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
+}
+
+/** Whether every model that can carry mail runs on the machine that holds it,
+ *  so that no mail leaves it: each address is a loopback one. */
+export function staysHere(settings: ModelSettings | null | undefined): boolean {
+  if (!settings) return false
+  const urls = [settings.large, settings.medium, settings.small].flatMap((t) =>
+    t ? [t.baseUrl ?? ''] : [],
+  )
+  const { decision } = settings
+  // An address left blank is its maker's own, which is somewhere else.
+  if (decision && decision.api !== 'local') urls.push(decision.url ?? '')
+  return (
+    urls.length > 0 &&
+    urls.every((u) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/i.test(u))
+  )
 }
 
 /** Does this auth method need a password, rather than an OAuth token? */

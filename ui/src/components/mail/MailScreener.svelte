@@ -162,15 +162,20 @@
 {#if !screener.view && screener.loading}
   <Loading centred />
 {:else if !screener.view && screener.error}
-  <EmptyState lead="The Screener could not be read.">
+  <EmptyState lead="Couldn’t load the Screener.">
     {#snippet note()}{screener.error}{/snippet}
     {#snippet action()}
       <button class="btn btn-outline" onclick={() => void screener.refresh()}>Try again</button>
     {/snippet}
   </EmptyState>
 {:else if waiting.length === 0}
-  <EmptyState lead="Nobody new is waiting." />
+  <EmptyState lead="Nobody new is waiting.">
+    {#snippet note()}Mail from people you don’t know waits here until you allow them.{/snippet}
+  </EmptyState>
 {:else}
+  <p class="hint about">
+    People you’ve never written to wait here. Allow them into your Inbox, or block them.
+  </p>
   <div class="scroll screener-list" bind:this={listEl} role="list" aria-label="Waiting senders">
     {#each waiting as sender, index (senderKey(sender))}
       {@const who = screenerSenderName(sender)}
@@ -192,7 +197,7 @@
             {#if who !== sender.email}<span class="address">{sender.email}</span>{/if}
           </div>
           {#if sender.organisation}
-            <span class="org" title="Organisation">
+            <span class="org" title="Company or organization">
               <Icon name="landmark" size={12} />
               {sender.organisation}
             </span>
@@ -203,7 +208,7 @@
         {/if}
         <p class="reason">{screenerReason(sender.reason)}</p>
         {#if sender.letThrough}
-          <p class="let-through">Let through: looked urgent</p>
+          <p class="let-through">In your Inbox because it looked urgent</p>
         {/if}
 
         {#if sender.threads.length > 0}
@@ -232,7 +237,7 @@
               class="btn btn-outline btn-sm"
               disabled={busy}
               title="Not asked again for 6 months"
-              aria-label="Keep — not asked again for 6 months"
+              aria-label="Keep. You won’t be asked again for 6 months"
               onclick={() => keep(sender)}>Keep</button
             >
             <button
@@ -290,6 +295,11 @@
 {/if}
 
 <style>
+  .about {
+    flex: none;
+    margin: 0;
+    padding: var(--sp-2) var(--sp-4);
+  }
   .screener-list {
     flex: 1;
     min-height: 0;

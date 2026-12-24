@@ -34,7 +34,7 @@
             <!-- A "send later" window can be hours out -- a countdown in
                  seconds would read as an absurd number. `relativeTime` gives
                  the same "in 3 hours" shape the rest of the app uses. -->
-            Scheduled — sending {relativeTime(new Date(pending.at).toISOString())}
+            Scheduled to send {relativeTime(new Date(pending.at).toISOString())}
           {:else}
             Sending <span aria-hidden="true">in {pending.secondsLeft}s</span>…
           {/if}

@@ -244,7 +244,7 @@ impl Vault {
             let mut draft = mail.get_draft(draft_id)?;
             if !matches!(draft.state, DraftState::Editing) {
                 return Err(Error::Invalid(format!(
-                    "a draft in state {:?} cannot be queued to send",
+                    "a draft in state {:?} can’t be queued to send",
                     draft.state
                 )));
             }
@@ -303,16 +303,14 @@ impl Vault {
             let mail = u.mail()?;
             let mut draft = mail.get_draft(draft_id)?;
             let DraftState::Queued { op: op_id } = draft.state else {
-                return Err(Error::Invalid("this draft is not queued to send".into()));
+                return Err(Error::Invalid("this draft isn’t queued to send".into()));
             };
             let mut op = mail.get_op(op_id)?;
 
             if !matches!(op.state, OpState::Pending) {
                 let message = match &op.state {
-                    OpState::InFlight => {
-                        "this message is being sent right now and cannot be undone"
-                    }
-                    OpState::Cancelled => "this send has already been cancelled",
+                    OpState::InFlight => "this message is being sent right now and can’t be undone",
+                    OpState::Cancelled => "this send has already been canceled",
                     OpState::Failed { permanent: true, .. } => {
                         "this send already failed and was never sent; there is nothing to undo"
                     }
@@ -369,7 +367,7 @@ impl Vault {
             let mail = u.mail()?;
             let mut draft = mail.get_draft(draft_id)?;
             let DraftState::Queued { op: op_id } = draft.state else {
-                return Err(Error::Invalid("this draft is not queued to send".into()));
+                return Err(Error::Invalid("this draft isn’t queued to send".into()));
             };
             let mut op = mail.get_op(op_id)?;
             if !matches!(op.state, OpState::Pending) || op.attempts == 0 {
@@ -496,14 +494,14 @@ impl Vault {
         self.writable()?;
         let target = self.account(account)?;
         if !target.services.mail {
-            return Err(Error::Invalid(format!("{} does not send mail here", target.address)));
+            return Err(Error::Invalid(format!("{} doesn’t send mail here", target.address)));
         }
         let identity = std::iter::once(&target.address)
             .chain(target.identities.iter().map(|i| &i.address))
             .find(|a| a.trim().eq_ignore_ascii_case(identity.trim()))
             .cloned()
             .ok_or_else(|| {
-                Error::Invalid(format!("{identity} is not an address of {}", target.address))
+                Error::Invalid(format!("{identity} isn’t an address of {}", target.address))
             })?;
         let old_id = edited.id;
         let result = self.write(|u| {
@@ -529,7 +527,7 @@ impl Vault {
             };
             if !matches!(old.state, DraftState::Editing) {
                 return Err(Error::Invalid(format!(
-                    "a draft in state {:?} cannot move to another account",
+                    "a draft in state {:?} can’t move to another account",
                     old.state
                 )));
             }

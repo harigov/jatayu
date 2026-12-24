@@ -38,7 +38,7 @@ impl Failure {
     pub fn into_error(self) -> ConnectError {
         match self {
             Failure::SessionExpired(_) => ConnectError::Transport(
-                "the server ended the session and would not start another".into(),
+                "the server ended the session and wouldn’t start another".into(),
             ),
             Failure::Error(e) => e,
         }

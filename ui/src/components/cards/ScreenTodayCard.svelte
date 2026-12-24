@@ -46,7 +46,7 @@
       value={formatDuration(r.totalSecs)}
       note={top && r.totalSecs > 0
         ? `Most on ${itemName(top)}, ${formatDuration(top.secs)}`
-        : 'Nothing recorded yet.'}
+        : 'No screen time yet today.'}
       units={r.totalSecs === 0 || r.totalSecs >= 30}
       hero
     />

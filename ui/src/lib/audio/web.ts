@@ -17,16 +17,16 @@ function mediaFailure(error: MediaError | null): AudioFailure {
     case 1:
       return { reason: 'stopped', message: 'Playback was stopped.' }
     case 2:
-      return { reason: 'read', message: 'The file could not be read.' }
+      return { reason: 'read', message: 'Couldn’t read the file.' }
     case 3:
       return {
         reason: 'damaged',
-        message: 'The file is damaged, or is not something this window can decode.',
+        message: 'The file is damaged or in a format that can’t play here.',
       }
     case 4:
-      return { reason: 'unsupported', message: 'This is not a kind of file this window can play.' }
+      return { reason: 'unsupported', message: 'This kind of file can’t play here.' }
     default:
-      return { reason: 'other', message: 'This could not be played.' }
+      return { reason: 'other', message: 'Couldn’t play this.' }
   }
 }
 

@@ -210,7 +210,7 @@
 </script>
 
 {#if n === 0}
-  <p class="none">Nothing recorded in this window.</p>
+  <p class="none">Nothing recorded in this period.</p>
 {:else}
   <div class="chart" style="--c: {color}" bind:clientWidth={width}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

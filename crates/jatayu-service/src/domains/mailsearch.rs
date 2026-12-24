@@ -465,7 +465,7 @@ async fn search_mail(
     if ThreadChecks::mixed_with_or(&query) {
         return Err(CommandError::new(
             codes::INVALID,
-            "category: and has:invite cannot be OR'd with a search that has neither: search each side on its own",
+            "category: and has:invite cannot be OR’d with a search that has neither: search each side on its own",
         ));
     }
     let cursor = args.cursor.as_deref().and_then(decode_cursor);

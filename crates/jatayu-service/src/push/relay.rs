@@ -66,7 +66,7 @@ pub async fn register(
     token: &str,
     sandbox: bool,
 ) -> Result<Pass, String> {
-    const FAILED: &str = "Jatayu's notification service could not be reached. It is tried again \
+    const FAILED: &str = "Jatayu’s notification service could not be reached. It is tried again \
                           the next time the app opens";
     let response = crate::http::public_client()
         .map_err(|e| e.message)?

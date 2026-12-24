@@ -648,9 +648,9 @@ impl Routine {
         // that ran at three would still be in yesterday -- with the weekly and
         // monthly ones after it, reading its account of the night.
         let (name, trigger, grace_minutes) = match scope {
-            DreamScope::Day => ("Nightly dream", Routine::dream_trigger(scope), 20 * 60),
-            DreamScope::Week => ("Weekly dream", Routine::dream_trigger(scope), 44 * 60),
-            DreamScope::Month => ("Monthly dream", Routine::dream_trigger(scope), 6 * 24 * 60),
+            DreamScope::Day => ("Nightly review", Routine::dream_trigger(scope), 20 * 60),
+            DreamScope::Week => ("Weekly review", Routine::dream_trigger(scope), 44 * 60),
+            DreamScope::Month => ("Monthly review", Routine::dream_trigger(scope), 6 * 24 * 60),
         };
         let mut routine = Routine::new(name, "", trigger);
         routine.grace_minutes = grace_minutes;
@@ -708,7 +708,7 @@ impl Routine {
         }
         if self.name.len() > MAX_NAME_BYTES {
             return Err(Error::Invalid(format!(
-                "a routine's name must be under {MAX_NAME_BYTES} bytes"
+                "a routine’s name must be under {MAX_NAME_BYTES} bytes"
             )));
         }
         // A person's routine is a prompt and needs one. A dream's or a
@@ -731,7 +731,7 @@ impl Routine {
         // to hand anybody and nobody it should be asking at three in the
         // morning.
         if self.kind.is_dream() && (!self.delivery.is_empty() || self.delivery.ask) {
-            return Err(Error::Invalid("a dream's results stay in the Assistant app".into()));
+            return Err(Error::Invalid("a review’s results stay in Assistant".into()));
         }
         if let Some(spec) = self.kind.brief() {
             spec.validate()?;
@@ -739,7 +739,7 @@ impl Routine {
             // hold up the morning's brief until it was answered.
             if self.delivery.ask {
                 return Err(Error::Invalid(
-                    "a brief does not ask questions while it works; turn asking off".into(),
+                    "a brief doesn’t ask questions while it works; turn asking off".into(),
                 ));
             }
             if !self.trigger.is_clock() && self.trigger != Trigger::Manual {
@@ -755,8 +755,8 @@ impl Routine {
                 && (days.is_empty() || days.len() == Weekday::ALL.len())
             {
                 return Err(Error::Invalid(
-                    "a weekly brief runs on chosen days -- Sunday, say -- not every day; for \
-                     every day, use the morning brief"
+                    "A weekly brief runs on chosen days, like Sunday, not every day. For \
+                     every day, use the morning brief."
                         .into(),
                 ));
             }
@@ -765,7 +765,7 @@ impl Routine {
             && !(1..=28).contains(dom)
         {
             return Err(Error::Invalid(
-                "a monthly schedule's day must be between 1 and 28, so that every month has it"
+                "a monthly schedule’s day must be between 1 and 28, so that every month has it"
                     .into(),
             ));
         }
@@ -773,7 +773,7 @@ impl Routine {
             && !(1..=crate::agent::MAX_STEPS_LIMIT).contains(&steps)
         {
             return Err(Error::Invalid(format!(
-                "a routine's steps must be between 1 and {}",
+                "a routine’s steps must be between 1 and {}",
                 crate::agent::MAX_STEPS_LIMIT
             )));
         }

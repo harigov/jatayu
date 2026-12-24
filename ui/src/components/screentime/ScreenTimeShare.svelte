@@ -44,7 +44,7 @@
       .map((t): Row => ({
         id: t.category ?? '__none',
         category: t.category,
-        name: screentime.categoryOf(t.category)?.name ?? 'Uncategorised',
+        name: screentime.categoryOf(t.category)?.name ?? 'No category',
         color: screentime.colorOf(t.category),
         secs: t.secs,
         pickable: t.category !== null,
@@ -88,7 +88,7 @@
 </script>
 
 {#if total === 0}
-  <p class="none">Nothing recorded in this range.</p>
+  <p class="none">No screen time in this period.</p>
 {:else}
   <div class="stack" role="img" aria-label="Share of screen time by category">
     {#each shown as row (row.id)}
@@ -96,7 +96,7 @@
         class="seg viz-part"
         style:flex-grow={row.secs}
         style:--c={row.color}
-        title="{row.name} — {formatDuration(row.secs)} ({share(row.secs)}%)"
+        title="{row.name} · {formatDuration(row.secs)} ({share(row.secs)}%)"
       ></span>
     {/each}
   </div>

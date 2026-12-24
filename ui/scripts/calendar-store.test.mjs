@@ -264,10 +264,10 @@ const lengthOf = (e) => (Date.parse(e.end) - Date.parse(e.start)) / 60_000
   assert.ok(slot.saving, 'drawn as on its way')
   assert.equal(calendar.canMove(slot.event), false, 'and cannot be picked up again meanwhile')
   await until(() => calendar.moveQuestion, 'the question about guests')
-  assert.match(calendar.moveQuestion.detail, /Ana Ferreira is sent the new time/)
+  assert.match(calendar.moveQuestion.detail, /Ana Ferreira is told the new time/)
   assert.deepEqual(
     calendar.moveQuestion.options.map((o) => o.label),
-    ['Move and notify guests'],
+    ['Move and tell guests'],
     'a one-off asks only whether to tell its guest',
   )
   calendar.moveQuestion.cancel()
@@ -347,8 +347,8 @@ const lengthOf = (e) => (Date.parse(e.end) - Date.parse(e.start)) / 60_000
   const before = (await onWork('Team sync')).length
   const moving = calendar.moveEvent(sync, sync.localDate, 11 * 60)
   await until(() => calendar.moveQuestion, 'the series question')
-  assert.match(calendar.moveQuestion.detail, /one of a series/)
-  assert.match(calendar.moveQuestion.detail, /Everyone invited is sent the new time/)
+  assert.match(calendar.moveQuestion.detail, /part of a series/)
+  assert.match(calendar.moveQuestion.detail, /Everyone invited is told the new time/)
   assert.deepEqual(
     calendar.moveQuestion.options.map((o) => o.label),
     ['This event', 'All events'],
@@ -448,7 +448,7 @@ const lengthOf = (e) => (Date.parse(e.end) - Date.parse(e.start)) / 60_000
     ['This event'],
     'only this one is offered',
   )
-  assert.match(calendar.moveQuestion.detail, /cannot follow it to another day/)
+  assert.match(calendar.moveQuestion.detail, /Only this one can move to another day/)
   calendar.moveQuestion.cancel()
   await moving
 
@@ -456,7 +456,7 @@ const lengthOf = (e) => (Date.parse(e.end) - Date.parse(e.start)) / 60_000
   await calendar.editEvent(twice.id)
   await calendar.moveEvent(twice, plusDays(twice.localDate, 1), 8 * 60)
   const refused = await calendar.saveEdit('series')
-  assert.match(refused ?? '', /cannot follow it to another day/, 'the editor is told why')
+  assert.match(refused ?? '', /Only this one can move to another day/, 'the editor is told why')
   assert.equal((await onWork('Mon and Wed'))[0].start, first.start, 'and nothing was written')
 
   // An editor that has made it all-day: the timed slot is not draggable.

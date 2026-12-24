@@ -962,7 +962,7 @@ fn a_header_at_the_destination_that_says_none_does_not_skip_the_password() {
             super::restore(&target, restore_options(&into, Some(PASSWORD)), None).await.is_err()
         );
         let err = super::restore::open_repository(&target, Some(PASSWORD), true).await.unwrap_err();
-        assert!(err.to_string().contains("not encrypted"), "{err}");
+        assert!(err.to_string().contains("isn’t encrypted"), "{err}");
     });
 }
 
@@ -1620,7 +1620,7 @@ mod keyless_tests {
                 .await
                 .unwrap_err()
                 .to_string();
-            assert!(refused.contains("not empty"), "{refused}");
+            assert!(refused.contains("isn’t empty"), "{refused}");
             assert!(restoring.join("left").is_file());
             assert!(layout.vault.join("vault.json").is_file());
         });
@@ -1851,7 +1851,7 @@ mod keyless_tests {
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             }
-            assert_eq!(why.as_deref(), Some("the server's backup key has not been set up"));
+            assert_eq!(why.as_deref(), Some("the server’s backup key has not been set up"));
             assert!(handle.status().is_empty());
             stop_tx.send(true).unwrap();
             task.await.unwrap();

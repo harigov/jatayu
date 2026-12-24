@@ -32,7 +32,7 @@ import { optimisticPatch } from '../store/optimistic-patch'
 import { optimisticRemove } from '../store/optimistic-remove'
 import { guardedRefresh } from '../store/refresh'
 import { web, type SearchOutcome } from './websearch'
-import { isContactShelf } from './keepintouch'
+import { CONTACT_SLUG, isContactShelf } from './keepintouch'
 import type {
   FileId,
   ImageResult,
@@ -590,9 +590,9 @@ class LibraryState {
       const shown = this.wouldShow(item)
       if (shown) this.items = [item, ...this.items]
       this.note = !shown
-        ? `Added to ${this.kinds.find((k) => k.id === kindId)?.name ?? 'the library'}, which this filter does not show.`
+        ? `Added to ${this.kinds.find((k) => k.id === kindId)?.name ?? 'your Library'}, but the current filter hides it.`
         : lookup && !lookedUp
-          ? `Added. Nothing was found online for "${trimmed}".`
+          ? `Added. No details found online for “${trimmed}”.`
           : null
       void this.refreshCounts()
       return item
@@ -789,7 +789,7 @@ class LibraryState {
       else if (shown) this.items = [item, ...this.items]
       this.note = shown
         ? null
-        : `Added to ${this.kinds.find((k) => k.id === item.kindId)?.name ?? 'the library'}, which this filter does not show.`
+        : `Added to ${this.kinds.find((k) => k.id === item.kindId)?.name ?? 'your Library'}, but the current filter hides it.`
       void this.refreshCounts()
       // A shelf made for it -- the first PDF makes Articles -- is not in the
       // list yet.
@@ -1022,7 +1022,7 @@ class LibraryState {
    */
   get showing(): Showing {
     const narrowed = [
-      this.favouritesOnly ? 'favourites only' : null,
+      this.favouritesOnly ? 'favorites only' : null,
       this.filter === 'all'
         ? null
         : this.filter === 'ahead'
@@ -1062,6 +1062,11 @@ class LibraryState {
   /** What this shelf calls a status. Falls back to the plain word. */
   label(kind: Kind | null, status: ItemStatus): string {
     if (!kind) return PLAIN_STATUS[status]
+    // A person is not finished with or given up on.
+    if (kind.slug === CONTACT_SLUG) {
+      if (status === 'abandoned') return 'Lost touch'
+      if (status === 'done' && kind.verbs.done === 'Met') return 'Caught up'
+    }
     switch (status) {
       case 'wishlist':
         return kind.verbs.wishlist
@@ -1078,7 +1083,7 @@ class LibraryState {
 /** The words for the two statuses no shelf gets to rename. */
 const PLAIN_STATUS: Record<ItemStatus, string> = {
   wishlist: 'Wishlist',
-  active: 'Underway',
+  active: 'In progress',
   paused: 'Paused',
   done: 'Done',
   abandoned: 'Given up',

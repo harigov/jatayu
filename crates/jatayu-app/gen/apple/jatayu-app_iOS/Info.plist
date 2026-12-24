@@ -21,13 +21,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Jatayu uses the camera only when you take a photo to add to an entry, a note, Health or Files, or scan the code another computer shows to connect to it.</string>
+	<string>Jatayu uses the camera only when you take a photo to add to an entry, a note, Health or Files, or scan the code on your computer to connect to it.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Jatayu uses your photo library only when you choose a photo to add to an entry, a note, Health or Files.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Jatayu connects to the computer that holds your vault, on your network or your tailnet. Nothing else on the network is contacted.</string>
+	<string>Jatayu uses your network to reach the computer that holds your vault. It contacts nothing else on the network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Jatayu uses the microphone when you talk to the assistant. What you say is transcribed by this device&apos;s own recogniser if you choose it in Settings, or otherwise by the computer that holds your vault.</string>
+	<string>Jatayu listens when you talk to the assistant or dictate with its keyboard. Your words are transcribed on this device if you choose that in Settings, or otherwise by the computer that holds your vault.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>
@@ -51,13 +51,13 @@
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Jatayu captures what a call plays through your speakers when you start meeting notes, so the other side of the conversation can be transcribed alongside your microphone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Jatayu turns what you say into text with the recogniser built into this device, when you choose it in Settings. It runs on the device and what you say is not sent to Apple.</string>
+	<string>Jatayu turns what you say into text on this device, when you choose that in Settings. What you say isn’t sent to Apple.</string>
 	<key>UIDesignRequiresCompatibility</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Jatayu reads your activity, heart, body measurements, sleep, nutrition, mindful minutes and workouts from Health, and sends them only to the computer that holds your vault, for its Health app.</string>
+	<string>Jatayu reads the Apple Health data you choose, such as activity, sleep, vitals, workouts (including their routes and precise location), and medications and doses. It sends what it reads to the computer that holds your vault.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Jatayu does not write anything to Health. It only reads the data you allow, to show in its own Health app on your computer.</string>
+	<string>Jatayu doesn’t write anything to Health. It only reads the data you allow, and shows it in Health in Jatayu.</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>app.jatayu.Jatayu.refresh</string>
@@ -79,7 +79,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Jatayu uses Face ID to check it is you before it opens, if you turn that on in Settings.</string>
+	<string>Jatayu uses Face ID to check it’s you before it opens, if you turn that on in Settings.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Jatayu switches dark mode on or off through System Events when you ask the assistant to.</string>
 	<key>NSSupportsLiveActivities</key>

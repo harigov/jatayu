@@ -957,7 +957,7 @@ mod tests {
             "Jatayu <jatayu@example.org>",
             "alma@example.com",
             "Jatayu restarted",
-            "Home restarted. Please unlock your diary.",
+            "Home restarted. Unlock your journal.",
             at,
             "abc123",
         )
@@ -969,7 +969,7 @@ mod tests {
         assert!(raw.starts_with("From: Jatayu <jatayu@example.org>\r\nTo: alma@example.com\r\n"));
         assert!(raw.contains("Subject: Jatayu restarted\r\n"));
         assert!(raw.contains("Date: Sun, 29 Nov 2026 12:00:00 +0000\r\n"), "{raw}");
-        assert!(raw.ends_with("\r\n\r\nHome restarted. Please unlock your diary.\r\n"), "{raw}");
+        assert!(raw.ends_with("\r\n\r\nHome restarted. Unlock your journal.\r\n"), "{raw}");
         // A bare sender is its own envelope address.
         let bare = relay_message("j@example.org", "a@b.c", "s", "b", at, "u").unwrap();
         assert_eq!(bare.envelope_from, "j@example.org");

@@ -135,6 +135,7 @@ mod proactive;
 // answer to.
 pub(crate) mod documents;
 mod health;
+mod help;
 mod jobs;
 mod journals;
 // Which tools a turn is offered: the core, and the kits that join it.
@@ -1593,6 +1594,7 @@ fn all() -> &'static [Tool] {
             purpose::TOOLS,
             plan::TOOLS,
             calc::TOOLS,
+            help::TOOLS,
             routines::TOOLS,
             jobs::TOOLS,
             proposals::TOOLS,

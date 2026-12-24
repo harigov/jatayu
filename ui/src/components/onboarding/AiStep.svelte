@@ -1,1031 +1,437 @@
 <script lang="ts">
-  // The AI step: pick a provider, paste its one key, and every model slot it
-  // can serve is filled from the provider's own list -- then a row per slot to
-  // check, and a way to fill what the provider cannot do (Anthropic cannot
-  // listen, speak or draw).
+  // Who does the thinking. One choice, then whatever that choice needs -- a
+  // sign-in, a key, or Ollama running -- then what it is now connected to.
   //
-  // The step only builds a `ModelSettings` and saves it through the same store
-  // and commands Settings → Models uses; what is chosen here can be changed
-  // there. The order of the save matters as it does in the panel: the settings
-  // first, then the keys, because a key is filed under the address its slot
-  // points at *as saved*.
-  //
-  // The key typed is the person's for one provider, kept here in memory only
-  // until the save, and sent only to that provider (to read its list), never
-  // anywhere else.
+  // Which model does which work is never asked: `connect.ts` picks a good one
+  // for each, and Settings → Models has them all.
   import { onMount } from 'svelte'
-  import { api, mobileShell } from '../../lib/api'
+  import { api } from '../../lib/api'
   import { app } from '../../lib/state.svelte'
-  import { isLoopback } from '../../lib/assistant/agent'
-  import { errorMessage } from '../../lib/errors'
+  import { accounts } from '../../lib/accounts/accounts.svelte'
+  import { providersLabel, staysHere } from '../../lib/accounts/accounts'
+  import { allowed } from '../../lib/accounts/new-account'
   import { models } from '../../lib/models/models.svelte'
+  import type { Account, ModelSettings } from '../../lib/types'
+  import { errorMessage } from '../../lib/errors'
   import {
-    canConnectOpenRouter,
-    connectOpenRouter,
-    openRouterModelRefusal,
-  } from '../../lib/models/openrouter'
+    connectKey,
+    connectOllama,
+    connectRouter,
+    labelOf,
+    leftForThisComputer,
+    runOnThisComputer,
+    settingsNow,
+    useServersModels,
+    type OllamaProblem,
+    type OnThisComputer,
+  } from '../../lib/models/connect'
+  import { OPENROUTER_CREDITS_URL, canConnectOpenRouter } from '../../lib/models/openrouter'
+  import { PROVIDERS, type ProviderId } from '../../lib/models/providers'
   import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
-  import {
-    OLLAMA_URL,
-    PROVIDERS,
-    SLOTS,
-    canRunLocal,
-    applyPreset,
-    decisionIsLlm,
-    fillSlot,
-    keyRefused,
-    kindOfSlot,
-    kindsServed,
-    listEndpointOf,
-    localDownloads,
-    providerOfEndpoint,
-    slotEndpoint,
-    slotModel,
-    withDecisionLlm,
-    withLocal,
-    withSlotModel,
-    type ProviderId,
-    type SlotId,
-  } from '../../lib/models/providers'
-  import type {
-    DecisionConfig,
-    MachineInfo,
-    ModelChoice,
-    ModelKind,
-    ModelSettings,
-  } from '../../lib/types'
-  import Loading from '../ui/Loading.svelte'
-  import ModelsPanel from '../settings/pages/ModelsPanel.svelte'
+  import { focusOnMount } from '../../lib/ui/focus'
+  import { aboutBytes } from '../../lib/onboarding/first-run'
+  import MailConsent from '../accounts/MailConsent.svelte'
+  import Stage from './Stage.svelte'
 
-  let { done }: StepProps = $props()
+  let { done, skip, onback, at, of }: StepProps = $props()
 
-  type Phase = 'choose' | 'key' | 'gaps' | 'review' | 'custom'
-  type Lists = Partial<Record<ModelKind, ModelChoice[]>>
-  type GapWay = 'keep' | 'computer' | 'key' | 'off'
-
-  // Somebody invited onto a server finds its models already answering.
-  let own = $state(false)
-  let phase = $state<Phase>('choose')
-  let provider = $state<ProviderId | null>(null)
-  let keyText = $state('')
-  let checking = $state(false)
-  let saving = $state(false)
+  type Showing = 'choose' | 'key' | 'ollama' | 'connected' | 'mail'
+  let showing = $state<Showing>('choose')
+  let provider = $state<ProviderId>('openrouter')
+  let key = $state('')
+  let busy = $state(false)
   let error = $state<string | null>(null)
-  /** Ollama is not running: says where to get it, rather than only failing. */
-  let noOllama = $state(false)
+  let missing = $state<OllamaProblem | null>(null)
+  /** Whether this app can catch OpenRouter's sign-in; a browser can't. */
+  let oneTap = $state(false)
+  /** What is left in the OpenRouter account, when it says. */
+  let credit = $state<number | null>(null)
+  let local = $state<OnThisComputer | null>(null)
+  let download = $state(false)
 
-  let settings = $state<ModelSettings | null>(null)
-  /** The lists each slot is chosen from, for its model suggestions. */
-  let slotLists = $state<Partial<Record<SlotId, ModelChoice[]>>>({})
-  /** Whose key each slot's is: the provider the person typed one for. */
-  let via = $state<Partial<Record<SlotId, ProviderId>>>({})
-  /** The one key typed for each provider, until the save. */
-  let secrets = $state<Partial<Record<ProviderId, string>>>({})
-  let machine = $state<MachineInfo | null>(null)
-  /** What the Decision row goes back to when "a language model" is unticked. */
-  let decisionFallback = $state<DecisionConfig | null>(null)
+  // The models answer on the computer that holds the vault, which a phone or a
+  // second computer looking at it is not.
+  const elsewhere = $derived(app.boot?.local === false || !!app.remote)
+  const here = $derived(elsewhere ? 'the computer that holds your vault' : 'this computer')
+  const canRunHere = $derived(app.boot?.capabilities?.localModels !== false)
+  const invited = onboarding.invited
 
-  // The gaps and how each is filled.
-  /** What the vault held before this run, so a gap can keep it. */
-  let existing = $state<ModelSettings | null>(null)
-  let gapWay = $state<Partial<Record<SlotId, GapWay>>>({})
-  let gapProvider = $state<Partial<Record<SlotId, ProviderId>>>({})
-  let gapKey = $state<Partial<Record<SlotId, string>>>({})
-  let gapBusy = $state<SlotId | null>(null)
-  let gapError = $state<Partial<Record<SlotId, string>>>({})
-  let gapFilled = $state<Partial<Record<SlotId, boolean>>>({})
+  const WAYS = $derived<{ id: ProviderId; name: string; about: string }[]>([
+    {
+      id: 'openrouter',
+      name: 'OpenRouter',
+      about: 'One account for every model. You pay for what you use, from a few dollars of credit.',
+    },
+    {
+      id: 'openai',
+      name: 'OpenAI',
+      about: 'With an API key. A ChatGPT subscription doesn’t include one.',
+    },
+    { id: 'google', name: 'Google', about: 'With an API key from Google AI Studio.' },
+    {
+      id: 'anthropic',
+      name: 'Anthropic',
+      about: 'With an API key. A Claude subscription doesn’t include one.',
+    },
+    ...(canRunHere
+      ? [
+          {
+            id: 'local' as const,
+            name: elsewhere ? 'On that computer' : 'On this computer',
+            about: 'Free, and nothing leaves it. Slower, and needs a free app called Ollama.',
+          },
+        ]
+      : []),
+  ])
+  const keyUrl = $derived(PROVIDERS.find((p) => p.id === provider)?.keyUrl ?? null)
+  const name = $derived(labelOf(provider))
 
-  /** The presets that ask for one key (a gap can be filled from these). */
-  const KEYED = PROVIDERS.filter((p) => p.needsKey)
-  const preset = $derived(PROVIDERS.find((p) => p.id === provider) ?? null)
-
-  /** Whether this device holds the vault itself. An older shell does not say:
-   *  then only a phone is read as keeping it elsewhere. */
-  const vaultHere = $derived(app.boot?.local ?? !mobileShell)
-  /** On a phone that keeps its vault on a computer, or a remote window, the
-   *  models run on the computer that holds the vault, not on the device in
-   *  the hand. */
-  const remoteish = $derived(!vaultHere || !!app.remote)
-  /** Whether models can run on the machine the service runs on at all: a phone
-   *  cannot, so it is never offered Ollama or a download. */
-  const localModelsOk = $derived(app.boot?.capabilities?.localModels !== false)
-  /** The providers offered: Ollama only where something can run it. */
-  const offered = $derived(PROVIDERS.filter((p) => p.id !== 'local' || localModelsOk))
-  /** Whether this shell can catch OpenRouter's redirect: the apps, not a browser. */
-  let canConnect = $state(false)
-  let connecting = $state(false)
-  /** What the one-tap connection filled, said above the screens that follow. */
-  let connectedNote = $state<string | null>(null)
-  const thisComputer = $derived(remoteish ? 'the computer that holds your vault' : 'this computer')
-  function blurbOf(p: { id: string; blurb: string }): string {
-    return p.id === 'local' && remoteish
-      ? 'Everything on the computer that holds your vault, nothing sent anywhere. Chat through Ollama.'
-      : p.blurb
-  }
+  /** What was set before this screen, which every choice on it builds on, so
+   *  that a second replaces the first (`settingsNow`). */
+  let before: ModelSettings | null = null
 
   onMount(() => {
-    void models.load()
+    void settingsNow()
+      .then((s) => (before = s))
+      .catch(() => {})
     void canConnectOpenRouter()
-      .then((ok) => (canConnect = ok))
-      .catch(() => {})
-    void api
-      .machineInfo()
-      .then((m) => (machine = m))
+      .then((can) => (oneTap = can))
       .catch(() => {})
   })
 
-  const caps = $derived({
-    decisions: models.localDecisions,
-    speech: models.localSpeech,
-    voice: models.localVoice,
-  })
-
-  /** The slots still off that a gap can fill: Large is shared with Medium and
-   *  Small's work is simply not done, so neither is a gap; Decision falls back
-   *  to Small. These three are what the assistant cannot do without. */
-  function gapsOf(s: ModelSettings, before: ModelSettings | null): SlotId[] {
-    return (['speech', 'voice', 'image'] as SlotId[]).filter(
-      (slot) => !s[slot as 'speech'] || kept(s, before, slot),
-    )
-  }
-  /** A slot the preset left exactly as the vault had it, and that was set up. */
-  function kept(s: ModelSettings, before: ModelSettings | null, slot: SlotId): boolean {
-    const was = before?.[slot as 'speech']
-    return !!was && s[slot as 'speech'] === was
-  }
-  /** Fixed on arrival: a gap just filled must not vanish from under the hand
-   *  that filled it. */
-  let gaps = $state<SlotId[]>([])
-
-  function choose(id: ProviderId) {
-    provider = id
-    error = null
-    noOllama = false
-    keyText = ''
-    if (id === 'custom') {
-      phase = 'custom'
-    } else if (id === 'local') {
-      phase = 'key'
-      void useLocal()
-    } else {
-      phase = 'key'
-    }
-  }
-
-  const TIER_NAMES: Record<string, string> = {
-    large: 'Large',
-    medium: 'Medium',
-    small: 'Small',
-    pictures: 'Pictures',
-    image: 'Pictures',
-  }
-
-  /** "Large, Medium, Small and Pictures now use OpenRouter". */
-  function filledNote(filled: string[]): string {
-    const names = filled.map((f) => TIER_NAMES[f] ?? f)
-    if (names.length === 0) return 'OpenRouter is connected.'
-    const list =
-      names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
-    return `${list} now ${names.length === 1 ? 'uses' : 'use'} OpenRouter.`
-  }
-
-  /** The one-tap way: sign in at OpenRouter, and the service fills the models.
-   *  Nothing is typed, so there is no key to file when the step saves; the
-   *  step moves on as it does after a key is checked. */
-  async function connectRouter() {
-    if (connecting) return
-    connecting = true
+  async function work(what: () => Promise<unknown>) {
+    if (busy) return
+    busy = true
     error = null
     try {
-      const got = await connectOpenRouter()
-      await models.refresh()
-      const base = startFrom()
-      if (!base) {
-        error = models.error ?? 'Your model settings could not be read.'
-        return
-      }
-      provider = 'openrouter'
-      settings = base
-      slotLists = {}
-      via = {}
-      gapWay = {}
-      gapFilled = {}
-      connectedNote = filledNote(got.filled)
-      next(settings)
+      await what()
     } catch (e) {
       error = errorMessage(e)
     } finally {
-      connecting = false
+      busy = false
     }
   }
 
-  function back() {
-    error = null
-    noOllama = false
-    if (phase === 'review') phase = gaps.length > 0 ? 'gaps' : 'choose'
-    else phase = 'choose'
+  function choose() {
+    if (provider === 'local') return void work(tryOllama)
+    if (provider === 'openrouter' && oneTap) {
+      return void work(async () => {
+        await connectRouter(before)
+        await connected()
+      })
+    }
+    key = ''
+    showing = 'key'
   }
 
-  /** The base every preset starts from: what the vault holds now. A preset
-   *  only overwrites the slots its provider serves, so a working voice or
-   *  decision model is not switched off by choosing one that cannot do it. */
-  function startFrom(): ModelSettings | null {
-    const current = models.settings
-    return current ? structuredClone($state.snapshot(current)) : null
+  async function tryOllama() {
+    missing = await connectOllama()
+    if (missing) showing = 'ollama'
+    else await connected()
   }
 
-  /** Read every list a provider keeps for the slots it serves, in parallel.
-   *  The first (chat) is the key check and must work; the rest are a head
-   *  start, and a list that does not come is filled with the known names. */
-  async function readLists(id: ProviderId, key: string | null): Promise<Lists> {
-    const kinds = kindsServed(id)
-    const read = await Promise.allSettled(
-      kinds.map((kind) => {
-        const endpoint = listEndpointOf(id, kind)
-        return endpoint ? api.listModels(kind, endpoint, key) : Promise.resolve([])
-      }),
-    )
-    const lists: Lists = {}
-    kinds.forEach((kind, i) => {
-      const r = read[i]
-      if (r?.status === 'fulfilled') lists[kind] = r.value
+  async function connected() {
+    credit = null
+    if (provider === 'openrouter') {
+      const a = await api.openrouterAccount().catch(() => null)
+      if (a?.totalCredits != null) credit = Math.max(0, a.totalCredits - (a.totalUsage ?? 0))
+    }
+    local = canRunHere ? await leftForThisComputer().catch(() => null) : null
+    key = ''
+    showing = 'connected'
+  }
+
+  function checkCredit() {
+    void work(async () => {
+      const a = await api.openrouterAccount()
+      if (a.totalCredits != null) credit = Math.max(0, a.totalCredits - (a.totalUsage ?? 0))
     })
-    return lists
   }
 
-  /** Why a list could not be read, as a sentence for this provider. */
-  function whyNot(id: ProviderId, e: unknown): string {
-    const label = PROVIDERS.find((p) => p.id === id)?.label ?? 'The provider'
-    const message = errorMessage(e)
-    return keyRefused(message)
-      ? `${label} refused that key. Check it was copied whole, and that it is for ${label}.`
-      : `${label} could not be reached: ${message}`
-  }
-
-  /**
-   * Remember each served slot's list and whose key it is -- only the slots
-   * the provider serves. A slot kept from before (a voice from elsewhere, on a
-   * re-run with a provider that has none) is not this provider's: filing this
-   * key under its address would replace the key it works with.
-   */
-  function remember(id: ProviderId, built: ModelSettings, lists: Lists) {
-    const lookup: Partial<Record<SlotId, ModelChoice[]>> = {}
-    const owner: Partial<Record<SlotId, ProviderId>> = {}
-    const serves = PROVIDERS.find((p) => p.id === id)?.serves ?? []
-    for (const slot of SLOTS.map((s) => s.id)) {
-      if (!built[slot as 'medium'] || !serves.includes(slot)) continue
-      owner[slot] = id
-      // Anthropic's decision model is one of its language models.
-      const kind: ModelKind =
-        built.decision?.api === 'llm' && slot === 'decision' ? 'chat' : kindOfSlot(slot)
-      lookup[slot] = lists[kind] ?? []
-    }
-    slotLists = lookup
-    via = owner
-  }
-
-  async function checkKey() {
-    const id = provider
-    const key = keyText.trim()
-    if (!id || !key || checking) return
-    checking = true
-    error = null
-    try {
-      const chat = listEndpointOf(id, 'chat')
-      if (!chat) return
-      // The check itself: the first list, with the key typed.
-      const first = await api.listModels('chat', chat, key)
-      const rest = await readLists(id, key)
-      const lists: Lists = { ...rest, chat: first }
-      const base = startFrom()
-      if (!base) {
-        error = models.error ?? 'Your model settings could not be read.'
-        return
-      }
-      const built = applyPreset(base, id, lists)
-      secrets = { ...secrets, [id]: key }
-      settings = built
-      remember(id, built, lists)
-      gapWay = {}
-      gapFilled = {}
-      next(base)
-    } catch (e) {
-      error = whyNot(id, e)
-    } finally {
-      checking = false
-    }
-  }
-
-  /** Local: Ollama's own models for language, what the machine can run for the rest. */
-  async function useLocal() {
-    checking = true
-    error = null
-    noOllama = false
-    try {
-      let list: ModelChoice[] = []
-      try {
-        list = await api.listModels('chat', OLLAMA_URL)
-      } catch {
-        noOllama = true
-        error = 'Ollama does not seem to be running on ' + thisComputer + '.'
-        phase = 'key'
-        return
-      }
-      if (list.length === 0) {
-        noOllama = true
-        error =
-          'Ollama is running but has no models yet. Pull one, for example “ollama pull qwen3”.'
-        phase = 'key'
-        return
-      }
-      const base = startFrom()
-      if (!base) {
-        error = models.error ?? 'Your model settings could not be read.'
-        phase = 'key'
-        return
-      }
-      let built = applyPreset(base, 'local', { chat: list })
-      for (const slot of ['decision', 'speech', 'voice', 'image'] as SlotId[]) {
-        built = withLocal(built, slot, caps, machine)
-      }
-      settings = built
-      remember('local', built, { chat: list })
-      gapWay = {}
-      gapFilled = {}
-      next(base)
-    } finally {
-      checking = false
-    }
-  }
-
-  /** On to the gaps if there are any to fill, else straight to the review. */
-  function next(before: ModelSettings) {
-    existing = before
-    gaps = settings ? gapsOf(settings, before) : []
-    const start: Partial<Record<SlotId, GapWay>> = {}
-    for (const slot of gaps) if (settings && kept(settings, before, slot)) start[slot] = 'keep'
-    gapWay = start
-    // A kept slot keeps its own key: nobody's typed key is filed for it.
-    const owners = { ...via }
-    for (const slot of Object.keys(start) as SlotId[]) owners[slot] = undefined
-    via = owners
-    if (gaps.length > 0) phase = 'gaps'
-    else enterReview()
-  }
-
-  function enterReview() {
-    decisionFallback = settings && !decisionIsLlm(settings) ? settings.decision : null
-    phase = 'review'
-  }
-
-  // ── Gaps ──────────────────────────────────────────────────────────
-
-  const GAP_NOUN: Partial<Record<SlotId, string>> = {
-    speech: 'listening (speech to text)',
-    voice: 'a voice to talk back with',
-    image: 'making pictures',
-  }
-
-  function wayOf(slot: SlotId): GapWay {
-    return gapWay[slot] ?? 'off'
-  }
-
-  function pickWay(slot: SlotId, way: GapWay) {
-    if (!settings) return
-    gapWay = { ...gapWay, [slot]: way }
-    gapError = { ...gapError, [slot]: '' }
-    if (way === 'keep') {
-      settings = { ...settings, [slot]: existing?.[slot as 'speech'] ?? null }
-      via = { ...via, [slot]: undefined }
-      gapFilled = { ...gapFilled, [slot]: false }
-    } else if (way === 'computer') {
-      settings = withLocal(settings, slot, caps, machine)
-      via = { ...via, [slot]: 'local' }
-      gapFilled = { ...gapFilled, [slot]: true }
-    } else {
-      // Off, or about to be filled from a key that has not been checked yet.
-      settings = { ...settings, [slot]: null }
-      gapFilled = { ...gapFilled, [slot]: false }
-    }
-  }
-
-  /** The providers that can fill `slot` for somebody who has a key. */
-  function sources(slot: SlotId) {
-    return KEYED.filter((p) => p.serves.includes(slot))
-  }
-
-  async function fillFromKey(slot: SlotId) {
-    const id = gapProvider[slot]
-    const key = (gapKey[slot] ?? '').trim()
-    if (!settings || !id || !key) return
-    gapBusy = slot
-    gapError = { ...gapError, [slot]: '' }
-    try {
-      const kind = kindOfSlot(slot)
-      const endpoint = listEndpointOf(id, kind)
-      if (!endpoint) return
-      const list = await api.listModels(kind, endpoint, key)
-      const offered: Lists = {}
-      offered[kind] = list
-      const filled = fillSlot(settings, slot, id, offered)
-      if (!filled[slot as 'speech']) {
-        gapError = { ...gapError, [slot]: 'That provider has nothing to offer for this.' }
-        return
-      }
-      settings = filled
-      secrets = { ...secrets, [id]: key }
-      via = { ...via, [slot]: id }
-      slotLists = { ...slotLists, [slot]: list }
-      gapFilled = { ...gapFilled, [slot]: true }
-    } catch (e) {
-      gapError = { ...gapError, [slot]: whyNot(id, e) }
-    } finally {
-      gapBusy = null
-    }
-  }
-
-  // ── Review ────────────────────────────────────────────────────────
-
-  function rowLabel(slot: SlotId): string {
-    return SLOTS.find((s) => s.id === slot)?.label ?? slot
-  }
-
-  /** What a slot says when it is off. */
-  function offNote(slot: SlotId): string {
-    switch (slot) {
-      case 'large':
-        return 'Uses the Medium model.'
-      case 'small':
-        return 'Off: the quick asks are not done.'
-      case 'voiceMode':
-        return 'Uses the Medium model.'
-      case 'decision':
-        return 'Off: mail is sorted on the Small model.'
-      default:
-        return 'Off.'
-    }
-  }
-
-  function setModel(slot: SlotId, model: string) {
-    if (!settings) return
-    if (providerOfEndpoint(slotEndpoint(settings, slot)) === 'OpenRouter') {
-      const refused = openRouterModelRefusal(model)
-      if (refused) {
-        error = refused
-        return
-      }
-    }
-    error = null
-    settings = withSlotModel(settings, slot, model.trim())
-  }
-
-  function toggleLlmDecision(on: boolean) {
-    if (!settings) return
-    settings = withDecisionLlm(settings, on, decisionFallback)
-    if (on) {
-      const owner = via.small ?? via.medium
-      if (owner) via = { ...via, decision: owner }
-      slotLists = { ...slotLists, decision: slotLists.small ?? slotLists.medium ?? [] }
-    } else {
-      via = { ...via, decision: provider ?? undefined }
-    }
-  }
-
-  /** Whether a language model can be offered for decisions: only where there
-   *  is a key's address to ask, not a model on this computer. */
-  const canUseLlm = $derived(
-    !!settings && settings.decision?.api !== 'local' && !isLoopback(settings.medium.baseUrl),
+  /** Mail that arrived before there was anybody to ask about it. */
+  const waiting = $derived(
+    accounts.list.filter(
+      (a) =>
+        a.services.mail && a.signedIn && a.assistantProviderAcknowledged !== models.acknowledgement,
+    ),
   )
 
-  function suggestions(slot: SlotId): ModelChoice[] {
-    return slotLists[slot] ?? []
+  function onward() {
+    void work(async () => {
+      if (local && download) await runOnThisComputer(local.slots)
+      await onToMail()
+    })
   }
 
-  async function startDownloads(chosen: ModelSettings): Promise<string[]> {
-    const failed: string[] = []
-    for (const d of localDownloads(chosen)) {
-      try {
-        if (d.kind === 'decision') await models.downloadLocal(d.id)
-        else if (d.kind === 'speech') await models.downloadSpeech(d.id)
-        else if (d.kind === 'voice') await models.downloadVoice(d.id)
-        else await models.downloadImage(d.id)
-      } catch (e) {
-        failed.push(errorMessage(e))
-      }
-    }
-    return failed
+  async function onToMail() {
+    await accounts.load()
+    if (models.acknowledgement && waiting.length > 0) showing = 'mail'
+    else await done()
   }
 
-  async function save() {
-    if (!settings || saving) return
-    saving = true
-    error = null
-    try {
-      const chosen = $state.snapshot(settings)
-      // The addresses first, then the keys: a key is filed under the address
-      // its slot points at as saved, so the other order files it under the old.
-      await models.save(chosen)
-      for (const slot of SLOTS.map((s) => s.id)) {
-        const endpoint = slotEndpoint(chosen, slot)
-        if (!endpoint || isLoopback(endpoint)) continue
-        const owner = via[slot]
-        const key = owner ? secrets[owner] : undefined
-        if (key) await models.setKey(slot, key)
-      }
-      // Downloads run in the background; the wizard does not wait for them.
-      const failed = await startDownloads(chosen)
-      if (failed.length > 0) {
-        error = `Saved, but a download did not start: ${failed[0]}. You can start it in Settings → Models.`
-      }
+  function allow() {
+    void work(async () => {
+      const ack = models.acknowledgement
+      if (ack)
+        for (const a of $state.snapshot(waiting) as Account[])
+          await api.saveAccount(allowed(a, ack))
+      await accounts.refresh()
       await done()
-    } catch (e) {
-      error = errorMessage(e)
-    } finally {
-      saving = false
-    }
+    })
   }
 
-  const localCount = $derived(settings ? localDownloads(settings).length : 0)
+  function again() {
+    error = null
+    showing = 'choose'
+  }
 </script>
 
-<section class="step">
-  {#if onboarding.invited && !own}
-    <h2 class="title">Your server provides AI</h2>
-    <p class="hint">
-      The person who runs this server has set up the models, and they answer for you without a key
-      of your own. You can still bring your own for anything, later, in Settings → Models.
-    </p>
-    <div class="save-row">
-      <button class="btn" onclick={() => (own = true)}>Use my own</button>
-      <button class="btn btn-primary" onclick={() => void done()}>Use the server's models</button>
-    </div>
-  {:else if phase === 'choose'}
-    <p class="hint lead">
-      Pick who answers. One key fills everything that provider can do, and you can change any of it
-      on the next screen, or later in Settings.
-    </p>
-    {#if canConnect}
-      <button
-        class="provider recommended"
-        disabled={connecting}
-        onclick={() => void connectRouter()}
-      >
-        <b>
-          {connecting ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
-          <span class="badge">Recommended</span>
-        </b>
-        <span>
-          One account for every model. Jatayu only uses providers that don't keep or train on what
-          you send.
-        </span>
-      </button>
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <p class="hint">Or use a provider's own key.</p>
-    {/if}
-    <div class="providers" role="group" aria-label="AI provider">
-      {#each offered as p (p.id)}
-        <button class="provider" class:on={provider === p.id} onclick={() => choose(p.id)}>
-          <b>{p.label}</b>
-          <span>{blurbOf(p)}</span>
-        </button>
+<!-- Back from adding credit in the browser: look again by itself. -->
+<svelte:window
+  onfocus={() => showing === 'connected' && credit !== null && credit < 0.01 && checkCredit()}
+/>
+
+{#if invited && showing !== 'mail'}
+  <Stage
+    mark={{ app: 'sparkle', tint: 'var(--app-assistant)' }}
+    title="Jatayu is ready to think with you"
+    line="The person who runs your server has set up its AI, so there’s nothing to connect. You can use your own later, in Settings → Models."
+    {onback}
+    {at}
+    {of}
+    {error}
+    next={{
+      label: 'Continue',
+      busy,
+      run: () =>
+        work(async () => {
+          await useServersModels()
+          await onToMail()
+        }),
+    }}
+  />
+{:else if showing === 'choose'}
+  <Stage
+    mark={{ app: 'sparkle', tint: 'var(--app-assistant)' }}
+    title="Connect an AI provider"
+    line="Jatayu writes, sorts and answers with an AI model from the provider you choose. What you ask, and what it looks up in your apps to answer, is sent to them."
+    {onback}
+    {at}
+    {of}
+    {error}
+    next={{
+      label: busy && provider === 'openrouter' ? 'Waiting for OpenRouter…' : 'Continue',
+      run: choose,
+      busy,
+    }}
+    later={{ label: 'Not now', run: skip }}
+  >
+    <div class="ways" role="radiogroup" aria-label="AI provider">
+      {#each WAYS as w (w.id)}
+        <label class="way" class:on={provider === w.id}>
+          <input type="radio" name="provider" value={w.id} bind:group={provider} disabled={busy} />
+          <span class="what">
+            <b
+              >{w.name}{#if w.id === 'openrouter'}<em>Recommended</em>{/if}</b
+            >
+            <small>{w.about}</small>
+          </span>
+        </label>
       {/each}
     </div>
-    {#if onboarding.invited}
-      <button class="link" onclick={() => (own = false)}>Use the server's models instead</button>
-    {/if}
-  {:else if phase === 'custom'}
-    <p class="hint lead">
-      Set each model yourself: any address that speaks the OpenAI API. Press Save in the panel, then
-      continue.
-    </p>
-    <div class="panel-wrap"><ModelsPanel /></div>
-    <div class="save-row">
-      <button class="btn" onclick={back}>Choose another</button>
-      <button class="btn btn-primary" onclick={() => void done()}>Continue</button>
-    </div>
-  {:else if phase === 'key' && preset}
-    {#if preset.id === 'local'}
-      <p class="hint lead">
-        Language models run through Ollama on {thisComputer}, and nothing you ask leaves it.
+    {#snippet under()}
+      It asks you before it reads your mail. Without a provider, your apps all work, and you can
+      connect one later from Home.
+    {/snippet}
+  </Stage>
+{:else if showing === 'key'}
+  <Stage
+    mark={{ app: 'sparkle', tint: 'var(--app-assistant)' }}
+    title="Connect {name}"
+    line="Make a key on {name}’s site, then paste it here. It’s encrypted with everything else, and only ever sent to {name}."
+    onback={again}
+    {at}
+    {of}
+    {error}
+    next={{
+      label: busy ? 'Checking…' : 'Connect',
+      busy,
+      disabled: !key.trim(),
+      run: () =>
+        work(async () => {
+          await connectKey(provider, key.trim(), before)
+          await connected()
+        }),
+    }}
+  >
+    {#if keyUrl}
+      <p class="open">
+        <a class="btn btn-outline" href={keyUrl} target="_blank" rel="noreferrer noopener">
+          Get a key from {name}
+        </a>
       </p>
-      {#if checking}
-        <Loading />
-      {:else}
-        {#if error}<p class="error" role="alert">{error}</p>{/if}
-        {#if noOllama}
-          <p class="hint">
-            Get Ollama from <a href="https://ollama.com" target="_blank" rel="noreferrer noopener"
-              >ollama.com</a
-            >, start it, pull a model, and try again.
-          </p>
-        {/if}
-        <div class="save-row">
-          <button class="btn" onclick={back}>Choose another</button>
-          <button class="btn btn-primary" onclick={() => void useLocal()}>Try again</button>
-        </div>
-      {/if}
-    {:else}
-      <p class="hint lead">{blurbOf(preset)}</p>
-      <label class="field-label" for="ai-key">{preset.label} API key</label>
-      <input
-        id="ai-key"
-        class="field"
-        type="password"
-        bind:value={keyText}
-        placeholder="Paste your key"
-        spellcheck="false"
-        autocomplete="off"
-        onkeydown={(e) => e.key === 'Enter' && void checkKey()}
-      />
-      {#if preset.keyUrl}
-        <p class="hint">
-          Don't have one? <a href={preset.keyUrl} target="_blank" rel="noreferrer noopener"
-            >Make one at {preset.label}</a
-          >. It stays in your vault, sealed with everything else, and is only ever sent to {preset.label}.
+    {/if}
+    <label class="field-label" for="fr-key">API key</label>
+    <input
+      id="fr-key"
+      class="field"
+      type="password"
+      data-first
+      autocomplete="off"
+      spellcheck="false"
+      bind:value={key}
+      use:focusOnMount
+    />
+  </Stage>
+{:else if showing === 'ollama'}
+  <Stage
+    mark={{ app: 'sparkle', tint: 'var(--app-assistant)' }}
+    title={missing === 'noModels' ? 'Ollama needs a model' : 'Get Ollama running'}
+    line={missing === 'noModels'
+      ? `Ollama is running on ${here}, with no models yet. Get one, then try again.`
+      : `Ollama is a free app that runs AI models on ${here}. Install it, open it, get a model, then try again.`}
+    onback={again}
+    {at}
+    {of}
+    {error}
+    next={{ label: busy ? 'Looking…' : 'Try again', busy, run: () => work(tryOllama) }}
+  >
+    <p class="open">
+      <a
+        class="btn btn-outline"
+        href={missing === 'noModels' ? 'https://ollama.com/search' : 'https://ollama.com/download'}
+        target="_blank"
+        rel="noreferrer noopener"
+      >
+        {missing === 'noModels' ? 'Browse models' : 'Download Ollama'}
+      </a>
+    </p>
+  </Stage>
+{:else if showing === 'mail'}
+  <Stage
+    mark={{ app: 'mail', tint: 'var(--app-mail)' }}
+    title="Let Jatayu work with your mail?"
+    line={waiting.map((a) => a.address).join(', ')}
+    onback={invited ? null : () => (showing = 'connected')}
+    {at}
+    {of}
+    {error}
+    next={{ label: 'Allow', run: allow, busy }}
+    later={{ label: 'Don’t allow', run: () => work(async () => done()) }}
+  >
+    <MailConsent sentTo={providersLabel(models.settings)} stays={staysHere(models.settings)} />
+  </Stage>
+{:else}
+  <Stage
+    mark={{ app: 'check', tint: 'var(--success)' }}
+    title="Connected to {name}"
+    line={provider === 'local'
+      ? `Jatayu answers from ${here}, with the first model Ollama lists. Change it in Settings → Models.`
+      : 'Jatayu picked a good model for each kind of work. Change them in Settings → Models.'}
+    onback={again}
+    {at}
+    {of}
+    {error}
+    next={{ label: 'Continue', run: onward, busy }}
+  >
+    {#if credit !== null && credit < 0.01}
+      <div class="note">
+        <p>
+          <b>Your OpenRouter balance is $0.</b> Add a few dollars of credit so Jatayu can start.
         </p>
-      {/if}
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <div class="save-row">
-        <button class="btn" onclick={back}>Back</button>
-        <button
-          class="btn btn-primary"
-          disabled={checking || !keyText.trim()}
-          onclick={() => void checkKey()}
-        >
-          {checking ? 'Checking…' : 'Check key'}
-        </button>
+        <p class="pair">
+          <a
+            class="btn btn-outline"
+            href={OPENROUTER_CREDITS_URL}
+            target="_blank"
+            rel="noreferrer noopener">Add credit</a
+          >
+          <button type="button" class="btn" disabled={busy} onclick={checkCredit}
+            >Check again</button
+          >
+        </p>
       </div>
     {/if}
-  {:else if phase === 'gaps' && settings && preset}
-    {#if connectedNote}<p class="hint note">{connectedNote}</p>{/if}
-    <p class="hint lead">
-      {preset.label} cannot do everything. How should these be filled?
-    </p>
-    {#each gaps as slot (slot)}
-      {@const way = wayOf(slot)}
-      <div class="gap">
-        <b>{rowLabel(slot)}</b>
-        <span class="hint">Needed for {GAP_NOUN[slot]}.</span>
-        <div class="seg-group" role="radiogroup" aria-label="How to fill {rowLabel(slot)}">
-          {#if existing?.[slot as 'speech']}
-            <button
-              class="seg-opt"
-              class:on={way === 'keep'}
-              role="radio"
-              aria-checked={way === 'keep'}
-              onclick={() => pickWay(slot, 'keep')}
-            >
-              Keep what you have
-            </button>
-          {/if}
-          <button
-            class="seg-opt"
-            class:on={way === 'computer'}
-            role="radio"
-            aria-checked={way === 'computer'}
-            disabled={!localModelsOk || !canRunLocal(slot, caps, machine)}
-            onclick={() => pickWay(slot, 'computer')}
+    {#if local}
+      <label class="check-row">
+        <input type="checkbox" bind:checked={download} />
+        <span>
+          <b
+            >{local.slots.length > 1
+              ? 'Talk to Jatayu, and hear it answer'
+              : local.slots[0] === 'speech'
+                ? 'Talk to Jatayu'
+                : 'Hear Jatayu answer'}</b
           >
-            {remoteish ? 'Vault computer' : 'This computer'}
-          </button>
-          <button
-            class="seg-opt"
-            class:on={way === 'key'}
-            role="radio"
-            aria-checked={way === 'key'}
-            onclick={() => pickWay(slot, 'key')}
-          >
-            Another key
-          </button>
-          <button
-            class="seg-opt"
-            class:on={way === 'off'}
-            role="radio"
-            aria-checked={way === 'off'}
-            onclick={() => pickWay(slot, 'off')}
-          >
-            Leave off
-          </button>
-        </div>
-        {#if way === 'keep'}
-          <p class="hint">Your current setup for this stays as it is.</p>
-        {:else if way === 'computer' && gapFilled[slot]}
-          <p class="hint">
-            {slot === 'image'
-              ? 'A picture model will download in the background.'
-              : `It will download in the background; nothing leaves ${thisComputer}.`}
-          </p>
-        {:else if way === 'key'}
-          <div class="presets" role="group" aria-label="Which provider">
-            {#each sources(slot) as p (p.id)}
-              <button
-                class="chip"
-                class:on={gapProvider[slot] === p.id}
-                aria-pressed={gapProvider[slot] === p.id}
-                onclick={() => (gapProvider = { ...gapProvider, [slot]: p.id })}
-              >
-                {p.label}
-              </button>
-            {/each}
-          </div>
-          {#if gapProvider[slot]}
-            {@const chosen = PROVIDERS.find((p) => p.id === gapProvider[slot])}
-            <input
-              class="field"
-              type="password"
-              value={gapKey[slot] ?? ''}
-              oninput={(e) => (gapKey = { ...gapKey, [slot]: e.currentTarget.value })}
-              placeholder="{chosen?.label} API key"
-              aria-label="{chosen?.label} API key"
-              spellcheck="false"
-              autocomplete="off"
-            />
-            {#if chosen?.keyUrl}
-              <p class="hint">
-                <a href={chosen.keyUrl} target="_blank" rel="noreferrer noopener"
-                  >Where to get a {chosen.label} key</a
-                >
-              </p>
-            {/if}
-            <div>
-              <button
-                class="btn"
-                disabled={gapBusy === slot || !(gapKey[slot] ?? '').trim()}
-                onclick={() => void fillFromKey(slot)}
-              >
-                {gapBusy === slot ? 'Checking…' : gapFilled[slot] ? 'Filled' : 'Check key'}
-              </button>
-            </div>
-          {/if}
-        {/if}
-        {#if gapError[slot]}<p class="error" role="alert">{gapError[slot]}</p>{/if}
-      </div>
-    {/each}
-    <div class="save-row">
-      <button class="btn" onclick={back}>Back</button>
-      <button class="btn btn-primary" onclick={enterReview}>Continue</button>
-    </div>
-  {:else if phase === 'review' && settings}
-    {#if connectedNote}<p class="hint note">{connectedNote}</p>{/if}
-    <p class="hint lead">
-      Here is what will be used. Change a model to any name the provider lists, or type your own.
-    </p>
-    <ul class="rows">
-      {#each SLOTS as { id: slot } (slot)}
-        {@const model = slotModel(settings, slot)}
-        {@const endpoint = slotEndpoint(settings, slot)}
-        <li class="row">
-          <span class="slot">{rowLabel(slot)}</span>
-          {#if model == null}
-            <span class="hint off">{offNote(slot)}</span>
-          {:else}
-            <span class="where"
-              >{endpoint == null && remoteish
-                ? 'Vault computer'
-                : providerOfEndpoint(endpoint)}</span
-            >
-            {#if endpoint == null}
-              <!-- On the vault's computer: nothing to look up, nothing to type. -->
-              <span class="model">{slot === 'voice' ? 'Kokoro' : model}</span>
-            {:else}
-              <input
-                class="field model"
-                list="models-{slot}"
-                value={model}
-                aria-label="{rowLabel(slot)} model"
-                spellcheck="false"
-                onchange={(e) => setModel(slot, e.currentTarget.value)}
-              />
-              <datalist id="models-{slot}">
-                {#each suggestions(slot) as m (m.id)}
-                  <option value={m.id}>{m.name}</option>
-                {/each}
-              </datalist>
-            {/if}
-          {/if}
-          {#if slot === 'decision' && canUseLlm}
-            <label class="check-row llm">
-              <input
-                type="checkbox"
-                checked={decisionIsLlm(settings)}
-                onchange={(e) => toggleLlmDecision(e.currentTarget.checked)}
-              />
-              <span>Use a language model for decisions instead</span>
-            </label>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-    {#if localCount > 0}
-      <p class="hint">Models on {thisComputer} download in the background once you continue.</p>
+          <small>
+            {name} doesn’t offer speech, so {here} does that part.
+            {#if local.bytes > 0}It’s about a {aboutBytes(local.bytes)} download, in the background.{/if}
+          </small>
+        </span>
+      </label>
     {/if}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <div class="save-row">
-      <button class="btn" onclick={back} disabled={saving}>Back</button>
-      <button class="btn btn-primary" disabled={saving} onclick={() => void save()}>
-        {saving ? 'Saving…' : 'Save and continue'}
-      </button>
-    </div>
-  {/if}
-</section>
+  </Stage>
+{/if}
 
 <style>
-  .step {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .title {
-    margin: 0;
-    font-size: var(--text-lg);
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-    overflow-wrap: anywhere;
-  }
-  .hint.lead {
-    color: var(--fg-muted);
-  }
-  .providers {
+  .ways {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: var(--sp-3);
-  }
-  .provider {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    padding: var(--sp-3) var(--sp-4);
-    text-align: left;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: var(--fg);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    overflow: hidden;
+  }
+  .way {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
     cursor: pointer;
   }
-  .provider span {
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-    line-height: var(--leading-normal);
+  .way + .way {
+    border-top: 1px solid var(--border);
   }
-  .provider:hover {
-    background: var(--bg-hover);
+  .way.on {
+    background: var(--bg-selected);
   }
-  .provider.on {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 0.5px var(--accent);
+  .way input {
+    margin-top: 3px;
   }
-  .provider:disabled {
-    opacity: 0.7;
-    cursor: default;
+  .what {
+    flex: 1;
+    min-width: 0;
   }
-  .provider .badge {
+  b {
+    font-weight: 600;
+  }
+  em {
     margin-left: var(--sp-2);
-    font-size: var(--text-xs);
-    font-weight: 400;
-    color: var(--fg-subtle);
+    color: var(--accent);
+    font-size: var(--text-sm);
+    font-style: normal;
+    font-weight: 500;
+  }
+  small {
+    display: block;
+    margin-top: 2px;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+  .open {
+    margin: 0 0 var(--sp-5);
+    text-align: center;
   }
   .note {
-    color: var(--fg);
+    margin-bottom: var(--sp-5);
+    text-align: center;
   }
-  .link {
-    align-self: flex-start;
-    padding: 0;
-    background: none;
-    border: none;
-    color: var(--accent);
-    cursor: pointer;
-    text-decoration: underline;
+  .note p {
+    margin: 0 0 var(--sp-3);
   }
-  .gap {
+  .pair {
     display: flex;
-    flex-direction: column;
+    justify-content: center;
     gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-  .presets {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-  .chip {
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-3);
-    border: none;
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    color: var(--fg-muted);
-    cursor: pointer;
-  }
-  .chip.on {
-    background: var(--bg-active);
-    color: var(--fg);
-    font-weight: 500;
-  }
-  .rows {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .row {
-    display: grid;
-    grid-template-columns: 7.5rem 6.5rem minmax(0, 1fr);
-    align-items: center;
-    gap: var(--sp-2) var(--sp-3);
-    padding: var(--sp-2) 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .slot {
-    font-weight: 500;
-  }
-  .where {
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-  .off {
-    grid-column: 2 / -1;
-  }
-  .model {
-    min-width: 0;
-  }
-  .llm {
-    grid-column: 1 / -1;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-
-  /* Phones: compact cards, stacked review rows, nothing wider than the screen. */
-  :global([data-phone]) .providers {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) .provider {
-    min-height: 44px;
-    padding: var(--sp-2) var(--sp-3);
-    gap: 2px;
-  }
-  :global([data-phone]) .provider span {
-    line-height: 1.35;
-  }
-  :global([data-phone]) .gap {
-    padding: var(--sp-2) var(--sp-3);
-    min-width: 0;
-  }
-  :global([data-phone]) .gap :global(.seg-group) {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-  :global([data-phone]) .gap :global(.seg-opt) {
-    min-height: 44px;
-    flex: 1 1 auto;
-  }
-  :global([data-phone]) .chip {
-    min-height: 44px;
-    padding: 0 var(--sp-4);
-  }
-  :global([data-phone]) .step :global(input.field) {
-    font-size: var(--text-md);
-    min-height: 44px;
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
-  }
-  :global([data-phone]) .step :global(.btn) {
-    min-height: 44px;
-  }
-  :global([data-phone]) .link {
-    min-height: 44px;
-  }
-  :global([data-phone]) .row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  :global([data-phone]) .row .where {
-    text-align: right;
-  }
-  :global([data-phone]) .row .model {
-    grid-column: 1 / -1;
-  }
-  :global([data-phone]) .off {
-    grid-column: 1 / -1;
-  }
-  :global([data-phone]) .llm {
-    min-height: 44px;
-  }
-  /* The inline models panel keeps its own layout; it scrolls here, not the page. */
-  .panel-wrap {
-    min-width: 0;
-    max-width: 100%;
-  }
-  :global([data-phone]) .panel-wrap {
-    overflow-x: auto;
   }
 </style>

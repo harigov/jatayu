@@ -62,7 +62,7 @@
 <div class="player-notes scroll" tabindex="0" role="region" aria-label="Show notes">
   {#if failed}
     <p class="hint">
-      The show notes could not be loaded.
+      Couldn’t load the show notes.
       <button class="link" onclick={() => void load(story)}>Try again</button>
     </p>
   {:else if html === null}

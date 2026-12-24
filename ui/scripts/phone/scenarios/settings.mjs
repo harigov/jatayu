@@ -41,7 +41,13 @@ async function openPage(ctx, label) {
 
 /** A sub-tab of the open page. */
 async function openSub(ctx, label) {
-  const tab = ctx.page.getByRole('tab', { name: label, exact: true })
+  // A tab can carry a count after its name, and some come once their page has
+  // loaded.
+  const tab = ctx.page.getByRole('tab', { name: new RegExp(`^${label}( \\d+)?$`) })
+  await tab
+    .first()
+    .waitFor({ timeout: 2000 })
+    .catch(() => {})
   // Not every sub-tab is offered everywhere: a phone has no site shortcuts.
   if ((await tab.count()) === 0) return
   await press(tab.first())
@@ -50,24 +56,24 @@ async function openSub(ctx, label) {
 
 /** [name, row label, sub-tabs worth a screen of their own] */
 const PAGES = [
-  ['activity', 'Activity', ['What it did', 'Changes', 'Mail', 'Recent notices']],
+  ['activity', 'Activity', ['What Jatayu did', 'Changes', 'Mail', 'Recent notifications']],
   ['general', 'General'],
   ['appearance', 'Appearance'],
   ['notices', 'Notifications', ['Sources', 'Quiet times', 'Devices']],
-  ['keys', 'Keyboard & voice', ['Voice typing', 'Voice assistant', 'Microphone']],
+  ['keys', 'Keyboard & voice', ['Voice typing', 'Talk', 'Microphone']],
   ['profile', 'About you', ['What matters now', 'Areas', 'Feedback']],
   ['accounts', 'Accounts'],
-  ['models', 'Models', ['Decision', 'Speech', 'Voice', 'Image']],
+  ['models', 'Models', ['Sorting', 'Speech', 'Voice', 'Image']],
   ['web', 'Web search', ['Access', 'Site shortcuts']],
   ['ai', 'AI features', ['In the apps']],
-  ['assistant', 'Assistant', ['Behaviour', 'Proactive', 'Computer']],
+  ['assistant', 'Assistant', ['Permissions', 'Initiative', 'Computer']],
   ['memory', 'Memory'],
   ['skills', 'Skills'],
   ['routines', 'Routines'],
   ['briefs', 'Briefs', ['Evening brief', 'Weekly brief', 'Daily podcast']],
-  ['connections', 'Connections', ['Other agents', 'Browser']],
+  ['connections', 'Connections', ['Other AI tools', 'Browser']],
   ['sorting', 'Mail', ['Follow-ups & automatic', 'Screener', 'Older mail', 'Pictures']],
-  ['writing', 'Mail writing', ['Checks before sending', 'What it has learned']],
+  ['writing', 'Mail writing', ['Checks before sending', 'What Jatayu has learned']],
   ['feed', 'Feed', ['Recommended', 'Player', 'Clean-up']],
   ['money', 'Money'],
   ['screentime', 'Screen time', ['Limits', 'History']],
@@ -153,7 +159,7 @@ onPage('routines-new', 'Routines', async ({ page, settle }) => {
   await settle()
 })
 onPage('memory-add', 'Memory', async ({ page, settle }) => {
-  await press(page.getByRole('button', { name: 'Add a fact' }))
+  await press(page.getByRole('button', { name: 'Add a memory' }))
   await settle()
 })
 onPage('skills-new', 'Skills', async ({ page, settle }) => {
@@ -214,7 +220,7 @@ scenarios.push(
         )
       })
       await settle()
-      await press(page.getByRole('menuitem', { name: /^Settings/ }))
+      await press(page.getByRole('menuitem', { name: /^Source settings/ }))
       await settle()
     },
   },

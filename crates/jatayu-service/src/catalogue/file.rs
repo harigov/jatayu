@@ -648,13 +648,13 @@ pub fn check_shelvable(file: &FileEntry) -> CommandResult<()> {
     if file.origin == FileOrigin::Health {
         return Err(CommandError::new(
             codes::FORBIDDEN,
-            "that file is one of Health's, which a library item cannot hold",
+            "that file is one of Health’s, which a library item cannot hold",
         ));
     }
     if !matches!(file.status, FileStatus::Present) {
         return Err(CommandError::new(
             codes::INVALID,
-            "that file is missing or in the trash, so there is nothing to make an item from",
+            "that file is missing or in Recently deleted, so there is nothing to make an item from",
         ));
     }
     match DocFormat::of_file(file) {

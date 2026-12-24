@@ -19,7 +19,7 @@ impl Vault {
         let bytes = self.with_secrets(|s| s.get_secret(OWNER_KIND, OWNER_ID))?;
         match bytes {
             Some(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
-                Error::Invalid(format!("the sign-in registrations could not be read: {e}"))
+                Error::Invalid(format!("the sign-in registrations couldn’t be read: {e}"))
             }),
             None => Ok(SignInRegistrations::default()),
         }

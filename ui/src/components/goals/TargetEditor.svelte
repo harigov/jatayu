@@ -30,6 +30,7 @@
   import type { GoalTarget, Period, Target, Tracker } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import InfoTip from '../settings/InfoTip.svelte'
 
   type Shape = Pick<Tracker, 'kind' | 'unit' | 'source'>
 
@@ -72,11 +73,11 @@
       : [...KARMA_STEPS, current].sort((a, b) => b - a)
   }
 
-  /** "Earns 5 a day it is kept", "Costs 20 a day it happens", "Nothing". */
+  /** "Earns 5 a day it is kept", "Costs 20 a day it happens", "No Karma". */
   function karmaChoice(k: number): string {
     if (k > 0) return `Earns ${signed(k)} a day it is kept`
     if (k < 0) return `Costs ${signed(k)} a day it happens`
-    return 'Nothing either way'
+    return 'No Karma'
   }
 
   /** What a row earns when it names no Karma of its own. */
@@ -233,7 +234,7 @@
     <div class="target">
       {#if isUnknownSource(m)}
         <div class="line">
-          <span class="word">{tracking.tracker(row.metric)?.name ?? 'A stat'}</span>
+          <span class="word">{tracking.tracker(row.metric)?.name ?? 'A tracker'}</span>
           <IconButton
             class="drop"
             size="small"
@@ -256,7 +257,7 @@
                 <option value={row.metric} disabled={row.metric !== ''}>
                   {row.metric === ''
                     ? 'Pick what to count'
-                    : (tracking.tracker(row.metric)?.name ?? 'A stat that is gone')}
+                    : (tracking.tracker(row.metric)?.name ?? 'A deleted tracker')}
                 </option>
               {/if}
               {#each offered as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
@@ -372,6 +373,10 @@
               {/each}
             </select>
           </label>
+          <InfoTip
+            label="Karma for this target"
+            text="What a day you keep this earns. A minus number is what a slip costs. Usual uses Jatayu’s default."
+          />
         </div>
         <!-- The sentence it will be read back as, with time in hours: typing
            "90" into a minutes field is easy to get wrong by a factor. -->

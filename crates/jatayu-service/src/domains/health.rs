@@ -876,7 +876,7 @@ async fn connect_phone_health(
         _ => {
             return Err(CommandError::new(
                 codes::FORBIDDEN,
-                "only the phone app connects a phone's health data, and only from the phone \
+                "only the phone app connects a phone’s health data, and only from the phone \
                  itself",
             ));
         }
@@ -892,7 +892,7 @@ async fn connect_phone_health(
     if name.is_empty() || name.chars().count() > MAX_PHONE_NAME {
         return Err(CommandError::new(
             codes::INVALID,
-            format!("a phone's connection needs a name of 1 to {MAX_PHONE_NAME} characters"),
+            format!("a phone’s connection needs a name of 1 to {MAX_PHONE_NAME} characters"),
         ));
     }
     let vault = svc.require_unlocked()?;
@@ -936,7 +936,7 @@ async fn record_phone_health(
         if !held.connector.is_phone() {
             return Err(CommandError::new(
                 codes::INVALID,
-                "that source is not a phone's own connection to Apple Health or Health Connect",
+                "that source is not a phone’s own connection to Apple Health or Health Connect",
             ));
         }
         let paused = || CommandError::new(codes::INVALID, PAUSED_PHONE_SOURCE);
@@ -1170,7 +1170,7 @@ async fn import_apple_health_file(
         if entry.status.is_trashed() {
             return Err(CommandError::new(
                 codes::INVALID,
-                "that file is in the trash; restore it in Files first",
+                "that file is in Recently deleted. Restore it in Files first",
             ));
         }
         if !entry.name.to_ascii_lowercase().ends_with(".zip") {
@@ -1660,7 +1660,7 @@ async fn extract_health_document(
     if text.as_ref().is_some_and(|t| t.len() > MAX_DOCUMENT_TEXT) {
         return Err(CommandError::new(
             codes::TOO_LARGE,
-            "that document's text is too long to read in one go",
+            "that document’s text is too long to read in one go",
         ));
     }
     let vault = svc.require_unlocked()?;
