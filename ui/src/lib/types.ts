@@ -7997,6 +7997,22 @@ export interface WorkItem {
   error?: string | null
 }
 
+/**
+ * What a transcript being made has come to so far: one stretch of the episode,
+ * and what is said in it. There are two while the beginning is still being
+ * heard after the place somebody was listening at.
+ */
+export interface HeardPart {
+  /** Where in the episode it begins. */
+  fromMs: number
+  paragraphs: HeardParagraph[]
+}
+
+export interface HeardParagraph {
+  startMs: number
+  text: string
+}
+
 export interface RankingStatus {
   judge?: 'decision' | 'small' | null
   ranked: number

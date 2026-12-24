@@ -28,7 +28,7 @@
 //! llama.cpp is C++, and its Vulkan backend throws when a card runs out of
 //! room in the middle of reading a prompt, or fails the work it was given.
 //! A C++ exception that reaches Rust ends the process, so the calls that
-//! can let one out -- `llama_decode`, `llama_memory_clear`,
+//! can let one out -- `llama_decode`, `llama_memory_clear` and `_seq_rm`,
 //! `mtmd_helper_eval_chunks`, `llama_synchronize` -- go through
 //! `guard.cpp`, which catches it, and come back as an `Err` with what it
 //! said. A decode on the card returns before the card has finished it:
@@ -106,6 +106,13 @@ unsafe extern "C" {
     fn jatayu_llama_memory_clear(
         mem: sys::llama_memory_t,
         data: bool,
+        why: *mut c_char,
+        len: usize,
+    ) -> i32;
+    #[cfg(feature = "speech")]
+    fn jatayu_llama_memory_seq_rm(
+        mem: sys::llama_memory_t,
+        seq_id: sys::llama_seq_id,
         why: *mut c_char,
         len: usize,
     ) -> i32;
@@ -329,6 +336,20 @@ impl Model {
         batch: u32,
         threads: i32,
     ) -> Result<Context<'_>, String> {
+        self.context_shared(size, batch, 1, threads)
+    }
+
+    /// [`Self::context_batched`] for up to `lanes` prompts at once, each
+    /// followed by its own answer: the `size` tokens are one pool they all
+    /// draw from, so a short clip leaves room for more of them. Whoever
+    /// fills it keeps count, since a pool that overflows fails every lane.
+    pub fn context_shared(
+        &self,
+        size: u32,
+        batch: u32,
+        lanes: u32,
+        threads: i32,
+    ) -> Result<Context<'_>, String> {
         let batch = batch.clamp(1, size.max(1));
         // SAFETY: llama.cpp's own defaults, with the sizes and threads set.
         let ptr = unsafe {
@@ -336,7 +357,9 @@ impl Model {
             params.n_ctx = size;
             params.n_batch = batch;
             params.n_ubatch = batch;
-            params.n_seq_max = 1;
+            params.n_seq_max = lanes.max(1);
+            // One pool, not an equal share of it for each lane.
+            params.kv_unified = lanes > 1;
             params.n_threads = threads;
             params.n_threads_batch = threads;
             sys::llama_init_from_model(self.0.as_ptr(), params)
@@ -346,7 +369,7 @@ impl Model {
     }
 
     /// `token` as the text it stands for. Special tokens come out empty.
-    fn piece(&self, token: i32) -> Vec<u8> {
+    pub fn piece(&self, token: i32) -> Vec<u8> {
         let mut buf = vec![0u8; 64];
         for _ in 0..2 {
             // SAFETY: a live vocabulary and a buffer of its own length.
@@ -501,6 +524,12 @@ impl Heard {
         // SAFETY: live chunks.
         unsafe { sys::mtmd_helper_get_n_pos(self.0.as_ptr()) }.max(0) as usize
     }
+
+    /// How much of a context's room it takes, in tokens.
+    pub fn tokens(&self) -> usize {
+        // SAFETY: live chunks.
+        unsafe { sys::mtmd_helper_get_n_tokens(self.0.as_ptr()) }
+    }
 }
 
 /// Read a string llama.cpp writes snprintf-style: it answers the length it
@@ -549,38 +578,61 @@ impl Drop for Context<'_> {
 // every method that touches it takes `&mut self`. It is not `Sync`.
 unsafe impl Send for Context<'_> {}
 
-/// A batch of one token, made once and filled for each token written.
+/// A batch of one token for each of up to some number of lanes, made once and
+/// filled for each step of writing.
 #[cfg(feature = "speech")]
-struct OneToken(sys::llama_batch);
+pub struct Step {
+    batch: sys::llama_batch,
+    room: usize,
+}
+
+// SAFETY: the batch is memory of its own, touched only through `&mut self`.
+#[cfg(feature = "speech")]
+unsafe impl Send for Step {}
 
 #[cfg(feature = "speech")]
-impl OneToken {
-    fn new() -> Self {
-        // SAFETY: a batch for one token of one sequence, freed by `Drop`.
-        Self(unsafe { sys::llama_batch_init(1, 0, 1) })
+impl Step {
+    pub fn new(lanes: usize) -> Self {
+        let room = lanes.max(1);
+        // SAFETY: a batch for `room` tokens of one sequence each, freed by
+        // `Drop`.
+        Self { batch: unsafe { sys::llama_batch_init(room as i32, 0, 1) }, room }
     }
 
-    /// `token` at `pos`, its logits asked for.
-    fn set(&mut self, token: i32, pos: sys::llama_pos) -> sys::llama_batch {
-        // SAFETY: room for one token was made by `new`.
-        unsafe {
-            *self.0.token = token;
-            *self.0.pos = pos;
-            *self.0.n_seq_id = 1;
-            **self.0.seq_id = 0;
-            *self.0.logits = 1;
+    /// The token each lane goes on with, their logits asked for. At most as
+    /// many as it was made for.
+    fn set(&mut self, next: &[Next]) -> sys::llama_batch {
+        assert!(next.len() <= self.room, "more lanes than the batch has room for");
+        for (i, n) in next.iter().enumerate() {
+            // SAFETY: `i` is below `room`, which `new` made every field for.
+            unsafe {
+                *self.batch.token.add(i) = n.token;
+                *self.batch.pos.add(i) = n.past;
+                *self.batch.n_seq_id.add(i) = 1;
+                **self.batch.seq_id.add(i) = n.lane;
+                *self.batch.logits.add(i) = 1;
+            }
         }
-        self.0.n_tokens = 1;
-        self.0
+        self.batch.n_tokens = next.len() as i32;
+        self.batch
     }
 }
 
 #[cfg(feature = "speech")]
-impl Drop for OneToken {
+impl Drop for Step {
     fn drop(&mut self) {
         // SAFETY: made by `new`, freed once, here.
-        unsafe { sys::llama_batch_free(self.0) }
+        unsafe { sys::llama_batch_free(self.batch) }
     }
+}
+
+/// A token to go on with: whose answer it belongs to, and where in it.
+#[cfg(feature = "speech")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Next {
+    pub lane: i32,
+    pub token: i32,
+    pub past: i32,
 }
 
 impl Context<'_> {
@@ -696,22 +748,60 @@ impl Context<'_> {
                 self.size
             ));
         }
+        self.clear()?;
+        let read = self.read(hearing, heard, 0)?;
+        let mut written = Vec::new();
+        let mut step = Step::new(1);
+        let mut ended = false;
+        for (n, past) in (0..max_tokens).zip(read..) {
+            let Some(token) = self.likeliest(model, -1, n < at_least)? else {
+                ended = true;
+                break;
+            };
+            written.extend(model.piece(token));
+            self.go_on(&mut step, &[Next { lane: 0, token, past }])?;
+        }
+        Ok((String::from_utf8_lossy(&written).into_owned(), !ended && max_tokens > 0))
+    }
+
+    /// Forget everything read and written in it, by every lane.
+    #[cfg(feature = "speech")]
+    fn clear(&mut self) -> Result<(), String> {
         guarded(|why, len| unsafe {
             // SAFETY: a live context; its memory is ours to clear.
             jatayu_llama_memory_clear(sys::llama_get_memory(self.ptr.as_ptr()), true, why, len)
         })
-        .map_err(|said| format!("llama.cpp could not clear the context ({said})"))?;
+        .map(drop)
+        .map_err(|said| format!("llama.cpp could not clear the context ({said})"))
+    }
+
+    /// Forget what `lane` read and wrote, giving its room back to the pool.
+    #[cfg(feature = "speech")]
+    pub fn leave(&mut self, lane: i32) -> Result<(), String> {
+        guarded(|why, len| unsafe {
+            // SAFETY: a live context, and one of the lanes it was made with.
+            jatayu_llama_memory_seq_rm(sys::llama_get_memory(self.ptr.as_ptr()), lane, why, len)
+        })
+        .map(drop)
+        .map_err(|said| format!("llama.cpp could not clear the context ({said})"))
+    }
+
+    /// Read `heard` into `lane`, which holds nothing yet, and answer the
+    /// position after it. What is likeliest next is then
+    /// [`Self::likeliest`] of `-1`, until something else is read.
+    #[cfg(feature = "speech")]
+    pub fn read(&mut self, hearing: &Hearing, heard: &Heard, lane: i32) -> Result<i32, String> {
         let mut past: sys::llama_pos = 0;
         let read = guarded(|why, len| unsafe {
             // SAFETY: live contexts, chunks made by `hearing` for this
-            // model, and a batch size above zero (`context_batched` clamps
+            // model, and a batch size above zero (`context_shared` clamps
             // it).
             jatayu_mtmd_helper_eval_chunks(
                 hearing.0.as_ptr(),
                 self.ptr.as_ptr(),
                 heard.0.as_ptr(),
                 0,
-                0,
+                lane,
                 self.batch as i32,
                 true,
                 &mut past,
@@ -723,39 +813,43 @@ impl Context<'_> {
         if read != 0 {
             return Err(format!("llama.cpp could not hear the audio ({read})"));
         }
-        let n_vocab = model.n_vocab();
-        let mut written = Vec::new();
-        let mut batch = OneToken::new();
-        let mut ended = false;
-        for n in 0..max_tokens {
-            let logits = self
-                .logits(-1)
-                .map_err(|said| format!("llama.cpp could not go on ({said})"))?
-                .ok_or("llama.cpp gave no answer")?;
-            // SAFETY: the logits of the last token decoded, one per
-            // vocabulary entry, read before the next decode.
-            let logits = unsafe { std::slice::from_raw_parts(logits.as_ptr(), n_vocab) };
-            let mut token = argmax(logits, |_| true);
-            if model.ends(token) {
-                if n >= at_least {
-                    ended = true;
-                    break;
-                }
-                token = argmax(logits, |t| !model.ends(t));
-            }
-            written.extend(model.piece(token));
-            let result = guarded(|why, len| unsafe {
-                // SAFETY: a live context and a batch of one token at the
-                // next position.
-                jatayu_llama_decode(self.ptr.as_ptr(), batch.set(token, past), why, len)
-            })
-            .map_err(|said| format!("llama.cpp could not go on ({said})"))?;
-            if result != 0 {
-                return Err(format!("llama.cpp could not go on ({result})"));
-            }
-            past += 1;
+        Ok(past)
+    }
+
+    /// Give every one of `next` its token, all in one go: what a card does
+    /// for eight answers in about the time it takes for one. What is
+    /// likeliest after `next[i]` is then [`Self::likeliest`] of `i`.
+    #[cfg(feature = "speech")]
+    pub fn go_on(&mut self, step: &mut Step, next: &[Next]) -> Result<(), String> {
+        let batch = step.set(next);
+        // SAFETY: a live context and a batch filled for each of `next`, at
+        // the next position of a lane it was made with.
+        let result =
+            guarded(|why, len| unsafe { jatayu_llama_decode(self.ptr.as_ptr(), batch, why, len) })
+                .map_err(|said| format!("llama.cpp could not go on ({said})"))?;
+        if result != 0 {
+            return Err(format!("llama.cpp could not go on ({result})"));
         }
-        Ok((String::from_utf8_lossy(&written).into_owned(), !ended && max_tokens > 0))
+        Ok(())
+    }
+
+    /// The likeliest token after the `i`th of the last batch (-1, its last),
+    /// or `None` when that ends the answer. With `on`, the likeliest that
+    /// does not end it.
+    #[cfg(feature = "speech")]
+    pub fn likeliest(&mut self, model: &Model, i: i32, on: bool) -> Result<Option<i32>, String> {
+        let logits = self
+            .logits(i)
+            .map_err(|said| format!("llama.cpp could not go on ({said})"))?
+            .ok_or("llama.cpp gave no answer")?;
+        // SAFETY: the logits of a token of the last batch, one per
+        // vocabulary entry, read before the next decode.
+        let logits = unsafe { std::slice::from_raw_parts(logits.as_ptr(), model.n_vocab()) };
+        let token = argmax(logits, |_| true);
+        if !model.ends(token) {
+            return Ok(Some(token));
+        }
+        Ok(on.then(|| argmax(logits, |t| !model.ends(t))))
     }
 }
 

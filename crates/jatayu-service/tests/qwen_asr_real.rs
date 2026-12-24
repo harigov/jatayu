@@ -12,11 +12,19 @@
 //! Where it runs: on the graphics card when there is room, as the app does.
 //! `VK_ICD_FILENAMES=/dev/null` hides every Vulkan driver, which keeps it on
 //! the processor.
+//!
+//! [`many_clips_at_once_say_what_they_say_alone`] needs only `qwen3Asr06b` and
+//! `speechKit`, and a recording of somebody talking, at
+//! `JATAYU_TEST_RECORDING`: 16 kHz mono 16-bit samples with no header, as
+//! `ffmpeg -i talk.mp3 -ac 1 -ar 16000 -f s16le talk.pcm` makes. It prints how
+//! long the recording takes at each number of clips at once, which is what
+//! `speech::qwen`'s numbers were chosen from.
 
 #![cfg(all(feature = "speech", feature = "decisions"))]
 
 use jatayu_core::llm::ModelSettings;
 use jatayu_core::meeting::{LocalModel, SAMPLE_RATE};
+use jatayu_core::speech::words::Expected;
 use jatayu_core::speech::{LocalVoice, SynthesiserConfig, VoiceConfig};
 use jatayu_service::local::files as models;
 use jatayu_service::speech::local as speech;
@@ -183,4 +191,116 @@ async fn qwen_hears_what_the_voice_says() {
         tokio::task::spawn_blocking(move || r.transcribe_timed(&noise)).await.unwrap().unwrap();
         eprintln!("  check speed: {:.1}x real time", 10.0 / started.elapsed().as_secs_f64());
     }
+}
+
+/// Cut at the pauses, into pieces of about ten seconds: a conversation's turns.
+fn pieces(samples: &[i16]) -> Vec<Vec<i16>> {
+    const LONGEST_MS: u64 = 12_000;
+    let mut spans: Vec<(u64, u64)> = Vec::new();
+    for (from, until) in speech::speech_kit().unwrap().vad(samples) {
+        match spans.last_mut() {
+            Some(last) if until - last.0 <= LONGEST_MS => last.1 = until,
+            _ => spans.push((from, until)),
+        }
+    }
+    let at = |ms: u64| ((ms * u64::from(SAMPLE_RATE) / 1000) as usize).min(samples.len());
+    spans.into_iter().map(|(from, until)| samples[at(from)..at(until)].to_vec()).collect()
+}
+
+/// `clips` heard by `at_once` threads, in order, and how long it took.
+fn heard_at_once(
+    recogniser: &speech::Recogniser,
+    clips: &[Vec<i16>],
+    at_once: usize,
+) -> (Vec<String>, Duration) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let heard = std::sync::Mutex::new(vec![String::new(); clips.len()]);
+    let nothing = Expected::default();
+    let started = Instant::now();
+    std::thread::scope(|scope| {
+        for _ in 0..at_once {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let Some(clip) = clips.get(i) else { return };
+                    let text =
+                        recogniser.transcribe_together(clip, Some("en"), &nothing).unwrap().text;
+                    heard.lock().unwrap()[i] = text;
+                }
+            });
+        }
+    });
+    (heard.into_inner().unwrap(), started.elapsed())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "real models; set JATAYU_TEST_SPEECH=1"]
+async fn many_clips_at_once_say_what_they_say_alone() {
+    let Some(path) = std::env::var_os("JATAYU_TEST_RECORDING").filter(|_| enabled()) else {
+        eprintln!("JATAYU_TEST_SPEECH is not 1, or there is no JATAYU_TEST_RECORDING; skipping");
+        return;
+    };
+    let samples: Vec<i16> = std::fs::read(path)
+        .unwrap()
+        .chunks_exact(2)
+        .map(|b| i16::from_le_bytes([b[0], b[1]]))
+        .collect();
+    let recogniser = speech::recogniser_async(LocalModel::Qwen3Asr06b).await.unwrap();
+    tokio::task::spawn_blocking(move || {
+        let clips = pieces(&samples);
+        let seconds = clips.iter().map(Vec::len).sum::<usize>() as f64 / f64::from(SAMPLE_RATE);
+        eprintln!(
+            "{} clips, {seconds:.0}s, on {}",
+            clips.len(),
+            recogniser.gpu().unwrap_or_else(|| "the processor".into())
+        );
+
+        let started = Instant::now();
+        let alone: Vec<String> =
+            clips.iter().map(|c| recogniser.transcribe(c, Some("en")).unwrap().text).collect();
+        let one_by_one = started.elapsed();
+        eprintln!("  one by one: {one_by_one:.1?}, {:.0}x", seconds / one_by_one.as_secs_f64());
+
+        let said = alone.join(" ");
+        // Each twice, a round of all of them at a time, and the quicker kept:
+        // whatever else the computer is doing slows some of them.
+        const AT_ONCE: [usize; 5] = [2, 4, 8, 12, 16];
+        let mut quickest = [Duration::MAX; AT_ONCE.len()];
+        for round in 0..2 {
+            for (at_once, quickest) in AT_ONCE.into_iter().zip(&mut quickest) {
+                let (heard, took) = heard_at_once(&recogniser, &clips, at_once);
+                *quickest = took.min(*quickest);
+                let same = heard.iter().zip(&alone).filter(|(a, b)| plain(a) == plain(b)).count();
+                let share = words_heard(&said, &heard.join(" "));
+                eprintln!(
+                    "  round {round}, {at_once}: {took:.1?}, {same} of {} the same",
+                    clips.len()
+                );
+                assert!(share >= 0.97, "{at_once} at once heard only {:.1}%", share * 100.0);
+                assert!(same * 10 >= clips.len() * 8, "{at_once} at once: too many clips differ");
+            }
+        }
+        for (at_once, took) in AT_ONCE.into_iter().zip(quickest) {
+            eprintln!("  {at_once} at once: {took:.1?}, {:.0}x", seconds / took.as_secs_f64());
+        }
+
+        // Somebody talking meanwhile does not wait for the rest to finish.
+        std::thread::scope(|scope| {
+            let crowd = scope.spawn(|| heard_at_once(&recogniser, &clips, 12).1);
+            std::thread::sleep(one_by_one / 20);
+            let mut waits = Vec::new();
+            while !crowd.is_finished() && waits.len() < 10 {
+                let started = Instant::now();
+                let text = recogniser.transcribe(&clips[0], Some("en")).unwrap().text;
+                waits.push(started.elapsed());
+                assert_eq!(plain(&text), plain(&alone[0]));
+            }
+            let all = crowd.join().unwrap();
+            let longest = waits.iter().max().copied().unwrap_or_default();
+            eprintln!("  a person meanwhile waited {longest:.2?} at most, of {all:.1?}");
+            assert!(longest < all / 2, "somebody talking waited {longest:.1?} of {all:.1?}");
+        });
+    })
+    .await
+    .unwrap();
 }

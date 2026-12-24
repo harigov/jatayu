@@ -1,0 +1,86 @@
+# Show notes in the player, faster transcripts, and shortcuts you press
+
+Built 23 December 2026.
+
+The owner's asks: the player does not show an episode's description; a
+transcript takes minutes to appear; a shortcut in Settings has to be typed
+rather than pressed. (A fourth, a podcast that will not resume after a few
+minutes' pause, was left until the phone build with the native player has been
+tried: see [native-player.md](native-player.md).)
+
+## Notes in the player
+
+A third tab, Topics, Notes, Up Next. The notes come from the story already in
+the vault. `ui/src/lib/show-notes.ts` reads the words, links and times out of
+their HTML and `PlayerNotes.svelte` draws those itself, so none of the feed's
+markup reaches the page. The story pane's sandboxed frame could not be used: a
+time in the notes has to tell the player to go there, and that frame may not
+run anything. A time past the end of the episode stays plain text.
+
+## Transcripts
+
+Three things made the wait, and each has its own answer.
+
+- **Nothing was shown until the end.** `transcript_so_far` answers what has
+  been heard, in order, and the Transcript tab draws it as it grows. It is held
+  in memory only; the file is still written once, whole.
+- **It began at the beginning.** An episode somebody is more than two minutes
+  into is begun 45 seconds before where they are, at a turn, and its beginning
+  is heard in a second pass. The episode being played goes to the front of the
+  queue.
+- **One piece at a time.** `Transcriber::at_once` says how many pieces a
+  recogniser is worth asking for together: 4 for OpenAI and Gemini, 12 for Qwen
+  on this computer, 1 for everything else. They are asked for together and kept
+  in order (`speech::recording::listen`).
+
+### Qwen, several clips at once
+
+`speech::qwen` hears a recording's clips in one llama.cpp context, a lane each,
+writing one token for all of them at a time. That context is separate from the
+one a person's words are heard in, exists only while there are such clips, and
+is not made when it would leave other programs less than `LEAVE_FREE`: then a
+smaller one is tried, then clips one after another as before. Somebody
+dictating, talking or in a meeting is answered as soon as the token being
+written is done.
+
+Measured on an RTX 3070 with the 0.6B model, on five minutes of an audiobook in
+28 clips, the better of two runs while the computer was busy with other work:
+
+| Clips at once | Took | Times real time |
+|---|---|---|
+| one after another, as before | 11.2 s | 25 |
+| 2 | 10.6 s | 27 |
+| 4 | 6.9 s | 41 |
+| 8 | 7.0 s | 41 |
+| 12 | 6.2 s | 46 |
+| 16 | 7.1 s | 40 |
+
+At least 27 of the 28 clips had the same words as when heard alone. The gain
+levels off from four, so eight are heard together, in half the memory sixteen
+would want. What holds it there was not found: the card was mostly not busy.
+Somebody dictating meanwhile waited 0.8 s at most for a clip of their own. To
+measure again: `tests/qwen_asr_real.rs`.
+
+Parakeet, Whisper and Nemotron are not batched: sherpa-onnx hears one clip per
+call here. They gain from the first two changes only.
+
+A server for several people keeps its recognisers in worker processes and asks
+for one piece at a time, as before.
+
+## Shortcuts
+
+- The page hears the keys (`ui/src/lib/shortcut-press.ts`) by where they are on
+  the keyboard, not by the letter they write, which is how they are claimed.
+- It cannot hear a key Jatayu has already claimed, since the system gives that
+  to the shell. While a shortcut is being recorded the shell does not act on
+  those and says which was pressed instead (`hotkey::record`, `PRESSED_EVENT`).
+  Recording ends by itself after a minute.
+- Fn on its own is not told to a web page, so on a Mac the shell listens for it
+  in Jatayu's own window.
+- On GNOME under Wayland the recorded keys are asked for through the portal, and
+  GNOME asks the person to confirm. Other Wayland desktops change them in their
+  own settings.
+- The command palette's key can now be changed on Windows, macOS and X11 too. It
+  is kept in `palette.json` beside the other keys' files.
+- On a Mac the palette's key was shown as Cmd+Shift+Space and claimed as
+  Ctrl+Shift+Space. Settings now shows the one that is claimed.

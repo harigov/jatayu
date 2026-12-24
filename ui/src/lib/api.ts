@@ -481,6 +481,15 @@ export let onLockState: (handler: (locked: boolean) => void) => void = () => {}
  */
 export let onPalette: (handler: () => void) => void = () => {}
 
+/**
+ * Be told of a key the shell has claimed, or Fn on a Mac, pressed while a
+ * shortcut is being recorded (`api.recordShortcut`): neither reaches the page.
+ * Its combination, in the words `chooseShortcut` takes. Answers the way to
+ * stop being told.
+ */
+export let onShortcutPressed: (handler: (accelerator: string) => void) => () => void =
+  () => () => {}
+
 /** What `api.updateStatus` answers has changed. Nothing says so on the web. */
 export let onUpdateChange: (handler: () => void) => void = () => {}
 
@@ -765,6 +774,10 @@ if (SHELL) {
   }
   onPalette = (handler) => {
     void listen('jatayu://palette', () => handler())
+  }
+  onShortcutPressed = (handler) => {
+    const listening = listen<string>('jatayu://shortcut-pressed', (e) => handler(e.payload))
+    return () => void listening.then((stop) => stop())
   }
   onOpenCalendar = (handler) => {
     void listen('jatayu://open-calendar', () => handler())
@@ -1520,10 +1533,16 @@ export const api = {
   /**
    * Ask the desktop for a different key, where it keeps them and
    * `asksDesktop` says it can be asked. Answers once the person has said yes
-   * or no in the desktop's own dialog.
+   * or no in the desktop's own dialog. Where Jatayu claims the keys itself,
+   * this changes the palette's; the others are saved with their own settings.
    */
   chooseShortcut: (binding: KeyBinding, shortcut: string) =>
     invoke<KeyStatus>('choose_shortcut', { binding, shortcut }),
+  /**
+   * A shortcut is being recorded, or that is over. Meanwhile the keys the shell
+   * has claimed do nothing but say what they are (`onShortcutPressed`).
+   */
+  recordShortcut: (on: boolean) => invoke<void>('record_shortcut', { on }),
 
   /**
    * Writing help: a second OS-wide key, over text selected in any
@@ -3478,6 +3497,8 @@ export const api = {
   summarizeStory: (id: StoryId) => call('summarizeStory', { id }),
   renderStoryAudio: (id: StoryId) => call('renderStoryAudio', { id }),
   listeningWork: () => call('listeningWork', {}),
+  /** What an episode's transcript has come to so far, while it is being made; empty otherwise. */
+  transcriptSoFar: (story: StoryId) => call('transcriptSoFar', { id: story }),
   getConsumption: (what: ContentRef) => call('getConsumption', { what }),
   listConsumed: (query: ConsumedQuery) => call('listConsumed', { query }),
   forgetConsumption: (id: ConsumptionId) => call('forgetConsumption', { id }),

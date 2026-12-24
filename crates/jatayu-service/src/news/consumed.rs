@@ -354,7 +354,8 @@ pub async fn record(svc: &Arc<Service>, progress: ProgressReport) -> CommandResu
     // finished: it must read the Feed afresh, not what it read a moment ago.
     rank::forget_window(svc);
     if let Some(job) = saved.transcribe {
-        transcribe::request(svc, job);
+        // Somebody has just begun to listen to it.
+        transcribe::request_first(svc, job);
     }
     if saved.topics
         && let Some(story) = &saved.story

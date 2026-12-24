@@ -188,6 +188,10 @@ impl Transcriber for GeminiTranscriber {
         true
     }
 
+    fn at_once(&self) -> usize {
+        super::CLOUD_AT_ONCE
+    }
+
     fn transcribe<'a>(
         &'a self,
         chunk: &'a SpeechChunk,

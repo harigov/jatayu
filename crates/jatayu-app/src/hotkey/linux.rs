@@ -7,7 +7,7 @@ use jatayu_service::error::{CommandError, CommandResult};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use super::{Binding, Hotkeys, Inner, KeyStatus, activate};
+use super::{ALL, Binding, Hotkeys, Inner, KeyStatus, activate, whose};
 
 /// Whether Fn on its own can be a shortcut. Most keyboards keep
 /// it to themselves. Where one does not, X11 has no room for its code, and
@@ -19,6 +19,9 @@ pub fn claim_fn(_: &AppHandle, _: Binding) {}
 
 pub fn release_fn(_: &AppHandle) {}
 
+/// Nor can it be recorded.
+pub fn record_fn(_: &AppHandle, _: bool) {}
+
 pub fn fn_problem() -> Option<String> {
     Some(super::NO_FN.into())
 }
@@ -28,7 +31,6 @@ pub const ALT: &str = "Alt";
 pub const SHIFT: &str = "Shift";
 pub const SUPER: &str = "Super";
 pub const JOIN: &str = "+";
-pub const PALETTE: &str = "Ctrl Shift Space";
 
 /// What the portal is doing, kept with the rest of the state.
 #[derive(Default)]
@@ -188,19 +190,12 @@ fn binding_of(id: &str) -> Option<Binding> {
     ALL.into_iter().find(|b| b.id() == name)
 }
 
-const ALL: [Binding; 4] = [Binding::Palette, Binding::Writing, Binding::VoiceTyping, Binding::Talk];
-
 /// All four keys, as they are asked of the portal.
 fn keys(choices: &Choices) -> Vec<crate::portal::Wanted> {
     ALL.into_iter()
         .map(|binding| {
             let chosen = choices.get(binding.id()).map(|c| c.shortcut.clone());
-            let shortcut = chosen.unwrap_or_else(|| match binding {
-                Binding::Palette => "Ctrl+Shift+Space".into(),
-                Binding::Writing => crate::writing::load_config().shortcut,
-                Binding::VoiceTyping => crate::voicetyping::load_config().shortcut,
-                Binding::Talk => crate::talk::load_config().shortcut,
-            });
+            let shortcut = chosen.unwrap_or_else(|| super::kept(binding));
             crate::portal::Wanted {
                 id: portal_id(binding, choices),
                 description: description(binding),
@@ -229,16 +224,6 @@ fn holder(
             .iter()
             .filter(|key| key.preferred.as_deref() == Some(trigger))
             .find_map(|key| binding_of(&key.id)),
-    }
-}
-
-/// `binding`, in a sentence about whose key something is.
-fn whose(binding: Binding) -> &'static str {
-    match binding {
-        Binding::Palette => "the command palette's",
-        Binding::Writing => "writing help's",
-        Binding::VoiceTyping => "voice typing's",
-        Binding::Talk => "the voice assistant's",
     }
 }
 

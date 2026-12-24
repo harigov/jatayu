@@ -123,6 +123,7 @@ line below. When a later note replaces one, say so on both lines.
 | [podcasts.md](podcasts.md)                 | Podcasts, Up Next, and the memory of what was read and heard |
 | [podcast-topics.md](podcast-topics.md)     | Topics and ads in episodes, and progress that is kept        |
 | [native-player.md](native-player.md)       | The phone's own player for podcasts and recordings           |
+| [player-notes-and-shortcuts.md](player-notes-and-shortcuts.md) | Show notes in the player, transcripts as they are made and several pieces at once, and recording a shortcut by pressing it |
 | [files.md](files.md)                       | The Files app and its folder                                 |
 | [reading.md](reading.md)                   | Documents read with the assistant                            |
 | [extraction.md](extraction.md)             | Getting the words out of every kind of file                  |

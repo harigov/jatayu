@@ -44,12 +44,22 @@
 //! it (`macos/fn_key.rs`); elsewhere it cannot be heard, and an F-key on its
 //! own is the nearest thing.
 //!
+//! # Choosing a key by pressing it
+//!
+//! Settings records a shortcut by having it pressed, and the page hears most
+//! of them itself. It cannot hear the ones claimed here, which the system
+//! hands to this process instead of to the window, or Fn on its own, which
+//! WebKit does not report. So while Settings is recording ([`record`]) a key
+//! claimed here does nothing but say what it is ([`PRESSED_EVENT`]), and on a
+//! Mac Fn is listened for in this application's own window.
+//!
 //! A desktop without the portal leaves the keys unclaimed. That is reported
 //! to the settings pane as a fact about this desktop, and the tray remains
 //! the way in. Nothing else depends on a key being claimed.
 
+use std::collections::HashSet;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use jatayu_service::error::{CommandError, CommandResult};
 use serde::{Deserialize, Serialize};
@@ -77,6 +87,19 @@ mod fn_watch;
 /// The event the interface listens for. Its other half is `onPalette` in
 /// `ui/src/lib/api.ts`.
 pub const PALETTE_EVENT: &str = "jatayu://palette";
+
+/// A key claimed here was pressed while Settings was recording a shortcut: its
+/// combination, as [`parse`] reads it. Its other half is `onShortcutPressed` in
+/// `ui/src/lib/api.ts`.
+pub const PRESSED_EVENT: &str = "jatayu://shortcut-pressed";
+
+/// How long a recording may last before the keys do what they do again,
+/// should the page never say that it is over.
+const RECORDING: Duration = Duration::from_secs(60);
+
+/// How long after a recording is over its key still does nothing: it is most
+/// likely still down, and a held key is pressed again and again.
+const SETTLING: Duration = Duration::from_secs(1);
 
 /// A key this module claims.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -113,7 +136,35 @@ impl Binding {
 /// taken by an input-method switcher on most desktops -- claiming that one
 /// would break typing in another language, which is a worse outcome than
 /// having no hotkey.
+const DEFAULT_PALETTE: &str = "Ctrl+Shift+Space";
+
+/// Where the palette's key is kept, when it is another.
+const PALETTE_FILE: &str = "palette.json";
+
+/// The palette's key as it is kept. A desktop that keeps the keys itself has
+/// its own record of what was chosen for this one -- see `linux.rs` -- and
+/// this is left as it was.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct PaletteConfig {
+    /// The accelerator, as it was chosen.
+    shortcut: String,
+}
+
+impl Default for PaletteConfig {
+    fn default() -> Self {
+        Self { shortcut: DEFAULT_PALETTE.into() }
+    }
+}
+
+/// What is claimed for the palette: the key chosen, or the default when none
+/// was or it no longer parses.
 fn palette_shortcut() -> Shortcut {
+    combination(&crate::machine_config::load::<PaletteConfig>(PALETTE_FILE).shortcut)
+        .unwrap_or_else(|_| default_palette())
+}
+
+fn default_palette() -> Shortcut {
     Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space)
 }
 
@@ -171,8 +222,13 @@ fn is_function_key(key: Code) -> bool {
 /// letter claimed for the whole desktop -- bare or shifted -- is a letter
 /// that can no longer be typed.
 pub fn parse(accelerator: &str) -> Result<Shortcut, String> {
+    parse_beside(accelerator, palette_shortcut())
+}
+
+/// [`parse`], where the palette's key is `palette`.
+fn parse_beside(accelerator: &str, palette: Shortcut) -> Result<Shortcut, String> {
     let shortcut = combination(accelerator)?;
-    if shortcut == palette_shortcut() {
+    if shortcut == palette {
         return Err("that is already the palette's shortcut".into());
     }
     Ok(shortcut)
@@ -217,15 +273,32 @@ pub fn describe(shortcut: &Shortcut) -> String {
     if m.contains(Modifiers::SUPER) {
         parts.push(platform::SUPER.into());
     }
-    let key = shortcut.key.to_string();
-    let key = key.strip_prefix("Key").or_else(|| key.strip_prefix("Digit")).unwrap_or(&key);
-    parts.push(key.to_string());
+    parts.push(key_name(shortcut));
     parts.join(platform::JOIN)
 }
 
-/// How the palette's key should be written on screen.
-fn describe_palette() -> String {
-    platform::PALETTE.into()
+/// `shortcut` as [`parse`] reads it, whatever the platform: what is stored,
+/// where [`describe`] is what is shown.
+fn accelerator(shortcut: &Shortcut) -> String {
+    let m = shortcut.mods;
+    let mut parts: Vec<String> = [
+        (Modifiers::CONTROL, "Ctrl"),
+        (Modifiers::ALT, "Alt"),
+        (Modifiers::SHIFT, "Shift"),
+        (Modifiers::SUPER, "Super"),
+    ]
+    .into_iter()
+    .filter(|(modifier, _)| m.contains(*modifier))
+    .map(|(_, name)| name.to_string())
+    .collect();
+    parts.push(key_name(shortcut));
+    parts.join("+")
+}
+
+/// The key of a combination, without its modifiers: `M`, `5`, `Space`.
+fn key_name(shortcut: &Shortcut) -> String {
+    let key = shortcut.key.to_string();
+    key.strip_prefix("Key").or_else(|| key.strip_prefix("Digit")).unwrap_or(&key).to_string()
 }
 
 // ---- the state --------------------------------------------------------------
@@ -239,10 +312,16 @@ pub struct Hotkeys {
 #[derive(Default)]
 struct Inner {
     palette: bool,
+    /// The palette's key, once it has been read: see [`palette_shortcut`].
+    palette_key: Option<Shortcut>,
     writing: Option<Shortcut>,
     voice_typing: Option<Shortcut>,
     talk: Option<Shortcut>,
     portal: platform::Portal,
+    /// Settings is recording a shortcut, until then: see [`record`].
+    recording: Option<Instant>,
+    /// The keys whose press was acted on and that have not been let go of.
+    down: HashSet<Binding>,
 }
 
 /// What the settings pane draws for one key.
@@ -280,7 +359,7 @@ impl Inner {
     /// The combination `binding` is claimed with through the plugin.
     fn shortcut(&self, binding: Binding) -> Option<Shortcut> {
         match binding {
-            Binding::Palette => Some(palette_shortcut()),
+            Binding::Palette => self.palette_key,
             Binding::Writing => self.writing,
             Binding::VoiceTyping => self.voice_typing,
             Binding::Talk => self.talk,
@@ -291,11 +370,61 @@ impl Inner {
     /// rather than the desktop decides it.
     fn described(&self, binding: Binding) -> String {
         match binding {
-            Binding::Palette => describe_palette(),
+            Binding::Palette => describe(&self.palette_key.unwrap_or_else(default_palette)),
             Binding::Writing => self.writing.as_ref().map(describe).unwrap_or_default(),
             Binding::VoiceTyping => self.voice_typing.as_ref().map(describe).unwrap_or_default(),
             Binding::Talk => self.talk.as_ref().map(describe).unwrap_or_default(),
         }
+    }
+
+    fn is_recording(&self, now: Instant) -> bool {
+        self.recording.is_some_and(|until| now < until)
+    }
+
+    /// Whether a key that was pressed or let go of is only being recorded.
+    /// Letting go of one that was acted on when it was pressed is not: the
+    /// microphone it opened is still listening.
+    fn only_recorded(&mut self, binding: Binding, pressed: bool, now: Instant) -> bool {
+        let recording = self.is_recording(now);
+        if pressed {
+            if !recording && self.wanted(binding) {
+                self.down.insert(binding);
+            }
+            recording
+        } else {
+            !self.down.remove(&binding) && recording
+        }
+    }
+}
+
+const ALL: [Binding; 4] = [Binding::Palette, Binding::Writing, Binding::VoiceTyping, Binding::Talk];
+
+/// The combination kept for one of the keys that have settings of their own,
+/// whether it is switched on or not. The palette's is [`palette_shortcut`].
+fn kept(binding: Binding) -> String {
+    match binding {
+        Binding::Palette => DEFAULT_PALETTE.into(),
+        Binding::Writing => crate::writing::load_config().shortcut,
+        Binding::VoiceTyping => crate::voicetyping::load_config().shortcut,
+        Binding::Talk => crate::talk::load_config().shortcut,
+    }
+}
+
+/// Which of the others has `shortcut`, that the palette would take. One that is
+/// switched off counts: it could not be switched on again without a key.
+fn taken_from_palette(shortcut: Shortcut, kept: impl Fn(Binding) -> String) -> Option<Binding> {
+    ALL.into_iter()
+        .filter(|b| *b != Binding::Palette)
+        .find(|b| combination(&kept(*b)).is_ok_and(|theirs| theirs == shortcut))
+}
+
+/// `binding`, in a sentence about whose key something is.
+fn whose(binding: Binding) -> &'static str {
+    match binding {
+        Binding::Palette => "the command palette's",
+        Binding::Writing => "writing help's",
+        Binding::VoiceTyping => "voice typing's",
+        Binding::Talk => "the voice assistant's",
     }
 }
 
@@ -369,12 +498,51 @@ impl Hotkeys {
 
     /// Claim the palette's key, or give it back.
     pub fn set_palette(&self, app: &AppHandle, on: bool) -> CommandResult<()> {
+        let key = palette_shortcut();
         let step = {
             let mut inner = self.inner.lock().expect("hotkeys lock");
             inner.palette = on;
+            inner.palette_key.get_or_insert(key);
             Self::plan(&mut inner, Binding::Palette)
         };
         Self::run(app, step)
+    }
+
+    /// Claim another key for the palette, and keep it. One the system does not
+    /// grant is not kept, and the one before is claimed again: the palette's
+    /// key is the way back to a window that has been hidden.
+    fn change_palette(&self, app: &AppHandle, accelerator: &str) -> CommandResult<()> {
+        let invalid = |why: String| CommandError::new("invalid", why);
+        let shortcut = combination(accelerator).map_err(invalid)?;
+        // It is let go of too late, and pressed with too much else.
+        if is_fn(&shortcut) {
+            return Err(invalid("Fn is for talking; choose another key".into()));
+        }
+        if let Some(theirs) = taken_from_palette(shortcut, kept) {
+            return Err(invalid(format!("that is already {} shortcut", whose(theirs))));
+        }
+        let before = self.inner.lock().expect("hotkeys lock").palette_key;
+        if before == Some(shortcut) && self.is_registered(app, Binding::Palette) {
+            return Ok(());
+        }
+        self.set_chosen(app, Binding::Palette, Some(shortcut))?;
+        if !self.is_registered(app, Binding::Palette) {
+            self.set_chosen(app, Binding::Palette, before)?;
+            return Err(CommandError::new(
+                "refused",
+                "something else has that shortcut, so nothing has changed",
+            ));
+        }
+        crate::machine_config::save(
+            PALETTE_FILE,
+            &PaletteConfig { shortcut: self::accelerator(&shortcut) },
+        )
+        .map_err(|e| {
+            CommandError::new(
+                "hotkey",
+                format!("the shortcut works, but could not be saved for next time: {e}"),
+            )
+        })
     }
 
     /// Claim writing help's key -- `None` gives it back.
@@ -398,8 +566,8 @@ impl Hotkeys {
         self.set_chosen(app, Binding::Talk, shortcut)
     }
 
-    /// Claim one of the keys somebody chooses the combination of -- writing
-    /// help's or voice typing's -- or give it back with `None`.
+    /// Claim `binding`'s key as the combination somebody chose for it, or give
+    /// it back with `None`.
     fn set_chosen(
         &self,
         app: &AppHandle,
@@ -412,7 +580,7 @@ impl Hotkeys {
                 Binding::Writing => &mut inner.writing,
                 Binding::VoiceTyping => &mut inner.voice_typing,
                 Binding::Talk => &mut inner.talk,
-                Binding::Palette => unreachable!("the palette's combination is fixed"),
+                Binding::Palette => &mut inner.palette_key,
             };
             let old = std::mem::replace(slot, shortcut);
             let through_plugin = platform::through_plugin(&inner.portal);
@@ -500,14 +668,50 @@ impl Hotkeys {
 }
 
 /// Ask the desktop that keeps `binding` for a different key, and wait for the
-/// person to confirm it in the desktop's dialog -- which may be a while.
+/// person to confirm it in the desktop's dialog -- which may be a while. Where
+/// no desktop keeps them, this is how the palette's is changed; the others are
+/// changed with the rest of their own settings.
 pub async fn choose(
     app: &AppHandle,
     binding: Binding,
     accelerator: &str,
 ) -> CommandResult<KeyStatus> {
-    platform::choose(app, binding, accelerator).await?;
-    Ok(app.state::<Hotkeys>().status(app, binding))
+    let hotkeys = app.state::<Hotkeys>();
+    let ours = platform::through_plugin(&hotkeys.inner.lock().expect("hotkeys lock").portal);
+    if binding == Binding::Palette && ours {
+        hotkeys.change_palette(app, accelerator)?;
+    } else {
+        platform::choose(app, binding, accelerator).await?;
+    }
+    Ok(hotkeys.status(app, binding))
+}
+
+/// Settings has begun to record a shortcut, or has finished. Until it has --
+/// or [`RECORDING`] is over -- a key claimed here only says what it is.
+pub fn record(app: &AppHandle, on: bool) {
+    let now = Instant::now();
+    {
+        let hotkeys = app.state::<Hotkeys>();
+        let mut inner = hotkeys.inner.lock().expect("hotkeys lock");
+        inner.recording = match on {
+            true => Some(now + RECORDING),
+            false => inner.recording.map(|until| until.min(now + SETTLING)),
+        };
+    }
+    platform::record_fn(app, on);
+}
+
+/// Whether Settings is recording a shortcut now.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn is_recording(app: &AppHandle) -> bool {
+    app.state::<Hotkeys>().inner.lock().expect("hotkeys lock").is_recording(Instant::now())
+}
+
+/// Tell the page that is recording what was pressed.
+fn tell_pressed(app: &AppHandle, accelerator: &str) {
+    if let Err(e) = app.emit(PRESSED_EVENT, accelerator) {
+        tracing::debug!(error = %e, "a recorded shortcut could not be told");
+    }
 }
 
 /// A key was pressed, or let go. `token` is the activation token a portal
@@ -522,10 +726,28 @@ fn activate(
     stamp: Option<std::time::Duration>,
     at: Instant,
 ) {
-    // Through the portal a key switched off is still bound -- see `apply` --
-    // and its presses and releases are dropped here.
-    if !app.state::<Hotkeys>().inner.lock().expect("hotkeys lock").wanted(binding) {
-        return;
+    {
+        let hotkeys = app.state::<Hotkeys>();
+        let mut inner = hotkeys.inner.lock().expect("hotkeys lock");
+        // Being recorded, not used: also one that is switched off, whose key
+        // the desktop still has. Fn is told by whoever listens for it then.
+        if inner.only_recorded(binding, pressed, Instant::now()) {
+            let kept = platform::status(&inner, binding).filter(|s| s.registered || !s.on);
+            let key = match kept {
+                Some(status) => Some(status.shortcut),
+                None => inner.shortcut(binding).filter(|s| !is_fn(s)).map(|s| accelerator(&s)),
+            };
+            drop(inner);
+            if let Some(key) = key.filter(|_| pressed) {
+                tell_pressed(app, &key);
+            }
+            return;
+        }
+        // Through the portal a key switched off is still bound -- see `apply`
+        // -- and its presses and releases are dropped here.
+        if !inner.wanted(binding) {
+            return;
+        }
     }
     // Only the keys that can be held have anything to do when let go.
     if !pressed && !binding.hears_release() {
@@ -603,6 +825,7 @@ mod tests {
 
     #[test]
     fn a_writing_shortcut_needs_a_modifier_and_must_not_be_the_palettes() {
+        let parse = |key| parse_beside(key, default_palette());
         assert!(parse("Ctrl+Alt+Space").is_ok());
         assert!(parse("Super+W").is_ok());
         assert!(parse("W").is_err());
@@ -610,6 +833,65 @@ mod tests {
         assert!(parse("Ctrl+Shift+W").is_ok());
         assert!(parse("Ctrl+Shift+Space").is_err());
         assert!(parse("Ctrl+Nonsense").is_err());
+        // And once the palette's is another, that is the one it may not be.
+        let palette = combination("Ctrl+Alt+P").unwrap();
+        assert!(parse_beside("Ctrl+Shift+Space", palette).is_ok());
+        assert!(parse_beside("ctrl+alt+p", palette).is_err());
+    }
+
+    #[test]
+    fn the_palettes_key_is_what_was_chosen_and_the_default_until_one_is() {
+        assert_eq!(combination(DEFAULT_PALETTE).unwrap(), default_palette());
+        assert_eq!(PaletteConfig::default().shortcut, DEFAULT_PALETTE);
+        let kept: PaletteConfig = serde_json::from_str(r#"{"shortcut":"Super+K"}"#).unwrap();
+        assert_eq!(kept.shortcut, "Super+K");
+        assert_eq!(serde_json::from_str::<PaletteConfig>("{}").unwrap().shortcut, DEFAULT_PALETTE);
+    }
+
+    #[test]
+    fn a_key_is_told_in_the_words_it_can_be_chosen_with() {
+        for key in ["Ctrl+Alt+Space", "Alt+Shift+W", "Super+5", "F9", "Ctrl+Super+ArrowUp", "Alt+-"]
+        {
+            let shortcut = combination(key).unwrap();
+            assert_eq!(combination(&accelerator(&shortcut)).unwrap(), shortcut, "{key}");
+        }
+        assert_eq!(accelerator(&combination("shift+ctrl+m").unwrap()), "Ctrl+Shift+M");
+    }
+
+    #[test]
+    fn the_palette_cannot_take_a_key_that_is_kept_for_another() {
+        let kept = |binding| match binding {
+            Binding::Palette => DEFAULT_PALETTE.to_string(),
+            Binding::Writing => "Ctrl+Alt+Space".into(),
+            Binding::VoiceTyping => "not a key".into(),
+            Binding::Talk => "Ctrl+Alt+A".into(),
+        };
+        let whose = |key| taken_from_palette(combination(key).unwrap(), kept);
+        assert_eq!(whose("Ctrl+Alt+Space"), Some(Binding::Writing));
+        assert_eq!(whose("alt+ctrl+a"), Some(Binding::Talk));
+        assert_eq!(whose("Ctrl+Alt+B"), None);
+        assert_eq!(whose(DEFAULT_PALETTE), None, "its own");
+    }
+
+    #[test]
+    fn a_key_held_since_before_a_recording_is_still_let_go_of() {
+        let now = Instant::now();
+        let mut inner = Inner { talk: combination("Ctrl+Alt+A").ok(), ..Default::default() };
+        assert!(!inner.only_recorded(Binding::Talk, true, now));
+        inner.recording = Some(now + RECORDING);
+        assert!(!inner.only_recorded(Binding::Talk, false, now), "it opened the microphone");
+        assert!(inner.only_recorded(Binding::Talk, true, now));
+        assert!(inner.only_recorded(Binding::Talk, false, now), "it opened nothing");
+    }
+
+    #[test]
+    fn a_recording_ends_by_itself() {
+        let now = Instant::now();
+        let mut inner = Inner::default();
+        assert!(!inner.is_recording(now));
+        inner.recording = Some(now + RECORDING);
+        assert!(inner.is_recording(now));
+        assert!(!inner.is_recording(now + RECORDING));
     }
 
     #[test]
