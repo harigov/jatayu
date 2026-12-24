@@ -3,9 +3,10 @@
 // Every component of the main window is read as Svelte reads it, and what
 // drifts back fastest is refused: a tooltip that repeats a button's name or
 // types out a key, an icon button nobody can name, a dialog that is not a
-// `Sheet`, a segmented control that is not `Segmented`, a local copy of a
-// shared control, and a size or a colour that is
-// not one of the theme's. What is let off is listed here by file, each with
+// `Sheet`, a segmented control that is not `Segmented`, a sidebar row or
+// heading written out by hand, a popover or a picker's list of its own, a
+// local copy of a shared control, and a size or a colour that is not one of
+// the theme's. What is let off is listed here by file, each with
 // its reason; a file that no longer needs letting off is an error too.
 //
 // `node scripts/consistency.test.mjs --list [part of a path]` prints every
@@ -39,6 +40,45 @@ const EXCEPT = {
   local: {},
   segments: {
     'components/onboarding/AiStep.svelte': 'not moved to Segmented yet',
+  },
+  sidebar: {
+    'components/assistant/MemoryView.svelte': 'a list inside a page, not moved yet',
+    'components/calendar/CalendarNav.svelte': 'a calendar row carries its switch and a refresh',
+    'components/feed/FeedNav.svelte': 'picking sources, a row is the label of its checkbox',
+    'components/files/AlbumPicker.svelte': 'rows of a chooser in a dialog, not moved yet',
+    'components/files/FilesToolbar.svelte': 'rows of a chooser in a dialog, not moved yet',
+    'components/files/FilesUploads.svelte': 'a heading with its own buttons, not moved yet',
+    'components/files/PhotosFacets.svelte': 'a filter column inside Photos, not moved yet',
+    'components/health/HealthCompareDialog.svelte': 'a class of its own of the same name',
+    'components/money/MoneyBudget.svelte': "a new category's field in a page, not a sidebar",
+    'components/notes/NotesNav.svelte':
+      'a note row carries a proposal, a search hit a mark and a snippet',
+    'components/reader/ReaderOutline.svelte': "a book's contents, not moved yet",
+    'components/reader/ReaderView.svelte': "the reader's own panel, not moved yet",
+    'components/settings/SettingsView.svelte': "Settings' own map and search, not moved yet",
+    'components/settings/pages/FilesSettingsPanel.svelte':
+      'rows of a folder chooser, not moved yet',
+  },
+  popover: {
+    'components/feed/ReadingSettings.svelte':
+      'a modal: it holds the focus and hears a press in the article',
+    'components/goals/PurposeField.svelte':
+      'moves its panel out to the page on a phone, and places it itself',
+    'components/mail/MailCompose.svelte': 'not moved to Popover yet',
+    'components/ui/MenuPanel.svelte': 'a menu',
+    'components/ui/Popover.svelte': 'the popover itself',
+  },
+  listbox: {
+    'components/calendar/GuestsField.svelte': 'suggestions under the field being typed in',
+    'components/files/FilePicker.svelte': 'files to tick in a dialog, several at once',
+    'components/files/FilesGrid.svelte': 'the files themselves',
+    'components/files/FilesList.svelte': 'the files themselves',
+    'components/goals/PurposePicker.svelte':
+      'a whole list with no field to narrow it, not moved yet',
+    'components/library/AddItem.svelte': 'matches from a lookup on the web, not moved yet',
+    'components/mail/MailCompose.svelte': 'suggestions under the address being typed',
+    'components/shell/CommandBar.svelte': 'the search of the whole app',
+    'components/ui/TagEditor.svelte': 'suggestions under the tag being typed',
   },
   size: {},
   colour: {
@@ -139,6 +179,19 @@ for (const path of files) {
     const classed = attr('class')
     if (el.type === 'RegularElement' && classed && /\bseg-opt\b/.test(text(classed)))
       say('segments', el.start, 'a segmented control of its own: use Segmented')
+    // The parts in `ui/sidebar` are what draws these.
+    if (
+      el.type === 'RegularElement' &&
+      classed &&
+      /\bside-(row|head|new)\b/.test(text(classed)) &&
+      !file.startsWith('components/ui/sidebar/')
+    )
+      say('sidebar', el.start, 'a sidebar part of its own: use SideRow, SideHead or SideName')
+    for (const a of el.attributes)
+      if (a.type === 'UseDirective' && a.name === 'dismissable')
+        say('popover', a.start, 'a popover of its own: use Popover')
+    if (el.type === 'RegularElement' && fixed(attr('role')) === 'listbox')
+      say('listbox', el.start, "a picker's list of its own: use SearchList")
     if (el.type === 'RegularElement' && attr('aria-modal'))
       say('dialog', el.start, 'a dialog of its own: use Sheet')
     if (el.type === 'Component' && el.name === 'Sheet' && !attr('title'))

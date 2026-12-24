@@ -240,7 +240,8 @@ They are the editor's own, listed for the help sheet in `lib/editor/editor-keys.
 - `scripts/consistency.test.mjs` fails on a `title` that repeats its
   `aria-label`, a tooltip that is too long or spells out a key, an icon button
   with no name, a dialog that is not a `Sheet`, a local copy of a shared control,
-  a segmented control written out by hand,
+  a segmented control, a sidebar row or heading, a popover or a picker's list
+  written out by hand,
   a scoped `> *` that misses the shared parts, and a font size or colour that is
   not a token. Exceptions are listed there by
   file, each with its reason; `--list` prints what it finds.
