@@ -27,6 +27,7 @@ use crate::error::codes;
 use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker;
 use jatayu_core::Vault;
 use jatayu_core::id::CalendarId;
 use tokio::sync::watch;
@@ -48,24 +49,7 @@ const LOOK_EVERY: Duration = Duration::from_secs(60);
 /// [`crate::supervisor::Supervisor::ensure`] -- so it is called from every
 /// unlock and costs nothing when the task is already there.
 pub fn ensure_task(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    if !vault.supports_calendars() {
-        return;
-    }
-    // Looks the vault up each time it starts rather than keeping one: the
-    // supervisor keeps this for as long as the process runs, and a vault held
-    // here would keep its write lock through a close, so opening it again would
-    // come up read-only, and a restart after switching would be refreshing the
-    // wrong vault.
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(TASK_KEY, move |stop| {
-        let svc = svc_for_task.clone();
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if vault.supports_calendars() => run(svc, vault, stop).await,
-                _ => Ok(Outcome::Done),
-            }
-        })
-    });
+    worker::ensure(svc, vault, TASK_KEY, Vault::supports_calendars, run);
 }
 
 /// The supervised loop: every [`LOOK_EVERY`], start syncing what is due, a few
@@ -91,6 +75,7 @@ pub async fn run(
     let mut which: HashMap<tokio::task::Id, CalendarId> = HashMap::new();
     let mut changed = false;
     let mut look = tokio::time::Instant::now();
+    // Its own wait rather than `worker::rest`: syncs landing wake it too.
     loop {
         if *stop.borrow() {
             return Ok(Outcome::Done);

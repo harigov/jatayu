@@ -30,8 +30,8 @@ export async function privateScene(add) {
   await quietBadges(page)
   // Home, arranged to what is Sam's: Karma, today's habits, the book on the go.
   await page.evaluate(async () => {
-    const { overview } = await window.__jl.mod('/src/lib/overview.svelte.ts')
-    const { widget } = await window.__jl.mod('/src/lib/dashboard.ts')
+    const { overview } = await window.__jl.mod('/src/lib/overview/overview.svelte.ts')
+    const { widget } = await window.__jl.mod('/src/lib/boards/dashboard.ts')
     overview.page = 'home'
     overview.widgets = ['karma', 'habitsToday', 'readingNow'].map((t) => widget(t))
     // The unlock waits for the film: a gate opened on a chosen frame, so the

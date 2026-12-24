@@ -9,10 +9,10 @@
   // changes only the words.
 
   import { friendlyDate } from '../../lib/format'
-  import { RUNG_LABELS, cardOf, gaveUp, gradeLabel, parts } from '../../lib/practice'
-  import { practice } from '../../lib/practice.svelte'
+  import { RUNG_LABELS, cardOf, gaveUp, gradeLabel, parts } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
   import type { PracticeItem, PracticeTopicId } from '../../lib/types'
-  import Sheet from '../Sheet.svelte'
+  import Sheet from '../ui/Sheet.svelte'
   import PracticeSourceLink from './PracticeSourceLink.svelte'
 
   /** The most one card is split into, as the core has it. */

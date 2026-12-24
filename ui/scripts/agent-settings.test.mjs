@@ -33,11 +33,11 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/agent.svelte.ts',
+    '/src/lib/assistant/agent.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/settings-shown.ts',
-    '/src/lib/settings-map.ts',
+    '/src/lib/settings/settings-shown.ts',
+    '/src/lib/settings/settings-map.ts',
   ],
   { svelte: true },
 )

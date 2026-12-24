@@ -32,7 +32,7 @@
 // it, and `isLocked`, `isConflict` and `errorMessage` stay usable by anyone
 // with no session at all.
 import { VaultError } from './types'
-import { quotaSentence } from './usage'
+import { quotaSentence } from './models/usage'
 
 /**
  * The two things this policy needs from the open session.

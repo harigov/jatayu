@@ -10,14 +10,13 @@
 //! since they may quote the key.
 
 use crate::error::{CommandError, CommandResult, codes};
-use crate::http;
+use crate::http::{self, Origin};
 use jatayu_core::money::stocks::{DayPrice, PricesKey};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
-use std::time::Duration;
 
 /// The one host this module talks to. A constant, not a setting.
 pub const HOST: &str = "api.twelvedata.com";
@@ -35,9 +34,6 @@ const MAX_PRICE: i64 = 1_000_000_000_000_000;
 
 /// A price in the main unit is kept to this many places.
 const PLACES: u32 = 4;
-
-const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 const UNREADABLE: &str = "The price provider sent an answer that could not be read.";
 
@@ -78,38 +74,6 @@ pub enum PriceError {
     Failed(String),
 }
 
-/// Where the questions go. A shipped build has only [`Api::Real`].
-#[derive(Debug, Clone)]
-pub(crate) enum Api {
-    Real,
-    /// A local fake, by base address. Tests only.
-    #[cfg(test)]
-    Fake(String),
-}
-
-impl Api {
-    #[cfg(test)]
-    pub(crate) fn with_base(base: impl Into<String>) -> Self {
-        Self::Fake(base.into())
-    }
-
-    fn base(&self) -> String {
-        match self {
-            Api::Real => format!("https://{HOST}"),
-            #[cfg(test)]
-            Api::Fake(base) => base.clone(),
-        }
-    }
-
-    fn https_only(&self) -> bool {
-        match self {
-            Api::Real => true,
-            #[cfg(test)]
-            Api::Fake(_) => false,
-        }
-    }
-}
-
 /// The newest `days` daily closes of one symbol. One credit.
 pub async fn daily(
     key: &PricesKey,
@@ -117,12 +81,12 @@ pub async fn daily(
     exchange: &str,
     days: u32,
 ) -> Result<Series, PriceError> {
-    daily_at(&Api::Real, key, symbol, exchange, days).await
+    daily_at(&Origin::Real, key, symbol, exchange, days).await
 }
 
 /// [`daily`], from `api`.
 pub(crate) async fn daily_at(
-    api: &Api,
+    api: &Origin,
     key: &PricesKey,
     symbol: &str,
     exchange: &str,
@@ -138,7 +102,7 @@ pub(crate) async fn daily_at(
 
 /// What `query` might mean, best first, at most ten.
 pub async fn search(key: Option<&PricesKey>, query: &str) -> CommandResult<Vec<SymbolMatch>> {
-    search_at(&Api::Real, key, query).await.map_err(|e| match e {
+    search_at(&Origin::Real, key, query).await.map_err(|e| match e {
         PriceError::BadKey => CommandError::new(
             codes::INVALID,
             "The price provider did not accept the key. Check it in Money's settings.",
@@ -158,7 +122,7 @@ pub async fn search(key: Option<&PricesKey>, query: &str) -> CommandResult<Vec<S
 
 /// [`search`], from `api`.
 pub(crate) async fn search_at(
-    api: &Api,
+    api: &Origin,
     key: Option<&PricesKey>,
     query: &str,
 ) -> Result<Vec<SymbolMatch>, PriceError> {
@@ -172,31 +136,20 @@ fn client(https_only: bool) -> Result<&'static reqwest::Client, PriceError> {
     static PRODUCTION: OnceLock<Option<reqwest::Client>> = OnceLock::new();
     static FAKE: OnceLock<Option<reqwest::Client>> = OnceLock::new();
     let cell = if https_only { &PRODUCTION } else { &FAKE };
-    cell.get_or_init(|| {
-        let mut builder = reqwest::Client::builder()
-            .timeout(FETCH_TIMEOUT)
-            .connect_timeout(CONNECT_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .https_only(https_only)
-            .user_agent(http::USER_AGENT);
-        if !https_only {
-            builder = builder.no_proxy();
-        }
-        builder.build().ok()
-    })
-    .as_ref()
-    .ok_or_else(|| PriceError::Failed("Prices could not be asked for.".into()))
+    cell.get_or_init(|| http::pinned_builder(https_only).build().ok())
+        .as_ref()
+        .ok_or_else(|| PriceError::Failed("Prices could not be asked for.".into()))
 }
 
 /// One GET, with the key in its header, read and sorted.
 async fn ask(
-    api: &Api,
+    api: &Origin,
     path: &str,
     params: &[(&str, &str)],
     key: Option<&PricesKey>,
 ) -> Result<Value, PriceError> {
     let unreachable = || PriceError::Failed("Could not reach the price provider.".into());
-    let mut url = reqwest::Url::parse(&format!("{}/{path}", api.base()))
+    let mut url = reqwest::Url::parse(&format!("{}/{path}", api.base(&format!("https://{HOST}"))))
         .map_err(|_| PriceError::Failed("Prices could not be asked for.".into()))?;
     url.query_pairs_mut().extend_pairs(params);
     let mut request = client(api.https_only())?.get(url);

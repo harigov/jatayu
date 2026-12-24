@@ -1,11 +1,11 @@
 // Behaviour checks for the card under Settings → Models that lets one device
 // hear and speak with its own recogniser and voices -- see
-// `src/lib/deviceSpeech.ts`.
+// `src/lib/models/device-speech.ts`.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: d, close } = await load('/src/lib/deviceSpeech.ts')
+const { module: d, close } = await load('/src/lib/models/device-speech.ts')
 
 const view = (over = {}) => ({
   choice: {},

@@ -1,4 +1,4 @@
-// `lib/phone-notify-text.ts`: the words and small rules of the phone's
+// `lib/phone/phone-notify-text.ts`: the words and small rules of the phone's
 // notification settings -- the one line saying how they stand, why a phone is
 // not reached, what to take from an Apple key file, and what the routines'
 // "Your phone" choice needs to know.
@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/phone-notify-text.ts')
+const { module, close } = await load('/src/lib/phone/phone-notify-text.ts')
 const {
   stateLine,
   switchedOn,

@@ -19,7 +19,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/clipboard-picture.ts')
+const { module, close } = await load('/src/lib/editor/clipboard-picture.ts')
 const { mayBePicture, sniffPicture } = module
 
 /** A paste holding `formats` (type -> content) and `files`. */

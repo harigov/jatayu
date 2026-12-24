@@ -13,7 +13,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 
-use crate::{Error, NO_ARGS, Phone, Result};
+use crate::{Error, NO_ARGS, Phone, Result, native};
 
 /// Whether the app may show notifications.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -156,19 +156,13 @@ impl<R: Runtime> Phone<R> {
     /// left out of a scheduled one comes back when it is scheduled again.
     /// Nothing on Android, where the app posts every notification itself.
     pub async fn show_words(&self, hidden: Option<(&str, &str)>, careful: bool) -> Result<()> {
-        #[cfg(target_os = "android")]
-        {
-            let _ = (hidden, careful);
-            Ok(())
-        }
-        #[cfg(not(target_os = "android"))]
-        {
+        if !native::APP_WORDS_ALL {
             let words =
                 hidden.map(|(title, body)| serde_json::json!({ "title": title, "body": body }));
             let args = serde_json::json!({ "hidden": words, "careful": careful });
             let _: Value = self.run("showWords", args).await?;
-            Ok(())
         }
+        Ok(())
     }
 
     /// Tell Apple this iPhone, or Google this Android, that it no longer

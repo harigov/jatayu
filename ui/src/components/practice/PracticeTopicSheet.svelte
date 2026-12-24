@@ -3,13 +3,13 @@
   // are judged on, and the goal or area it is for. A new one can start from a
   // suggestion, every word of which is the person's to change.
 
-  import { STARTER_TOPICS, type StarterTopic } from '../../lib/practice'
-  import { practice } from '../../lib/practice.svelte'
-  import { purpose as purposes } from '../../lib/purpose.svelte'
+  import { STARTER_TOPICS, type StarterTopic } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
+  import { purpose as purposes } from '../../lib/goals/purpose.svelte'
   import type { PracticeTopic, Purpose } from '../../lib/types'
-  import IconButton from '../IconButton.svelte'
-  import PurposeField from '../PurposeField.svelte'
-  import Sheet from '../Sheet.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import PurposeField from '../goals/PurposeField.svelte'
+  import Sheet from '../ui/Sheet.svelte'
 
   /** The most a case is judged on, as the core has it. */
   const MOST = 8

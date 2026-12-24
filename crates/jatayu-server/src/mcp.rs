@@ -4,7 +4,7 @@
 //! and knows nothing about a vault. This module is the other half: a
 //! [`Config`], a [`VaultHost`] that answers [`jatayu_mcp::Host`] by calling
 //! [`Service::call`], and a `POST /mcp` route -- on its own listener, on its
-//! own port, deliberately not folded into the `/v1` router in `routes.rs`.
+//! own port, deliberately not folded into the `/v1` router in `routes/`.
 //! That router is for another copy of this application; this one is for
 //! somebody else's, and the two have different shapes of client, different
 //! headers, and a different set of things worth checking before a request is

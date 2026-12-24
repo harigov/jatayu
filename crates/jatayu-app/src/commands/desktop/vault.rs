@@ -180,29 +180,22 @@ async fn force_remote(
         state.sharing().start_loopback(server.clone(), registry).await?
     };
 
-    let (stop, listen) = tokio::sync::watch::channel(false);
-    // For the life of the process, as the window's own scheduler is.
-    std::mem::forget(stop);
-    tauri::async_runtime::spawn(jatayu_service::scheduler::run(server.clone(), listen.clone()));
-    tauri::async_runtime::spawn(jatayu_service::jobs::run(server.clone(), listen));
-    server.set_supervisor(Arc::new(jatayu_service::supervisor::Supervisor::new(server.events())));
+    // For the life of the process, as the window's own loops are.
+    let background =
+        jatayu_service::startup::start_background(&server, tauri::async_runtime::handle().inner());
+    std::mem::forget(background.stop);
     let started = server.clone();
     blocking(move || {
-        // The same gate as the unlock command takes, so a lock (or the idle
-        // auto-lock) cannot land between the unlock and the tasks starting.
-        let _gate = started.lock_gate_blocking();
-        if let Some(key) = key
-            && !vault.is_unlocked()
-            && vault.unlock_with_key(key.as_str()).is_ok()
-        {
-            vault.set_key_in_keychain(true);
-        }
         // What the window's own bootstrap does once the key is in.
-        if was_locked && vault.is_unlocked() {
-            started.unlocked();
-        } else {
-            started.start_refreshers();
-        }
+        started.opened(|| {
+            if let Some(key) = key
+                && !vault.is_unlocked()
+                && vault.unlock_with_key(key.as_str()).is_ok()
+            {
+                vault.set_key_in_keychain(true);
+            }
+            was_locked && vault.is_unlocked()
+        });
         Ok(())
     })
     .await?;
@@ -295,13 +288,7 @@ pub(in crate::commands) async fn bootstrap_local(
                         // whose own writes it reports.
                         let after = service.clone();
                         let started = tauri::async_runtime::spawn_blocking(move || {
-                            // Held across the start, like the unlock command.
-                            let _gate = after.lock_gate_blocking();
-                            if was_locked {
-                                after.unlocked();
-                            } else {
-                                after.start_refreshers();
-                            }
+                            after.opened(|| was_locked);
                         })
                         .await;
                         if let Err(e) = started {

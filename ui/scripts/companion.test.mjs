@@ -14,7 +14,7 @@ import { load } from './harness.mjs'
 const {
   modules: [companion, agent],
   close,
-} = await load(['/src/lib/companion.ts', '/src/lib/agent.ts'])
+} = await load(['/src/lib/assistant/companion.ts', '/src/lib/assistant/agent.ts'])
 const {
   CHEER_MS,
   DEFAULT_LOOK,

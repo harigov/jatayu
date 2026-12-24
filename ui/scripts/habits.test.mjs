@@ -11,7 +11,7 @@ import { load, makeCheck } from './harness.mjs'
 const {
   modules: [h],
   close,
-} = await load(['/src/lib/habits.ts'])
+} = await load(['/src/lib/trackers/habits.ts'])
 const { consistency, keptBy, summarise, MAX_SHIELDS } = h
 const { check, finish } = makeCheck()
 

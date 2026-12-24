@@ -51,8 +51,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::health::Stat;
 use crate::karma::RETURN_AFTER_MISSED;
-use crate::store::trackers::TrackerDay;
-use crate::tracker::{Period, Standing, Target, Tracker, TrackerSource};
+use crate::tracker::{Period, Standing, Target, Tracker, TrackerDay, TrackerSource};
 
 /// Days the consistency of a daily habit is read over.
 pub const CONSISTENCY_DAYS: u32 = 14;

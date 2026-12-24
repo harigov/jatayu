@@ -316,32 +316,15 @@ pub fn usage(admin: &Arc<dyn UserAdmin>, month: Option<&str>) -> CommandResult<U
 /// The slots of `settings` that have a model set. The assistant's own is
 /// always set, and counts only when it could be used.
 pub(super) fn slots_set(settings: &ModelSettings, medium_usable: bool) -> Vec<ModelSlot> {
-    let mut slots = Vec::new();
-    if settings.large.is_some() {
-        slots.push(ModelSlot::Large);
-    }
-    if medium_usable {
-        slots.push(ModelSlot::Medium);
-    }
-    if settings.small.is_some() {
-        slots.push(ModelSlot::Small);
-    }
-    if settings.voice_mode.is_some() {
-        slots.push(ModelSlot::VoiceMode);
-    }
-    if settings.decision.is_some() {
-        slots.push(ModelSlot::Decision);
-    }
-    if settings.speech.is_some() {
-        slots.push(ModelSlot::Speech);
-    }
-    if settings.voice.is_some() {
-        slots.push(ModelSlot::Voice);
-    }
-    if settings.image.is_some() {
-        slots.push(ModelSlot::Image);
-    }
-    slots
+    ModelSlot::ALL
+        .into_iter()
+        .filter(|slot| match slot {
+            // `is_unset` asks whether Medium is still the default, and the
+            // default is a model set like any other.
+            ModelSlot::Medium => medium_usable,
+            _ => !settings.is_unset(*slot),
+        })
+        .collect()
 }
 
 /// `GET /health`: counts and facts about the machine.

@@ -6,8 +6,8 @@
   //
   // `save` writes only when something was unticked, and never leaves the
   // list empty: a sorter with no categories files nothing anywhere.
-  import { sorting } from '../../lib/sorting.svelte'
-  import Loading from '../Loading.svelte'
+  import { sorting } from '../../lib/mail/sorting.svelte'
+  import Loading from '../ui/Loading.svelte'
 
   /** Ids of the categories dropped. */
   let dropped = $state<Record<string, boolean>>({})

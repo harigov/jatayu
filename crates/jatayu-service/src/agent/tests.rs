@@ -3953,7 +3953,7 @@ fn what_cannot_be_seen_is_written_out() {
 /// SQLite file, the way `crates/jatayu-vault/tests/support::vault`
 /// builds one for the tools tests this method is a service-side
 /// counterpart of.
-fn test_vault() -> (Arc<Vault>, tempfile::TempDir) {
+pub(super) fn test_vault() -> (Arc<Vault>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let vault = jatayu_vault::create(
         dir.path(),
@@ -3966,7 +3966,7 @@ fn test_vault() -> (Arc<Vault>, tempfile::TempDir) {
 /// A gate with nobody watching turned off and nothing wired that
 /// `park` itself does not read -- see its own doc for exactly which
 /// fields those are.
-fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> ConfirmGate {
+pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> ConfirmGate {
     ConfirmGate {
         pending: Arc::default(),
         issued: Arc::default(),

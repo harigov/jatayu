@@ -33,6 +33,7 @@
 
 use crate::error::Result;
 use crate::id::{ScreenAppId, ScreenCategoryId, ScreenSpanId};
+pub use crate::record::aad::screentime::{screen_app_aad, screen_category_aad};
 use crate::screentime::{ScreenApp, ScreenCategory, ScreenSpan, ScreenTimeSettings};
 use jiff::Timestamp;
 
@@ -86,14 +87,6 @@ pub trait ScreenTimeStore: Send + Sync {
 /// [`entry_aad`](super::entry_aad) for why records are bound to their id.
 pub fn screen_span_aad(id: ScreenSpanId) -> Vec<u8> {
     format!("jatayu.screen_span.v1:{id}").into_bytes()
-}
-
-pub fn screen_app_aad(id: ScreenAppId) -> Vec<u8> {
-    format!("jatayu.screen_app.v1:{id}").into_bytes()
-}
-
-pub fn screen_category_aad(id: ScreenCategoryId) -> Vec<u8> {
-    format!("jatayu.screen_category.v1:{id}").into_bytes()
 }
 
 /// The settings singleton.

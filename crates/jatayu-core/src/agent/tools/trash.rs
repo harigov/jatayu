@@ -19,30 +19,6 @@ use crate::id::TrashId;
 use crate::task::Task;
 use crate::trash::{TrashKind, TrashSummary, Trashed};
 
-/// Every domain: a deleted thing's title and detail can come from any of them
-/// (a note's title, a memory's first words), so a caller withheld one is not
-/// offered the list. See [`Tool::draws_from`].
-const EVERY_DOMAIN: &[Domain] = &[
-    Domain::Journals,
-    Domain::Notes,
-    Domain::Tasks,
-    Domain::Calendars,
-    Domain::Library,
-    Domain::Trackers,
-    Domain::Purpose,
-    Domain::Routines,
-    Domain::Jobs,
-    Domain::Agent,
-    Domain::Mail,
-    Domain::Meetings,
-    Domain::News,
-    Domain::Money,
-    Domain::ScreenTime,
-    Domain::Files,
-    Domain::Health,
-    Domain::Practice,
-];
-
 /// What `restore_deleted` says of an event, which has to be made again on its
 /// calendar's server and so cannot be put back from here.
 const EVENT_IN_THE_APP: &str = "events are put back from Recently deleted in the app: the \
@@ -51,7 +27,10 @@ const EVENT_IN_THE_APP: &str = "events are put back from Recently deleted in the
 pub(super) static TOOLS: &[Tool] = &[
     Tool {
         hears: Some(Hears::Saved),
-        draws_from: EVERY_DOMAIN,
+        // Every domain: a deleted thing's title and detail can come from any of
+        // them (a note's title, a memory's first words), so a caller withheld
+        // one is not offered the list. See [`Tool::draws_from`].
+        draws_from: &Domain::ALL,
         ..tool!(
             "list_deleted",
             Read,

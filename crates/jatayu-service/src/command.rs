@@ -86,6 +86,45 @@ pub struct Outcome {
     pub ids: Vec<String>,
 }
 
+/// What a command derives a key from, and which of its failures count as a
+/// wrong guess at it. A command that declares this goes through the server's
+/// unlock gate and its lockout, and is refused over the network while the
+/// vault is sealed and remote unlock is off.
+///
+/// Whatever else they do, each such command is a guess at the same secret for
+/// the same price, so a command that was cheaper to guess through than
+/// `unlock` would simply become the way in. `unlock` opens the vault.
+/// `verify_password` opens nothing -- it is what a client asks when its own
+/// screen locked and the vault behind it never closed -- but costs the same
+/// derivation. `change_password` derives a key from `current` to unwrap the
+/// vault's own, whether or not the vault is open, which made it an ungated way
+/// to ask "is this the password?" that also replaced the password on a right
+/// answer.
+///
+/// The recovery commands are the same thing under another name:
+/// `reset_password_with_recovery` derives from a code a caller sent and
+/// replaces the password on a right one -- while the vault is sealed, which
+/// is what makes it a way around the unlock policy if it were left off --
+/// and `set_recovery_code` and `clear_recovery_code` each check the password
+/// with a derivation of their own.
+///
+/// Which failures count: every one, except those that failed before guessing
+/// at anything -- a new password too short to accept, a vault opened
+/// read-only. Only a verdict on the secret itself counts for or against
+/// somebody.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Secret {
+    /// Takes the secret and nothing else: any failure is a guess.
+    AnyFailureGuesses,
+    /// Takes a second thing besides, or can fail on the vault: only
+    /// `bad_password` is a guess.
+    OnlyBadPassword,
+    /// A recovery code. One that is the wrong shape is `invalid` and is not a
+    /// guess; whatever else a wrong code answers with is, so that no spelling
+    /// of "wrong" escapes the count.
+    AllButInvalid,
+}
+
 /// One thing a client can ask for.
 pub struct Command {
     pub name: &'static str,
@@ -112,6 +151,24 @@ pub struct Command {
     /// is not reachable through [`Service::call`]; see
     /// [`Service::send_message`], which is the only one so far.
     pub streams: bool,
+    /// Set on a command that derives a key from something the caller sent.
+    /// Server policy, not wire: [`describe`] leaves it out.
+    pub secret: Option<Secret>,
+    /// Not somebody using the vault.
+    ///
+    /// Every other command is taken as a person being present, which is what
+    /// defers the idle timeout on the key. These are the ones a client sends
+    /// on a timer or on the way in, with nobody necessarily at the keyboard;
+    /// each entry that says so says why. `touch` deliberately does not.
+    ///
+    /// [`IDLE_FROM_DEVICES`] adds one more for paired devices alone.
+    pub idle: bool,
+    /// A write that names no `change:` on purpose; the entry says why. Read
+    /// by the test that keeps live refresh honest. Not wire.
+    pub unannounced: bool,
+    /// A declared `change:` that [`Command::invoke`]'s debug assertion cannot
+    /// check against what the collector saw; the entry says why. Not wire.
+    pub unchecked_change: bool,
     /// What this takes and gives back, for the generated client and for the
     /// snapshot that makes a wire change visible in review.
     pub signature: Signature,
@@ -242,73 +299,6 @@ pub fn describe(command: &Command) -> CommandInfo {
     }
 }
 
-/// Commands that are not somebody using the vault.
-///
-/// Every other command is taken as a person being present, which is what
-/// defers the idle timeout on the key. These are the ones a client sends on a
-/// timer or on the way in, with nobody necessarily at the keyboard:
-///
-/// * `poll_auto_lock` *is* the idle check. It must not reset what it reads.
-/// * `status` is polled by the connection banner and read on every reconnect.
-/// * `list_commands` is introspection, asked once by a generator or a client
-///   working out what it is talking to.
-/// * `sync_due_calendars` is what a window on an older build still polls every
-///   five minutes, from a machine paired with this one. On a vault whose screen
-///   lock is "Never" nothing ever stopped that, so it would defer the key timer
-///   for ever. This build's interface only sends it when somebody presses
-///   Refresh, and that press sends a `touch` of its own.
-///
-/// - `badge_count` and `tray_summary`: the shell's own once-a-minute reads for
-///   the app icon's count and the tray's lines. On main they read the vault
-///   directly and never reached here; now they come through the session so a
-///   vault on another computer answers them too, and must not count as
-///   somebody at the desk.
-/// - `list_file_index`: the desktop mirror's look at the server's files,
-///   repeated on a timer while the mirror is on. A change the mirror sends
-///   back (`replace_file_content`) is the person's own edit, and does touch.
-/// - `record_phone_health`: the phone app sending what HealthKit or Health
-///   Connect gathered -- a watch's heart rate from the night, steps counted
-///   in a pocket -- on its own timer and whenever it comes to the front.
-///   Health arriving while somebody slept is not somebody at the vault, and
-///   a phone left on with the app running would otherwise keep the key in
-///   memory for as long as it had a watch to read.
-/// - `screen_time_collector`: a collector's poll for the settings and the
-///   limits it enforces -- the desktop's collector and the phone's sync
-///   every ten minutes, a browser extension's hello every five. The
-///   heartbeats a collector sends are somebody's use, and do touch; asking
-///   what the limits are is not.
-///
-/// `touch` is deliberately absent: it is the command whose entire job is to
-/// say somebody is here, and the interface sends it on real interaction.
-///
-/// [`IDLE_FROM_DEVICES`] adds one more for paired devices alone.
-const IDLE: &[&str] = &[
-    "poll_auto_lock",
-    "status",
-    "list_commands",
-    "sync_due_calendars",
-    "badge_count",
-    "tray_summary",
-    "list_file_index",
-    // Polled by a file's inspector while its recording is transcribed.
-    "file_contents",
-    // Polled by Settings → Files while the index or the queue is at work.
-    "documents_status",
-    "record_phone_health",
-    "screen_time_collector",
-    // Polled every twenty seconds by the notices' store while its window is
-    // showing, so "Needs you" stays current. A window left open on Settings
-    // would otherwise keep the key in memory for ever; a tap on a notice
-    // sends a `touch` of its own.
-    "list_notices",
-    "notice_settings",
-    // Sent by that same window when a poll draws a notice it had not shown
-    // -- and every desktop notification is one, a new mail's among them --
-    // so a window left open on Recent would defer the lock each time
-    // somebody wrote. Drawing is not somebody looking.
-    "mark_notices_seen",
-];
-
 /// Commands that are not somebody using the vault when a paired device sends
 /// them, though they are from this computer.
 ///
@@ -340,9 +330,10 @@ impl Command {
         // whether the vault has been idle long enough to give up its key --
         // and a poll that deferred the timeout on its way to reading it would
         // reset the clock it was about to check, so the timeout would never
-        // fire while any window was open at all. See `IDLE` for the rest.
+        // fire while any window was open at all. See `Command::idle` for the
+        // rest.
         if !matches!(ctx.caller, Caller::Assistant(_))
-            && !IDLE.contains(&self.name)
+            && !self.idle
             && !(matches!(ctx.caller, Caller::Device(_)) && IDLE_FROM_DEVICES.contains(&self.name))
             && let Some(vault) = svc.get()
         {
@@ -364,7 +355,15 @@ impl Command {
         let out = result?;
         if let Some((kind, op)) = self.change {
             #[cfg(any(debug_assertions, test))]
-            assert_declared_matches_touched(self.name, kind, &touched, out.id.as_deref(), &out.ids);
+            if !self.unchecked_change {
+                assert_declared_matches_touched(
+                    self.name,
+                    kind,
+                    &touched,
+                    out.id.as_deref(),
+                    &out.ids,
+                );
+            }
             svc.events().changed(Change { kind, op, id: out.id, ids: out.ids, origin });
             // A file added, moved, renamed or trashed by hand is the documents'
             // index's business too; the reconciler wakes it for what arrives
@@ -433,10 +432,6 @@ fn assert_declared_matches_touched(
     ) {
         return;
     }
-    if KNOWN_MISMATCHES.contains(&name) {
-        return;
-    }
-
     let relevant: Vec<&str> = touched
         .iter()
         .filter(|(k, _)| crate::events::kind_covers(kind, *k))
@@ -465,105 +460,6 @@ fn assert_declared_matches_touched(
         );
     }
 }
-
-/// Commands whose declared `change:` this assertion cannot check against the
-/// collector, each for a reason recorded beside it rather than in this list
-/// alone -- see the doc on the vault method or the command each one names.
-#[cfg(any(debug_assertions, test))]
-const KNOWN_MISMATCHES: &[&str] = &[
-    // Money's batch writes declare what they were *asked* to change, and the
-    // vault records what actually did: `Vault::update_transactions` skips a
-    // transaction already in the state asked for (re-applying the category
-    // it has) and `Vault::delete_transactions` one that is already gone, so
-    // the declared ids can be a superset of the touched ones. The declared
-    // set is the right thing to announce -- it is what a list showing those
-    // rows should reload -- and an identical second press is not an error.
-    "update_transactions",
-    "delete_transactions",
-    // And the three that may find nothing to do: a sync with nothing new at
-    // the bank, rules that match nothing still open, and an import of a file
-    // already imported. Each declares `Txn` with no id because which rows it
-    // will touch is only known once it has run; none is wrong to announce a
-    // reload of a list that turned out not to change.
-    "sync_bank_links",
-    "apply_money_rules",
-    "import_transactions",
-    // Declares `Area/Created` unconditionally because it cannot know ahead
-    // of running whether the vault already has areas -- `Vault::seed_areas`
-    // is a no-op, touching nothing, on every call after the first. This
-    // command has fired its event on an empty seed since long before this
-    // phase; the assertion is what is new, not the behaviour.
-    "seed_areas",
-    // Declares `Log/Updated` because a pass usually logs catch-ups, but one
-    // that found none may still write only proposals -- a suggestion to get
-    // in touch, an occasion, a follow-up the journal read turned up -- and
-    // leave the logs alone. The log list reloading for nothing is harmless.
-    "run_keep_in_touch",
-    // Declares `Task/Updated` because the answer is usually about a task, but
-    // one about a project writes the project (and the goal or area it makes)
-    // and no task at all. The task list reloading for nothing is harmless; the
-    // project's own refresh is the interface's, which asks for it.
-    "answer_filing",
-    // Health's sample writes declare `HealthSample`, which names no record:
-    // samples are filed by the thousand into series days, and the collector
-    // sees only the records a write touched beside them -- the source whose
-    // status moved, a workout, a dose. A push of nothing new touches only
-    // its source. See `Vault::ingest_health`.
-    "record_phone_health",
-    "add_health_reading",
-    "delete_health_samples",
-    "cancel_apple_import",
-    "import_health_file",
-    "sync_health_source",
-    // Declares `Thread/Updated` with the clicked threads' own ids, but most
-    // of what its body writes is not recorded against them: the sender sweep
-    // (`Vault::correct_mail_categories`) rewrites the senders' `CategoryRules`
-    // (no `RecordKind` of its own) and `MailMessage.category` for every
-    // message from them, which can be a different, larger set than the
-    // threads a person clicked; and `Vault::set_thread_category_by_hand`
-    // records a thread only when the sweep had not already moved it. The
-    // declared ids are the plan's own choice -- "as a batch, to that sender's
-    // existing threads" -- not a byproduct of what got written; see
-    // `set_thread_category`'s own doc.
-    "set_thread_category",
-    // Declares `Draft/Created` with no id at all -- unlike `new_journal`,
-    // `new_task` and every other `new_*`, which are plain reads that mint a
-    // record in memory for the caller to fill in and `save_*` later.
-    // `new_draft` fires its event without ever writing one: nothing calls
-    // `Vault::save_draft` until the person's own first autosave does. The
-    // coarse, id-less `change:` is what tells a drafts list to show the
-    // in-progress compose window before that first save lands, and has
-    // fired on every call since long before this phase.
-    "new_draft",
-    // "An empty list means every pending one" -- `Vault::mark_proposals_seen`
-    // takes the same `&[ProposalId]` its `ids:` closure reads straight off
-    // the args, so calling it with none named touches every pending
-    // proposal in the store but records nothing here: there is no id in
-    // hand to `wrote` for "all of them" without a second read this method
-    // has no reason to make otherwise. `run_routine`'s `mark_runs_seen`
-    // shares the exact shape (see that command's own doc) but happens not
-    // to be exercised empty by any test that also asserts here.
-    "mark_proposals_seen",
-    // Declares `RoutineRun/Created` unconditionally, but its body refuses to
-    // queue a second run behind one that has not finished yet -- "pressing
-    // it twice does not pay for two model calls" -- and answers the
-    // already-waiting run instead of minting and saving a new one. Nothing
-    // is touched on that path, the same shape `seed_areas` already
-    // documents above.
-    "run_routine",
-    // The Feed's bulk commands declare `NewsSource/Deleted` for every id they
-    // were handed, and delete only some of them: both pass over an id that is
-    // gone already and the Newsletters source, which is never one to leave,
-    // and `mark_not_newsletters` leaves a web feed or a podcast where it is,
-    // since it is not a newsletter to say no to. The declared set is still
-    // the right thing to announce -- it is what the sidebar removed -- and
-    // which ids were passed over is only known once the sources are read.
-    // Mail that `mark_not_newsletters` re-files and the senders
-    // `unsubscribe_news_sources` asks raise their own `Thread` change by
-    // hand. See `domains::news`.
-    "unsubscribe_news_sources",
-    "mark_not_newsletters",
-];
 
 /// Deserialise a command's arguments, saying which command and which field.
 ///
@@ -603,6 +499,10 @@ macro_rules! command {
         $(ids: $idsfn:expr,)?
         $(sensitive: $sensitive:literal,)?
         $(streams: $streams:literal,)?
+        $(secret: $secret:ident,)?
+        $(idle: $idle:literal,)?
+        $(unannounced: $unannounced:literal,)?
+        $(unchecked_change: $unchecked_change:literal,)?
         args: $args:ty,
         returns: $returns:literal,
         signature: $sig:expr,
@@ -640,6 +540,10 @@ macro_rules! command {
             change: $crate::command::change!($($kind / $op)?),
             sensitive: $crate::command::flag!($($sensitive)?),
             streams: $crate::command::flag!($($streams)?),
+            secret: $crate::command::secret!($($secret)?),
+            idle: $crate::command::flag!($($idle)?),
+            unannounced: $crate::command::flag!($($unannounced)?),
+            unchecked_change: $crate::command::flag!($($unchecked_change)?),
             signature: $crate::command::Signature { args: $sig, returns: $returns },
             check_args,
             run,
@@ -656,6 +560,17 @@ macro_rules! or_scope {
     };
     ($scope:ident) => {
         Some($crate::ctx::Scope::$scope)
+    };
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! secret {
+    () => {
+        None
+    };
+    ($kind:ident) => {
+        Some($crate::command::Secret::$kind)
     };
 }
 
@@ -707,7 +622,7 @@ macro_rules! ids_fn {
     };
 }
 
-pub use crate::{change, flag, id_fn, ids_fn, or_scope};
+pub use crate::{change, flag, id_fn, ids_fn, or_scope, secret};
 
 /// Every command, in the order the domains are listed.
 ///
@@ -735,11 +650,11 @@ mod tests {
     }
 
     #[test]
-    fn every_command_that_leaves_the_idle_clock_alone_exists() {
+    fn every_command_that_leaves_a_devices_idle_clock_alone_exists() {
         // A renamed poll would silently start deferring the auto-lock again.
         let names: std::collections::HashSet<_> = catalog().iter().map(|c| c.name).collect();
-        for name in IDLE.iter().chain(IDLE_FROM_DEVICES) {
-            assert!(names.contains(name), "{name} is in IDLE but is not a command");
+        for name in IDLE_FROM_DEVICES {
+            assert!(names.contains(name), "{name} is in IDLE_FROM_DEVICES but is not a command");
         }
     }
 
@@ -759,229 +674,35 @@ mod tests {
     #[test]
     fn a_command_that_writes_says_what_it_touched() {
         // The rule that keeps live refresh honest: if a write does not name a
-        // kind, no other window learns about it. The exceptions are listed
-        // rather than inferred, so adding one is a decision somebody made.
-        const INVISIBLE: &[&str] = &[
-            // Judges a message's sender, if nobody has, and keeps the verdict
-            // in a book nothing draws; the one message it was asked about is
-            // read again by the caller that asked.
-            "vouch_for_sender",
-            // Pushes to the person's phones: the signing key is made the
-            // first time it is asked for, and a test push only sends. Nothing
-            // anybody draws changes; Settings asks `list_push_phones`.
-            "push_public_key",
-            "test_push",
-            // Which reminders a phone shows by itself, as it says each time it
-            // is opened: only a push asks.
-            "hold_phone_reminders",
-            // A ringing call is this process's memory: answering or declining
-            // it ends the ring, which every open app is told by its own
-            // `ring` event rather than a change. See `crate::push::calls`.
-            "answer_call",
-            "decline_call",
-            "hold_call",
-            // Linking a bank: starting keeps a sign-in in this process's
-            // memory, cancelling forgets one, and neither writes a record.
-            // Checking writes the link once it is done, and raises its own
-            // `BankLink` and `Txn` changes then -- a fixed `change:` would
-            // fire on every poll while the person is still at their bank.
-            "start_bank_link",
-            "check_bank_link",
-            "cancel_bank_link",
-            // Signing a connection in: starting keeps a sign-in in this
-            // process's memory and cancelling forgets one; what lands is
-            // written, and announced, by `await_connection_sign_in`.
-            "begin_connection_sign_in",
-            "cancel_connection_sign_in",
-            // An upload in progress is a staging file and a note in this
-            // process's memory; nothing anybody draws exists until
-            // `finish_upload`, which announces the file it makes.
-            "begin_upload",
-            "cancel_upload",
-            // Where somebody is in a document, kept in the file's properties
-            // every few seconds while they read. Nothing anybody else draws;
-            // an item whose progress it moves is announced by the command
-            // itself, and only then.
-            "save_reader_position",
-            // Empties the documents' search index, which is derived and read
-            // again by the background pass; nothing drawn changes, and
-            // Settings asks `documents_status` how the pass is going.
-            "reindex_documents",
-            // Puts a file at the front of the listening or looking queue,
-            // which is this process's memory; what it makes is kept beside
-            // the vault (derived, like the index), and the inspector asks
-            // `file_contents` how it is going.
-            "extract_file",
-            // Stops an episode's download, which is a note in this process's
-            // memory until it lands; `list_downloads` is polled while any is
-            // under way, and a finished one announces its story.
-            "cancel_download",
-            // Forgets every rank; the background pass ranks again and
-            // announces what it ranked then.
-            "rerank",
-            // Background work on the Feed's behalf, a note in this process's
-            // memory until it lands: a transcript, an article, a summary, an
-            // audio version. `listening_work` is polled while any is under
-            // way, and what lands announces its story or its file.
-            "transcribe_episode",
-            "transcribe_file",
-            "write_article",
-            "find_topics",
-            "summarize_story",
-            "render_story_audio",
-            // Signs in to an account's outgoing server and sends nothing. A
-            // write for its reach, not for a record anybody draws.
-            "check_sending",
-            // Defers the moment the key is dropped. Changes nothing anybody
-            // draws.
-            "touch",
-            // Answered by the `lockState` event instead, which every client
-            // has to act on rather than merely reload a list for.
-            "unlock",
-            "lock",
-            // Answers a question -- is this the right password -- and changes
-            // nothing at all, including the lock state.
-            "verify_password",
-            "poll_auto_lock",
-            // Housekeeping over storage, not over records.
-            "collect_garbage",
-            "flush",
-            // Writes a blob. Invisible until an item references it, and the
-            // save that does the referencing announces itself.
-            "fetch_image",
-            // The same, for a file chosen as a cover: a smaller blob, which
-            // nothing names until the item is saved with it.
-            "shrink_cover",
-            // The same, for a picture for the assistant: a smaller blob,
-            // which nothing names until the message it goes with is sent,
-            // and `send_message` announces the thread.
-            "prepare_picture",
-            // Writes a blob and updates one message's own `Body.parts`
-            // entry to name it -- on `fetch_image`'s own reasoning above.
-            // Neither a message nor a thread's clear columns change, so
-            // there is no `Kind` for this to announce; the caller already
-            // has the updated `MailAttachment` back in the command's own
-            // result and patches its copy of the thread directly.
-            "fetch_attachment",
-            // Its effect is whatever tool it ran, which announces its own
-            // -- literally, now: `domains::meta::run_tool` raises the
-            // matching `Change` itself, off a table keyed by tool name
-            // (`domains::meta::mail_tool_change_kind`), because this row's own
-            // `(Kind, Op)` cannot be fixed at the table the way every other
-            // row's can. Listed here anyway, not given a `change:`, because
-            // this test checks the table `Command::invoke` reads to decide
-            // *whether* to raise one -- `self.change`, always `None` for
-            // this row -- and that mechanism genuinely does not apply to a
-            // row whose actual effect depends on an argument rather than on
-            // which row it is.
-            "run_tool",
-            // Answers a question a turn is parked on. What follows is the
-            // turn's own writes, each of which announces itself.
-            "confirm_tool_call",
-            // Stops a turn in flight. It writes nothing itself; the turn it
-            // stops winds up through `send_message`, which announces the
-            // thread and whatever its tools wrote, exactly as it would have
-            // at the end of a turn nobody stopped.
-            "cancel_turn",
-            // The one write that touches many kinds at once. A single
-            // `change:` would name one of them and leave every other list
-            // stale, so it emits one event per kind an imported app could
-            // have moved. See `domains::transfer::kinds_of`.
-            "run_import",
-            // OAuth sign-in. Its writes are entirely inside
-            // `crate::signin::SignIns` -- a loopback socket, a background
-            // task, a map of tokens waiting to be claimed -- none of which
-            // is a vault record any list is drawn from. The moment that
-            // changes something a list can show is `save_account`, in the
-            // accounts domain, and that command names its own `change:`.
-            "begin_oauth_sign_in",
-            "cancel_oauth_sign_in",
-            // Mail sync. `sync_account` only starts or nudges a background
-            // task -- see `crate::mail::sync::wiring` -- and `rebuild_mail_index`
-            // rewrites the search index, a derived structure no list is
-            // drawn from; neither touches a vault record a `Kind` names.
-            "sync_account",
-            "rebuild_mail_index",
-            // The one-off categorisation backfill: like `run_import`, it can
-            // touch every thread of an account (or every account), and a
-            // single `change:` would name one thread and leave the rest of
-            // the list stale. Unlike `run_import`, there is no small set of
-            // `Kind`s to enumerate instead -- see its own doc comment in
-            // `domains::mail`.
-            "recategorize_mail",
-            // Answers a calendar invitation. `id`/`ids` can only ever read
-            // `RespondToInvite`'s own arguments, which name a message, not
-            // the thread a list actually redraws for -- the thread id is
-            // only known once the handler has loaded the message. So, like
-            // `run_import`, it emits its own `Kind::Thread` by hand once it
-            // has that id, rather than through a `change:` this table could
-            // declare ahead of running.
-            "respond_to_invite",
-            // One chunk of a call still being recorded, roughly once every
-            // thirty seconds per track. Nothing draws a list from a single
-            // chunk landing -- the pill showing a call is live reads
-            // `meeting_status`, not a `Kind::Recording` change -- so this
-            // stays quiet while `begin_recording`, `finish_recording`,
-            // `retry_recording`, `discard_recording` and `delete_recording`
-            // announce `Kind::Recording` for the moments a list actually
-            // needs to notice, and the pipeline's own background stage
-            // moves (see `meeting::pipeline::fail` and
-            // `do_summarise_and_write`) raise it by hand once a call ends
-            // in `Done` or `Failed`.
-            "append_recording_chunk",
-            // "Not now" writes only session state (see
-            // `Service::meeting_offer_seen`), which is not a vault record at
-            // all; "Never for this meeting" does write `skipped_series` into
-            // `MeetingSettings`, but the caller already dropped the offer
-            // from its own list on the strength of the press, the same way
-            // `dismissOffer` in `meetings.svelte.ts` does before this
-            // command's answer is even back, so there is no list left
-            // waiting on a `Settings` change to notice it.
-            "dismiss_meeting_offer",
-            // A chat bot's verification with its owner. Nothing in the vault
-            // changes; what the pane redraws -- the stage, the emoji -- moves
-            // when the bot reports it, and `Service::report_chat_trust`
-            // raises the link's `BackgroundTask` change then, the same one a
-            // status report raises.
-            "answer_chat_verification",
-            "start_chat_verification",
-            // Writing help over text selected in another application. What
-            // it writes is a history nothing on screen lists yet -- it is
-            // kept for a feedback pass that reads it when it runs -- and the
-            // popup that asked already has the answer in hand. See
-            // `domains::writing`.
-            "rewrite_selection",
-            "ask_assistant",
-            "dictate",
-            "settle_writing_assist",
-            // Starting or stopping a sort of older mail writes session state
-            // (`Service::set_mail_older_sort`), not a record; the pane that
-            // asked has the answer, and the threads it later files raise
-            // `Thread` from the pass that files them. See `crate::mail::sort`.
-            "sort_older_mail",
-            "stop_sorting_older_mail",
-            // Starting or stopping a backup writes session state (the one run
-            // a person may have; see `crate::backup::BackupSlot::claim`), not a record.
-            // The pane follows a run through `backup_settings`' `running`, and
-            // the run raises `Settings` itself when it lands, having written
-            // its status. See `crate::backup::task`.
-            "run_backup",
-            "cancel_backup",
-            // Answering a notice and marking notices seen write only the
-            // router's log, which is bookkeeping about how the person was
-            // reached and raises no change (see `jatayu_core::vault::notices`).
-            // What an answer sets off -- a helper allowed, a turn about a job
-            // -- announces itself, as `confirm_tool_call`'s does; the window
-            // that answered or marked has the result in hand, and other
-            // windows see it at their next poll of `list_notices`.
-            "answer_notice",
-            "mark_notices_seen",
-        ];
+        // kind, no other window learns about it. The exceptions are flagged
+        // at their entries rather than inferred, so adding one is a decision
+        // somebody made.
         for command in catalog() {
-            if command.effect.is_write() && !INVISIBLE.contains(&command.name) {
+            if command.effect.is_write() && !command.unannounced {
                 assert!(
                     command.change.is_some(),
-                    "{} writes but announces nothing; add a `change:` or list it in INVISIBLE",
+                    "{} writes but announces nothing; add a `change:` or `unannounced: true`",
+                    command.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_flag_left_behind_is_noticed() {
+        // A flag that no longer excuses anything would excuse the next thing.
+        for command in catalog() {
+            if command.unannounced {
+                assert!(
+                    command.effect.is_write() && command.change.is_none(),
+                    "{} is flagged `unannounced` and is not a write without a `change:`",
+                    command.name
+                );
+            }
+            if command.unchecked_change {
+                assert!(
+                    command.change.is_some(),
+                    "{} is flagged `unchecked_change` and declares no `change:`",
                     command.name
                 );
             }

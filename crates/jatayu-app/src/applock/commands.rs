@@ -1,5 +1,5 @@
 //! The page's way in: the `app_lock_*` shell commands, the phone's alone
-//! (`PHONE_COMMANDS` in `build.rs`). Each answers the [`View`] afterwards.
+//! (registered in `mobile.rs` alone). Each answers the [`View`] afterwards.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};

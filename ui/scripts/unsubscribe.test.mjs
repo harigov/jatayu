@@ -17,7 +17,7 @@ import { load, stubBrowser } from './harness.mjs'
 
 stubBrowser({ navigator: true })
 
-const loaded = await load(['/src/lib/unsubscribe.ts', '/src/lib/mock-mail.ts'])
+const loaded = await load(['/src/lib/mail/unsubscribe.ts', '/src/lib/mock/mock-mail.ts'])
 const [words, mock] = loaded.modules
 
 const { askedLine, manyDetail, needsAttention, offerDetail, sortOutcomes, summarize } = words

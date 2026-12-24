@@ -4,14 +4,15 @@
   // the model's opinion, so it can be disagreed with; a case no model could
   // mark is marked here by the person, against the guide.
 
-  import { caseOf, SHOWN_LABELS } from '../../lib/practice'
-  import { practice } from '../../lib/practice.svelte'
+  import { caseOf, SHOWN_LABELS } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
   import type { PracticeItem, PracticeMarkShown } from '../../lib/types'
-  import Icon from '../Icon.svelte'
+  import Icon from '../ui/Icon.svelte'
   import PracticeAnswerBox from './PracticeAnswerBox.svelte'
   import PracticeContentView from './PracticeContentView.svelte'
   import PracticeOffers from './PracticeOffers.svelte'
   import PracticeTurns from './PracticeTurns.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   let { item }: { item: PracticeItem } = $props()
 
@@ -80,21 +81,17 @@
         <li class:struck={entry.struck}>
           <h3>{entry.on}</h3>
           {#if result.bySelf}
-            <div class="seg-group" role="radiogroup" aria-label="How did this go? {entry.on}">
-              {#each SHOWN as [shown, label] (shown)}
-                <button
-                  type="button"
-                  class="seg-opt"
-                  class:on={entry.shown === shown}
-                  role="radio"
-                  aria-checked={entry.shown === shown}
-                  disabled={changing !== null}
-                  onclick={() => mark(at, { shown })}
-                >
-                  {label}
-                </button>
-              {/each}
-            </div>
+            <Segmented
+              value={entry.shown}
+              options={SHOWN.map(([value, label]) => ({
+                value,
+                label,
+                disabled: changing !== null,
+              }))}
+              onchange={(shown: PracticeMarkShown) => mark(at, { shown })}
+              label="How did this go? {entry.on}"
+              type="button"
+            />
           {:else}
             <p class="verdict {entry.shown}">
               <Icon name={ICONS[entry.shown]} size={14} />

@@ -1,0 +1,194 @@
+<script lang="ts">
+  import { imageEndpointOf, imageProviderLabel } from '../../../lib/accounts/accounts'
+  import { isLoopback } from '../../../lib/assistant/agent'
+  import { humanBytes } from '../../../lib/format'
+  import { namesAt, sharedNote, type ModelsDraft } from '../../../lib/models/models-draft.svelte'
+  import { models } from '../../../lib/models/models.svelte'
+  import type { ImageGeneratorConfig, LocalImageModel } from '../../../lib/types'
+  import { GOOGLE_IMAGE_MODELS, OPENAI_IMAGE_MODELS } from '../../../lib/types'
+  import Advanced from '../Advanced.svelte'
+  import ChoiceRow from '../ChoiceRow.svelte'
+  import SettingRow from '../SettingRow.svelte'
+  import SettingsSection from '../SettingsSection.svelte'
+  import SwitchRow from '../SwitchRow.svelte'
+  import TextRow from '../TextRow.svelte'
+  import CardKey from './CardKey.svelte'
+  import Download from './Download.svelte'
+  import DownloadFailed from './DownloadFailed.svelte'
+  import NameRow from './NameRow.svelte'
+  import { serverBadge } from './ServerBadge.svelte'
+
+  let { form }: { form: ModelsDraft } = $props()
+  // The pane draws a tab only once there is a draft.
+  const draft = $derived(form.draft!)
+  const makingImage = $derived(form.makingImage)
+  const imageTried = $derived(form.imageTried)
+  const imageUrl = $derived(form.imageUrl)
+  const imagePrompt = $derived(form.imagePrompt)
+
+  type ImageChoice = 'openAi' | 'google' | 'compatible' | LocalImageModel
+
+  const IMAGE_CHOICES: { kind: ImageChoice; label: string }[] = [
+    { kind: 'openAi', label: 'OpenAI' },
+    { kind: 'google', label: 'Google' },
+    { kind: 'compatible', label: 'Compatible server' },
+    { kind: 'flux2KleinQ4', label: 'FLUX.2 Klein' },
+    { kind: 'zImageTurboQ4', label: 'Z-Image Turbo' },
+  ]
+
+  function toggleImage(on: boolean) {
+    if (!draft) return
+    draft.image = !on ? null : { generator: { type: 'local', model: 'flux2KleinQ4' } }
+  }
+
+  function chooseImage(kind: ImageChoice) {
+    if (!draft?.image) return
+    if (imageChoiceOn(draft.image.generator, kind)) return
+    draft.image.generator =
+      kind === 'openAi'
+        ? { type: 'openAi', model: OPENAI_IMAGE_MODELS[0] }
+        : kind === 'google'
+          ? { type: 'google', model: GOOGLE_IMAGE_MODELS[0] }
+          : kind === 'compatible'
+            ? { type: 'compatible', baseUrl: '', model: '' }
+            : { type: 'local', model: kind }
+  }
+
+  function imageChoiceOn(g: ImageGeneratorConfig, kind: ImageChoice): boolean {
+    if (kind === 'openAi' || kind === 'google' || kind === 'compatible') return g.type === kind
+    return g.type === 'local' && g.model === kind
+  }
+
+  const savedImageEndpoint = $derived(
+    models.settings?.image ? imageEndpointOf(models.settings.image.generator) : null,
+  )
+
+  const imageUnsaved = $derived(
+    JSON.stringify(draft?.image ?? null) !== JSON.stringify(models.settings?.image ?? null),
+  )
+</script>
+
+<SettingsSection
+  title="Image"
+  info="What makes a picture when one is asked for. It is set here once, the same way the voice is."
+  aside={models.serverOwns('image') ? serverBadge : undefined}
+>
+  <SwitchRow
+    label="Use an image model"
+    hint={draft.image ? null : 'Off: nothing can make a picture.'}
+    checked={draft.image != null}
+    onchange={(on: boolean) => toggleImage(on)}
+  />
+  {#if draft.image}
+    {@const image = draft.image}
+    {@const g = image.generator}
+    {@const endpoint = imageEndpointOf(g)}
+    {@const keyed = endpoint != null && models.hasKeyAt(endpoint)}
+    {@const shared = form.cardsAt(endpoint, 'Image')}
+    {@const needsKey =
+      g.type !== 'local' && (g.type !== 'compatible' || (!!endpoint && !isLoopback(endpoint)))}
+    <ChoiceRow
+      label="Which image model"
+      hint={g.type === 'local'
+        ? 'Runs on this computer, so the prompt stays here.'
+        : needsKey
+          ? `The prompt is sent to ${imageProviderLabel(g)}, and the picture comes back.`
+          : endpoint
+            ? 'The prompt never leaves this computer: the server runs here.'
+            : null}
+      value={g.type === 'local' ? g.model : g.type}
+      options={IMAGE_CHOICES.map((c) => ({ value: c.kind, label: c.label }))}
+      onchange={(v: ImageChoice) => chooseImage(v)}
+    />
+
+    {#if g.type === 'local'}
+      {#each models.imageModels.filter((m) => m.id === 'sdCli' || m.id === g.model) as m (m.id)}
+        <div>
+          <SettingRow label={m.name} hint={`${m.description} · ${humanBytes(m.bytes)}`}>
+            <Download
+              {form}
+              info={m}
+              cancel={() => models.cancelImage(m.id)}
+              remove={() => models.deleteImage(m.id)}
+              get={() => models.downloadImage(m.id)}
+            />
+          </SettingRow>
+          <DownloadFailed error={m.error} />
+        </div>
+      {/each}
+      <p class="set-pad">
+        Download the engine and the model first. A picture at 512 pixels can take a few minutes.
+      </p>
+    {:else}
+      {#if g.type === 'openAi'}
+        <ChoiceRow
+          label="Model name"
+          value={g.model}
+          options={OPENAI_IMAGE_MODELS.map((name) => ({ value: name, label: name }))}
+          onchange={(v: string) => (g.model = v)}
+        />
+      {:else}
+        <NameRow
+          id="model-image"
+          value={g.model}
+          placeholder={g.type === 'google' ? GOOGLE_IMAGE_MODELS[0] : 'a model name'}
+          names={namesAt('image', endpoint, g.type === 'google' ? GOOGLE_IMAGE_MODELS : [])}
+          set={(v: string) => (g.model = v)}
+        />
+      {/if}
+      <CardKey
+        {form}
+        card="image"
+        address={endpoint}
+        hint={!keyed && shared.length ? `One key serves Image and ${shared.join(' and ')}.` : null}
+        stored={keyed}
+        storedNote={sharedNote(imageProviderLabel(g), shared)}
+        removable={savedImageEndpoint === endpoint}
+      />
+    {/if}
+
+    <SettingRow label="Try a prompt" for="image-prompt" hint="Uses what is saved." stack>
+      <div class="set-inline">
+        <input id="image-prompt" class="field" bind:value={form.imagePrompt} spellcheck="true" />
+        <button
+          class="btn btn-outline"
+          disabled={makingImage || !models.settings?.image || imageUnsaved || !imagePrompt.trim()}
+          onclick={() => void form.tryImage()}
+        >
+          {makingImage ? 'Making…' : 'Try it'}
+        </button>
+      </div>
+    </SettingRow>
+    {#if imageTried}
+      <p class="set-pad" role="status">{imageTried}</p>
+    {:else if imageUnsaved}
+      <p class="set-pad" role="status">Try it uses what is saved, so save first.</p>
+    {/if}
+    {#if imageUrl}
+      <div class="set-pad"><img class="picture" src={imageUrl} alt={imagePrompt} /></div>
+    {/if}
+    {#if g.type === 'compatible'}
+      <Advanced open>
+        <TextRow
+          label="Server address"
+          hint="Any server that speaks OpenAI’s images API."
+          info="OpenRouter works here: its address is https://openrouter.ai/api/v1."
+          value={g.baseUrl}
+          placeholder="https://openrouter.ai/api/v1"
+          oninput={(v: string) => (g.baseUrl = v.trim())}
+        />
+      </Advanced>
+    {/if}
+  {/if}
+</SettingsSection>
+
+<style>
+  /* A picture at its own size up to the card's width: OpenAI's are 1024
+     pixels across, wider than the card. */
+  .picture {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius);
+  }
+</style>

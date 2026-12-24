@@ -591,24 +591,10 @@ pub(super) fn build(
     // excepted: see `may_reach_out`.
     let web = may_reach_out && settings.web;
     if web {
-        offered.push(web_search_tool(vault.clone()));
-        offered.push(read_web_page_tool());
-        offered.push(get_weather_tool(home.clone()));
-        // Searching and weather are the core's; looking an item up for the
-        // library, finding pictures and finding places are each a kit's.
-        if joined.has(tools::Kit::Library) {
-            offered.push(look_up_item_tool(vault.clone()));
-        }
-        if joined.has(tools::Kit::Pictures) {
-            offered.push(search_images_tool());
-        }
+        offered.extend(web_tools(&vault, &home, joined));
+        // Finding places is a kit of its own, and `maps`'.
         if joined.has(tools::Kit::Places) {
-            offered.push(crate::maps::search_places_tool(home.clone()));
-            offered.push(crate::maps::get_directions_tool_in(
-                home.clone(),
-                zone.clone(),
-                vault.zone(),
-            ));
+            offered.extend(crate::maps::tools(&home, &zone, vault.zone()));
         }
     }
     // What a daytime run senses with and reaches the owner by. Declared here
@@ -648,32 +634,7 @@ pub(super) fn build(
         // Made once for the turn: the allowance is how many a turn may make,
         // and building the agent again for a kit must not reset it.
         offered.extend(meta.counted("pictures", || {
-            let allowance = tools::Allowance::new();
-            let mut made = Vec::new();
-            if let Some(local) = painter {
-                made.push(tools::generate_image_tool(
-                    meta.service.clone(),
-                    origin,
-                    allowance.clone(),
-                    local,
-                ));
-            }
-            let html = crate::illustrate::can_draw_html();
-            made.push(tools::draw_illustration_tool(
-                meta.service.clone(),
-                origin,
-                allowance.clone(),
-                html,
-            ));
-            // An interactive page is shown live in the app's own
-            // conversations -- the panel, the phone, a voice session, and
-            // what a routine's or a job's run left there -- and drawn into
-            // a still by the browser. Not where the reply is all that is
-            // drawn, as the writing popup's is, and not without a browser.
-            if html && !meta.reply_only {
-                made.push(tools::draw_infographic_tool(meta.service.clone(), origin, allowance));
-            }
-            made
+            tools::for_turn(&meta.service, origin, painter, meta.reply_only)
         }));
         Pictures { generate: painter.is_some() }
     });
@@ -704,7 +665,7 @@ pub(super) fn build(
     let notices_possible = notices_offered(meta);
     let mut notice_tools: Vec<&'static str> = Vec::new();
     if notices_possible {
-        let made = crate::notices::tools::tools(crate::notices::tools::Here {
+        let here = crate::notices::tools::Here {
             service: meta.service.clone(),
             vault: vault.clone(),
             conversation: meta.conversation,
@@ -712,18 +673,8 @@ pub(super) fn build(
             unattended: meta.unattended,
             withheld: meta.withheld.clone(),
             zone: zone.clone(),
-        });
-        for tool in made {
-            if !joined.offers_name(tool.name()) {
-                continue;
-            }
-            if let Some(name) =
-                crate::notices::tools::ALL.iter().copied().find(|name| *name == tool.name())
-            {
-                notice_tools.push(name);
-            }
-            offered.push(tool);
-        }
+        };
+        notice_tools = crate::notices::tools::offer(here, joined, &mut offered);
     }
     // A plan is a checklist the panel draws: not for a turn that writes
     // nothing, which is left no tool to keep one with and no paragraph about
@@ -798,17 +749,7 @@ pub(super) fn build(
     // keyboard is the window's own, and on a call there is no desktop. See
     // [`TurnMeta::typist_here`].
     if let Some(typist) = meta.typist_here() {
-        offered.push(type_text_tool(typist.clone()));
-        offered.push(start_dictation_tool());
-        // And changing what they have selected there, or writing a message
-        // from a few words of theirs: the two that ask the medium model for
-        // the text they then type. See [`crate::deskwrite`].
-        offered.push(rewrite_selection_tool(
-            meta.service.clone(),
-            typist.clone(),
-            meta.typing.clone(),
-        ));
-        offered.push(write_message_tool(meta.service.clone(), typist.clone(), meta.typing.clone()));
+        offered.extend(typing_tools(&meta.service, typist, &meta.typing));
     }
     // Acting on this computer -- a link in their browser, the music, a timer
     // -- only for a turn somebody is taking at it, typed or talked, and only

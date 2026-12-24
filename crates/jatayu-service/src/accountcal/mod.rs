@@ -76,6 +76,7 @@
 pub mod caldav;
 pub mod google;
 pub mod graph;
+mod rest;
 pub(crate) mod restore;
 pub mod tokens;
 
@@ -705,8 +706,9 @@ pub(crate) fn short_backoff(attempt: u32) -> Duration {
 
 /// This module's own schedule for a rate-limited HTTP retry, as a
 /// [`crate::retry::RetryPolicy`] -- wraps [`short_backoff`] exactly, and is
-/// the one place `google.rs`'s and `graph.rs`'s HTTP loops now read their
-/// give-up point from. Both used to carry their own constant for it
+/// the one place `rest.rs`'s wait, which `google.rs`'s and `graph.rs`'s
+/// requests share, reads its give-up point from. Each used to carry its own
+/// constant for it
 /// (`google.rs`'s `MAX_RATE_LIMIT_ATTEMPTS`, `graph.rs`'s
 /// `MAX_RETRY_ATTEMPTS`) with a comment on each saying the other was "the
 /// same number, for the same reason" -- four attempts, generous enough that

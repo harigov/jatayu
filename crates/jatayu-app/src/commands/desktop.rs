@@ -9,6 +9,14 @@ pub(crate) mod vault;
 
 pub(super) use vault::bootstrap_local;
 
+use std::sync::Arc;
+
+use jatayu_service::error::{CommandError, CommandResult};
+use serde_json::Value;
+
+use crate::remote::Remote;
+use crate::state::AppState;
+
 /// Not the phone's shell. See `Bootstrap::mobile`.
 pub(super) const MOBILE: bool = false;
 
@@ -45,12 +53,70 @@ pub(super) async fn opening() -> Option<tokio::sync::MutexGuard<'static, ()>> {
 
 /// Nothing: a desktop has no notification registration to take down before it
 /// stops looking at a computer.
-pub(super) async fn leaving<'a>(
+pub(super) async fn disconnecting<'a>(
     _app: &'a tauri::AppHandle,
     _id: &str,
 ) -> Option<tokio::sync::MutexGuard<'a, ()>> {
     None
 }
+
+/// Nothing: see [`disconnecting`].
+pub(super) async fn disconnected(_app: &tauri::AppHandle) {}
+
+/// Nothing: see [`disconnecting`].
+pub(super) async fn forgetting<'a>(
+    _app: &'a tauri::AppHandle,
+    _id: &str,
+) -> Option<tokio::sync::MutexGuard<'a, ()>> {
+    None
+}
+
+/// Nothing: a desktop keeps no notes about the computers it looked at.
+pub(super) fn forgotten(_app: &tauri::AppHandle, _id: &str) {}
+
+/// Nothing: see [`forgotten`].
+pub(super) async fn after_forget(_app: &tauri::AppHandle) {}
+
+/// The assistant's own click is not the person's yes.
+pub(super) fn refuse_own_click(name: &str, args: &Value) -> CommandResult<()> {
+    if name == "confirm_tool_call"
+        && args.get("approved").and_then(Value::as_bool) == Some(true)
+        && crate::screen::acting()
+    {
+        return Err(CommandError::new(
+            "invalid",
+            "The assistant was using the mouse just then. Press it again.",
+        ));
+    }
+    Ok(())
+}
+
+/// Nothing: a computer keeps no key for a password typed into it.
+pub(super) fn password_to_keep(_name: &str, _args: &Value) -> Option<String> {
+    None
+}
+
+/// Nothing: see [`password_to_keep`].
+pub(super) async fn unlocked_with(
+    _app: &tauri::AppHandle,
+    _state: &AppState,
+    _password: Option<String>,
+) {
+}
+
+/// Nothing: a computer has no keyboard of its own holding a connection.
+pub(super) async fn attaching(_app: &tauri::AppHandle, _connection_id: &str) {}
+
+/// Always: a computer's window is only built for somebody to look at.
+pub(super) async fn may_unlock(_app: &tauri::AppHandle) -> bool {
+    true
+}
+
+/// Nothing: a desktop remembers no deliberate Disconnect.
+pub(super) fn unlocked_on_attach(_app: &tauri::AppHandle) {}
+
+/// Nothing: see [`attaching`].
+pub(super) fn attached(_app: &tauri::AppHandle, _remote: &Arc<Remote>) {}
 
 /// Nothing: a computer's key is kept only when the person turns on "opens
 /// itself" (`vault::set_opens_itself`).

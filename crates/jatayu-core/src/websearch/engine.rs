@@ -18,10 +18,15 @@
 //! rest. A request never carries the key, only the name of the header it goes
 //! in, so that a request can be printed in a log or a failing test.
 
-use super::{SearchRequest, SearchResult, Source, decode_entities, encode, http_url, strip_tags};
+use super::{SearchRequest, SearchResult, Source, http_url};
 use crate::error::{Error, Result};
 use crate::text::{one_line, one_line_ellipsized};
-use serde_json::{Value, json};
+use serde_json::Value;
+
+// One file for each engine that wants a key, holding all there is to say of
+// it. DuckDuckGo's page is read by `sources/duckduckgo.rs`.
+mod brave;
+mod exa;
 
 /// `record_secrets.owner_kind` of the vault's [`WebSearchSetup`]. Pinned, as
 /// every owner is: a different name would be a different secret.
@@ -31,15 +36,6 @@ pub const WEB_SEARCH_OWNER_ID: &str = "vault";
 /// The longest a key may be. Both engines' are well under a hundred.
 pub const MAX_KEY_CHARS: usize = 200;
 
-/// The most Brave takes in one query. Past either it refuses the search,
-/// where the first seventy-five words of a long one would have found the page.
-const BRAVE_MAX_CHARS: usize = 600;
-const BRAVE_MAX_WORDS: usize = 75;
-/// The most results Brave gives in one answer.
-const BRAVE_MAX_RESULTS: u32 = 20;
-/// The most asked of Exa, which charges one price for up to ten and then for
-/// each one more.
-const EXA_MAX_RESULTS: u32 = 10;
 /// How much of a page Exa is asked to quote, and the longest blurb kept from
 /// either engine: about what DuckDuckGo shows under a title, and some more.
 const SNIPPET_CHARS: usize = 500;
@@ -63,17 +59,23 @@ pub enum Engine {
 impl Engine {
     pub const ALL: [Engine; 3] = [Engine::DuckDuckGo, Engine::Brave, Engine::Exa];
 
-    /// What it is called in a sentence.
-    pub fn label(self) -> &'static str {
+    /// Everything particular to an engine that wants a key; `None` for
+    /// DuckDuckGo. The one place the engines are told apart.
+    fn slot(self) -> Option<&'static Slot> {
         match self {
-            Engine::DuckDuckGo => "DuckDuckGo",
-            Engine::Brave => "Brave Search",
-            Engine::Exa => "Exa",
+            Engine::DuckDuckGo => None,
+            Engine::Brave => Some(&brave::SLOT),
+            Engine::Exa => Some(&exa::SLOT),
         }
     }
 
+    /// What it is called in a sentence.
+    pub fn label(self) -> &'static str {
+        self.slot().map_or("DuckDuckGo", |slot| slot.label)
+    }
+
     pub fn needs_key(self) -> bool {
-        !matches!(self, Engine::DuckDuckGo)
+        self.slot().is_some()
     }
 
     /// The request for `req`, or `None` from DuckDuckGo, whose request is
@@ -83,46 +85,14 @@ impl Engine {
         if query.is_empty() {
             return Err(Error::Invalid("a search needs something to search for".into()));
         }
-        Ok(match self {
-            Engine::DuckDuckGo => None,
-            Engine::Brave => Some(EngineRequest {
-                // Web results alone: the rest of an answer (news, videos, a
-                // box of facts) is nothing this reads. Undecorated, because
-                // otherwise every word that matched arrives in `<strong>`.
-                url: format!(
-                    "https://api.search.brave.com/res/v1/web/search?q={}&count={}\
-                     &result_filter=web&text_decorations=false",
-                    encode(&shortened(query)),
-                    req.limit.clamp(1, BRAVE_MAX_RESULTS),
-                ),
-                key_header: "X-Subscription-Token",
-                body: None,
-            }),
-            Engine::Exa => Some(EngineRequest {
-                url: "https://api.exa.ai/search".into(),
-                key_header: "x-api-key",
-                // Without `contents` a result is a title and an address, and
-                // an assistant choosing which page to read has nothing to
-                // choose by.
-                body: Some(
-                    json!({
-                        "query": query,
-                        "type": "auto",
-                        "numResults": req.limit.clamp(1, EXA_MAX_RESULTS),
-                        "contents": { "highlights": { "maxCharacters": SNIPPET_CHARS } },
-                    })
-                    .to_string(),
-                ),
-            }),
-        })
+        Ok(self.slot().map(|slot| (slot.request)(query, req.limit)))
     }
 
     /// Turn a reply into results, best first.
     pub fn parse(self, body: &str) -> Result<Vec<SearchResult>> {
-        match self {
-            Engine::DuckDuckGo => Source::Web.parse(body),
-            Engine::Brave => parse_brave(body),
-            Engine::Exa => parse_exa(body),
+        match self.slot() {
+            None => Source::Web.parse(body),
+            Some(slot) => (slot.parse)(body),
         }
     }
 
@@ -168,6 +138,25 @@ pub struct EngineRequest {
     pub body: Option<String>,
 }
 
+/// What an engine that wants a key is called, where its key is kept, and how
+/// it is asked and read.
+struct Slot {
+    label: &'static str,
+    /// The key's field, as `Debug` names it.
+    field: &'static str,
+    kept: fn(&WebSearchSetup) -> &String,
+    kept_mut: fn(&mut WebSearchSetup) -> &mut String,
+    /// The key a change carries for it, when it carries one.
+    given: fn(&WebSearchChange) -> Option<&str>,
+    request: fn(query: &str, limit: u32) -> EngineRequest,
+    parse: fn(body: &str) -> Result<Vec<SearchResult>>,
+}
+
+/// The engines that have a key, in [`Engine::ALL`]'s order.
+fn keyed() -> impl Iterator<Item = (Engine, &'static Slot)> {
+    Engine::ALL.into_iter().filter_map(|engine| Some((engine, engine.slot()?)))
+}
+
 // ── The choice and the keys ──────────────────────────────────────────────
 
 /// The engine a vault searches with and the keys it has, as they are sealed.
@@ -197,23 +186,20 @@ fn known_engine<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<E
 impl std::fmt::Debug for WebSearchSetup {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let set = |key: &str| if key.is_empty() { "unset" } else { "set" };
-        f.debug_struct("WebSearchSetup")
-            .field("engine", &self.engine)
-            .field("brave_key", &set(&self.brave_key))
-            .field("exa_key", &set(&self.exa_key))
-            .finish()
+        let mut shown = f.debug_struct("WebSearchSetup");
+        shown.field("engine", &self.engine);
+        for (_, slot) in keyed() {
+            shown.field(slot.field, &set((slot.kept)(self)));
+        }
+        shown.finish()
     }
 }
 
 impl WebSearchSetup {
     /// The key `engine` is asked with. `None` when it has none, or wants none.
     pub fn key(&self, engine: Engine) -> Option<&str> {
-        let key = match engine {
-            Engine::DuckDuckGo => "",
-            Engine::Brave => self.brave_key.as_str(),
-            Engine::Exa => self.exa_key.as_str(),
-        };
-        Some(key).filter(|k| !k.is_empty())
+        let key = (engine.slot()?.kept)(self);
+        Some(key.as_str()).filter(|k| !k.is_empty())
     }
 
     /// This, with `change` made to it, or why it cannot be.
@@ -221,11 +207,10 @@ impl WebSearchSetup {
     /// Forgetting the key of the engine in use goes back to DuckDuckGo rather
     /// than being refused: somebody taking a key out means for it to be gone.
     pub fn changed(mut self, change: &WebSearchChange) -> Result<Self> {
-        if let Some(key) = &change.brave_key {
-            self.brave_key = checked(key, Engine::Brave)?;
-        }
-        if let Some(key) = &change.exa_key {
-            self.exa_key = checked(key, Engine::Exa)?;
+        for (engine, slot) in keyed() {
+            if let Some(key) = (slot.given)(change) {
+                *(slot.kept_mut)(&mut self) = checked(key, engine)?;
+            }
         }
         match change.engine {
             Some(engine) if engine.needs_key() && self.key(engine).is_none() => {
@@ -297,42 +282,6 @@ fn hint(key: &str) -> String {
 
 // ── Reading the replies ──────────────────────────────────────────────────
 
-/// `query` in as many words and characters as Brave takes.
-fn shortened(query: &str) -> String {
-    let words: Vec<&str> = query.split_whitespace().take(BRAVE_MAX_WORDS).collect();
-    words.join(" ").chars().take(BRAVE_MAX_CHARS).collect()
-}
-
-fn parse_brave(body: &str) -> Result<Vec<SearchResult>> {
-    let reply: Value = serde_json::from_str(body)?;
-    // No `web` at all is a search that found nothing: the filter asks for
-    // nothing else.
-    Ok(results(&reply["web"]["results"], |hit| {
-        // Both are written for a page, so an ampersand is `&amp;`. The tags
-        // are asked to stay away and are taken out in case one does not.
-        let plain = |field: &str| decode_entities(&strip_tags(text(hit, field)));
-        (plain("title"), plain("description"))
-    }))
-}
-
-fn parse_exa(body: &str) -> Result<Vec<SearchResult>> {
-    let reply: Value = serde_json::from_str(body)?;
-    if !reply["results"].is_array() {
-        return Err(Error::Invalid("the answer had no list of results in it".into()));
-    }
-    Ok(results(&reply["results"], |hit| {
-        let quoted: Vec<&str> = hit["highlights"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::trim)
-            .filter(|words| !words.is_empty())
-            .collect();
-        (text(hit, "title").to_string(), quoted.join(" \u{2026} "))
-    }))
-}
-
 fn text<'a>(hit: &'a Value, field: &str) -> &'a str {
     hit[field].as_str().unwrap_or_default()
 }
@@ -369,7 +318,9 @@ fn refusal_code(body: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::brave::{BRAVE_MAX_CHARS, BRAVE_MAX_WORDS};
     use super::*;
+    use serde_json::json;
 
     const KEY: &str = "BSA-0123456789-wxyz";
 

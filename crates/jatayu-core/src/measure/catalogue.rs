@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use super::context;
-use crate::agent::tools::Domain;
+use crate::domain::Domain;
 use crate::health::{Metric, Stat};
 use crate::tracker::{Aggregate, WorkoutMeasure};
 

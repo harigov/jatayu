@@ -75,7 +75,7 @@ jiff.workspace = true
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 
 # Two microphone-and-loopback streams, resampled and framed into 30 s chunks
-# and handed to the service. See `src/capture.rs` and
+# and handed to the service. See `src/capture/` and
 # `docs/plans/meeting-notes.md`'s "Decisions already made". `build_input_stream`
 # on the *output* device is what gives loopback on every desktop: WASAPI
 # transparently enables its loopback mode, CoreAudio opens a process tap
@@ -229,7 +229,7 @@ arboard = "3"
 xcap = "0.9"
 
 [dev-dependencies]
-# (`jatayu-mail`, which `protocol.rs`'s mail route tests use for a real
+# (`jatayu-mail`, which `protocol/`'s mail route tests use for a real
 # `sanitize::sanitize` call, is a normal dependency now: see above.)
 # `tests/meeting_e2e.rs` runs a tiny local OpenAI-compatible HTTP stub for
 # the assistant's chat-completions call, the same reason `jatayu-service`

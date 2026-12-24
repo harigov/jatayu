@@ -1,0 +1,42 @@
+[package]
+name = "jatayu-service-base"
+description = "The bottom of Jatayu's command surface: errors, the caller, events, the supervisor and the one HTTP client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+# Sent in the User-Agent (`http::USER_AGENT`).
+repository.workspace = true
+
+[features]
+# For the tests of the crates above: lets `http::keyed_client` speak http to a
+# test's own server, as this crate's own tests may, and gives them
+# `http::Origin::Fake` and `http::testing`. Never on in a build:
+# `tests/shipped.rs` holds every manifest to that.
+test-http = ["dep:axum"]
+
+[dependencies]
+jatayu-core.workspace = true
+# For what a source's failure means as a `CommandError` -- see `error.rs`.
+jatayu-sources.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+tracing.workspace = true
+# Jitter on a retry's backoff -- see `retry.rs`.
+rand.workspace = true
+futures = "0.3.34"
+tokio = { version = "1.53.1", features = ["sync", "rt", "time", "macros", "net"] }
+reqwest = { version = "0.13", features = ["gzip", "multipart"] }
+# Decoding and re-encoding a picture -- see `imaging.rs`. The formats are the
+# ones `jatayu-service`'s manifest explains.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+jpeg-encoder = "0.7.1"
+# `http::testing`'s server, for the tests of the crates above -- see
+# `test-http`.
+axum = { version = "0.8", optional = true }
+
+[dev-dependencies]
+axum = "0.8"
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "net", "io-util"] }

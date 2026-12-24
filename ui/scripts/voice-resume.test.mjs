@@ -1,8 +1,8 @@
-// When a voice conversation carries on by itself -- `src/lib/voice-resume.ts`.
+// When a voice conversation carries on by itself -- `src/lib/voice/voice-resume.ts`.
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: m, close } = await load('/src/lib/voice-resume.ts')
+const { module: m, close } = await load('/src/lib/voice/voice-resume.ts')
 const { endedWhileHidden, shouldCarryOn, carryOnExpired, CARRY_ON_WITHIN_MS, FROZEN_FOR_MS } = m
 const { check, finish } = makeCheck()
 

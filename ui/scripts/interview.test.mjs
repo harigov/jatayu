@@ -9,7 +9,7 @@ import { load, makeCheck } from './harness.mjs'
 const {
   modules: [i],
   close,
-} = await load(['/src/lib/interview.ts'])
+} = await load(['/src/lib/onboarding/interview.ts'])
 const { check, finish } = makeCheck()
 
 const blank = {

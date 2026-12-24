@@ -47,12 +47,14 @@
 //! was emptied of them on purpose.
 
 use super::SyncReport;
-use super::plaid::{Host, MUTATION_DURING_PAGINATION, Plaid, PlaidError};
+use super::plaid::{MUTATION_DURING_PAGINATION, Plaid, PlaidError};
 use crate::ctx::Scope;
 use crate::error::{CommandResult, codes};
 use crate::events::{Change, Kind, Notification, Op};
+use crate::http::Origin;
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 use jatayu_core::Vault;
 use jatayu_core::id::BankLinkId;
 use jatayu_core::money::{
@@ -228,7 +230,7 @@ pub async fn run(
     vault: Arc<Vault>,
     mut stop: watch::Receiver<bool>,
 ) -> TaskResult {
-    let host = Host::Plaid;
+    let host = Origin::Real;
     loop {
         if *stop.borrow() {
             return Ok(Outcome::Done);
@@ -238,31 +240,22 @@ pub async fn run(
         // goes through the blocking pool, which sees its write through
         // whether or not anyone is still waiting for it, and a cursor that
         // was not saved only means the same delta is applied again.
-        let sleep = tokio::select! {
-            pass = pass(&svc, &vault, &host) => match pass {
-                Ok(sleep) => sleep,
-                // Locked between one turn and the next: nothing to read and
-                // nothing to write. The supervisor stops this task on the
-                // lock in any case; until it does, wait.
-                Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
-                Err(e) => return Err(e.into()),
-            },
-            changed = stop.changed() => {
-                if changed.is_err() {
-                    return Ok(Outcome::Done);
-                }
-                continue;
-            }
+        let Some(synced) = worker::unless_stopped(&mut stop, pass(&svc, &vault, &host)).await
+        else {
+            return Ok(Outcome::Done);
         };
-        tokio::select! {
-            _ = tokio::time::sleep(sleep) => {}
-            changed = stop.changed() => {
-                // The sender is gone: nobody is left to ask this to stop, or
-                // to want what it does.
-                if changed.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
+        let sleep = match synced {
+            Ok(sleep) => sleep,
+            // Locked between one turn and the next: nothing to read and
+            // nothing to write. The supervisor stops this task on the lock
+            // in any case; until it does, wait.
+            Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
+            Err(e) => return Err(e.into()),
+        };
+        if worker::rest(&mut stop, None, Some(tokio::time::Instant::now() + sleep)).await
+            == Woke::Stop
+        {
+            return Ok(Outcome::Done);
         }
     }
 }
@@ -272,7 +265,7 @@ pub async fn run(
 async fn pass<L: Ledger>(
     svc: &Arc<Service>,
     ledger: &Arc<L>,
-    host: &Host,
+    host: &Origin,
 ) -> CommandResult<Duration> {
     if !ledger.writable() {
         return Ok(LONGEST_SLEEP);
@@ -300,12 +293,7 @@ async fn pass<L: Ledger>(
 /// Plaid again every minute. So that is the longest sleep, not the
 /// shortest.
 fn sleep_for(next: Option<Timestamp>, now: Timestamp) -> Duration {
-    let Some(next) = next else { return LONGEST_SLEEP };
-    let millis = next.as_millisecond() - now.as_millisecond();
-    if millis <= 0 {
-        return LONGEST_SLEEP;
-    }
-    Duration::from_millis(millis as u64).clamp(SHORTEST_SLEEP, LONGEST_SLEEP)
+    worker::sleep_until_due(next, now, SHORTEST_SLEEP, LONGEST_SLEEP)
 }
 
 // ── Asking ───────────────────────────────────────────────────────────────
@@ -313,7 +301,7 @@ fn sleep_for(next: Option<Timestamp>, now: Timestamp) -> Duration {
 /// Sync one link now. Never fails: a failure is in the report (and the
 /// link's state).
 pub async fn sync_link(svc: &Arc<Service>, vault: &Arc<Vault>, id: BankLinkId) -> SyncReport {
-    sync_one(svc, vault, &Host::Plaid, id, false).await.report
+    sync_one(svc, vault, &Origin::Real, id, false).await.report
 }
 
 /// Sync every link that is due (or every link that is not paused, with
@@ -323,7 +311,7 @@ pub async fn sync_link(svc: &Arc<Service>, vault: &Arc<Vault>, id: BankLinkId) -
 /// report says there are no keys, since a person pressed something and is
 /// owed an answer.
 pub async fn sync_due(svc: &Arc<Service>, vault: &Arc<Vault>, all: bool) -> Vec<SyncReport> {
-    match sync_many(svc, vault, &Host::Plaid, all, false).await {
+    match sync_many(svc, vault, &Origin::Real, all, false).await {
         Ok(turns) => turns.into_iter().map(|turn| turn.report).collect(),
         Err(e) => {
             tracing::warn!(error = %e, "could not list the banks to sync");
@@ -338,7 +326,7 @@ pub async fn sync_due(svc: &Arc<Service>, vault: &Arc<Vault>, all: bool) -> Vec<
 pub(crate) async fn sync_many<L: Ledger>(
     svc: &Arc<Service>,
     ledger: &Arc<L>,
-    host: &Host,
+    host: &Origin,
     all: bool,
     background: bool,
 ) -> CommandResult<Vec<Turn>> {
@@ -375,7 +363,7 @@ pub(crate) async fn sync_many<L: Ledger>(
 pub(crate) async fn sync_one<L: Ledger>(
     svc: &Arc<Service>,
     ledger: &Arc<L>,
-    host: &Host,
+    host: &Origin,
     id: BankLinkId,
     background: bool,
 ) -> Turn {

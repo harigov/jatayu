@@ -1,4 +1,4 @@
-// `lib/practice.ts`: Practice's words and the little it works out for itself.
+// `lib/practice/practice.ts`: Practice's words and the little it works out for itself.
 //
 // The type checker covers the shape; what it cannot cover is a line that reads
 // wrongly -- a row that says a case is finished when it is being marked, a
@@ -16,7 +16,7 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 })
 
-const { module: practice, close } = await load('/src/lib/practice.ts')
+const { module: practice, close } = await load('/src/lib/practice/practice.ts')
 const {
   GRADES,
   MODE_LABELS,

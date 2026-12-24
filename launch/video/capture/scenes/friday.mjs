@@ -58,7 +58,7 @@ async function fridayScene() {
   await stagePersona(page)
   await quietBadges(page)
   await page.evaluate(async () => {
-    const { files } = await window.__jl.mod('/src/lib/files.svelte.ts')
+    const { files } = await window.__jl.mod('/src/lib/files/files.svelte.ts')
     files.setLayout('list')
   })
   await stageProposals(page)
@@ -90,9 +90,9 @@ async function fridayScene() {
   // (b) The rail beside the folder: Files' own sidebar folded so the folder
   // keeps its whole breadcrumb at the rail's default width.
   await page.evaluate(async () => {
-    const { sidebar } = await window.__jl.mod('/src/lib/sidebar.svelte.ts')
+    const { sidebar } = await window.__jl.mod('/src/lib/shell/sidebar.svelte.ts')
     if (!sidebar.folded('files')) sidebar.toggle('files')
-    const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+    const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
     if (!agent.open) await agent.toggle()
     await agent.startThread()
   })
@@ -164,7 +164,7 @@ async function fridayScene() {
     async (i) => {
       await page.evaluate(
         async ({ i, T, words, END, ASK, ROUTINE }) => {
-          const { agent } = await window.__jl.mod('/src/lib/agent.svelte.ts')
+          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           const ev = (e) => agent.applySpoken(e)
           if (i === 0) {
             agent.beginSpoken(ASK)
@@ -250,8 +250,8 @@ async function fridayScene() {
   await page.evaluate(async (R) => {
     const mod = window.__jl.mod
     const { api } = await mod('/src/lib/api.ts')
-    const { assistant } = await mod('/src/lib/assistant.svelte.ts')
-    const { panels } = await mod('/src/lib/panels.svelte.ts')
+    const { assistant } = await mod('/src/lib/assistant/assistant.svelte.ts')
+    const { panels } = await mod('/src/lib/ui/panels.svelte.ts')
     // Sam's chat link: the Matrix room the calls come through (fictional
     // homeserver). The mock starts with none, and "Call me with it" is only
     // offered once there is a chat to call on.

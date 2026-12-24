@@ -39,7 +39,7 @@ stubBrowser({ window: globalThis, location: new URL('http://localhost/') })
 const {
   modules: [rating, websearch, types],
   close,
-} = await load(['/src/lib/rating.ts', '/src/lib/websearch.ts', '/src/lib/types.ts'])
+} = await load(['/src/lib/ui/rating.ts', '/src/lib/library/websearch.ts', '/src/lib/types.ts'])
 const { MAX_STARS, fromStars, ratingLabel, ratingTitle, shownScore, starFill, stars } = rating
 
 // ── ratings ───────────────────────────────────────────────────────────

@@ -99,7 +99,7 @@ jobs:
       # which means its tests and its lints run *nowhere* unless this job
       # installs the headers and asks for it by name. It is the crate holding
       # the only network code in the application, so that is worth a minute of
-      # apt. The PipeWire headers are for `capture.rs`'s loopback track: see
+      # apt. The PipeWire headers are for `capture/`'s loopback track: see
       # its module doc and `docs/plans/meeting-notes.md`. libclang is for
       # `bindgen`, which `libspa-sys`/`pipewire-sys` (cpal's PipeWire host)
       # run at build time to generate their own bindings against those
@@ -357,6 +357,20 @@ jobs:
       # arithmetic -- the same four `make lint` runs locally.
       - name: Format, lint, typecheck and test
         run: npm --prefix ui run check
+
+      # The client is generated from the command table's snapshot, which the
+      # Rust tests hold to the table: together they catch a command whose
+      # generated half was edited or never regenerated.
+      - name: The generated client is current
+        run: |
+          set -euo pipefail
+          npm --prefix ui run gen:api
+          git diff --exit-code -- ui/src/lib/generated
+
+      # What ships, built as it ships: it fails if the mock backend would be
+      # in it (`ui/scripts/no-mock.mjs`).
+      - name: Release build
+        run: npm --prefix ui run build
 
       # The browser extension has no packages to install: plain JavaScript and
       # Node's own test runner. The second command builds all three browsers'

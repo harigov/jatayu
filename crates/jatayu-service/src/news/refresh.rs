@@ -41,6 +41,7 @@ use crate::events::{Change, Kind, Notification, Op};
 use crate::http;
 use crate::service::{Service, blocking};
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 use futures::StreamExt;
 use jatayu_core::Vault;
 use jatayu_core::id::{NewsSourceId, StoryId};
@@ -212,15 +213,10 @@ pub async fn run(
             Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
             Err(e) => return Err(e.into()),
         };
-        tokio::select! {
-            _ = tokio::time::sleep(sleep) => {}
-            changed = stop.changed() => {
-                // The sender is gone: nobody is left to ask this to stop, or
-                // to want what it does.
-                if changed.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
+        if worker::rest(&mut stop, None, Some(tokio::time::Instant::now() + sleep)).await
+            == Woke::Stop
+        {
+            return Ok(Outcome::Done);
         }
     }
 }
@@ -276,12 +272,7 @@ async fn pass(
 /// for the due ones, is a paused source or one whose state could not be
 /// saved. Neither is helped by asking again in a second.
 fn sleep_for(next: Option<Timestamp>, now: Timestamp) -> Duration {
-    let Some(next) = next else { return LONGEST_SLEEP };
-    let millis = next.as_millisecond() - now.as_millisecond();
-    if millis <= 0 {
-        return LONGEST_SLEEP;
-    }
-    Duration::from_millis(millis as u64).clamp(SHORTEST_SLEEP, LONGEST_SLEEP)
+    worker::sleep_until_due(next, now, SHORTEST_SLEEP, LONGEST_SLEEP)
 }
 
 /// Turn stories past their retention into tombstones, and say so.

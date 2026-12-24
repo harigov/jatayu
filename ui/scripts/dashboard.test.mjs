@@ -26,7 +26,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: dashboard, close } = await load('/src/lib/dashboard.ts')
+const { module: dashboard, close } = await load('/src/lib/boards/dashboard.ts')
 const {
   activityWindows,
   addWidget,

@@ -51,14 +51,14 @@ const {
 } = await load(
   [
     '/src/lib/live.svelte.ts',
-    '/src/lib/feed.svelte.ts',
-    '/src/lib/library.svelte.ts',
-    '/src/lib/money.svelte.ts',
+    '/src/lib/feed/feed.svelte.ts',
+    '/src/lib/library/library.svelte.ts',
+    '/src/lib/money/money.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/mail.svelte.ts',
-    '/src/lib/brief.svelte.ts',
-    '/src/lib/mock-jobs.ts',
-    '/src/lib/appwindow.ts',
+    '/src/lib/mail/mail.svelte.ts',
+    '/src/lib/brief/brief.svelte.ts',
+    '/src/lib/mock/mock-jobs.ts',
+    '/src/lib/shell/appwindow.ts',
   ],
   { svelte: true },
 )

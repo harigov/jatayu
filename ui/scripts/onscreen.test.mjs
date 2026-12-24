@@ -1,7 +1,7 @@
 // What the assistant is told is on screen -- the interface's half.
 //
 // `chat-context.test.mjs` used to pin a sentence of prose per app. The
-// sentence is gone (see `lib/onscreen.ts` for why: it is the core that
+// sentence is gone (see `lib/shell/onscreen.ts` for why: it is the core that
 // describes the screen now, from references), so what is pinned here is the
 // references themselves -- that each app names what is actually open, by id,
 // and that nothing but kind and id leaves the interface.
@@ -49,17 +49,17 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/onscreen.ts',
-    '/src/lib/screen.svelte.ts',
+    '/src/lib/shell/onscreen.ts',
+    '/src/lib/shell/screen.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/mail.svelte.ts',
-    '/src/lib/todo.svelte.ts',
-    '/src/lib/panels.svelte.ts',
-    '/src/lib/feed.svelte.ts',
-    '/src/lib/money.svelte.ts',
-    '/src/lib/screentime.svelte.ts',
-    '/src/lib/files.svelte.ts',
-    '/src/lib/health.svelte.ts',
+    '/src/lib/mail/mail.svelte.ts',
+    '/src/lib/todo/todo.svelte.ts',
+    '/src/lib/ui/panels.svelte.ts',
+    '/src/lib/feed/feed.svelte.ts',
+    '/src/lib/money/money.svelte.ts',
+    '/src/lib/screentime/screentime.svelte.ts',
+    '/src/lib/files/files.svelte.ts',
+    '/src/lib/health/health.svelte.ts',
   ],
   { svelte: true },
 )

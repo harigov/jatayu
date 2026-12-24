@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::service_tools::{Gate, ServiceTool};
 
 /// The most `ask_owner` questions one run may put. Each one is a phone
 /// buzzing; a routine that needs more than this needs better instructions.
@@ -6,6 +7,36 @@ pub(in crate::agent) const MAX_QUESTIONS_PER_RUN: u32 = 3;
 
 /// The most choices one question may offer.
 pub(in crate::agent) const MAX_ASK_CHOICES: usize = 6;
+
+/// How far through the plan is.
+fn plan_line(_: &str, result: &Value) -> String {
+    let steps = result.get("steps").and_then(Value::as_u64).unwrap_or_default();
+    let done = result.get("done").and_then(Value::as_u64).unwrap_or_default();
+    format!("{done} of {steps} done")
+}
+
+/// How many options they were given.
+fn choices_line(_: &str, result: &Value) -> String {
+    let options = result.get("options").and_then(Value::as_u64).unwrap_or_default();
+    format!("{options} options")
+}
+
+/// What they answered.
+fn answer_line(_: &str, result: &Value) -> String {
+    match result.get("answer").and_then(Value::as_str) {
+        Some(answer) => {
+            format!("answered: {}", answer.chars().take(100).collect::<String>())
+        }
+        None => "no answer".to_string(),
+    }
+}
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(in crate::agent) const ASK_SPECS: &[ServiceTool] = &[
+    ServiceTool::new(UPDATE_PLAN, Effect::Read, Gate::Runs, plan_line),
+    ServiceTool::new(OFFER_CHOICES, Effect::Read, Gate::Runs, choices_line),
+    ServiceTool::new(ASK_OWNER, Effect::Read, Gate::Runs, answer_line),
+];
 
 /// Put a question to the person a scheduled run belongs to -- on their
 /// computer's panel or their phone, whichever reaches them -- and wait for

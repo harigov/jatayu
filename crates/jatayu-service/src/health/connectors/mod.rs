@@ -97,18 +97,6 @@ pub fn check_form(
     Ok(Form::new(checked))
 }
 
-impl From<ConnectorError> for CommandError {
-    fn from(e: ConnectorError) -> Self {
-        let code = match e.kind {
-            ErrorKind::NeedsPerson | ErrorKind::Refused => codes::INVALID,
-            ErrorKind::Limited { .. } => codes::RATE_LIMITED,
-            ErrorKind::Unavailable { .. } | ErrorKind::Unreachable => codes::UNREACHABLE,
-            ErrorKind::Failed => codes::NETWORK,
-        };
-        CommandError::new(code, e.words)
-    }
-}
-
 // ── what a source sends in ───────────────────────────────────────────────
 
 /// A source's batch, as Health files it: refused whole if anything in it is

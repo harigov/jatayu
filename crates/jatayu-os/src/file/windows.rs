@@ -4,6 +4,8 @@ use std::fs::{DirBuilder, Metadata, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub const CASE_INSENSITIVE: bool = true;
+
 pub fn owner_only(options: &mut OpenOptions) -> &mut OpenOptions {
     options
 }

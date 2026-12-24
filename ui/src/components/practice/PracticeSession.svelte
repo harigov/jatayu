@@ -7,11 +7,11 @@
   // has just been missed once too often, or the end.
 
   import { plural } from '../../lib/format'
-  import { phone } from '../../lib/phone.svelte'
-  import { GRADES, cardOf } from '../../lib/practice'
-  import { practice } from '../../lib/practice.svelte'
-  import { inTopBar } from '../../lib/topbar.svelte'
-  import Icon from '../Icon.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { GRADES, cardOf } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
+  import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import Icon from '../ui/Icon.svelte'
   import PracticeCardSheet from './PracticeCardSheet.svelte'
   import PracticeContentView from './PracticeContentView.svelte'
   import PracticeQuestionView from './PracticeQuestionView.svelte'

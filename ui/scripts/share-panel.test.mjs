@@ -17,7 +17,7 @@ stubBrowser({
 })
 
 const { modules, close } = await load(
-  ['/src/components/SharePanel.svelte', '/src/lib/format.ts', '/src/lib/time.ts'],
+  ['/src/components/settings/parts/SharePanel.svelte', '/src/lib/format.ts', '/src/lib/time.ts'],
   { svelte: true },
 )
 const [{ lastUsed }, { friendlyDate }, { isoDate }] = modules

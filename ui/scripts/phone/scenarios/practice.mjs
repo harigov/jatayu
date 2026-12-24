@@ -20,7 +20,7 @@ const store =
   async ({ page, settle }) => {
     await page.evaluate(
       async ([source, value]) => {
-        const { practice } = await import('/src/lib/practice.svelte.ts')
+        const { practice } = await import('/src/lib/practice/practice.svelte.ts')
         await new Function(`return (${source})`)()(practice, value)
       },
       [run.toString(), arg],

@@ -470,12 +470,19 @@ async fn list_helpers(
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "list_notices", scope: Agent, effect: Read,
+        // Polled every twenty seconds by the notices' store while its window is
+        // showing, so "Needs you" stays current. A window left open on Settings
+        // would otherwise keep the key in memory for ever; a tap on a notice sends a
+        // `touch` of its own.
+        idle: true,
         args: ListNotices, returns: "Notice[]",
         signature: &[("open", "boolean", false), ("limit", "number", false)],
         run: list_notices,
     },
     command! {
         name: "notice_settings", scope: Agent, effect: Read,
+        // Polled with `list_notices`, and idle for its reason.
+        idle: true,
         args: Nothing, returns: "NoticeSettings", signature: &[],
         run: notice_settings,
     },
@@ -531,12 +538,26 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "answer_notice", scope: Agent, effect: Write,
+        // Answering a notice and marking notices seen write only the router's log,
+        // which is bookkeeping about how the person was reached and raises no change
+        // (see `jatayu_core::vault::notices`). What an answer sets off -- a helper
+        // allowed, a turn about a job -- announces itself, as `confirm_tool_call`'s
+        // does; the window that answered or marked has the result in hand, and other
+        // windows see it at their next poll of `list_notices`.
+        unannounced: true,
         args: AnswerNotice, returns: "string",
         signature: &[("id", "NoticeId", true), ("answer", "string", true)],
         run: answer_notice,
     },
     command! {
         name: "mark_notices_seen", scope: Agent, effect: Write,
+        // Sent by the notices' window when a poll draws a notice it had not shown
+        // -- and every desktop notification is one, a new mail's among them -- so a
+        // window left open on Recent would defer the lock each time somebody wrote.
+        // Drawing is not somebody looking.
+        idle: true,
+        // Writes only the router's log: see `answer_notice`.
+        unannounced: true,
         args: MarkNoticesSeen, returns: "void",
         signature: &[("ids", "NoticeId[]", true)],
         run: mark_notices_seen,

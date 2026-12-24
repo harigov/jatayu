@@ -1,11 +1,11 @@
 // Behaviour checks for the setup wizard's provider presets -- see
-// `src/lib/providers.ts`: which names a preset picks from a provider's list,
+// `src/lib/models/providers.ts`: which names a preset picks from a provider's list,
 // what it fills and leaves, and how this computer is sized.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: providers, close } = await load('/src/lib/providers.ts')
+const { module: providers, close } = await load('/src/lib/models/providers.ts')
 const {
   PROVIDERS,
   applyPreset,

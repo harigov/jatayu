@@ -2,25 +2,13 @@
 //! recording and dictation, the speakers with reading aloud, and the settings
 //! that clean what it hears are this computer's own.
 
-use std::sync::Mutex;
-
-use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::speech::owner::Strictness;
 use tauri::AppHandle;
 
-use super::{VoiceHandle, claim};
 use crate::audio::AudioError;
 use crate::audio::engine::{AudioEngine, EngineOptions, EngineSink};
-use crate::capture::CaptureSlot;
-use crate::dictation::DictationHandle;
 use crate::remote::Session;
 use crate::state::AppState;
-
-/// Take the right to start a conversation, or say why it cannot be had: a
-/// recording or dictation holds the microphone.
-pub(super) fn claim_microphone(state: &AppState) -> CommandResult<()> {
-    reserve(state.voice(), state.capture(), state.dictation())
-}
 
 /// The speakers are this conversation's now, and its microphone would
 /// otherwise hear whatever was being read.
@@ -49,33 +37,30 @@ pub(super) fn screen_shared(app: &AppHandle) {
     crate::talk::screen_shared(app);
 }
 
-/// Claim the one voice slot, or say why it cannot be had.
-fn reserve(
-    voice: &Mutex<Option<VoiceHandle>>,
-    capture: &Mutex<Option<CaptureSlot>>,
-    dictation: &Mutex<Option<DictationHandle>>,
-) -> CommandResult<()> {
-    let mut recording = capture.lock().unwrap();
-    // A recording that ended on its own may not have cleared its slot yet.
-    crate::meeting::reclaim_if_ended(&mut recording);
-    if recording.is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "A meeting is being recorded, and it has the microphone. Stop recording to talk to the assistant.",
-        ));
-    }
-    if dictation.lock().unwrap().is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "You are dictating, and it has the microphone. Finish dictating to talk to the assistant.",
-        ));
-    }
-    claim(voice)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::sync::Mutex;
+
+    use jatayu_service::error::{CommandResult, codes};
+
+    use crate::audio::floor::Floor;
+    use crate::capture::CaptureSlot;
+    use crate::dictation::DictationHandle;
+    use crate::voice::VoiceHandle;
+
+    /// The conversation's claim, from the slots themselves.
+    fn reserve(
+        voice: &Mutex<Option<VoiceHandle>>,
+        capture: &Mutex<Option<CaptureSlot>>,
+        dictation: &Mutex<Option<DictationHandle>>,
+    ) -> CommandResult<()> {
+        crate::voice::reserve(&Floor {
+            capture: Some(capture),
+            voice: Some(voice),
+            dictation: Some(dictation),
+            listen: None,
+        })
+    }
 
     fn slot() -> Mutex<Option<VoiceHandle>> {
         Mutex::new(None)

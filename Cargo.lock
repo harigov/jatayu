@@ -4340,6 +4340,10 @@ dependencies = [
  "jatayu-mail",
  "jatayu-mailindex",
  "jatayu-os",
+ "jatayu-service-base",
+ "jatayu-service-docs",
+ "jatayu-service-engines",
+ "jatayu-service-infer",
  "jatayu-source-libre",
  "jatayu-sources",
  "jatayu-transfer",
@@ -4360,10 +4364,8 @@ dependencies = [
  "num_cpus",
  "ogg",
  "opus",
- "pdf-extract",
  "ptts",
  "pulldown-cmark",
- "quick-xml 0.41.0",
  "rand 0.9.5",
  "reqwest",
  "resvg",
@@ -4387,6 +4389,84 @@ dependencies = [
  "uuid",
  "xn",
  "zip",
+]
+
+[[package]]
+name = "jatayu-service-base"
+version = "1.0.0-alpha.14"
+dependencies = [
+ "axum",
+ "futures",
+ "image",
+ "jatayu-core",
+ "jatayu-sources",
+ "jiff",
+ "jpeg-encoder",
+ "rand 0.9.5",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "jatayu-service-docs"
+version = "1.0.0-alpha.14"
+dependencies = [
+ "base64 0.22.1",
+ "blake3",
+ "dom_query 0.28.0",
+ "encoding_rs",
+ "flate2",
+ "futures",
+ "image",
+ "jatayu-core",
+ "jatayu-service-base",
+ "jatayu-service-infer",
+ "jiff",
+ "lopdf",
+ "pdf-extract",
+ "pulldown-cmark",
+ "quick-xml 0.41.0",
+ "roxmltree 0.21.1",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "zip",
+]
+
+[[package]]
+name = "jatayu-service-engines"
+version = "1.0.0-alpha.14"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "futures",
+ "http",
+ "jatayu-core",
+ "jatayu-service-base",
+ "reqwest",
+ "rig-agent",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "jatayu-service-infer"
+version = "1.0.0-alpha.14"
+dependencies = [
+ "jatayu-core",
+ "jatayu-os",
+ "jatayu-service-base",
+ "libc",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

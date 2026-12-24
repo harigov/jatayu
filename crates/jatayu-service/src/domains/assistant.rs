@@ -923,12 +923,19 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "prepare_picture", scope: Agent, effect: Write,
+        // The same as `fetch_image`, for a picture for the assistant: a smaller
+        // blob, which nothing names until the message it goes with is sent, and
+        // `send_message` announces the thread.
+        unannounced: true,
         args: PreparePicture, returns: "Attachment",
         signature: &[("blob", "string", true), ("filename", "string", false)],
         run: prepare_picture,
     },
     command! {
         name: "confirm_tool_call", scope: Agent, effect: Write,
+        // Answers a question a turn is parked on. What follows is the turn's own
+        // writes, each of which announces itself.
+        unannounced: true,
         args: Confirm, returns: "boolean",
         signature: &[
             ("callId", "string", true),
@@ -940,6 +947,10 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "cancel_turn", scope: Agent, effect: Write,
+        // Stops a turn in flight. It writes nothing itself; the turn it stops winds
+        // up through `send_message`, which announces the thread and whatever its
+        // tools wrote, exactly as it would have at the end of a turn nobody stopped.
+        unannounced: true,
         args: CancelTurn, returns: "boolean",
         signature: &[("conversationId", "ConversationId", true)],
         run: cancel_turn,

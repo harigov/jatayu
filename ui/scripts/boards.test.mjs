@@ -45,12 +45,12 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/boards.svelte.ts',
+    '/src/lib/boards/boards.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/dashboard.ts',
+    '/src/lib/boards/dashboard.ts',
     '/src/lib/types.ts',
     // Not used below, but loaded so the Overview listens for the pages.
-    '/src/lib/overview.svelte.ts',
+    '/src/lib/overview/overview.svelte.ts',
   ],
   { svelte: true },
 )

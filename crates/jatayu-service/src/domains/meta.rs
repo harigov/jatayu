@@ -28,13 +28,13 @@
 //! [`Command::invoke`]: crate::command::Command::invoke
 //! [`Scope::Any`]: crate::ctx::Scope::Any
 
+use crate::agent::ToolHost;
 use crate::command;
-use crate::ctx::{Caller, Ctx, Scope};
-use crate::error::{CommandError, CommandResult, codes, mail_rate_limit_error};
+use crate::ctx::{Caller, Ctx};
+use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
 use crate::service::{PROTOCOL, Service, blocking};
 use jatayu_core::agent::tools::{self, Caller as ToolCaller};
-use jatayu_core::mail::Origin as MailOrigin;
 use jatayu_core::model::local_date_in;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -213,52 +213,7 @@ pub struct RunTool {
     pub caller: Option<WireCaller>,
 }
 
-/// The scope a tool's domain is gated behind.
-///
-/// `Domain` and `Scope` are nearly the same enum, because a tool's domain
-/// *is* the resource a scope names -- but they are declared in different
-/// crates, for different readers, so the mapping is written out here rather
-/// than derived. Exhaustive and without a wildcard arm, for the reason
-/// `Domain::sensitivity` in `tools.rs` gives for doing the same: a domain
-/// added to that enum without a line in this match must fail to compile
-/// rather than silently inherit whatever scope the wildcard would have
-/// picked.
-///
-/// Routines map to [`Scope::Agent`] rather than a scope of their own, because
-/// the command table already agrees: every command in `domains::routines`
-/// -- the same standing work these tools reach -- is declared `scope: Agent`.
-/// A routine tool and the command that lists it stay reachable under the
-/// same scope rather than gaining a second one for the same resource.
-pub fn scope_of(domain: tools::Domain) -> Scope {
-    match domain {
-        tools::Domain::Journals => Scope::Journals,
-        tools::Domain::Notes => Scope::Notes,
-        tools::Domain::Tasks => Scope::Tasks,
-        tools::Domain::Calendars => Scope::Calendars,
-        tools::Domain::Library => Scope::Library,
-        tools::Domain::Trackers => Scope::Trackers,
-        tools::Domain::Purpose => Scope::Purpose,
-        tools::Domain::Routines => Scope::Agent,
-        // The same standing reason: its background work is its own.
-        tools::Domain::Jobs => Scope::Agent,
-        tools::Domain::Agent => Scope::Agent,
-        // Mail's own scope, not a domain-shaped one of its own reasoning:
-        // see `Scope::Mail`'s doc for why a client that could read mail
-        // through the ordinary command surface must ask for it by name,
-        // never inherit it from a broader grant.
-        tools::Domain::Mail => Scope::Mail,
-        // Its own scope, for the reason `Scope::Meetings`'s own doc gives:
-        // a transcript is every word several people said, and a client
-        // that reads a diary has no business inheriting a way to read one.
-        tools::Domain::Meetings => Scope::Meetings,
-        tools::Domain::News => Scope::News,
-        tools::Domain::Money => Scope::Money,
-        tools::Domain::ScreenTime => Scope::ScreenTime,
-        tools::Domain::Files => Scope::Files,
-        tools::Domain::Health => Scope::Health,
-        tools::Domain::Practice => Scope::Practice,
-    }
-}
+pub use crate::ctx::scope_of;
 
 /// A label for a person, from the name a model reads.
 ///
@@ -443,15 +398,6 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
     let service = svc.clone();
     let stocks_written = crate::agent::writes_stocks(&args.name);
     let result = blocking(move || {
-        // Held for the call: `Service::mail_index` hands back an `Arc`, and
-        // `mail_search` below borrows from it.
-        let mail_index = svc.mail_index();
-        // Likewise the documents' cache and index, for the document tools.
-        let documents = svc
-            .documents()
-            .ok()
-            .map(|state| crate::documents::ToolDocuments::new(&svc, state, vault.clone()));
-        let svc_for_rl = svc.clone();
         // Every call through this command is its own "turn" for
         // rate-limiting purposes -- there is no multi-call model turn here,
         // only ever one call per `run_tool` invocation -- so a fresh,
@@ -460,48 +406,7 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         // MCP: each `tools/call` is independent, and the per-turn cap exists
         // to stop one *model* turn spending a whole minute's budget in one
         // go, a concept this call site has no equivalent of.
-        let call_turn = uuid::Uuid::now_v7().to_string();
-        let rate_limit = move |origin: &MailOrigin| -> jatayu_core::error::Result<()> {
-            svc_for_rl.check_mail_rate_limit(origin, &call_turn).map_err(mail_rate_limit_error)
-        };
-        // See `ToolContext::after_mail_write`'s own doc: the one door a
-        // successful mail write here shares with a person's own click
-        // through `domains::mail` -- wakes the account's sync task and
-        // drops its cached unread counts, so a script or MCP archive is
-        // seen exactly as promptly as a person's own.
-        let svc_for_notify = svc.clone();
-        let after_mail_write = move |account: jatayu_core::id::AccountId| {
-            svc_for_notify.notify_mail_write(account);
-        };
-        // See `agent::run_tool`'s own `invite_responder`: the same closure,
-        // built here for the script/MCP path, which has no `Ctx` of its own
-        // by the time a tool body runs -- see
-        // `domains::mail::respond_to_invite_for_tool`'s doc for why
-        // `Change::origin` is `None` from this path too.
-        // See `jatayu_core::agent::tools::MailSortingHook`: the service's
-        // tidy-pass preview and post-save re-sort work, for the mail
-        // category tools.
-        let mail_sorting = crate::domains::mailsorting::ToolMailSorting::new(svc.clone());
-        // See `jatayu_core::agent::tools::ScreenerHook`: the same
-        // `screen_sender` work the command wraps, for a paletted tool call
-        // or an MCP one.
-        let mail_screener = crate::domains::mailscreener::ToolMailScreener::new(svc.clone());
-        let svc_for_invite = svc.clone();
-        let invite_responder = move |message_id: jatayu_core::id::MailMessageId,
-                                     response: jatayu_core::mail::AttendeeResponse,
-                                     comment: Option<String>,
-                                     origin: MailOrigin|
-              -> jatayu_core::error::Result<()> {
-            crate::domains::mail::respond_to_invite_for_tool(
-                &svc_for_invite,
-                message_id,
-                response,
-                comment,
-                origin,
-            )
-        };
-        // The same writer `agent::run_tool` hands the chat assistant.
-        let calendar_writer = crate::domains::calendars::ToolCalendarWriter::new(svc.clone());
+        let host = ToolHost::new(&svc, &vault, uuid::Uuid::now_v7().to_string());
         // `unattended` stays the default `false`: a script, a palette entry
         // or MCP, never a scheduled run, which goes through `agent::run_turn`
         // instead. `assistant_provider` stays unset too -- only the chat
@@ -512,19 +417,6 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         // and the same tool run from chat must agree about what day it is,
         // and a proposal minted here gets an `expires_at` the scheduler
         // later judges against that same clock.
-        let mut ctx = tools::ToolContext::new(&vault, local_date_in(svc.now(), &tz), &tz)
-            .with_mail_search(mail_index.as_deref())
-            .with_documents(documents.as_ref().map(|d| d as &dyn jatayu_core::documents::Documents))
-            .with_mail_rate_limit(&rate_limit)
-            .with_after_mail_write(&after_mail_write)
-            .with_mail_sorting(&mail_sorting)
-            .with_mail_screener(&mail_screener)
-            .with_invite_responder(&invite_responder)
-            .with_calendar_writer(&calendar_writer)
-            .with_withheld(&withheld);
-        if let Some(caller) = caller {
-            ctx = ctx.with_caller(caller);
-        }
         // Collected locally, around this one call, rather than read from
         // `crate::touched`'s own task-local: this closure runs on the
         // blocking pool `blocking` already dispatched onto, a different
@@ -533,9 +425,16 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         // module doc. `jatayu_core::vault::touched::collect` needs
         // nothing from that scope; it is a plain synchronous call around a
         // plain synchronous call.
-        let (result, dispatched) = jatayu_core::vault::touched::collect(|| {
-            tools::dispatch(&ctx, &args.name, &args.arguments)
-        });
+        let (result, dispatched) =
+            host.context(&vault, local_date_in(svc.now(), &tz), &tz, |ctx| {
+                let mut ctx = ctx.with_withheld(&withheld);
+                if let Some(caller) = caller {
+                    ctx = ctx.with_caller(caller);
+                }
+                jatayu_core::vault::touched::collect(|| {
+                    tools::dispatch(&ctx, &args.name, &args.arguments)
+                })
+            });
         let mut result = result.map_err(CommandError::from)?;
         crate::websearch::settle_cover(&vault, cover, &mut result);
         // See `mail_tool_change_kind`'s own doc: this is `run_tool`'s
@@ -640,6 +539,9 @@ fn mail_tool_change_kind(name: &str) -> Option<(Kind, Op)> {
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "list_commands", scope: Journals, effect: Read,
+        // Introspection, asked once by a generator or a client working out what
+        // it is talking to.
+        idle: true,
         args: Nothing, returns: "Surface", signature: &[],
         run: list_commands,
     },
@@ -662,6 +564,16 @@ pub static COMMANDS: &[crate::command::Command] = &[
         // tool it names, which one field cannot express, so the real check
         // is the first thing `run_tool` does.
         name: "run_tool", scope: Any, effect: Write,
+        // Its effect is whatever tool it ran, which announces its own -- literally,
+        // now: `run_tool` raises the matching `Change` itself, off a table keyed by
+        // tool name (`mail_tool_change_kind`), because this row's own `(Kind, Op)`
+        // cannot be fixed at the table the way every other row's can. Flagged here
+        // anyway, not given a `change:`, because the test checks the table
+        // `Command::invoke` reads to decide *whether* to raise one -- `self.change`,
+        // always `None` for this row -- and that mechanism genuinely does not apply
+        // to a row whose actual effect depends on an argument rather than on which
+        // row it is.
+        unannounced: true,
         args: RunTool, returns: "unknown",
         signature: &[
             ("name", "string", true),
@@ -675,6 +587,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ctx::Scope;
 
     #[test]
     fn a_title_is_the_name_read_aloud() {

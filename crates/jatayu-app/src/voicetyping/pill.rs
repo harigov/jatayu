@@ -97,7 +97,7 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(window) = existing(app) {
         return Ok(window);
     }
-    crate::overlay::popup_builder(app, LABEL, "voice-typing.html", "Voice typing", (SIZE, SIZE))
+    crate::overlay::popup_builder(app, &crate::overlay::VOICE_TYPING, "Voice typing", (SIZE, SIZE))
         .visible(false)
         .focused(false)
         .focusable(false)

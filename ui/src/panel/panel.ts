@@ -1,7 +1,7 @@
 // The panel's half of its contract with the shell, and the only file of the
 // panel's page that names a shell command: `crates/jatayu-app/src/acl.rs`
 // reads this file to check the window's capability grants exactly what the
-// page calls. Mirrors `crates/jatayu-app/src/panel/mod.rs` field for field:
+// page calls. Mirrors `crates/jatayu-app/src/panel/contract.rs` field for field:
 // camelCase, an optional field absent (never null), an empty list absent.
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -266,7 +266,7 @@ export interface PanelLevel {
 /**
  * What a card's close button sends: the person wants it gone without doing
  * anything else with it. Its owner says what that means and takes it down
- * (`DISMISS` in `crates/jatayu-app/src/panel/mod.rs`).
+ * (`DISMISS` in `crates/jatayu-app/src/panel/contract.rs`).
  */
 export const DISMISS = 'dismiss'
 

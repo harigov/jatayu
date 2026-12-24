@@ -443,6 +443,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "run_routine", scope: Agent, effect: Write,
         change: RoutineRun / Created,
+        // Declares `RoutineRun/Created` unconditionally, but its body refuses to
+        // queue a second run behind one that has not finished yet -- "pressing it
+        // twice does not pay for two model calls" -- and answers the already-waiting
+        // run instead of minting and saving a new one. Nothing is touched on that
+        // path, the same shape `seed_areas` already documents.
+        unchecked_change: true,
         // No `id:` here on purpose: `args` names the *routine*, and what
         // this writes is a new `RoutineRun` whose id the body mints and this
         // table has no way to see. Filling one in from `args.id` would put

@@ -39,7 +39,7 @@
 //!
 //! The one thing that differs between kinds of work: how one piece is done.
 //! [`ensure_task`] starts the supervised task, which looks the vault up each
-//! time it starts -- see `news::ensure_task` for why a vault held by a factory
+//! time it starts -- see `worker::ensure` for why a vault held by a factory
 //! the supervisor keeps for good would be wrong -- and [`run`] and [`pass`]
 //! are its loop.
 
@@ -47,6 +47,7 @@ use super::{WorkItem, WorkKind, WorkState};
 use crate::files;
 use crate::service::Service;
 use crate::supervisor::{Outcome, TaskResult};
+use crate::worker::{self, Woke};
 use futures::future::BoxFuture;
 use jatayu_core::Vault;
 use jatayu_core::id::{FileId, StoryId};
@@ -429,18 +430,9 @@ fn can_work(vault: &Vault) -> bool {
 
 /// Start `worker`'s task if it is not already running.
 pub fn ensure_task<K: Worker>(svc: &Arc<Service>, vault: &Arc<Vault>, worker: K) {
-    if !can_work(vault) {
-        return;
-    }
-    let svc_for_task = svc.clone();
-    svc.supervisor().ensure(K::KEY, move |stop| {
-        let (svc, worker) = (svc_for_task.clone(), worker.clone());
-        Box::pin(async move {
-            match svc.get() {
-                Some(vault) if can_work(&vault) => run(&worker, svc, vault, stop).await,
-                _ => Ok(Outcome::Done),
-            }
-        })
+    worker::ensure(svc, vault, K::KEY, can_work, move |svc, vault, stop| {
+        let worker = worker.clone();
+        async move { run(&worker, svc, vault, stop).await }
     });
 }
 
@@ -465,14 +457,10 @@ pub async fn run<K: Worker>(
             return Ok(Outcome::Done);
         }
         let parked = K::queue(&svc).has_parked();
-        tokio::select! {
-            () = K::queue(&svc).wake.notified() => {}
-            () = tokio::time::sleep(PARKED_EVERY), if parked => {}
-            stopping = stop.changed() => {
-                if stopping.is_err() {
-                    return Ok(Outcome::Done);
-                }
-            }
+        let wake = Some(&K::queue(&svc).wake);
+        let until = parked.then(|| tokio::time::Instant::now() + PARKED_EVERY);
+        if worker::rest(&mut stop, wake, until).await == Woke::Stop {
+            return Ok(Outcome::Done);
         }
     }
 }
@@ -493,20 +481,12 @@ pub async fn pass<K: Worker>(
         }
     }
     while let Some((task, _title, progress)) = queue.start_next() {
-        let mut doing = Box::pin(worker.work(svc, vault, task, &progress));
-        let ended = loop {
-            tokio::select! {
-                ended = &mut doing => break ended,
-                stopping = stop.changed() => {
-                    // Dropping `doing` ends the work at its next await; it is
-                    // on the list again, and nobody waits on it.
-                    if stopping.is_err() || *stop.borrow() {
-                        drop(doing);
-                        queue.requeue_interrupted();
-                        return true;
-                    }
-                }
-            }
+        let doing = Box::pin(worker.work(svc, vault, task, &progress));
+        // A stop drops the work, which ends it at its next await; it is on the
+        // list again, and nobody waits on it.
+        let Some(ended) = worker::unless_stopped(stop, doing).await else {
+            queue.requeue_interrupted();
+            return true;
         };
         queue.end(ended);
     }

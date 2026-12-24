@@ -2,7 +2,7 @@ import '../styles/fonts.css'
 import '../styles/theme.css'
 import '../styles/themes.css'
 import WritingPopup from './WritingPopup.svelte'
-import { bootWindow } from '../lib/window-boot'
+import { bootWindow } from '../lib/shell/window-boot'
 
 // The same theme as the main window, which keeps the choice in the
 // localStorage both windows share. The window is made once and reused, so it

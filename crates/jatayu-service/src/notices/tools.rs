@@ -20,9 +20,11 @@
 //! says is a stranger's writing: every answer that carries it keeps it under
 //! `untrusted_text`, and says so.
 
+use crate::agent::service_tools::{Gate, ServiceTool};
+use jatayu_core::agent::tools::Effect;
 use std::sync::Arc;
 
-use jatayu_core::agent::tools::Domain;
+use jatayu_core::agent::tools::{Domain, KitSet};
 use jatayu_core::notice::{
     Away, Channel, Notice, NoticeState, Reply, SOURCES, StandingRequest, Until, Urgency,
 };
@@ -85,6 +87,20 @@ const MOST_LISTED: usize = 50;
 /// The longest a notice's text is in a list, in characters. Its detail is
 /// never listed: "tell me more" is the person's to ask.
 const TEXT_CHARS: usize = 400;
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(crate) const SPECS: &[ServiceTool] = &[
+    ServiceTool::new(NOTICES, Effect::Read, Gate::Runs, summarise),
+    ServiceTool::new(ANSWER_NOTICE, Effect::Outward, Gate::Relay, summarise),
+    ServiceTool::new(KEEP_INFORMED, Effect::Write, Gate::Keep, summarise),
+    ServiceTool::new(STANDING_REQUESTS, Effect::Read, Gate::Runs, summarise),
+    ServiceTool::new(STOP_STANDING_REQUEST, Effect::Write, Gate::Keep, summarise),
+    ServiceTool::new(SET_AWAY, Effect::Write, Gate::Keep, summarise),
+    ServiceTool::new(END_AWAY, Effect::Write, Gate::Runs, summarise),
+    ServiceTool::new(HELPERS, Effect::Read, Gate::Runs, summarise),
+    ServiceTool::new(TELL_HELPER, Effect::Outward, Gate::Relay, summarise),
+    ServiceTool::new(FOLLOW_HELPERS, Effect::Write, Gate::Keep, summarise),
+];
 
 /// Whether `name` is one of these tools.
 pub fn is_tool(name: &str) -> bool {
@@ -151,6 +167,26 @@ pub fn tools(here: Here) -> Vec<PortableDynamicTool> {
         .filter(|name| helpers || !HELPER_TOOLS.contains(name))
         .map(|name| tool(here.clone(), name))
         .collect()
+}
+
+/// Add to `offered` those of the turn's tools that its kits reach, and say
+/// which they were, for [`guidance`].
+pub(crate) fn offer(
+    here: Here,
+    joined: KitSet,
+    offered: &mut Vec<PortableDynamicTool>,
+) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    for tool in tools(here) {
+        if !joined.offers_name(tool.name()) {
+            continue;
+        }
+        if let Some(name) = ALL.iter().copied().find(|name| *name == tool.name()) {
+            names.push(name);
+        }
+        offered.push(tool);
+    }
+    names
 }
 
 /// What the preamble says about notices and helpers, for the tools in

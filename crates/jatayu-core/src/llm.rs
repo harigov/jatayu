@@ -843,6 +843,18 @@ pub enum ModelSlot {
 }
 
 impl ModelSlot {
+    /// Every slot, in the order the pane draws them.
+    pub const ALL: [ModelSlot; 8] = [
+        ModelSlot::Large,
+        ModelSlot::Medium,
+        ModelSlot::Small,
+        ModelSlot::VoiceMode,
+        ModelSlot::Decision,
+        ModelSlot::Speech,
+        ModelSlot::Voice,
+        ModelSlot::Image,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Large => "Large",

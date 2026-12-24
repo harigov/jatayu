@@ -42,9 +42,12 @@ Object.defineProperty(globalThis, 'navigator', {
 const {
   modules: [storeModule, apiModule, mockModule],
   close,
-} = await load(['/src/lib/applock.svelte.ts', '/src/lib/api.ts', '/src/lib/mock-applock.ts'], {
-  svelte: true,
-})
+} = await load(
+  ['/src/lib/phone/applock.svelte.ts', '/src/lib/api.ts', '/src/lib/mock/mock-applock.ts'],
+  {
+    svelte: true,
+  },
+)
 const { appLock, methodName } = storeModule
 const { api } = apiModule
 const { mockAppLockAway } = mockModule

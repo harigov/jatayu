@@ -275,6 +275,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "sort_older_mail", scope: Mail, effect: Write,
+        // Starting or stopping a sort of older mail writes session state
+        // (`Service::set_mail_older_sort`), not a record; the pane that asked has the
+        // answer, and the threads it later files raise `Thread` from the pass that
+        // files them. See `crate::mail::sort`.
+        unannounced: true,
         args: SortOlderMail, returns: "MailSortingView",
         signature: &[
             ("account", "AccountId | null", false),
@@ -285,6 +290,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "stop_sorting_older_mail", scope: Mail, effect: Write,
+        // Session state, not a record: see `sort_older_mail`.
+        unannounced: true,
         args: StopSortingOlderMail, returns: "MailSortingView",
         signature: &[("account", "AccountId | null", false)],
         run: stop_sorting_older_mail,

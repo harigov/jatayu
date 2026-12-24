@@ -3,9 +3,9 @@
   // written. In a topic it can be left to the topic; in none it has to be
   // said, as there is nothing else to go on.
 
-  import { practice } from '../../lib/practice.svelte'
+  import { practice } from '../../lib/practice/practice.svelte'
   import type { PracticeCaseMode, PracticeTopicId } from '../../lib/types'
-  import Sheet from '../Sheet.svelte'
+  import Sheet from '../ui/Sheet.svelte'
 
   let {
     kind,

@@ -855,7 +855,7 @@ mod tests {
     /// here -- that loop's `client` is a real
     /// `jatayu_server::client::RemoteClient`, which has no in-process fake
     /// and would need a real socket to drive, which this crate's tests do
-    /// not open (see `capture.rs` and `meeting.rs` for the same rule applied
+    /// not open (see `capture/` and `meeting.rs` for the same rule applied
     /// to a microphone and a vault). Pinning the named function the loop
     /// calls at its one delay-computing call site is the same technique
     /// `supervisor::backoff_delay` and `meeting::pipeline::retry::

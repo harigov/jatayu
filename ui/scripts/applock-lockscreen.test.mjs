@@ -36,7 +36,7 @@ Object.defineProperty(globalThis, 'navigator', {
 const {
   modules: [stateModule, lockModule],
   close,
-} = await load(['/src/lib/state.svelte.ts', '/src/lib/applock.svelte.ts'], { svelte: true })
+} = await load(['/src/lib/state.svelte.ts', '/src/lib/phone/applock.svelte.ts'], { svelte: true })
 const { app } = stateModule
 const { appLock } = lockModule
 

@@ -29,7 +29,7 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/assistant-day.svelte.ts',
+    '/src/lib/assistant/assistant-day.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/live-apply.ts',
     '/src/lib/api.ts',

@@ -32,7 +32,7 @@ stubBrowser({
 const {
   modules: [purposeModule, stateModule],
   close,
-} = await load(['/src/lib/purpose.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
+} = await load(['/src/lib/goals/purpose.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
 const { purpose } = purposeModule
 const { app } = stateModule
 

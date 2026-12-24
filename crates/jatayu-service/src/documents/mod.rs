@@ -46,10 +46,34 @@
 //! not open, [`DocumentsState`] has none, searching answers nothing, and every
 //! document can still be read.
 
-pub mod cache;
-pub mod formats;
-pub mod making;
 pub mod task;
+
+// The readers, the writers and the cache of what was parsed are a crate of
+// their own (`jatayu-service-docs`), under the paths they had here.
+pub use jatayu_service_docs::{cache, formats};
+
+/// Making and changing files: `jatayu-service-docs`'s `making`, with this
+/// host's browser to print a PDF with.
+pub mod making {
+    use jatayu_core::authoring::{Pictures, Source};
+    use jatayu_core::documents::DocFormat;
+
+    pub use jatayu_service_docs::making::*;
+
+    /// `source` written as `format`. A PDF needs a runtime to print on and a
+    /// browser to print with; everything else is written here and now.
+    pub fn write(
+        source: &Source,
+        pictures: &Pictures,
+        format: DocFormat,
+    ) -> Result<Vec<u8>, super::formats::WriteError> {
+        let printer = &crate::host::pages::HostPrinter;
+        jatayu_service_docs::making::write(source, pictures, format, printer)
+    }
+}
+
+#[cfg(test)]
+mod printed;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -703,6 +727,15 @@ pub(crate) fn read_bytes(vault: &Vault, file: &FileEntry) -> Result<Vec<u8>, Loa
     vault.read_file_range(file.id, 0, len).map_err(LoadError::Unreadable)
 }
 
+/// `file`'s bytes and its format, for [`making::load`] and
+/// [`making::made_here`].
+fn file_bytes(vault: &Arc<Vault>, file: &FileEntry) -> Result<(DocFormat, Vec<u8>), String> {
+    let format = DocFormat::of_file(file)
+        .ok_or_else(|| format!("{} is not a kind of file that can be changed here", file.name))?;
+    let bytes = read_bytes(vault, file).map_err(|e| e.into_error().to_string())?;
+    Ok((format, bytes))
+}
+
 /// Where somebody left off, from the file's properties.
 fn place_of(file: &FileEntry) -> Option<ReaderPlace> {
     let number = |key: &str| match file.properties.get(key) {
@@ -896,7 +929,7 @@ impl Documents for ToolDocuments {
     }
 
     fn load(&self, file: &FileEntry) -> CoreResult<jatayu_core::authoring::Loaded> {
-        let (format, bytes) = making::file_bytes(&self.vault, file).map_err(Error::Invalid)?;
+        let (format, bytes) = file_bytes(&self.vault, file).map_err(Error::Invalid)?;
         making::load(format, &bytes).map_err(|e| Error::Invalid(e.0))
     }
 
@@ -908,8 +941,7 @@ impl Documents for ToolDocuments {
         if self.vault.file_len(file.id).is_ok_and(|len| len > making::MADE_HERE_READ_CAP) {
             return false;
         }
-        making::file_bytes(&self.vault, file)
-            .is_ok_and(|(format, bytes)| making::made_here(format, &bytes))
+        file_bytes(&self.vault, file).is_ok_and(|(format, bytes)| making::made_here(format, &bytes))
     }
 
     fn search(&self, query: &DocSearch) -> CoreResult<DocSearchPage> {

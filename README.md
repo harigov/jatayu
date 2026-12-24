@@ -131,7 +131,7 @@ is trained on that name.
   ([MCP](#mcp-agents-in-and-connections-out)).
 
 Press `?` in any app for its keyboard shortcuts. All of them are defined in
-`ui/src/lib/shortcuts.svelte.ts`.
+`ui/src/lib/shell/shortcuts.svelte.ts`.
 
 ## Install a release
 
@@ -1080,14 +1080,15 @@ change what they describe, regenerate them and commit the result:
 
 | File | Regenerate with | Checked by |
 |---|---|---|
-| `crates/jatayu-service/surface.json` (the command surface) and `ui/src/lib/generated/commands.ts` | `make fix`, or `UPDATE_SURFACE=1 cargo test -p jatayu-service --test surface` then `npm --prefix ui run gen:api` | `make test`; `make lint` fails if the client is stale |
-| `crates/jatayu-service/mcp.json`, `wire_names.json`, `change_events.json` | `UPDATE_SURFACE=1 cargo test -p jatayu-service` (all four snapshots) | `make test` |
+| `crates/jatayu-service/surface.json` (the command surface) and `ui/src/lib/generated/` (`commands.ts`, `api.ts` and `positional.json`) | `make fix`, or `UPDATE_SURFACE=1 cargo test -p jatayu-service --test surface` then `npm --prefix ui run gen:api` | `make test`; `make lint` and CI fail if the client is stale |
+| `crates/jatayu-service/mcp.json`, `wire_names.json`, `change_events.json` | `UPDATE_SURFACE=1 cargo test -p jatayu-service` (every snapshot of that crate) | `make test` |
+| `crates/jatayu-service/tests/offered_tools.txt` (the tools each kind of turn is offered, in order) | `UPDATE_SURFACE=1 cargo test -p jatayu-service --lib offered` | `make test` |
 | `crates/jatayu-core/schema/record-schema.json` | `UPDATE_SCHEMA=1 cargo test -p jatayu-core --features schema --test schema` | by hand only; CI runs the UI side, `node ui/scripts/check-types-drift.mjs` |
 | `tests/fixtures/schema-golden.json` in the SQLite and Postgres stores | `UPDATE_SCHEMA_GOLDEN=1` (Postgres needs `JATAYU_TEST_DATABASE_URL`) | `make test` |
 | `crates/jatayu-vault/tests/fixtures/frozen/` | only for a new record kind: see `tests/fixture_writer.rs` | `make test` |
 | `crates/jatayu-core/tests/pinned_strings.rs` | **never**: changing a seal label orphans existing data | `make test` |
 
-Every service command also needs a mock answer in `ui/src/lib/mock*.ts`, or
+Every service command also needs a mock answer in `ui/src/lib/mock/mock*.ts`, or
 `ui/scripts/mock-coverage.test.mjs` fails. Bump `PROTOCOL` in
 `crates/jatayu-service/src/service.rs` when you remove or narrow a command or
 argument, or change a result's shape. Adding a command or an optional argument
@@ -1109,13 +1110,14 @@ single quotes, width 100) and ESLint for correctness only.
 
 | Workflow | When | What |
 |---|---|---|
-| `check.yml` | every push to `main`, every PR | **Rust:** fmt, clippy, `cargo test` and `cargo test -p jatayu-app` with a Postgres service. **Rust (local models):** fmt, clippy and test of `jatayu-service` with `speech,decisions`. **Interface:** `npm run check`, the browser-extension tests and a package check |
+| `check.yml` | every push to `main`, every PR | **Rust:** fmt, clippy, `cargo test` and `cargo test -p jatayu-app` with a Postgres service. **Rust (local models):** fmt, clippy and test of `jatayu-service` with `speech,decisions`. **Interface:** `npm run check`, a release build, a check that the generated client is current, the browser-extension tests and a package check |
+| `platforms.yml` | every push to `main`, every PR, and by hand on a branch | Compiles and lints the app for macOS, Windows, iOS and Android |
 | `audit.yml` | weekly, and when lockfiles change | `cargo audit` and `npm audit --omit=dev` |
 | `release.yml` | by hand only | Builds installers and extensions, and optionally a draft or published release |
 | `pages.yml` | pushes to `main` touching `site/`, and the `launch-film` release | Publishes `site/` to GitHub Pages |
 
-CI runs on Linux only. macOS and Windows are compiled only by the release
-workflow.
+The tests run on Linux only. Code for another system is compiled by
+`platforms.yml`, and run by whoever has one.
 
 ### Releasing (maintainers)
 
@@ -1163,6 +1165,11 @@ one. An asset already on a release is never replaced. How updating works is in
 There is no CONTRIBUTING file or PR template yet. Open an issue or a pull
 request.
 
+**Adding something?** [`docs/plans/adding-things.md`](docs/plans/adding-things.md)
+has the steps for each kind of thing -- a command, an assistant tool, a model
+provider, a third-party service, a platform, a card, an app -- where each goes,
+what it is named, and which test tells you it is not finished.
+
 - **Commits.** History is linear: each change lands as one squashed commit.
   The title is a single plain-English sentence in the imperative ("Keep a
   draft being written out of the thread beside it…"), with ` -- ` between the
@@ -1195,9 +1202,9 @@ request.
 
 ## Project layout
 
-The workspace has 22 crates, most of them layered from bottom to top:
+The workspace has 26 crates, most of them layered from bottom to top:
 `os` → `core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
-`service` → `server` → `cli` / `app`.
+`service-base` → `service-infer` → `service` → `server` → `cli` / `app`.
 
 | Crate | Role |
 |---|---|
@@ -1213,6 +1220,10 @@ The workspace has 22 crates, most of them layered from bottom to top:
 | `jatayu-docindex` | Search over the Files folder's documents |
 | `jatayu-connect` | MCP client (Streamable HTTP and stdio, OAuth) |
 | `jatayu-mcp` | MCP JSON-RPC translation, with no I/O |
+| `jatayu-service-base` | What the command surface stands on: the error type, the caller and its scopes, events, the task supervisor, retry schedules and the one HTTP client. Re-exported by `jatayu-service` |
+| `jatayu-service-infer` | The local engines in processes of their own: the protocol a worker speaks and the pool that runs them. Re-exported by `jatayu-service` |
+| `jatayu-service-engines` | How a model is talked to: the connection a vault's settings become, the one-shot ask and the streamed answer. Re-exported by `jatayu-service` |
+| `jatayu-service-docs` | A reader and a writer for each document format, the sealed cache of what was parsed, and the process a file is read in. Re-exported by `jatayu-service` |
 | `jatayu-service` | The command surface (`Service::call`, by name, JSON in and out), the assistant, scheduler, feeds and mail sync. Features `speech`, `decisions` |
 | `jatayu-server` | Serving a vault: TLS, local socket, pairing, MCP, web access, multi-user |
 | `jatayu-cli` | The `jatayu` binary |
@@ -1226,7 +1237,7 @@ The workspace has 22 crates, most of them layered from bottom to top:
 
 | Folder | What is in it |
 |---|---|
-| `ui/` | The Svelte 5 + TipTap interface. Vite builds four pages (the app, writing help, the corner panel, voice typing). `src/lib/api.ts` is the single boundary to Rust, `src/lib/types.ts` mirrors the Rust types by hand, `src/lib/apps.ts` is the table of apps, `src/lib/mock*.ts` is the mock backend, and tests are in `scripts/*.test.mjs` |
+| `ui/` | The Svelte 5 + TipTap interface. Vite builds four pages (the app, writing help, the corner panel, voice typing). `src/lib/api.ts` is the single boundary to Rust (its parts are in `src/lib/api/`, with the plain calls generated), `src/lib/types.ts` mirrors the Rust types by hand (in `src/lib/types/`), `src/lib/apps.ts` is the table of apps, `src/lib/mock/mock*.ts` is the mock backend, and tests are in `scripts/*.test.mjs` |
 | `extensions/` | The browser extension (plain MV3 JavaScript, no build step; `make extension` packages it) and the GNOME Shell screen-time extension |
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |

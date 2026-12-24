@@ -1,4 +1,29 @@
 use super::*;
+use crate::agent::service_tools::{Gate, ServiceTool, text_of, title_line};
+
+/// The card's own words say it; the note is for the model.
+fn no_line(_: &str, _: &Value) -> String {
+    String::new()
+}
+
+/// The word, and how it is now said.
+fn pronunciation_line(_: &str, result: &Value) -> String {
+    let (word, say) = (text_of(result, "word").trim(), text_of(result, "say").trim());
+    if say.is_empty() {
+        format!("{word}: as the voice would say it")
+    } else {
+        format!("{word}: {say}")
+    }
+}
+
+/// What is so about each tool here: see [`ServiceTool`].
+pub(in crate::agent) const VOICE_SPECS: &[ServiceTool] = &[
+    ServiceTool::new(END_VOICE_MODE, Effect::Write, Gate::Runs, no_line),
+    ServiceTool::new(REMEMBER_PRONUNCIATION, Effect::Write, Gate::Keep, pronunciation_line),
+    ServiceTool::new(START_DICTATION, Effect::Write, Gate::Runs, no_line),
+    ServiceTool::new(READ_ALOUD, Effect::Read, Gate::Runs, title_line),
+    ServiceTool::new(READ_BRIEF, Effect::Read, Gate::Runs, title_line),
+];
 
 /// The person has said they are done talking: end the spoken conversation
 /// once this turn's reply has been heard. Only the talking ends -- the thread

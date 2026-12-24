@@ -82,13 +82,11 @@ use jiff::tz::TimeZone;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tokio::time::sleep;
 
-use super::{API, PRIMARY, graph_bearer, graph_zone, parse_graph_datetime};
+use super::{PRIMARY, graph_zone, parse_graph_datetime};
 use crate::accountcal::google::{LocalStart, draft_for_series, urlencoding_light};
-use crate::accountcal::{MAX_API_BYTES, calendar_after_retry_after, retry_after_delay};
+use crate::accountcal::rest::RestApi;
 use crate::error::{CommandError, CommandResult, codes};
-use crate::http;
 use crate::service::Service;
 
 /// One event as `GET me/events/{id}` answers it -- only what a write needs.
@@ -204,62 +202,18 @@ struct WireStatus {
     response: Option<String>,
 }
 
+/// Put `draft` on `calendar`. `api` is [`GRAPH`](super::GRAPH) but under
+/// test -- see `google_write.rs`'s `create`. The other three writes need no
+/// calendar, because an event id already names its mailbox.
 pub(super) async fn create(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     calendar: &Calendar,
     draft: &EventDraft,
 ) -> CommandResult<()> {
-    create_with_base(svc, vault, account, calendar, draft, API).await
-}
-
-pub(super) async fn load(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    _calendar: &Calendar,
-    event: &Event,
-) -> CommandResult<EditableEvent> {
-    load_with_base(svc, vault, account, event, API).await
-}
-
-pub(super) async fn update(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    _calendar: &Calendar,
-    event: &Event,
-    draft: &EventDraft,
-    scope: EventScope,
-) -> CommandResult<()> {
-    update_with_base(svc, vault, account, event, draft, scope, API).await
-}
-
-pub(super) async fn delete(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    _calendar: &Calendar,
-    event: &Event,
-    scope: EventScope,
-) -> CommandResult<()> {
-    delete_with_base(svc, vault, account, event, scope, API).await
-}
-
-/// [`create`]'s own body, over `base` rather than the hardcoded [`API`] --
-/// the parent's `sync_with_base` split, so a test can point the whole
-/// conversation at a mock server. The other three `*_with_base` functions
-/// below are split for the same reason; none of them needs the calendar,
-/// because an event id already names its mailbox.
-async fn create_with_base(
-    svc: &Arc<Service>,
-    vault: &Arc<Vault>,
-    account: &Account,
-    calendar: &Calendar,
-    draft: &EventDraft,
-    base: &str,
-) -> CommandResult<()> {
+    let base: &str = &api.base;
     let CalendarOrigin::Account { remote_id, .. } = &calendar.origin else {
         return Err(CommandError::new(codes::INVALID, "not an account calendar"));
     };
@@ -268,7 +222,7 @@ async fn create_with_base(
     } else {
         format!("{base}/me/calendars/{}/events", urlencoding_light(remote_id))
     };
-    let token = graph_bearer(svc, vault, account).await?;
+    let token = api.bearer(svc, vault, account).await?;
     let mut body = event_body(draft, None);
     if let Some(rule) = &draft.recurrence {
         body.insert(
@@ -276,25 +230,25 @@ async fn create_with_base(
             pattern_for(rule, draft.start_date(), &zone_name(&draft.tz)),
         );
     }
-    send(Method::POST, &url, &token, Some(&Value::Object(body))).await?;
+    api.send(Method::POST, &url, &token, Some(&Value::Object(body))).await?;
     Ok(())
 }
 
-async fn load_with_base(
+pub(super) async fn load(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     event: &Event,
-    base: &str,
 ) -> CommandResult<EditableEvent> {
-    let token = graph_bearer(svc, vault, account).await?;
-    let item = get_event(base, &event.uid, &token).await?;
+    let token = api.bearer(svc, vault, account).await?;
+    let item = get_event(api, &event.uid, &token).await?;
 
     // An occurrence does not carry its series' pattern; the master does. A
     // master this account cannot open is reported as a pattern the editor
     // cannot show, rather than refusing the whole event over it.
     let pattern = match &item.series_master_id {
-        Some(master) => match get_event(base, master, &token).await {
+        Some(master) => match get_event(api, master, &token).await {
             Ok(master) => master.recurrence,
             Err(e) if e.code == codes::NOT_FOUND => None,
             Err(e) => return Err(e),
@@ -337,20 +291,20 @@ async fn load_with_base(
     })
 }
 
-async fn update_with_base(
+pub(super) async fn update(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     event: &Event,
     draft: &EventDraft,
     scope: EventScope,
-    base: &str,
 ) -> CommandResult<()> {
-    let token = graph_bearer(svc, vault, account).await?;
+    let token = api.bearer(svc, vault, account).await?;
     // Read first: whether this is part of a series, where it is now, and
     // what its body, location and guests already are are the server's to
     // say, not the vault's.
-    let item = get_event(base, &event.uid, &token).await?;
+    let item = get_event(api, &event.uid, &token).await?;
     let repeats = item.repeats();
 
     let Some(series) = item.series().filter(|_| scope == EventScope::Series) else {
@@ -364,11 +318,11 @@ async fn update_with_base(
                 pattern_for(rule, draft.start_date(), &zone_name(&draft.tz)),
             );
         }
-        return patch(base, &event.uid, &token, body).await;
+        return patch(api, &event.uid, &token, body).await;
     };
 
     let fetched =
-        if series == item.id { None } else { Some(get_event(base, &series, &token).await?) };
+        if series == item.id { None } else { Some(get_event(api, &series, &token).await?) };
     let master = fetched.as_ref().unwrap_or(&item);
     let zone = graph_zone(&draft.tz);
     let first = local(master, &zone)?;
@@ -403,27 +357,28 @@ async fn update_with_base(
         }
         (None, None) => {}
     }
-    patch(base, &series, &token, body).await
+    patch(api, &series, &token, body).await
 }
 
-async fn delete_with_base(
+pub(super) async fn delete(
+    api: &RestApi,
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     account: &Account,
     event: &Event,
     scope: EventScope,
-    base: &str,
 ) -> CommandResult<()> {
-    let token = graph_bearer(svc, vault, account).await?;
+    let base: &str = &api.base;
+    let token = api.bearer(svc, vault, account).await?;
     let id = match scope {
         EventScope::Occurrence => event.uid.clone(),
-        EventScope::Series => match get_event(base, &event.uid, &token).await {
+        EventScope::Series => match get_event(api, &event.uid, &token).await {
             Ok(item) => item.series().unwrap_or_else(|| event.uid.clone()),
             Err(e) if e.code == codes::NOT_FOUND => return Ok(()),
             Err(e) => return Err(e),
         },
     };
-    match send(Method::DELETE, &event_url(base, &id), &token, None).await {
+    match api.send(Method::DELETE, &event_url(base, &id), &token, None).await {
         Ok(_) => Ok(()),
         // Already gone -- from another device, or by a delete whose answer
         // never arrived. Either way, what was asked for is true.
@@ -436,15 +391,21 @@ fn event_url(base: &str, id: &str) -> String {
     format!("{base}/me/events/{}", urlencoding_light(id))
 }
 
-async fn get_event(base: &str, id: &str, token: &str) -> CommandResult<WireEvent> {
-    let answer = send(Method::GET, &event_url(base, id), token, None).await?;
+async fn get_event(api: &RestApi, id: &str, token: &str) -> CommandResult<WireEvent> {
+    let answer = api.send(Method::GET, &event_url(&api.base, id), token, None).await?;
     serde_json::from_value(answer.unwrap_or(Value::Null)).map_err(|e| {
         CommandError::new(codes::NETWORK, format!("could not read Microsoft Graph's answer: {e}"))
     })
 }
 
-async fn patch(base: &str, id: &str, token: &str, body: Map<String, Value>) -> CommandResult<()> {
-    send(Method::PATCH, &event_url(base, id), token, Some(&Value::Object(body))).await?;
+async fn patch(
+    api: &RestApi,
+    id: &str,
+    token: &str,
+    body: Map<String, Value>,
+) -> CommandResult<()> {
+    let url = event_url(&api.base, id);
+    api.send(Method::PATCH, &url, token, Some(&Value::Object(body))).await?;
     Ok(())
 }
 
@@ -776,135 +737,10 @@ fn unreadable() -> CommandError {
     )
 }
 
-fn gone() -> CommandError {
-    CommandError::new(codes::NOT_FOUND, "that event is no longer on the calendar; refresh it")
-}
-
-/// One request, any method, with a bearer token and an optional JSON body --
-/// answering Graph's JSON, or `None` when there is none (a delete's 204).
-///
-/// Every request carries the two preferences the module doc names:
-/// `outlook.timezone="UTC"`, the parent's own, so a time read back is a plain
-/// instant; and `outlook.body-content-type="text"`, so a description read
-/// back is what a textarea can show rather than an Outlook HTML document.
-/// 429 and 503 are waited out the way the parent's `get_json_full_url` waits
-/// them out, honouring `Retry-After`; anything else that is not a 2xx goes
-/// through [`refusal`]. The token never appears in an error: nothing here
-/// formats the request, only Graph's answer to it.
-async fn send(
-    method: Method,
-    url: &str,
-    token: &str,
-    body: Option<&Value>,
-) -> CommandResult<Option<Value>> {
-    let payload = body.map(serde_json::to_vec).transpose().map_err(|e| {
-        CommandError::new(codes::INTERNAL, format!("could not write that event out for Graph: {e}"))
-    })?;
-    let mut attempt = 0u32;
-    loop {
-        attempt += 1;
-        let mut request = http::client()?
-            .request(method.clone(), url)
-            .bearer_auth(token)
-            .header("Prefer", "outlook.timezone=\"UTC\"")
-            .header("Prefer", "outlook.body-content-type=\"text\"");
-        if let Some(payload) = &payload {
-            request = request
-                .header(reqwest::header::CONTENT_TYPE, "application/json")
-                .body(payload.clone());
-        }
-        let response = request.send().await.map_err(|e| {
-            CommandError::new(
-                codes::NETWORK,
-                format!("could not reach Microsoft Graph: {}", http::strip_url(&e.to_string())),
-            )
-        })?;
-        let status = response.status().as_u16();
-        let retry_after = retry_after_delay(response.headers());
-        // Capped: an error body is read in full to be quoted from, and a
-        // server that never stops sending one would otherwise be read into
-        // memory without limit.
-        let answer = http::read_capped(response, MAX_API_BYTES, || {
-            "Microsoft Graph's answer was larger than this app will read".to_string()
-        })
-        .await?;
-        if matches!(status, 429 | 503) {
-            let policy = calendar_after_retry_after();
-            if policy.gives_up_after(attempt) {
-                return Err(CommandError::new(
-                    codes::RATE_LIMITED,
-                    format!(
-                        "Microsoft Graph answered {status} too many times in a row; try again in \
-                         a minute"
-                    ),
-                ));
-            }
-            sleep(retry_after.unwrap_or_else(|| policy.delay_for(attempt))).await;
-            continue;
-        }
-        if !(200..300).contains(&status) {
-            return Err(refusal(&method, status, &answer));
-        }
-        if answer.iter().all(u8::is_ascii_whitespace) {
-            return Ok(None);
-        }
-        return serde_json::from_slice(&answer).map(Some).map_err(|e| {
-            CommandError::new(
-                codes::NETWORK,
-                format!("could not read Microsoft Graph's answer: {e}"),
-            )
-        });
-    }
-}
-
-/// A non-2xx answer to `method`, as the code and sentence the module doc's
-/// "Which failure is which" gives it.
-fn refusal(method: &Method, status: u16, answer: &[u8]) -> CommandError {
-    let because = graph_says(answer).map(|reason| format!(": {reason}")).unwrap_or_default();
-    match status {
-        401 => {
-            CommandError::new(codes::FORBIDDEN, "Microsoft Graph refused this account's credential")
-        }
-        400 => {
-            CommandError::new(codes::INVALID, format!("Outlook would not take that event{because}"))
-        }
-        403 => CommandError::new(
-            codes::INVALID,
-            format!("Outlook would not let you {}{because}", doing(method)),
-        ),
-        404 | 410 if method.as_str() == "POST" => CommandError::new(
-            codes::NOT_FOUND,
-            "that calendar is no longer in Outlook; refresh your calendars",
-        ),
-        404 | 410 => gone(),
-        409 | 412 => CommandError::new(
-            codes::CONFLICT,
-            "that event changed in Outlook while it was being saved; refresh it and try again",
-        ),
-        _ => CommandError::new(codes::NETWORK, format!("Microsoft Graph answered {status}")),
-    }
-}
-
-fn doing(method: &Method) -> &'static str {
-    match method.as_str() {
-        "POST" => "add that event",
-        "DELETE" => "delete that event",
-        "GET" => "open that event",
-        _ => "change that event",
-    }
-}
-
-/// Graph's own sentence for a refusal -- `error.message` -- when it gave
-/// one. It names the mailbox's rule, never the request's credential.
-fn graph_says(answer: &[u8]) -> Option<String> {
-    let parsed: Value = serde_json::from_slice(answer).ok()?;
-    let message = parsed.pointer("/error/message")?.as_str()?.trim();
-    (!message.is_empty()).then(|| message.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accountcal::graph::GRAPH;
     use std::sync::Mutex;
 
     use axum::Json;
@@ -1222,13 +1058,13 @@ mod tests {
         timed.attendees =
             vec![Attendee { email: "sam@example.com".into(), name: "Sam".into(), response: None }];
         timed.recurrence = Some(weekly(&[Weekday::Monday, Weekday::Wednesday]));
-        create_with_base(&s.svc, &s.vault, &s.account, &s.calendar, &timed, &base)
+        create(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &s.calendar, &timed)
             .await
             .expect("the timed series is created");
 
         let mut all_day = draft("2026-10-05T00:00:00-07:00", "2026-10-07T00:00:00-07:00");
         all_day.all_day = true;
-        create_with_base(&s.svc, &s.vault, &s.account, &team, &all_day, &base)
+        create(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &team, &all_day)
             .await
             .expect("the all-day event is created");
 
@@ -1312,7 +1148,7 @@ mod tests {
         let event = occurrence(&s.calendar, "inst-1");
 
         let loaded =
-            load_with_base(&s.svc, &s.vault, &s.account, &event, &base).await.expect("loaded");
+            load(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &event).await.expect("loaded");
 
         assert_eq!(loaded.event_id, event.id);
         assert!(loaded.recurring);
@@ -1379,7 +1215,7 @@ mod tests {
         let event = occurrence(&s.calendar, "inst-1");
 
         let loaded =
-            load_with_base(&s.svc, &s.vault, &s.account, &event, &base).await.expect("loaded");
+            load(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &event).await.expect("loaded");
 
         assert!(loaded.recurring);
         assert!(loaded.custom_recurrence);
@@ -1435,7 +1271,7 @@ mod tests {
         moved.location = "Room 4".into();
         moved.attendees = vec![Attendee::new("Sam@Example.com")];
         moved.recurrence = Some(weekly(&[Weekday::Monday]));
-        update_with_base(&s.svc, &s.vault, &s.account, &event, &moved, EventScope::Series, &base)
+        update(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &event, &moved, EventScope::Series)
             .await
             .expect("updated");
 
@@ -1495,14 +1331,14 @@ mod tests {
         let event = occurrence(&s.calendar, "inst-1");
 
         let once = draft("2026-10-12T09:00:00-07:00", "2026-10-12T09:30:00-07:00");
-        let err = update_with_base(
+        let err = update(
+            &GRAPH.at(&base),
             &s.svc,
             &s.vault,
             &s.account,
             &event,
             &once,
             EventScope::Series,
-            &base,
         )
         .await
         .unwrap_err();
@@ -1533,7 +1369,7 @@ mod tests {
 
         for (uid, scope) in [("inst-1", EventScope::Series), ("gone-1", EventScope::Occurrence)] {
             let event = occurrence(&s.calendar, uid);
-            delete_with_base(&s.svc, &s.vault, &s.account, &event, scope, &base)
+            delete(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &event, scope)
                 .await
                 .unwrap_or_else(|e| panic!("deleting {uid} failed: {e:?}"));
         }
@@ -1562,7 +1398,7 @@ mod tests {
         let s = signed_in(&base);
         let new = draft("2026-10-05T09:00:00-07:00", "2026-10-05T09:30:00-07:00");
 
-        let err = create_with_base(&s.svc, &s.vault, &s.account, &s.calendar, &new, &base)
+        let err = create(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &s.calendar, &new)
             .await
             .unwrap_err();
         assert_eq!(
@@ -1581,8 +1417,216 @@ mod tests {
             "revoked",
             "Old",
         );
-        let err =
-            create_with_base(&s.svc, &s.vault, &s.account, &shared, &new, &base).await.unwrap_err();
+        let err = create(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &shared, &new)
+            .await
+            .unwrap_err();
         assert_eq!(err.code, codes::FORBIDDEN);
+    }
+
+    /// A write that never reached the server says so with the same code a
+    /// read does, so it is not taken for an answer that could not be used.
+    #[tokio::test]
+    async fn a_write_that_cannot_connect_is_unreachable() {
+        // A port nothing listens on: taken, then let go.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let err = GRAPH
+            .send(Method::DELETE, &format!("http://127.0.0.1:{port}/x"), "tok", None)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, codes::UNREACHABLE, "{}", err.message);
+    }
+
+    /// A server that answers every request with `status` and `body`, asking
+    /// to be tried again at once.
+    async fn answering(status: u16, body: impl Into<String>) -> String {
+        let body = body.into();
+        let app = axum::Router::new().fallback(move || {
+            let body = body.clone();
+            async move {
+                let status = StatusCode::from_u16(status).unwrap();
+                (status, [(axum::http::header::RETRY_AFTER, "0")], body)
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.ok();
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+
+    /// Every sentence a refusal is put into, letter for letter: a person reads
+    /// them, and the code beside each decides what happens next.
+    #[tokio::test]
+    async fn every_refusal_is_worded_exactly_this_way() {
+        let why = r#"{"error":{"message":" Not yours. "}}"#;
+        let writes = [
+            (
+                Method::POST,
+                401,
+                codes::FORBIDDEN,
+                "Microsoft Graph refused this account's credential",
+            ),
+            (Method::POST, 400, codes::INVALID, "Outlook would not take that event: Not yours."),
+            (
+                Method::POST,
+                403,
+                codes::INVALID,
+                "Outlook would not let you add that event: Not yours.",
+            ),
+            (
+                Method::DELETE,
+                403,
+                codes::INVALID,
+                "Outlook would not let you delete that event: Not yours.",
+            ),
+            (
+                Method::GET,
+                403,
+                codes::INVALID,
+                "Outlook would not let you open that event: Not yours.",
+            ),
+            (
+                Method::PATCH,
+                403,
+                codes::INVALID,
+                "Outlook would not let you change that event: Not yours.",
+            ),
+            (
+                Method::POST,
+                404,
+                codes::NOT_FOUND,
+                "that calendar is no longer in Outlook; refresh your calendars",
+            ),
+            (
+                Method::POST,
+                410,
+                codes::NOT_FOUND,
+                "that calendar is no longer in Outlook; refresh your calendars",
+            ),
+            (
+                Method::PATCH,
+                404,
+                codes::NOT_FOUND,
+                "that event is no longer on the calendar; refresh it",
+            ),
+            (
+                Method::DELETE,
+                410,
+                codes::NOT_FOUND,
+                "that event is no longer on the calendar; refresh it",
+            ),
+            (
+                Method::PATCH,
+                409,
+                codes::CONFLICT,
+                "that event changed in Outlook while it was being saved; refresh it and try again",
+            ),
+            (
+                Method::PATCH,
+                412,
+                codes::CONFLICT,
+                "that event changed in Outlook while it was being saved; refresh it and try again",
+            ),
+            (Method::PATCH, 500, codes::NETWORK, "Microsoft Graph answered 500"),
+        ];
+        for (method, status, code, sentence) in writes {
+            let err = GRAPH.refusal(&method, status, why.as_bytes());
+            assert_eq!((err.code.as_str(), err.message.as_str()), (code, sentence), "{method}");
+        }
+        assert_eq!(
+            GRAPH.refusal(&Method::POST, 400, b"").message,
+            "Outlook would not take that event"
+        );
+
+        // A write that is waited out and given up on.
+        for status in [429, 503] {
+            let url = &answering(status, "").await;
+            let err = GRAPH.send(Method::PATCH, url, "tok", None).await.map(|_| ()).unwrap_err();
+            let sentence = format!(
+                "Microsoft Graph answered {status} too many times in a row; try again in a minute"
+            );
+            assert_eq!(
+                (err.code.as_str(), err.message.as_str()),
+                (codes::RATE_LIMITED, &*sentence)
+            );
+        }
+
+        // A read.
+        let reads = [
+            (401, codes::FORBIDDEN, "Microsoft Graph refused this account's credential"),
+            (
+                403,
+                codes::NETWORK,
+                "Microsoft Graph refused this request: this account cannot read that calendar",
+            ),
+            (410, codes::CONFLICT, "Microsoft Graph's delta link has expired"),
+            (500, codes::NETWORK, "Microsoft Graph answered 500"),
+            (
+                429,
+                codes::RATE_LIMITED,
+                "Microsoft Graph answered 429 too many times in a row; it will be tried again on the next sync",
+            ),
+            (
+                503,
+                codes::RATE_LIMITED,
+                "Microsoft Graph answered 503 too many times in a row; it will be tried again on the next sync",
+            ),
+        ];
+        for (status, code, sentence) in reads {
+            let url = &answering(status, why).await;
+            let err =
+                super::super::get_json_full_url::<Value>(url, "tok").await.map(|_| ()).unwrap_err();
+            assert_eq!((err.code.as_str(), err.message.as_str()), (code, sentence));
+        }
+
+        // An answer too large to read, one that is not JSON, and none at all.
+        let url = &answering(200, " ".repeat(crate::accountcal::MAX_API_BYTES + 1)).await;
+        for err in [
+            super::super::get_json_full_url::<Value>(url, "tok").await.map(|_| ()),
+            GRAPH.send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+        ] {
+            let err = err.unwrap_err();
+            assert_eq!(
+                (err.code.as_str(), err.message.as_str()),
+                (codes::TOO_LARGE, "Microsoft Graph's answer was larger than this app will read")
+            );
+        }
+        let url = &answering(200, "<html>").await;
+        for err in [
+            super::super::get_json_full_url::<Value>(url, "tok").await.map(|_| ()),
+            GRAPH.send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+        ] {
+            let err = err.unwrap_err();
+            assert_eq!(err.code, codes::NETWORK);
+            assert!(
+                err.message.starts_with("could not read Microsoft Graph's answer: "),
+                "{err:?}"
+            );
+        }
+        // A port nothing listens on: taken, then let go.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let url = &format!("http://127.0.0.1:{port}/x");
+        for err in [
+            super::super::get_json_full_url::<Value>(url, "tok").await.map(|_| ()),
+            GRAPH.send(Method::PATCH, url, "tok", None).await.map(|_| ()),
+        ] {
+            let err = err.unwrap_err();
+            assert_eq!(err.code, codes::UNREACHABLE);
+            assert!(err.message.starts_with("could not reach Microsoft Graph: "), "{err:?}");
+        }
+
+        // An account that signs in with a password has no token to send.
+        let (svc, vault, _dir) = super::super::tests::test_vault();
+        let mut account = Account::new(Provider::Microsoft, "person@example.com");
+        account.auth = AuthMethod::Password { username: "person@example.com".into() };
+        vault.save_account(&account).unwrap();
+        let secret = AccountSecret { password: Some("app-password".into()), ..Default::default() };
+        vault.save_account_secret(account.id, &secret).unwrap();
+        let err = GRAPH.bearer(&svc, &vault, &account).await.unwrap_err();
+        assert_eq!(
+            (err.code.as_str(), err.message.as_str()),
+            (codes::INVALID, "a Microsoft account must sign in with OAuth")
+        );
     }
 }

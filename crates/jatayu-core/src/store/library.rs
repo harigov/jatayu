@@ -35,6 +35,7 @@ use crate::error::Result;
 use crate::id::{ItemId, KindId, LogId};
 use crate::keepintouch::KeepInTouch;
 use crate::library::{Item, ItemStatus, Kind, LogEntry, LogEvent};
+pub use crate::record::aad::library::{item_aad, kind_aad, log_aad};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
@@ -321,20 +322,6 @@ pub trait LibraryStore: Send + Sync {
 /// Additional authenticated data for the sealed [`KeepInTouch`] record.
 pub fn keep_in_touch_aad() -> Vec<u8> {
     b"jatayu.keep_in_touch.v1".to_vec()
-}
-
-/// Associated data bound into a record's ciphertext. See
-/// [`entry_aad`](super::entry_aad) for why records are bound to their id.
-pub fn kind_aad(id: KindId) -> Vec<u8> {
-    format!("jatayu.kind.v1:{id}").into_bytes()
-}
-
-pub fn item_aad(id: ItemId) -> Vec<u8> {
-    format!("jatayu.item.v1:{id}").into_bytes()
-}
-
-pub fn log_aad(id: LogId) -> Vec<u8> {
-    format!("jatayu.log.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: c, close } = await load('/src/lib/connections.ts')
+const { module: c, close } = await load('/src/lib/connections/connections.ts')
 const { check, ok, finish } = makeCheck()
 
 // ── status words ─────────────────────────────────────────────────────────

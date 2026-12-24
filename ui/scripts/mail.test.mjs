@@ -1,4 +1,4 @@
-// Behaviour checks for the Mail app's pure logic -- see `lib/mail.ts`.
+// Behaviour checks for the Mail app's pure logic -- see `lib/mail/mail.ts`.
 
 import assert from 'node:assert/strict'
 import { load, stubBrowser } from './harness.mjs'
@@ -7,7 +7,7 @@ import { load, stubBrowser } from './harness.mjs'
 // to resolve a locale -- see `format.test.mjs` for the fuller story.
 stubBrowser({ window: globalThis, location: new URL('http://localhost/'), navigator: true })
 
-const { module: mailLib, close } = await load('/src/lib/mail.ts')
+const { module: mailLib, close } = await load('/src/lib/mail/mail.ts')
 const {
   formatSenders,
   messageEmails,

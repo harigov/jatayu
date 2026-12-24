@@ -21,6 +21,7 @@ use jatayu_service::error::CommandError;
 
 pub mod echo;
 pub mod engine;
+pub(crate) mod floor;
 pub mod input;
 // What runs over the microphone: the desktop's models, or a stand-in for a
 // phone, which has none.

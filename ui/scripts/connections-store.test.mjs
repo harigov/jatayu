@@ -43,9 +43,9 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/connections.svelte.ts',
+    '/src/lib/connections/connections.svelte.ts',
     '/src/lib/state.svelte.ts',
-    '/src/lib/connections.ts',
+    '/src/lib/connections/connections.ts',
     '/src/lib/live-apply.ts',
   ],
   { svelte: true },

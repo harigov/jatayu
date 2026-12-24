@@ -152,7 +152,7 @@
  * colour, every shadow and the shape of the window's frame is a theme's, and
  * lives in `themes.css`: one `[data-theme='…']` block per theme, each
  * setting exactly the tokens listed here -- no more, no fewer. That list is
- * also `THEME_TOKENS` in `lib/themes.ts`, and `scripts/themes.test.mjs`
+ * also `THEME_TOKENS` in `lib/ui/themes.ts`, and `scripts/themes.test.mjs`
  * fails when a block and the list disagree, so a theme cannot quietly leave
  * a token to fall through to whichever theme happened to be defined first.
  *
@@ -234,7 +234,7 @@
    -- softened from the EPA's saturated ramp to sit on the palette. The third
    and fourth are `--accent` and `--danger`: "something is worth noticing"
    and "something is wrong" in this app, which is what those two bands mean.
-   See `ui/src/lib/dashboard.ts`'s `aqiTier`, which picks a number 1-6. */
+   See `ui/src/lib/boards/dashboard.ts`'s `aqiTier`, which picks a number 1-6. */
 [data-theme] {
   --aqi-3: var(--accent);
   --aqi-4: var(--danger);

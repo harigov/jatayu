@@ -19,8 +19,8 @@ const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 /** The overview, this month, nothing narrowed, nothing open or ticked. */
 const fresh = async ({ page }) => {
   await page.evaluate(async () => {
-    const { money } = await import('/src/lib/money.svelte.ts')
-    const { thisMonth } = await import('/src/lib/money.ts')
+    const { money } = await import('/src/lib/money/money.svelte.ts')
+    const { thisMonth } = await import('/src/lib/money/money.ts')
     money.clearSelection()
     money.open(null)
     money.closeAdd()
@@ -472,7 +472,7 @@ export default {
       name: 'empty',
       run: async (ctx) => {
         await ctx.page.evaluate(async () => {
-          const { money } = await import('/src/lib/money.svelte.ts')
+          const { money } = await import('/src/lib/money/money.svelte.ts')
           money.links = []
           money.accounts = []
         })

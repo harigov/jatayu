@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+use super::AppState;
+use crate::audio::floor::Floor;
 use crate::remote::Remote;
 
 /// What [`super::AppState`] holds for the phone alone.
@@ -20,4 +22,17 @@ impl Shell {
     pub(super) fn keep(&self, _attached: Attached) {}
 
     pub(super) fn detach(&self) {}
+}
+
+impl AppState {
+    /// Everything that can have the microphone or the speakers here. A phone
+    /// records no meetings.
+    pub(crate) fn floor(&self) -> Floor<'_> {
+        Floor {
+            capture: None,
+            voice: Some(self.voice()),
+            dictation: Some(self.dictation()),
+            listen: Some(self.listen()),
+        }
+    }
 }

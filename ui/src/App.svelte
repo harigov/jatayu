@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { api, isWeb, mobileShell, onSaveAndClose } from './lib/api'
-  import { closesOnBack, details, phone } from './lib/phone.svelte'
+  import { closesOnBack, details, phone } from './lib/phone/phone.svelte'
   import { inShell } from './lib/platform'
   // The stores, then the components, rather than the two interleaved.
   //
@@ -14,80 +14,81 @@
   // App bar order first, then what every app shares, then the window's own.
   import { app } from './lib/state.svelte'
   import { APP_ORDER, APPS, hasSidebar } from './lib/apps'
-  import { pinned } from './lib/appwindow'
-  import './lib/notes.svelte'
-  import { todo } from './lib/todo.svelte'
-  import { calendar } from './lib/calendar.svelte'
-  import { library } from './lib/library.svelte'
-  import './lib/mail.svelte'
-  import { actionPanes } from './lib/action-pane.svelte'
-  import { feed } from './lib/feed.svelte'
-  import './lib/player.svelte'
-  import './lib/upnext.svelte'
-  import { money } from './lib/money.svelte'
-  import { screentime } from './lib/screentime.svelte'
-  import { files } from './lib/files.svelte'
-  import { health, type HealthQuestion } from './lib/health.svelte'
-  import { practice } from './lib/practice.svelte'
-  import { phoneSync } from './lib/phonesync.svelte'
-  import { assistant } from './lib/assistant.svelte'
-  import { proposals } from './lib/proposals.svelte'
-  import { purpose } from './lib/purpose.svelte'
-  import { quick } from './lib/quick.svelte'
-  import { reader } from './lib/reader.svelte'
-  import { tracking } from './lib/tracking.svelte'
-  import { agent } from './lib/agent.svelte'
+  import { pinned } from './lib/shell/appwindow'
+  import './lib/notes/notes.svelte'
+  import './lib/todo/todo.svelte'
+  import { calendar } from './lib/calendar/calendar.svelte'
+  import './lib/library/library.svelte'
+  import './lib/mail/mail.svelte'
+  import { actionPanes } from './lib/ui/action-pane.svelte'
+  import './lib/feed/feed.svelte'
+  import './lib/player/player.svelte'
+  import './lib/feed/upnext.svelte'
+  import { money } from './lib/money/money.svelte'
+  import { screentime } from './lib/screentime/screentime.svelte'
+  import { files } from './lib/files/files.svelte'
+  import { health, type HealthQuestion } from './lib/health/health.svelte'
+  import { practice } from './lib/practice/practice.svelte'
+  import { phoneSync } from './lib/phone/phonesync.svelte'
+  import { assistant } from './lib/assistant/assistant.svelte'
+  import { proposals } from './lib/assistant/proposals.svelte'
+  import { purpose } from './lib/goals/purpose.svelte'
+  import { quick } from './lib/assistant/quick.svelte'
+  import { reader } from './lib/reader/reader.svelte'
+  import { tracking } from './lib/trackers/tracking.svelte'
+  import { agent } from './lib/assistant/agent.svelte'
   import { live } from './lib/live.svelte'
-  import { meetings } from './lib/meetings.svelte'
-  import { menu } from './lib/menu.svelte'
-  import { notify } from './lib/notify.svelte'
-  import { panels } from './lib/panels.svelte'
-  import { shortcuts } from './lib/shortcuts.svelte'
-  import { sidebar } from './lib/sidebar.svelte'
-  import { tray } from './lib/tray.svelte'
-  import { updates } from './lib/updates.svelte'
-  import { badge } from './lib/badge.svelte'
+  import { meetings } from './lib/meetings/meetings.svelte'
+  import { menu } from './lib/ui/menu.svelte'
+  import { notify } from './lib/ui/notify.svelte'
+  import { panels } from './lib/ui/panels.svelte'
+  import { shortcuts } from './lib/shell/shortcuts.svelte'
+  import { sidebar } from './lib/shell/sidebar.svelte'
+  import { tray } from './lib/shell/tray.svelte'
+  import { updates } from './lib/shell/updates.svelte'
+  import { badge } from './lib/shell/badge.svelte'
   // And the stores that only a view reaches. The views are loaded when first
   // shown (`lib/views.svelte.ts`); their stores are constructed here all the
   // same, for the reason above.
-  import './lib/backup.svelte'
-  import './lib/connections.svelte'
-  import './lib/dictation.svelte'
-  import './lib/transfer.svelte'
-  import { hearWheelWhen } from './lib/wheel'
+  import './lib/settings/backup.svelte'
+  import './lib/connections/connections.svelte'
+  import './lib/voice/dictation.svelte'
+  import './lib/settings/transfer.svelte'
+  import { hearWheelWhen } from './lib/ui/wheel'
   import { reloadForNewBuild, views, type ViewKey } from './lib/views.svelte'
-  import AppBar from './components/AppBar.svelte'
-  import BottomBar from './components/BottomBar.svelte'
-  import Sidebar from './components/Sidebar.svelte'
+  import { deps } from './lib/shell/screen.svelte'
+  import AppBar from './components/shell/AppBar.svelte'
+  import BottomBar from './components/shell/BottomBar.svelte'
+  import Sidebar from './components/journal/Sidebar.svelte'
   // Each app's view, Settings and the shortcut sheet are not imported here:
   // they are loaded when first shown. See `lib/views.svelte.ts`.
-  import LockScreen from './components/LockScreen.svelte'
-  import RecoveryCode from './components/RecoveryCode.svelte'
-  import Setup from './components/Setup.svelte'
+  import LockScreen from './components/shell/LockScreen.svelte'
+  import RecoveryCode from './components/shell/RecoveryCode.svelte'
+  import Setup from './components/onboarding/Setup.svelte'
   import Onboarding from './components/onboarding/Onboarding.svelte'
-  import ErrorScreen from './components/ErrorScreen.svelte'
-  import Logo from './components/Logo.svelte'
-  import Notices from './components/Notices.svelte'
-  import Toasts from './components/Toasts.svelte'
-  import IncomingCall from './components/IncomingCall.svelte'
-  import { startCallsAndNotifications } from './lib/calls.svelte'
-  import { push } from './lib/push.svelte'
-  import { phoneNotify } from './lib/phone-notify.svelte'
-  import MailUndo from './components/MailUndo.svelte'
-  import ContextMenu from './components/ContextMenu.svelte'
-  import Tooltips from './components/Tooltips.svelte'
-  import ChoiceDialog from './components/ChoiceDialog.svelte'
-  import ConfirmDialog from './components/ConfirmDialog.svelte'
-  import ProofDialog from './components/ProofDialog.svelte'
-  import Sheet from './components/Sheet.svelte'
-  import VersionGap from './components/VersionGap.svelte'
-  import ChatPanel from './components/ChatPanel.svelte'
-  import Symbol from './components/Symbol.svelte'
-  import MeetingOfferBanner from './components/MeetingOfferBanner.svelte'
-  import PhoneNotifyOffer from './components/PhoneNotifyOffer.svelte'
-  import PlayerHost from './components/PlayerHost.svelte'
-  import TopBar from './components/TopBar.svelte'
-  import WindowControls from './components/WindowControls.svelte'
+  import ErrorScreen from './components/shell/ErrorScreen.svelte'
+  import Logo from './components/ui/Logo.svelte'
+  import Notices from './components/shell/Notices.svelte'
+  import Toasts from './components/ui/Toasts.svelte'
+  import IncomingCall from './components/shell/IncomingCall.svelte'
+  import { startCallsAndNotifications } from './lib/phone/calls.svelte'
+  import { push } from './lib/phone/push.svelte'
+  import { phoneNotify } from './lib/phone/phone-notify.svelte'
+  import MailUndo from './components/mail/MailUndo.svelte'
+  import ContextMenu from './components/ui/ContextMenu.svelte'
+  import Tooltips from './components/ui/Tooltips.svelte'
+  import ChoiceDialog from './components/ui/ChoiceDialog.svelte'
+  import ConfirmDialog from './components/ui/ConfirmDialog.svelte'
+  import ProofDialog from './components/shell/ProofDialog.svelte'
+  import Sheet from './components/ui/Sheet.svelte'
+  import VersionGap from './components/shell/VersionGap.svelte'
+  import ChatPanel from './components/assistant/ChatPanel.svelte'
+  import Symbol from './components/ui/Symbol.svelte'
+  import MeetingOfferBanner from './components/meetings/MeetingOfferBanner.svelte'
+  import PhoneNotifyOffer from './components/shell/PhoneNotifyOffer.svelte'
+  import PlayerHost from './components/player/PlayerHost.svelte'
+  import TopBar from './components/shell/TopBar.svelte'
+  import WindowControls from './components/shell/WindowControls.svelte'
 
   void app.start()
   // The app it opens on, fetched while the vault is still being opened.
@@ -344,19 +345,7 @@
   // used to be a chain of ternaries with a fallback on the end, which had
   // grown a clause per app and quietly gave any new one the *journal's*
   // accent, which is the one answer that is wrong everywhere.
-  const accent = $derived(
-    APPS[app.section].accent({
-      app,
-      todo,
-      library,
-      feed,
-      money,
-      screentime,
-      files,
-      health,
-      practice,
-    }),
-  )
+  const accent = $derived(APPS[app.section].accent(deps))
 
   // Health's question is the one not already shaped for `ChoiceDialog`: it
   // has one yes and, sometimes, a second ("Delete with its results"), where
@@ -460,7 +449,7 @@
    *
    * It used to be a switch over five modifier combinations here, and a
    * second `<svelte:window>` handler inside `CalendarView` for seven bare
-   * letters. Both are now rows in `lib/shortcuts.svelte.ts`, which is the
+   * letters. Both are now rows in `lib/shell/shortcuts.svelte.ts`, which is the
    * only place a shortcut is declared and the only thing that decides
    * whether one applies -- so a help sheet has somewhere to read from, and
    * two apps cannot quietly claim the same key.
@@ -515,7 +504,7 @@
   // A wheel is somebody being there too (see the window's listeners below),
   // but heard only once the screen timer is half gone: a wheel listener on
   // the window, even a passive one, makes the webview wait for this script
-  // before it scrolls anything. See `lib/wheel.ts`.
+  // before it scrolls anything. See `lib/ui/wheel.ts`.
   $effect(() =>
     hearWheelWhen(
       () => app.wheelWanted(),
@@ -560,7 +549,7 @@
      screen too. Those are the moments something has gone wrong. -->
 <Toasts />
 <!-- A call ringing the person's phone: over everything, as a phone's own
-     call screen is. See `lib/calls.svelte.ts`. -->
+     call screen is. See `lib/phone/calls.svelte.ts`. -->
 <IncomingCall />
 <!-- Beside the toasts for the same reason: it is a fact about a message that
      is going out, which outlives leaving the Mail app. -->
@@ -571,7 +560,7 @@
 <!-- And one tooltip: every element says what it is, and this shows it. -->
 <Tooltips />
 <!-- The password, when a server asks for it again before a change that would
-     outlast a paired desktop (see `lib/proof.svelte.ts`). -->
+     outlast a paired desktop (see `lib/ui/proof.svelte.ts`). -->
 <ProofDialog />
 <!-- This copy is too old for the computer holding the vault: the update,
      over whatever is on screen. -->

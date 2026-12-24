@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/markdown-paste.ts')
+const { module, close } = await load('/src/lib/editor/markdown-paste.ts')
 const { looksLikeMarkdown, markdownToPaste } = module
 
 const TABLE = '| Day | Miles |\n|---|---:|\n| Mon | 3 |\n| Tue | 5 |'

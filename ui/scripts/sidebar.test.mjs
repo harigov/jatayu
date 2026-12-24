@@ -2,7 +2,7 @@
 //
 // Per app and remembered; the peek on two delays, so a pointer crossing the
 // window's edge on its way to the app bar does not flash it open. See
-// `lib/sidebar.svelte.ts`.
+// `lib/shell/sidebar.svelte.ts`.
 
 import { load, makeCheck, stubBrowser } from './harness.mjs'
 
@@ -19,7 +19,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 })
 stubBrowser({})
 
-const { module, close } = await load('/src/lib/sidebar.svelte.ts', { svelte: true })
+const { module, close } = await load('/src/lib/shell/sidebar.svelte.ts', { svelte: true })
 const { sidebar } = module
 const { check, ok, finish } = makeCheck()
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))

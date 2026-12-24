@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: m, close } = await load('/src/lib/page-ask.ts')
+const { module: m, close } = await load('/src/lib/assistant/page-ask.ts')
 const { splitPageAsk, pageAskLabel, isWebUrl } = m
 
 const BEGIN =

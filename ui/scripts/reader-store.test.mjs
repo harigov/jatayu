@@ -52,15 +52,15 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/reader.svelte.ts',
+    '/src/lib/reader/reader.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
-    '/src/lib/files.svelte.ts',
-    '/src/lib/library.svelte.ts',
-    '/src/lib/screen.svelte.ts',
-    '/src/lib/onscreen.ts',
-    '/src/lib/agent.svelte.ts',
-    '/src/lib/notify.svelte.ts',
+    '/src/lib/files/files.svelte.ts',
+    '/src/lib/library/library.svelte.ts',
+    '/src/lib/shell/screen.svelte.ts',
+    '/src/lib/shell/onscreen.ts',
+    '/src/lib/assistant/agent.svelte.ts',
+    '/src/lib/ui/notify.svelte.ts',
   ],
   { svelte: true },
 )

@@ -38,9 +38,10 @@
 //!   vault, meaningless outside it.
 //! - `check` raises no change itself: the command answering `Done` does.
 
-use super::plaid::{self, Host, ItemAdded, LinkProgress, Plaid};
+use super::plaid::{self, ItemAdded, LinkProgress, Plaid};
 use super::refresh::{self, environment_problem};
 use crate::error::{CommandError, CommandResult, codes};
+use crate::http::Origin;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::id::BankLinkId;
@@ -122,7 +123,7 @@ pub async fn start(
     vault: &Arc<Vault>,
     relink: Option<BankLinkId>,
 ) -> CommandResult<LinkStart> {
-    start_at(svc, vault, &Host::Plaid, relink).await
+    start_at(svc, vault, &Origin::Real, relink).await
 }
 
 pub async fn check(
@@ -130,7 +131,7 @@ pub async fn check(
     vault: &Arc<Vault>,
     session: &str,
 ) -> CommandResult<LinkCheck> {
-    check_at(svc, vault, &Host::Plaid, session).await
+    check_at(svc, vault, &Origin::Real, session).await
 }
 
 /// Forget a session. A no-op for one that is not there.
@@ -142,7 +143,7 @@ pub fn cancel(svc: &Service, session: &str) {
 pub(crate) async fn start_at(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    host: &Host,
+    host: &Origin,
     relink: Option<BankLinkId>,
 ) -> CommandResult<LinkStart> {
     // Asked now rather than when the link is stored: a person should not
@@ -212,7 +213,7 @@ pub(crate) async fn start_at(
 pub(crate) async fn check_at(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    host: &Host,
+    host: &Origin,
     session: &str,
 ) -> CommandResult<LinkCheck> {
     let now = svc.now();
@@ -274,7 +275,7 @@ pub(crate) async fn check_at(
 async fn added(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    host: &Host,
+    host: &Origin,
     plaid: &Plaid,
     environment: PlaidEnvironment,
     items: Vec<ItemAdded>,
@@ -336,7 +337,7 @@ async fn added(
 async fn relinked(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
-    host: &Host,
+    host: &Origin,
     id: BankLinkId,
 ) -> CommandResult<LinkCheck> {
     {
@@ -663,7 +664,7 @@ mod tests {
 
         let id = session_id();
         insert(&svc, &id, svc.now(), None);
-        let nowhere = Host::Fake("http://127.0.0.1:1".into());
+        let nowhere = Origin::Fake("http://127.0.0.1:1".into());
         assert!(check_at(&svc, &vault, &nowhere, &id).await.is_err());
         assert!(has_session(&svc, &id), "a poll that could not get through keeps the session");
 

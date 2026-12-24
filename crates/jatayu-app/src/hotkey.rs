@@ -76,6 +76,8 @@ use linux as platform;
 mod macos;
 #[cfg(target_os = "macos")]
 use macos as platform;
+#[cfg(not(target_os = "linux"))]
+mod no_portal;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod other;
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

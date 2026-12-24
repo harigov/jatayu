@@ -1,14 +1,14 @@
 // Behaviour checks for `nextRovingIndex` -- the pure arithmetic behind
 // `rovingFocus`'s Home/End/PageUp/PageDown/arrow-key movement, shared by the
 // DOM sweep (over whatever `VirtualList` has drawn) and the virtualized path
-// (over the whole data set). See `lib/roving.ts`'s own doc, "Virtualized
+// (over the whole data set). See `lib/ui/roving.ts`'s own doc, "Virtualized
 // lists", for why a row not currently rendered still has to be reachable by
 // index alone -- finding 6.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: roving, close } = await load('/src/lib/roving.ts')
+const { module: roving, close } = await load('/src/lib/ui/roving.ts')
 const { nextRovingIndex } = roving
 
 // ── A single-column list -- the journal, a mailbox's thread list ────────

@@ -27,9 +27,7 @@
 //! into this build's records, so a newer server's still read; what the card
 //! shows of them is built by plain functions, tested without an app.
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{LazyLock, Mutex, MutexGuard};
+use std::sync::LazyLock;
 
 use jatayu_core::meeting::talk::{Voice, VoiceLevel};
 use jatayu_service::Ctx;
@@ -40,17 +38,16 @@ use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::panel::held::Cards;
 use crate::panel::settings::Route;
+use crate::panel::words::{EXPIRE, clip, expiry, sentence};
 use crate::panel::{
-    self, Action, Block, Decision, Expiry, Kind, NoteCard, Owner, Panel, Proposal, Tone, VoiceShare,
+    self, Action, Block, Decision, Kind, NoteCard, Owner, Panel, Proposal, Tone, VoiceShare,
 };
 use crate::state::AppState;
 
 /// Who the service is told is calling: the panel's own window.
 const CALLER: &str = "panel";
-
-/// What the hub tells this module when a card's time is up.
-const EXPIRE: &str = "expire";
 
 /// How long the card stays once every action item is decided.
 const SORTED_MS: u64 = 4_000;
@@ -93,21 +90,7 @@ struct Held {
 
 /// Every notes card that is up, by card id. See `mailcard`'s own for why a
 /// static.
-static CARDS: LazyLock<Mutex<HashMap<String, Held>>> = LazyLock::new(Mutex::default);
-
-fn cards() -> MutexGuard<'static, HashMap<String, Held>> {
-    CARDS.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// How many times the vault has locked. Read when a card is offered and
-/// again, under [`CARDS`]' lock, just before it goes up: reading the action
-/// items waits on the service, and a lock in the meantime must not be
-/// followed by a card naming the meeting. A count, not a look at the vault,
-/// because a window on another computer's vault has no vault here to look
-/// at; the lock reaches [`on_locked`] all the same. Bumped under the same
-/// lock, so either the card is refused or it is up before [`on_locked`]
-/// takes everything down.
-static LOCKS: AtomicU64 = AtomicU64::new(0);
+static CARDS: LazyLock<Cards<Held>> = LazyLock::new(|| Cards::new(Owner::Notes));
 
 fn card_id(recording_id: &str) -> String {
     format!("notes:{recording_id}")
@@ -127,7 +110,7 @@ pub fn offer(app: &AppHandle, notification: &Notification) -> bool {
     if settings.notes != Route::Panel {
         return false;
     }
-    let locks = LOCKS.load(Ordering::SeqCst);
+    let locks = CARDS.epoch();
     let (app, notes, notification) = (app.clone(), notes.clone(), notification.clone());
     tauri::async_runtime::spawn(async move {
         // GSettings waits on the settings daemon: not on the runtime.
@@ -156,7 +139,7 @@ pub fn on_panel_action(app: &AppHandle, id: &str, action: &str, text: Option<Str
     }
     match action {
         "acceptAll" => {
-            let pending = cards().get(id).map(undecided).unwrap_or_default();
+            let pending = CARDS.lock().get(id).map(undecided).unwrap_or_default();
             decide(app, id, pending, true);
         }
         "open" => open(app, id),
@@ -168,13 +151,9 @@ pub fn on_panel_action(app: &AppHandle, id: &str, action: &str, text: Option<Str
 }
 
 /// The vault locked: take every notes card down, and any being put up stays
-/// down (see [`LOCKS`]).
+/// down (see [`Cards`]).
 pub fn on_locked(app: &AppHandle) {
-    let mut cards = cards();
-    LOCKS.fetch_add(1, Ordering::SeqCst);
-    cards.clear();
-    drop(cards);
-    panel::dismiss_owner(app, Owner::Notes);
+    CARDS.on_locked(app);
 }
 
 /// The notification a card stands in for, on to the window as `events.rs`
@@ -220,12 +199,8 @@ async fn put_up(
         seconds,
     };
     let drawn = card(&held);
-    let mut cards = cards();
-    if LOCKS.load(Ordering::SeqCst) != locks {
-        return;
-    }
-    cards.insert(id, held);
-    panel::show(app, drawn);
+    // A card already up is replaced.
+    CARDS.put_up(app, id, held, locks, false, |_| drawn);
 }
 
 /// The pending task proposals made from the note: those about it, and any of
@@ -259,27 +234,14 @@ async fn action_items(
     Ok(found)
 }
 
-/// Change the card `id` as this module holds it, and draw it again. False,
-/// and `edit` not run, if it is no longer up. See `mailcard::change`.
+/// Change the card `id` as this module holds it, and draw it again. See
+/// [`Cards::change`].
 fn change(app: &AppHandle, id: &str, edit: impl FnOnce(&mut Held)) -> bool {
-    let mut cards = cards();
-    let Some(held) = cards.get_mut(id) else { return false };
-    if panel::get(app, id).is_none() {
-        cards.remove(id);
-        return false;
-    }
-    edit(held);
-    let drawn = card(held);
-    if !panel::update(app, id, move |shown| *shown = drawn) {
-        cards.remove(id);
-        return false;
-    }
-    true
+    CARDS.change(app, id, edit, card)
 }
 
 fn take_down(app: &AppHandle, id: &str) {
-    cards().remove(id);
-    panel::dismiss(app, id);
+    CARDS.remove(app, id);
 }
 
 /// The card's time ran out: down it goes, and what was not decided stays a
@@ -287,8 +249,7 @@ fn take_down(app: &AppHandle, id: &str) {
 /// notification it stood in for goes on to the window now ([`hand_on`]), so
 /// that the notes are still announced where announcements are kept.
 fn expire(app: &AppHandle, id: &str) {
-    let held = cards().remove(id);
-    panel::dismiss(app, id);
+    let held = CARDS.remove(app, id);
     if let Some(held) = held.filter(untouched) {
         hand_on(app, held.notification);
     }
@@ -297,7 +258,7 @@ fn expire(app: &AppHandle, id: &str) {
 /// The note in the main window, and the card down. What was not decided stays
 /// a proposal.
 fn open(app: &AppHandle, id: &str) {
-    let note = cards().get(id).map(|held| held.notice.note_id.clone());
+    let note = CARDS.lock().get(id).map(|held| held.notice.note_id.clone());
     let Some(note) = note else { return };
     if let Err(e) = crate::windows::open_item(app, "note", &note) {
         tracing::debug!(error = %e, "a notes card could not open its note");
@@ -469,10 +430,6 @@ fn card(held: &Held) -> Panel {
     panel
 }
 
-fn expiry(after_ms: u64) -> Expiry {
-    Expiry { after_ms, action: EXPIRE.into(), remaining_ms: 0, held: false }
-}
-
 /// The rows of who spoke, from `voices` (most first). With more than
 /// [`MOST_VOICES`], the last row is everybody left over, counted together
 /// with no level: theirs do not add up to one. The person themself always
@@ -633,25 +590,6 @@ fn due_words(due: Date, today: Date) -> String {
         2..=6 => due.strftime("%a").to_string(),
         _ if due.year() == today.year() => due.strftime("%a %-d %b").to_string(),
         _ => due.strftime("%-d %b %Y").to_string(),
-    }
-}
-
-/// `text` cut to `most` characters, with an ellipsis where it was cut.
-fn clip(text: &str, most: usize) -> String {
-    if text.chars().count() <= most {
-        return text.to_string();
-    }
-    let cut: String = text.chars().take(most).collect();
-    format!("{}\u{2026}", cut.trim_end())
-}
-
-/// A service's error as a card says it: a sentence, capitalised.
-fn sentence(message: &str) -> String {
-    let message = message.trim();
-    let mut chars = message.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => "Something went wrong".into(),
     }
 }
 

@@ -14,8 +14,8 @@
   import { APP_ORDER, APPS, type Section } from '../../lib/apps'
   import { app } from '../../lib/state.svelte'
   import { errorMessage } from '../../lib/errors'
-  import { onboarding, type StepProps } from '../../lib/onboarding.svelte'
-  import Icon from '../Icon.svelte'
+  import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
+  import Icon from '../ui/Icon.svelte'
   import FeedPicks from './FeedPicks.svelte'
 
   let { done }: StepProps = $props()

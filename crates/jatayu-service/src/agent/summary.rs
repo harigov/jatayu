@@ -4,117 +4,20 @@ use super::*;
 ///
 /// Reads the shape every mutating tool returns -- see `done` in the core --
 /// and falls back to saying nothing rather than dumping JSON at somebody.
-/// The tools this file declares itself each have a shape of their own, and
-/// a line of their own: how far through a plan is, which page was read,
-/// where the weather is for.
+/// The tools the service declares each have a shape of their own, and a line
+/// of their own in their [`service_tools::ServiceTool`]: how far through a
+/// plan is, which page was read, where the weather is for.
 pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
     let Some(result) = output.as_json() else {
         return output.as_text().unwrap_or_default().chars().take(120).collect();
     };
     let str_of = |key: &str| result.get(key).and_then(|v| v.as_str()).unwrap_or_default();
-    if crate::browser::is_tool(tool) {
-        return crate::browser::summarise(result);
-    }
-    if crate::tab::is_tool(tool) {
-        return crate::tab::summarise(result);
-    }
-    if crate::connections::tools::is_tool(tool) {
-        return crate::connections::tools::summarise(tool, result);
-    }
-    if crate::desk::screen_tools::is_tool(tool) {
-        return crate::desk::screen_tools::summarise(result);
-    }
-    if crate::images::tools::is_tool(tool) {
-        return crate::images::tools::summarise(result);
-    }
-    if crate::notices::tools::is_tool(tool) {
-        return crate::notices::tools::summarise(tool, result);
-    }
-    if tool == tools::LOAD_TOOLS {
-        return kits::summarise(result);
+    // The tools the service declares each say their own line -- see
+    // [`service_tools`].
+    if let Some(spec) = service_tools::spec(tool) {
+        return (spec.summary)(tool, result);
     }
     match tool {
-        ASK_OWNER => {
-            return match result.get("answer").and_then(Value::as_str) {
-                Some(answer) => {
-                    format!("answered: {}", answer.chars().take(100).collect::<String>())
-                }
-                None => "no answer".to_string(),
-            };
-        }
-        UPDATE_PLAN => {
-            let steps = result.get("steps").and_then(Value::as_u64).unwrap_or_default();
-            let done = result.get("done").and_then(Value::as_u64).unwrap_or_default();
-            return format!("{done} of {steps} done");
-        }
-        OFFER_CHOICES => {
-            let options = result.get("options").and_then(Value::as_u64).unwrap_or_default();
-            return format!("{options} options");
-        }
-        // The card's own words say it; the note is for the model.
-        END_VOICE_MODE | START_DICTATION => return String::new(),
-        TYPE_TEXT => return str_of("typed").trim().to_string(),
-        // What was done to what is selected is in their window; what was
-        // written is shown, as what is typed is. A text held back to be shown
-        // first is not yet either.
-        REWRITE_SELECTION if result.get("replaced") == Some(&Value::Bool(true)) => {
-            return "Rewrote the selection".to_string();
-        }
-        WRITE_MESSAGE if !str_of("typed").is_empty() => {
-            return str_of("typed").trim().to_string();
-        }
-        REWRITE_SELECTION | WRITE_MESSAGE => return "Not typed yet".to_string(),
-        SUMMARIZE_THREAD | READ_ALOUD | READ_BRIEF => {
-            return str_of("title").trim().chars().take(120).collect();
-        }
-        MEETING_BRIEF => {
-            let title = result.pointer("/untrusted_text/title").and_then(Value::as_str);
-            return title.unwrap_or_default().trim().chars().take(120).collect();
-        }
-        REMEMBER_PRONUNCIATION => {
-            let (word, say) = (str_of("word").trim(), str_of("say").trim());
-            return if say.is_empty() {
-                format!("{word}: as the voice would say it")
-            } else {
-                format!("{word}: {say}")
-            };
-        }
-        READ_WEB_PAGE => {
-            let title = str_of("title").trim();
-            if !title.is_empty() {
-                return title.chars().take(120).collect();
-            }
-            return webpage::parse(str_of("url"))
-                .ok()
-                .and_then(|u| u.host_str().map(str::to_string))
-                .unwrap_or_default();
-        }
-        GET_WEATHER => {
-            // The place alone, as before, when there is no `current` to add
-            // to it -- a result the core itself never sends, but a model's
-            // malformed tool output is not this function's business to
-            // refuse. Otherwise a glance at the card is enough to read the
-            // temperature and the sky without opening it: "Lisbon,
-            // Washington, United States — 61°F, partly cloudy".
-            let place = str_of("place");
-            let Some(current) = result.get("current").filter(|c| !c.is_null()) else {
-                return place.to_string();
-            };
-            let condition = current.get("condition").and_then(Value::as_str).unwrap_or_default();
-            let unit = result
-                .get("units")
-                .and_then(|u| u.get("temperature"))
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            return match current.get("temperature").and_then(Value::as_f64) {
-                Some(t) if !condition.is_empty() => {
-                    format!("{place} — {}{unit}, {condition}", t.round() as i64)
-                }
-                Some(t) => format!("{place} — {}{unit}", t.round() as i64),
-                None if !condition.is_empty() => format!("{place} — {condition}"),
-                None => place.to_string(),
-            };
-        }
         // The core's own answer for these says `started research <question>`
         // through the fallback below, which reads like a log line. The
         // question is the useful part, and `name` already carries it cut to a
@@ -160,38 +63,6 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
                 "told them".to_string()
             } else {
                 format!("told them: {}", said.chars().take(100).collect::<String>())
-            };
-        }
-        SEARCH_IMAGES => {
-            return match result.get("count").and_then(Value::as_u64) {
-                Some(1) => "1 picture".into(),
-                Some(n) => format!("{n} pictures"),
-                None => String::new(),
-            };
-        }
-        SEARCH_PLACES => {
-            let count = result.get("count").and_then(Value::as_u64).unwrap_or_default();
-            let places = if count == 1 { "1 place".to_string() } else { format!("{count} places") };
-            let near = str_of("near").trim();
-            return if near.is_empty() { places } else { format!("{places} near {near}") };
-        }
-        GET_DIRECTIONS => {
-            // A route: how long and how far, which is the answer. Transit:
-            // how many ways there are, since each has its own times.
-            if let Some(options) = result.get("options").and_then(Value::as_array) {
-                return match options.len() {
-                    0 => "no connections found".into(),
-                    1 => "1 connection".into(),
-                    n => format!("{n} connections"),
-                };
-            }
-            let duration = str_of("duration").trim();
-            let distance = str_of("distance").trim();
-            return match (duration.is_empty(), distance.is_empty()) {
-                (false, false) => format!("{duration}, {distance}"),
-                (false, true) => duration.to_string(),
-                (true, false) => distance.to_string(),
-                (true, true) => String::new(),
             };
         }
         // A follow job is called "Following Paseo"; stopping it reads as
@@ -288,16 +159,5 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
         }
         _ => {}
     }
-    let action = str_of("action");
-    let kind = str_of("kind");
-    let name = str_of("name");
-    if action.is_empty() {
-        // A read. The count is the only interesting thing about it.
-        return match result.get("count").and_then(|v| v.as_u64()) {
-            Some(1) => "1 result".into(),
-            Some(n) => format!("{n} results"),
-            None => String::new(),
-        };
-    }
-    format!("{action} {kind} {name}").trim().to_string()
+    service_tools::plain(tool, result)
 }

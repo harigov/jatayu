@@ -1,0 +1,22 @@
+[package]
+name = "jatayu-service-infer"
+description = "Jatayu's local engines in processes of their own: the worker protocol and the pool"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+jatayu-core.workspace = true
+jatayu-service-base.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+# Starting a worker (`spawn.rs`) and ending its process group (`lane.rs`).
+# Workers need Unix sockets; elsewhere the pool is a stand-in.
+[target.'cfg(unix)'.dependencies]
+jatayu-os.workspace = true
+libc = "0.2"

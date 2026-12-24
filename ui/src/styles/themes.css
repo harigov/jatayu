@@ -2,7 +2,7 @@
  *
  * One block per theme, each setting every token in the contract at the foot
  * of `theme.css` and nothing else. The list of themes -- names, light or
- * dark, the order Settings shows them in -- is `THEMES` in `lib/themes.ts`;
+ * dark, the order Settings shows them in -- is `THEMES` in `lib/ui/themes.ts`;
  * `scripts/themes.test.mjs` holds the two to each other.
  *
  * Two kinds, told apart by the frame tokens alone, never by a selector in a

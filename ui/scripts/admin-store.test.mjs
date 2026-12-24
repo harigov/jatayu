@@ -38,7 +38,12 @@ const {
   modules: [storeModule, stateModule, apiModule, typesModule],
   close,
 } = await load(
-  ['/src/lib/admin.svelte.ts', '/src/lib/state.svelte.ts', '/src/lib/api.ts', '/src/lib/types.ts'],
+  [
+    '/src/lib/admin/admin.svelte.ts',
+    '/src/lib/state.svelte.ts',
+    '/src/lib/api.ts',
+    '/src/lib/types.ts',
+  ],
   { svelte: true },
 )
 const { admin } = storeModule

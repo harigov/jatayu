@@ -1,6 +1,17 @@
 //! The phone shell on Android.
 
-use tauri::WebviewWindow;
+use std::sync::Arc;
+
+use tauri::{AppHandle, WebviewWindow};
+
+use crate::phone;
+
+/// Backups go to a folder the person picked, which the service asks for here.
+pub fn install_folder_access(app: &AppHandle) {
+    jatayu_service::host::folders::set_folder_access(Arc::new(phone::folders::PhoneFolders::new(
+        app.clone(),
+    )));
+}
 
 /// What a freshly built window needs on Android: the context cpal asks for.
 pub fn window_built(window: &WebviewWindow) {

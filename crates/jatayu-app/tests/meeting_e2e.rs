@@ -37,10 +37,10 @@
 //! `en_US-amy-medium` and `en_US-ryan-high`, resampled to 16 kHz mono with
 //! `ffmpeg`, and played into the null sink with `paplay --device=...`
 //! while `cpal` captures its monitor through the same loopback path
-//! `capture.rs` uses in production -- `paplay`, not `pw-play`, and always
+//! `capture/` uses in production -- `paplay`, not `pw-play`, and always
 //! targeted at the null sink by name rather than left to resolve a
 //! (possibly stale) default, per this machine's own quirk noted in
-//! `capture.rs`'s `real_loopback_hears_a_played_tone` doc.
+//! `capture/tests.rs`'s `real_loopback_hears_a_played_tone` doc.
 //!
 //! # Summarising: stubbed
 //!
@@ -818,7 +818,7 @@ impl EventSink for OfferSink {
 /// that straight into a running capture, with no press. "Ask" raises an
 /// offer with `automatic: false`, which `offers::on_calendar_offer` never passes to
 /// `start_automatic` at all (see `offers::starts_automatically`, unit
-/// tested in `jatayu-app`'s own `offers.rs` for the plain decision); this
+/// tested in `jatayu-app`'s own `offers/` for the plain decision); this
 /// scenario proves the *consequence* of that decision by simply not calling
 /// `begin_headless` for it either, and checking nothing started.
 #[tokio::test]

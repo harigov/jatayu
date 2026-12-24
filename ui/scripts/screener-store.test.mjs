@@ -26,7 +26,7 @@ stubBrowser({
 const {
   modules: [screenerModule, stateModule],
   close,
-} = await load(['/src/lib/screener.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
+} = await load(['/src/lib/mail/screener.svelte.ts', '/src/lib/state.svelte.ts'], { svelte: true })
 
 const { screener } = screenerModule
 const { app } = stateModule

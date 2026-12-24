@@ -43,7 +43,7 @@ const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
  *  one may have changed. */
 const fresh = async ({ page }) => {
   await page.evaluate(async () => {
-    const { files } = await import('/src/lib/files.svelte.ts')
+    const { files } = await import('/src/lib/files/files.svelte.ts')
     files.setLayout('grid')
     files.openFolder('')
   })

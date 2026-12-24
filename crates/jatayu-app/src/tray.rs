@@ -192,13 +192,13 @@ pub struct Tray {
     /// having to resend them every time a recording starts or stops.
     last_items: Mutex<Vec<TrayItem>>,
     /// `Some(title)` while a meeting is being recorded. Not the interface's
-    /// to set -- see `capture.rs`, which is the one caller -- so it goes
+    /// to set -- see `capture/`, which is the one caller -- so it goes
     /// through its own method rather than through [`Tray::show`]'s `items`,
     /// the same way `SHOW_ID`/`QUIT_ID` are the shell's own rather than
     /// something a quick action could collide with.
     recording: Mutex<Option<String>>,
     /// `Some(title)` while an offer to take notes is waiting for an answer
-    /// -- the oldest one; see [`Tray::set_offer`] and `offers.rs`, which is
+    /// -- the oldest one; see [`Tray::set_offer`] and `offers`, which is
     /// the one caller.
     offer: Mutex<Option<String>>,
     /// The "show the next meeting" preference -- off by default, like every

@@ -33,7 +33,7 @@ stubBrowser({
 const {
   modules: [todoModule, stateModule, apiModule],
   close,
-} = await load(['/src/lib/todo.svelte.ts', '/src/lib/state.svelte.ts', '/src/lib/api.ts'], {
+} = await load(['/src/lib/todo/todo.svelte.ts', '/src/lib/state.svelte.ts', '/src/lib/api.ts'], {
   svelte: true,
 })
 const { todo } = todoModule

@@ -14,7 +14,7 @@
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module: quicktrack, close } = await load('/src/lib/quicktrack.ts')
+const { module: quicktrack, close } = await load('/src/lib/trackers/quicktrack.ts')
 const { describeQuickTrack, isRecordable, parseQuickTrack, readValue } = quicktrack
 
 const { check, finish } = makeCheck()

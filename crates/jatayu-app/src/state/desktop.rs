@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::AppState;
+use crate::audio::floor::Floor;
 use crate::mcp::Mcp;
 use crate::remote::{Remote, Session};
 use crate::sharing::Sharing;
@@ -29,7 +30,7 @@ pub(super) struct Shell {
     /// switch beside sharing and MCP, composed into the fan-out the same way.
     web: Arc<crate::web::WebAccess>,
     /// A meeting being recorded, or being started, for the life of the
-    /// capture. See `capture.rs`'s `CaptureSlot` and `meeting.rs`'s
+    /// capture. See `capture/handle.rs`'s `CaptureSlot` and `meeting.rs`'s
     /// `begin_headless`, which reserves this with `CaptureSlot::Starting`
     /// before it is ever `Some(CaptureSlot::Recording(_))` -- `meeting_start`
     /// refuses a second recording while this is `Some` at all, whichever
@@ -82,6 +83,16 @@ impl Shell {
 }
 
 impl AppState {
+    /// Everything that can have the microphone or the speakers here.
+    pub(crate) fn floor(&self) -> Floor<'_> {
+        Floor {
+            capture: Some(self.capture()),
+            voice: Some(self.voice()),
+            dictation: Some(self.dictation()),
+            listen: Some(self.listen()),
+        }
+    }
+
     /// The active (or starting) recording's slot -- what `meeting.rs`'s
     /// commands take a handle out of (`meeting_stop`) or check the presence
     /// of (`begin_headless`'s "already running" reservation, `meeting_status`).

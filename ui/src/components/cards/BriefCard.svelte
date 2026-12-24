@@ -1,0 +1,181 @@
+<script lang="ts">
+  // The newest brief, and the full one opening inside the card.
+
+  import { overview } from '../../lib/overview/overview.svelte'
+  import type { Widget } from '../../lib/boards/dashboard'
+  import { panels } from '../../lib/ui/panels.svelte'
+  import { briefs } from '../../lib/brief/brief.svelte'
+  import { briefDay, KIND_INFO } from '../../lib/brief/brief'
+  import { listening } from '../../lib/player/listen.svelte'
+  import { renderMarkdown } from '../../lib/editor/markdown'
+  import type { BriefKind, RoutineRun } from '../../lib/types'
+  import BriefStats from '../brief/BriefStats.svelte'
+  import BriefView from '../brief/BriefView.svelte'
+  import BriefTimeline from '../brief/BriefTimeline.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import Loading from '../ui/Loading.svelte'
+
+  const { widget }: { widget: Widget } = $props()
+
+  // The newest brief of any kind, drawn from the briefs store the Brief panel
+  // and Settings → Briefs share. The counts and the timeline are the digest
+  // the brief was written from, not another read of the calendar, so the
+  // card and the words it opens can never disagree.
+
+  const latestBrief = $derived(briefs.latest)
+
+  /** The brief "Make one now" makes when there is none: the evening one
+   *  after six, when a morning brief would be about a day nearly over. */
+  const firstKind = $derived<BriefKind>(new Date().getHours() >= 18 ? 'evening' : 'morning')
+
+  /** What the card says with no brief to show, naming when the next one
+   *  comes if one is switched on. */
+  const briefEmpty = $derived.by(() => {
+    const on = (['morning', 'evening', 'weekly'] as BriefKind[])
+      .map((k) => briefs.routineOf(k))
+      .find((r) => r?.enabled)
+    if (!on) {
+      return 'No brief yet. A brief is the day ahead in a few minutes: what matters most, who you are meeting, what is due.'
+    }
+    const when = on.when ? on.when.charAt(0).toLowerCase() + on.when.slice(1) : ''
+    return when
+      ? `No brief yet. The ${on.name.toLowerCase()} comes ${when}, or make one now.`
+      : 'No brief yet. Make one now to see what it says.'
+  })
+
+  /** Read a brief aloud in the player in the top bar, or stop if it already is. */
+  function listenToBrief(run: RoutineRun) {
+    if (briefs.isListening(run)) listening.stop()
+    else void briefs.listen(run)
+  }
+</script>
+
+{#if !briefs.enabled}
+  <p class="dim">Briefs aren’t available on this device.</p>
+{:else if latestBrief?.brief}
+  {@const run = latestBrief}
+  {@const b = latestBrief.brief}
+  {@const reading = briefs.isListening(run)}
+  <div class="brief">
+    {#if !overview.briefOpen}
+      <p class="eyebrow brief-eyebrow">{KIND_INFO[b.kind].name} · {briefDay(b.day)}</p>
+      <!-- The model's own sentence, **bold** and all: rendered, not shown
+           as the asterisks it was written with. `renderMarkdown` escapes
+           before it marks anything up. -->
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+      <div class="brief-headline">{@html renderMarkdown(b.headline)}</div>
+      <BriefStats digest={b.digest} compact />
+      {#if b.digest.sections.includes('schedule')}
+        <BriefTimeline digest={b.digest} compact />
+      {/if}
+    {/if}
+    <div class="brief-actions">
+      <button
+        class="btn btn-primary btn-sm"
+        aria-expanded={overview.briefOpen}
+        onclick={() => (overview.briefOpen = !overview.briefOpen)}
+      >
+        {overview.briefOpen ? 'Collapse' : 'Read'}
+      </button>
+      {#if !overview.briefOpen}
+        <button
+          class="btn btn-outline btn-sm"
+          aria-pressed={reading}
+          disabled={!listening.available}
+          title={listening.available
+            ? reading
+              ? 'Stop reading it aloud'
+              : 'Hear it, as it was written to be heard'
+            : 'Listening works on your computer for now.'}
+          onclick={() => listenToBrief(run)}
+        >
+          <Icon name={reading ? 'stop' : 'play'} size={13} />
+          {reading ? 'Stop' : 'Listen'}
+        </button>
+      {/if}
+    </div>
+    {#if !listening.available && !overview.briefOpen}
+      <p class="footnote">Listening works on your computer for now.</p>
+    {/if}
+    {#if overview.briefOpen}
+      <div class="brief-full">
+        <BriefView panel={widget.id} />
+      </div>
+    {/if}
+    {#if briefs.error}<p class="footnote">{briefs.error}</p>{/if}
+  </div>
+{:else if !briefs.loaded}
+  <Loading label="Reading your briefs…" />
+{:else}
+  <p class="dim">
+    {briefs.isMaking(firstKind)
+      ? `Making your ${KIND_INFO[firstKind].name.toLowerCase()}. It takes a minute or two.`
+      : briefEmpty}
+  </p>
+  <div class="brief-actions">
+    <button
+      class="btn btn-primary btn-sm"
+      disabled={briefs.isMaking(firstKind)}
+      onclick={() => void briefs.makeNow(firstKind)}
+    >
+      {briefs.isMaking(firstKind) ? 'Making it…' : 'Make one now'}
+    </button>
+    <button class="btn btn-sm" onclick={() => panels.openSettings('briefs')}>
+      Set up briefs
+    </button>
+  </div>
+  {#if briefs.error}<p class="footnote">{briefs.error}</p>{/if}
+{/if}
+
+<style>
+  /* ── Today's brief ──────────────────────────────────────────────── */
+
+  .brief {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+  .brief-eyebrow {
+    margin: 0;
+  }
+  /* The one sentence the brief opens on, set the way the page sets reading. */
+  .brief-headline {
+    color: var(--fg);
+    font-family: var(--font-read);
+    font-size: var(--text-lg);
+    line-height: var(--leading-snug);
+  }
+  .brief-headline :global(p) {
+    margin: 0;
+  }
+  .brief-headline :global(strong) {
+    font-weight: 650;
+  }
+  .brief-full {
+    margin-top: var(--sp-4);
+    padding-top: var(--sp-4);
+    border-top: 1px solid var(--border);
+  }
+  .brief-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-top: var(--sp-1);
+  }
+
+  .dim {
+    margin: 0;
+    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+
+  .footnote {
+    margin: var(--sp-3) 0 0;
+    color: var(--fg-faint);
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+  }
+</style>

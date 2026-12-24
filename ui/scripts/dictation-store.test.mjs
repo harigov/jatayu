@@ -32,7 +32,11 @@ const {
   modules: [dictationModule, stateModule, mockDictation],
   close,
 } = await load(
-  ['/src/lib/dictation.svelte.ts', '/src/lib/state.svelte.ts', '/src/lib/mock-dictation.ts'],
+  [
+    '/src/lib/voice/dictation.svelte.ts',
+    '/src/lib/state.svelte.ts',
+    '/src/lib/mock/mock-dictation.ts',
+  ],
   { svelte: true },
 )
 const { dictation } = dictationModule

@@ -1,4 +1,4 @@
-// What a key finds to press (`lib/offers.ts`).
+// What a key finds to press (`lib/ui/offers.ts`).
 //
 // Delete, done and undo are buttons in a bar, and a key presses the button. So
 // what is checked here is which button: the one drawn last, never one that is
@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/offers.ts')
+const { module, close } = await load('/src/lib/ui/offers.ts')
 const { offer, offered, offeredNew } = module
 
 const action = (id, more = {}) => ({ id, label: id, icon: 'tick', onclick() {}, ...more })

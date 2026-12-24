@@ -76,81 +76,21 @@ pub(super) async fn run_tool(
             .service
             .now()
             .to_zoned(jiff::tz::TimeZone::get(&zone).unwrap_or(jiff::tz::TimeZone::UTC));
-        // Held for the duration of the call so `mail_search` below can
-        // borrow from it -- `Service::mail_index` hands back an `Arc`, not
-        // a reference, and the `Arc` has to outlive `ctx`.
-        let mail_index = meta.service.mail_index();
-        // Likewise the documents' cache and index, for the document tools.
-        let documents =
-            meta.service.documents().ok().map(|state| {
-                crate::documents::ToolDocuments::new(&meta.service, state, vault.clone())
-            });
-        // Cloned out ahead of the closures below, which otherwise move the
-        // whole of `meta` and leave nothing for `ctx` to read afterwards.
-        let service = meta.service.clone();
-        let turn_id = meta.turn_id.clone();
-        let rate_limit = {
-            let service = service.clone();
-            move |origin: &MailOrigin| -> jatayu_core::error::Result<()> {
-                service.check_mail_rate_limit(origin, &turn_id).map_err(mail_rate_limit_error)
-            }
-        };
-        // See `ToolContext::after_mail_write`'s own doc: the one door a
-        // successful mail write here shares with a person's own click
-        // through `domains::mail` -- wakes the account's sync task and
-        // drops its cached unread counts, so the chat assistant's own
-        // archive or send is seen exactly as promptly as a person's own.
-        let after_mail_write = {
-            let service = service.clone();
-            move |account: jatayu_core::id::AccountId| {
-                service.notify_mail_write(account);
-            }
-        };
-        // See `jatayu_core::agent::tools::CalendarWriter`: the same
-        // functions a click in the calendar calls, for `create_event` and its
-        // siblings to reach an account's server through. Built before the
-        // closure below takes `service` for its own.
-        let calendar_writer = crate::domains::calendars::ToolCalendarWriter::new(service.clone());
-        // See `jatayu_core::agent::tools::MailSortingHook`: the service's
-        // tidy-pass preview and post-save re-sort work, for the mail
-        // category tools.
-        let mail_sorting = crate::domains::mailsorting::ToolMailSorting::new(service.clone());
-        // See `jatayu_core::agent::tools::ScreenerHook`: the same
-        // `screen_sender` work the command wraps, for the assistant's tool.
-        let mail_screener = crate::domains::mailscreener::ToolMailScreener::new(service.clone());
-        // See `agent::tools::mail`'s `respond_to_invite` and
-        // `jatayu_core::agent::tools::InviteResponder`'s own doc: the
-        // core cannot build an iTIP reply itself, so this closure is the
-        // one gate that lets it, calling straight back into the same
-        // function the `respond_to_invite` command wraps.
-        let invite_responder = move |message_id: jatayu_core::id::MailMessageId,
-                                     response: jatayu_core::mail::AttendeeResponse,
-                                     comment: Option<String>,
-                                     origin: MailOrigin|
-              -> jatayu_core::error::Result<()> {
-            crate::domains::mail::respond_to_invite_for_tool(
-                &service, message_id, response, comment, origin,
-            )
-        };
-        let ctx = ToolContext::new(&vault, now.date(), &zone)
-            .with_conversation(meta.conversation)
-            .with_unattended(meta.unattended)
-            .with_follow_up(meta.follow_up)
-            .with_withheld(&meta.withheld)
-            .with_caller(ToolCaller::Assistant { conversation: meta.conversation })
-            .with_mail_search(mail_index.as_deref())
-            .with_documents(documents.as_ref().map(|d| d as &dyn jatayu_core::documents::Documents))
-            .with_assistant_provider(assistant_provider)
-            .with_mail_rate_limit(&rate_limit)
-            .with_after_mail_write(&after_mail_write)
-            .with_mail_sorting(&mail_sorting)
-            .with_mail_screener(&mail_screener)
-            .with_invite_responder(&invite_responder)
-            .with_calendar_writer(&calendar_writer)
-            .with_drafting(meta.drafting.clone());
-        let result = tools::dispatch(&ctx, name, &arguments).map(|mut value| {
-            crate::websearch::settle_cover(&vault, cover, &mut value);
-            value
+        // One rate-limit turn for every call of this one.
+        let host = ToolHost::new(&meta.service, &vault, meta.turn_id.clone());
+        let result = host.context(&vault, now.date(), &zone, |ctx| {
+            let ctx = ctx
+                .with_conversation(meta.conversation)
+                .with_unattended(meta.unattended)
+                .with_follow_up(meta.follow_up)
+                .with_withheld(&meta.withheld)
+                .with_caller(ToolCaller::Assistant { conversation: meta.conversation })
+                .with_assistant_provider(assistant_provider)
+                .with_drafting(meta.drafting.clone());
+            tools::dispatch(&ctx, name, &arguments).map(|mut value| {
+                crate::websearch::settle_cover(&vault, cover, &mut value);
+                value
+            })
         });
         // The core's `start_research` only writes the queued record -- it
         // has no worker to ring. The job should begin as this turn ends, not

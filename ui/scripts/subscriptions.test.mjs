@@ -1,4 +1,4 @@
-// `lib/subscriptions.ts`: which part of the pane each subscription is in,
+// `lib/money/subscriptions.ts`: which part of the pane each subscription is in,
 // what is worth a look, and the sentences about it.
 
 import { load, makeCheck } from './harness.mjs'
@@ -8,7 +8,7 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 })
 
-const { module: subs, close } = await load('/src/lib/subscriptions.ts')
+const { module: subs, close } = await load('/src/lib/money/subscriptions.ts')
 const { check, ok, finish } = makeCheck()
 
 const sub = (key, over = {}) => ({

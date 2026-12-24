@@ -52,7 +52,7 @@ fn decoded(what: &str, text: &str) -> CommandResult<Vec<u8>> {
 
 impl PageRenderer for PhoneRenderer {
     fn name(&self) -> &'static str {
-        if cfg!(target_os = "ios") { "webkit" } else { "android-webview" }
+        super::platform::RENDERER
     }
 
     fn available(&self) -> bool {

@@ -1,12 +1,12 @@
 // The pure pieces of dreaming: ordinal words, the memory groups, and the
-// digest fold. See docs/plans/dreaming.md and `src/lib/dream.ts`.
+// digest fold. See docs/plans/dreaming.md and `src/lib/assistant/dream.ts`.
 //
 // No stores, no browser -- these are checked as the rules they are.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: dream, close } = await load('/src/lib/dream.ts')
+const { module: dream, close } = await load('/src/lib/assistant/dream.ts')
 const { ordinal, monthlySchedule, groupMemories, splitDigest, DIGEST_MARKER } = dream
 
 // ── Ordinal words ───────────────────────────────────────────────────────

@@ -31,21 +31,19 @@ use std::sync::{Arc, Mutex};
 use jatayu_core::ConversationId;
 use jatayu_core::agent::onscreen::OnScreen;
 use jatayu_service::agent::Typist;
-use jatayu_service::error::{CommandError, CommandResult, codes};
+use jatayu_service::error::CommandResult;
 use jatayu_service::voice::{VoiceEvent, VoiceInput, VoiceOutput};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::audio::engine::{AudioEngine, EngineEvent, EngineOptions, EngineSink};
+use crate::audio::floor::{Floor, Use};
 use crate::state::AppState;
 
 // What differs between the desktop shell and the phone's, picked once.
 //
 // Each shell's file supplies, with these names and signatures:
 //
-// * `claim_microphone`, the right to start a conversation: a desktop has a
-//   recording and dictation to refuse it for, a phone only another
-//   conversation;
 // * `stop_listening`, what a conversation takes over from whatever is being
 //   read aloud, since the speakers are its own;
 // * `voice_check`, whether what the microphone hears is checked for the
@@ -225,19 +223,12 @@ impl Held {
     }
 }
 
-/// The voice slot, for a conversation about to start: refused while one is
-/// already talking. All a phone checks -- it has no recording or dictation to
-/// hold the microphone -- and the last thing the desktop's `reserve` does.
-fn claim(voice: &Mutex<Option<VoiceHandle>>) -> CommandResult<()> {
-    let mut slot = voice.lock().unwrap();
-    if slot.is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "You are already talking to the assistant, or the last conversation has not quite ended.",
-        ));
-    }
-    *slot = Some(VoiceHandle::Starting(Held::default()));
-    Ok(())
+/// Take the right to start a conversation, or say why it cannot be had (see
+/// `audio::floor`), and claim the one voice slot.
+fn reserve(floor: &Floor<'_>) -> CommandResult<()> {
+    floor.take(Use::Conversation, |held| {
+        *held.voice() = Some(VoiceHandle::Starting(Held::default()));
+    })
 }
 
 /// Hand `message` to whatever is on the other end of the slot: the session, if
@@ -342,7 +333,7 @@ async fn begin(
     on_screen: Option<serde_json::Value>,
     outlet: Outlet,
 ) -> CommandResult<()> {
-    shell::claim_microphone(state)?;
+    reserve(&state.floor())?;
     if let Some(VoiceHandle::Starting(held)) = state.voice().lock().unwrap().as_mut() {
         held.window = window;
     }
@@ -684,10 +675,17 @@ pub async fn voice_set_screen(
 
 #[cfg(test)]
 mod tests {
+    use jatayu_service::error::codes;
+
     use super::*;
 
     fn slot() -> Mutex<Option<VoiceHandle>> {
         Mutex::new(None)
+    }
+
+    /// [`reserve`] with nothing but the voice slot to refuse it.
+    fn claim(voice: &Mutex<Option<VoiceHandle>>) -> CommandResult<()> {
+        reserve(&Floor { voice: Some(voice), ..Floor::default() })
     }
 
     #[test]

@@ -156,7 +156,7 @@ export async function stagePersona(page) {
   await page.evaluate(
     async ({ SAM, STUDIO }) => {
       const mod = window.__jl.mod
-      const { accounts } = await mod('/src/lib/accounts.svelte.ts')
+      const { accounts } = await mod('/src/lib/accounts/accounts.svelte.ts')
       if (!accounts.list.length) await accounts.refresh()
       const mail = globalThis.__jlMail
       if (mail) Object.assign(mail.ME, SAM)
@@ -185,7 +185,7 @@ export async function stagePersona(page) {
 export async function quietBadges(page) {
   await page.evaluate(async () => {
     const mod = window.__jl.mod
-    const { proposals } = await mod('/src/lib/proposals.svelte.ts')
+    const { proposals } = await mod('/src/lib/assistant/proposals.svelte.ts')
     const { api } = await mod('/src/lib/api.ts')
     // Answer what the mock's dreams proposed (off-persona: Ada Byron, Rafa…),
     // in the backend, so an unlock does not bring them back.
@@ -196,7 +196,7 @@ export async function quietBadges(page) {
       await proposals.refresh(true).catch(() => {})
     } catch {}
     try {
-      const { assistant } = await mod('/src/lib/assistant.svelte.ts')
+      const { assistant } = await mod('/src/lib/assistant/assistant.svelte.ts')
       // What it noticed and nobody answered yet, stood behind (the "True"
       // button's own call), so Needs attention has nothing left to ask.
       for (const m of (await api.memories().catch(() => [])) ?? []) {
@@ -207,7 +207,7 @@ export async function quietBadges(page) {
       await assistant.markSeen?.().catch(() => {})
     } catch {}
     try {
-      const { jobs } = await mod('/src/lib/jobs.svelte.ts')
+      const { jobs } = await mod('/src/lib/assistant/jobs.svelte.ts')
       await jobs.refresh?.().catch(() => {})
       await jobs.markSeen?.().catch(() => {})
     } catch {}
@@ -218,8 +218,8 @@ export async function quietBadges(page) {
 export async function stageProposals(page) {
   await page.evaluate(async (docs) => {
     const mod = window.__jl.mod
-    const { mockTextFile } = await mod('/src/lib/mock-files.ts')
-    const { files } = await mod('/src/lib/files.svelte.ts')
+    const { mockTextFile } = await mod('/src/lib/mock/mock-files.ts')
+    const { files } = await mod('/src/lib/files/files.svelte.ts')
     const db = globalThis.__jlFilesDb?.()
     for (const d of docs) {
       if (db?.files.some((f) => f.name === d.name)) continue

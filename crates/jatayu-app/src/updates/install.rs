@@ -28,10 +28,6 @@ use linux as platform;
 mod macos;
 #[cfg(target_os = "macos")]
 use macos as platform;
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-mod none;
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-use none as platform;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
 #[cfg(windows)]

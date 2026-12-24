@@ -21,7 +21,7 @@
  */
 import { untrack, type Component } from 'svelte'
 import { APP_ORDER, type Section, type SidebarSection } from './apps'
-import { pinned } from './appwindow'
+import { pinned } from './shell/appwindow'
 
 /** What is drawn in the stage, or over it, and loaded on first use. */
 export type ViewKey = Section | 'reader' | 'settings' | 'shortcuts'
@@ -29,23 +29,23 @@ export type ViewKey = Section | 'reader' | 'settings' | 'shortcuts'
 type Loader = () => Promise<{ default: Component }>
 
 const VIEWS: Record<ViewKey, Loader> = {
-  overview: () => import('../components/OverviewView.svelte'),
-  notes: () => import('../components/NotesView.svelte'),
-  todo: () => import('../components/TodoView.svelte'),
-  calendar: () => import('../components/CalendarView.svelte'),
-  library: () => import('../components/LibraryView.svelte'),
-  mail: () => import('../components/MailView.svelte'),
-  feed: () => import('../components/FeedView.svelte'),
-  money: () => import('../components/MoneyView.svelte'),
-  screentime: () => import('../components/ScreenTimeView.svelte'),
-  files: () => import('../components/FilesView.svelte'),
-  health: () => import('../components/HealthView.svelte'),
-  practice: () => import('../components/PracticeView.svelte'),
-  assistant: () => import('../components/AssistantView.svelte'),
-  journal: () => import('../components/JournalView.svelte'),
-  reader: () => import('../components/ReaderView.svelte'),
-  settings: () => import('../components/SettingsView.svelte'),
-  shortcuts: () => import('../components/ShortcutsHelp.svelte'),
+  overview: () => import('../components/overview/OverviewView.svelte'),
+  notes: () => import('../components/notes/NotesView.svelte'),
+  todo: () => import('../components/todo/TodoView.svelte'),
+  calendar: () => import('../components/calendar/CalendarView.svelte'),
+  library: () => import('../components/library/LibraryView.svelte'),
+  mail: () => import('../components/mail/MailView.svelte'),
+  feed: () => import('../components/feed/FeedView.svelte'),
+  money: () => import('../components/money/MoneyView.svelte'),
+  screentime: () => import('../components/screentime/ScreenTimeView.svelte'),
+  files: () => import('../components/files/FilesView.svelte'),
+  health: () => import('../components/health/HealthView.svelte'),
+  practice: () => import('../components/practice/PracticeView.svelte'),
+  assistant: () => import('../components/assistant/AssistantView.svelte'),
+  journal: () => import('../components/journal/JournalView.svelte'),
+  reader: () => import('../components/reader/ReaderView.svelte'),
+  settings: () => import('../components/settings/SettingsView.svelte'),
+  shortcuts: () => import('../components/shell/ShortcutsHelp.svelte'),
 }
 
 /** The sidebars that are a component of their own. The journal's is drawn by
@@ -53,17 +53,17 @@ const VIEWS: Record<ViewKey, Loader> = {
 type NavKey = Exclude<SidebarSection, 'journal'>
 
 const NAVS: Record<NavKey, Loader> = {
-  notes: () => import('../components/NotesNav.svelte'),
-  todo: () => import('../components/TodoNav.svelte'),
-  calendar: () => import('../components/CalendarNav.svelte'),
-  library: () => import('../components/LibraryNav.svelte'),
-  mail: () => import('../components/MailNav.svelte'),
-  feed: () => import('../components/FeedNav.svelte'),
-  money: () => import('../components/MoneyNav.svelte'),
-  screentime: () => import('../components/ScreenTimeNav.svelte'),
-  files: () => import('../components/FilesNav.svelte'),
-  health: () => import('../components/HealthNav.svelte'),
-  assistant: () => import('../components/AssistantNav.svelte'),
+  notes: () => import('../components/notes/NotesNav.svelte'),
+  todo: () => import('../components/todo/TodoNav.svelte'),
+  calendar: () => import('../components/calendar/CalendarNav.svelte'),
+  library: () => import('../components/library/LibraryNav.svelte'),
+  mail: () => import('../components/mail/MailNav.svelte'),
+  feed: () => import('../components/feed/FeedNav.svelte'),
+  money: () => import('../components/money/MoneyNav.svelte'),
+  screentime: () => import('../components/screentime/ScreenTimeNav.svelte'),
+  files: () => import('../components/files/FilesNav.svelte'),
+  health: () => import('../components/health/HealthNav.svelte'),
+  assistant: () => import('../components/assistant/AssistantNav.svelte'),
 }
 
 function hasNav(key: ViewKey): key is NavKey {

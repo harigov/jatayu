@@ -1,11 +1,11 @@
-// Behaviour checks for the mail home's pure wording -- see `lib/mailhome.ts`.
+// Behaviour checks for the mail home's pure wording -- see `lib/mail/mailhome.ts`.
 
 import assert from 'node:assert/strict'
 import { load, stubBrowser } from './harness.mjs'
 
 stubBrowser({ window: globalThis, location: new URL('http://localhost/'), navigator: true })
 
-const { module: lib, close } = await load('/src/lib/mailhome.ts')
+const { module: lib, close } = await load('/src/lib/mail/mailhome.ts')
 const {
   bulkSentence,
   recommendationText,

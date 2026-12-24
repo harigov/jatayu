@@ -1,4 +1,4 @@
-// `lib/moneyhome.ts`: the rules under Money's cards.
+// `lib/money/moneyhome.ts`: the rules under Money's cards.
 //
 // What goes quietly wrong here is a sum or a day: a flow whose two sides do
 // not add up, a month compared against the wrong day of the last one, a
@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: lib, close } = await load('/src/lib/moneyhome.ts')
+const { module: lib, close } = await load('/src/lib/money/moneyhome.ts')
 const {
   budgetRows,
   categoryColor,

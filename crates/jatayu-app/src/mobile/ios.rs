@@ -44,3 +44,6 @@ pub fn window_built(window: &tauri::WebviewWindow) {
         tracing::warn!(error = %e, "the webview was not there to lay out edge to edge");
     }
 }
+
+/// An iPhone has no folder for the app to be given.
+pub fn install_folder_access(_app: &tauri::AppHandle) {}

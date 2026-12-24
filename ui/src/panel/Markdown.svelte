@@ -3,7 +3,7 @@
   // first and then formats, so `{@html}` here cannot run anything the model
   // wrote. The same renderer the conversation in the main window uses; the
   // panel does not load that window's styles, so the ones below are its own.
-  import { renderMarkdown } from '../lib/markdown'
+  import { renderMarkdown } from '../lib/editor/markdown'
 
   let {
     text,

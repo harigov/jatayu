@@ -159,7 +159,7 @@ Android's back button is `adb shell input keyevent KEYCODE_BACK`.
 ## The phone layout
 
 One question decides it, asked of the screen: is it narrow (under 640 px), or
-short and not wide (a phone on its side)? `lib/phone.svelte.ts` answers it as
+short and not wide (a phone on its side)? `lib/phone/phone.svelte.ts` answers it as
 `phone.on` for script and `data-phone` on `<html>` for CSS. It is the screen's
 question, not the shell's: a phone's browser on web access gets the same
 layout. Which shell commands exist is `mobileShell` in `lib/api.ts`, a
@@ -174,7 +174,7 @@ separate matter (the mock takes `?mobile` to stand in for it).
   app's header" below.
 - **Bottom bar** (`BottomBar.svelte`): four apps the person chose and More.
   More opens every app, Settings and Lock, and "Edit bar" to choose the four
-  (`lib/phonebar.svelte.ts`, kept on the device). It steps aside while the
+  (`lib/phone/phonebar.svelte.ts`, kept on the device). It steps aside while the
   keyboard is up.
 - **Sidebar**: always folded on a phone, so it is a drawer from the left
   edge, opened by the top bar's button, closed by choosing a row, tapping the
@@ -184,8 +184,8 @@ separate matter (the mock takes `?mobile` to stand in for it).
   put it away. Its own app (Assistant) opens on a conversation -- the last
   one, else a new one -- and back shows the list of them.
 - **Back**: Android's back button, or on an iPhone a swipe in from the left
-  edge, closes whatever is topmost (`back` in `lib/phone.svelte.ts`). On
-  a swipe the page follows the finger (`lib/back-swipe.ts`), with what it was
+  edge, closes whatever is topmost (`back` in `lib/phone/phone.svelte.ts`). On
+  a swipe the page follows the finger (`lib/ui/back-swipe.ts`), with what it was
   opened over showing underneath, and goes the rest of the way or comes back
   when the finger lifts. A page is a box laid over the whole of its list
   (`position: absolute; inset: 0`), or the stage's own content, or something
@@ -207,7 +207,7 @@ compares desktop screenshots before and after.
 phone. It says what its header holds, and the top bar draws it:
 
 ```ts
-import { inTopBar } from '../lib/topbar.svelte'
+import { inTopBar } from '../lib/ui/topbar.svelte'
 
 inTopBar(() => ({
   title: 'All inboxes',
@@ -225,7 +225,7 @@ follows whatever it reads; `null` says this component has nothing on screen
 just now, and the newest component that has something has the bar. A screen
 that says nothing gets its app's name. A pane -- one of several an app swaps
 under one heading -- has no bar of its own: it adds its buttons to its page's
-with `alsoInTopBar(() => [...actions])`. `lib/topbar.ts` has every field with
+with `alsoInTopBar(() => [...actions])`. `lib/ui/topbar.ts` has every field with
 what it is for; these are the rules:
 
 - **Title and detail** are what the desktop's header says: where this is, and
@@ -301,7 +301,7 @@ drawn anywhere else.
 
 **The list bar.** What is over a list -- which part of it is shown, which
 week, narrowed how, in what order -- is one bar in every app:
-`<ListBar {spec} />` with a `ListBarSpec` (`lib/list-bar.ts`). Beside a
+`<ListBar {spec} />` with a `ListBarSpec` (`lib/ui/list-bar.ts`). Beside a
 pointer it is drawn over the list; on a phone the page says
 `inTopBar(() => toTopBar(spec))` for its list, and the same spec is the top
 bar, so the two never drift apart:
@@ -327,7 +327,7 @@ list that draws a filter row, a dropdown, a view switch or toggles of its own.
 
 **A list and what was opened from it.** A desktop app shows them side by
 side; a phone shows the list, then the opened thing over the whole screen.
-`details` in `lib/phone.svelte.ts` keeps one flag per app: call
+`details` in `lib/phone/phone.svelte.ts` keeps one flag per app: call
 `details.open('<section>')` when the person opens something from the list,
 give the opened thing's `inTopBar` a `back` that calls
 `details.close('<section>')`, and render one or the other when
@@ -355,7 +355,7 @@ an app's own has to.
   check reports anything under 24.
 - Nothing only on hover. A row's actions that appear on hover are always
   shown on a phone, or are in its long-press menu (`contextmenu` -- Android
-  fires it on a long press, and `lib/longpress.ts` raises it on iOS, whose
+  fires it on a long press, and `lib/ui/longpress.ts` raises it on iOS, whose
   webview does not).
 - No keyboard hints (`<kbd>` is hidden on a phone, and a `title` with a
   shortcut is never the only label).
@@ -377,7 +377,7 @@ change to every app; make it deliberately, not as part of one app's pass.
 Two shared pieces, so every list behaves alike.
 
 **`SwipeRow`** wraps one row of a list: `<SwipeRow toRight={...} toLeft={...}>`.
-Each side offers up to two `SwipeAction`s (`lib/swipe.ts`): a short swipe does
+Each side offers up to two `SwipeAction`s (`lib/ui/swipe.ts`): a short swipe does
 the first, a long one the second, and what letting go would do is drawn
 behind the row, in the action's colour, filling in once it is far enough. Give
 `goes: true` to an action that takes the row out of its list, so the row
@@ -719,7 +719,7 @@ In Jatayu opened in a phone's browser or from its home screen there is no such
 permission to ask for, and an iPhone may still suspend the page. The page says
 it plays and records (`navigator.audioSession`), and a conversation cut off
 while it was out of sight is started again, once, when it is seen
-(`ui/src/lib/voice-resume.ts`).
+(`ui/src/lib/voice/voice-resume.ts`).
 
 This needs a real phone to test: an emulator and a simulator neither lock the
 way a phone does nor keep an app's process as one does, and a foreground
@@ -803,7 +803,7 @@ What is the iPhone's own:
   keyboard as it follows the finger. The setting does nothing on a desktop.
 - **The keyboard** is noticed from `visualViewport`, looked at again once it
   has finished sliding in; iOS scrolls the field into sight itself.
-- **Long press**: WKWebView fires no `contextmenu`, so `lib/longpress.ts`
+- **Long press**: WKWebView fires no `contextmenu`, so `lib/ui/longpress.ts`
   raises one from a half-second hold.
 - **The icon** is `icons/icon-ios.svg`, the tile alone and full bleed,
   flattened onto its midnight (iOS draws the corners; the App Store refuses

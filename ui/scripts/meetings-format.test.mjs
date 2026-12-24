@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: fmt, close } = await load('/src/lib/meetings-format.ts')
+const { module: fmt, close } = await load('/src/lib/meetings/meetings-format.ts')
 const {
   describeSpeech,
   draftStageLabel,

@@ -1,8 +1,8 @@
-// A note written as Mail's editor takes it (`lib/note-mail.ts`).
+// A note written as Mail's editor takes it (`lib/notes/note-mail.ts`).
 import { load, makeCheck } from './harness.mjs'
 
 const { check, finish } = makeCheck()
-const { module: m, close } = await load('/src/lib/note-mail.ts')
+const { module: m, close } = await load('/src/lib/notes/note-mail.ts')
 
 const t = (text, ...marks) => ({ type: 'text', text, ...(marks.length ? { marks } : {}) })
 const p = (...content) => ({ type: 'paragraph', content })

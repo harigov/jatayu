@@ -44,12 +44,11 @@ use other as platform;
 /// on what it builds.
 pub fn popup_builder<'a>(
     app: &'a tauri::AppHandle,
-    label: &str,
-    page: &str,
+    popup: &Popup,
     title: &str,
     (width, height): (f64, f64),
 ) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
-    tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(page.into()))
+    tauri::WebviewWindowBuilder::new(app, popup.label, tauri::WebviewUrl::App(popup.page.into()))
         .title(title)
         .inner_size(width, height)
         .decorations(false)
@@ -64,4 +63,35 @@ pub fn popup_builder<'a>(
 /// once, right after building it; it is done on the main thread.
 pub fn float_over_full_screen(window: &tauri::WebviewWindow) {
     platform::float_over_full_screen(window);
+}
+
+/// One of the floating windows over other applications.
+pub(crate) struct Popup {
+    pub(crate) label: &'static str,
+    /// The page of the interface it loads.
+    pub(crate) page: &'static str,
+    /// The service commands its page may run through `call`; see
+    /// `crate::guard`.
+    pub(crate) service_calls: &'static [&'static str],
+}
+
+pub(crate) const WRITING: Popup = Popup {
+    label: crate::writing::LABEL,
+    page: "writing.html",
+    service_calls: &["rewrite_selection", "ask_assistant", "settle_writing_assist"],
+};
+
+pub(crate) const VOICE_TYPING: Popup =
+    Popup { label: crate::voicetyping::pill::LABEL, page: "voice-typing.html", service_calls: &[] };
+
+pub(crate) const PANEL: Popup =
+    Popup { label: crate::panel::window::LABEL, page: "panel.html", service_calls: &[] };
+
+/// Every floating window. A new one is a row here, a capability file, its
+/// page and the page's entry in `ui/vite.config.ts`.
+pub(crate) const POPUPS: [Popup; 3] = [WRITING, VOICE_TYPING, PANEL];
+
+/// Whether `label` is a floating window's.
+pub(crate) fn is_popup(label: &str) -> bool {
+    POPUPS.iter().any(|popup| popup.label == label)
 }

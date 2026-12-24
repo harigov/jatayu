@@ -94,8 +94,8 @@ const openPlayer = (title) => async (ctx) => {
  */
 const playQueued = (title) => async (ctx) => {
   await ctx.page.evaluate(async (title) => {
-    const { upnext } = await import('/src/lib/upnext.svelte.ts')
-    const { player } = await import('/src/lib/player.svelte.ts')
+    const { upnext } = await import('/src/lib/feed/upnext.svelte.ts')
+    const { player } = await import('/src/lib/player/player.svelte.ts')
     await upnext.load()
     const item = upnext.items.find((i) => i.entry.title.startsWith(title))
     if (item) await player.playItem(item)
@@ -121,8 +121,8 @@ const inPlayer = (page) => page.getByRole('complementary', { name: 'Player' })
  */
 const intoAd = async ({ page, settle }) => {
   await page.evaluate(async () => {
-    const { topics } = await import('/src/lib/topics.svelte.ts')
-    const { player } = await import('/src/lib/player.svelte.ts')
+    const { topics } = await import('/src/lib/player/topics.svelte.ts')
+    const { player } = await import('/src/lib/player/player.svelte.ts')
     for (let i = 0; i < 40 && topics.ads.length === 0; i++) {
       await new Promise((done) => setTimeout(done, 100))
     }

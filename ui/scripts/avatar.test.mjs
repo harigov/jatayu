@@ -1,9 +1,9 @@
-// `lib/avatar.ts`: which initials a sender gets, and which colour.
+// `lib/ui/avatar.ts`: which initials a sender gets, and which colour.
 
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: avatar, close } = await load('/src/lib/avatar.ts')
+const { module: avatar, close } = await load('/src/lib/ui/avatar.ts')
 const { initialsOf, avatarColor, accountColor, AVATAR_COLORS, ACCOUNT_COLORS } = avatar
 
 // ── initials ──────────────────────────────────────────────────────────

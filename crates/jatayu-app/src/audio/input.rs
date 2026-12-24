@@ -58,7 +58,7 @@ pub fn f32_to_i16(s: f32) -> i16 {
 /// Build and start an input stream on `device`, downmixing every callback to
 /// mono and handing the block, with the callback's own timing, to `deliver`.
 /// Shared by every microphone, and by the call track of a meeting (an output
-/// device opened as input -- the loopback trick `capture.rs` explains).
+/// device opened as input -- the loopback trick `capture/` explains).
 ///
 /// `deliver` runs in the realtime callback, so it must follow the module's
 /// rules: a `try_send` and nothing slower. `on_error` is `cpal`'s error

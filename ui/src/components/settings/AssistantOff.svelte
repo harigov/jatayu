@@ -2,7 +2,7 @@
   // Said once at the top of what only works with the assistant on, while it is
   // switched off. Draws nothing otherwise.
 
-  import { agent } from '../../lib/agent.svelte'
+  import { agent } from '../../lib/assistant/agent.svelte'
   import LinkRow from './LinkRow.svelte'
 </script>
 

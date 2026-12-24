@@ -64,6 +64,7 @@ use crate::news::{
     ConsumedQuery, Consumption, ContentRef, ExpireReport, ExpiryRule, FeedSettings, FetchState,
     NewsSource, QueueEntry, Rank, SourceCount, Story, StoryBody, StoryFiles,
 };
+pub use crate::record::aad::news::{source_aad, story_aad};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -430,16 +431,6 @@ pub trait NewsStore: Send + Sync {
 
 fn unsupported() -> Error {
     Error::Unsupported("this backend keeps no podcasts, Up Next or reading history")
-}
-
-/// Associated data bound into a record's ciphertext. See
-/// [`entry_aad`](super::entry_aad) for why records are bound to their id.
-pub fn source_aad(id: NewsSourceId) -> Vec<u8> {
-    format!("jatayu.news_source.v1:{id}").into_bytes()
-}
-
-pub fn story_aad(id: StoryId) -> Vec<u8> {
-    format!("jatayu.story.v1:{id}").into_bytes()
 }
 
 /// A body is bound to its story's id under a label of its own, so a body row

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: hosts, close } = await load('/src/lib/meeting-hosts.ts')
+const { module: hosts, close } = await load('/src/lib/meetings/meeting-hosts.ts')
 const { joinHref, joinLink, MEETING_HOSTS, takeNotesWindow } = hosts
 
 /** A minimal event, with just the fields these functions read. */

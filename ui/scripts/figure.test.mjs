@@ -1,4 +1,4 @@
-// `lib/figure.ts`: a formatted figure taken apart so its units can be drawn
+// `lib/ui/figure.ts`: a formatted figure taken apart so its units can be drawn
 // small, and the note for how a reading moved. Neither throws when wrong: a
 // unit left in the number is only a figure that looks clumsy, and a change
 // drawn for a difference that rounds away is only a note that is untrue.
@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: f, close } = await load('/src/lib/figure.ts')
+const { module: f, close } = await load('/src/lib/ui/figure.ts')
 const { figureRuns, changeNote } = f
 
 assert.deepEqual(figureRuns('62 bpm'), [{ num: '62', unit: 'bpm' }])

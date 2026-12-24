@@ -29,48 +29,48 @@ import {
   type ShowInMain,
 } from './api'
 import type { Section } from './apps'
-import { ownOrigin, pinned } from './appwindow'
+import { ownOrigin, pinned } from './shell/appwindow'
 import { quietly } from './errors'
 import { isoDate } from './time'
 import { onWebStream } from './web'
-import { accounts } from './accounts.svelte'
-import { agent } from './agent.svelte'
-import { calendar } from './calendar.svelte'
-import { feed } from './feed.svelte'
-import { files } from './files.svelte'
-import { health } from './health.svelte'
-import { inProgress } from './inprogress.svelte'
-import { jobs } from './jobs.svelte'
-import { library } from './library.svelte'
-import { measures } from './measures.svelte'
-import { mail } from './mail.svelte'
-import { assistant } from './assistant.svelte'
-import { briefs } from './brief.svelte'
-import { assistantDay } from './assistant-day.svelte'
-import { growth } from './growth.svelte'
-import { meetings } from './meetings.svelte'
-import { money } from './money.svelte'
-import { moneyHome } from './moneyhome.svelte'
+import { accounts } from './accounts/accounts.svelte'
+import { agent } from './assistant/agent.svelte'
+import { calendar } from './calendar/calendar.svelte'
+import { feed } from './feed/feed.svelte'
+import { files } from './files/files.svelte'
+import { health } from './health/health.svelte'
+import { inProgress } from './feed/inprogress.svelte'
+import { jobs } from './assistant/jobs.svelte'
+import { library } from './library/library.svelte'
+import { measures } from './trackers/measures.svelte'
+import { mail } from './mail/mail.svelte'
+import { assistant } from './assistant/assistant.svelte'
+import { briefs } from './brief/brief.svelte'
+import { assistantDay } from './assistant/assistant-day.svelte'
+import { growth } from './assistant/growth.svelte'
+import { meetings } from './meetings/meetings.svelte'
+import { money } from './money/money.svelte'
+import { moneyHome } from './money/moneyhome.svelte'
 import { applierFor, registerApply, type ChangeWithIds } from './live-apply'
-import { notes } from './notes.svelte'
-import { boards } from './boards.svelte'
-import { notices } from './notices.svelte'
-import { overview } from './overview.svelte'
-import { practice } from './practice.svelte'
-import { proposals } from './proposals.svelte'
-import { purpose } from './purpose.svelte'
-import { screentime } from './screentime.svelte'
-import { stocks } from './stocks.svelte'
-import { isSettingsTab, panels } from './panels.svelte'
+import { notes } from './notes/notes.svelte'
+import { boards } from './boards/boards.svelte'
+import { notices } from './notices/notices.svelte'
+import { overview } from './overview/overview.svelte'
+import { practice } from './practice/practice.svelte'
+import { proposals } from './assistant/proposals.svelte'
+import { purpose } from './goals/purpose.svelte'
+import { screentime } from './screentime/screentime.svelte'
+import { stocks } from './money/stocks.svelte'
+import { isSettingsTab, panels } from './ui/panels.svelte'
 import { app } from './state.svelte'
-import { templates } from './templates.svelte'
-import { trash } from './trash.svelte'
-import { player } from './player.svelte'
-import { todo } from './todo.svelte'
-import { targets as goalTargets } from './targets.svelte'
-import { tracking } from './tracking.svelte'
-import { upnext } from './upnext.svelte'
-import { voice } from './voice.svelte'
+import { templates } from './meetings/templates.svelte'
+import { trash } from './shell/trash.svelte'
+import { player } from './player/player.svelte'
+import { todo } from './todo/todo.svelte'
+import { targets as goalTargets } from './goals/targets.svelte'
+import { tracking } from './trackers/tracking.svelte'
+import { upnext } from './feed/upnext.svelte'
+import { voice } from './voice/voice.svelte'
 import type { ChangeEvent, ChangeKind } from './types'
 
 /**
@@ -107,63 +107,41 @@ function onScreen(section: Section): boolean {
 
 /** An app whose reloads wait while it is off screen. See `HELD`. */
 interface Held {
-  section: Section
   /** The reloads in `RELOAD` that are its. */
   targets: readonly ReloadTarget[]
-  stale: () => boolean
-  markStale: () => void
-  start: () => Promise<unknown>
+  store: {
+    readonly stale: boolean
+    markStale(): void
+    start(): Promise<unknown>
+  }
 }
 
 /**
  * The apps whose reloads wait while they are off screen (see `onScreen`),
  * and how each catches up: its own `start`, which reads in full once marked
- * stale and draws what it has otherwise.
+ * stale and draws what it has otherwise. `null` is an app that does not wait.
+ * Every app is listed, so that a new one has to say which it is.
  */
-const HELD: readonly Held[] = [
-  {
-    section: 'feed',
-    targets: ['feed'],
-    stale: () => feed.stale,
-    markStale: () => feed.markStale(),
-    start: () => feed.start(),
-  },
-  {
-    section: 'library',
-    targets: ['library'],
-    stale: () => library.stale,
-    markStale: () => library.markStale(),
-    start: () => library.start(),
-  },
-  {
-    section: 'money',
-    targets: ['money'],
-    stale: () => money.stale,
-    markStale: () => money.markStale(),
-    start: () => money.start(),
-  },
-  {
-    section: 'screentime',
-    targets: ['screentime', 'screentimeSpans'],
-    stale: () => screentime.stale,
-    markStale: () => screentime.markStale(),
-    start: () => screentime.start(),
-  },
-  {
-    section: 'health',
-    targets: ['health', 'healthSamples'],
-    stale: () => health.stale,
-    markStale: () => health.markStale(),
-    start: () => health.start(),
-  },
-  {
-    section: 'practice',
-    targets: ['practice'],
-    stale: () => practice.stale,
-    markStale: () => practice.markStale(),
-    start: () => practice.start(),
-  },
-]
+const BY_APP: Record<Section, Held | null> = {
+  feed: { targets: ['feed'], store: feed },
+  library: { targets: ['library'], store: library },
+  money: { targets: ['money'], store: money },
+  screentime: { targets: ['screentime', 'screentimeSpans'], store: screentime },
+  health: { targets: ['health', 'healthSamples'], store: health },
+  practice: { targets: ['practice'], store: practice },
+  overview: null,
+  notes: null,
+  todo: null,
+  calendar: null,
+  mail: null,
+  files: null,
+  assistant: null,
+  journal: null,
+}
+
+const HELD = Object.entries(BY_APP).flatMap(([section, held]) =>
+  held ? [{ section: section as Section, ...held }] : [],
+)
 
 /**
  * The things that can be reloaded, by name.
@@ -746,7 +724,7 @@ class Live {
       // the one on screen now.
       if (this.#missed) {
         this.#missed = false
-        for (const held of HELD) held.markStale()
+        for (const held of HELD) held.store.markStale()
         // The pages of cards are read wherever they are drawn, on screen or
         // not: one left as it was would have its next change saved over the
         // newer page.
@@ -791,7 +769,7 @@ class Live {
     if (target === 'money') moneyHome.refreshSoon()
     if (target === 'stocks' || target === 'subscriptions') void RELOAD[target]()
     for (const held of HELD) {
-      if (held.targets.includes(target) && !onScreen(held.section)) held.markStale()
+      if (held.targets.includes(target) && !onScreen(held.section)) held.store.markStale()
     }
   }
 
@@ -802,7 +780,7 @@ class Live {
     if (now - this.#caughtUpAt < 500) return
     this.#caughtUpAt = now
     for (const held of HELD) {
-      if (onScreen(held.section) && held.stale()) void held.start().catch(() => {})
+      if (onScreen(held.section) && held.store.stale) void held.store.start().catch(() => {})
     }
     // The queue and the task list may have moved while this window was
     // hidden (a panel card accepted an action item, for one): a hidden

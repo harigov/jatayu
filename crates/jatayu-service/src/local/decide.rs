@@ -853,7 +853,7 @@ pub(crate) mod run {
         // time limit and blamed for a crash, as the question after it is.
         // Waiting for a model already loaded is not ([`Decider::choose`]).
         if !DECIDERS.is_loaded(&which) {
-            crate::infer::worker::engine_entered();
+            crate::infer::engine_entered();
         }
         let (choice, took, _) = decider(which)?.choose(instructions, state, options, class)?;
         super::record_pace(which, took);
@@ -1044,7 +1044,7 @@ pub(crate) mod run {
             let mut spare = self.busy.lock().unwrap_or_else(|e| e.into_inner());
             // Running now, whatever the wait for the turn and the lock was:
             // a server's worker starts its time limit here.
-            crate::infer::worker::engine_entered();
+            crate::infer::engine_entered();
             let started = Instant::now();
             // Read both ways, a batch must hold all of what it reads --
             // llama.cpp aborts the process otherwise -- so the context and

@@ -20,32 +20,15 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use jatayu_service::error::{CommandError, CommandResult, codes};
+use jatayu_service::error::CommandResult;
 use jatayu_service::listen::{ListenOpened, ListenSource};
 use jatayu_service::speech::listen::{ListenEvent, ListenInput, ListenOutput};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::audio::engine::{AudioEngine, EngineEvent, EngineOptions, EngineSink};
-use crate::dictation::DictationHandle;
+use crate::audio::floor::{Floor, Use};
 use crate::state::AppState;
-use crate::voice::VoiceHandle;
-
-// What differs between the desktop shell and the phone's, picked once.
-//
-// Each shell's file supplies, with this name and signature:
-//
-// * `reserve`, the right to start listening, ending whatever was being
-//   listened to: a desktop has a meeting being recorded to refuse it for,
-//   which would record this too; a phone only a conversation or a dictation.
-#[cfg(desktop)]
-mod desktop;
-#[cfg(desktop)]
-use desktop as shell;
-#[cfg(mobile)]
-mod mobile;
-#[cfg(mobile)]
-use mobile as shell;
 
 /// What `AppState` holds while something is being listened to, or being
 /// started.
@@ -113,38 +96,27 @@ impl Held {
 }
 
 /// Take the one listening slot for a new session, or say why it cannot be
-/// had: nothing that listens may hear it, and the speakers are a
-/// conversation's while there is one. Returns the new session's id and what
-/// was in the slot, for [`end`] once the caller has let go of its own locks.
-///
-/// Lock order is capture, voice, dictation, then listening, as everywhere that
-/// takes more than one; the shell's `reserve` holds capture, if it has one,
-/// around this.
-fn claim(
-    listen: &Mutex<Option<ListenHandle>>,
-    voice: &Mutex<Option<VoiceHandle>>,
-    dictation: &Mutex<Option<DictationHandle>>,
-    window: &str,
-) -> CommandResult<(u64, Option<ListenHandle>)> {
-    let voice = voice.lock().unwrap();
-    if voice.is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "You are talking to the assistant, which has the speakers. End the conversation to listen to something.",
-        ));
+/// had: see `audio::floor`. Returns the new session's id and what was in the
+/// slot, for [`end`] now that the floor's locks are let go.
+fn claim(floor: &Floor<'_>, window: &str) -> CommandResult<(u64, Option<ListenHandle>)> {
+    floor.take(Use::Listening, |held| {
+        let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
+        let old = held.listen().replace(ListenHandle::Starting {
+            id,
+            held: Held { window: window.to_string(), inputs: Vec::new() },
+        });
+        (id, old)
+    })
+}
+
+/// [`claim`], ending whatever was in the slot. Returns the new session's id.
+fn reserve(floor: &Floor<'_>, window: &str) -> CommandResult<u64> {
+    let (id, old) = claim(floor, window)?;
+    // Outside the locks: dropping the last reference to an engine.
+    if let Some(old) = old {
+        end(old);
     }
-    if dictation.lock().unwrap().is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "You are dictating, and the microphone would hear it. Finish dictating to listen to something.",
-        ));
-    }
-    let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
-    let old = listen.lock().unwrap().replace(ListenHandle::Starting {
-        id,
-        held: Held { window: window.to_string(), inputs: Vec::new() },
-    });
-    Ok((id, old))
+    Ok(id)
 }
 
 /// End a session that has been taken out of the slot: tell it, and let go of
@@ -210,7 +182,7 @@ pub async fn listen_start(
     from: Option<u32>,
     channel: tauri::ipc::Channel<ListenEvent>,
 ) -> CommandResult<()> {
-    let id = shell::reserve(&state, webview.label())?;
+    let id = reserve(&state.floor(), webview.label())?;
     match try_start(&app, &state, id, source, speed, from.unwrap_or(0), channel).await {
         Ok(()) => Ok(()),
         Err(e) => {
@@ -427,7 +399,11 @@ pub fn window_closing(app: &AppHandle, label: &str) {
 
 #[cfg(test)]
 mod tests {
+    use jatayu_service::error::{CommandError, codes};
+
     use super::*;
+    use crate::dictation::DictationHandle;
+    use crate::voice::VoiceHandle;
 
     fn slot() -> Mutex<Option<ListenHandle>> {
         Mutex::new(None)
@@ -439,6 +415,22 @@ mod tests {
 
     fn no_dictation() -> Mutex<Option<DictationHandle>> {
         Mutex::new(None)
+    }
+
+    /// [`super::claim`] with no recording to refuse it.
+    fn claim(
+        listen: &Mutex<Option<ListenHandle>>,
+        voice: &Mutex<Option<VoiceHandle>>,
+        dictation: &Mutex<Option<DictationHandle>>,
+        window: &str,
+    ) -> CommandResult<(u64, Option<ListenHandle>)> {
+        let floor = Floor {
+            capture: None,
+            voice: Some(voice),
+            dictation: Some(dictation),
+            listen: Some(listen),
+        };
+        super::claim(&floor, window)
     }
 
     /// Claim the slot with no conversation and no dictation to refuse it,
@@ -606,5 +598,59 @@ mod tests {
         );
         release(&listen, 2);
         assert!(listen.lock().unwrap().is_none());
+    }
+
+    /// A desktop's recording keeps listening out too.
+    #[cfg(desktop)]
+    mod recording {
+        use super::*;
+        use crate::capture::CaptureSlot;
+
+        /// [`reserve`], from the slots themselves.
+        fn reserve_from(
+            listen: &Mutex<Option<ListenHandle>>,
+            capture: &Mutex<Option<CaptureSlot>>,
+            voice: &Mutex<Option<VoiceHandle>>,
+            dictation: &Mutex<Option<DictationHandle>>,
+            window: &str,
+        ) -> CommandResult<u64> {
+            let floor = Floor {
+                capture: Some(capture),
+                voice: Some(voice),
+                dictation: Some(dictation),
+                listen: Some(listen),
+            };
+            reserve(&floor, window)
+        }
+
+        fn no_capture() -> Mutex<Option<CaptureSlot>> {
+            Mutex::new(None)
+        }
+
+        #[test]
+        fn a_meeting_being_recorded_keeps_listening_out() {
+            let listen = Mutex::new(None);
+            let capture = Mutex::new(Some(CaptureSlot::Starting));
+            let refused = reserve_from(&listen, &capture, &no_voice(), &no_dictation(), "main")
+                .expect_err("the recording would hear it");
+            assert_eq!(refused.code, codes::BUSY);
+            assert!(refused.message.contains("meeting"));
+            assert!(listen.lock().unwrap().is_none(), "nothing was reserved");
+        }
+
+        #[test]
+        fn a_second_start_stops_the_first() {
+            let listen = Mutex::new(None);
+            let (handle, mut heard, _engine) = running(1, "main");
+            *listen.lock().unwrap() = Some(handle);
+
+            let id = reserve_from(&listen, &no_capture(), &no_voice(), &no_dictation(), "app-mail")
+                .expect("starting another replaces it");
+            assert!(matches!(heard.try_recv(), Ok(ListenInput::Stop)), "the old session was told");
+            assert!(
+                matches!(&*listen.lock().unwrap(), Some(ListenHandle::Starting { id: now, .. }) if *now == id),
+                "the slot is the new start's"
+            );
+        }
     }
 }

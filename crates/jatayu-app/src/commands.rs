@@ -40,8 +40,6 @@ use crate::device_name::device_name;
 use crate::remote::{self, Remote};
 use crate::remotes;
 use crate::state::AppState;
-#[cfg(mobile)]
-use jatayu_phone::PhoneExt;
 use jatayu_server::client::{Connection, RemoteClient};
 
 // What differs between the desktop shell and the phone's, picked once.
@@ -57,7 +55,16 @@ use jatayu_server::client::{Connection, RemoteClient};
 //   that asked is out of sight, which sees each event of a turn;
 // * `close_app_windows`, closing the windows of apps before this shell looks
 //   at a different vault;
-// * `leaving`, what must be held until a connection is gone;
+// * `refuse_own_click`, a confirmation the assistant's own hand pressed;
+// * `password_to_keep` and `unlocked_with`, the password that unlocked a
+//   vault in this process, which a phone keeps the key for;
+// * `disconnecting` and `disconnected`, what is done before and after the
+//   window stops looking at a computer, `disconnecting` answering what must
+//   be held until the connection is gone;
+// * `forgetting`, `forgotten` and `after_forget`, the same for a pairing that
+//   is dropped, with `forgotten` just before it goes;
+// * `attaching`, `may_unlock`, `unlocked_on_attach` and `attached`, what goes
+//   with a connection being made, in that order;
 // * `vault_created` and `vault_opened`, what the shell does once a vault in
 //   this process is made or opened: a phone keeps its key (`phone::local`).
 //
@@ -195,32 +202,17 @@ pub async fn call(
     crate::guard::check_window_call(webview.label(), &name)?;
     let args = args.unwrap_or(Value::Null);
     // The assistant's own click is not the person's yes.
-    #[cfg(desktop)]
-    if name == "confirm_tool_call"
-        && args.get("approved").and_then(Value::as_bool) == Some(true)
-        && crate::screen::acting()
-    {
-        return Err(CommandError::new(
-            "invalid",
-            "The assistant was using the mouse just then. Press it again.",
-        ));
-    }
+    shell::refuse_own_click(&name, &args)?;
     // For a vault anywhere: what the question is about is read through the
     // session, so a script in a window gets the dialog it cannot click with a
     // vault on another computer too; see `guard::confirm_call`.
     let session = state.session().as_session();
     crate::guard::confirm_call(webview.app_handle(), &session, &name, &args).await?;
     let ctx = shell::ctx_for(webview.label()).with_request_id(request_id);
-    // A vault this phone keeps, unlocked with its password: the phone keeps
-    // the key again, so it opens by itself next time. See `phone::local`.
-    #[cfg(mobile)]
-    let password = (name == "unlock")
-        .then(|| args.get("password").and_then(Value::as_str).map(str::to_owned))
-        .flatten();
+    let password = shell::password_to_keep(&name, &args);
     let answer = session.call(ctx, &name, args).await;
-    #[cfg(mobile)]
-    if answer.is_ok() && password.is_some() && !state.is_remote() {
-        crate::phone::local::unlocked_with(webview.app_handle(), password).await;
+    if answer.is_ok() && password.is_some() {
+        shell::unlocked_with(webview.app_handle(), &state, password).await;
     }
     answer
 }
@@ -580,20 +572,12 @@ pub async fn disconnect_remote(
 ) -> CommandResult<()> {
     // While that computer can still be told this device has left it.
     let _left = match state.session().as_session().connection() {
-        Some(connection) => {
-            #[cfg(mobile)]
-            let _ = crate::phone::keyboard::leave(&app, |id| id == connection.id).await;
-            shell::leaving(&app, &connection.id).await
-        }
+        Some(connection) => shell::disconnecting(&app, &connection.id).await,
         None => None,
     };
     shell::close_app_windows(&app).await;
     state.disconnect();
-    #[cfg(mobile)]
-    {
-        crate::phone::sync::set_disconnected(&app, true);
-        crate::phone::background::reschedule(&app).await;
-    }
+    shell::disconnected(&app).await;
     Ok(())
 }
 
@@ -605,18 +589,14 @@ pub async fn forget_remote(
     id: String,
 ) -> CommandResult<()> {
     // While that computer can still be told, connected or not.
-    let _left = shell::leaving(&app, &id).await;
-    #[cfg(mobile)]
-    let _ = crate::phone::keyboard::leave(&app, |of| of == id).await;
+    let _left = shell::forgetting(&app, &id).await;
     if state.session().as_session().connection().is_some_and(|c| c.id == id) {
         shell::close_app_windows(&app).await;
         state.disconnect();
     }
-    #[cfg(mobile)]
-    crate::phone::sync::note_forgotten(&app, &id);
+    shell::forgotten(&app, &id);
     let forgot = remotes::forget(&id);
-    #[cfg(mobile)]
-    crate::phone::background::reschedule(&app).await;
+    shell::after_forget(&app).await;
     forgot
 }
 
@@ -628,10 +608,7 @@ pub(crate) async fn attach(
     let sink =
         state.sink().ok_or_else(|| CommandError::new("internal", "the window is not ready yet"))?;
     let connection = client.connection().clone();
-    // Switching to a different computer drops the keyboard's old connection
-    // and revokes its child token there.
-    #[cfg(mobile)]
-    let _ = crate::phone::keyboard::leave(app, |id| id != connection.id).await;
+    shell::attaching(app, &connection.id).await;
     // Apps open in windows of their own close first, writing what was typed
     // in them to the vault they were looking at -- which `connect` is about
     // to close. See `shell::close_app_windows`.
@@ -639,33 +616,13 @@ pub(crate) async fn attach(
     // A server that restarted while this device was away is locked, and a
     // device that was told to open it does so now, before anything looks.
     // Only here, on a connection being made: never on a lock heard over one
-    // that is live, which would undo somebody's own Lock. On a phone a
-    // background launch can build the window too; do not send the key or
-    // clear a deliberate Disconnect unless the app is actually in front.
-    #[cfg(mobile)]
-    let unlock = {
-        let foreground = app.phone().app_foreground().await.unwrap_or(false);
-        crate::phone::plan::attach_unlocks(true, foreground)
-    };
-    #[cfg(desktop)]
-    let unlock = {
-        let _ = app;
-        true
-    };
-    if unlock {
+    // that is live, which would undo somebody's own Lock.
+    if shell::may_unlock(app).await {
         let _ = remote::open_with_device_key(&client).await;
-        #[cfg(mobile)]
-        crate::phone::sync::set_disconnected(app, false);
+        shell::unlocked_on_attach(app);
     }
     let remote = Remote::start(client, sink, app);
-    // Behind the connection being made: the keyboard is no part of it.
-    #[cfg(mobile)]
-    {
-        let (app, remote) = (app.clone(), remote.clone());
-        tauri::async_runtime::spawn(async move {
-            crate::phone::keyboard::settle(&app, &remote.client).await;
-        });
-    }
+    shell::attached(app, &remote);
     state.connect(remote).await;
     let status =
         state.session().as_session().status().await.ok_or_else(|| {

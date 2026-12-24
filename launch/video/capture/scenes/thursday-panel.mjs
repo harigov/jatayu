@@ -8,7 +8,7 @@
 // source rather than the mock samples (which name the assistant "Alma" and
 // word things unlike the shell), and the page talks to this file through the
 // same `invoke`/`listen` calls it makes to Tauri. The JSON mirrors
-// `crates/jatayu-app/src/offers.rs` (`meeting_panel`, `event_card`,
+// `crates/jatayu-app/src/offers/card.rs` (`meeting_panel`, `event_card`,
 // `brief_blocks`, `kicker`) and `crates/jatayu-app/src/notescard.rs`
 // (`card`, `action_item`, `decide`): the same kickers, headings, buttons,
 // tones, the busy flag while a decision is with the service, "All sorted" /
@@ -146,7 +146,7 @@ export function notesCard() {
  * the event plugin's `listen`, and the owners' answers to presses --
  * `notescard.rs`'s `decide` for accept/reject (busy while the call is out,
  * then the item's new state; "All sorted" once none is pending) and
- * `offers.rs`'s `complete_point` for a ticked talking point.
+ * `offers/card.rs`'s `complete_point` for a ticked talking point.
  */
 export function shellScript(stack, { theme = 'dusk', answerMs = 380, manual = false } = {}) {
   return `(() => {

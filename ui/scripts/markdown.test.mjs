@@ -29,7 +29,7 @@
 import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
-const { module: markdown, close } = await load('/src/lib/markdown.ts')
+const { module: markdown, close } = await load('/src/lib/editor/markdown.ts')
 const { renderMarkdown, escapeHtml } = markdown
 
 /** Assert that `source` renders to exactly `want`. */

@@ -2,7 +2,7 @@
 //!
 //! One thread, "audio-engine", opens the default input and output devices at
 //! their default configurations -- only the ones asked for -- plays and
-//! records through them and drops them, as `capture.rs` does and for the same
+//! records through them and drops them, as `capture/` does and for the same
 //! reasons: `cpal::Stream` is not reliably `Send`, and some backends are
 //! thread-affine. Everything else here is plain data moving through bounded
 //! channels. The engine knows nothing of what it is used for: it is given
@@ -135,13 +135,8 @@ const STALLED: Duration = Duration::from_millis(1500);
 const OPENING: Duration = Duration::from_secs(3);
 
 /// How long nothing but exact zeros means the microphone was taken, where it
-/// does: see [`ZEROS_MEAN_TAKEN`].
+/// does: see [`platform::ZEROS_MEAN_TAKEN`].
 const SILENCED: Duration = Duration::from_secs(2);
-
-/// Android does not stop the capture a phone call has priority over; it
-/// hands it silence, exact zeros, which no real microphone sends. Elsewhere a
-/// headset's noise gate can send zeros in a quiet room, so they mean nothing.
-const ZEROS_MEAN_TAKEN: bool = cfg!(target_os = "android");
 
 /// The audio session, shared by the engine and its thread.
 type Session = Arc<Mutex<Option<platform::Hold>>>;
@@ -646,7 +641,7 @@ fn reopen(
 }
 
 /// The microphone: every callback downmixed to mono and pushed through `tx`,
-/// by the same stream `capture.rs` opens, with this module's own event.
+/// by the same stream `capture/` opens, with this module's own event.
 fn build_microphone(
     device: &cpal::Device,
     config: &SupportedStreamConfig,
@@ -843,7 +838,7 @@ fn run(
     }
     if options.recovers && opened.microphone.is_some() {
         pipeline.recovery = Some(Recovery {
-            watch: MicWatch::new(Instant::now(), ZEROS_MEAN_TAKEN),
+            watch: MicWatch::new(Instant::now(), platform::ZEROS_MEAN_TAKEN),
             session: session.clone(),
             options,
         });
@@ -1372,7 +1367,7 @@ enum Step {
 /// what is in them. Pure, so it is tested without a device.
 ///
 /// Taken when no block has come by the deadline -- [`STALLED`] after the last,
-/// [`OPENING`] after the stream opened -- or, where [`ZEROS_MEAN_TAKEN`], when
+/// [`OPENING`] after the stream opened -- or, where [`platform::ZEROS_MEAN_TAKEN`], when
 /// every block for [`SILENCED`] was exact zeros, or when a stream died (the
 /// speaker's too: a phone gives both back together). While taken, a stream
 /// that died or sends nothing is opened again, at most every [`OPENING`], so

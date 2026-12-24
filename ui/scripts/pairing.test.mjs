@@ -1,10 +1,10 @@
 // Pairing and invitation links: a pasted `jatayu://pair?` or `jatayu://enroll?`
 // link enables Connect, anything else does not, and an invitation is read for
-// the fields the join form fills. See `lib/pairing.ts`.
+// the fields the join form fills. See `lib/onboarding/pairing.ts`.
 
 import { load, makeCheck } from './harness.mjs'
 
-const { module, close } = await load('/src/lib/pairing.ts')
+const { module, close } = await load('/src/lib/onboarding/pairing.ts')
 const { isPairingLink, parseEnrollLink } = module
 const { check, ok, finish } = makeCheck()
 

@@ -131,7 +131,7 @@ pub fn migrate(
 
 /// Every statement that creates the schema, in order.
 pub fn baseline(d: Dialect) -> Vec<String> {
-    [
+    let first = [
         journal(d),
         tasks(d),
         calendar(d),
@@ -168,29 +168,12 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         setup_progress(d),
         trash(d),
         notices(d),
-        // Version 2's step, also part of every fresh database.
-        understanding(d),
-        // Version 3's step, likewise.
-        vouching(d),
-        // Version 4's step, likewise.
-        mind_entries(d),
-        // Version 5's step, likewise.
-        body_checkins(d),
-        // Version 6's step, likewise.
-        mail_control(d),
-        // Version 7 only takes away the removed chat links' table and
-        // secrets, which a fresh database never had.
-        // Version 8's step, part of every fresh database like 2 to 6.
-        boards(d),
-        // Version 9's step, likewise.
-        thread_invite_index(d),
-        stocks(d),
-        // Version 11's step, likewise.
-        practice(d),
-        // Version 12's step, likewise.
-        observations(d),
-    ]
-    .concat()
+    ];
+    // What each later version added is part of every fresh database too, so
+    // a new table is written once, in its step. Version 7 only takes away the
+    // removed chat links' table and secrets, which a fresh database never had.
+    let later = steps(d).into_iter().filter(|(at, _)| *at != 7);
+    first.into_iter().chain(later.map(|(_, statements)| statements)).flatten().collect()
 }
 
 /// Version 2: what the assistant knows, organised, and what it changed on its

@@ -143,24 +143,35 @@ fn ready_to_write(vault: &jatayu_core::Vault) -> CommandResult<()> {
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "transcribe_episode", scope: News, effect: Write,
+        // Background work on the Feed's behalf, a note in this process's memory
+        // until it lands: a transcript, an article, a summary, an audio version.
+        // `listening_work` is polled while any is under way, and what lands
+        // announces its story or its file.
+        unannounced: true,
         args: StoryRef, returns: "void",
         signature: &[("id", "StoryId", true)],
         run: transcribe_episode,
     },
     command! {
         name: "transcribe_file", scope: News, effect: Write,
+        // Background work, announced when it lands: see `transcribe_episode`.
+        unannounced: true,
         args: FileRef, returns: "void",
         signature: &[("id", "FileId", true)],
         run: transcribe_file,
     },
     command! {
         name: "write_article", scope: News, effect: Write,
+        // Background work, announced when it lands: see `transcribe_episode`.
+        unannounced: true,
         args: StoryRef, returns: "void",
         signature: &[("id", "StoryId", true)],
         run: write_article,
     },
     command! {
         name: "find_topics", scope: News, effect: Write,
+        // Background work, announced when it lands: see `transcribe_episode`.
+        unannounced: true,
         args: StoryRef, returns: "void",
         signature: &[("id", "StoryId", true)],
         run: find_topics,

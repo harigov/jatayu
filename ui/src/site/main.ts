@@ -3,8 +3,8 @@
 // build as the app, and sharing its stylesheets, so it looks like the app.
 // It loads none of the application: only the Server page's components.
 import '../styles/app.css'
-import { markAdminSite } from '../lib/admin-site'
-import { bootWindow } from '../lib/window-boot'
+import { markAdminSite } from '../lib/admin/admin-site'
+import { bootWindow } from '../lib/shell/window-boot'
 import AdminSite from './AdminSite.svelte'
 
 // Before anything is drawn: the store reads this to choose its transport.

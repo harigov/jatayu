@@ -35,7 +35,7 @@ const {
   close,
 } = await load(
   [
-    '/src/lib/notes.svelte.ts',
+    '/src/lib/notes/notes.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/live-apply.ts',
     '/src/lib/api.ts',

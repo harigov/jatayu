@@ -10,6 +10,7 @@ use tauri::{Runtime, plugin::PluginApi};
 use crate::{Error, Platform, Result};
 
 pub const THIS: Option<Platform> = None;
+pub const APP_WORDS_ALL: bool = false;
 
 pub struct Native<R: Runtime>(PhantomData<fn() -> R>);
 

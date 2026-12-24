@@ -31,10 +31,6 @@ use jatayu_sources::{
     REFUSED_HEADERS,
 };
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
-
-const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// See the module's doc.
 #[derive(Clone)]
@@ -148,20 +144,9 @@ fn client(https_only: bool) -> Result<&'static reqwest::Client, NetError> {
     static HTTPS: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     static LOOPBACK: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     let cell = if https_only { &HTTPS } else { &LOOPBACK };
-    cell.get_or_init(|| {
-        let mut builder = reqwest::Client::builder()
-            .timeout(FETCH_TIMEOUT)
-            .connect_timeout(CONNECT_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .https_only(https_only)
-            .user_agent(http::USER_AGENT);
-        if !https_only {
-            builder = builder.no_proxy();
-        }
-        builder.build().map_err(|e| e.to_string())
-    })
-    .as_ref()
-    .map_err(|_| NetError::new(NetErrorKind::Failed, "the network client could not start"))
+    cell.get_or_init(|| http::pinned_builder(https_only).build().map_err(|e| e.to_string()))
+        .as_ref()
+        .map_err(|_| NetError::new(NetErrorKind::Failed, "the network client could not start"))
 }
 
 fn transport(e: &reqwest::Error) -> NetError {
@@ -177,6 +162,7 @@ fn transport(e: &reqwest::Error) -> NetError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::http::testing::serve;
     use axum::Router;
     use axum::http::StatusCode;
     use axum::response::IntoResponse;
@@ -211,13 +197,6 @@ mod tests {
         let test = HostNet::new(&[], true);
         assert!(test.allows("http://127.0.0.1:9/x") && test.allows("http://localhost:9/x"));
         assert!(!test.allows("http://10.0.0.1/x"));
-    }
-
-    async fn serve(router: Router) -> String {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-        format!("http://{addr}")
     }
 
     #[tokio::test]
