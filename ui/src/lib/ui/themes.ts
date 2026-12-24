@@ -148,6 +148,7 @@ export const THEME_TOKENS = [
   '--chrome',
   '--sidebar',
   '--surface',
+  '--stage',
   '--shell-gap',
   '--shell-radius',
   '--shell-rule',

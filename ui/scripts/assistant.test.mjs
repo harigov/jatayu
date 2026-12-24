@@ -55,7 +55,7 @@ assert.equal(
 )
 
 const review = routines.find((r) => r.name === 'Weekly review')
-assert.equal(review.when, 'fri at 17:00')
+assert.equal(review.when, 'Fri at 17:00')
 assert.equal(review.nextDue, undefined, 'a routine that is switched off has no next run')
 
 // ── A run that nobody has looked at is what the badge counts ───────────
