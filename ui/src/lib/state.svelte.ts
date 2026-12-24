@@ -1272,15 +1272,13 @@ class AppState {
    */
   async openRestored(vault: {
     path: string
-    /** Where its files were put back, which may not be where it kept them. */
-    filesFolder: string | null
     password: string | null
     recovery: { code: string; next: string } | null
   }) {
     this.unlocking = true
+    let made: string | null = null
     try {
       await this.#switchTo(vault.path)
-      let made: string | null = null
       if (vault.recovery) {
         const { code, next } = vault.recovery
         made = (await api.resetPasswordWithRecovery(code, next)).code
@@ -1289,26 +1287,28 @@ class AppState {
         this.status = await api.unlock(vault.password)
       }
       if (!this.status?.unlocked) return await this.start()
-      // A phone has one place for files, which is where they went. Elsewhere,
-      // if it can't be set the Files app says the folder isn't there and asks.
-      if (vault.filesFolder && !mobileShell)
-        await api.setUpFilesFolder(vault.filesFolder).catch(() => {})
       // Whether it opens by itself is about this vault, not the one before.
       this.boot = await api.bootstrap()
       this.opensItself = this.boot.opensItself
       if (made) this.showRecovery(made, () => this.enterMain())
       else await this.enterMain()
     } catch (e) {
-      await this.start()
-      this.error = errorMessage(e)
+      const carryOn = async () => {
+        await this.start()
+        this.error = errorMessage(e)
+      }
+      // The code on their paper stopped working when this one was made, so it
+      // is shown whatever went wrong after.
+      if (made) this.showRecovery(made, carryOn)
+      else await carryOn()
     } finally {
       this.unlocking = false
     }
   }
 
-  /** Go back to the vault a restore took the place of, by way of its own lock
-   *  screen. */
-  async goBackToVault(path: string) {
+  /** Open another vault on this computer in place of this one, by way of its
+   *  own lock screen: `api.otherVaults` says which there are. */
+  async openOtherVault(path: string) {
     let failed: string | null = null
     try {
       await this.#switchTo(path)

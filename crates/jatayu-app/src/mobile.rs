@@ -166,7 +166,7 @@ pub fn run() {
             commands::restore::restore_progress,
             commands::restore::cancel_restore,
             commands::restore::switch_vault,
-            commands::restore::other_vault,
+            commands::restore::other_vaults,
             commands::call,
             commands::list_remotes,
             commands::connect_remote,

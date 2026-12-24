@@ -20,7 +20,7 @@ import type {
   Shown,
 } from '../types'
 import { TASK_STATUSES, VaultError } from '../types'
-import type { AgentEvent, AgentMessage, Attachment } from '../types'
+import type { AgentEvent, AgentMessage, Attachment, OtherVault } from '../types'
 import { addDays } from '../time'
 import { sitesCover } from '../assistant/agent'
 import { speechEndpointOf } from '../accounts/accounts'
@@ -77,6 +77,7 @@ import { COVERS } from './mock-library'
 import { trackerDaysOf, mockKarma } from './mock-tracking'
 import { agentMessages, mockPending, mockPendingSite, mockRunning } from './mock-assistant'
 import type { MockAnswer } from './mock-assistant'
+import { mockRestored } from './mock-backup'
 
 /** Only `create_vault` changes it. */
 let mockPassword = 'jatayu'
@@ -239,9 +240,10 @@ function mockConnection(user: string): Connection {
   }
 }
 
-/** Where the mock's vault is, and the one a restore took the place of. */
+/** Where the mock's vault is, and the ones a restore took the place of. */
 const MOCK_PATH = '/Users/you/Library/Application Support/Jatayu'
-let mockOther: string | null = null
+let mockOpen = MOCK_PATH
+let mockLeft: OtherVault[] = []
 
 /** A recovery code in the real one's shape (`core/src/vault/recovery.rs`): 32
  *  letters and digits in groups of four. Random-looking, and worth nothing. */
@@ -261,7 +263,7 @@ function status(): VaultStatus {
     encrypted: true,
     autoLockSeconds: 900,
     forgetKeySeconds: 0,
-    path: MOCK_PATH,
+    path: mockOpen,
     // `?readonly=1` to review the read-only banner without a second process.
     writable: !new URLSearchParams(location.search).has('readonly'),
     stats: unlocked
@@ -557,13 +559,20 @@ export const mockInvoke = async <T>(
       return status() as T
 
     case 'switch_vault':
-      mockOther = args.path === MOCK_PATH ? null : MOCK_PATH
+      mockLeft = [
+        { path: mockOpen, name: 'My Journal', until: new Date().toISOString() },
+        ...mockLeft.filter((v) => v.path !== mockOpen),
+      ]
+      mockOpen = String(args.path)
       mockRecoverySet = true
       unlocked = false
       return status() as T
 
-    case 'other_vault':
-      return mockOther as T
+    case 'other_vaults':
+      return [
+        ...mockLeft,
+        ...mockRestored.filter((v) => !mockLeft.some((left) => left.path === v.path)),
+      ].filter((v) => v.path !== mockOpen) as T
 
     case 'open_vault':
     case 'status':

@@ -33,7 +33,7 @@
     "allow-restore-progress",
     "allow-cancel-restore",
     "allow-switch-vault",
-    "allow-other-vault",
+    "allow-other-vaults",
     "allow-call",
     "allow-list-remotes",
     "allow-find-servers",

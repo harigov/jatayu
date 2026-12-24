@@ -3703,7 +3703,9 @@ Both are the one screen, `onboarding/Restore.svelte`: where the backups are,
 which copy, the password or the recovery code, and the wait. A restored vault
 always goes in a folder of its own, beside the data folder, and opens only once
 it is whole. The vault that was open is not touched, and
-Settings offers it again as **The vault you had before**. The Files folder's
+Settings and the lock screen offer it again, with any other vault left behind.
+The restore goes on if the window locks, and what came back is opened only by
+somebody looking at the screen. The Files folder's
 files go to the usual folder, to the open vault's own when the copy is an older
 one of that same vault, or to a new folder when it is of a different vault: never to a
 path read out of the copy, and never over a file that is there. This

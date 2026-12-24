@@ -38,6 +38,7 @@ import type {
   BroughtBack,
   Destination,
   DestinationCheck,
+  OtherVault,
   SnapshotInfo,
 } from '../types'
 
@@ -413,6 +414,9 @@ function lookAt(d: Destination): BackupLook {
   }
 }
 
+/** What has been restored, opened since or not. */
+export const mockRestored: OtherVault[] = []
+
 function restoreFrom(args: Record<string, unknown>): Promise<BroughtBack> {
   if (restoring) throw new VaultError('busy', 'a backup is being restored already')
   return new Promise((resolve, reject) => {
@@ -423,9 +427,12 @@ function restoreFrom(args: Record<string, unknown>): Promise<BroughtBack> {
     }
     const timer = setTimeout(
       () =>
-        settle(() =>
+        settle(() => {
+          const n = mockRestored.length + 1
+          const path = `/Users/you/Library/Application Support/Jatayu-restored/2026-12-24${n > 1 ? `-${n}` : ''}`
+          mockRestored.unshift({ path, name: 'My Journal', until: null })
           resolve({
-            path: '/Users/you/Library/Application Support/Jatayu/restored/2026-12-24',
+            path,
             report: {
               snapshot:
                 str(args.snapshot) || lookAt(args.destination as Destination).copies[0]!.name,
@@ -436,8 +443,8 @@ function restoreFrom(args: Record<string, unknown>): Promise<BroughtBack> {
               filesFolderRestored: 212,
               filesFolderKept: 0,
             },
-          }),
-        ),
+          })
+        }),
       RESTORE_MS,
     )
     restoring = {

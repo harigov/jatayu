@@ -29,11 +29,11 @@ On a phone that keeps its own vault, copies go to a folder on the phone (Android
 1. Open [Settings → Backup](settings:backup) and the **Copies** tab. For an older copy, press **Show saved copies** and pick one.
 2. Under **Restore**, press **Restore…**. If your backups are in another place, press **Choose…** beside **From somewhere else**.
 3. Type the password the vault had when it was last backed up. If you’ve forgotten it, choose **Use your recovery code instead** and set a new password.
-4. Press **Restore** and keep Jatayu open. You can press **Stop** at any time, and nothing changes.
+4. Press **Restore** and keep Jatayu open. You can press **Stop** while it copies, and nothing changes. If the window locks itself meanwhile, unlock it and press **Open it** once the vault is ready.
 
 The restored vault opens in place of the one you have now, with everything as it was when the copy was made. Files that are already in your Files folder are left alone, and missing ones are put back. If the copy is of a different vault, its files go in a new folder beside yours.
 
-The vault you had before isn’t deleted, so both take up space. To return to it, open the **Copies** tab again and press **Go back to it…**. You can switch between the two the same way.
+The vault you had before isn’t deleted, so both take up space. To return to it, open the **Copies** tab again and press **Go back to it…**, or press **Open another vault** on the lock screen. Each vault opens with its own password. Every vault you restore or leave stays listed there.
 
 You restore on the computer or phone that holds the vault, not in a browser or on one that’s connected to it.
 

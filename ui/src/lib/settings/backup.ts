@@ -18,6 +18,7 @@ import {
   type BackupReport,
   type BackupSettings,
   type Destination,
+  type OtherVault,
 } from '../types'
 
 export type DestinationKind = Destination['type']
@@ -278,4 +279,9 @@ export function whenLabel(iso: string): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(iso))
+}
+
+/** Which vault it is, for somebody choosing between them. */
+export function otherVaultNote(v: OtherVault): string {
+  return `“${v.name || 'Vault'}”, ${v.until ? `in use until ${whenLabel(v.until)}` : 'not opened yet'}`
 }

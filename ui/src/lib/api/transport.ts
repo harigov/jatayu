@@ -650,7 +650,7 @@ const PHONE_SHELL_COMMANDS = new Set([
   'restore_progress',
   'cancel_restore',
   'switch_vault',
-  'other_vault',
+  'other_vaults',
   'phone_pick_folder',
   'device_speech',
   'set_device_speech',

@@ -161,3 +161,12 @@ export interface BroughtBack {
     filesFolderKept: number
   }
 }
+
+/** A vault here that is not the one open (`commands/restore.rs`). */
+export interface OtherVault {
+  path: string
+  name: string
+  /** When it was last left for another; `null` for one restored and not
+   *  opened yet. */
+  until: string | null
+}

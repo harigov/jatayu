@@ -5,6 +5,7 @@ import type {
   BackupProgress,
   BroughtBack,
   Destination,
+  OtherVault,
   VaultStatus,
 } from '../types'
 
@@ -80,6 +81,7 @@ export const backupsApi = {
   cancelRestore: () => invoke<void>('cancel_restore'),
   /** Open the vault at `path` in place of this one, which is remembered. */
   switchVault: (path: string) => invoke<VaultStatus>('switch_vault', { path }),
-  /** The vault that was open before a restore, if it is still there. */
-  otherVault: () => invoke<string | null>('other_vault'),
+  /** The vaults here that are not the one open: those a restore took the place
+   *  of, and any restored and not opened yet. The last one left is first. */
+  otherVaults: () => invoke<OtherVault[]>('other_vaults'),
 }

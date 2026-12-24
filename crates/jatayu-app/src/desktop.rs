@@ -387,7 +387,7 @@ pub fn run() {
             commands::restore::restore_progress,
             commands::restore::cancel_restore,
             commands::restore::switch_vault,
-            commands::restore::other_vault,
+            commands::restore::other_vaults,
             // Everything else a vault can be asked to do.
             commands::call,
             // Looking at a vault on another computer.

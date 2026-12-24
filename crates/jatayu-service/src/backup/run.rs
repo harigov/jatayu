@@ -732,7 +732,7 @@ fn config_files(dir: &Path, vault_root: &Path) -> jatayu_core::Result<Vec<Staged
 fn leave_out_of_config(path: &str) -> bool {
     const FILES: &[&str] = &[
         "last-vault",
-        "other-vault",
+        "other-vaults",
         // A vault's own, when it shares the folder (macOS's default).
         "vault.json",
         "vault.json.bak",

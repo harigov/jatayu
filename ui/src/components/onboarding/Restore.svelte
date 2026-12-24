@@ -5,7 +5,9 @@
   // One full screen for both days it happens on: a new computer or phone being
   // set up, and Settings → Backup on one that has a vault. Nothing here is
   // changed until the copy is whole -- it goes in a folder of its own -- so
-  // Stop and Back are safe at every step. See docs/plans/restore-in-app.md.
+  // Stop and Back are safe at every step. The restore itself is
+  // `settings/restore.svelte.ts`'s, and goes on without this screen. See
+  // docs/plans/restore-in-app.md.
   import { onDestroy, untrack } from 'svelte'
   import { api, mobileShell } from '../../lib/api'
   import { errorMessage } from '../../lib/errors'
@@ -18,16 +20,13 @@
     usesStoredKey,
     whenLabel,
   } from '../../lib/settings/backup'
+  import { restores, type RestoreFrom } from '../../lib/settings/restore.svelte'
   import { appLock } from '../../lib/phone/applock.svelte'
+  import { closesOnBack } from '../../lib/phone/phone.svelte'
   import { app } from '../../lib/state.svelte'
   import { focusOnMount, trapFocus } from '../../lib/ui/focus'
   import { notify } from '../../lib/ui/notify.svelte'
-  import {
-    VaultError,
-    type BackupLook,
-    type BackupProgress,
-    type Destination,
-  } from '../../lib/types'
+  import { VaultError, type BackupLook, type BroughtBack, type Destination } from '../../lib/types'
   import RecoveryCodeField from '../shell/RecoveryCodeField.svelte'
   import DestinationFields from '../settings/parts/DestinationFields.svelte'
   import Meter from '../ui/Meter.svelte'
@@ -39,7 +38,7 @@
     onback,
   }: {
     /** Start at a copy at this place, rather than at "where are they?". */
-    from?: { destination: Destination; snapshot: string | null } | null
+    from?: RestoreFrom
     /** There is a vault open here already, which this takes the place of. */
     replacing?: boolean
     onback: () => void
@@ -47,7 +46,10 @@
 
   type Step = 'where' | 'copy' | 'working'
   let step = $state<Step>(untrack(() => (from ? 'copy' : 'where')))
-  let error = $state<string | null>(null)
+  /** What to show: this screen's own step, or, when it has come back to a
+   *  restore that went on without it, where that is. */
+  const shown = $derived(restores.running ? 'working' : restores.ready ? 'ready' : step)
+  let error = $state<string | null>(untrack(() => restores.failed))
   let busy = $state(false)
 
   // ── Where they are ──────────────────────────────────────────────────
@@ -72,6 +74,8 @@
   // ── Which copy, and what opens it ───────────────────────────────────
 
   let look = $state<BackupLook | null>(null)
+  /** Where that was found: the fields can be typed in while it is looked at. */
+  let found: { destination: Destination; accessKey: typeof accessKey } | null = null
   /** The copy's name; the newest is chosen until another is. */
   let snapshot = $state('')
   let password = $state('')
@@ -102,14 +106,16 @@
     if (busy || !destination) return
     busy = true
     error = null
+    const at = { destination: normalizeDestination($state.snapshot(destination)), accessKey }
     try {
-      const found = await api.lookAtBackup(
-        normalizeDestination($state.snapshot(destination)),
-        accessKey,
-      )
-      look = found
+      const seen = await api.lookAtBackup(at.destination, at.accessKey)
+      found = at
+      look = seen
       const wanted = from?.snapshot
-      snapshot = found.copies.some((c) => c.name === wanted) ? wanted! : found.copies[0]!.name
+      snapshot = seen.copies.some((c) => c.name === wanted) ? wanted! : seen.copies[0]!.name
+      // Another place, so nothing said or typed about the last one holds.
+      sure = forgot = false
+      password = code = fresh = again = ''
       step = 'copy'
     } catch (e) {
       error = sentence(errorMessage(e))
@@ -117,80 +123,81 @@
       busy = false
     }
   }
-  if (untrack(() => from)) void find()
+  // Not over a restore this screen has come back to; and why the last one
+  // failed is still worth saying once the copies are listed again.
+  if (untrack(() => from && shown === 'copy')) {
+    const before = untrack(() => error)
+    void find().then(() => (error ??= before))
+  }
 
   // ── Restoring ───────────────────────────────────────────────────────
 
-  let progress = $state<BackupProgress | null>(null)
-  let stopping = $state(false)
+  const progress = $derived(restores.progress)
   /** This screen is still up: the window can lock itself in the meantime. */
   let here = true
   onDestroy(() => (here = false))
 
   async function restore() {
-    if (busy || !ready || !destination || !look) return
+    if (busy || !ready || !found || !look) return
     busy = true
     error = null
-    stopping = false
-    progress = null
     step = 'working'
     const locked = look.encrypted
     const recovery = locked && forgot ? { code: code.trim(), next: fresh } : null
-    const poll = setInterval(() => {
-      api.restoreProgress().then(
-        (p) => (progress = p ?? progress),
-        () => {},
-      )
-    }, 500)
+    const typed = locked && !forgot ? password : null
+    let back: BroughtBack
     try {
-      const back = await api.restoreBackup({
-        destination: normalizeDestination($state.snapshot(destination)),
-        accessKey,
+      back = await restores.run({
+        ...found,
         // The newest is asked for as "the newest", so that one which turns out
         // not to open is passed over for the one before it.
         snapshot: snapshot === look.copies[0]!.name ? null : snapshot,
-        password: locked && !forgot ? password : null,
+        password: typed,
         recoveryCode: recovery?.code ?? null,
         allowUnencrypted: !locked,
       })
-      // Left alone until this window locked itself: the vault opens, but it
-      // is for the lock screen to ask who is there.
-      const mayUnlock = here
-      await app.openRestored({
-        path: back.path,
-        filesFolder: back.report.filesFolder,
-        password: mayUnlock && locked && !forgot ? password : null,
-        recovery: mayUnlock ? recovery : null,
-      })
-      // The newest was asked for, and an older one is what there is.
-      const { snapshot: got, passedOver } = back.report
-      if (passedOver.length) {
-        const made = look.copies.find((c) => c.name === got)?.created
-        notify.warn('An older copy was restored', {
-          body: `${plural(passedOver.length, 'newer copy', 'newer copies')} couldn’t be opened.${made ? ` This one is from ${whenLabel(made)}.` : ''}`,
-        })
-      }
-      // A phone keeps its vault's key, so its own lock stands in front of it,
-      // as for a vault made here.
-      if (mobileShell && !replacing) void appLock.turnOnForNewVault()
     } catch (e) {
       step = 'copy'
-      const refused = e instanceof VaultError && e.code === 'bad_password'
-      if (!stopping)
-        error = refused
-          ? forgot
-            ? 'That recovery code didn’t work. Check it and try again.'
-            : 'That password didn’t work. Try the one your vault had when it was last backed up.'
-          : `Couldn’t restore it. ${sentence(errorMessage(e))}`
-    } finally {
-      clearInterval(poll)
       busy = false
+      if (restores.stopping) return
+      if (!here) return restores.failedUnseen(e)
+      const refused = e instanceof VaultError && e.code === 'bad_password'
+      error = refused
+        ? forgot
+          ? 'That recovery code didn’t work. Check it and try again.'
+          : 'That password didn’t work. Try the one your vault had when it was last backed up.'
+        : `Couldn’t restore it. ${sentence(errorMessage(e))}`
+      return
     }
+    // The newest was asked for, and an older one is what there is.
+    const { snapshot: got, passedOver } = back.report
+    const made = look.copies.find((c) => c.name === got)?.created
+    // Nobody is looking, or it was stopped too late to stop: the vault that is
+    // open is not swapped for this one until somebody says so.
+    if (!here) restores.finishedUnseen(back)
+    else if (restores.stopping) restores.ready = back
+    else await open(back, typed, recovery)
+    if (passedOver.length)
+      notify.warn('An older copy was restored', {
+        body: `${plural(passedOver.length, 'newer copy', 'newer copies')} couldn’t be opened.${made ? ` This one is from ${whenLabel(made)}.` : ''}`,
+      })
   }
 
-  function stop() {
-    stopping = true
-    void api.cancelRestore()
+  /** Open it, with what opened the backup if that is still at hand: without,
+   *  it opens at its lock screen. */
+  async function open(
+    back: BroughtBack,
+    typed: string | null = null,
+    recovery: { code: string; next: string } | null = null,
+  ) {
+    // Not "ready" again behind the vault it has become.
+    step = 'working'
+    restores.ready = null
+    await app.openRestored({ path: back.path, password: typed, recovery })
+    restores.close()
+    // A phone keeps its vault's key, so its own lock stands in front of it,
+    // as for a vault made here.
+    if (mobileShell && !replacing) void appLock.turnOnForNewVault()
   }
 
   function useCode(yes: boolean) {
@@ -206,9 +213,15 @@
 
   function back() {
     error = null
-    if (step === 'copy' && !from) step = 'where'
+    if (shown === 'copy' && !from) step = 'where'
     else onback()
   }
+  // A phone's back button, where the screen has no Back of its own. A restore
+  // going on is only put out of sight.
+  closesOnBack(
+    () => replacing && (shown === 'working' || shown === 'ready'),
+    () => onback(),
+  )
 </script>
 
 <div
@@ -219,7 +232,7 @@
   aria-label={replacing ? 'Restore from a backup' : undefined}
   use:modal
 >
-  {#if step === 'where'}
+  {#if shown === 'where'}
     <Stage
       mark="wing"
       title="Restore from a backup"
@@ -238,7 +251,7 @@
         />
       </div>
     </Stage>
-  {:else if step === 'copy'}
+  {:else if shown === 'copy'}
     <Stage
       mark="wing"
       title={look ? `Restore “${look.name}”` : 'Restore a copy'}
@@ -314,6 +327,16 @@
         {/if}
       {/if}
     </Stage>
+  {:else if shown === 'ready'}
+    <Stage
+      mark="wing"
+      title="Your restored vault is ready"
+      line={replacing
+        ? 'It opens in place of the vault you have now, which is kept. To open it later, go to the Copies tab in Settings → Backup.'
+        : null}
+      later={replacing ? { label: 'Not now', run: onback } : null}
+      next={{ label: 'Open it', run: () => void open(restores.ready!) }}
+    />
   {:else}
     <Stage
       mark="wing"
@@ -321,7 +344,7 @@
       line="Keep Jatayu open{mobileShell
         ? ' and this screen on'
         : ''}. A large vault can take a while."
-      later={{ label: stopping ? 'Stopping…' : 'Stop', run: stop }}
+      later={{ label: restores.stopping ? 'Stopping…' : 'Stop', run: () => restores.stop() }}
     >
       <Meter
         label={progress && progress.filesTotal > 0 ? 'Copying' : 'Getting ready'}

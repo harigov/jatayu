@@ -8,7 +8,7 @@ use std::sync::Arc;
 use jatayu_core::backup::Destination;
 use jatayu_core::note::Note;
 use jatayu_core::{Vault, VaultConfig};
-use jatayu_service::backup::bring_back::{BringBack, OpenVault, bring_back, look};
+use jatayu_service::backup::bring_back::{BringBack, OpenVault, bring_back, look, settle_files};
 use jatayu_service::backup::target::Target;
 use jatayu_service::backup::{self, BackupError, Plan, Progress};
 
@@ -111,7 +111,10 @@ async fn files_go_to_the_open_vaults_folder_only_when_it_is_the_same_vault() {
         identity: jatayu_core::backup::vault_identity(&header),
         files: Some(theirs.clone()),
     });
-    let same = bring_back(&target, ask.clone(), data.path(), &Progress::new(true)).await.unwrap();
+    let progress = Progress::new(true);
+    let same = bring_back(&target, ask.clone(), data.path(), &progress).await.unwrap();
+    let done = progress.snapshot();
+    assert_eq!((done.files_done, done.bytes_done), (done.files_total, done.bytes_total));
     assert_eq!(same.report.files_folder.as_deref(), theirs.to_str());
     assert_eq!(same.report.files_folder_kept, 1);
     assert_eq!(std::fs::read(theirs.join("lease.txt")).unwrap(), b"changed since");
@@ -123,6 +126,86 @@ async fn files_go_to_the_open_vaults_folder_only_when_it_is_the_same_vault() {
     assert_eq!(folder.parent(), usual.parent());
     assert_eq!(std::fs::read(folder.join("lease.txt")).unwrap(), b"as backed up");
     assert!(!usual.join("lease.txt").exists());
+
+    // The copy remembers the first folder; opened, it uses the new one.
+    let back = jatayu_vault::open(&other.path).unwrap();
+    back.unlock(Some(PASSWORD)).unwrap();
+    assert_eq!(back.files_folder().unwrap().unwrap().root(), theirs);
+    settle_files(&back);
+    assert_eq!(back.files_folder().unwrap().unwrap().root(), folder);
+    // Once: a folder the person chooses later is theirs to choose.
+    back.set_up_files_folder(Some(&usual)).unwrap();
+    settle_files(&back);
+    assert_eq!(back.files_folder().unwrap().unwrap().root(), usual);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_that_fails_among_the_files_leaves_the_folder_as_it_was() {
+    let (home, dest, data) =
+        (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let folders = tempfile::tempdir().unwrap();
+    let theirs = folders.path().join("theirs");
+    let v = vault(home.path(), Some(PASSWORD));
+    v.set_up_files_folder(Some(&theirs)).unwrap();
+    std::fs::write(theirs.join("a.txt"), b"small").unwrap();
+    let film: Vec<u8> =
+        (0..3_000_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
+    std::fs::write(theirs.join("b.bin"), &film).unwrap();
+    back_up(&v, dest.path(), true, true).await;
+    std::fs::remove_file(theirs.join("a.txt")).unwrap();
+    std::fs::remove_file(theirs.join("b.bin")).unwrap();
+    // The largest piece is the film's: nothing else here is near its size.
+    let mut pieces = Vec::new();
+    let mut folders_left = vec![dest.path().join("chunks")];
+    while let Some(dir) = folders_left.pop() {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            match entry.metadata().unwrap() {
+                m if m.is_dir() => folders_left.push(entry.path()),
+                m => pieces.push((m.len(), entry.path())),
+            }
+        }
+    }
+    std::fs::remove_file(&pieces.iter().max().unwrap().1).unwrap();
+
+    let names = |dir: &Path| {
+        let mut names: Vec<_> =
+            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        names.sort();
+        names
+    };
+    let before = names(&theirs);
+    let target = Target::folder(dest.path());
+    let mut ask = with_password(PASSWORD);
+    let fresh = folders.path().join("Jatayu");
+    ask.usual_files = Some(fresh.clone());
+    // Into a folder made for it, and into the one in use.
+    assert!(bring_back(&target, ask.clone(), data.path(), &Progress::new(true)).await.is_err());
+    assert!(!fresh.exists());
+    ask.usual_files = Some(theirs.clone());
+    assert!(bring_back(&target, ask, data.path(), &Progress::new(true)).await.is_err());
+    assert_eq!(names(&theirs), before);
+    assert_eq!(names(&theirs.join(".jatayu/tmp")), Vec::<std::ffi::OsString>::new());
+    assert_eq!(names(data.path()), Vec::<std::ffi::OsString>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_killed_restore_left_is_cleared_by_the_next() {
+    let (home, dest, data) =
+        (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let v = vault(home.path(), Some(PASSWORD));
+    back_up(&v, dest.path(), false, true).await;
+    let target = Target::folder(dest.path());
+    let first = bring_back(&target, with_password(PASSWORD), data.path(), &Progress::new(true))
+        .await
+        .unwrap();
+    let left = data.path().join("2026-01-02-3");
+    std::fs::create_dir_all(left.join("store")).unwrap();
+    let theirs = data.path().join("my own things");
+    std::fs::create_dir_all(&theirs).unwrap();
+
+    bring_back(&target, with_password(PASSWORD), data.path(), &Progress::new(true)).await.unwrap();
+    assert!(!left.exists());
+    assert!(theirs.exists() && jatayu_vault::exists(&first.path));
 }
 
 #[tokio::test(flavor = "multi_thread")]

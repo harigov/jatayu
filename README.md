@@ -254,7 +254,8 @@ AppIndicator extension).
 
 The desktop app opens the vault named in `last-vault` if it still exists, or
 else the default folder. The setup screen shows the path but does not let you
-change it. The `jatayu` CLI takes `--vault DIR` (`-C`) or `JATAYU_VAULT`.
+change it. The `jatayu` CLI uses the same vault as the app, unless
+`--vault DIR` (`-C`) or `JATAYU_VAULT` names another.
 
 ## Updating and uninstalling
 

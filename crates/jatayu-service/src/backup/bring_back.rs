@@ -9,10 +9,12 @@
 //! somebody who has forgotten the password, and clearing up after a restore
 //! that did not finish.
 //!
-//! Opening what came back is the shell's, as opening any vault is.
+//! Opening what came back is the shell's, as opening any vault is. The first
+//! time it is unlocked, [`settle_files`] points it at the folder its files
+//! were put in.
 
 use jatayu_core::backup::{BackupKeys, SnapshotInfo, vault_identity};
-use jatayu_core::vault::SLOT_RECOVERY;
+use jatayu_core::vault::{HEADER_BACKUP_FILENAME, HEADER_FILENAME, SLOT_RECOVERY, Vault};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -74,6 +76,9 @@ pub struct BringBack {
     /// The vault open here now, when a computer has room for a files folder
     /// apiece: see [`files_place`].
     pub open: Option<OpenVault>,
+    /// Point the vault at the folder its files were put in when it is first
+    /// unlocked. Not on a phone, whose one folder is never recorded.
+    pub settle_files: bool,
 }
 
 /// The vault open here while another is brought back.
@@ -95,10 +100,10 @@ pub struct BroughtBack {
 }
 
 /// Restore a copy into a new folder in `parent`, and say where
-/// (`jatayu_vault::restored_dir`, in the app). Nothing that was there before is
-/// changed, and a restore that fails or is stopped takes
-/// its folder with it. (Files already put back in the files folder stay: each
-/// is whole, and the next try passes over it.)
+/// (`jatayu_vault::restored_dir`, in the app). Nothing that was there before
+/// is changed until the whole copy is here, and a restore that fails or is
+/// stopped leaves nothing behind. One at a time in `parent`: what a restore
+/// left when the app was killed under it is cleared away first.
 pub async fn bring_back(
     target: &Target,
     ask: BringBack,
@@ -115,6 +120,7 @@ pub async fn bring_back(
     .await?;
     let header_json = serde_json::to_vec_pretty(&header).map_err(jatayu_core::Error::from)?;
 
+    sweep(parent);
     let day = jiff::Zoned::now().date();
     let into = new_folder(parent, &day.to_string());
     let files_into = files_place(&vault_identity(&header), ask.open, ask.usual_files, day);
@@ -128,15 +134,16 @@ pub async fn bring_back(
         password: None,
         allow_unencrypted: ask.allow_unencrypted,
     };
-    let restored = restore::restore_opened(target, &keys, header_json, options, Some(progress));
-    // Stopped as the last piece came in is stopped all the same: the person
-    // was told that nothing would change.
-    let restored = match restored.await {
-        Ok(_) if progress.cancelled() => Err(BackupError::Cancelled),
-        other => other,
-    };
-    match restored {
-        Ok(report) => Ok(BroughtBack { path: into, report }),
+    match restore::restore_opened(target, &keys, header_json, options, Some(progress)).await {
+        Ok(report) => {
+            if let Some(folder) = report.files_folder.as_deref().filter(|_| ask.settle_files)
+                && let Err(e) = std::fs::write(into.join(FILES_POINTER), folder)
+            {
+                // It opens all the same, and Files asks where the folder is.
+                tracing::warn!(error = %e, "restore: could not record where the files went");
+            }
+            Ok(BroughtBack { path: into, report })
+        }
         Err(e) => {
             // The folder was not there when this began, so all of it is this
             // restore's.
@@ -146,6 +153,40 @@ pub async fn bring_back(
                 tracing::warn!(path = %into.display(), error = %e, "restore: could not clear up");
             }
             Err(e)
+        }
+    }
+}
+
+/// In a restored vault's folder until it is first unlocked: the path of the
+/// folder its files were put in. Which folder a vault uses is sealed inside
+/// it, so it cannot be written there before.
+const FILES_POINTER: &str = "restored-files";
+
+/// Point a restored vault at the folder its files were put in, the first time
+/// it is unlocked. Before the files task looks at any folder: the one the
+/// vault remembers may be another vault's by now.
+pub fn settle_files(vault: &Vault) {
+    let pointer = vault.path().join(FILES_POINTER);
+    let Ok(folder) = std::fs::read_to_string(&pointer) else { return };
+    if let Err(e) = vault.set_up_files_folder(Some(Path::new(&folder))) {
+        tracing::warn!(error = %e, "restore: could not use the folder the files were put in");
+    }
+    // Tried once: after this, the folder is the person's to choose.
+    let _ = std::fs::remove_file(&pointer);
+}
+
+/// Clear away what restores that never finished left in `parent`: folders
+/// named as [`new_folder`] names them that hold no vault.
+fn sweep(parent: &Path) {
+    for left in std::fs::read_dir(parent).into_iter().flatten().flatten() {
+        let (path, name) = (left.path(), left.file_name());
+        let ours = name
+            .to_str()
+            .and_then(|n| n.get(..10))
+            .is_some_and(|day| day.parse::<jiff::civil::Date>().is_ok());
+        let vault = [HEADER_FILENAME, HEADER_BACKUP_FILENAME].iter().any(|h| path.join(h).exists());
+        if ours && !vault && path.is_dir() {
+            let _ = std::fs::remove_dir_all(&path);
         }
     }
 }

@@ -30,6 +30,7 @@
     nextDueLabel,
     normalizeDestination,
     normalizeSettings,
+    otherVaultNote,
     phaseLabel,
     progressNote,
     progressValue,
@@ -43,7 +44,8 @@
   import { errorMessage } from '../../../lib/errors'
   import { plural, pluralWord, relativeTime } from '../../../lib/format'
   import { app } from '../../../lib/state.svelte'
-  import type { BackupSettings, Destination, SnapshotInfo } from '../../../lib/types'
+  import type { BackupSettings, Destination, OtherVault, SnapshotInfo } from '../../../lib/types'
+  import { restores } from '../../../lib/settings/restore.svelte'
   import { settingsParts } from '../../../lib/settings/settings-map'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
   import { shownTab } from '../../../lib/ui/subtabs'
@@ -51,7 +53,6 @@
   import SubTabs from '../../ui/SubTabs.svelte'
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
   import Loading from '../../ui/Loading.svelte'
-  import Restore from '../../onboarding/Restore.svelte'
   import DestinationFields from '../parts/DestinationFields.svelte'
   import RemoteNote from '../parts/RemoteNote.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
@@ -285,15 +286,11 @@
   /** Only the app holding the vault can put another in its place: not a
    *  browser, nor a window on another computer's. */
   const canRestoreHere = $derived(!isWeb && !app.remote)
-  /** The full screen, started at a copy or at "where are they?". */
-  let restoring = $state<
-    { destination: Destination; snapshot: string | null } | 'elsewhere' | null
-  >(null)
-  /** The vault that was open before a restore, if it is still here. */
-  let other = $state<string | null>(null)
-  let goingBack = $state(false)
+  /** The vaults here that are not this one. */
+  let others = $state<OtherVault[]>([])
+  let opening = $state<OtherVault | null>(null)
   onMount(async () => {
-    if (canRestoreHere) other = await api.otherVault().catch(() => null)
+    if (canRestoreHere) others = await api.otherVaults().catch(() => [])
   })
 </script>
 
@@ -558,6 +555,12 @@
     >
       {#if !canRestoreHere}
         <div class="set-pad"><RemoteNote what="Restoring a copy" /></div>
+      {:else if restores.running}
+        <SettingRow label="Restoring a copy" hint="Keep Jatayu open until it’s done.">
+          <button type="button" class="btn btn-outline" onclick={() => restores.show(null)}
+            >Show</button
+          >
+        </SettingRow>
       {:else}
         {#if savedDestination}
           <SettingRow
@@ -568,7 +571,7 @@
               type="button"
               class="btn btn-outline"
               onclick={() =>
-                (restoring = {
+                restores.show({
                   destination: $state.snapshot(savedDestination),
                   snapshot: chosenCopy,
                 })}>Restore…</button
@@ -579,20 +582,20 @@
           label="From somewhere else"
           hint="Backups kept in another place, or made on another computer."
         >
-          <button type="button" class="btn btn-outline" onclick={() => (restoring = 'elsewhere')}
+          <button type="button" class="btn btn-outline" onclick={() => restores.show(null)}
             >Choose…</button
           >
         </SettingRow>
-        {#if other}
+        {#each others as v (v.path)}
           <SettingRow
-            label="The vault you had before"
-            hint="Still on this {mobileShell ? 'phone' : 'computer'}, as you left it."
+            label={v.until ? 'The vault you had before' : 'A vault you restored'}
+            hint="{otherVaultNote(v)}."
           >
-            <button type="button" class="btn btn-outline" onclick={() => (goingBack = true)}
-              >Go back to it…</button
+            <button type="button" class="btn btn-outline" onclick={() => (opening = v)}
+              >{v.until ? 'Go back to it…' : 'Open it…'}</button
             >
           </SettingRow>
-        {/if}
+        {/each}
       {/if}
     </SettingsSection>
   {/if}
@@ -602,25 +605,19 @@
   {/if}
 {/if}
 
-{#if restoring}
-  <Restore
-    from={restoring === 'elsewhere' ? null : restoring}
-    replacing
-    onback={() => (restoring = null)}
-  />
-{/if}
-{#if goingBack && other}
-  {@const path = other}
+{#if opening}
+  {@const v = opening}
   <ConfirmDialog
-    title="Go back to the vault you had before?"
+    title={v.until ? 'Go back to the vault you had before?' : 'Open the vault you restored?'}
     detail="It opens in place of this one, with its own password. This one is kept, and you can come back to it here."
-    confirmLabel="Go back"
+    confirmLabel={v.until ? 'Go back' : 'Open'}
     danger={false}
     onconfirm={() => {
-      goingBack = false
-      void app.goBackToVault(path)
+      const { path } = v
+      opening = null
+      void app.openOtherVault(path)
     }}
-    oncancel={() => (goingBack = false)}
+    oncancel={() => (opening = null)}
   />
 {/if}
 

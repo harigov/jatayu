@@ -8,18 +8,19 @@
 //! In three steps, so that the vault already open stays open and usable until
 //! the new one is whole: [`look_at_backup`] says what a place holds,
 //! [`restore_backup`] copies a vault out of it into a folder of its own, and
-//! [`switch_vault`] opens that and remembers the one it replaced, which
-//! [`other_vault`] offers again. The restoring itself is
-//! `jatayu_service::backup::bring_back`.
+//! [`switch_vault`] opens that and remembers the one it replaced.
+//! [`other_vaults`] offers those again, and one that was restored and not
+//! opened. The restoring itself is `jatayu_service::backup::bring_back`.
 
 use jatayu_core::backup::{Destination, S3Credentials, S3Keys};
-use jatayu_core::vault::VaultHeader;
+use jatayu_core::vault::{HEADER_FILENAME, VaultHeader};
 use jatayu_core::{Vault, VaultStatus};
 use jatayu_service::backup::bring_back::{self, BackupLook, BringBack, BroughtBack, OpenVault};
 use jatayu_service::backup::target::Target;
 use jatayu_service::backup::{self, BackupProgress, Progress};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::service::blocking;
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use tauri::State;
@@ -122,10 +123,16 @@ pub async fn restore_backup(
         allow_unencrypted,
         usual_files: jatayu_core::files::disk::default_folder(),
         open,
+        settle_files: !super::shell::MOBILE,
     };
-    bring_back::bring_back(&target, ask, &jatayu_vault::restored_dir(), &claim.0)
+    let back = bring_back::bring_back(&target, ask, &jatayu_vault::restored_dir(), &claim.0)
         .await
-        .map_err(backup::failure)
+        .map_err(backup::failure)?;
+    // Before the window hears of it: closed now, it can still be opened later.
+    if let Err(e) = jatayu_vault::remember_other_vault(&back.path, false) {
+        tracing::warn!(error = %e, "could not record the restored vault");
+    }
+    Ok(back)
 }
 
 /// How far the restore is, or nothing when none is going on.
@@ -145,7 +152,7 @@ pub async fn cancel_restore() -> CommandResult<()> {
 }
 
 /// Open the vault at `path` in place of the one open here, and remember the
-/// one it replaced as [`other_vault`].
+/// one it replaced among [`other_vaults`].
 #[tauri::command]
 pub async fn switch_vault(
     app: tauri::AppHandle,
@@ -158,17 +165,43 @@ pub async fn switch_vault(
         .filter(|p| *p != path && jatayu_vault::exists(p));
     let status = super::vault::open_at(&app, &state, path).await?;
     if let Some(leaving) = leaving
-        && let Err(e) = jatayu_vault::remember_other_vault(&leaving)
+        && let Err(e) = jatayu_vault::remember_other_vault(&leaving, true)
     {
         tracing::warn!(error = %e, "could not record the vault that was open before");
     }
     Ok(status)
 }
 
-/// The vault that was open here before a restore, if it is still there and is
-/// not the one open now.
+/// A vault here other than the open one. Mirrors the TS `OtherVault`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherVault {
+    path: PathBuf,
+    name: String,
+    /// When it was last left for another; nothing for one restored and not
+    /// opened yet.
+    until: Option<jiff::Timestamp>,
+}
+
+/// The vaults here that are not the one open: those a restore took the place
+/// of, and any restored and not opened yet. The last one left is first.
 #[tauri::command]
-pub async fn other_vault(state: State<'_, AppState>) -> CommandResult<Option<PathBuf>> {
+pub async fn other_vaults(state: State<'_, AppState>) -> CommandResult<Vec<OtherVault>> {
     let open = state.local_service().and_then(|s| s.last_path());
-    Ok(jatayu_vault::other_vault().filter(|p| Some(p) != open.as_ref() && jatayu_vault::exists(p)))
+    blocking(move || {
+        let here = jatayu_vault::other_vaults().into_iter();
+        Ok(here
+            .filter(|v| Some(&v.path) != open.as_ref() && jatayu_vault::exists(&v.path))
+            .map(|v| {
+                // Its name is in its header, which is read without opening it.
+                let name = std::fs::read(v.path.join(HEADER_FILENAME))
+                    .ok()
+                    .and_then(|header| serde_json::from_slice::<VaultHeader>(&header).ok())
+                    .map(|header| header.name)
+                    .unwrap_or_default();
+                OtherVault { path: v.path, name, until: v.until }
+            })
+            .collect())
+    })
+    .await
 }

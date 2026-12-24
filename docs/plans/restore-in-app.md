@@ -16,9 +16,18 @@ needed. How backups are stored is [backup.md](backup.md).
   the data folder rather than in it, so that clearing away the old vault by
   hand can't take the new one along; inside it on a phone, where an app can
   write nowhere else. That vault stays open and
-  usable until the copy is whole, and stays on disk afterwards. Settings shows
-  it as "The vault you had before", with a way back. A restore that fails or is
-  stopped removes its own folder.
+  usable until the copy is whole, and stays on disk afterwards. A restore that
+  fails or is stopped leaves nothing behind, and one cut off by the app being
+  killed is cleared up by the next.
+- **Every vault left behind can be opened again**, not only the last one: after
+  two restores the newest work is in the one before both. Settings lists them,
+  and so does the lock screen, because the way back must not be only behind a
+  password somebody may not have. One that was restored and not opened yet is
+  listed too.
+- **The open vault is only swapped by somebody looking.** A restore can take an
+  hour and the window locks in fifteen minutes, so the restore belongs to the
+  app and not to its screen. Unlocking brings the screen back, and it asks
+  before it opens what came back.
 - **The password or the recovery code.** The header beside the copies opens
   with either, and holds the password as of the last backup. With the code the
   person also chooses a new password, and gets a new code, as on the lock
@@ -27,9 +36,15 @@ needed. How backups are stored is [backup.md](backup.md).
   that is open uses that vault's folder, where most of the files still are. A
   different vault gets a new folder beside the usual one, so that neither lists
   the other's files; a phone has only the one place. A path read out of a copy
-  is never trusted. The restored vault is then pointed at the folder.
+  is never trusted. Files are fetched into the folder's own `.jatayu/tmp` and
+  moved into place together at the end, because the folder may be in use. The
+  restored vault is pointed at the folder when it is first unlocked, before the
+  files task looks at the one it remembers.
 - **A copy that won't open is passed over** when the newest was asked for, and
   the person is told which one they got.
+- **The command line follows the app.** `jatayu` without `--vault` uses the
+  vault the app last opened, so a scheduled `jatayu export` doesn't go on
+  copying the vault that was replaced.
 - **This computer's settings stay as they are.** Paired devices and the
   server's certificate belong to a computer, and a copy may come from another.
   `jatayu restore --config` still brings them back.
@@ -44,8 +59,9 @@ needed. How backups are stored is [backup.md](backup.md).
 | --- | --- |
 | Looking at a place, choosing the folder, clearing up | `crates/jatayu-service/src/backup/bring_back.rs` |
 | The shell's commands, on computers and phones | `crates/jatayu-app/src/commands/restore.rs` |
-| Which vault was open before (`other-vault`, a path) | `crates/jatayu-vault/src/lib.rs` |
-| Opening what came back, without a stray lock screen | `openRestored`, `goBackToVault` in `ui/src/lib/state.svelte.ts` |
+| The vaults left behind (`other-vaults`, a time and a path a line) | `crates/jatayu-vault/src/lib.rs` |
+| The restore while it goes on | `ui/src/lib/settings/restore.svelte.ts` |
+| Opening what came back, without a stray lock screen | `openRestored`, `openOtherVault` in `ui/src/lib/state.svelte.ts` |
 | Tests | `crates/jatayu-service/tests/bring_back.rs` |
 
 ## Left out
