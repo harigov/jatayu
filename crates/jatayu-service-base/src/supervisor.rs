@@ -13,7 +13,7 @@
 //! again -- and it wants one of those *per account*, started and stopped as
 //! accounts are added and removed rather than as the process starts and
 //! stops. That is a different lifecycle from the scheduler's single
-//! always-on loop, and different enough that bolting it onto `scheduler.rs`
+//! always-on loop, and different enough that bolting it onto `scheduler/`
 //! would have made one file answer two questions.
 //!
 //! This is that different shape, built now and used by nothing yet. Phase 0
