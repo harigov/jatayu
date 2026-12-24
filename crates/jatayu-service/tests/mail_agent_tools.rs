@@ -2,7 +2,7 @@
 //! vault: the confirmation gate on an [`Effect::Outward`] call made through
 //! `run_tool` with no chat window to ask in, the rate limiter wired to a
 //! real `Service::check_mail_rate_limit`, and the change events `run_tool`
-//! now raises for itself (`domains::meta::mail_tool_change`).
+//! now raises for itself (`agent::aftermath::change_of_direct_call`).
 //!
 //! `crates/jatayu-vault/tests/mail_tools.rs` covers everything else in
 //! `docs/plans/mail.md`'s phase 5 that only needs `tools::dispatch` -- the
@@ -685,7 +685,7 @@ fn a_tool_archive_wakes_the_outbox_and_invalidates_the_unread_cache() {
 /// Finding 3's own test: a mail write made through `run_tool` must raise
 /// the same [`Change`] event the equivalent direct command
 /// (`domains::mail::archive_thread`, `change: Thread/Updated`) would --
-/// see `domains::meta::mail_tool_change`'s own doc for why `run_tool`
+/// see `agent::aftermath::change_of_direct_call`'s own doc for why `run_tool`
 /// cannot lean on `Command::invoke`'s usual per-row mechanism for this and
 /// has to raise it by hand. Before that function existed, an MCP archive
 /// left an open window's thread list stale until something unrelated

@@ -5823,10 +5823,10 @@ fn what_job_status_reads_back_arms_the_fetch_check_and_what_the_others_return_do
 #[test]
 fn the_tools_that_start_or_change_a_job_ring_the_worker_and_the_rest_do_not() {
     for name in [START_RESEARCH, START_WATCH, START_PROJECT, UPDATE_JOB] {
-        assert!(wakes_the_worker(name), "{name}");
+        assert!(follow_ups(name, Door::Turn).contains(&FollowUp::WakeJobs), "{name}");
     }
     for name in [JOB_STATUS, CANCEL_JOB, REPORT_PROGRESS, "create_note"] {
-        assert!(!wakes_the_worker(name), "{name}");
+        assert!(!follow_ups(name, Door::Turn).contains(&FollowUp::WakeJobs), "{name}");
     }
 }
 

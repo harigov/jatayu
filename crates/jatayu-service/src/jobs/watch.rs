@@ -68,6 +68,7 @@
 //! instruction for it the same way, and is words for them to send or not.
 
 use super::{Executor, Prepared};
+use crate::agent::aftermath::change_for;
 use crate::agent::{AgentEvent, JobTurn, Reach, Sink, Turn, Turned};
 use crate::decision::{self, Choice, ChoiceOption, Content};
 use crate::events::{Change, Kind, Op};
@@ -1112,8 +1113,9 @@ impl Look {
         };
 
         if let Ok(turned) = &mut done {
-            for wrote in std::mem::take(&mut turned.wrote) {
-                self.service.events().changed(written_change(wrote));
+            for (kind, ids) in std::mem::take(&mut turned.wrote) {
+                let origin = Some("assistant".to_string());
+                self.service.events().changed(change_for(kind, ids, origin));
             }
         }
         match (done, asked) {
@@ -2337,16 +2339,6 @@ fn ticker(every: Duration) -> tokio::time::Interval {
 async fn still_watching(vault: &Arc<Vault>, id: JobId) -> bool {
     let vault = vault.clone();
     blocking(move || Ok(vault.job(id)?.status == JobStatus::Waiting)).await.unwrap_or(true)
-}
-
-/// A write a turn made, as the change that tells windows about it. One or the
-/// other of `id` and `ids`, never both -- see [`Change`]'s own contract.
-fn written_change((kind, ids): (Kind, Vec<String>)) -> Change {
-    let (id, ids) = match ids.len() {
-        1 => (ids.into_iter().next(), Vec::new()),
-        _ => (None, ids),
-    };
-    Change { kind, op: Op::Updated, id, ids, origin: Some("assistant".to_string()) }
 }
 
 fn job_change(id: JobId) -> Change {

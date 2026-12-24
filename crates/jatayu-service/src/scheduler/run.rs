@@ -4,6 +4,7 @@
 use super::announce::{Rendering, announce, has_script_to_say, is_news, render_podcast};
 use super::dream::{is_daytime_run, run_dream, skip_dream};
 use super::waiting::{WaitClock, desk_for, may_wait, reach_for, run_within_budget};
+use crate::agent::aftermath::change_for;
 use crate::agent::{AgentEvent, Turn};
 use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
@@ -579,18 +580,7 @@ pub(super) async fn resume(
     // appeared in the Assistant app and the note it made appeared nowhere
     // until somebody switched apps.
     for (kind, ids) in wrote {
-        // One or the other, never both -- see `Change`'s own contract.
-        let (id, ids) = match ids.len() {
-            1 => (Some(ids.into_iter().next().expect("len 1")), Vec::new()),
-            _ => (None, ids),
-        };
-        service.events().changed(Change {
-            kind,
-            op: Op::Updated,
-            id,
-            ids,
-            origin: Some("assistant".to_string()),
-        });
+        service.events().changed(change_for(kind, ids, Some("assistant".to_string())));
     }
     service.events().changed(run_change(run.id));
 

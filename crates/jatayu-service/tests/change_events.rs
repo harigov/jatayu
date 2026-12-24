@@ -2422,7 +2422,7 @@ async fn every_write() {
     // Every one of them, seeded from the records above: none needs the
     // network, an account, a model provider or a microphone. Most do not
     // announce anything at all through this door -- `run_tool`'s own
-    // `mail_tool_change` only names an event for the ten mail tools it
+    // `change_of_direct_call` only names an event for the ten mail tools it
     // lists, which is today's real behaviour and precisely what phase 7 is
     // not allowed to change quietly. That asymmetry, not a mistake in this
     // test, is why most entries below carry an empty `events` array.

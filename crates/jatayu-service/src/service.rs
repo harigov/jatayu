@@ -19,6 +19,7 @@
 //! was given a path. A service is handed a vault; it does not go looking.
 
 use crate::agent::Pending;
+use crate::agent::aftermath::{change_for, wakes_practice};
 use crate::clock::{Clock, SystemClock};
 use crate::command;
 use crate::ctx::Ctx;
@@ -2004,24 +2005,10 @@ impl Service {
         origin: Option<String>,
     ) {
         for (kind, ids) in &turned.wrote {
-            // A card the assistant added has its questions still to be written.
-            if *kind == crate::events::Kind::PracticeItem {
+            if wakes_practice(*kind) {
                 crate::practice::task::wake(self);
             }
-            // One or the other, never both -- `Change`'s own contract, and
-            // the same split every `command!` row with a `change:` makes
-            // between its `id` and `ids` forms.
-            let (id, ids) = match ids.as_slice() {
-                [only] => (Some(only.clone()), Vec::new()),
-                _ => (None, ids.clone()),
-            };
-            self.events().changed(crate::events::Change {
-                kind: *kind,
-                op: crate::events::Op::Updated,
-                id,
-                ids,
-                origin: origin.clone(),
-            });
+            self.events().changed(change_for(*kind, ids.clone(), origin.clone()));
         }
         self.events().changed(crate::events::Change {
             kind: crate::events::Kind::Conversation,

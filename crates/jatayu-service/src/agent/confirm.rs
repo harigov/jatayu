@@ -1235,7 +1235,7 @@ pub(super) fn assigned_to_assistant(arguments: &Value) -> bool {
 /// The tools in [`tools::Domain::Jobs`], which are in the core catalogue like
 /// any other and are named here because this file offers them on terms of its
 /// own (see [`JobTools`]), wakes the worker after the ones that start or
-/// change a job (see [`wakes_the_worker`]), and gives each a line for their
+/// change a job (see [`follow_ups`]), and gives each a line for their
 /// card (see [`summarise`]).
 ///
 /// `start_research`, `start_watch` and `start_project` begin one; `job_status`
