@@ -368,6 +368,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "seed_areas", scope: Purpose, effect: Write,
         change: Area / Created,
+        // Declares `Area/Created` unconditionally because it cannot know ahead of
+        // running whether the vault already has areas -- `Vault::seed_areas` is a
+        // no-op, touching nothing, on every call after the first. This command has
+        // fired its event on an empty seed since long before this phase; the
+        // assertion is what is new, not the behaviour.
+        unchecked_change: true,
         args: Nothing, returns: "number", signature: &[],
         run: seed_areas,
     },

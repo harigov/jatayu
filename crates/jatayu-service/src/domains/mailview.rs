@@ -185,6 +185,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         // nothing on screen shows: the one message's pictures it was asked
         // about are read again by whoever asked.
         name: "vouch_for_sender", scope: Mail, effect: Write,
+        unannounced: true,
         args: VouchForSender, returns: "Vouched",
         signature: &[("messageId", "MailMessageId", true)],
         run: vouch_for_sender,

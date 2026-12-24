@@ -63,6 +63,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "rerank", scope: News, effect: Write,
+        // Forgets every rank; the background pass ranks again and announces what it
+        // ranked then.
+        unannounced: true,
         args: Nothing, returns: "void", signature: &[],
         run: rerank,
     },

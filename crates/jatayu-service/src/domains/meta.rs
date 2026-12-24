@@ -539,6 +539,9 @@ fn mail_tool_change_kind(name: &str) -> Option<(Kind, Op)> {
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "list_commands", scope: Journals, effect: Read,
+        // Introspection, asked once by a generator or a client working out what
+        // it is talking to.
+        idle: true,
         args: Nothing, returns: "Surface", signature: &[],
         run: list_commands,
     },
@@ -561,6 +564,16 @@ pub static COMMANDS: &[crate::command::Command] = &[
         // tool it names, which one field cannot express, so the real check
         // is the first thing `run_tool` does.
         name: "run_tool", scope: Any, effect: Write,
+        // Its effect is whatever tool it ran, which announces its own -- literally,
+        // now: `run_tool` raises the matching `Change` itself, off a table keyed by
+        // tool name (`mail_tool_change_kind`), because this row's own `(Kind, Op)`
+        // cannot be fixed at the table the way every other row's can. Flagged here
+        // anyway, not given a `change:`, because the test checks the table
+        // `Command::invoke` reads to decide *whether* to raise one -- `self.change`,
+        // always `None` for this row -- and that mechanism genuinely does not apply
+        // to a row whose actual effect depends on an argument rather than on which
+        // row it is.
+        unannounced: true,
         args: RunTool, returns: "unknown",
         signature: &[
             ("name", "string", true),

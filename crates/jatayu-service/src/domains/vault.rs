@@ -299,12 +299,17 @@ async fn flush(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<()
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "status", scope: Journals, effect: Read,
+        // Polled by the connection banner and read on every reconnect.
+        idle: true,
         args: Nothing, returns: "VaultStatus", signature: &[],
         run: status,
     },
     command! {
         name: "unlock", scope: Journals, effect: Write,
         secret: AnyFailureGuesses,
+        // Answered by the `lockState` event instead, which every client has to act
+        // on rather than merely reload a list for.
+        unannounced: true,
         args: Unlock, returns: "VaultStatus",
         signature: &[("password", "string", true)],
         run: unlock,
@@ -312,12 +317,17 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "verify_password", scope: Journals, effect: Write,
         secret: AnyFailureGuesses,
+        // Answers a question -- is this the right password -- and changes nothing at
+        // all, including the lock state.
+        unannounced: true,
         args: Unlock, returns: "void",
         signature: &[("password", "string", true)],
         run: verify_password,
     },
     command! {
         name: "lock", scope: Journals, effect: Write,
+        // Answered by the `lockState` event, as `unlock` is.
+        unannounced: true,
         args: Nothing, returns: "VaultStatus", signature: &[],
         run: lock,
     },
@@ -369,11 +379,19 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "touch", scope: Journals, effect: Write,
+        // Defers the moment the key is dropped. Changes nothing anybody draws.
+        // Not `idle`: its entire job is to say somebody is here, and the interface
+        // sends it on real interaction.
+        unannounced: true,
         args: Nothing, returns: "void", signature: &[],
         run: touch,
     },
     command! {
         name: "poll_auto_lock", scope: Journals, effect: Write,
+        // This *is* the idle check. It must not reset what it reads.
+        idle: true,
+        // Changes no record; a lock it causes is told by the `lockState` event.
+        unannounced: true,
         args: Nothing, returns: "boolean", signature: &[],
         run: poll_auto_lock,
     },
@@ -396,11 +414,15 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "collect_garbage", scope: Journals, effect: Destructive,
+        // Housekeeping over storage, not over records.
+        unannounced: true,
         args: Nothing, returns: "number", signature: &[],
         run: collect_garbage,
     },
     command! {
         name: "flush", scope: Journals, effect: Write,
+        // Housekeeping over storage, not over records.
+        unannounced: true,
         args: Nothing, returns: "void", signature: &[],
         run: flush,
     },

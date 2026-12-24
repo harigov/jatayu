@@ -581,6 +581,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "check_sending", scope: Accounts, effect: Write,
+        // Signs in to an account's outgoing server and sends nothing. A write for
+        // its reach, not for a record anybody draws.
+        unannounced: true,
         args: AccountRef, returns: "void",
         signature: &[("id", "AccountId", true)],
         run: check_sending,

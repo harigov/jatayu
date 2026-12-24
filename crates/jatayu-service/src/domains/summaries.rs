@@ -31,6 +31,10 @@ async fn summarize_story(svc: Arc<Service>, _ctx: Ctx, args: StoryRef) -> Comman
 
 pub static COMMANDS: &[crate::command::Command] = &[command! {
     name: "summarize_story", scope: News, effect: Write,
+    // Background work on the Feed's behalf, a note in this process's memory
+    // until it lands. `listening_work` is polled while any is under way, and
+    // what lands announces its story or its file.
+    unannounced: true,
     args: StoryRef, returns: "void",
     signature: &[("id", "StoryId", true)],
     run: summarize_story,

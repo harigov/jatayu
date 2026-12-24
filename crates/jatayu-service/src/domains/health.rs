@@ -2112,6 +2112,19 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "record_phone_health", scope: HealthIngest, effect: Write,
         change: HealthSample / Updated,
+        // The phone app sending what HealthKit or Health Connect gathered -- a
+        // watch's heart rate from the night, steps counted in a pocket -- on its own
+        // timer and whenever it comes to the front. Health arriving while somebody
+        // slept is not somebody at the vault, and a phone left on with the app
+        // running would otherwise keep the key in memory for as long as it had a
+        // watch to read.
+        idle: true,
+        // Health's sample writes declare `HealthSample`, which names no record:
+        // samples are filed by the thousand into series days, and the collector sees
+        // only the records a write touched beside them -- the source whose status
+        // moved, a workout, a dose. A push of nothing new touches only its source.
+        // See `Vault::ingest_health`.
+        unchecked_change: true,
         args: PhonePush, returns: "HealthIngestReport",
         signature: &[("sourceId", "HealthSourceId", true), ("batch", "PhoneHealthBatch", true)],
         run: record_phone_health,
@@ -2143,6 +2156,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "sync_health_source", scope: Health, effect: Write,
         change: HealthSample / Updated,
+        // `HealthSample` names no record: see `record_phone_health`.
+        unchecked_change: true,
         args: Ref<HealthSourceId>, returns: "HealthIngestReport",
         signature: &[("id", "HealthSourceId", true)],
         run: sync_health_source,
@@ -2150,6 +2165,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "import_health_file", scope: Health, effect: Write,
         change: HealthSample / Updated,
+        // `HealthSample` names no record: see `record_phone_health`.
+        unchecked_change: true,
         args: ImportHealthFile, returns: "HealthIngestReport",
         signature: &[
             ("connector", "Connector", true),
@@ -2188,11 +2205,13 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     // Writes nothing itself: the import it stops raises its own changes as
     // it ends. Announced here too so that a screen showing the import looks
-    // again at once, and because a write that announces nothing has to be
-    // listed by hand in `command.rs`.
+    // again at once, and because a write that announces nothing has to say
+    // so with `unannounced: true`.
     command! {
         name: "cancel_apple_import", scope: Health, effect: Write,
         change: HealthSample / Updated,
+        // `HealthSample` names no record: see `record_phone_health`.
+        unchecked_change: true,
         args: Nothing, returns: "boolean", signature: &[],
         run: cancel_apple_import,
     },
@@ -2263,6 +2282,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "add_health_reading", scope: Health, effect: Write,
         change: HealthSample / Updated,
+        // `HealthSample` names no record: see `record_phone_health`.
+        unchecked_change: true,
         args: Reading, returns: "void",
         signature: &[("reading", "ManualReading", true)],
         run: add_health_reading,
@@ -2270,6 +2291,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "delete_health_samples", scope: Health, effect: Destructive,
         change: HealthSample / Deleted,
+        // `HealthSample` names no record: see `record_phone_health`.
+        unchecked_change: true,
         args: DeleteSamples, returns: "number",
         signature: &[
             ("metric", "Metric", true),

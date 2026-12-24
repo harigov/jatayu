@@ -292,6 +292,9 @@ fn index_thread(
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "sync_account", scope: Mail, effect: Write,
+        // Mail sync. This only starts or nudges a background task -- see
+        // `crate::mail::sync::wiring` -- and touches no vault record a `Kind` names.
+        unannounced: true,
         args: AccountRef, returns: "void",
         signature: &[("id", "AccountId", true)],
         run: sync_account,
@@ -303,6 +306,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "rebuild_mail_index", scope: Mail, effect: Write,
+        // Rewrites the search index, a derived structure no list is drawn from.
+        unannounced: true,
         args: RebuildMailIndex, returns: "void",
         signature: &[("id", "AccountId", false)],
         run: rebuild_mail_index,

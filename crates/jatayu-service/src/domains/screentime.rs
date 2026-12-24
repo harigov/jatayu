@@ -28,8 +28,8 @@
 //! it -- sites and apps alike -- for each to enforce what it can see: the
 //! browser extension a limit's sites, the Android phone its apps, an iPhone
 //! what was chosen for it there (`docs/plans/phone.md`). It is a poll, not
-//! somebody at the vault, so it does not defer the auto-lock (`IDLE` in
-//! `command.rs`); the heartbeats themselves are use, and do.
+//! somebody at the vault, so it does not defer the auto-lock (it is flagged
+//! `idle`); the heartbeats themselves are use, and do.
 //!
 //! # A collector is told `locked`, not something vaguer
 //!
@@ -368,6 +368,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "screen_time_collector", scope: Heartbeats, effect: Read,
+        // A collector's poll for the settings and the limits it enforces -- the
+        // desktop's collector and the phone's sync every ten minutes, a browser
+        // extension's hello every five. The heartbeats a collector sends are
+        // somebody's use, and do touch; asking what the limits are is not.
+        idle: true,
         args: Nothing, returns: "CollectorConfig", signature: &[],
         run: screen_time_collector,
     },

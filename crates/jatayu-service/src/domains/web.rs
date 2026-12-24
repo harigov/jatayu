@@ -307,6 +307,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "fetch_image", scope: Web, effect: Write,
+        // Writes a blob. Invisible until an item references it, and the save that
+        // does the referencing announces itself.
+        unannounced: true,
         args: FetchImage, returns: "string",
         signature: &[("url", "string", true)],
         run: fetch_image,

@@ -1136,6 +1136,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "sync_due_calendars", scope: Calendars, effect: Write,
         change: Event / Updated,
+        // What a window on an older build still polls every five minutes, from a
+        // machine paired with this one. On a vault whose screen lock is "Never"
+        // nothing ever stopped that, so it would defer the key timer for ever. This
+        // build's interface only sends it when somebody presses Refresh, and that
+        // press sends a `touch` of its own.
+        idle: true,
         args: SyncDue, returns: "SyncReport[]",
         signature: &[("force", "boolean", true)],
         run: sync_due_calendars,

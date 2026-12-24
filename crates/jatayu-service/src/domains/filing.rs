@@ -47,6 +47,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "answer_filing", scope: Purpose, effect: Write,
         change: Task / Updated,
+        // Declares `Task/Updated` because the answer is usually about a task, but
+        // one about a project writes the project (and the goal or area it makes) and
+        // no task at all. The task list reloading for nothing is harmless; the
+        // project's own refresh is the interface's, which asks for it.
+        unchecked_change: true,
         args: AnswerFiling, returns: "void",
         signature: &[("record", "FilingRef", true), ("accept", "boolean", true)],
         run: answer_filing,

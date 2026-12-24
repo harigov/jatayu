@@ -41,12 +41,20 @@ async fn tray_summary(svc: Arc<Service>, _ctx: Ctx, args: TrayArgs) -> CommandRe
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "badge_count", scope: All, effect: Read,
+        // The shell's own once-a-minute read for the app icon's count. On main it
+        // read the vault directly and never reached here; now it comes through the
+        // session so a vault on another computer answers it too, and must not count
+        // as somebody at the desk.
+        idle: true,
         args: BadgeArgs, returns: "number",
         signature: &[("sources", "BadgeSources", false)],
         run: badge_count,
     },
     command! {
         name: "tray_summary", scope: All, effect: Read,
+        // The shell's own once-a-minute read for the tray's lines, idle for
+        // `badge_count`'s reason.
+        idle: true,
         args: TrayArgs, returns: "TraySummary",
         signature: &[("meeting", "boolean", false)],
         run: tray_summary,

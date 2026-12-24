@@ -2815,6 +2815,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "fetch_attachment", scope: Mail, effect: Write,
+        // Writes a blob and updates one message's own `Body.parts` entry to name it
+        // -- on `fetch_image`'s own reasoning. Neither a message nor a thread's clear
+        // columns change, so there is no `Kind` for this to announce; the caller
+        // already has the updated `MailAttachment` back in the command's own result
+        // and patches its copy of the thread directly.
+        unannounced: true,
         args: FetchAttachment, returns: "MailAttachment",
         signature: &[("messageId", "MailMessageId", true), ("index", "number", true)],
         run: fetch_attachment,
@@ -2960,6 +2966,15 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "new_draft", scope: Mail, effect: Write,
         change: Draft/Created,
+        // Declares `Draft/Created` with no id at all -- unlike `new_journal`,
+        // `new_task` and every other `new_*`, which are plain reads that mint a
+        // record in memory for the caller to fill in and `save_*` later. `new_draft`
+        // fires its event without ever writing one: nothing calls `Vault::save_draft`
+        // until the person's own first autosave does. The coarse, id-less `change:`
+        // is what tells a drafts list to show the in-progress compose window before
+        // that first save lands, and has fired on every call since long before this
+        // phase.
+        unchecked_change: true,
         args: NewDraft, returns: "Draft",
         signature: &[
             ("account", "AccountId", true),
@@ -3065,6 +3080,13 @@ pub static COMMANDS: &[crate::command::Command] = &[
     // ---- calendar invitations ---------------------------------------------
     command! {
         name: "respond_to_invite", scope: Mail, effect: Write,
+        // Answers a calendar invitation. `id`/`ids` can only ever read
+        // `RespondToInvite`'s own arguments, which name a message, not the thread a
+        // list actually redraws for -- the thread id is only known once the handler
+        // has loaded the message. So, like `run_import`, it emits its own
+        // `Kind::Thread` by hand once it has that id, rather than through a `change:`
+        // this table could declare ahead of running.
+        unannounced: true,
         args: RespondToInvite, returns: "void",
         // `response` is really `'accepted' | 'tentative' | 'declined'` on the
         // wire -- see `InviteResponse`'s own `Deserialize` -- but `gen-api.mjs`
@@ -3086,6 +3108,16 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "set_thread_category", scope: Mail, effect: Write,
         change: Thread/Updated,
         ids: |a: &SetThreadCategory| a.threads.iter().map(|t| t.to_string()).collect(),
+        // Declares `Thread/Updated` with the clicked threads' own ids, but most of
+        // what its body writes is not recorded against them: the sender sweep
+        // (`Vault::correct_mail_categories`) rewrites the senders' `CategoryRules`
+        // (no `RecordKind` of its own) and `MailMessage.category` for every message
+        // from them, which can be a different, larger set than the threads a person
+        // clicked; and `Vault::set_thread_category_by_hand` records a thread only
+        // when the sweep had not already moved it. The declared ids are the plan's
+        // own choice -- "as a batch, to that sender's existing threads" -- not a
+        // byproduct of what got written; see `set_thread_category`'s own doc.
+        unchecked_change: true,
         args: SetThreadCategory, returns: "void",
         signature: &[("threads", "ThreadId[]", true), ("category", "MailCategory", true)],
         run: set_thread_category,
@@ -3119,6 +3151,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "recategorize_mail", scope: Mail, effect: Write,
+        // The one-off categorisation backfill: like `run_import`, it can touch every
+        // thread of an account (or every account), and a single `change:` would name
+        // one thread and leave the rest of the list stale. Unlike `run_import`, there
+        // is no small set of `Kind`s to enumerate instead -- see its own doc comment.
+        unannounced: true,
         args: RecategorizeMail, returns: "RecategorizeResult",
         signature: &[("account", "AccountId | null", false)],
         run: recategorize_mail,

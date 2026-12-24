@@ -330,7 +330,7 @@ async fn attempt(
             // Only when a person asked. A sensor brings readings every few
             // minutes for as long as the vault is open, and a window on
             // Health reloads for each announcement -- which counts as
-            // somebody at the vault (`command::IDLE`), so announcing them
+            // somebody at the vault (nothing it reads is `idle`), so announcing them
             // from the loop would keep the key in memory for as long as
             // that window was showing. The screen reads them on the way
             // back in instead (`health.svelte.ts`, `FRESH_MS`).

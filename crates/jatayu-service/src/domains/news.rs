@@ -1467,6 +1467,16 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "unsubscribe_news_sources", scope: News, effect: Destructive,
         change: NewsSource / Deleted,
         ids: |a: &SourceIds| a.ids.iter().map(|id| id.to_string()).collect(),
+        // The Feed's bulk commands declare `NewsSource/Deleted` for every id they
+        // were handed, and delete only some of them: both this and
+        // `mark_not_newsletters` pass over an id that is gone already and the
+        // Newsletters source, which is never one to leave, and `mark_not_newsletters`
+        // leaves a web feed or a podcast where it is, since it is not a newsletter to
+        // say no to. The declared set is still the right thing to announce -- it is
+        // what the sidebar removed -- and which ids were passed over is only known
+        // once the sources are read. Mail that `mark_not_newsletters` re-files and
+        // the senders this one asks raise their own `Thread` change by hand.
+        unchecked_change: true,
         args: SourceIds, returns: "UnsubscribeOutcome[]",
         signature: &[("ids", "NewsSourceId[]", true)],
         run: unsubscribe_news_sources,
@@ -1475,6 +1485,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "mark_not_newsletters", scope: News, effect: Destructive,
         change: NewsSource / Deleted,
         ids: |a: &NotNewsletters| a.ids.iter().map(|id| id.to_string()).collect(),
+        // Deletes only some of the ids it declares: see `unsubscribe_news_sources`.
+        unchecked_change: true,
         args: NotNewsletters, returns: "NotNewslettersReport",
         signature: &[("ids", "NewsSourceId[]", true), ("category", "MailCategory | null", false)],
         run: mark_not_newsletters,

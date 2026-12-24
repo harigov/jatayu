@@ -829,18 +829,28 @@ pub static COMMANDS: &[crate::command::Command] = &[
     // ---- links ----
     command! {
         name: "start_bank_link", scope: Money, effect: Write,
+        // Linking a bank: starting keeps a sign-in in this process's memory,
+        // cancelling forgets one, and neither writes a record. Checking writes the
+        // link once it is done, and raises its own `BankLink` and `Txn` changes then
+        // -- a fixed `change:` would fire on every poll while the person is still at
+        // their bank.
+        unannounced: true,
         args: StartLink, returns: "LinkStart",
         signature: &[("linkId", "BankLinkId | null", false)],
         run: start_bank_link,
     },
     command! {
         name: "check_bank_link", scope: Money, effect: Write,
+        // Raises its own changes once the link is done: see `start_bank_link`.
+        unannounced: true,
         args: LinkSession, returns: "LinkCheck",
         signature: &[("session", "string", true)],
         run: check_bank_link,
     },
     command! {
         name: "cancel_bank_link", scope: Money, effect: Write,
+        // Writes no record: see `start_bank_link`.
+        unannounced: true,
         args: LinkSession, returns: "void",
         signature: &[("session", "string", true)],
         run: cancel_bank_link,
@@ -869,6 +879,13 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "sync_bank_links", scope: Money, effect: Write,
         change: Txn / Updated,
+        // May find nothing to do, as may `apply_money_rules` and
+        // `import_transactions`: a sync with nothing new at the bank, rules that
+        // match nothing still open, and an import of a file already imported. Each
+        // declares `Txn` with no id because which rows it will touch is only known
+        // once it has run; none is wrong to announce a reload of a list that turned
+        // out not to change.
+        unchecked_change: true,
         args: SyncLinks, returns: "MoneySyncReport[]",
         signature: &[("linkId", "BankLinkId | null", false)],
         run: sync_bank_links,
@@ -923,6 +940,14 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "update_transactions", scope: Money, effect: Write,
         change: Txn / Updated,
         ids: |a: &UpdateTxns| a.ids.iter().map(|id| id.to_string()).collect(),
+        // Money's batch writes declare what they were *asked* to change, and the
+        // vault records what actually did: `Vault::update_transactions` skips a
+        // transaction already in the state asked for (re-applying the category it
+        // has) and `Vault::delete_transactions` one that is already gone, so the
+        // declared ids can be a superset of the touched ones. The declared set is the
+        // right thing to announce -- it is what a list showing those rows should
+        // reload -- and an identical second press is not an error.
+        unchecked_change: true,
         args: UpdateTxns, returns: "TxnId[]",
         signature: &[("ids", "TxnId[]", true), ("patch", "TxnPatch", true)],
         run: update_transactions,
@@ -938,6 +963,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_transactions", scope: Money, effect: Destructive,
         change: Txn / Deleted,
         ids: |a: &TxnIds| a.ids.iter().map(|id| id.to_string()).collect(),
+        // The declared ids can be a superset of the touched ones: see
+        // `update_transactions`.
+        unchecked_change: true,
         args: TxnIds, returns: "void",
         signature: &[("ids", "TxnId[]", true)],
         run: delete_transactions,
@@ -955,6 +983,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "import_transactions", scope: Money, effect: Write,
         change: Txn / Created,
+        // May find nothing to do: see `sync_bank_links`.
+        unchecked_change: true,
         args: ImportTxns, returns: "MoneyImportReport",
         signature: &[
             ("accountId", "BankAccountId", true),
@@ -1010,6 +1040,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "apply_money_rules", scope: Money, effect: Write,
         change: Txn / Updated,
+        // May find nothing to do: see `sync_bank_links`.
+        unchecked_change: true,
         args: ApplyRules, returns: "number",
         signature: &[("ruleId", "MoneyRuleId | null", false)],
         run: apply_money_rules,

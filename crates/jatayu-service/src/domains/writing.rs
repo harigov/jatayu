@@ -772,6 +772,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
     // `Agent`, not `Mail` -- covers all of that.
     command! {
         name: "rewrite_selection", scope: Quick, or_scope: Keyboard, effect: Write,
+        // `unannounced` here and on the three below: writing help over text selected
+        // in another application. What it writes is a history nothing on screen
+        // lists yet -- it is kept for a feedback pass that reads it when it runs --
+        // and the popup that asked already has the answer in hand.
+        unannounced: true,
         args: Rewrite, returns: "WritingAssist",
         signature: &[
             ("text", "string", true),
@@ -787,6 +792,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     // runs the turn read-only (see `ask_assistant`).
     command! {
         name: "ask_assistant", scope: Agent, or_scope: Keyboard, effect: Write,
+        unannounced: true,
         args: AskAssistant, returns: "WritingAssist",
         signature: &[
             ("text", "string", true),
@@ -799,6 +805,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     // selected: `Quick` for the same reasons.
     command! {
         name: "dictate", scope: Quick, or_scope: Keyboard, effect: Write,
+        unannounced: true,
         args: Dictation, returns: "WritingAssist",
         signature: &[
             ("text", "string", true),
@@ -813,6 +820,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     // make. Its assists stay pending, as voice writing's do.
     command! {
         name: "settle_writing_assist", scope: All, effect: Write,
+        unannounced: true,
         args: Settle, returns: "WritingAssist",
         signature: &[("id", "WritingId", true), ("outcome", "WritingOutcome", true)],
         run: settle_writing_assist,
