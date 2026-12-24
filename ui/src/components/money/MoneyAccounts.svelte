@@ -364,7 +364,11 @@
 {#snippet accountRow(a: BankAccount)}
   {@const key = `account:${a.id}`}
   {@const owed = isLiability(a.kind)}
-  <li class="acct" class:is-hidden={a.hidden} oncontextmenu={(e) => menu.show(e, accountMenu(a))}>
+  <li
+    class="acct"
+    class:is-hidden={a.hidden}
+    oncontextmenu={(e) => renaming !== key && menu.show(e, accountMenu(a))}
+  >
     <div class="acct-main">
       {#if renaming === key}
         <input

@@ -150,7 +150,14 @@
     return tidyMenu([
       // The name is a field in its row, which only a pointer passing over it
       // finds out.
-      { label: 'Rename', icon: 'pencil', run: () => names[row.key]?.select() },
+      {
+        label: 'Rename',
+        icon: 'pencil',
+        run: () => {
+          names[row.key]?.focus()
+          names[row.key]?.select()
+        },
+      },
       {
         label: row.label?.ignored ? 'Count it again' : 'Ignore',
         icon: row.label?.ignored ? 'eye' : 'hidden',

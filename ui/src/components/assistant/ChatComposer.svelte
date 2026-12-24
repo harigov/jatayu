@@ -599,7 +599,7 @@
         onkeydown={onKeydown}
         onpaste={onPaste}
         placeholder="Ask, or tell it what to do…"
-        rows={variant === 'page' || phone.on ? 1 : 2}
+        rows={1}
         aria-label="Message the assistant"
       ></textarea>
       {#if voice.available}
@@ -809,9 +809,7 @@
   textarea {
     flex: 1;
     resize: none;
-    /* The rail starts at two lines. A keystroke used to measure the box while
-       it was collapsing and pin it shorter, then shorter again. */
-    min-height: calc(2lh + 12px);
+    min-height: calc(1lh + 12px);
     overflow-y: hidden;
     user-select: text;
     padding: 6px 0;
@@ -824,9 +822,6 @@
   }
   textarea:focus {
     outline: none;
-  }
-  :global(.thread:where(.page)) textarea {
-    min-height: calc(1lh + 12px);
   }
   .send {
     display: grid;
