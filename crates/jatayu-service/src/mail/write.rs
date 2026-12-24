@@ -277,10 +277,8 @@ impl Material {
         .await;
         let looked_for =
             format!("{subject}\n{}\n{}", it.wish, newest.map_or("", |s| s.words.as_str()));
-        let related =
-            mailvoice::related_conversations(service, vault, account, &looked_for, &shown).await;
-        // Somebody they have never written to can neither fetch a note by naming
-        // what is in it nor be told that they are known.
+        // Somebody they have never written to can neither fetch a note, or what others
+        // have written, by naming what is in it, nor be told that they are known.
         let (known, with_notes) = {
             let (vault, from) = (vault.clone(), newest.map(|s| s.message.from.email.clone()));
             blocking(move || {
@@ -291,7 +289,13 @@ impl Material {
             .await
             .unwrap_or_default()
         };
-        let notes = if with_notes && (known || !answered) {
+        let trusted = known || !answered;
+        let related = if trusted {
+            mailvoice::related_conversations(service, vault, account, &looked_for, &shown).await
+        } else {
+            String::new()
+        };
+        let notes = if with_notes && trusted {
             let who = it.to.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(" ");
             let last = recent.iter().rev().take(NOTES_LOOK_AT).map(|s| s.words.as_str());
             let mail = [it.wish, subject].into_iter().chain(last).collect::<Vec<_>>().join("\n");
@@ -385,16 +389,16 @@ impl Material {
     /// time, then their voice, who it is with, what others have written about it and
     /// what they have themselves, the calendar, what the app knows, and last the mail.
     pub(crate) fn user(&self, first: &str) -> String {
-        self.sections(first, &self.voice.prompt_section(), &self.notes)
+        self.sections(first, &self.voice.prompt_section(), &self.related, &self.notes)
     }
 
-    fn sections(&self, first: &str, voice: &str, notes: &str) -> String {
+    fn sections(&self, first: &str, voice: &str, related: &str, notes: &str) -> String {
         let calendar = self.timing.section();
         let facts = format!(
             "What the app knows, which is reliable:\n{}",
             self.facts.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n")
         );
-        [first, voice, &self.people, &self.related, notes, &calendar, &facts, &self.thread]
+        [first, voice, &self.people, related, notes, &calendar, &facts, &self.thread]
             .into_iter()
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -411,18 +415,19 @@ impl Material {
     /// Thursday at two", Thursday at two is what it says.
     pub(crate) fn trouble(&self, first: &str, text: &str) -> Option<String> {
         // The examples of their mail are for the voice, and no source of facts.
-        let open = self.sections(first, &self.voice.instructions, "");
-        let given = format!("{}\n{open}", self.notes);
+        let open = self.sections(first, &self.voice.instructions, "", "");
+        let private = format!("{}\n{}", self.notes, self.related);
+        let given = format!("{private}\n{open}");
         let figures = times::figures(&given);
         if let Some(figure) = times::figures(text).into_iter().find(|f| !figures.contains(f)) {
             return Some(format!(
                 "It says {figure}, which is in nothing you were given. Leave it out."
             ));
         }
-        if let Some(read_out) = own_notes::repeats(text, &self.notes, &open) {
+        if let Some(read_out) = own_notes::repeats(text, &private, &open) {
             return Some(format!(
-                "It says \"{read_out}\", word for word from this person's private notes. Say only \
-                 what the answer needs, in other words."
+                "It says \"{read_out}\", word for word from this person's private notes or from \
+                 somebody else's mail. Say only what the answer needs, in other words."
             ));
         }
         self.timing.trouble(text, &given)
@@ -762,10 +767,18 @@ pub async fn suggest_replies(
     // A cached answer costs nothing -- checked before the rate limiter, not
     // after, on `summarize_thread`'s own reasoning: reopening a thread a
     // dozen times must never spend a caller's budget on answers already
-    // known.
-    if let Some(cached) = service.mail_replies_cached(thread_id, message_count) {
+    // known. Its times are looked up again: one may have been taken since.
+    let still_cached = async || {
+        let (at, cached) = service.mail_replies_cached(thread_id, message_count)?;
+        crate::mail::ai::ready::that_still_hold(
+            service, &vault, &account, &thread, &messages, cached, at,
+        )
+        .await
+    };
+    if let Some(cached) = still_cached().await {
         return Ok(cached);
     }
+    let begun = service.mail_replies_ahead().forgotten();
 
     // Before the rate limiter and the writing model: a quick, cheap question,
     // and most mail that is not cached here is mail nobody needs to answer.
@@ -779,7 +792,7 @@ pub async fn suggest_replies(
     // background, or this one a moment ago.
     let writing = service.mail_replies_ahead().being_written(thread_id);
     let held = writing.lock_owned().await;
-    if let Some(cached) = service.mail_replies_cached(thread_id, message_count) {
+    if let Some(cached) = still_cached().await {
         return Ok(cached);
     }
     let ready =
@@ -796,7 +809,8 @@ pub async fn suggest_replies(
             // Beside this call rather than in it: a thread closed again before they
             // come has them when it is next opened.
             let (said, hear) = tokio::sync::oneshot::channel();
-            let it = (service.clone(), vault.clone(), account.clone(), thread, messages.clone());
+            let it =
+                (service.clone(), vault.clone(), account.clone(), thread.clone(), messages.clone());
             service.detach_run(None, async move {
                 let (service, vault, account, thread, messages) = it;
                 let out =
@@ -830,7 +844,10 @@ pub async fn suggest_replies(
         });
     }
 
-    service.mail_replies_cache_put(thread_id, message_count, replies.clone());
+    // Not where everything written was let go meanwhile: these are to the old settings.
+    if service.mail_replies_ahead().forgotten() == begun {
+        service.mail_replies_cache_put(thread_id, message_count, replies.clone());
+    }
     Ok(replies)
 }
 
@@ -1606,6 +1623,22 @@ mod tests {
             "About the lease, I would go with the cheaper one and not the flat by the river.";
         let trouble = material.trouble(first, read).unwrap();
         assert!(trouble.contains("private notes"), "{trouble}");
+    }
+
+    #[test]
+    fn what_others_wrote_is_not_read_out_either() {
+        let mut material = material("How is the house going?", None);
+        material.related = "Mail with other people: the survey found damp in the back wall and \
+                            they want us to drop the price"
+            .into();
+        let first = "Write the reply.";
+        let read = "The survey found damp in the back wall and they want us to drop the price.";
+        let trouble = material.trouble(first, read).unwrap();
+        assert!(trouble.contains("somebody else's mail"), "{trouble}");
+        assert!(material.trouble(first, "Slowly. The survey turned up some damp.").is_none());
+        // Said in this conversation too, it is no secret.
+        material.thread = read.into();
+        assert!(material.trouble(first, read).is_none());
     }
 
     #[test]

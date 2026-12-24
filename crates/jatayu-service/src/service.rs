@@ -538,7 +538,7 @@ impl Service {
         &self,
         thread: ThreadId,
         message_count: u32,
-    ) -> Option<Vec<crate::mail::write::ReplySuggestion>> {
+    ) -> Option<(jiff::Timestamp, Vec<crate::mail::write::ReplySuggestion>)> {
         let oldest = self.now() - jiff::SignedDuration::from_hours(1);
         self.mail.replies_cached(thread, message_count, oldest)
     }

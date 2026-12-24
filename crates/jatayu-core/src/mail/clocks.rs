@@ -155,7 +155,17 @@ pub(super) fn said_after(words: &[&str]) -> OnClock {
     } else if says(YOURS) {
         OnClock::Readers
     } else {
-        zone_named(words).map_or(OnClock::Unsaid, |(zone, _)| OnClock::In(zone.into()))
+        // "2 Pacific" is a clock. "2, Central Library" is a place, and so is "2, central".
+        let capital = |w: &&str| w.starts_with(char::is_uppercase);
+        let a_place = |n: usize| {
+            n == 1
+                && PARTS.iter().any(|(part, _)| words[0].eq_ignore_ascii_case(part))
+                && words.get(1).is_some_and(|next| capital(next) || !capital(&words[0]))
+        };
+        match zone_named(words).filter(|(_, n)| !a_place(*n)) {
+            Some((zone, _)) => OnClock::In(zone.into()),
+            None => OnClock::Unsaid,
+        }
     }
 }
 
@@ -340,6 +350,11 @@ mod tests {
         assert_eq!(read("Thursday 3pm (yours)"), OnClock::Readers);
         assert_eq!(read("9:00 AM CST"), OnClock::In("America/Chicago".into()));
         assert_eq!(read("2 to 3pm Pacific"), OnClock::In("America/Los_Angeles".into()));
+        assert_eq!(read("at 2 eastern time"), OnClock::In("America/New_York".into()));
+        assert_eq!(read("3pm eastern"), OnClock::In("America/New_York".into()));
+        // Where to meet, and no clock.
+        assert_eq!(read("Thursday at 2, Central Library?"), OnClock::Unsaid);
+        assert_eq!(read("Thursday at 2, central for us both"), OnClock::Unsaid);
         assert_eq!(read("10:00 New York time"), OnClock::In("America/New_York".into()));
         assert_eq!(read("Klockan 14:00 din tid"), OnClock::Readers);
         // French for "and", and a city that is only a place.

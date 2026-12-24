@@ -796,6 +796,10 @@ pub struct BriefDigest {
     /// [`BriefDigest::ahead`].
     #[serde(skip)]
     pub coming: Vec<BriefTask>,
+    /// The day each overdue task was due, listed or not, without the time-sensitive
+    /// ones: [`BriefDigest::overdue`] is cut, and what is counted must not be.
+    #[serde(skip)]
+    pub overdue_days: Vec<Date>,
     /// How many more are due than [`BriefDigest::due`] lists.
     #[serde(skip)]
     pub due_more: u32,

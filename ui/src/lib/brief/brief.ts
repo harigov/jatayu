@@ -204,17 +204,23 @@ export const KIND_INFO: Record<BriefKind, KindInfo> = {
   },
 }
 
-export interface LengthInfo {
-  label: string
-  /** About how long it takes to hear. */
-  minutes: number
+export const LENGTH_LABELS: Record<BriefLength, string> = {
+  short: 'Short',
+  standard: 'Standard',
+  long: 'Long',
 }
 
-/** `BriefLength::spoken_words` at 150 words a minute. */
-export const LENGTH_INFO: Record<BriefLength, LengthInfo> = {
-  short: { label: 'Short', minutes: 1.5 },
-  standard: { label: 'Standard', minutes: 3.5 },
-  long: { label: 'Long', minutes: 7 },
+/** `BriefLength::max_words`: the most words each may run to, by length. */
+const MAX_WORDS: Record<BriefLength, Record<'morning' | 'evening' | 'weekly', number>> = {
+  short: { morning: 150, evening: 130, weekly: 220 },
+  standard: { morning: 250, evening: 220, weekly: 320 },
+  long: { morning: 450, evening: 400, weekly: 600 },
+}
+
+/** The most minutes a brief takes to hear, at 150 words a minute, to the half. */
+export function minutesToHear(kind: BriefKind, length: BriefLength): number {
+  const words = MAX_WORDS[length][kind === 'evening' || kind === 'weekly' ? kind : 'morning']
+  return Math.round((words / 150) * 2) / 2
 }
 
 // ── Brief routines ───────────────────────────────────────────────────────

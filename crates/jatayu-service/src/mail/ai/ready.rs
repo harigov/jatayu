@@ -59,6 +59,11 @@ impl RepliesAhead {
         self.writing.lock().unwrap().entry(thread).or_default().clone()
     }
 
+    /// Goes up each time everything written is let go.
+    pub(crate) fn forgotten(&self) -> u64 {
+        self.forgotten.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn clear(&self) {
         self.writing.lock().unwrap().clear();
         self.failed.lock().unwrap().clear();
@@ -73,7 +78,7 @@ pub(crate) async fn write(
     thread: &Thread,
     messages: &[Message],
 ) -> CommandResult<Vec<ReplySuggestion>> {
-    let begun = service.mail_replies_ahead().forgotten.load(Ordering::SeqCst);
+    let begun = service.mail_replies_ahead().forgotten();
     let replies = write_replies(service, vault, account, thread, messages).await?;
     let Some(newest) = messages.last() else { return Ok(replies) };
     let ready = ReadyReplies {
@@ -87,7 +92,7 @@ pub(crate) async fn write(
             .collect(),
     };
     change(service, vault, move |learning, service| {
-        if service.mail_replies_ahead().forgotten.load(Ordering::SeqCst) == begun {
+        if service.mail_replies_ahead().forgotten() == begun {
             learning.keep_ready(ready, service.now());
         }
     })
@@ -112,23 +117,39 @@ pub(crate) async fn still_good(
             .await
             .ok()??
     };
-    let texts: Vec<&str> = kept.replies.iter().map(|r| r.text.as_str()).collect();
-    let good = still_say_what_is_so(service, vault, account, thread, messages, &texts, kept.at)
-        .await
-        .ok()?;
+    if kept.replies.is_empty() {
+        return None;
+    }
+    let replies = kept.replies.into_iter().map(|reply| ReplySuggestion {
+        label: reply.label,
+        body_html: voice::text_to_html(&reply.text),
+        body_text: reply.text,
+    });
+    that_still_hold(service, vault, account, thread, messages, replies.collect(), kept.at).await
+}
+
+/// Those of `replies`, written `at` some time ago, that still say what is so. `None`
+/// when the first of them, the likeliest, does not. No replies at all is an answer,
+/// and stays one.
+pub(crate) async fn that_still_hold(
+    service: &Arc<Service>,
+    vault: &Arc<Vault>,
+    account: &Account,
+    thread: &Thread,
+    messages: &[Message],
+    replies: Vec<ReplySuggestion>,
+    at: Timestamp,
+) -> Option<Vec<ReplySuggestion>> {
+    if replies.is_empty() {
+        return Some(replies);
+    }
+    let texts: Vec<&str> = replies.iter().map(|r| r.body_text.as_str()).collect();
+    let good =
+        still_say_what_is_so(service, vault, account, thread, messages, &texts, at).await.ok()?;
     if !good.first().is_some_and(|good| *good) {
         return None;
     }
-    let replies = kept.replies.into_iter().zip(good).filter(|(_, good)| *good);
-    Some(
-        replies
-            .map(|(reply, _)| ReplySuggestion {
-                label: reply.label,
-                body_html: voice::text_to_html(&reply.text),
-                body_text: reply.text,
-            })
-            .collect(),
-    )
+    Some(replies.into_iter().zip(good).filter(|(_, good)| *good).map(|(r, _)| r).collect())
 }
 
 /// Let go of every suggested reply, in memory and kept: what they were written from
@@ -267,6 +288,7 @@ async fn for_thread(
     };
     let tries = ahead.failed.lock().unwrap().get(&newest.id).copied().unwrap_or_default();
     if kept.ready_for(newest.id, service.now()).is_some()
+        || !kept.has_room_for(newest.date, service.now())
         || tries >= TRIES
         || has_existing_draft(vault, account.id, &messages).await?
         || !waits_on_them(service, vault, account, &thread, &messages, newest).await?

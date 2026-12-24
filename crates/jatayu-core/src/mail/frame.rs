@@ -825,7 +825,13 @@ impl Frame {
         if body.is_empty() {
             return body;
         }
-        let names = own_names(name, &[]);
+        let mut names = own_names(name, &[]);
+        // And the name in the closing it was told to use: "Love, Dad" is signed.
+        let signed = self.closing.as_deref().and_then(|c| c.lines().last()).map(|last| {
+            let tail = last.rsplit(',').next().unwrap_or(last);
+            tail.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()
+        });
+        names.extend(signed.filter(|n| !n.is_empty() && !is_closing_word(n)));
 
         // The greeting.
         let first = body.lines().next().unwrap_or_default().to_string();
@@ -1283,6 +1289,14 @@ mod tests {
             ..FrameOf::default()
         });
         assert_eq!(lines(&frame), (Some("Hi sweetheart,"), Some("Love, Dad")));
+        // Signed as it was told to be, it is signed, and not once more.
+        let whole = "Hi sweetheart,\n\nWednesday, after lunch.\n\nLove, Dad";
+        assert_eq!(frame.fit(whole, "Walt Brand"), whole);
+        assert_eq!(
+            frame.fit("Wednesday, after lunch.\n\nLove,\nDad", "Walt Brand").matches("Dad").count(),
+            1
+        );
+        assert_eq!(frame.fit("Wednesday, after lunch.", "Walt Brand"), whole);
     }
 
     #[test]

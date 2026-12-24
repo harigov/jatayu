@@ -535,8 +535,22 @@ async fn conversation(
     blocking(move || {
         let (thread, messages) = vault.thread(thread_id)?;
         let authorship = vault.authorship(&account, &messages)?;
-        let said: Vec<(&Message, Authorship)> =
-            messages.iter().zip(authorship).filter(|(_, who)| *who != Authorship::Draft).collect();
+        // The index holds what is in Trash and Spam, and neither is to go by.
+        let thrown: HashSet<_> = vault
+            .mailboxes(account.id)?
+            .into_iter()
+            .filter(|m| matches!(m.role, MailboxRole::Trash | MailboxRole::Spam))
+            .map(|m| m.id)
+            .collect();
+        let kept = |m: &Message| {
+            let places = vault.mail_message_locations(m.id).unwrap_or_default();
+            places.is_empty() || places.iter().any(|(mailbox, _)| !thrown.contains(mailbox))
+        };
+        let said: Vec<(&Message, Authorship)> = messages
+            .iter()
+            .zip(authorship)
+            .filter(|(m, who)| *who != Authorship::Draft && kept(m))
+            .collect();
         let mut lines = String::new();
         for (message, who) in &said[said.len().saturating_sub(RECENT_CONVERSATION_MESSAGES)..] {
             let text = vault.body(message.id).ok().map(|b| b.model_text()).unwrap_or_default();

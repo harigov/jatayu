@@ -20,7 +20,7 @@ use jatayu_core::mail::{
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
-use jatayu_core::task::{BlockSubject, Task, TimeBlock};
+use jatayu_core::task::{BlockSubject, Task, TaskSource, TimeBlock};
 use jatayu_service::mail::followup::REPLY_OPTIONS;
 use jatayu_service::{Ctx, Service};
 use jiff::Timestamp;
@@ -945,6 +945,31 @@ async fn suggestions_are_not_kept_long_enough_for_their_times_to_pass() {
     assert!(fake.asked() > asked, "written again");
 }
 
+/// Settings are saved from another window, or the calendar syncs, between a
+/// thread's being opened and its being opened again: what was kept a minute ago
+/// is still read against the calendar as it is now.
+#[tokio::test]
+async fn an_hour_taken_since_is_not_offered_when_the_thread_is_opened_again() {
+    let fake = fake_model(offers_tuesday_at_two()).await;
+    let e = env(&fake.endpoint);
+    use_calendar(&e);
+    seed_week(&e);
+    let offers_it = |answer: &Value| {
+        let all = answer["suggestions"].as_array().unwrap();
+        all.iter().any(|s| s["label"] == "Tuesday at 2")
+    };
+    assert!(offers_it(&suggest(&e).await));
+    let calendar = e.svc.get().unwrap().calendars().unwrap()[0].clone();
+    let mut taken = event(calendar.id, "Dentist", at("2026-11-10", 14, 0), at("2026-11-10", 15, 0));
+    taken.attendees = vec!["Fox Mulder".into(), "sam@example.com".into()];
+    e.svc
+        .get()
+        .unwrap()
+        .sync_account_calendar(calendar.id, &[taken], &[], AccountSyncCursor::default())
+        .unwrap();
+    assert!(!offers_it(&suggest(&e).await), "a minute later, and it is taken");
+}
+
 fn offers_tuesday_at_two() -> Value {
     json!({ "replies": [
         { "label": "Tuesday at 2", "body": "Yes, how about Tuesday at 2pm?" },
@@ -977,8 +1002,9 @@ async fn replies_are_written_when_the_mail_comes_and_there_when_it_is_opened() {
     let learning = e.svc.get().unwrap().voice_learning().unwrap();
     assert_eq!(learning.ready.len(), 1);
     assert!(learning.offered.is_empty(), "nobody has been shown them");
-    // Small's own cap is a one-line suggestion's; thinking comes out of it.
-    assert_eq!(fake.sent.lock().unwrap()[0]["max_tokens"], 8_192);
+    // Small's own cap is a one-line suggestion's, and thinking comes out of it: a
+    // reply is stopped by the clock and not by a count.
+    assert_eq!(fake.sent.lock().unwrap()[0]["max_tokens"], Value::Null);
 
     jatayu_service::mail::ai::ready_replies_tick(&e.svc).await;
     assert_eq!(suggest(&e).await["suggestions"][0]["label"], "Yes to an hour");
@@ -1033,6 +1059,17 @@ async fn matching_notes_and_tasks_reach_the_model_only_as_they_allow() {
     task.notes = "An hour is plenty, about the harbour plan.".into();
     vault.save_task(&task).unwrap();
     vault.save_task(&Task::new("Buy a new kettle")).unwrap();
+    // Made from mail, a task is its sender's words, and not the person's own.
+    let mut made = Task::new("Catch up with Dana");
+    made.notes = "An hour for the lighthouse plan.".into();
+    made.source = Some(TaskSource::Mail {
+        account_id: e.account.id,
+        thread_id: ThreadId::new(),
+        message_id: MailMessageId::new(),
+        subject: "Catch up with Dana".into(),
+        from: "Mallory".into(),
+    });
+    vault.save_task(&made).unwrap();
 
     suggest(&e).await;
     let (_, user) = fake.prompt(0);
@@ -1050,6 +1087,7 @@ async fn matching_notes_and_tasks_reach_the_model_only_as_they_allow() {
     let (_, user) = fake.prompt(1);
     assert!(user.contains("PRIVATE NOTES") && user.contains("harbour plan"), "{user}");
     assert!(!user.contains("kettle"), "{user}");
+    assert!(!user.contains("lighthouse"), "{user}");
     again(json!(false)).await;
     let (_, user) = fake.prompt(2);
     assert!(!user.contains("harbour plan"), "{user}");
@@ -1405,6 +1443,6 @@ async fn an_auto_draft_is_signed_and_follows_what_they_said() {
     // time without looking is the one that does harm.
     // This account agreed to drafts and not to help with writing, so the hours
     // go and what they are for stays here.
-    assert!(user.contains("Mon 9 Nov | meetings: 14:00-15:00 (private)"), "{user}");
+    assert!(user.contains("Mon, Nov 9 | meetings: 14:00-15:00 (private)"), "{user}");
     assert!(!user.contains("Q4 review"), "{user}");
 }

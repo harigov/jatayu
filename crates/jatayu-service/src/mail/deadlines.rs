@@ -308,11 +308,15 @@ impl Existing {
     /// Whether they have a task of their own for this already: due within days
     /// of it, and two words of its title in the mail's subject, its sender or
     /// the title it would get. "Pay Essex Power bill", ticked off yesterday, came
-    /// back as a bill due today, and a brief said to pay it.
+    /// back as a bill due today, and a brief said to pay it. One of the two says
+    /// what it is: "Call Jane Smith" is not the lease Jane Smith wants signed.
     fn is_theirs(&self, due: &Due, facts: &Facts) -> bool {
-        let words = telling_words(&format!("{} {} {}", due.title, facts.subject, facts.from));
+        let from = telling_words(&facts.from);
+        let what = telling_words(&format!("{} {}", due.title, facts.subject));
         self.theirs.iter().any(|(title, date)| {
-            (*date - due.date).get_days().abs() <= 3 && title.intersection(&words).count() >= 2
+            (*date - due.date).get_days().abs() <= 3
+                && title.iter().any(|w| what.contains(w) && !from.contains(w))
+                && title.iter().filter(|w| what.contains(*w) || from.contains(*w)).count() >= 2
         })
     }
 
@@ -770,6 +774,33 @@ mod tests {
         assert_eq!(clean_title("  Pay\nthe   tax \n", "S"), "Pay the tax");
         let long = "word ".repeat(100);
         assert!(clean_title(&long, "S").chars().count() <= TITLE_CHARS);
+    }
+
+    #[test]
+    fn a_task_of_their_own_is_the_same_one_only_when_it_says_what_it_is() {
+        let have = |title: &str, on: &str| Existing {
+            theirs: vec![(telling_words(title), on.parse().unwrap())],
+            ..Existing::default()
+        };
+        let facts = |from: &str, subject: &str| Facts {
+            from: from.into(),
+            subject: subject.into(),
+            excerpt: String::new(),
+            addressed: "directly",
+            known_sender: false,
+            wrote_in_thread: false,
+            received: today(),
+            today: today(),
+        };
+        let due = |title: &str| Due { title: title.into(), date: today(), time: None };
+        let bill = facts("Essex Power", "Your bill is due today");
+        let pay = due("Pay the bill");
+        assert!(have("Pay Essex Power bill", "2026-11-27").is_theirs(&pay, &bill));
+        assert!(!have("Pay Essex Power bill", "2026-11-20").is_theirs(&pay, &bill), "another bill");
+        // To ring somebody is not to sign what they sent.
+        let lease = facts("Jane Smith", "Lease renewal");
+        assert!(!have("Call Jane Smith", "2026-11-28").is_theirs(&due("Sign the lease"), &lease));
+        assert!(have("Lease for Jane", "2026-11-28").is_theirs(&due("Sign the lease"), &lease));
     }
 
     #[test]

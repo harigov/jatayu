@@ -1168,6 +1168,7 @@ async fn look_at_account(
         futures::stream::iter(pending).buffer_unordered(judge.in_flight()).collect().await;
 
     let mut first_error: Option<CommandError> = None;
+    let mut ran_out = false;
     for (ask, result) in results {
         // Before it is shown as waiting on somebody: have they answered since,
         // in a mail of its own? See [`settled`].
@@ -1176,14 +1177,29 @@ async fn look_at_account(
                 if answer.follow_up.as_ref().is_some_and(|f| f.kind == FollowUpKind::Nudge) =>
             {
                 let yours = &ask.messages[ask.newest];
-                settled::answered_since(service, vault, &judge, account, &own, yours, yours.date)
-                    .await
-                    .map(|since| {
-                        if since == settled::Since::Answered {
-                            answer.follow_up = None;
-                        }
-                        answer
-                    })
+                let since = settled::answered_since(
+                    service, vault, &judge, account, &own, yours, yours.date,
+                )
+                .await;
+                match since {
+                    // Nothing went wrong with it: left as it was, for the next tick.
+                    Ok(settled::Since::OutOfQuestions) => {
+                        look.waiting_for_turn += 1;
+                        ran_out = true;
+                        continue;
+                    }
+                    Ok(settled::Since::Answered) => {
+                        answer.follow_up = None;
+                        Ok(answer)
+                    }
+                    // There is later mail still to look at, from there on.
+                    Ok(settled::Since::StillWaiting(Some(to))) => {
+                        answer.mark.at = to;
+                        Ok(answer)
+                    }
+                    Ok(settled::Since::StillWaiting(None) | settled::Since::Nothing) => Ok(answer),
+                    Err(e) => Err(e),
+                }
             }
             other => other,
         };
@@ -1211,7 +1227,7 @@ async fn look_at_account(
     // A full look that stopped at its share, was not granted all it needed,
     // or met a model that failed is not done: the next tick looks all the
     // way again.
-    if full && !more && granted == wanted && first_error.is_none() {
+    if full && !more && !ran_out && granted == wanted && first_error.is_none() {
         service.set_mail_follow_up_full_look(account_id, Some(now));
     }
     // What is already shown as waiting on somebody, on a full look: an answer

@@ -87,6 +87,37 @@ fn a_brief_reads_the_plans_they_agreed_to() {
     }
 }
 
+/// The list of what is overdue is cut to a page, and its count was cut with it:
+/// thirty things late were "20 in all".
+#[test]
+fn what_is_overdue_is_counted_whole_and_the_weeks_review_does_not_hide_the_rest() {
+    let (_dir, vault) = vault_for_test();
+    // Sunday 22 November. Thirty late for a month, and thirty from this week.
+    let sunday = jiff::civil::date(2026, 11, 22);
+    for n in 0..30 {
+        for (title, due) in [("Older", date(2026, 10, 20)), ("Recent", date(2026, 11, 18))] {
+            let mut task = Task::new(format!("{title} {n}"));
+            task.due_date = Some(due);
+            vault.save_task(&task).unwrap();
+        }
+    }
+    let md = |kind: BriefKind| {
+        let now = zoned(2026, 11, 22, 8, 0);
+        let spec = BriefSpec::new(kind);
+        let d = jatayu_assistant::brief::digest(&vault, &spec, &now, Extras::default()).unwrap();
+        assert_eq!(d.day, Some(sunday));
+        assert_eq!(d.overdue_count, 60);
+        d.to_markdown()
+    };
+    let morning = md(BriefKind::Morning);
+    assert!(morning.contains("Overdue: 60 in all"), "{morning}");
+    // The review has said what slipped this week; the older thirty are still said.
+    let weekly = md(BriefKind::Weekly);
+    assert!(weekly.contains("Overdue: 30 in all"), "{weekly}");
+    let listed = weekly.split("Overdue: 30 in all").nth(1).unwrap();
+    assert!(listed.contains("Older") && !listed.contains("Recent"), "{listed}");
+}
+
 #[test]
 fn switching_a_brief_on_makes_its_routine_once() {
     let (_dir, vault) = vault_for_test();

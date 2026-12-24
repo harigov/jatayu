@@ -164,6 +164,16 @@ impl VoiceLearning {
         self.ready.drain(..over);
     }
 
+    /// Whether replies to a message that came at `date` are worth writing ahead: past
+    /// [`MAX_READY`] only for newer mail than what is kept, or two threads would push
+    /// each other out, and be written again, for as long as both waited.
+    pub fn has_room_for(&self, date: Timestamp, now: Timestamp) -> bool {
+        let oldest = now - jiff::SignedDuration::from_hours(24 * READY_DAYS);
+        let kept: Vec<Timestamp> =
+            self.ready.iter().map(|r| r.at).filter(|at| *at >= oldest).collect();
+        kept.len() < MAX_READY || kept.iter().min().is_some_and(|at| date > *at)
+    }
+
     /// What was written ahead for `message`, if it was and is still good at `now`.
     pub fn ready_for(&self, message: MailMessageId, now: Timestamp) -> Option<&ReadyReplies> {
         let oldest = now - jiff::SignedDuration::from_hours(24 * READY_DAYS);
@@ -195,6 +205,30 @@ mod tests {
         let read: VoiceLearning = serde_json::from_str("{}").unwrap();
         assert_eq!(read, VoiceLearning::default());
         assert!(read.notes.is_empty() && read.learned_at.is_none());
+    }
+
+    /// Two threads that both wait must not push each other out, and be written again,
+    /// every time round.
+    #[test]
+    fn past_the_most_kept_only_newer_mail_is_worth_writing_ahead_for() {
+        let now = Timestamp::now();
+        let ago = |hours: i64| now - jiff::SignedDuration::from_hours(hours);
+        let ready = |at: Timestamp| ReadyReplies {
+            account: AccountId::new(),
+            thread: ThreadId::new(),
+            message: MailMessageId::new(),
+            at,
+            replies: Vec::new(),
+        };
+        let mut l = VoiceLearning::default();
+        assert!(l.has_room_for(ago(40), now));
+        l.ready = (0..MAX_READY).map(|_| ready(ago(5))).collect();
+        assert!(l.has_room_for(ago(1), now), "newer than what is kept");
+        assert!(!l.has_room_for(ago(5), now), "as old as the oldest kept");
+        assert!(!l.has_room_for(ago(9), now));
+        // One too old to be offered takes nobody's place.
+        l.ready[0].at = ago(24 * READY_DAYS + 1);
+        assert!(l.has_room_for(ago(9), now));
     }
 
     #[test]

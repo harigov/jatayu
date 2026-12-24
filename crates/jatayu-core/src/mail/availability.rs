@@ -185,9 +185,22 @@ struct DayLabel {
 pub struct Schedule {
     held: Vec<Held>,
     labels: Vec<DayLabel>,
+    /// The last day it was filled for. What is on a later one is not known, and an
+    /// empty day is not a free one.
+    last: Option<Date>,
 }
 
 impl Schedule {
+    /// One to be filled with everything on the calendar up to and on `last`.
+    pub fn through(last: Date) -> Schedule {
+        Schedule { last: Some(last), ..Schedule::default() }
+    }
+
+    /// Whether what is on `day` is known here.
+    pub fn knows(&self, day: Date) -> bool {
+        self.last.is_none_or(|last| day <= last)
+    }
+
     /// `private` keeps the title from the model, and leaves the time it holds.
     pub fn add_event(
         &mut self,
@@ -291,8 +304,12 @@ impl Schedule {
     /// What `named`, a day or a time somebody's message names, finds here: "is
     /// Thursday 19 November, 14:00: taken, 13:30-15:00 Budget review". The
     /// looking up a model would otherwise do by reading [`Self::brief`], which is
-    /// where a small one says yes to a time with a meeting on it.
+    /// where a small one says yes to a time with a meeting on it. `None` for a day
+    /// further ahead than this was filled for.
     pub fn look_up(&self, named: &Named, zone: &TimeZone) -> Option<String> {
+        if !self.knows(named.day) {
+            return None;
+        }
         let day = named.day.strftime("%A %-d %B");
         let labels: Vec<&str> = self
             .labels
@@ -754,6 +771,22 @@ mod tests {
         let (day, none) = look("Are you around Thursday?");
         assert!(day.starts_with("Thursday 12 November: taken 13:30-15:00 Budget review, and free"));
         assert_eq!(none, None);
+    }
+
+    #[test]
+    fn nothing_is_said_of_a_day_past_what_was_read() {
+        let schedule = Schedule::through("2026-11-20".parse().unwrap());
+        let look = |text: &str| {
+            let named = crate::mail::times::named(text, "2026-11-10".parse().unwrap()).remove(0);
+            schedule.look_up(&named, &zone())
+        };
+        assert_eq!(
+            look("Friday 20 November at 2pm?").as_deref(),
+            Some("Friday 20 November, 14:00: free")
+        );
+        assert_eq!(look("Saturday 21 November at 2pm?"), None);
+        assert!(!schedule.knows("2026-11-21".parse().unwrap()));
+        assert!(Schedule::default().knows("2027-11-21".parse().unwrap()), "one with no end");
     }
 
     // ---- what counts as what ------------------------------------------------

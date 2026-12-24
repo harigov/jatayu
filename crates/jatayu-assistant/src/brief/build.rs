@@ -181,8 +181,10 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
                 unread_important(vault, &extras.mail_accounts, &extras.follow_ups);
             d.unread_important = unread;
             d.mail.extend(listed);
-            let kept = Kept::on_the_calendar(vault, today, &zone, &own);
-            d.mail_facts = mail_facts(vault, &extras.mail_accounts, &own, &d.mail, &kept);
+            let kept = calendars
+                .then(|| Kept::on_the_calendar(vault, now.timestamp(), today, &zone, &own))
+                .flatten();
+            d.mail_facts = mail_facts(vault, &extras.mail_accounts, &own, &d.mail, kept.as_ref());
             settle_people(&mut d);
         }
     }
@@ -1021,9 +1023,18 @@ fn tasks(vault: &Vault, ahead: Date, last: Date, today: Date, d: &mut BriefDiges
         Err(_) => Vec::new(),
     };
     d.overdue_count = overdue.len() as u32;
+    d.overdue_days =
+        overdue.iter().filter(|t| !t.time_sensitive).filter_map(|t| t.due_date).collect();
     // Which are listed: the weighty and the newly slipped. Oldest first alone
-    // kept what has been ignored for a month and dropped yesterday's.
-    overdue.sort_by_key(|t| (std::cmp::Reverse(t.priority), std::cmp::Reverse(t.due_date)));
+    // kept what has been ignored for a month and dropped yesterday's. The week's
+    // review lists what slipped in it, so there the older ones come first.
+    let reviewed = (d.kind == BriefKind::Weekly && d.sections.contains(&BriefSection::Review))
+        .then(|| today.checked_sub(Span::new().days(7)).ok())
+        .flatten();
+    let elsewhere = |due: Option<Date>| due.zip(reviewed).is_some_and(|(due, from)| due >= from);
+    overdue.sort_by_key(|t| {
+        (elsewhere(t.due_date), std::cmp::Reverse(t.priority), std::cmp::Reverse(t.due_date))
+    });
     overdue.truncate(MAX_ITEMS);
     overdue.sort_by_key(|t| (t.due_date, std::cmp::Reverse(t.priority)));
 
@@ -1580,7 +1591,7 @@ fn mail_facts(
     accounts: &[AccountId],
     own: &HashSet<String>,
     threads: &[BriefThread],
-    kept: &Kept,
+    kept: Option<&Kept>,
 ) -> HashMap<ThreadId, BriefThreadFacts> {
     let oldest = threads.iter().filter(|t| t.waiting != MailWaiting::Unread).map(|t| t.since).min();
     let recent = oldest.map(|since| words_since(vault, accounts, since)).unwrap_or_default();
@@ -1601,8 +1612,8 @@ fn mail_facts(
             said: said(vault, w.message, &w.snippet),
         });
         let whole = whole_words(vault, newest.id, &newest.snippet);
-        let times = match t.waiting {
-            MailWaiting::OnYou => kept.named_in(&whole, newest.date),
+        let times = match (t.waiting, kept) {
+            (MailWaiting::OnYou, Some(kept)) => kept.named_in(&whole, newest.date),
             _ => Vec::new(),
         };
         let said = excerpt_of(&whole, SAID_CHARS);
@@ -1683,21 +1694,33 @@ struct Kept {
 }
 
 impl Kept {
-    fn on_the_calendar(vault: &Vault, today: Date, zone: &TimeZone, own: &HashSet<String>) -> Kept {
-        let last = today.checked_add(Span::new().days(availability::DAYS_AHEAD)).unwrap_or(today);
-        let feeds: HashSet<_> = vault
-            .calendars()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| c.origin.account_id().is_none())
-            .map(|c| c.id)
-            .collect();
-        let query = EventQuery { visible_only: true, ..EventQuery::between(today, last) };
-        let mut schedule = Schedule::default();
-        for event in vault.events(&query).unwrap_or_default() {
-            schedule.add_event(&event, feeds.contains(&event.calendar_id), false, own);
+    /// `None` where nothing says how their time is spent, or what does is not up to
+    /// date: an hour nothing is known about is not a free one.
+    fn on_the_calendar(
+        vault: &Vault,
+        now: Timestamp,
+        today: Date,
+        zone: &TimeZone,
+        own: &HashSet<String>,
+    ) -> Option<Kept> {
+        let last = today.checked_add(Span::new().days(availability::DAYS_AHEAD)).ok()?;
+        let shown: Vec<_> = vault.calendars().ok()?.into_iter().filter(|c| c.visible).collect();
+        if shown.iter().any(|c| !availability::is_current(c, now)) {
+            return None;
         }
-        Kept { schedule, today, zone: zone.clone() }
+        let feeds: HashSet<_> =
+            shown.iter().filter(|c| c.origin.account_id().is_none()).map(|c| c.id).collect();
+        let query = EventQuery { visible_only: true, ..EventQuery::between(today, last) };
+        let events = vault.events(&query).ok()?;
+        // A feed of holidays and nothing else says nothing about their time.
+        if feeds.len() == shown.len() && events.iter().all(|e| e.all_day) {
+            return None;
+        }
+        let mut schedule = Schedule::through(last);
+        for event in &events {
+            schedule.add_event(event, feeds.contains(&event.calendar_id), false, own);
+        }
+        Some(Kept { schedule, today, zone: zone.clone() })
     }
 
     /// The times `text`, written at `at`, names that are still to come, each

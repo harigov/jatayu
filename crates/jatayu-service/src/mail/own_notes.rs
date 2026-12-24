@@ -12,7 +12,8 @@
 //! - Nothing is looked for when the person has never written to whoever is being
 //!   answered. A stranger's mail could otherwise be worded to fetch a note.
 //! - Only what the person wrote, and the notes of their meetings. A page saved from
-//!   the web and a report the assistant wrote hold strangers' words.
+//!   the web, a report the assistant wrote and a task made from a mail hold strangers'
+//!   words, and would be read here as what the person has decided.
 //!
 //! The writer is told never to repeat them, and [`repeats`] checks that it did not.
 //! Whether a model is given them at all is
@@ -27,7 +28,7 @@ use jatayu_core::note::NoteOrigin;
 use jatayu_core::search::{Found, SearchScope};
 use jatayu_core::store::notes::NoteQuery;
 use jatayu_core::store::tasks::TaskQuery;
-use jatayu_core::task::{Task, TaskStatus};
+use jatayu_core::task::{Task, TaskSource, TaskStatus};
 use jiff::{SignedDuration, Timestamp};
 
 use crate::mail::text::excerpt;
@@ -203,6 +204,7 @@ fn find(vault: &Vault, now: Timestamp, who: &str, mail: &str) -> Option<Vec<Stri
         .tasks(&TaskQuery::default())
         .ok()?
         .into_iter()
+        .filter(|task| !matches!(task.source, Some(TaskSource::Mail { .. })))
         .filter(|task| still_says_something(task, now))
         .map(|task| {
             let line = task_line(&task);

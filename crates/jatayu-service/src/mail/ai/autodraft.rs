@@ -370,17 +370,27 @@ async fn draft_for_thread(
     };
     let user = material.user(first);
     let mut text = ask(user.clone()).await?;
-    // The model has now been asked about this thread, whatever it answered, so it
-    // is left alone until a new message moves `message_count` past this.
-    mark_auto_draft_asked(vault, thread.id, thread.message_count).await;
     if let Some(trouble) = text.as_deref().and_then(|text| material.trouble(first, text)) {
         text = ask(again(&user, &trouble)).await?;
-        if text.as_deref().is_some_and(|text| material.trouble(first, text).is_some()) {
-            // Wrong twice about something the app can check: no draft is better.
-            return Ok(Tried::Asked);
-        }
+        // Wrong twice about something the app can check: no draft is better.
+        text = text.filter(|text| material.trouble(first, text).is_none());
     }
+    // The model has now been asked about this thread, whatever it answered, so it
+    // is left alone until a new message moves `message_count` past this. Not before
+    // the second time of asking: one that failed is tried again.
+    mark_auto_draft_asked(vault, thread.id, thread.message_count).await;
     let Some(text) = text else { return Ok(Tried::Asked) };
+    // Up to three minutes have gone by. They may have begun a reply, or sent one.
+    let (now, messages) = {
+        let vault = vault.clone();
+        blocking(move || Ok(vault.thread(tid)?)).await?
+    };
+    if now.message_count != thread.message_count
+        || messages.iter().any(|m| m.flags.draft && m.date >= eligible.date)
+        || has_existing_draft(vault, account.id, &messages).await?
+    {
+        return Ok(Tried::Asked);
+    }
     // Asked for as plain text and escaped here, so nothing the model wrote as
     // markup can reach a draft.
     let body_html = voice::text_to_html(&text);

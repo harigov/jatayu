@@ -28,10 +28,10 @@ replies, the drafts written ahead, the nudge, and **Write**.
   computer. Seven at most, 600 characters each, and tasks done in the last 60 days
   count: "Send the form", ticked off, answers "did you send the form?".
 - **Nothing for a stranger.** If the person has never written to the sender, nothing is
-  looked for. Mail could otherwise be worded to fetch a note, and a reply sent without
-  reading would carry it out.
-- **Only their own words.** Pages saved from the web and reports the assistant wrote are
-  left out.
+  looked for, neither notes nor what others have written about the same thing. Mail could
+  otherwise be worded to fetch either, and a reply sent without reading would carry it out.
+- **Only their own words.** Pages saved from the web, reports the assistant wrote and tasks
+  made from mail are left out.
 - **Said to be private, and checked.** The model is told never to quote or mention them,
   and a draft that repeats twelve words running from one is dropped. (It was seven. Of 1,836
   answers read, runs of seven to eleven were nearly all plain facts that everybody words
@@ -51,26 +51,27 @@ replies, the drafts written ahead, the nudge, and **Write**.
 - **Which.** Mail of the last three days in Priority and Important that waits on the
   person, as the follow-up pass has it. Not where there is a draft already, and not
   before the automatic draft has had its turn where that is on.
-- **Only with a Small model.** Without one the Medium model writes them on opening the
+- **Only with a Fast model.** Without one the Everyday model writes them on opening the
   thread. It is not paid for mail that may never be opened.
 - **How many.** Out of the same five a minute as the automatic drafts. Two tries a
   message, and two failures in a row end the pass.
 - **Kept in the vault** (`VoiceLearning.ready`), sealed with the replies already offered,
   so what was written overnight is there after a restart. Forty threads, three days.
 - **Looked at again when shown.** A day or time in one that has passed, or is taken by
-  now, and that one is left out. If it was the first, all three are written again.
+  now, and that one is left out. If it was the first, all three are written again. The same
+  goes for replies a minute old: the calendar may have changed since.
 - **Opened too soon?** The thread waits for the replies being written and does not ask for
   a second set. Leaving the thread does not stop them.
 - **Let go** when anything they were written from is changed by hand: how they write,
   what was learned, the signature.
 
-**Room to think.** Both limits were wrong for this and nobody had seen it. A Small model
+**Room to think.** Both limits were wrong for this and nobody had seen it. A Fast model
 is given 12 seconds and 1,024 tokens, which suits a title or a task. Three replies take
 Claude Haiku a middle 1,800 tokens and DeepSeek 3,200, most of it thinking, and more than
 half of DeepSeek's took longer than 12 seconds. The harness had not shown it, because it
 sets no limit and its stand-in keeps an answer that comes late. They now have 90 seconds
 and no limit on length (8,192 tokens would still have cut off three in ten of DeepSeek's),
-and whoever set thinking to none for a Small model gets a little here.
+and whoever set thinking to none for a Fast model gets a little here.
 
 ## The other person's clock
 

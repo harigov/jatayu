@@ -2,7 +2,7 @@
 
 **Built 24 December 2026.** How to run it is in
 [`scripts/evals/README.md`](../../scripts/evals/README.md). This is what was
-decided, what the first run found, and what two rounds of changes did.
+decided, what the first run found, and what three rounds of changes did.
 
 The owner asked for ten people across the whole range (age, work, seniority,
 home), with about a thousand emails between them and calendars, goals and tasks
@@ -61,8 +61,8 @@ It numbers them instead, so a run of an unchanged app is a replay.
 
 ## The first run
 
-24 December 2026, Claude standing in: Haiku for Small and for the decision model,
-Sonnet for Medium, Opus for Large and for the marking. Calendar access was on for the
+24 December 2026, Claude standing in: Haiku for the Fast and Sorting models, Sonnet for
+the Everyday one, Opus for Deep and for the marking. Calendar access was on for the
 three replies, which is not the default. The figures compare one version of the app
 with the next. They are not what DeepSeek, GLM or anybody's own model would get.
 
@@ -299,14 +299,68 @@ and each gave on one side what it took on the other, so this is where it stopped
 - The two models are served in a data centre. What runs at home at four bits will do
   worse, and has not been tried.
 
+## The third round: the three replies
+
+24 December 2026. Of four ideas for the replies, three were built
+([replies-ahead.md](replies-ahead.md)): the person's own notes and tasks, replies written
+when the mail comes with time to think, and times checked against both people's clocks. The
+same two models, the same people. Both columns were marked again by the same reader, which
+could now see each person's notes and tasks, so these figures are not the ones above.
+
+| **Claude Haiku 5.5**                             | Round two | Round three |
+|--------------------------------------------------|-----------|-------------|
+| One of the three replies is what they would send | 56% / 49% | 60% / 55%   |
+| The first of the three is                        | 46% / 35% | 53% / 45%   |
+| Options they could send                          | 68% / 50% | 69% / 60%   |
+| Options that would do harm                       | 7% / 12%  | 8% / 13%    |
+| Options with something made up                   | 18% / 27% | 18% / 28%   |
+| Conversations with nothing to offer              | 5% / 16%  | 8% / 15%    |
+| Drafts they could send                           | 65% / 52% | 73% / 63%   |
+| Drafts that would do harm                        | 11% / 13% | 8% / 15%    |
+| Nudges they could send                           | 88% / 87% | 83% / 80%   |
+| Nudges that would do harm                        | 0% / 0%   | 8% / 7%     |
+
+| **DeepSeek v4.1 Flash**                          | Round two | Round three |
+|--------------------------------------------------|-----------|-------------|
+| One of the three replies is what they would send | 59% / 42% | 65% / 45%   |
+| The first of the three is                        | 47% / 35% | 53% / 40%   |
+| Options they could send                          | 76% / 66% | 81% / 66%   |
+| Options that would do harm                       | 7% / 18%  | 7% / 23%    |
+| Options with something made up                   | 27% / 45% | 17% / 46%   |
+| Conversations with nothing to offer              | 5% / 18%  | 8% / 16%    |
+| Drafts they could send                           | 72% / 52% | 79% / 72%   |
+| Drafts that would do harm                        | 11% / 20% | 8% / 17%    |
+| Nudges they could send                           | 92% / 87% | 88% / 93%   |
+| Nudges that would do harm                        | 0% / 7%   | 8% / 0%     |
+
+**A small gain, the same way four times.** The first reply is right 5 to 10 points more often
+on both models and for both sets of people, and more of the drafts written ahead could be
+sent. Each of those moves is about the size of the noise. That all of them point one way is
+the reason to believe them. The options that would do harm did not fall, and for the held-out
+people on DeepSeek there were more. The last line is one or two nudges in each column.
+
+**The gain was larger outside the application.** Asked again by hand, over only the
+conversations a note could matter to, notes and tasks gave 8 to 32 points on DeepSeek. Over
+everybody, with the note found by the application and not by the key, it is what the table
+says.
+
+**What the harness had hidden.** The application gave a Fast model 12 seconds and 1,024
+tokens, and three replies want more of both than that. The harness sets neither limit, nor
+the temperature of 0 that the application's own Fast settings start with, and its stand-in
+keeps an answer that comes late. So the replies in rounds one and two were better than
+what a person would have been shown.
+
+**Not measured.** What was tightened after this run has tests and no figures: a note counts
+as read out at twelve words and not seven, a quarter of an hour is kept around things held
+somewhere else, the limit on length is gone, no mail from others is shown for somebody never
+written to, and all that a last review of the code found.
+
 ### What is left
 
-- What still does harm in a reply is of three kinds. It says something that a note or an
-  open task of theirs would contradict ("I don't have the certificate yet": it came on the
-  13th), and the reply writer is shown neither. It gives a time in the wrong time zone,
-  where theirs and the reader's differ. Or it says yes to a time that is free and cannot
-  be kept, with a flight landing three hours later. The first two are the application's to
-  fix, and the likeliest next gain.
+- What does harm in a reply now is mostly something said as settled that is not: a client's
+  consent, a shift with nobody at home for the children, papers somebody else still has to
+  send. No check in the code would catch those. The next kind was a time that is free and
+  cannot be reached, which is what the quarter of an hour added since is for.
 - Whether three replies are worth offering at all where a small model writes them, or
   one good one is better, is a question for the owner.
 - A careful reader still tells the small models' first reply from the person's own more

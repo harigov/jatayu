@@ -47,16 +47,17 @@ const PEOPLE: usize = 3;
 const HITS: usize = 12;
 
 /// Mail from the people `message` went to, written after `after` in any thread
-/// but its own, the earliest first. From the index, so nothing is decrypted
-/// that is not then asked about; nothing at all while there is no index.
+/// but its own, the earliest first, and whether there is more. From the index, so
+/// nothing is decrypted that is not then asked about; nothing at all while there is
+/// no index.
 async fn written_since(
     service: &Arc<Service>,
     account: &Account,
     own: &HashSet<String>,
     message: &Message,
     after: Timestamp,
-) -> Vec<MailMessageId> {
-    let Some(index) = service.mail_index() else { return Vec::new() };
+) -> (Vec<MailMessageId>, bool) {
+    let Some(index) = service.mail_index() else { return (Vec::new(), false) };
     let mut found: Vec<(Timestamp, MailMessageId)> = Vec::new();
     let people = message
         .to
@@ -82,7 +83,8 @@ async fn written_since(
     }
     found.sort_by_key(|(date, id)| (*date, *id));
     found.dedup_by_key(|(_, id)| *id);
-    found.into_iter().take(LATER_MAILS).map(|(_, id)| id).collect()
+    let more = found.len() > LATER_MAILS;
+    (found.into_iter().take(LATER_MAILS).map(|(_, id)| id).collect(), more)
 }
 
 /// What the model is told of your email and one they wrote later.
@@ -127,8 +129,11 @@ fn told(subject: &str, words: &str) -> String {
 pub(super) enum Since {
     /// Nothing more from them.
     Nothing,
-    /// They have written, and not about this.
-    StillWaiting,
+    /// They have written, and not about this. Looked through up to the time given,
+    /// where there is later mail still to look at.
+    StillWaiting(Option<Timestamp>),
+    /// The minute's questions ran out before one could be asked: nothing is known.
+    OutOfQuestions,
     /// One of their later mails answers it.
     Answered,
 }
@@ -145,11 +150,12 @@ pub(super) async fn answered_since(
     message: &Message,
     after: Timestamp,
 ) -> CommandResult<Since> {
-    let later = written_since(service, account, own, message, after).await;
+    let (later, more) = written_since(service, account, own, message, after).await;
     if later.is_empty() {
         return Ok(Since::Nothing);
     }
     let yours = told(&message.subject, &words_of(vault, message.id).await?);
+    let mut looked_to = None;
     for id in later {
         let read = {
             let vault = vault.clone();
@@ -158,11 +164,16 @@ pub(super) async fn answered_since(
         // Gone since it was indexed.
         let Ok(theirs) = read else { continue };
         if theirs.flags.draft || theirs.invite.is_some() {
+            looked_to = Some(theirs.date);
             continue;
         }
-        // Out of the minute's budget: asked again when there is more.
+        // Out of the minute's budget: asked again when there is more. What was
+        // judged stays judged.
         if judge.take(service, 1) == 0 {
-            return Err(CommandError::new(codes::QUICK, "no more questions this minute"));
+            return Ok(match looked_to {
+                Some(_) => Since::StillWaiting(looked_to),
+                None => Since::OutOfQuestions,
+            });
         }
         let facts = Facts {
             yours: yours.clone(),
@@ -177,8 +188,9 @@ pub(super) async fn answered_since(
             Err(e) if decision::about_this_request(&e) => {}
             Err(e) => return Err(e),
         }
+        looked_to = Some(theirs.date);
     }
-    Ok(Since::StillWaiting)
+    Ok(Since::StillWaiting(looked_to.filter(|_| more)))
 }
 
 /// Look again at the threads already shown as waiting on somebody, for an
@@ -206,9 +218,11 @@ pub(super) async fn look_again(
         let after = mark.at.max(message.date);
         match answered_since(service, vault, judge, account, own, &message, after).await {
             Ok(Since::Nothing) => {}
-            Ok(Since::StillWaiting) => {
-                remark(vault, &thread, FollowUpMark { at: service.now(), ..mark }).await;
+            Ok(Since::StillWaiting(to)) => {
+                let at = to.unwrap_or_else(|| service.now());
+                remark(vault, &thread, FollowUpMark { at, ..mark }).await;
             }
+            Ok(Since::OutOfQuestions) => break,
             Ok(Since::Answered) => {
                 let mark = FollowUpMark { at: service.now(), ..mark };
                 changed |= record(service, vault, &thread, mark, None).await;

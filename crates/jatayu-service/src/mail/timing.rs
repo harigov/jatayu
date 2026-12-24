@@ -206,6 +206,11 @@ impl Timing {
             .filter_map(|named| {
                 let here = self.here(named, By::Them)?;
                 let found = match (&self.calendar, here.from) {
+                    (Some(calendar), _) if !calendar.schedule.knows(here.day) => format!(
+                        "{}, further ahead than their calendar was read: you do not know whether \
+                         they are free",
+                        here.day.strftime("%A %-d %B")
+                    ),
                     (Some(calendar), _) => calendar.schedule.look_up(&here, self.today.zone())?,
                     (None, Some(from)) if here != *named => {
                         format!("{}, {}", here.day.strftime("%A %-d %B"), from.strftime("%H:%M"))
@@ -506,7 +511,7 @@ fn read_calendar(vault: &Vault, now: Timestamp, zone: &TimeZone) -> Option<Calen
     let by_id: std::collections::HashMap<_, _> = shown.iter().map(|c| (c.id, *c)).collect();
 
     let own = own_people(vault);
-    let mut schedule = Schedule::default();
+    let mut schedule = Schedule::through(last);
     for event in &events {
         let account = by_id.get(&event.calendar_id).and_then(|c| c.origin.account_id());
         let private = account.is_some_and(|id| !agreed(id));

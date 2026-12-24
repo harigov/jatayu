@@ -489,20 +489,20 @@ impl Sections for BriefDigest {
         }
         let mut overdue: Vec<&BriefTask> =
             self.overdue.iter().filter(|t| !t.time_sensitive).collect();
-        let mut overdue_count =
-            (self.overdue_count as usize).saturating_sub(self.overdue.len() - overdue.len());
+        // Counted over all of them, and not only those listed.
+        let mut days = self.overdue_days.clone();
+        if days.is_empty() {
+            days = overdue.iter().filter_map(|t| t.due).collect();
+        }
         // The weekly review has already listed what slipped in its seven days.
         if weekly && self.sections.contains(&BriefSection::Review) && !self.slipped.is_empty() {
             let week_ago = self.day.and_then(|d| d.checked_sub(jiff::Span::new().days(7)).ok());
-            let listed = overdue.len();
             overdue.retain(|t| t.due.zip(week_ago).is_none_or(|(due, from)| due < from));
-            overdue_count = overdue_count.saturating_sub(listed - overdue.len());
-            if overdue.is_empty() {
-                overdue_count = 0;
-            }
+            days.retain(|due| week_ago.is_none_or(|from| *due < from));
         }
+        let overdue_count = days.len();
         if overdue_count > 0 {
-            let today = overdue.iter().filter(|t| t.due.is_some() && t.due == self.day).count();
+            let today = days.iter().filter(|due| Some(**due) == self.day).count();
             if self.kind == BriefKind::Evening && today > 0 {
                 out.push_str(&format!(
                     "Still open: {today} due today and {} overdue, oldest first:\n",
