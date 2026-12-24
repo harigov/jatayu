@@ -14,21 +14,11 @@
 
 use serde_json::{Value, json};
 
+pub use super::vendor::is_openrouter;
+
 /// OpenRouter's API, as a base URL and so as an endpoint a key is filed
 /// under.
 pub const BASE: &str = "https://openrouter.ai/api/v1";
-
-/// Whether `url` is OpenRouter's: the host `openrouter.ai`, or a subdomain
-/// of it.
-///
-/// Parsed rather than matched as text, so `openrouter.ai.evil.com` and
-/// `evil.com/openrouter.ai` are not OpenRouter.
-pub fn is_openrouter(url: &str) -> bool {
-    let Ok(parsed) = url::Url::parse(url.trim()) else { return false };
-    let Some(host) = parsed.host_str() else { return false };
-    let host = host.to_ascii_lowercase();
-    host == "openrouter.ai" || host.ends_with(".openrouter.ai")
-}
 
 /// Ask OpenRouter to route this request only to providers that do not
 /// collect what they are sent.
