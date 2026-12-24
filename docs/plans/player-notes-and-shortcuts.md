@@ -44,23 +44,23 @@ dictating, talking or in a meeting is answered as soon as the token being
 written is done.
 
 Measured on an RTX 3070 with the 0.6B model, on five minutes of an audiobook in
-28 clips, the better of two runs while the computer was busy with other work, in
-a context of 8192 positions (what is used has 4096):
+28 clips, the better of two runs. At most eight are heard together, in a context
+of 4096 positions, however many are asked for:
 
-| Clips at once | Took | Times real time |
+| Clips asked for at once | Took | Times real time |
 |---|---|---|
-| one after another, as before | 11.2 s | 25 |
-| 2 | 10.6 s | 27 |
-| 4 | 6.9 s | 41 |
-| 8 | 7.0 s | 41 |
-| 12 | 6.2 s | 46 |
-| 16 | 7.1 s | 40 |
+| one after another, as before | 6.3 s | 45 |
+| 2 | 3.9 s | 72 |
+| 4 | 3.6 s | 78 |
+| 8 | 3.6 s | 78 |
+| 12 | 3.6 s | 79 |
+| 16 | 3.8 s | 74 |
 
-At least 27 of the 28 clips had the same words as when heard alone. The gain
-levels off from four, so eight are heard together, in half the memory sixteen
-would want. What holds it there was not found: the card was mostly not busy.
-Somebody dictating meanwhile waited 0.8 s at most for a clip of their own. To
-measure again: `tests/qwen_asr_real.rs`.
+At least 27 of the 28 clips had the same words as when heard alone. Hearing up to
+sixteen together, in a context of 8192, was tried too, on a busier computer: it
+also levelled off from four, and takes twice the memory. What holds it there was
+not found. Somebody dictating meanwhile waited 0.4 s at most for a clip of their
+own. To measure again: `tests/qwen_asr_real.rs`.
 
 Parakeet, Whisper and Nemotron are not batched: sherpa-onnx hears one clip per
 call here. They gain from the first two changes only.
