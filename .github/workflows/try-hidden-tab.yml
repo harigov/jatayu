@@ -30,6 +30,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: rustup toolchain install --profile minimal --no-self-update
       - run: cargo test --locked -p jatayu-os --lib process
-      - run: cargo test --locked -p jatayu-service --lib browser:: -- --nocapture --test-threads=2
+      - run: 'cargo test --locked -p jatayu-service --lib browser:: -- --nocapture --test-threads=2'
       - if: ${{ !cancelled() }}
-        run: cargo test --locked -p jatayu-service --lib webpage::
+        run: 'cargo test --locked -p jatayu-service --lib webpage::'
