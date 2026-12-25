@@ -3,7 +3,7 @@
 //! buttons are pressed, with the app asleep and no signal, so they are made
 //! here by pressing Done on a copy of the sitting.
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 
 use super::{Act, Amount, SessionLook, Sitting, StampedAct, Step, StepKind};
@@ -24,6 +24,8 @@ pub struct SittingCards {
     pub rev: u32,
     pub name: String,
     pub look: SessionLook,
+    /// When it began, later by the time it was paused: the phone counts from
+    /// here.
     pub started_at: Timestamp,
     pub paused_at: Option<Timestamp>,
     /// The end of the clock on the first card, when one is running.
@@ -66,6 +68,7 @@ pub fn cards(sitting: &Sitting, now: Timestamp, pounds: bool, hide: bool) -> Sit
     walk.settle(now);
     let ends_at = walk.clock.map(|c| c.ends_at);
     let paused_at = walk.paused_at;
+    let paused_seconds = i64::from(walk.paused_seconds);
     let mut cards: Vec<SittingCard> = Vec::new();
     // The step a skip from each card leads to, found among the cards at the end.
     let mut skips = Vec::new();
@@ -103,7 +106,7 @@ pub fn cards(sitting: &Sitting, now: Timestamp, pounds: bool, hide: bool) -> Sit
         name: if hide { HIDDEN.to_string() } else { sitting.name.clone() },
         // Its picture and colour say as much as its name.
         look: if hide { SessionLook::Other } else { sitting.look },
-        started_at: sitting.started_at,
+        started_at: walk.started_at + SignedDuration::from_secs(paused_seconds),
         paused_at,
         ends_at,
         cards,
@@ -274,8 +277,6 @@ fn lower_first(words: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use jiff::SignedDuration;
-
     use super::super::{
         Blueprint, Planned, PlannedSets, SavedStep, SittingFrom, StepAsk, steps_of,
     };

@@ -11,8 +11,8 @@
   import Segmented from '../ui/Segmented.svelte'
   import SessionHead from './SessionHead.svelte'
   import TodayExercises from './TodayExercises.svelte'
-  import TodaySteps, { type TodayItem } from './TodaySteps.svelte'
-  import type { Intent } from './intent'
+  import TodaySteps from './TodaySteps.svelte'
+  import type { Intent, TodayItem } from './intent'
   import { weightStep, weightUnit } from './unit'
 
   let {
@@ -67,9 +67,7 @@
   // svelte-ignore state_referenced_locally
   const workout = !!sitting.exercises?.length
   // svelte-ignore state_referenced_locally
-  let preset = $state<Preset | null>(
-    sitting.exercises?.some((e) => e.eased) ? null : 'planned',
-  )
+  let preset = $state<Preset | null>(sitting.exercises?.some((e) => e.eased) ? null : 'planned')
 
   const presets = workout
     ? [
@@ -84,8 +82,11 @@
 
   /** Three quarters of a weight, as near as the plates come to it. */
   function lighter(kg: number): number {
-    const step = weightStep()
-    return health.weightKg(Math.round((health.toDisplay('weight', kg) * 0.75) / step) * step)
+    const now = health.toDisplay('weight', kg)
+    // A small one has no plates that come near: by the half, and then as it is.
+    const to = [weightStep(), 0.5].map((step) => Math.round((now * 0.75) / step) * step)
+    const less = to.find((n) => n > 0 && n < now)
+    return less === undefined ? kg : health.weightKg(less)
   }
 
   function choose(to: Preset) {
@@ -141,7 +142,7 @@
   async function suggest() {
     if (!feel.trim() || asking) return
     asking = true
-    const got = await sessions.suggest(feel.trim())
+    const got = await sessions.suggest(feel.trim(), sitting.id)
     asking = false
     if (!got) return
     said = got.words
@@ -159,7 +160,12 @@
 />
 
 <div class="body scroll">
-  <Segmented value={preset} options={presets} onchange={(p) => p && choose(p)} label="Today" />
+  <Segmented
+    value={preset}
+    options={presets}
+    onchange={(p: Preset | null) => p && choose(p)}
+    label="Today"
+  />
   {#if workout}
     <TodayExercises {sitting} bind:exercises {intent} onedit={() => (preset = null)} />
   {:else}
@@ -187,11 +193,7 @@
   {#if note}<p>{note}</p>{/if}
   <div>
     <button class="btn" onclick={oncancel}>Cancel</button>
-    <button
-      class="btn btn-primary"
-      disabled={empty}
-      onclick={() => onuse($state.snapshot(change))}
-    >
+    <button class="btn btn-primary" disabled={empty} onclick={() => onuse($state.snapshot(change))}>
       Use for today
     </button>
   </div>

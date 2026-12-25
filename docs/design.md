@@ -2025,7 +2025,11 @@ plan's changed weight stands but never goes up over a miss. What was on the bar
 is then written into the saved workouts and the goal's sessions still to come
 that asked for the old weight ("5×5 @ 80 kg" becomes 82.5), and what was lifted
 for every rep into a plan's fact about that exercise. An exercise that was
-skipped changes nothing.
+skipped changes nothing. A lift said by its bare name is the barbell's
+(`training::best_exercise`: "Squat", "Row", "OHP"), here and wherever else a
+name is looked up, because the library's nearest match was a machine that never
+goes up. The ready-made 5×5 starts from the bar there is: 20 kg, or 45 lb for
+somebody who weighs in pounds.
 
 **Presses, not records.** The pane, a lock screen and the assistant all write
 to one, so none sends it back whole. Each sends an act with its own time and
@@ -2034,7 +2038,9 @@ Presses that arrive after the four hours, from a phone that had no signal, take
 the session up again and finish it as it was done; one for a step the session is
 no longer on is recorded and moves nothing.
 The interface has the same rules in TypeScript, so a press shows at once with
-no signal.
+no signal. One with words in it, or a change for today, is not kept to be sent
+later: it is refused there and then, what was typed stays where it was typed,
+and a lock screen is not told of it until the vault has taken it.
 
 **On the lock screen**, a Live Activity on an iPhone and an ongoing
 notification on Android show the exercise, weight and reps, and count the rest

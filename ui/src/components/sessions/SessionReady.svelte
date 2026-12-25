@@ -21,8 +21,6 @@
   } = $props()
 
   let starting = $state(false)
-  /** Saved from here already: a second press would save a second one. */
-  let kept = $state(false)
 
   async function start() {
     starting = true
@@ -38,14 +36,8 @@
 </div>
 
 <footer>
-  {#if from.type === 'steps' && !kept}
-    <button
-      class="btn"
-      onclick={() => {
-        kept = true
-        void sessions.keep(sitting)
-      }}>Save to do again</button
-    >
+  {#if sessions.canKeep(from)}
+    <button class="btn" onclick={() => void sessions.keep(sitting)}>Save to do again</button>
   {/if}
   <button class="btn btn-outline" onclick={onchange}>Change today</button>
   <button class="btn btn-primary" disabled={starting} onclick={() => void start()}>

@@ -16,9 +16,7 @@
   if (draft.steps.length === 0) draft.steps.push({ what: '' })
 
   const LOOKS: SessionLook[] = ['windDown', 'focus', 'review', 'checklist', 'other']
-  const usable = $derived(
-    !!draft.name.trim() && draft.steps.some((s) => !s.rest && s.what.trim()),
-  )
+  const usable = $derived(!!draft.name.trim() && draft.steps.some((s) => !s.rest && s.what.trim()))
   let saving = $state(false)
 
   function minutes(step: SavedStep, value: string) {
@@ -115,8 +113,7 @@
               type="checkbox"
               checked={step.ask?.to === 'journal'}
               disabled={step.rest}
-              onchange={(e) =>
-                (step.ask = e.currentTarget.checked ? { to: 'journal' } : undefined)}
+              onchange={(e) => (step.ask = e.currentTarget.checked ? { to: 'journal' } : undefined)}
             />
             Asks for the journal
           </label>

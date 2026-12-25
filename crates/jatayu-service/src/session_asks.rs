@@ -381,15 +381,31 @@ fn step_schema() -> Value {
 fn asks_for_more(text: &str) -> bool {
     const MORE: &[&str] = &["more", "heavier", "harder", "add", "extra", "increase", "another"];
     const NOT: &[&str] = &["no", "not", "don't", "don’t", "never"];
+    // "More sore than usual", "harder than it was", "extra rest": how they are,
+    // and what they want less for.
+    const FELT: &[&str] = &[
+        "than", "tired", "sore", "stiff", "achy", "painful", "worn", "rest", "breaks", "careful",
+        "gentle", "gently", "slowly", "easy",
+    ];
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower
         .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
         .filter(|w| !w.is_empty())
         .collect();
-    words
-        .iter()
-        .enumerate()
-        .any(|(i, word)| MORE.contains(word) && (i == 0 || !NOT.contains(&words[i - 1])))
+    words.iter().enumerate().any(|(i, word)| {
+        MORE.contains(word)
+            && (i == 0 || !NOT.contains(&words[i - 1]))
+            && !words.get(i + 1).is_some_and(|next| FELT.contains(next) && *word != "heavier")
+    })
+}
+
+/// The ids an answer names, which are not to be taken by one that names none.
+fn ids_said(items: &[Value]) -> Vec<u32> {
+    items.iter().filter_map(|item| whole(item, "id")).collect()
+}
+
+fn same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
 /// What the answer says of each exercise, held to what was offered. Unless
@@ -410,12 +426,28 @@ fn parse_exercises(
     let positive = |item: &Value, key: &str| whole(item, key).filter(|n| *n > 0);
     let metres = |item: &Value| item.get("metres").and_then(Value::as_f64).filter(|n| *n > 0.0);
     let most_sets = sitting.exercises.iter().map(|e| e.planned.sets).max().unwrap_or(1);
+    let said = ids_said(items);
     let mut taken: Vec<u32> = Vec::new();
     let mut out = Vec::new();
     for item in items {
         let Some(sets) = whole(item, "sets").filter(|n| *n > 0) else { continue };
-        if item.get("id").is_some_and(|id| !id.is_null()) {
-            let Some(id) = whole(item, "id") else { continue };
+        let id = match item.get("id").filter(|id| !id.is_null()) {
+            Some(_) => {
+                let Some(id) = whole(item, "id") else { continue };
+                Some(id)
+            }
+            // Left out, of one that is there: that one made lighter, and not
+            // another in its place.
+            None => {
+                let name = text_of(item, "name", MAX_WHAT_CHARS);
+                let free = |id: u32| !taken.contains(&id) && !said.contains(&id);
+                let there = sitting.exercises.iter().find(|e| {
+                    free(e.id) && same_name(&e.name, &name) && !sets_of(sitting, e).0.is_empty()
+                });
+                there.map(|e| e.id)
+            }
+        };
+        if let Some(id) = id {
             let Some(e) = sitting.exercise(id).filter(|_| !taken.contains(&id)) else { continue };
             let (left, done) = sets_of(sitting, e);
             let Some(now) = left.first().map(|s| s.amount.unwrap_or_default()) else { continue };
@@ -477,6 +509,7 @@ fn parse_exercises(
 /// kept stays as it was.
 fn parse_steps(answer: &Value, sitting: &Sitting) -> Vec<TodayStep> {
     let Some(items) = answer.get("steps").and_then(Value::as_array) else { return Vec::new() };
+    let said = ids_said(items);
     let mut taken: Vec<u32> = Vec::new();
     let mut out = Vec::new();
     for item in items.iter().take(MAX_STEPS) {
@@ -486,11 +519,18 @@ fn parse_steps(answer: &Value, sitting: &Sitting) -> Vec<TodayStep> {
                     .and_then(|id| sitting.step(id))
                     .filter(|s| s.waiting() && !taken.contains(&s.id));
                 let Some(step) = held else { continue };
-                taken.push(step.id);
                 Some(step)
             }
-            None => None,
+            None => {
+                let what = text_of(item, "what", MAX_WHAT_CHARS);
+                let free = |id: u32| !taken.contains(&id) && !said.contains(&id);
+                sitting
+                    .steps
+                    .iter()
+                    .find(|s| s.waiting() && free(s.id) && same_name(&s.what, &what))
+            }
         };
+        taken.extend(old.map(|s| s.id));
         let mut what = text_of(item, "what", MAX_WHAT_CHARS);
         let mut how = text_of(item, "how", MAX_HOW_CHARS);
         let mut seconds = whole(item, "seconds").filter(|n| *n > 0);
@@ -644,9 +684,31 @@ mod tests {
     }
 
     #[test]
+    fn one_that_is_there_is_known_by_its_name_when_its_id_is_left_out() {
+        let answer = json!({ "exercises": [{ "name": "squat ", "sets": 2, "weight": 50 }] });
+        let out = parse_exercises(&answer, &workout(), false, false);
+        // Made lighter for today, and not a new one planned at less.
+        assert_eq!((out.len(), out[0].id, out[0].weight_kg), (1, Some(1), Some(50.0)));
+
+        let answer = json!({ "steps": [
+            { "what": "Read", "seconds": 60 },
+            { "what": "Read", "id": 3 },
+            { "what": "stretch" },
+        ] });
+        let out = parse_steps(&answer, &list());
+        let ids: Vec<_> = out.iter().map(|s| s.id).collect();
+        assert_eq!(ids, [None, Some(3), Some(2)], "an id that is said is that step’s");
+        assert_eq!(out[2].how, "Slowly");
+    }
+
+    #[test]
     fn only_words_that_ask_for_more_count() {
         assert!(asks_for_more("Feeling great, add a set"));
         assert!(asks_for_more("go heavier"));
+        assert!(asks_for_more("I want to do more today"));
+        assert!(asks_for_more("heavier than last time"));
+        assert!(!asks_for_more("I’m more sore than usual"));
+        assert!(!asks_for_more("more tired today, extra rest please"));
         assert!(!asks_for_more("no more than twenty minutes"));
         assert!(!asks_for_more("slept badly, knees sore"));
     }

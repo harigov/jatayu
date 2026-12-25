@@ -830,6 +830,7 @@ class Live {
     // Money's cards likewise, which the Overview and Money both keep drawn.
     onOwnWrite((kind) => {
       overview.noteChange(kind)
+      sessions.noteChange(kind)
       if (onScreen('overview')) overview.wroteHere(kind)
       if (RELOADS[kind] === 'money') moneyHome.refreshSoon()
     })
@@ -929,6 +930,8 @@ class Live {
     // stale, so it hears every change, this window's own writes included
     // (a task ticked in Todo must still move the Overview's card).
     overview.noteChange(change.kind)
+    // Today's sessions, which the bar draws in every app, likewise.
+    sessions.noteChange(change.kind)
     // A delete of anything puts it in Recently deleted -- this window's own
     // included, which is why it is above the early return. A `trash` change
     // is the list's own and is routed by `RELOADS` like the rest.

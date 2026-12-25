@@ -105,13 +105,47 @@ assert.equal(set(sessions.front, 1).state, 'done')
 assert.equal(sessions.waiting, 2)
 assert.equal(unsent().length, 2, 'written down')
 
+// A computer that is asleep lets the wait run out, which is no answer either.
+api.actOnSitting = async () => {
+  throw new VaultError('network', 'timed out')
+}
+sessions.more(30)
+await sessions.refresh()
+await tick()
+assert.ok(sessions.waiting >= 2, 'kept as well')
+const waited = sessions.waiting
+api.actOnSitting = unreachable
+
 // Words are never written down: they are sent or refused at once.
-await sessions.finish(7, 'Heavy going')
+sessions.say({ effort: 7 })
+sessions.say({ felt: 'Heavy going' })
+await sessions.finish()
 await sessions.refresh()
 await tick()
 assert.ok(sessions.front, 'still under way')
-assert.equal(sessions.waiting, 2)
+assert.equal(sessions.waiting, waited)
 assert.ok(!stored.get(UNSENT).includes('Heavy'))
+assert.deepEqual(
+  [sessions.ending.effort, sessions.ending.felt],
+  [7, 'Heavy going'],
+  'what was typed is still there to be sent',
+)
+
+// A lock screen is not told what may yet be refused.
+const shown = sessions.standing.rev
+let refuse
+api.actOnSitting = () => new Promise((_, no) => (refuse = no))
+const [squat] = sessions.front.exercises
+sessions.press({
+  type: 'change',
+  change: { exercises: [{ id: squat.id, name: squat.name, sets: 5, reps: 5, weightKg: 20 }] },
+})
+assert.equal(sessions.front.exercises.length, 1, 'at once, here')
+assert.ok(sessions.standing.exercises.length > 1, 'and not there')
+await until('sent', () => refuse)
+refuse(new VaultError('unreachable', 'no signal'))
+await until('refused', () => sessions.front.exercises.length > 1)
+assert.equal(sessions.standing.rev, shown)
 
 const batches = []
 api.actOnSitting = (id, acts) => {
@@ -120,7 +154,7 @@ api.actOnSitting = (id, acts) => {
 }
 sessions.done()
 await until('all sent', () => sessions.waiting === 0)
-assert.deepEqual(batches, [3], 'all that waited, in one call')
+assert.deepEqual(batches, [waited + 1], 'all that waited, in one call')
 assert.equal(stored.has(UNSENT), false)
 
 // ── the higher rev wins ─────────────────────────────────────────────
@@ -169,6 +203,38 @@ sessions.done()
 assert.equal(sessions.front.steps[1].did.value, 72.5)
 await sessions.drop()
 await until('thrown away', () => sessions.front?.id === workout)
+
+// ── a clock stopped from the bar closes nothing else ────────────────
+
+await sessions.clockOn({ type: 'adhoc' }, 'Reading')
+await sessions.edit(null)
+await sessions.stopClock()
+await until('stopped', () => sessions.front?.id === workout)
+assert.equal(sessions.place, 'edit', 'a session half written stays open')
+assert.ok(sessions.editing)
+
+// ── a list is saved once ────────────────────────────────────────────
+
+const packing = { type: 'steps', name: 'Packing', steps: [{ what: 'Socks' }, { what: 'Shoes' }] }
+await sessions.look(packing)
+assert.ok(sessions.canKeep(sessions.ready.from))
+await Promise.all([sessions.keep(sessions.ready.sitting), sessions.keep(sessions.ready.sitting)])
+assert.ok(!sessions.canKeep(packing), 'whichever screen asks')
+assert.equal(sessions.overview.saved.filter((r) => r.name === 'Packing').length, 1)
+
+// ── a task ticked is another list for today ─────────────────────────
+
+let reads = 0
+api.sessionsOverview = () => {
+  reads++
+  return overview()
+}
+sessions.noteChange('task')
+sessions.noteChange('task')
+sessions.noteChange('note')
+await until('read again', () => reads > 0)
+assert.equal(reads, 1, 'once for a run of them')
+api.sessionsOverview = overview
 
 // ── the lock forgets what the vault held ────────────────────────────
 

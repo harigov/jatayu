@@ -197,9 +197,10 @@ impl Vault {
     /// Both workouts of the 5×5 kit saved in Health, and the first of them. One
     /// that is there already, by its name and first exercise, is not saved again.
     fn keep_workouts(&self) -> Result<SittingFrom> {
-        let kept = self.health_settings()?.routines;
+        let lifting = Lifting { settings: self.health_settings()?, workouts: Vec::new() };
+        let kept = &lifting.settings.routines;
         let mut first = None;
-        for workout in workout_kit_routines() {
+        for workout in workout_kit_routines(lifting.pounds()) {
             let have = kept.iter().find(|k| {
                 k.name == workout.name
                     && k.items.first().map(|i| &i.exercise)
@@ -256,8 +257,9 @@ impl Vault {
                     .find(|k| k.id == *id)
                     .ok_or_else(|| Error::not_found("session", id))?;
                 if kit.look == SessionLook::Workout {
-                    let [first, _] = workout_kit_routines();
-                    of(first.name.clone(), kit.look, self.lifting(past).routine(&first))
+                    let lifting = self.lifting(past);
+                    let [first, _] = workout_kit_routines(lifting.pounds());
+                    of(first.name.clone(), kit.look, lifting.routine(&first))
                 } else {
                     of(kit.name, kit.look, steps_of(&kit.steps, kit.rounds))
                 }

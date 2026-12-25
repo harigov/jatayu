@@ -105,10 +105,7 @@ assert.equal(words.pillWords({ ...focus, look: 'clock' }, now(10), 'kg').action,
 const row = { from: { type: 'saved', id: 'x' }, name: 'x', look: 'other', steps: 1, rounds: 1 }
 // The time's space is a narrow one in newer versions of the language data.
 assert.match(
-  words.rowWords(
-    { ...row, time: '18:00:00', seconds: 2835, exercises: ['Squat'] },
-    '2026-12-28',
-  ),
+  words.rowWords({ ...row, time: '18:00:00', seconds: 2835, exercises: ['Squat'] }, '2026-12-28'),
   /^6\sPM · about 50 min$/,
 )
 assert.equal(
@@ -135,10 +132,7 @@ assert.equal(
   'Up from 80 kg: every rep was made last time',
 )
 assert.equal(words.whyWords(exercise, 'kg'), '')
-assert.equal(
-  words.easedWords(workout, 'kg'),
-  'Lighter today. Next time starts from 80 kg again.',
-)
+assert.equal(words.easedWords(workout, 'kg'), 'Lighter today. Next time starts from 80 kg again.')
 assert.equal(words.easedWords(focus, 'kg'), '')
 
 // ── what is started from where ──────────────────────────────────────

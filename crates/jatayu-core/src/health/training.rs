@@ -311,9 +311,44 @@ fn coverage(query_tokens: &[String], compact_name: &str) -> f64 {
     hit / query_tokens.len() as f64
 }
 
+/// What somebody means by a lift's bare name: the barbell one. The library has
+/// no plain "Squat", and the shortest name with the word in it is a machine's.
+/// Compacted, and without a plural's last letter.
+const PLAIN_NAMES: &[(&str, &str)] = &[
+    ("squat", "Barbell_Squat"),
+    ("backsquat", "Barbell_Squat"),
+    ("frontsquat", "Front_Barbell_Squat"),
+    ("bench", "Barbell_Bench_Press_-_Medium_Grip"),
+    ("benchpress", "Barbell_Bench_Press_-_Medium_Grip"),
+    ("flatbench", "Barbell_Bench_Press_-_Medium_Grip"),
+    ("inclinebench", "Barbell_Incline_Bench_Press_-_Medium_Grip"),
+    ("inclinebenchpress", "Barbell_Incline_Bench_Press_-_Medium_Grip"),
+    ("deadlift", "Barbell_Deadlift"),
+    ("conventionaldeadlift", "Barbell_Deadlift"),
+    ("rdl", "Romanian_Deadlift"),
+    ("press", "Standing_Military_Press"),
+    ("ohp", "Standing_Military_Press"),
+    ("overheadpress", "Standing_Military_Press"),
+    ("strictpress", "Standing_Military_Press"),
+    ("militarypress", "Standing_Military_Press"),
+    ("row", "Bent_Over_Barbell_Row"),
+    ("barbellrow", "Bent_Over_Barbell_Row"),
+    ("bentoverrow", "Bent_Over_Barbell_Row"),
+    ("pendlayrow", "Bent_Over_Barbell_Row"),
+    ("hipthrust", "Barbell_Hip_Thrust"),
+];
+
+/// The library's id for a lift's bare name, or `None` for any other words.
+fn plain_name(compact_query: &str) -> Option<&'static str> {
+    let singular = compact_query.strip_suffix('s').unwrap_or(compact_query);
+    let known = |name: &str| name == compact_query || name == singular;
+    PLAIN_NAMES.iter().find(|(name, _)| known(name)).map(|(_, id)| *id)
+}
+
 struct Ranked {
     info: ExerciseInfo,
-    exact: bool,
+    /// The very name, and then the one a bare name means.
+    exact: u8,
     coverage: f64,
     common: bool,
 }
@@ -326,6 +361,7 @@ fn rank(
 ) -> Vec<ExerciseInfo> {
     let query_tokens = tokens(query);
     let query_compact = compact(query);
+    let plain = plain_name(&query_compact);
     let mut ranked: Vec<Ranked> = items
         .into_iter()
         .filter(|e| !common_only || e.common)
@@ -333,14 +369,19 @@ fn rank(
         .filter_map(|e| {
             if query_tokens.is_empty() {
                 let common = e.common;
-                return Some(Ranked { info: e, exact: false, coverage: 1.0, common });
+                return Some(Ranked { info: e, exact: 0, coverage: 1.0, common });
             }
             let compact_name = compact(&e.name);
+            let meant = plain == Some(e.id.as_str());
             let coverage = coverage(&query_tokens, &compact_name);
-            if coverage <= 0.0 {
+            if coverage <= 0.0 && !meant {
                 return None;
             }
-            let exact = !query_compact.is_empty() && compact_name == query_compact;
+            let exact = if !query_compact.is_empty() && compact_name == query_compact {
+                2
+            } else {
+                u8::from(meant)
+            };
             let common = e.common;
             Some(Ranked { info: e, exact, coverage, common })
         })
@@ -388,6 +429,9 @@ pub fn best_exercise(name: &str) -> Option<ExerciseInfo> {
     let query_tokens = tokens(name);
     if query_tokens.is_empty() {
         return None;
+    }
+    if let Some(id) = plain_name(&compact(name)) {
+        return exercise(id);
     }
     let ranked = rank(library().iter().cloned(), name, None, false);
     ranked.into_iter().find(|info| {
@@ -1137,6 +1181,26 @@ mod tests {
         assert!(best("push-up").to_lowercase().contains("push"));
         assert!(best("plank").to_lowercase().contains("plank"));
         assert!(best_exercise("zzzz nonsense").is_none());
+        // A bare name is the barbell's, which goes up by the plate, and not a
+        // machine's with the word in it.
+        for (_, id) in PLAIN_NAMES {
+            assert_eq!(exercise(id).unwrap_or_else(|| panic!("no {id}")).equipment, "barbell");
+        }
+        for (name, id) in [
+            ("Squat", "Barbell_Squat"),
+            ("back squats", "Barbell_Squat"),
+            ("Overhead press", "Standing_Military_Press"),
+            ("OHP", "Standing_Military_Press"),
+            ("Barbell row", "Bent_Over_Barbell_Row"),
+            ("Bench press", "Barbell_Bench_Press_-_Medium_Grip"),
+            ("deadlifts", "Barbell_Deadlift"),
+            ("Hack squat", "Hack_Squat"),
+            ("Goblet squat", "Goblet_Squat"),
+            ("Leg press", "Leg_Press"),
+        ] {
+            assert_eq!(best_exercise(name).unwrap().id, id, "{name}");
+            assert_eq!(top(name)[0].id, id, "{name}");
+        }
         assert!(search_exercises("", Some(Muscle::Chest), true, 10).iter().all(|e| e.common
             && (e.primary.contains(&Muscle::Chest) || e.secondary.contains(&Muscle::Chest))));
     }

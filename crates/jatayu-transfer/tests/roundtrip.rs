@@ -1054,8 +1054,11 @@ fn a_goal_keeps_its_why_attention_targets_and_plan() {
 #[test]
 fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
     use jatayu_core::GoalId;
+    use jatayu_core::id::SavedSessionId;
     use jatayu_core::recurrence::{Frequency, Recurrence, Weekday};
-    use jatayu_core::task::{Pins, Repeat, RepeatEvery, Session, SessionItem, TaskOrigin};
+    use jatayu_core::task::{
+        Pins, Repeat, RepeatEvery, Session, SessionItem, TaskOrigin, TaskStarts,
+    };
 
     let dir = tempfile::tempdir().unwrap();
     let source = vault(dir.path());
@@ -1074,6 +1077,7 @@ fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
         },
         time: None,
     });
+    weekly.starts = Some(TaskStarts::Saved { id: SavedSessionId::new() });
     let mut session = Task::new("Long run");
     let mut held = Session::new(GoalId::new());
     held.items = vec![
@@ -1109,6 +1113,7 @@ fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
             let tasks = store.tasks().unwrap();
             let got_weekly = tasks.get_task(weekly.id)?;
             assert_eq!(got_weekly.repeat, weekly.repeat, "the repeat was dropped");
+            assert_eq!(got_weekly.starts, weekly.starts, "Start has nothing to go through");
             assert_eq!(got_weekly.origin, TaskOrigin::User);
             assert!(got_weekly.pins.is_empty());
             let got = tasks.get_task(session.id)?;

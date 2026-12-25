@@ -4,8 +4,8 @@
 
 mod support;
 
-use jatayu_core::health::{RoutineItem, Workout};
-use jatayu_core::plan::PlanFact;
+use jatayu_core::health::{HealthSettings, HealthUnits, RoutineItem, Workout};
+use jatayu_core::plan::FactEdit;
 use jatayu_core::purpose::{Area, Goal};
 use jatayu_core::recurrence::{Frequency, Recurrence};
 use jatayu_core::sitting::{
@@ -15,15 +15,23 @@ use jatayu_core::sitting::{
 use jatayu_core::store::EntryQuery;
 use jatayu_core::store::tasks::BlockQuery;
 use jatayu_core::task::{
-    BlockKind, BlockSubject, Repeat, RepeatEvery, Session, SessionItem, TaskStarts,
+    BlockKind, BlockSubject, Project, Repeat, RepeatEvery, Session, SessionItem, TaskStarts,
 };
 use jatayu_core::{Completable, Task, TaskStatus, Vault};
 use jiff::civil::date;
 use jiff::{SignedDuration, Timestamp};
-use support::vault;
 
+/// A vault that counts in kilograms, whatever zone this machine is in.
+fn vault(dir: &std::path::Path) -> Vault {
+    let v = support::vault(dir);
+    v.save_health_settings(&HealthSettings::default()).unwrap();
+    v
+}
+
+/// A day and minutes into a week that is over: an hour still to come goes on
+/// the calendar as a plan.
 fn t(day: i64, minutes: i64) -> Timestamp {
-    "2026-12-28T18:00:00Z".parse::<Timestamp>().unwrap()
+    "2026-12-07T18:00:00Z".parse::<Timestamp>().unwrap()
         + SignedDuration::from_mins(day * 1440 + minutes)
 }
 
@@ -68,6 +76,36 @@ fn a_goal(v: &Vault) -> Goal {
     let goal = Goal::new(area.id, "Get strong");
     v.save_goal(&goal).unwrap();
     goal
+}
+
+/// What the goal's plan works from.
+fn know(v: &Vault, goal: &Goal, facts: &[(&str, &str)]) {
+    let edits = facts
+        .iter()
+        .map(|(key, value)| FactEdit { key: (*key).into(), value: Some((*value).into()) })
+        .collect();
+    v.set_plan_facts(goal.id, edits, "Tested", date(2026, 12, 1)).unwrap();
+}
+
+#[test]
+fn in_pounds_it_is_a_45_pound_bar_and_goes_up_by_fives() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let units = HealthUnits { weight: "lb".into(), ..HealthUnits::default() };
+    v.save_health_settings(&HealthSettings { units, ..HealthSettings::default() }).unwrap();
+    let pounds = |s: &Sitting| -> Vec<f64> {
+        let kg = s.exercises.iter().map(|e| e.planned.weight_kg.unwrap());
+        kg.map(|kg| (kg / 0.453_592_37 * 100.0).round() / 100.0).collect()
+    };
+    let kit = SittingFrom::Kit { id: "five-by-five".into() };
+    let a = v.start_sitting(&kit, None, t(0, 0)).unwrap();
+    assert_eq!(pounds(&a), [45.0, 45.0, 65.0]);
+    see_through(&v, a, t(0, 0), None);
+    let b = v.start_sitting(&workout_from(&v, "Workout B"), None, t(2, 0)).unwrap();
+    assert_eq!(pounds(&b), [50.0, 45.0, 95.0]);
+    see_through(&v, b, t(2, 0), None);
+    let a = v.preview_sitting(&workout_from(&v, "Workout A"), t(4, 0)).unwrap();
+    assert_eq!(pounds(&a), [55.0, 50.0, 70.0]);
 }
 
 #[test]
@@ -155,11 +193,8 @@ fn a_lighter_day_changes_nothing_that_is_saved() {
 fn a_goals_session_is_its_sets_and_is_done_when_they_are() {
     let dir = tempfile::tempdir().unwrap();
     let v = vault(dir.path());
-    let mut goal = a_goal(&v);
-    let plan = goal.plan.get_or_insert_default();
-    plan.facts =
-        vec![PlanFact { key: "Squat".into(), value: "80 kg".into(), on: date(2026, 12, 1) }];
-    v.save_goal(&goal).unwrap();
+    let goal = a_goal(&v);
+    know(&v, &goal, &[("Squat", "80 kg")]);
     let item = |what: &str, target: &str| SessionItem { what: what.into(), target: target.into() };
     let mut task = Task::new("Heavy day");
     let mut session = Session::new(goal.id);
@@ -216,6 +251,16 @@ fn focus_goes_on_the_calendar_and_a_clock_does_not_finish_its_task() {
     assert_eq!((blocks()[0].kind, blocks()[0].title.as_str()), (BlockKind::Actual, "Focus"));
     assert_eq!((done.block_id, blocks()[0].minutes()), (Some(blocks()[0].id), 7));
     assert!(v.saved_sessions().unwrap()[0].last_done.is_some());
+
+    // The words a clock was given stay on the hour, whatever it was on.
+    let project = Project::new("Book");
+    v.save_project(&project).unwrap();
+    let subject = BlockSubject::Project { id: project.id };
+    let from = SittingFrom::Clock { subject, title: "Chapter 3".into(), seconds: None };
+    let clock = v.start_sitting(&from, None, t(0, 60)).unwrap();
+    press(&v, &clock, t(0, 90), Act::Finish { effort: None, felt: String::new() });
+    let on_it = blocks().into_iter().find(|b| b.subject == subject).unwrap();
+    assert_eq!((on_it.title.as_str(), on_it.minutes()), ("Chapter 3", 30));
 
     let task = Task::new("Write the letter");
     v.save_task(&task).unwrap();
@@ -411,13 +456,8 @@ fn a_skipped_set_is_not_logged() {
 
 /// A goal, and a session of it due on `day` with these items.
 fn a_goal_with(v: &Vault, facts: &[(&str, &str)], items: &[(&str, &str)]) -> (Goal, Task) {
-    let mut goal = a_goal(v);
-    let on = date(2026, 12, 1);
-    goal.plan.get_or_insert_default().facts = facts
-        .iter()
-        .map(|(key, value)| PlanFact { key: (*key).into(), value: (*value).into(), on })
-        .collect();
-    v.save_goal(&goal).unwrap();
+    let goal = a_goal(v);
+    know(v, &goal, facts);
     let mut session = Session::new(goal.id);
     session.items = items
         .iter()

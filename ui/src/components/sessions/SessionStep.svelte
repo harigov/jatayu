@@ -100,11 +100,11 @@
       {unit}
       step={weightStep()}
       value={from.weightKg === undefined ? undefined : health.toDisplay('weight', from.weightKg)}
-      onchange={(n) => set({ weightKg: health.weightKg(n) })}
+      onchange={(n: number) => set({ weightKg: health.weightKg(n) })}
     />
   {/if}
   {#if at.amount?.reps !== undefined}
-    <Stepper name="reps" unit="reps" value={from.reps} onchange={(n) => set({ reps: n })} />
+    <Stepper name="reps" unit="reps" value={from.reps} onchange={(n: number) => set({ reps: n })} />
   {/if}
 {/snippet}
 
@@ -160,7 +160,7 @@
               unit="s"
               step={5}
               value={amount.seconds}
-              onchange={(n) => enter({ seconds: n })}
+              onchange={(n: number) => enter({ seconds: n })}
             />
           {/if}
           {#if step.amount?.metres !== undefined}

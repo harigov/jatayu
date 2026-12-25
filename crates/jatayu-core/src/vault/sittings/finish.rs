@@ -433,9 +433,13 @@ impl Vault {
         let mut block = TimeBlock::new(subject, sitting.started_at, minutes, &self.zone_name())
             .of_kind(BlockKind::Actual);
         block.id = *sitting.block_id.get_or_insert_with(BlockId::new);
-        if subject == BlockSubject::Adhoc {
-            block.title = sitting.name.clone();
-        }
+        // The words it was given, whatever it was on. A task or a project says
+        // its own name otherwise.
+        block.title = match &sitting.from {
+            SittingFrom::Clock { title, .. } if !title.trim().is_empty() => title.trim().into(),
+            _ if subject == BlockSubject::Adhoc => sitting.name.clone(),
+            _ => String::new(),
+        };
         block.notes = sitting.felt.clone();
         if let Some(goal) = sitting.goal_id.and_then(|id| self.goal(id).ok()) {
             block.purpose = Some(goal.purpose());

@@ -46,7 +46,7 @@ Jatayu works it out from your logged workouts, comparing the same sets and reps.
 | Missed three times in a row      | The same again, and it says so     |
 | Made lighter by choice           | The day before it counts           |
 
-A deadlift goes up by 5 kg, or 10 lb. A weight you change in the plan yourself is used, though it never goes up after a miss. Dumbbells and other equipment don’t go up by themselves.
+The ready-made **5×5 strength** starts with an empty bar: 20 kg, or 45 lb. A lift’s plain name, such as “squat”, means the barbell one. A deadlift goes up by 5 kg, or 10 lb. A weight you change in the plan yourself is used, though it never goes up after a miss. Dumbbells and other equipment don’t go up by themselves.
 
 ## On your phone’s lock screen
 

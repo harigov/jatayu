@@ -106,6 +106,16 @@ fn a_saved_session_is_started_by_name_and_keeps_its_question() {
 
     let listed = call(&v, "list_sessions", json!({}));
     assert_eq!(listed["saved"][0]["name"], "Evening");
+    // What replaces every step can be read first, and written back as it is.
+    let read = call(&v, "list_sessions", json!({ "session": "evening" }));
+    assert_eq!(read["steps"], json!([{ "what": "One line", "journal": true }]));
+    call(
+        &v,
+        "save_session",
+        json!({ "session": read["session"], "kind": read["kind"], "steps": read["steps"] }),
+    );
+    let same = v.saved_sessions().unwrap();
+    assert_eq!((&same[0].steps, same[0].look), (&kept[0].steps, kept[0].look));
     let started = call(&v, "start_session", json!({ "session": listed["saved"][0]["session"] }));
     assert_eq!(started["name"], "Evening");
 

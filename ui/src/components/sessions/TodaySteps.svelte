@@ -1,13 +1,3 @@
-<script lang="ts" module>
-  import type { TodayStep } from '../../lib/types'
-
-  /** A step and the break after it, which goes where the step goes. */
-  export interface TodayItem {
-    step: TodayStep
-    rest?: TodayStep
-  }
-</script>
-
 <script lang="ts">
   // The steps left of a list, to take out, move, lengthen or add to, for this
   // once.
@@ -15,7 +5,7 @@
   import { focusOnMount } from '../../lib/ui/focus'
   import IconButton from '../ui/IconButton.svelte'
   import Stepper from './Stepper.svelte'
-  import type { Intent } from './intent'
+  import type { Intent, TodayItem } from './intent'
 
   let {
     items = $bindable(),
@@ -84,7 +74,7 @@
             value={item.step.seconds < 60
               ? item.step.seconds
               : Math.round(item.step.seconds / 6) / 10}
-            onchange={(n) => {
+            onchange={(n: number) => {
               const seconds = item.step.seconds! < 60 ? n : Math.round(n * 60)
               item.step = { ...item.step, seconds }
               onedit()

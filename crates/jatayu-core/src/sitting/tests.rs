@@ -371,6 +371,9 @@ fn a_pause_holds_the_clock_and_is_not_counted() {
     assert!(hand.press(1100, Act::Resume));
     assert_eq!(hand.sitting.clock.unwrap().ends_at, t(1240));
     assert_eq!(hand.sitting.seconds(t(1100)), 100);
+    // A lock screen counts up from here, with nothing to take off it.
+    let shown = cards(&hand.sitting, t(1100), false, false);
+    assert_eq!(shown.started_at, t(1000));
     // Anything else pressed goes on with it.
     hand.press(1110, Act::Pause);
     hand.press(1210, Act::More { seconds: 30, step: None });
@@ -731,11 +734,15 @@ fn the_ready_made_ones_can_be_started() {
         list.check().unwrap();
         assert_eq!(list.steps, kit.steps, "{} is trimmed already", kit.id);
     }
-    for routine in workout_kit_routines() {
-        for item in routine.items {
+    for (kg, lb) in workout_kit_routines(false).iter().zip(&workout_kit_routines(true)) {
+        for (item, heavier) in kg.items.iter().zip(&lb.items) {
             let info = training::exercise(&item.exercise)
                 .unwrap_or_else(|| panic!("{} is not in the library", item.exercise));
             assert_eq!(info.equipment, "barbell");
+            // The same workout, on the plates a gym that counts in pounds has.
+            let pounds = heavier.weight_kg.unwrap() / 0.453_592_37;
+            assert!((pounds - (pounds / 5.0).round() * 5.0).abs() < 1e-9, "{pounds}");
+            assert!((heavier.weight_kg.unwrap() - item.weight_kg.unwrap()).abs() < 4.0);
         }
     }
 }

@@ -30,19 +30,31 @@
     close()
   }
 
-  /** "Change today" asked for on the one under way, and not the one looked at. */
-  let changing = $state<{ intent: Intent } | null>(null)
+  /** "Change today" asked for on this one under way, and not the one looked at. */
+  let changing = $state<{ intent: Intent; id: SittingId } | null>(null)
   /** The one being finished early. */
   let finishing = $state<SittingId | null>(null)
 
   const front = $derived(sessions.front)
   const ready = $derived(sessions.ready)
-  const target = $derived(changing ? front : (ready?.sitting ?? front))
+  // Its own, whichever comes to the front meanwhile: steps are numbered from 1
+  // in every session, so another's would be renamed.
+  const target = $derived(
+    changing ? sessions.open.find((s) => s.id === changing?.id) : ready?.sitting,
+  )
 
   function change(intent: Intent) {
-    changing = { intent }
+    if (!front) return
+    changing = { intent, id: front.id }
     sessions.place = 'today'
   }
+
+  // Finished or thrown away from somewhere else while it was being changed.
+  $effect(() => {
+    if (sessions.place !== 'today' || target) return
+    changing = null
+    sessions.place = front ? 'now' : 'list'
+  })
 
   function back() {
     sessions.place = changing || !ready ? 'now' : 'ready'
@@ -54,7 +66,7 @@
       void sessions.start(ready.from, to)
       return
     }
-    sessions.press({ type: 'change', change: to })
+    sessions.press({ type: 'change', change: to }, changing?.id)
     back()
   }
 </script>
@@ -78,13 +90,15 @@
       onclose={close}
     />
   {:else if sessions.place === 'today' && target}
-    <SessionToday
-      sitting={target}
-      intent={changing?.intent ?? null}
-      onuse={use}
-      oncancel={back}
-      onclose={close}
-    />
+    {#key target.id}
+      <SessionToday
+        sitting={target}
+        intent={changing?.intent ?? null}
+        onuse={use}
+        oncancel={back}
+        onclose={close}
+      />
+    {/key}
   {:else if sessions.place === 'edit' && sessions.editing}
     {#key sessions.editing.id}
       <SessionEdit saved={sessions.editing} onclose={close} />

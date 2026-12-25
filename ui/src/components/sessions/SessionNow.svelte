@@ -89,7 +89,7 @@
           icon: 'plus',
           run: () => onchange({ type: 'add' }),
         },
-        sitting.from.type === 'steps' && {
+        sessions.canKeep(sitting.from) && {
           label: 'Save to do again',
           icon: 'star',
           run: () => void sessions.keep(sitting),
@@ -124,7 +124,7 @@
       {sitting}
       {step}
       onchange={() => onchange(null)}
-      onswap={(exercise) => onchange({ type: 'swap', exercise })}
+      onswap={(exercise: number) => onchange({ type: 'swap', exercise })}
       onshort={() => onchange({ type: 'short' })}
     />
   {/if}

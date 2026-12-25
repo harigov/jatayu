@@ -18,6 +18,7 @@ import { health } from '../health/health.svelte'
 import { app, handle, isLocked, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
 import { Writes } from '../store/writes'
+import { currentDay } from '../today.svelte'
 import { notify } from '../ui/notify.svelte'
 import { audioContextClass } from '../voice/web-voice'
 import {
@@ -35,12 +36,17 @@ import {
   type TaskId,
   type TodayChange,
 } from '../types'
+import type { ChangeKind } from '../types/changes'
 import { amountWords, sameFrom, stepPlace } from './sessions'
 import { act, isOpen, same, settle } from './sitting'
 
 const UNSENT = 'jatayu.sessions.unsent'
 const SOUND = 'jatayu.sessions.sound'
 const RETRY_MS = 15_000
+const SOON_MS = 800
+
+/** What today's sessions are made from, besides the sessions themselves. */
+const MADE_FROM: ReadonlySet<ChangeKind> = new Set<ChangeKind>(['task', 'block', 'goal'])
 
 /** A copy to change, of something that may be reactive. */
 function plain<T>(value: T): T {
@@ -54,6 +60,19 @@ function keepable(pressed: Act): boolean {
   if (pressed.type === 'finish') return !pressed.felt
   const did = pressed.type === 'done' || pressed.type === 'fix' ? pressed.did : undefined
   return !did?.text && did?.value === undefined
+}
+
+/** Whether nothing was reached, so that what was sent can be sent again. A
+ *  computer that is asleep answers with a wait that ran out, which is
+ *  `network` and not `unreachable`. */
+function unreached(e: unknown): boolean {
+  return !(e instanceof VaultError) || e.code === 'unreachable' || e.code === 'network'
+}
+
+/** A list written for once, as far as telling it from another goes. */
+function listKey(from: SittingFrom): string {
+  if (from.type !== 'steps') return ''
+  return JSON.stringify([from.name, from.rounds ?? 1, ...from.steps.map((s) => s.what)])
 }
 
 function unsent(): StampedAct[] {
@@ -80,6 +99,8 @@ class SessionsState {
   place = $state<'list' | 'now' | 'ready' | 'today' | 'edit'>('list')
   /** Under way, with everything pressed here already applied. */
   open = $state.raw<Sitting[]>([])
+  /** The same without what may yet be refused: a press that cannot wait. */
+  #sure = $state.raw<Sitting[]>([])
   nowMs = $state(Date.now())
   overview = $state.raw<SessionsOverview | null>(null)
   loading = $state(false)
@@ -93,6 +114,10 @@ class SessionsState {
   /** What was typed or stepped to before Done, with the step it is for, so
    *  that the next one starts from what it asks for. */
   #entered = $state.raw<{ sitting: SittingId; step: number; did: Did; answer: string } | null>(null)
+  /** How it went, said at the end and not taken by the vault yet. */
+  #ending = $state.raw<{ sitting: SittingId; effort: number | null; felt: string } | null>(null)
+  /** The lists saved from here already: again would save a second one. */
+  #kept = $state.raw<string[]>([])
   #soundOn = $state(globalThis.localStorage?.getItem(SOUND) !== 'off')
   /** What the vault last answered with, ended ones too until the next list. */
   #answered = new Map<SittingId, Sitting>()
@@ -106,6 +131,7 @@ class SessionsState {
   #ticking: ReturnType<typeof setInterval> | null = null
   #alarm: ReturnType<typeof setTimeout> | null = null
   #retry: ReturnType<typeof setTimeout> | null = null
+  #soon: ReturnType<typeof setTimeout> | null = null
   #audio: AudioContext | null = null
 
   constructor() {
@@ -117,9 +143,11 @@ class SessionsState {
       this.#recompute()
       if (!hidden()) void this.#sendAll()
     })
-    // What is under way belongs in the bar as soon as the vault is open.
+    // What is under way belongs in the bar as soon as the vault is open, and
+    // after midnight it is another day's sessions.
     $effect.root(() => {
       $effect(() => {
+        currentDay()
         if (app.screen === 'main') untrack(() => void this.refresh())
       })
     })
@@ -128,6 +156,12 @@ class SessionsState {
   /** The one in the bar, the pane and on the lock screen. */
   get front(): Sitting | null {
     return this.open.find((s) => s.id === this.#chosen) ?? this.open[0] ?? null
+  }
+
+  /** The one in front as a lock screen is to show it. Whatever is pressed there
+   *  goes by what it says, so it says nothing that may be taken back. */
+  get standing(): Sitting | null {
+    return this.#sure.find((s) => s.id === this.front?.id) ?? this.#sure[0] ?? null
   }
 
   /** A soft sound when a rest or a timed step ends. This browser's own. */
@@ -217,9 +251,9 @@ class SessionsState {
 
   // ── what is pressed ──────────────────────────────────────────────────
 
-  press(pressed: Act): void {
-    const front = this.front
-    if (front) void this.#press(front, pressed)
+  press(pressed: Act, on: SittingId | undefined = this.front?.id): void {
+    const sitting = this.open.find((s) => s.id === on)
+    if (sitting) void this.#press(sitting, pressed)
   }
 
   /** What is entered for the current step, and not yet part of it. */
@@ -285,11 +319,25 @@ class SessionsState {
     this.press({ type: this.front?.pausedAt ? 'resume' : 'pause' })
   }
 
-  async finish(effort?: number, felt?: string): Promise<void> {
-    const words = felt?.trim()
+  /** How it went, as far as it has been said. Held here and not by the screen
+   *  that asks, which is gone while a Finish is on its way and back if it was
+   *  refused. */
+  get ending(): { effort: number | null; felt: string } {
+    const held = this.#ending
+    return held && held.sitting === this.front?.id ? held : { effort: null, felt: '' }
+  }
+
+  say(more: { effort?: number; felt?: string }): void {
+    const front = this.front
+    if (front) this.#ending = { ...this.ending, ...more, sitting: front.id }
+  }
+
+  async finish(): Promise<void> {
+    const { effort, felt } = this.ending
+    const words = felt.trim()
     await this.#end(this.front, {
       type: 'finish',
-      ...(effort === undefined ? {} : { effort }),
+      ...(effort === null ? {} : { effort }),
       ...(words ? { felt: words } : {}),
     })
   }
@@ -320,11 +368,11 @@ class SessionsState {
     }
   }
 
-  /** What some words about today come to, for the one under way or the one
-   *  looked at. */
-  async suggest(text: string): Promise<SuggestedChange | null> {
-    const from = this.ready ? plain(this.ready.from) : null
-    const id = this.ready ? null : (this.front?.id ?? null)
+  /** What some words about today come to, for this one under way, or for the
+   *  one looked at. */
+  async suggest(text: string, on: SittingId): Promise<SuggestedChange | null> {
+    const id = this.open.some((s) => s.id === on) ? on : null
+    const from = !id && this.ready ? plain(this.ready.from) : null
     if (!from && !id) return null
     const era = this.#era
     try {
@@ -361,20 +409,29 @@ class SessionsState {
 
   async remove(saved: SavedSession): Promise<void> {
     if (!(await this.#write(() => api.deleteSavedSession(saved.id)))) return
+    this.#kept = []
     this.editing = null
     this.place = 'list'
     await this.refresh()
   }
 
+  /** Whether this is a list written for once, and not saved yet. */
+  canKeep(from: SittingFrom): boolean {
+    return from.type === 'steps' && !this.#kept.includes(listKey(from))
+  }
+
   /** Save a list written for once, to do again. */
   async keep(sitting: Sitting): Promise<void> {
     const from = sitting.from
-    if (from.type !== 'steps') return
+    if (from.type !== 'steps' || !this.canKeep(from)) return
+    const key = listKey(from)
+    this.#kept = [...this.#kept, key]
     const kept = await this.#write(async () => {
       const saved = await api.newSavedSession(sitting.name, sitting.look)
       await api.saveSavedSession({ ...saved, rounds: from.rounds ?? 1, steps: plain(from.steps) })
     })
     if (kept) await this.refresh()
+    else this.#kept = this.#kept.filter((k) => k !== key)
   }
 
   async clockOn(subject: BlockSubject, title?: string, seconds?: number): Promise<void> {
@@ -435,6 +492,17 @@ class SessionsState {
     void this.#sendAll()
   }
 
+  /** A task ticked, moved or planned is another list for today. Read again
+   *  once a run of them is over. */
+  noteChange(kind: ChangeKind): void {
+    if (!MADE_FROM.has(kind) || !this.overview) return
+    if (this.#soon) clearTimeout(this.#soon)
+    this.#soon = setTimeout(() => {
+      this.#soon = null
+      void this.refresh()
+    }, SOON_MS)
+  }
+
   // ── sending ──────────────────────────────────────────────────────────
 
   get #queue(): StampedAct[] {
@@ -466,8 +534,12 @@ class SessionsState {
   async #end(sitting: Sitting | null, pressed: Act): Promise<void> {
     if (!sitting) return
     await this.#press(sitting, pressed)
-    this.ready = null
-    this.place = this.front ? 'now' : 'list'
+    if (!this.open.some((s) => s.id === sitting.id)) {
+      if (this.#ending?.sitting === sitting.id) this.#ending = null
+      // Stopped from the bar or the calendar, the pane may be on something
+      // else: a session half written is not to be closed under somebody.
+      if (this.place === 'now' && !this.front) this.place = 'list'
+    }
     void this.refresh()
   }
 
@@ -496,7 +568,7 @@ class SessionsState {
       } catch (e) {
         if (era !== this.#era) return
         if (isLocked(e)) return handle(e)
-        if (!(e instanceof VaultError) || e.code === 'unreachable') {
+        if (unreached(e)) {
           // What has words in it cannot wait: it is refused, and said so.
           const refused = new Set(
             this.#queue.filter((q) => q.sitting === id && !keepable(q.act)).map((q) => q.op),
@@ -507,7 +579,7 @@ class SessionsState {
           if (refused.size > 0) await handle(e)
           return
         }
-        const gone = e.code === 'not_found'
+        const gone = e instanceof VaultError && e.code === 'not_found'
         if (gone) this.#answered.delete(id)
         this.#queue = this.#queue.filter((q) => (gone ? q.sitting !== id : !sent.has(q.op)))
         this.#recompute()
@@ -554,13 +626,24 @@ class SessionsState {
   #recompute(): void {
     this.nowMs = Date.now()
     const open: Sitting[] = []
-    for (const answered of this.#answered.values()) {
+    const sure: Sitting[] = []
+    const played = (answered: Sitting, presses: StampedAct[]) => {
       const sitting = plain(answered)
-      for (const q of this.#queue) if (q.sitting === sitting.id) act(sitting, q)
+      for (const q of presses) act(sitting, q)
       settle(sitting, this.nowMs)
-      if (isOpen(sitting)) open.push(sitting)
+      return sitting
     }
-    this.open = open.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+    for (const answered of this.#answered.values()) {
+      const presses = this.#queue.filter((q) => q.sitting === answered.id)
+      const kept = presses.filter((q) => keepable(q.act))
+      const sitting = played(answered, presses)
+      const without = kept.length === presses.length ? sitting : played(answered, kept)
+      if (isOpen(sitting)) open.push(sitting)
+      if (isOpen(without)) sure.push(without)
+    }
+    const newest = (a: Sitting, b: Sitting) => Date.parse(b.startedAt) - Date.parse(a.startedAt)
+    this.open = open.sort(newest)
+    this.#sure = sure.sort(newest)
     this.waiting = this.#queue.length
     this.#tick()
     this.#arm()
@@ -576,7 +659,10 @@ class SessionsState {
     this.#sending.clear()
     this.#chosen = null
     this.#entered = null
+    this.#ending = null
+    this.#kept = []
     this.open = []
+    this.#sure = []
     this.overview = null
     this.ready = null
     this.editing = null
@@ -586,6 +672,8 @@ class SessionsState {
     this.waiting = 0
     if (this.#retry) clearTimeout(this.#retry)
     this.#retry = null
+    if (this.#soon) clearTimeout(this.#soon)
+    this.#soon = null
     this.#tick()
     this.#arm()
   }

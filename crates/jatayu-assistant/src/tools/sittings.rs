@@ -15,8 +15,7 @@ use serde_json::{Map, Value, json};
 
 use super::plan::refuse_chat_only;
 use super::{
-    Args, Domain, Hears, Keeps, Tool, ToolContext, decimal, done, empty_schema, number, one_of,
-    schema, text,
+    Args, Domain, Hears, Keeps, Tool, ToolContext, decimal, done, number, one_of, schema, text,
 };
 use jatayu_core::error::Result;
 use jatayu_core::health::training::{self, Measure};
@@ -72,7 +71,13 @@ pub(super) static TOOLS: &[Tool] = &[
             "list_sessions",
             Read,
             Tasks,
-            empty_schema(),
+            schema(
+                vec![(
+                    "session",
+                    text("A saved one, by handle or name, to read its steps. Not a workout.")
+                )],
+                &[]
+            ),
             "What can be gone through step by step: the sessions under way, today's, the saved \
              ones and workouts, and the ready-made ones. Each has a `session` handle and a name \
              for start_session.",
@@ -225,7 +230,8 @@ pub(super) static TOOLS: &[Tool] = &[
                     (
                         "steps",
                         steps_schema(
-                            "Every step, in order; replaces them all. Required for a new one."
+                            "Every step, in order; replaces them all, so read them first with \
+                             list_sessions and `session`. Required for a new one."
                         )
                     ),
                 ],
@@ -515,7 +521,56 @@ fn row(ctx: &ToolContext<'_>, item: &Startable) -> Value {
 
 // ---- reads --------------------------------------------------------------
 
-fn run_list_sessions(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
+/// The saved session a call names.
+fn saved_named(args: &Args<'_>, kept: &[SavedSession], said: &str) -> Result<SavedSession> {
+    let found = kept
+        .iter()
+        .find(|s| handle(&SittingFrom::Saved { id: s.id }) == said.trim() || same(&s.name, said));
+    found.cloned().ok_or_else(|| {
+        args.bad(format!("there is no saved session {said:?}. list_sessions names them"))
+    })
+}
+
+/// A saved session with its steps, as `save_session` takes them.
+fn read_saved(saved: &SavedSession) -> Value {
+    let steps: Vec<Value> = saved
+        .steps
+        .iter()
+        .map(|step| {
+            let mut out = Map::new();
+            out.insert("what".into(), json!(step.what));
+            if !step.how.is_empty() {
+                out.insert("how".into(), json!(step.how));
+            }
+            if let Some(seconds) = step.seconds {
+                out.insert("seconds".into(), json!(seconds));
+            }
+            if step.rest {
+                out.insert("rest".into(), json!(true));
+            }
+            match step.ask {
+                Some(StepAsk::Journal) => out.insert("journal".into(), json!(true)),
+                // Kept by save_session for as long as the step keeps its name.
+                Some(StepAsk::Tracker { .. }) => out.insert("asks_a_reading".into(), json!(true)),
+                None => None,
+            };
+            Value::Object(out)
+        })
+        .collect();
+    json!({
+        "count": 1,
+        "session": handle(&SittingFrom::Saved { id: saved.id }),
+        "name": saved.name,
+        "kind": kind_word(saved.look),
+        "rounds": saved.rounds,
+        "steps": steps,
+    })
+}
+
+fn run_list_sessions(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    if let Some(said) = args.opt_str("session") {
+        return Ok(read_saved(&saved_named(args, &ctx.vault.saved_sessions()?, said)?));
+    }
     let overview = ctx.vault.sessions_overview(Timestamp::now())?;
     let rows = |items: &[Startable]| -> Vec<Value> {
         items.iter().filter(|i| !row_kept_back(ctx, i)).map(|i| row(ctx, i)).collect()
@@ -911,12 +966,12 @@ fn run_change_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
 fn kind_from(args: &Args<'_>) -> Result<Option<SessionLook>> {
     let Some(said) = args.opt_str("kind") else { return Ok(None) };
-    Ok(Some(match said.trim().to_lowercase().as_str() {
+    Ok(Some(match said.trim().to_lowercase().replace(' ', "_").as_str() {
         "wind_down" => SessionLook::WindDown,
         "focus" => SessionLook::Focus,
         "review" => SessionLook::Review,
         "checklist" => SessionLook::Checklist,
-        "other" => SessionLook::Other,
+        "other" | "session" => SessionLook::Other,
         _ => {
             return Err(
                 args.bad(format!("`kind` must be one of {}, got {said:?}", KINDS.join(", ")))
@@ -930,15 +985,7 @@ fn run_save_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let kept = ctx.vault.saved_sessions()?;
     let mut steps = steps_from(ctx, args)?;
     let mut saved = match args.opt_str("session") {
-        Some(said) => {
-            let found = kept.iter().find(|s| {
-                let from = SittingFrom::Saved { id: s.id };
-                handle(&from) == said.trim() || same(&s.name, said)
-            });
-            found.cloned().ok_or_else(|| {
-                args.bad(format!("there is no saved session {said:?}. list_sessions names them"))
-            })?
-        }
+        Some(said) => saved_named(args, &kept, said)?,
         None => {
             let name = args.str("name")?;
             if steps.is_empty() {

@@ -20,8 +20,6 @@
 
   const EFFORTS = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `${i + 1}` }))
 
-  let effort = $state<number | null>(null)
-  let felt = $state('')
   let finishing = $state(false)
 
   /** Where it goes, in a line. */
@@ -35,7 +33,7 @@
 
   async function finish() {
     finishing = true
-    await sessions.finish(effort ?? undefined, felt.trim() || undefined)
+    await sessions.finish()
     finishing = false
   }
 </script>
@@ -45,12 +43,18 @@
 <div class="body scroll">
   <h3 class="eyebrow" id="session-effort">How hard was it?</h3>
   <Segmented
-    value={effort}
+    value={sessions.ending.effort}
     options={EFFORTS}
-    onchange={(n) => (effort = n)}
+    onchange={(n: number | null) => n && sessions.say({ effort: n })}
     labelledby="session-effort"
   />
-  <input class="field" bind:value={felt} placeholder="A word on how it went" aria-label="How it went" />
+  <input
+    class="field"
+    value={sessions.ending.felt}
+    oninput={(e) => sessions.say({ felt: e.currentTarget.value })}
+    placeholder="A word on how it went"
+    aria-label="How it went"
+  />
 </div>
 
 <footer>

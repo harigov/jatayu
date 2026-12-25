@@ -10,7 +10,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import ExercisePick from './ExercisePick.svelte'
   import Stepper from './Stepper.svelte'
-  import type { Intent } from './intent'
+  import type { Intent, Picked } from './intent'
   import { durationWords, weightStep, weightUnit } from './unit'
 
   let {
@@ -61,7 +61,7 @@
     onedit()
   }
 
-  function swap(at: number, to: Pick<TodayExercise, 'name' | 'exercise' | 'measure'>) {
+  function swap(at: number, to: Picked) {
     const old = exercises[at]!
     // Sets already made stay the old exercise's; the new one gets the others.
     const sets = Math.max(old.sets - made(old.id), 1)
@@ -70,7 +70,7 @@
     onedit()
   }
 
-  function add(to: Pick<TodayExercise, 'name' | 'exercise' | 'measure'>) {
+  function add(to: Picked) {
     const like = exercises.at(-1)
     const timed = to.measure === 'time' || to.measure === 'distanceTime'
     exercises.push({
@@ -108,7 +108,7 @@
         />
       </div>
       {#if swapping === at}
-        <ExercisePick placeholder="Swap for…" onpick={(to) => swap(at, to)} />
+        <ExercisePick placeholder="Swap for…" onpick={(to: Picked) => swap(at, to)} />
       {:else}
         <div class="figures">
           {#if exercise.measure === 'weightReps' || exercise.weightKg !== undefined}
@@ -119,7 +119,7 @@
               value={exercise.weightKg === undefined
                 ? undefined
                 : health.toDisplay('weight', exercise.weightKg)}
-              onchange={(n) => set(at, { weightKg: health.weightKg(n) })}
+              onchange={(n: number) => set(at, { weightKg: health.weightKg(n) })}
             />
           {:else if exercise.seconds !== undefined}
             <Stepper
@@ -128,7 +128,7 @@
               step={5}
               min={5}
               value={exercise.seconds}
-              onchange={(n) => set(at, { seconds: n })}
+              onchange={(n: number) => set(at, { seconds: n })}
             />
           {:else if exercise.reps !== undefined}
             <Stepper
@@ -136,7 +136,7 @@
               unit="reps"
               min={1}
               value={exercise.reps}
-              onchange={(n) => set(at, { reps: n })}
+              onchange={(n: number) => set(at, { reps: n })}
             />
           {/if}
           <Stepper
@@ -145,7 +145,7 @@
             min={Math.max(made(exercise.id), 1)}
             max={20}
             value={exercise.sets}
-            onchange={(n) => set(at, { sets: n })}
+            onchange={(n: number) => set(at, { sets: n })}
           />
         </div>
       {/if}

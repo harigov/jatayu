@@ -32,8 +32,7 @@
     const sets = sitting.steps.filter((s) => s.kind === 'set' && s.exercise === exercise.id)
     const amount = (sets.find((s) => s.state === 'waiting') ?? sets.at(-1))?.amount ?? {}
     const each = amount.reps ?? (amount.seconds && durationWords(amount.seconds))
-    const heavy =
-      amount.weightKg !== undefined && amountWords({ weightKg: amount.weightKg }, unit)
+    const heavy = amount.weightKg !== undefined && amountWords({ weightKg: amount.weightKg }, unit)
     const planned = exercise.planned.weightKg
     return {
       value: [each ? `${sets.length} × ${each}` : `${sets.length}`, heavy || null]
@@ -64,7 +63,10 @@
             {exercise.name}
             {#if why && exercise.why}<small>{whyWords(exercise, unit)}</small>{/if}
           </span>
-          <span class="value">{at.value} {#if at.was !== null}<s>{at.was}</s>{/if}</span>
+          <span class="value"
+            >{at.value}
+            {#if at.was !== null}<s>{at.was}</s>{/if}</span
+          >
           <span class="end">{at.on || at.done > 0 ? `${at.done} of ${at.of}` : ''}</span>
         </li>
       {/each}

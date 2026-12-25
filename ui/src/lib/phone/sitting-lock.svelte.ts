@@ -13,7 +13,7 @@ export function watchLockScreen(): void {
   if (!mobileShell) return
   onPhoneSitting(() => void sessions.refresh())
   $effect(() => {
-    const front = $state.snapshot(sessions.front)
+    const front = $state.snapshot(sessions.standing)
     // Before the first read, and after a lock, no session in front is not
     // news: saying so would take down a lock screen that is still right.
     if (!front && !sessions.overview) return

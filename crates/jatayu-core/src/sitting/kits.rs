@@ -116,8 +116,10 @@ pub fn kit(id: &str) -> Option<Kit> {
 }
 
 /// The two workouts of [`FIVE_BY_FIVE`], done in turn, at the weights anybody
-/// starts from: an empty bar, and enough on it to lift from the floor.
-pub fn workout_kit_routines() -> [TrainingRoutine; 2] {
+/// starts from: an empty bar, and enough on it to lift from the floor. A bar in
+/// a gym that counts in pounds is 45 of them, and its plates are too.
+pub fn workout_kit_routines(pounds: bool) -> [TrainingRoutine; 2] {
+    let weight = |kg: f64, lb: f64| if pounds { lb * 0.453_592_37 } else { kg };
     let item = |exercise: &str, name: &str, sets: u32, weight: f64| RoutineItem {
         exercise: exercise.to_string(),
         name: name.to_string(),
@@ -128,7 +130,7 @@ pub fn workout_kit_routines() -> [TrainingRoutine; 2] {
         rest_seconds: Some(180),
         step_kg: None,
     };
-    let squat = || item("Barbell_Squat", "Squat", 5, 20.0);
+    let squat = || item("Barbell_Squat", "Squat", 5, weight(20.0, 45.0));
     let workout = |name: &str, items: Vec<RoutineItem>| TrainingRoutine {
         id: String::new(),
         name: name.to_string(),
@@ -139,16 +141,16 @@ pub fn workout_kit_routines() -> [TrainingRoutine; 2] {
             "Workout A",
             vec![
                 squat(),
-                item("Barbell_Bench_Press_-_Medium_Grip", "Bench press", 5, 20.0),
-                item("Bent_Over_Barbell_Row", "Barbell row", 5, 30.0),
+                item("Barbell_Bench_Press_-_Medium_Grip", "Bench press", 5, weight(20.0, 45.0)),
+                item("Bent_Over_Barbell_Row", "Barbell row", 5, weight(30.0, 65.0)),
             ],
         ),
         workout(
             "Workout B",
             vec![
                 squat(),
-                item("Standing_Military_Press", "Overhead press", 5, 20.0),
-                item("Barbell_Deadlift", "Deadlift", 1, 40.0),
+                item("Standing_Military_Press", "Overhead press", 5, weight(20.0, 45.0)),
+                item("Barbell_Deadlift", "Deadlift", 1, weight(40.0, 95.0)),
             ],
         ),
     ]
