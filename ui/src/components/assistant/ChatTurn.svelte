@@ -13,6 +13,7 @@
     madeInfographics,
     madePictures,
     planOf,
+    shownLinks,
     waitingForAnswer,
     workSummary,
     type Turn,
@@ -35,6 +36,7 @@
   import FileCard from '../files/FileCard.svelte'
   import Icon from '../ui/Icon.svelte'
   import JobCard from './JobCard.svelte'
+  import LinkCards from './LinkCards.svelte'
   import ToolCardView from './ToolCard.svelte'
   import WingPulse from '../ui/WingPulse.svelte'
 
@@ -292,6 +294,7 @@
     {@const infographics = madeInfographics(turn)}
     {@const stills = new Set(infographics.map((g) => g.still))}
     {@const plainMade = made.filter((id) => !stills.has(id))}
+    {@const links = shownLinks(turn)}
 
     {#if turn.thinking}
       <!-- The model's own reasoning, when its provider streams any.
@@ -390,6 +393,10 @@
         {/each}
       </div>
     {/if}
+
+    <!-- What it found for them to watch or open, in the same place and for
+         the same reason. -->
+    {#if links.length}<LinkCards {links} />{/if}
 
     {#if turn.text}
       <!-- Rendered rather than shown as it arrived. A model answers

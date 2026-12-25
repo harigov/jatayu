@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A video from Jatayu</title>
+  <!-- The page the app plays a video from YouTube in. See "The
+       player" in site/README.md: what it is for, who opens it, and why its
+       address and the words after its # must go on working. -->
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
+  <!-- YouTube plays a video only on a page that says which site it is. -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <!-- One script, from here, and one site's player. Nothing else loads. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; frame-src https://www.youtube-nocookie.com/embed/; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <style>
+    html, body { height: 100%; margin: 0; background: #000; color: #b3b1bd; }
+    body { display: grid; font: 400 0.9375rem/1.5 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Ubuntu, Cantarell, 'Noto Sans', sans-serif; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; }
+    p { margin: auto; padding: 24px; max-width: 26em; text-align: center; }
+    a { color: #9fb6f7; }
+  </style>
+</head>
+<body>
+  <p>Jatayu plays videos here when you press Play on one. <a href="../" target="_top">What is Jatayu?</a></p>
+  <script src="watch.js"></script>
+</body>
+</html>

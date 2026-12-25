@@ -881,8 +881,8 @@ impl Tool {
 }
 
 /// The tools the service declares for itself, and the kit each belongs to.
-/// Only the ones that are not core; the rest -- `web_search`, `read_web_page`,
-/// `get_weather`, `update_plan`, `offer_choices`, `ask_owner`, the spoken and
+/// Only the ones that are not core; the rest -- `web_search`, `show_links`,
+/// `read_web_page`, `get_weather`, `update_plan`, `offer_choices`, `ask_owner`, the spoken and
 /// desk tools, `load_tools` -- are not here, and so are core.
 ///
 /// The browser's tools are matched by their `browser_` prefix instead, in
@@ -1241,6 +1241,7 @@ mod tests {
         for core in [
             LOAD_TOOLS,
             "web_search",
+            "show_links",
             "read_web_page",
             "get_weather",
             "update_plan",
@@ -1508,9 +1509,9 @@ mod tests {
                 weigh(tools.iter().copied())
             );
         }
-        // The service adds `web_search`, `read_web_page`, `get_weather`,
-        // `update_plan`, `offer_choices` and `load_tools` to this on a
-        // routed turn: six small tools, measured in its own tests against the
+        // The service adds `web_search`, `show_links`, `read_web_page`,
+        // `get_weather`, `update_plan`, `offer_choices` and `load_tools` to
+        // this on a routed turn: seven small tools, measured in its own tests against the
         // same budget.
         assert!(
             core_chars < CORE_BUDGET_CHARS,

@@ -272,7 +272,7 @@ impl Trashed {
             Trashed::Entry(p) => entry(&p.entry),
             Trashed::Journal(p) => p.entries.iter().flat_map(entry).collect(),
             Trashed::Conversation(p) => {
-                p.messages.iter().flat_map(|m| &m.attachments).map(|a| a.blob).collect()
+                p.messages.iter().flat_map(crate::agent::Message::blobs).collect()
             }
             Trashed::Shelf(p) => p.items.iter().filter_map(|i| i.cover).collect(),
             Trashed::Item(p) => p.item.cover.into_iter().collect(),

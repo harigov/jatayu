@@ -704,7 +704,74 @@ pub struct Message {
     /// `crate::agent::growth::writing`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spoken: bool,
+    /// Links and videos the assistant put in the conversation with its
+    /// `show_links` tool, drawn as cards with the reply. Only ever non-empty
+    /// on the [`Role::Tool`] message answering that call.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<LinkCard>,
     pub created_at: Timestamp,
+}
+
+/// One link shown as a card: a page to open, or a video to play where it is.
+///
+/// Everything a card needs is here, so that a conversation read a year later
+/// draws it without asking anybody anything. `site` is worked out from `url`
+/// and never taken from the assistant: it is what tells somebody where a
+/// card goes before they press it.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkCard {
+    pub url: String,
+    pub title: String,
+    /// Where it goes: the address's own host, or "YouTube".
+    pub site: String,
+    /// Who made it, for a video: the channel. Empty for a page.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    /// The assistant's own line on why this one, if it wrote one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// What it costs, when it is one thing for sale and its page said so on
+    /// the day it was shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<LinkPrice>,
+    /// A picture of it, kept in the vault as a cover is -- see
+    /// `jatayu_service::covers`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<crate::id::BlobId>,
+    /// Set on a video that can be played in the conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<LinkVideo>,
+}
+
+/// A price as a page gave it.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkPrice {
+    /// A plain decimal: "29.95".
+    pub amount: String,
+    /// An ISO 4217 code: "USD".
+    pub currency: String,
+}
+
+/// What it takes to play a video in place.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkVideo {
+    /// Whose player: "youtube". A word rather than an enum, so that a
+    /// message naming one this version does not know is still a message; it
+    /// is drawn as a link.
+    pub provider: String,
+    pub id: String,
+    /// How long it runs, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u32>,
+    /// Seconds in to start from, when the link named a moment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<u32>,
 }
 
 /// What [`Message::mail_link`] carries: enough to open Mail at the thread a
@@ -746,8 +813,18 @@ impl Message {
             files: Vec::new(),
             kits: Vec::new(),
             spoken: false,
+            links: Vec::new(),
             created_at: Timestamp::now(),
         }
+    }
+
+    /// Every blob this message is a live reference to: pictures sent with it,
+    /// and pictures on the links shown in it. What a sweep of the blob store
+    /// asks, so a new kind of picture on a message is named here and nowhere
+    /// else.
+    pub fn blobs(&self) -> impl Iterator<Item = crate::id::BlobId> + '_ {
+        let sent = self.attachments.iter().map(|a| a.blob);
+        sent.chain(self.links.iter().filter_map(|link| link.picture))
     }
 
     /// The result of running `call`, successful or not. `mail_link` is

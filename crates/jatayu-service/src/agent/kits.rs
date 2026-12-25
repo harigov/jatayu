@@ -858,7 +858,7 @@ mod tests {
         tool.name.len() + tool.description.len() + tool.parameters_for(false).to_string().len()
     }
 
-    /// The point of kits, as a number: the core -- the catalogue's and the six the
+    /// The point of kits, as a number: the core -- the catalogue's and the seven the
     /// service always adds -- stays under what `CORE_BUDGET_CHARS` allows, and
     /// every kit is reported so that a tool added to one can be seen to cost.
     /// Run with `--nocapture` for the figures.
@@ -875,7 +875,8 @@ mod tests {
             .collect();
         let catalogue_core = core.iter().map(|(_, size)| size).sum::<usize>();
         for tool in [
-            super::super::web_search_tool(vault.clone()),
+            super::super::web_search_tool(vault.clone(), Default::default()),
+            crate::links::tool(vault.clone(), Default::default()),
             super::super::read_web_page_tool(),
             super::super::get_weather_tool("Lisbon".into()),
             super::super::update_plan_tool(),
@@ -888,7 +889,7 @@ mod tests {
         eprintln!(
             "core: {} tools, {total} characters (the catalogue's {} tools: {catalogue_core})",
             core.len(),
-            core.len() - 6
+            core.len() - 7
         );
         let everything: usize = catalog().iter().map(catalogue_weight).sum();
         eprintln!("the whole catalogue: {} tools, {everything} characters", catalog().len());

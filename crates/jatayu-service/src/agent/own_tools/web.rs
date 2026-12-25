@@ -1,5 +1,7 @@
 use super::*;
 use crate::agent::service_tools::{Gate, ServiceTool, plain, text_of};
+use crate::links::FoundVideos;
+use jatayu_core::websearch::videos::VideoResult;
 
 /// Which page was read: its title, else where it is.
 fn page_line(_: &str, result: &Value) -> String {
@@ -41,6 +43,19 @@ fn weather_line(_: &str, result: &Value) -> String {
     }
 }
 
+/// How many results a search had, or how many videos.
+fn found_line(name: &str, result: &Value) -> String {
+    let videos = result
+        .get("results")
+        .and_then(Value::as_array)
+        .is_some_and(|all| !all.is_empty() && all.iter().all(|r| r.get("channel").is_some()));
+    match result.get("count").and_then(Value::as_u64) {
+        Some(1) if videos => "1 video".into(),
+        Some(n) if videos => format!("{n} videos"),
+        _ => plain(name, result),
+    }
+}
+
 /// How many pictures were found.
 fn pictures_line(_: &str, result: &Value) -> String {
     match result.get("count").and_then(Value::as_u64) {
@@ -50,28 +65,37 @@ fn pictures_line(_: &str, result: &Value) -> String {
     }
 }
 
+/// The tools that find things and the one that shows them, made together and
+/// once a turn: a video's card says how long it runs, which only the search
+/// that found it was told. Showing is left out where `shows` says nobody
+/// would see it.
+pub(in crate::agent) fn finding_tools(vault: &Arc<Vault>, shows: bool) -> Vec<PortableDynamicTool> {
+    let videos = FoundVideos::default();
+    let mut offered = vec![web_search_tool(vault.clone(), videos.clone())];
+    if shows {
+        offered.push(crate::links::tool(vault.clone(), videos));
+    }
+    offered
+}
+
 /// What is so about each tool here: see [`ServiceTool`].
 pub(in crate::agent) const WEB_SPECS: &[ServiceTool] = &[
-    ServiceTool::new(WEB_SEARCH, Effect::Read, Gate::Runs, plain),
+    ServiceTool::new(WEB_SEARCH, Effect::Read, Gate::Runs, found_line),
     ServiceTool::new(READ_WEB_PAGE, Effect::Read, Gate::Fetch, page_line),
     ServiceTool::new(GET_WEATHER, Effect::Read, Gate::Runs, weather_line),
     ServiceTool::new(LOOK_UP_ITEM, Effect::Read, Gate::Fetch, plain),
     ServiceTool::new(SEARCH_IMAGES, Effect::Read, Gate::Runs, pictures_line),
 ];
 
-/// The web's tools for a turn that has the web. Searching, reading a page and
-/// the weather are the core's; looking an item up for the library and finding
-/// pictures are each a kit's.
+/// The web's tools for a turn that has the web, after [`finding_tools`].
+/// Reading a page and the weather are the core's; looking an item up for the
+/// library and finding pictures are each a kit's.
 pub(in crate::agent) fn web_tools(
     vault: &Arc<Vault>,
     home: &str,
     joined: tools::KitSet,
 ) -> Vec<PortableDynamicTool> {
-    let mut offered = vec![
-        web_search_tool(vault.clone()),
-        read_web_page_tool(),
-        get_weather_tool(home.to_string()),
-    ];
+    let mut offered = vec![read_web_page_tool(), get_weather_tool(home.to_string())];
     if joined.has(tools::Kit::Library) {
         offered.push(look_up_item_tool(vault.clone()));
     }
@@ -105,7 +129,15 @@ pub(in crate::agent) fn web_tools(
 /// the person chose could not answer and another did, the result carries a
 /// `note` saying why: they chose it, and nothing else would tell them that
 /// their key has stopped working.
-pub(in crate::agent) fn web_search_tool(vault: Arc<Vault>) -> PortableDynamicTool {
+///
+/// Looking for a video is the same question asked of a different place, so it
+/// is a `kind` here rather than a tool of its own: every turn carries the
+/// words of every tool it is offered. What is found goes into `videos` too,
+/// for the card one may be shown as -- see [`crate::links`].
+pub(in crate::agent) fn web_search_tool(
+    vault: Arc<Vault>,
+    videos: FoundVideos,
+) -> PortableDynamicTool {
     PortableDynamicTool::new(
         WEB_SEARCH,
         "Search the web. Use it for what is not in their vault -- who somebody is, what \
@@ -119,6 +151,12 @@ pub(in crate::agent) fn web_search_tool(vault: Arc<Vault>) -> PortableDynamicToo
             "type": "object",
             "properties": {
                 "query": { "type": "string", "description": "What to search for." },
+                "kind": {
+                    "type": "string",
+                    "enum": ["web", "videos"],
+                    "description": "`videos` searches YouTube, and says who made each one and \
+                                    how long it is. Default `web`.",
+                },
                 "limit": {
                     "type": "integer",
                     "description": "How many results, up to 10. Default 5.",
@@ -128,7 +166,7 @@ pub(in crate::agent) fn web_search_tool(vault: Arc<Vault>) -> PortableDynamicToo
             "additionalProperties": false,
         }),
         move |arguments: serde_json::Value| {
-            let vault = vault.clone();
+            let (vault, videos) = (vault.clone(), videos.clone());
             Box::pin(async move {
                 let query = arguments
                     .get("query")
@@ -143,6 +181,14 @@ pub(in crate::agent) fn web_search_tool(vault: Arc<Vault>) -> PortableDynamicToo
                     .and_then(serde_json::Value::as_u64)
                     .unwrap_or(5)
                     .clamp(1, 10) as u32;
+                if arguments.get("kind").and_then(Value::as_str) == Some("videos") {
+                    let (found, note) = crate::websearch::search_videos(&vault, query, limit)
+                        .await
+                        .map_err(|e| ToolExecutionError::other(e.message))?;
+                    let answer = videos_answer(&found);
+                    videos.lock().unwrap().extend(found.into_iter().map(|v| (v.id.clone(), v)));
+                    return Ok(ToolOutput::json(noted(answer, note)));
+                }
 
                 let request = jatayu_core::websearch::SearchRequest {
                     query: query.to_string(),
@@ -168,6 +214,31 @@ pub(in crate::agent) fn web_search_tool(vault: Arc<Vault>) -> PortableDynamicToo
             })
         },
     )
+}
+
+/// The videos a search found, as the model reads them: what helps choose one,
+/// and nothing that is empty.
+fn videos_answer(found: &[VideoResult]) -> Value {
+    let results: Vec<Value> = found
+        .iter()
+        .map(|video| {
+            let mut line = serde_json::json!({ "title": video.title, "url": video.url });
+            let length = video.seconds.map(jatayu_core::websearch::videos::clock);
+            for (key, said) in [
+                ("channel", video.channel.as_str()),
+                ("length", length.as_deref().unwrap_or_default()),
+                ("published", &video.published),
+                ("views", &video.views),
+                ("summary", &video.summary),
+            ] {
+                if !said.is_empty() {
+                    line[key] = said.into();
+                }
+            }
+            line
+        })
+        .collect();
+    serde_json::json!({ "count": results.len(), "results": results })
 }
 
 /// `answer` with a [`note`](crate::websearch::Found::note) beside what was

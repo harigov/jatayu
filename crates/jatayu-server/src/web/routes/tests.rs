@@ -140,6 +140,20 @@ async fn a_device_off_the_tailnet_is_not_even_handed_the_page() {
     }
 }
 
+/// The page a video plays in holds nothing of anybody's, so it is answered
+/// before the sign-in, to a device that may ask at all; and it is the one page
+/// here that may frame a website.
+#[tokio::test]
+async fn the_page_a_video_plays_in_is_the_same_for_everybody() {
+    let rig = rig(Some(PASSWORD), Config::default());
+    let page = send(&rig, get("/web/video").body(Body::empty()).unwrap(), PEER).await;
+    assert_eq!(page.status(), StatusCode::OK);
+    let policy = page.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert_eq!(policy, crate::routes::VIDEO_PAGE_POLICY);
+    assert!(policy.contains("frame-src https://getjatayu.app/watch/;"), "{policy}");
+    assert_eq!(page.headers()["x-frame-options"], "SAMEORIGIN");
+}
+
 #[tokio::test]
 async fn the_page_and_its_files_are_served_to_a_device_on_the_tailnet() {
     let rig = rig(Some(PASSWORD), Config::default());

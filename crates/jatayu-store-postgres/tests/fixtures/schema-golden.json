@@ -5511,6 +5511,37 @@
           "CREATE UNIQUE INDEX trash_pkey ON <schema>.trash USING btree (id)"
         ]
       },
+      "video_book": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX video_book_pkey ON <schema>.video_book USING btree (id)"
+        ]
+      },
       "voiceprints": {
         "columns": [
           {

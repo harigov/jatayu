@@ -6,7 +6,7 @@ app: assistant
 settings: assistant, activity, skills
 order: 1
 related: ai-models, routines, memory, privacy
-words: ai, chatbot, chat, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul
+words: ai, chatbot, chat, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul
 ---
 
 Assistant is where you ask Jatayu for things in your own words. It can look across your apps, answer, and make changes for you. It needs an [AI provider](help:ai-models) and **Use Assistant** turned on in [Settings → Assistant](settings:assistant).
@@ -26,6 +26,8 @@ To talk instead, choose **Talk to Jatayu**. See [Voice and dictation](help:voice
 ## What it can do
 
 It reads and changes things in your apps: tasks, events, notes, the Library and more. It reads mail only for accounts you allow. It searches the web only when **Let Jatayu use the web** is on in [Settings → Web search](settings:web).
+
+It can show you what it finds. Ask “How do I tie a bowline?” or “Which pan should I buy?” and it may add a video or links to its reply. Press play to watch a video in the chat. Prices are from the day you asked.
 
 For something longer, ask Jatayu to research it or to watch for a change. It works on while you do other things. See [Routines and background work](help:routines#background-work).
 

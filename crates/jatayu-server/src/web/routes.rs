@@ -137,6 +137,7 @@ pub(crate) fn app(state: Arc<WebState>) -> Router {
         .route("/web/logout", post(logout))
         .route("/web/events", get(events))
         .route("/web/ring", post(ring))
+        .route(crate::routes::VIDEO_PAGE_ROUTE, get(crate::routes::get_video_page))
         // The interface's scripts and styles are four megabytes as built and
         // one compressed: seconds, the first time after an update, over a
         // phone's connection. Only here and on the API's own routes that

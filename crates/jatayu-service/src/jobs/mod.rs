@@ -1296,9 +1296,12 @@ fn progress_line(name: &str, arguments: &serde_json::Value) -> String {
             .map(str::to_string)
     };
     match name {
-        "web_search" => match text("query") {
-            Some(query) => format!("Searching for {}", short(&query, 60)),
-            None => "Searching the web".to_string(),
+        "web_search" => match (text("query"), text("kind").as_deref()) {
+            (Some(query), Some("videos")) => {
+                format!("Looking for videos of {}", short(&query, 50))
+            }
+            (Some(query), _) => format!("Searching for {}", short(&query, 60)),
+            (None, _) => "Searching the web".to_string(),
         },
         "read_web_page" => {
             let site = text("url").and_then(|url| crate::webpage::parse(&url).ok());
@@ -1388,6 +1391,10 @@ mod tests {
             "Searching for best e-bike for hills"
         );
         assert_eq!(progress_line("web_search", &json!({})), "Searching the web");
+        assert_eq!(
+            progress_line("web_search", &json!({ "query": "tying a bowline", "kind": "videos" })),
+            "Looking for videos of tying a bowline"
+        );
         let long = "x ".repeat(100);
         let line = progress_line("web_search", &json!({ "query": long }));
         assert!(line.ends_with('\u{2026}') && line.chars().count() < 80, "{line}");

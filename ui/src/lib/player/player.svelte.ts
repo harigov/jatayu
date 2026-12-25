@@ -1270,8 +1270,9 @@ class Player {
     if (ms > 0) this.durationMs = ms
   }
 
-  /** Sound is coming out. */
+  /** Sound is coming out, and a video's stops. */
   #started(): void {
+    video.pause()
     this.playing = true
     this.buffering = false
     this.#wanted = true
@@ -2081,8 +2082,8 @@ class Player {
    * paused.
    */
   pauseForVoice(): void {
-    // A video in help too. It is not picked up again: whoever was watching it
-    // is still in front of its Play button.
+    // A video too, in help or wherever one is linked to. It is not picked up
+    // again: whoever was watching it is still in front of its Play button.
     video.pause()
     this.#pauseEpoch += 1
     const media = this.playing && this.current ? this.current.what : null
@@ -2133,8 +2134,9 @@ class Player {
   }
 
   /**
-   * A video in help is playing: nothing else is heard over it, and what was
-   * put down for a conversation is not picked up on top of it when that ends.
+   * A video is playing, in help or wherever one is linked to: nothing else is
+   * heard over it, and what was put down for a conversation is not picked up
+   * on top of it when that ends.
    */
   makeWayForVideo(): void {
     this.#held = null

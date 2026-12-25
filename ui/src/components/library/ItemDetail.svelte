@@ -75,6 +75,7 @@
   import CoverSearch from './CoverSearch.svelte'
   import FilePicker from '../files/FilePicker.svelte'
   import Icon from '../ui/Icon.svelte'
+  import VideoLinks from '../video/VideoLinks.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import DateField from '../ui/DateField.svelte'
   import Prop from '../ui/Prop.svelte'
@@ -1202,6 +1203,7 @@
           value={item.notes}
           oninput={(e) => edit(() => (item.notes = e.currentTarget.value))}
         ></textarea>
+        <VideoLinks text={item.notes} />
       </section>
 
       {#if item.links.length > 0}
@@ -1218,6 +1220,7 @@
               </li>
             {/each}
           </ul>
+          <VideoLinks text={item.links.map((link) => link.url).join('\n')} />
         </section>
       {/if}
 

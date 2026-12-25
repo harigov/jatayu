@@ -229,6 +229,7 @@ import type {
   Latest,
   LibrarySkillEntry,
   LibraryStats,
+  LinkCard,
   LinkCheck,
   LinkStart,
   LinkSummary,
@@ -1861,6 +1862,7 @@ export interface Commands {
   usageThisMonth: { args: Record<string, never>; result: UsageSummary }
   vaultStats: { args: Record<string, never>; result: StoreStats }
   verifyPassword: { args: { password: string }; result: void }
+  videoCard: { args: { url: string }; result: LinkCard }
   voiceLearning: { args: Record<string, never>; result: VoiceLearningView }
   voiceModels: { args: Record<string, never>; result: LocalModelInfo[] }
   voiceSample: { args: { voice?: VoiceConfig | null }; result: VoiceSample }
@@ -2672,6 +2674,7 @@ export const COMMAND_NAMES = {
   usageThisMonth: 'usage_this_month',
   vaultStats: 'vault_stats',
   verifyPassword: 'verify_password',
+  videoCard: 'video_card',
   voiceLearning: 'voice_learning',
   voiceModels: 'voice_models',
   voiceSample: 'voice_sample',
@@ -3492,6 +3495,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'usage_this_month',
   'vault_stats',
   'verify_password',
+  'video_card',
   'voice_learning',
   'voice_models',
   'voice_sample',
@@ -3960,6 +3964,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'update_files',
   'update_transactions',
   'verify_password',
+  'video_card',
   'vouch_for_sender',
   'write_article',
 ])

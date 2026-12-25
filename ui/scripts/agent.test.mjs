@@ -40,6 +40,7 @@ const {
   isLoopback,
   liveTurn,
   madePictures,
+  shownLinks,
   pastTense,
   planOf,
   replay,
@@ -596,6 +597,47 @@ function msg(over) {
   ])
   assert.deepEqual(madePictures(turns[1]), ['f-1'])
   assert.deepEqual(madePictures(turns[2]), [])
+}
+
+// The links and videos a call showed are drawn with the turn as they arrive,
+// come back when the thread is opened again, and are drawn once each: two of
+// one address in a list are two of one key, which takes the page down.
+{
+  const link = (url) => ({ url, title: url, site: 'shop.example' })
+  const [a, b] = [link('https://shop.example/a'), link('https://shop.example/b')]
+
+  const live = emptyTurn('assistant', 'x')
+  for (const [callId, links] of [
+    ['c1', [a, b]],
+    ['c2', [b]],
+  ]) {
+    applyEvent(live, { type: 'toolStarted', callId, name: 'show_links', arguments: {} })
+    assert.equal(live.cards.at(-1).links.length, 0, 'nothing until it has answered')
+    applyEvent(live, {
+      type: 'toolFinished',
+      callId,
+      name: 'show_links',
+      ok: true,
+      summary: '2 links',
+      links,
+    })
+  }
+  assert.deepEqual(shownLinks(live), [a, b])
+
+  const call = { id: 'call_1', name: 'show_links', arguments: {} }
+  const turns = replay([
+    msg({ id: 'm1', role: 'user', content: 'which pan?' }),
+    msg({ id: 'm2', role: 'assistant', content: '', toolCalls: [call] }),
+    msg({ id: 'm3', role: 'tool', content: '2 links', toolCallId: 'call_1', links: [a, b] }),
+    msg({ id: 'm4', role: 'assistant', content: 'The first.' }),
+  ])
+  assert.deepEqual(shownLinks(turns[1]), [a, b])
+
+  const items = [{ url: a.url, title: 'A pan' }]
+  assert.equal(toolLabel('show_links', { items }, 'running').text, 'Getting links')
+  assert.equal(toolLabel('show_links', { items }, 'done').text, 'Showed')
+  const watched = toolLabel('web_search', { query: 'a bowline', kind: 'videos' }, 'done')
+  assert.deepEqual(watched, { text: 'Searched YouTube for', detail: 'a bowline' })
 }
 
 // A picture the person sent comes back with their words, and a message that

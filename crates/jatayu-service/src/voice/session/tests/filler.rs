@@ -262,6 +262,7 @@ fn tool_run(call_id: &str, tool: &str) -> [AgentEvent; 3] {
             summary: String::new(),
             mail_link: None,
             files: Vec::new(),
+            links: Vec::new(),
         },
     ]
 }

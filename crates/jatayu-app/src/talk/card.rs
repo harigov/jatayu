@@ -903,6 +903,9 @@ fn read_tool(tool: &str) -> (String, ToolIcon) {
     if lower == "web_search" {
         return said("Searching the web…", ToolIcon::Web);
     }
+    if lower == "show_links" {
+        return said("Getting the links…", ToolIcon::Web);
+    }
     if lower.starts_with("browser") || has(&["web", "page", "url"]) {
         return said("Looking at the web…", ToolIcon::Web);
     }
@@ -1261,6 +1264,7 @@ mod tests {
                 summary: String::new(),
                 mail_link: None,
                 files: Vec::new(),
+                links: Vec::new(),
             },
         }
     }
@@ -1885,6 +1889,7 @@ mod tests {
         assert_eq!(tool_line("search_documents"), "Searching your files…");
         assert_eq!(tool_line("mark_stories_read"), "Updating the news…");
         assert_eq!(tool_line("web_search"), "Searching the web…");
+        assert_eq!(tool_line("show_links"), "Getting the links…");
         assert_eq!(tool_line("read_web_page"), "Looking at the web…");
         assert_eq!(tool_line("browser_open"), "Looking at the web…");
         assert_eq!(tool_line("generate_image"), "Drawing a picture…");

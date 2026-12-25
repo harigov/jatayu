@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 15;
+pub const SCHEMA_VERSION: i64 = 16;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -50,7 +50,8 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (12, observations(d)),
         (13, brief_book(d)),
         (14, custom_cards(d)),
-        (15, phone_book(d)),
+        (15, video_book(d)),
+        (16, phone_book(d)),
     ]
 }
 
@@ -435,6 +436,18 @@ fn custom_cards(d: Dialect) -> Vec<String> {
              id         TEXT PRIMARY KEY NOT NULL,
              created_us {int} NOT NULL,
              data       {blob} NOT NULL
+         )"
+    )]
+}
+
+/// Version 15: what is known of the videos somebody has linked to --
+/// `jatayu_core::websearch::video_book`. One sealed row, nothing in the clear.
+fn video_book(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![format!(
+        "CREATE TABLE IF NOT EXISTS video_book (
+             id       {int} PRIMARY KEY CHECK (id = 1),
+             data     {blob} NOT NULL
          )"
     )]
 }

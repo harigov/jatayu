@@ -208,6 +208,7 @@ mod setup_progress;
 mod tasks;
 mod trackers;
 mod trash;
+mod video_book;
 mod writing;
 
 use conn::{Connection, Sql, SqlExt, Value};

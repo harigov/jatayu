@@ -624,6 +624,11 @@ fn setup_progress_aad_label_is_pinned() {
 }
 
 #[test]
+fn video_book_aad_label_is_pinned() {
+    assert_eq!(jatayu_core::websearch::video_book::video_book_aad(), b"jatayu.video-book.v1");
+}
+
+#[test]
 fn brief_book_aad_label_is_pinned() {
     assert_eq!(jatayu_core::store::routines::brief_book_aad(), b"jatayu.brief_book.v1");
 }

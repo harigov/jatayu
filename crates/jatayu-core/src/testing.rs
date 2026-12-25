@@ -40,6 +40,7 @@ pub struct MemStore {
     /// The arranged pages of cards, or `None` before one was saved.
     boards: Mutex<Option<crate::board::Boards>>,
     custom_cards: Mutex<BTreeMap<crate::id::CustomCardId, crate::board::custom::CustomCard>>,
+    video_book: Mutex<crate::websearch::video_book::VideoBook>,
 }
 
 impl MemStore {
@@ -161,6 +162,13 @@ impl JournalStore for MemStore {
             Some(_) => Ok(()),
             None => Err(Error::not_found("custom card", id)),
         }
+    }
+    fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
+        Ok(self.video_book.lock().unwrap().clone())
+    }
+    fn put_video_book(&self, book: &crate::websearch::video_book::VideoBook) -> Result<()> {
+        *self.video_book.lock().unwrap() = book.clone();
+        Ok(())
     }
     fn stats(&self) -> Result<StoreStats> {
         // Take each lock into its own binding: temporaries inside a
@@ -300,6 +308,12 @@ impl JournalStore for Handle {
     fn delete_custom_card(&self, id: crate::id::CustomCardId) -> Result<()> {
         self.0.delete_custom_card(id)
     }
+    fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
+        self.0.video_book()
+    }
+    fn put_video_book(&self, book: &crate::websearch::video_book::VideoBook) -> Result<()> {
+        self.0.put_video_book(book)
+    }
     fn stats(&self) -> Result<StoreStats> {
         self.0.stats()
     }
@@ -331,6 +345,7 @@ impl StoreFactory for Arc<MemFactory> {
             blobs: Mutex::new(store.blobs.lock().unwrap().clone()),
             boards: Mutex::new(store.boards.lock().unwrap().clone()),
             custom_cards: Mutex::new(store.custom_cards.lock().unwrap().clone()),
+            video_book: Mutex::new(store.video_book.lock().unwrap().clone()),
         });
         g.insert(ctx.root, rebound.clone());
         Ok(Box::new(Handle(rebound, self.probe.clone())))

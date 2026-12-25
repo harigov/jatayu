@@ -76,6 +76,7 @@ pub mod infer;
 pub mod interview;
 pub mod jobs;
 pub mod keepintouch;
+pub(crate) mod links;
 pub mod listen;
 pub mod local;
 pub mod mail;

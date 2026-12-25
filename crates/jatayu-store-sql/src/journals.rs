@@ -235,6 +235,14 @@ impl JournalStore for SqlStore {
         self.write_setup_progress(progress)
     }
 
+    fn video_book(&self) -> Result<jatayu_core::websearch::video_book::VideoBook> {
+        self.read_video_book()
+    }
+
+    fn put_video_book(&self, book: &jatayu_core::websearch::video_book::VideoBook) -> Result<()> {
+        self.write_video_book(book)
+    }
+
     fn keeps_trash(&self) -> bool {
         true
     }

@@ -5192,6 +5192,10 @@
       "reason": "writes to an account calendar's server over the network"
     },
     {
+      "name": "video_card",
+      "reason": "asks YouTube about a video over HTTP"
+    },
+    {
       "name": "write_article",
       "reason": "starts background work that needs the Medium model"
     }

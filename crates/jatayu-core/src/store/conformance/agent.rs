@@ -3,7 +3,7 @@
 use super::*;
 use crate::agent::changes::{Before, Change, ChangeArea, ChangeQuery, RecordRef, Stamp};
 use crate::agent::topics::MemoryTopic;
-use crate::agent::{MemoryKind, MemoryOrigin, PredictionTest, Skill};
+use crate::agent::{LinkCard, LinkPrice, MemoryKind, MemoryOrigin, PredictionTest, Skill};
 use crate::id::SkillId;
 
 /// The assistant half of the suite. Called by [`run_all`] when the backend
@@ -582,13 +582,38 @@ pub(super) fn garbage_collection_keeps_pictures_sent_to_the_assistant(store: &dy
         "a message's pictures must round-trip"
     );
 
+    // The picture on a link the assistant showed is held the same way.
+    let shown = store.put_blob(b"a photo of a pan").unwrap();
+    let link = LinkCard {
+        url: "https://example.com/pan".into(),
+        title: "A pan".into(),
+        site: "example.com".into(),
+        by: String::new(),
+        note: "The one to start with".into(),
+        price: Some(LinkPrice { amount: "29.95".into(), currency: "USD".into() }),
+        picture: Some(shown),
+        video: None,
+    };
+    let call = ToolCall {
+        id: "call-links".into(),
+        name: "show_links".into(),
+        arguments: serde_json::Value::Null,
+    };
+    let mut answered = Message::tool_result(c.id, &call, Ok("{}".into()), None);
+    answered.links = vec![link.clone()];
+    agent.append_message(&answered).unwrap();
+    let kept = agent.list_messages(c.id).unwrap().into_iter().find(|m| m.id == answered.id);
+    assert_eq!(kept.unwrap().links, vec![link], "a message's links must round-trip");
+
     let removed = store.collect_garbage(std::time::Duration::ZERO).unwrap();
     assert_eq!(removed, 1, "exactly the unreferenced blob should be collected");
     assert!(store.has_blob(picture).unwrap(), "a picture in a conversation is a live reference");
+    assert!(store.has_blob(shown).unwrap(), "and so is one on a link in it");
     assert!(!store.has_blob(orphan).unwrap());
 
-    // ...and it stops being one when the conversation goes.
+    // ...and they stop being live when the conversation goes.
     agent.delete_conversation(c.id).unwrap();
-    assert_eq!(store.collect_garbage(std::time::Duration::ZERO).unwrap(), 1);
+    assert_eq!(store.collect_garbage(std::time::Duration::ZERO).unwrap(), 2);
     assert!(!store.has_blob(picture).unwrap(), "a picture nothing points at is collectable");
+    assert!(!store.has_blob(shown).unwrap());
 }

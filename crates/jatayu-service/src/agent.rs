@@ -141,7 +141,7 @@ use jatayu_assistant::onscreen::OnScreen;
 use jatayu_assistant::tools::{self, Caller as ToolCaller, Drafting, Effect, ToolContext};
 use jatayu_core::RoutineRunId;
 use jatayu_core::agent::{
-    AgentSettings, Conversation, MailLink, Message as VaultMessage, Role, ToolCall, sites,
+    AgentSettings, Conversation, LinkCard, MailLink, Message as VaultMessage, Role, ToolCall, sites,
 };
 use jatayu_core::id::ThreadId;
 use jatayu_core::llm::{ModelAccess, ModelTier};
@@ -356,6 +356,11 @@ pub enum AgentEvent {
         /// Empty for every other tool.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<FileId>,
+        /// The links and videos a successful `show_links` made cards of,
+        /// which the panel draws with the reply -- see [`crate::links`].
+        /// Empty for every other tool.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        links: Vec<LinkCard>,
     },
     /// A call is waiting on a person before it may run. The panel draws the
     /// confirm/decline buttons and answers with `confirm_tool_call`.

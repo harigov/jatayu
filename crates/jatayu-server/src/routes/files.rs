@@ -52,7 +52,9 @@ pub const FILE_PAGE_ROUTE: &str = "/v1/files/page/{id}";
 /// (`location = ...`) with what it holds in the address. The framing page's
 /// `frame-src` does: every navigation of a frame is checked against it, and
 /// the web app's (`web::routes`) and the app's (`tauri.conf.json`) name only
-/// themselves. Widening either lets a page the model wrote send its data out.
+/// themselves. Widening either lets a page the model wrote send its data
+/// out, which is why a video plays in a page of the app's own that may frame
+/// what the window may not ([`super::VIDEO_PAGE`]).
 pub const FILE_PAGE_POLICY: &str = "sandbox allow-scripts; default-src 'none'; \
     script-src 'unsafe-inline'; style-src 'unsafe-inline' data:; img-src data: blob:; \
     font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; \

@@ -591,6 +591,13 @@ pub(super) fn build(
     // excepted: see `may_reach_out`.
     let web = may_reach_out && settings.web;
     if web {
+        // Links and videos are shown with the reply, so only where the
+        // conversation itself is what somebody looks at: not a job's, whose
+        // answer is a note, and not a reply drawn on its own.
+        let shows = !meta.job && !meta.reply_only;
+        // Made once for the turn: what a search found is remembered for the
+        // card made of it, and a kit joining must not forget it.
+        offered.extend(meta.counted("finding", || finding_tools(&vault, shows)));
         offered.extend(web_tools(&vault, &home, joined));
         // Finding places is a kit of its own, and `maps`'.
         if joined.has(tools::Kit::Places) {
@@ -849,6 +856,7 @@ pub(super) fn build(
             places: offered.iter().any(|t| t.name() == SEARCH_PLACES),
             lookup: offered.iter().any(|t| t.name() == LOOK_UP_ITEM),
             images: offered.iter().any(|t| t.name() == SEARCH_IMAGES),
+            links: offered.iter().any(|t| t.name() == SHOW_LINKS),
         }
         .to_string(),
     );
@@ -1063,6 +1071,8 @@ pub(super) struct Guidance {
     pub(super) lookup: bool,
     /// Whether `search_images` was offered: the pictures kit's, with the web.
     pub(super) images: bool,
+    /// Whether [`SHOW_LINKS`] is offered.
+    pub(super) links: bool,
 }
 
 /// What [`Guidance`] says of making pictures. `draw_illustration` is always
@@ -1096,6 +1106,16 @@ impl std::fmt::Display for Guidance {
                     );
                 }
                 said.push('.');
+                if self.links {
+                    said.push_str(
+                        " When seeing or opening something would help them more than reading \
+                         about it -- how to do a thing, what to buy, what to watch or read -- \
+                         find it (web_search with kind videos, for a video) and put it in the \
+                         conversation with show_links. A YouTube link on a line of its own \
+                         in a note or a journal entry plays there, as one in a task's, a \
+                         goal's or an event's notes does.",
+                    );
+                }
                 match (self.lookup, self.images) {
                     (true, true) => said.push_str(
                         " look_up_item before putting a book, film or recipe on a shelf; give \

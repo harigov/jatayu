@@ -19,7 +19,7 @@ Open [Settings → About you](settings:profile) and add areas under **Your areas
 2. Type in **New goal…** and press **Enter**.
 3. Jatayu picks an area, or asks you to choose.
 
-Open a goal to say why it matters and what done looks like. Set **By when** and it is listed under **Reaching for**. Without a date it is under **Keeping up**.
+Open a goal to say why it matters and what done looks like. Set **By when** and it is listed under **Reaching for**. Without a date it is under **Keeping up**. A YouTube link in any of these, or in the plan, plays there.
 
 **Complete** marks a goal done. Its **Status** can also be **Paused** or **Dropped**.
 

@@ -38,6 +38,7 @@
   import GuestsField from './GuestsField.svelte'
   import DateField from '../ui/DateField.svelte'
   import Icon from '../ui/Icon.svelte'
+  import VideoLinks from '../video/VideoLinks.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import TimeField from '../ui/TimeField.svelte'
   import RepeatField from './RepeatField.svelte'
@@ -439,6 +440,7 @@
         value={draft.description}
         oninput={(e) => onpatch({ description: e.currentTarget.value })}
       ></textarea>
+      <VideoLinks text={draft.description} />
     </div>
   </div>
 
