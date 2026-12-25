@@ -207,7 +207,9 @@ impl OwnBrowser {
 /// extension holds the same line for itself.
 pub fn website(address: &str) -> Result<reqwest::Url, String> {
     let url = webpage::parse(address)?;
-    if sites::site_of(url.as_str()).is_none() {
+    let inside = webpage::literal_ip(&url).is_some()
+        || url.host_str().is_none_or(jatayu_core::is_private_network_host);
+    if inside || sites::site_of(url.as_str()).is_none() {
         return Err("Only a website can be read in their browser, and that address is not \
                     one."
             .into());
@@ -359,11 +361,27 @@ mod tests {
             assert!(page_of(&asked, read(elsewhere, "Words.")).is_err(), "{elsewhere}");
         }
         assert!(page_of(&asked, read("https://example.com/", "  \n")).is_err());
-        for address in ["http://localhost/", "http://192.168.1.1/", "http://router/", "ftp://a.com"]
-        {
-            assert!(website(address).is_err(), "{address}");
-        }
         let check = read("https://example.com/", "Verify you are human by completing this.");
         assert!(page_of(&asked, check).unwrap_err().contains("check for robots"));
+    }
+
+    #[test]
+    fn only_a_website_is_read_there() {
+        assert!(website("https://www.example.com/a?b=c").is_ok());
+        for address in [
+            "http://localhost/",
+            "http://192.168.1.1/",
+            "http://0x7f.1/",
+            "http://8.8.8.8/",
+            "http://[::1]/",
+            "http://router/",
+            "http://nas.local/",
+            "http://tv.lan/",
+            "http://box.tail1234.ts.net/",
+            "https://name:word@example.com/",
+            "ftp://example.com/",
+        ] {
+            assert!(website(address).is_err(), "{address}");
+        }
     }
 }

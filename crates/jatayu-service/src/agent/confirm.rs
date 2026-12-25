@@ -838,7 +838,7 @@ pub(super) struct Opening {
 ///
 /// `confirm_web` off is the person saying not to ask, while they are in the
 /// conversation. The gate for an unattended turn is built with it still
-/// on. Something that is not an address [`webpage::read`] would fetch at
+/// on. Something that is not an address [`webpage::attempt`] would fetch at
 /// all is not asked about either way: nothing would leave the machine, and
 /// the tool's own refusal says why.
 pub(super) fn must_confirm_fetch(

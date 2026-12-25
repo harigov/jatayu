@@ -1,7 +1,7 @@
 //! Opening somebody else's page in a real browser nobody sees, to read it.
 //!
 //! What a site shows a browser and refuses a plain request
-//! ([`crate::webpage::read`]) is read by opening it in one. A computer has
+//! ([`crate::webpage::attempt`]) is read by opening it in one. A computer has
 //! the Chrome already on it ([`crate::browser::reader`]); a phone has only
 //! its own web view, which its shell hands in here as a [`PageReader`], the
 //! way it hands in what draws a page ([`super::pages`]).
