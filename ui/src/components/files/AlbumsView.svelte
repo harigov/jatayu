@@ -194,7 +194,6 @@
     <div class="grid-pane scroll">
       {#if files.albums.length === 0 && files.loaded}
         <EmptyState lead="No albums yet.">
-          {#snippet icon()}<Icon name="image" size={28} weight={1.2} />{/snippet}
           {#snippet note()}
             Albums group photos without moving them. Start one, then add from Photos.
           {/snippet}

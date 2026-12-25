@@ -409,7 +409,6 @@
 
     {#if templates.loaded && templates.all.length === 0}
       <EmptyState lead="No templates yet">
-        {#snippet icon()}<Icon name="layers" size={34} weight={1.4} />{/snippet}
         {#snippet note()}
           A page to start from, like a daily check-in or a Sunday review. Placeholders like
           {'{{weekday}}'} fill in for the day.

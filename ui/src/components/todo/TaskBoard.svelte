@@ -375,7 +375,8 @@
   .card {
     border-radius: var(--radius);
     background: var(--bg-raised);
-    border: 1px solid var(--border);
+    box-shadow: var(--card-edge);
+    border: 1px solid var(--card-line);
     cursor: grab;
     /* No resting shadow: a Done column can hold hundreds of cards, and a
        blurred shadow each is what made long lists slow to scroll. The border

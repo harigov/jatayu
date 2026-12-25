@@ -25,7 +25,6 @@
   import { friendlyDate, plural } from '../../lib/format'
   import { addDays, todayIso } from '../../lib/time'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import ScreenTimeApps from './ScreenTimeApps.svelte'
   import ScreenTimeCategories from './ScreenTimeCategories.svelte'
@@ -218,7 +217,6 @@
 
   {#if blank}
     <EmptyState lead="No screen time recorded yet.">
-      {#snippet icon()}<Icon name="monitor" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         {#if elsewhere}
           Turn on recording on your computer, in Settings → Screen time.

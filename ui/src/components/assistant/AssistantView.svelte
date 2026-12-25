@@ -195,7 +195,6 @@
 
 {#snippet face()}<AssistantCompanion width={44} height={38} />{/snippet}
 
-{#snippet sparkle()}<Icon name="sparkle" size={34} weight={1.4} />{/snippet}
 
 <main
   class="main"
@@ -286,10 +285,10 @@
          what is missing and where to fix it, rather than presenting a box
          that fails on the first message. -->
     <div class="wait">
-      <!-- No sparkle under a bird: the bird, asleep, is the picture. -->
+      <!-- No mark under a bird: the bird, asleep, is the picture. -->
       <EmptyState
         lead={noModel ? `Set up ${agent.displayName}` : 'Assistant is off'}
-        icon={bird ? undefined : sparkle}
+        symbol={bird ? null : 'wing'}
       >
         {#snippet note()}
           {#if noModel}

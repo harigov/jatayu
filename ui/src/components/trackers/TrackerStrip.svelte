@@ -595,10 +595,6 @@
   .field input:focus {
     outline: none;
   }
-  /* The spinner duplicates the two buttons either side of the field. */
-  .field input::-webkit-inner-spin-button {
-    appearance: none;
-  }
 
   .unit {
     font-size: var(--text-sm);

@@ -12,7 +12,6 @@
   import { isoDate } from '../../lib/time'
   import type { AssistantChange, ChangeArea } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import Choice from '../settings/Choice.svelte'
   import SettingsSection from '../settings/SettingsSection.svelte'
 
@@ -69,7 +68,6 @@
 
   {#if shown.length === 0}
     <EmptyState lead="Jatayu hasn’t changed anything yet">
-      {#snippet icon()}<Icon name="tick" size={34} weight={1.4} />{/snippet}
       {#snippet note()}
         When Jatayu moves a task, blocks time or updates a memory, you’ll see it here and why.
       {/snippet}

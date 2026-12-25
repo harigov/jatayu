@@ -342,7 +342,6 @@
 
       {#if documents.length === 0 && !adding}
         <EmptyState lead="No documents yet.">
-          {#snippet icon()}<Icon name="paperclip" size={30} weight={1.3} />{/snippet}
           {#snippet note()}
             Lab reports, visit notes and scans, encrypted in your vault. Drop a PDF or picture here,
             or add one.
@@ -501,9 +500,10 @@
     flex-direction: column;
     gap: var(--sp-3);
     padding: var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
   }
   /* Dashed: a place to drop something. */
   .drop {

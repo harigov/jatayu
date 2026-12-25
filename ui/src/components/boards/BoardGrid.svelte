@@ -48,9 +48,13 @@
      * the page's menu behind the grid's shorter one.
      */
     menu?: () => MenuItem[]
+    /** What the page says for itself, across it: under the first card where
+     *  that card has the whole width, or else above them all. Home's: the
+     *  day's brief is read first, and then what is waiting for an answer. */
+    aside?: Snippet
   }
 
-  let { board, adding = $bindable(false), visible, empty, menu: ownMenu }: Props = $props()
+  let { board, adding = $bindable(false), visible, empty, menu: ownMenu, aside }: Props = $props()
 
   /** The card being dragged, and the one the pointer is over. */
   let dragging = $state<string | null>(null)
@@ -166,6 +170,8 @@
     return trueSizes ? SPAN[w.size] : (filled?.get(w.id) ?? SPAN[w.size])
   }
 
+  const asideUnder = $derived(!!cards[0] && spanOf(cards[0]) >= columns)
+
   /** The page itself, where there is no card under the pointer. */
   function pageMenu(): MenuItem[] {
     return tidyMenu([
@@ -256,6 +262,7 @@
       </div>
     {/if}
 
+    {#if aside && board.shownWidgets.length === 0}{@render aside()}{/if}
     {#if board.shownWidgets.length === 0 && empty}
       {@render empty()}
     {:else if board.shownWidgets.length === 0}
@@ -277,6 +284,7 @@
         data-board={board.id}
         data-adding={adding}
       >
+        {#if aside && !asideUnder}<div class="aside">{@render aside()}</div>{/if}
         {#each cards as w, i (w.id)}
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div
@@ -320,6 +328,9 @@
               </button>
             {/if}
           </div>
+          {#if aside && asideUnder && i === 0}
+            <div class="aside">{@render aside()}</div>
+          {/if}
         {/each}
         {#if placing}
           <!-- The end of the page, drawn at the width the card will arrive at,
@@ -363,6 +374,16 @@
     flex-direction: column;
     grid-column: span min(var(--span), var(--cols, 6));
     min-width: 0;
+  }
+
+  /* Rows of their own, however many of them there are just now: with nothing
+     to say there is no row, and no gap where one would be. */
+  .aside {
+    display: contents;
+  }
+  .aside > :global(*) {
+    grid-column: 1 / -1;
+    margin: 0;
   }
 
   /* Stays in view while the page scrolls under it: the cards it asks about

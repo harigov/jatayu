@@ -133,7 +133,6 @@
     <Loading label="Loading…" centred />
   {:else if inProgress.items.length === 0}
     <EmptyState lead="Nothing in progress.">
-      {#snippet icon()}<Icon name="hourglass" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         Anything you start reading, playing or watching waits here until you finish.
       {/snippet}

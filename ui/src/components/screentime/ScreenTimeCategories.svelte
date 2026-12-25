@@ -239,9 +239,10 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
   }
   .row {
     display: flex;

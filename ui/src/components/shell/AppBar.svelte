@@ -17,7 +17,7 @@
   import { app, type Section } from '../../lib/state.svelte'
   import { api } from '../../lib/api'
   import { canOpenWindows } from '../../lib/shell/appwindow'
-  import { APPS as APP_REGISTRY, BAR_ORDER } from '../../lib/apps'
+  import { APPS as APP_REGISTRY, BAR_ORDER, DAILY_APPS } from '../../lib/apps'
   import { assistant } from '../../lib/assistant/assistant.svelte'
   import { jobs } from '../../lib/assistant/jobs.svelte'
   import { mail } from '../../lib/mail/mail.svelte'
@@ -59,16 +59,17 @@
   // Each tab is hidden on a backend that cannot carry it, so a vault never
   // offers an app that cannot work.
   //
-  // The order is the order of a day rather than the order these were built
-  // in. The Overview is first because it is the page you arrive at -- a
-  // dashboard of your own widgets, which is only useful if it is the thing
-  // in front of you -- and the journal is last because it is the one app you
-  // go to on purpose, with something already in mind to write. In between
-  // are the four you dip into all day.
+  // Two groups with a little room between them: the five somebody is in and
+  // out of all day, in the order a phone's bar has them, then the ones gone
+  // to on purpose. A column of thirteen equal marks has to be read; five and
+  // eight can be aimed at.
   //
   // The list is `apps.ts`'s `BAR_ORDER`, since Ctrl/Cmd 1 to 9 count along it
   // too. The Assistant is not in it and sits apart, below: see `ASSISTANT`.
   const shown = $derived(BAR_ORDER.map(entryOf).filter((a) => app.canShow(a.id)))
+  const isDaily = (id: Section) => (DAILY_APPS as readonly Section[]).includes(id)
+  /** Where the second group starts, when there is one before it. */
+  const restFrom = $derived(shown.findIndex((a) => !isDaily(a.id)))
 
   /**
    * The assistant, which is an app and is not one of the list.
@@ -158,7 +159,7 @@
 
 <!-- No cap at the top any more: the window controls sit over the strip
      across the top of the window instead -- see `TopBar.svelte`. -->
-<div class="bar">
+<div class="bar" style:--rows={shown.length + (app.canShow(ASSISTANT.id) ? 3 : 2)}>
   <!-- The recording pill: present in every app, because a call being
        recorded is a fact about the vault rather than about whichever app
        is open, the same reason `Notices` sits above every pane rather than
@@ -172,7 +173,8 @@
        buttons at the foot are there either way. -->
   {#if shown.length > 1}
     <nav aria-label="Apps" bind:this={list}>
-      {#each shown as a (a.id)}
+      {#each shown as a, i (a.id)}
+        {#if i === restFrom && i > 0}<span class="between" aria-hidden="true"></span>{/if}
         <!-- Not current while Settings is showing: Settings stands in this
              app's place rather than over it, so the app underneath reading
              as "current" at the same time as the Settings button would be
@@ -190,7 +192,7 @@
           oncontextmenu={(e) => menu.show(e, appMenu(a))}
         >
           <span class="glyph app">
-            <Symbol name={a.symbol} size={24} />
+            <Symbol name={a.symbol} size={22} />
             {#if a.id === 'mail' && mailStuck > 0}
               <span class="warn-dot" role="img" aria-label="Mail waiting in Outbox"></span>
             {/if}
@@ -206,10 +208,11 @@
        vault's, and so is the bar.
 
        The assistant's app heads the foot, ruled off from the apps above it
-       for the reason given on `ASSISTANT`. The round button in the corner of
-       the pane -- see `App.svelte` -- is the other way in, and a different
-       thing: that one opens a chat about what is on screen, this one is the
-       assistant's own page of conversations, memory and routines. -->
+       for the reason given on `ASSISTANT`. Ask, at the end of the field in
+       the top bar -- see `CommandBar.svelte` -- is the other way in, and a
+       different thing: that one opens a chat about what is on screen, this
+       one is the assistant's own page of conversations, memory and
+       routines. -->
   <div class="foot">
     {#if app.canShow(ASSISTANT.id)}
       {@const on = app.section === ASSISTANT.id && panels.settings === null}
@@ -226,12 +229,13 @@
         oncontextmenu={(e) => menu.show(e, appMenu(ASSISTANT))}
       >
         <span class="glyph app">
-          <Symbol name={ASSISTANT.symbol} size={21} />
+          <Symbol name={ASSISTANT.symbol} size={22} />
           <!-- How anybody finds out the assistant did something while they
-               were away. A number rather than a stream of banners: work
-               done overnight is a queue, not an interruption. -->
+               were away. A dot, with the number in its tooltip: work done
+               overnight is a queue, not an alarm, and a count in the accent
+               was the loudest thing in every window. -->
           {#if unseen > 0}
-            <span class="badge">{unseen > 9 ? '9+' : unseen}</span>
+            <span class="new-dot" role="img" aria-label="{unseen} new"></span>
           {/if}
         </span>
         <span class="barlabel">{ASSISTANT.label}</span>
@@ -245,7 +249,7 @@
       onfocus={() => warm('settings')}
       data-shortcut="app:settings"
     >
-      <span><Symbol name="settings" size={21} /></span>
+      <span><Symbol name="settings" size={20} /></span>
       <span class="barlabel">Settings</span>
     </button>
     <button
@@ -254,7 +258,7 @@
       data-shortcut="vault:lock-all"
       title="Lock the vault everywhere"
     >
-      <span><Symbol name="lock" size={21} /></span>
+      <span><Symbol name="lock" size={20} /></span>
       <span class="barlabel">Lock</span>
     </button>
   </div>
@@ -283,24 +287,18 @@
     place-items: center;
   }
 
-  .badge {
+  /* The eagle's own gold, on the eagle. */
+  .new-dot {
     position: absolute;
-    top: -4px;
-    right: -7px;
-    display: grid;
-    place-items: center;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 4px;
-    border-radius: var(--radius-pill);
-    background: var(--accent);
-    color: var(--fg-on-accent);
-    font-size: var(--text-2xs);
-    font-weight: 600;
-    line-height: 1;
+    top: -2px;
+    right: -5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--wing-gold);
+    box-shadow: 0 0 0 2px var(--chrome);
   }
 
-  /* Not the accent: a count of things waiting is good news by comparison. */
   .warn-dot {
     position: absolute;
     top: -3px;
@@ -312,10 +310,24 @@
     border: 2px solid var(--chrome);
   }
 
-  /* Fourteen apps, Settings and Lock need a thousand pixels, and a laptop has
-     fewer: the apps' buttons give up their padding until all of it fits, and
-     below that they scroll. Settings and Lock are always there -- pushed off
-     the end, reaching one with Tab moved the whole window up. */
+  /* Every row the same height, and that height what the window has room for:
+     generous on a tall screen, and on a small laptop still all of them, whole.
+     Only a window shorter than that scrolls, under a fade so the cut never
+     lands in the middle of a mark. Settings and Lock never scroll away --
+     pushed off the end, reaching one with Tab moved the whole window up. */
+  .bar {
+    --row: clamp(
+      42px,
+      calc((100vh - var(--topbar-h) - var(--shell-gap) - 42px) / var(--rows) - 1px),
+      56px
+    );
+  }
+  .barbtn {
+    flex: none;
+    height: var(--row);
+    padding: 0;
+    gap: clamp(1px, calc((var(--row) - 42px) / 2), 3px);
+  }
   nav {
     flex: 0 1 auto;
     min-height: 0;
@@ -323,25 +335,18 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
+    gap: 1px;
+    padding-bottom: 10px;
     overflow-y: auto;
     scrollbar-width: none;
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
   }
-  nav .barbtn {
-    flex: 0 1 auto;
-    min-height: 44px;
-  }
-  @media (max-height: 1040px) {
-    nav .barbtn {
-      padding-block: 3px;
-      height: 57px;
-    }
-    .foot .barbtn {
-      padding-block: 5px;
-    }
-    .foot {
-      padding: var(--sp-1) 0;
-    }
+  .between {
+    flex: none;
+    width: 20px;
+    height: 1px;
+    margin: 7px 0;
+    background: var(--border-strong);
   }
 
   /* Pushed to the bottom: the space between says these are not apps. */
@@ -351,8 +356,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    padding: var(--sp-2) 0;
+    gap: 1px;
+    padding: 0 0 var(--sp-2);
     width: 100%;
   }
 

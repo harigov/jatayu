@@ -119,7 +119,7 @@
      which `EntryList.svelte` reads, so dragging Mail's list wider does not
      widen the journal's. Set at runtime by `PaneResizer.svelte`; this is
      only the default before anything has been dragged. */
-  --mail-list-w: 366px;
+  --mail-list-w: 400px;
   /* The calendar's right-hand rail, likewise its own so dragging it wider
      does not widen the journal's entry list. */
   --calendar-rail-w: 366px;
@@ -141,30 +141,35 @@
      menu's: they are where every app starts, and are aimed at all day. */
   --side-row-h: 32px;
 
-  /* The floating assistant button, and the room anything in the bottom
-     right-hand corner has to leave for it. A token rather than three
-     hard-coded paddings, because the two numbers have to move together: the
-     button is `--fab-size` across and sits `--sp-6` in from both edges, and
-     the editor's Delete button used to sit straight underneath it. */
+  /* The assistant's round button on a phone, and the room a page leaves at its
+     end: a little air on a desktop, and on a phone the whole of the floating
+     bar (`app.css` sets it there). */
   --fab-size: 40px;
-  --fab-clear: calc(var(--fab-size) + var(--sp-6) * 2);
+  --fab-clear: var(--sp-10);
   /* The width of the *text*, not of the box around it -- the page adds its
      padding on top. It was 38rem, about 75 characters, which left most of a
      wide window empty either side of a journal or a note written in long
      sittings; this is wider by choice, and the column still narrows with
      the pane. */
   --measure: 50rem;
-  /* The column a page of cards, figures or a form is laid out in -- Health's
-     panes, Money's, Screen time's, a settings page -- and the wider one for a
-     page whose figures want the room. Each app had picked its own: 780, 860,
-     960 and 1080 pixels, so the left edge of the content jumped from one app
-     to the next, and between two panes of the same app. Prose keeps
-     `--measure`. */
-  --page-w: 60rem;
+  /* The one column every page is laid out in, its title row with it
+     (`.column-page` and `.page-column` in `app.css`). Wide enough to reach the
+     pane's own margins on any laptop, so a title stands in the same place in
+     every app; only on a big monitor do title, buttons and content move in
+     together. What is read down rather than looked across -- a form, a setting,
+     a list of names and values -- stops at the narrow one, from the same left
+     edge. Prose keeps `--measure`. */
+  --page-w: 76rem;
+  --page-narrow: 46rem;
+  /* The space either side of a title row and what is under it. A page that is
+     one column makes it larger (`.column-page`). */
+  --page-pad: var(--sp-4);
+  /* What a scrollbar takes from a page's width, measured as the app starts
+     (`lib/ui/scrollbar.ts`): nothing where it lies over the page. */
+  --scrollbar-w: 0px;
   /* Words to be read that are not a page of writing: a message, the brief,
      an answer in a chat. */
   --read-w: 45rem;
-  --page-w-wide: 68rem;
   /* A detail rail beside a list -- a task, a goal, a shelf item, a file, a
      transaction. Seven stylesheets wrote 320, 340 or 380 pixels each; this
      grows a little with the window, so a 1920-pixel screen is not left with
@@ -221,6 +226,11 @@
  *   --card           an opaque card, for what is drawn in a frame -- a mail
  *                    body -- whose document cannot see the backdrop or these
  *                    tokens, and is handed this colour to stand on instead
+ *   --card-line      the line round a card: `--border` on a light theme, and
+ *                    nothing on a dark one, whose cards are told from the
+ *                    page by their fill
+ *   --card-edge      the light along a card's top edge
+ *   --well           the command field in the frame's strip
  *
  * Floating layers -- menus, sheets, toasts
  *   --float          their fill; at least 0.97 opaque even with --glass-blur,
@@ -256,6 +266,15 @@
  *                              beside what the assistant suggests
  *   --highlight                a highlighter pen in text
  *   --aqi-1, --aqi-2, --aqi-5, --aqi-6   air-quality bands (3 and 4 below)
+ *
+ * The sky -- a painted card's, the lock screen's, the welcome's
+ *   --sky-high, --sky-mid, --sky-low
+ *                    the hues (OKLCH degrees) of a dawn from the top down to
+ *                    the horizon; dusk and night are turned from the same
+ *                    three. The amber at the horizon is every theme's
+ *   --sky-noon       the hue of the day's
+ *   --sky-chroma     how much colour there is in it: 1, and less where the
+ *                    theme itself is quiet
  *
  * Elevation
  *   --shadow-sm, --shadow, --shadow-lg

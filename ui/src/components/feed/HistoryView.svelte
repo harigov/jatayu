@@ -38,7 +38,6 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
@@ -128,7 +127,6 @@
     <Loading label="Loading your history…" centred />
   {:else if upnext.history.length === 0}
     <EmptyState lead="No history yet.">
-      {#snippet icon()}<Icon name="clock" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         What you read, play and watch is listed here by day.
       {/snippet}

@@ -16,7 +16,6 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import { remembered, type Zoom } from '../../lib/files/photos'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import PhotosBar from './PhotosBar.svelte'
   import PhotosFacets from './PhotosFacets.svelte'
@@ -105,7 +104,6 @@
           </EmptyState>
         {:else}
           <EmptyState lead="No photos yet.">
-            {#snippet icon()}<Icon name="image" size={28} weight={1.2} />{/snippet}
             {#snippet note()}
               Photos and videos in your files folder appear here by date.
             {/snippet}

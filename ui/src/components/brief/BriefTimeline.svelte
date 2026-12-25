@@ -88,6 +88,21 @@
   /** The lane an item is drawn in: the overflow of a compact strip shares the last one. */
   const laneOf = (item: TimelineItem) => Math.min(item.lane, lanes - 1)
 
+  /** Room a title needs, near enough: most are cut or not by a wide margin. */
+  const wide = (title: string) => title.length * 6.4 + 10
+
+  /** Clear space after a bar, up to the next one in its lane or the end. */
+  function after(item: TimelineItem): number {
+    if (!tl) return 0
+    let next = 100
+    for (const other of tl.items) {
+      if (other === item || laneOf(other) !== laneOf(item)) continue
+      const from = at(tl, other.start)
+      if (from >= at(tl, item.start)) next = Math.min(next, from)
+    }
+    return px(next - at(tl, item.end))
+  }
+
   function span(item: { start: number; end: number }): string {
     return `${timeOfDay(new Date(item.start))} – ${timeOfDay(new Date(item.end))}`
   }
@@ -195,6 +210,10 @@
           {@const left = at(tl, item.start)}
           {@const w = at(tl, item.end) - left}
           {@const room = px(w)}
+          {@const inside = room - (item.clash ? 16 : 0)}
+          {@const clear = inside < wide(item.title) ? after(item) : 0}
+          {@const beside =
+            clear > wide(item.title) || (inside < (compact ? 56 : 46) && clear > 72)}
           <div
             class="item {item.kind}"
             class:clash={item.clash}
@@ -206,13 +225,21 @@
             {#if item.clash && room >= 22}
               <span class="warn"><Icon name="alert" size={compact ? 10 : 12} weight={2} /></span>
             {/if}
-            {#if room >= (compact ? 56 : 46) + (item.clash ? 16 : 0)}
+            {#if !beside && inside >= (compact ? 56 : 46)}
               <span class="name">{item.title}</span>
               {#if !compact && room >= 150}
                 <span class="time">{timeOfDay(new Date(item.start))}</span>
               {/if}
             {/if}
           </div>
+          {#if beside}
+            <!-- A short thing says its name beside it, not three letters of it inside. -->
+            <span
+              class="name beside"
+              style="left: {left + w}%; max-width: {clear}px; top: {laneOf(item) * (bar + gap)}px"
+              >{item.title}</span
+            >
+          {/if}
         {/each}
 
         {#if tl.now !== null}
@@ -426,6 +453,16 @@
     overflow: hidden;
     font-weight: 500;
     text-overflow: ellipsis;
+  }
+  .beside {
+    position: absolute;
+    z-index: 1;
+    padding: calc((var(--bar) - 1.4em) / 2) 6px;
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
   }
   .time {
     flex: none;

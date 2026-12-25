@@ -17,6 +17,8 @@
   // makes this reachable without a pointer at all.
 
   import { APPS } from '../../lib/apps'
+  import { KIND_INFO } from '../../lib/brief/brief'
+  import { briefs } from '../../lib/brief/brief.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { Board } from '../../lib/boards/board.svelte'
@@ -64,7 +66,9 @@
   }: Props = $props()
 
   const spec = $derived(specOf(widget.type))
-  const name = $derived(cardName(widget))
+  /** The brief is called what it is: this morning's, or the week's. */
+  const brief = $derived(widget.type === 'brief' ? briefs.latest?.brief : null)
+  const name = $derived(brief ? KIND_INFO[brief.kind].name : cardName(widget))
 
   // A card of somebody's own: it runs to the edges, under a heading only when
   // it was given one. While the page is being arranged it has one all the same,
@@ -380,6 +384,8 @@
        out to them (`.viz-bleed`) asks. */
     --card-x: var(--sp-5);
     --card-b: var(--sp-5);
+    /* From the heading to what is under it. */
+    --card-gap: var(--sp-4);
     /* Never a layer of its own (`isolation`, a `z-index`, a transform): the
        dialogs and lists opened from a card are drawn in it, and would be
        under the cards that come after. */
@@ -391,7 +397,7 @@
     flex: 1;
     min-width: 0;
     padding: var(--sp-4) var(--card-x) var(--card-b);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     /* Raised off the page and nothing more, but for the few cards that are
        painted: `--scene` is theirs (`scenes.css`). Every card once wore a wash
@@ -406,7 +412,7 @@
        theme. Inset and unblurred on purpose: a blurred shadow on each of a
        page of cards is redrawn for every frame of a scroll in WebKitGTK
        (see `ItemCard`'s covers). */
-    box-shadow: var(--edge);
+    box-shadow: var(--card-edge);
   }
 
   .card[data-scene] {
@@ -468,7 +474,7 @@
   .card.over {
     box-shadow:
       inset 0 0 0 2px var(--accent),
-      var(--edge);
+      var(--card-edge);
   }
 
   header {
@@ -476,7 +482,7 @@
     align-items: center;
     gap: var(--sp-2);
     min-height: 28px;
-    margin-bottom: var(--sp-4);
+    margin-bottom: var(--card-gap);
   }
 
   /* The card's mark: its icon in its app's colour, bare. */
@@ -636,10 +642,8 @@
   :global([data-phone]) .card {
     --card-x: var(--sp-4);
     --card-b: var(--sp-4);
+    --card-gap: var(--sp-3);
     padding-top: var(--sp-4);
-  }
-  :global([data-phone]) header {
-    margin-bottom: var(--sp-3);
   }
   :global([data-phone]) .window {
     height: 32px;

@@ -25,7 +25,6 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { PracticeRow, PracticeTopicSummary } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import Loading from '../ui/Loading.svelte'
   import PracticeCardSheet from './PracticeCardSheet.svelte'
@@ -184,7 +183,6 @@
           {/if}
         {:else if nothing}
           <EmptyState lead="Nothing to practice yet" centred={false}>
-            {#snippet icon()}<Icon name="target" size={28} />{/snippet}
             {#snippet note()}
               Remember what you learn and rehearse hard talks before they count. Pick a topic below,
               or press New.

@@ -97,9 +97,10 @@
     gap: 3px;
     padding: var(--sp-2) var(--sp-3);
     margin: 0 var(--sp-2) var(--sp-2);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
   }
   /* The card as a button: a draft note to open. Reset to look like the div. */
   .card.open {

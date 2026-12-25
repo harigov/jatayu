@@ -402,7 +402,6 @@
          of is a claim, and an application that filled it in would be telling
          its owner who they are. -->
       <EmptyState lead="Set goals for each part of your life">
-        {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
         {#snippet note()}
           An <em>area</em> is a part of your life, such as Work or Family. A <em>goal</em> is something
           you want in one. Set up your areas to start.

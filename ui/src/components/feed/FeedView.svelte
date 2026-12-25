@@ -26,7 +26,6 @@
   import EmptyState from '../ui/EmptyState.svelte'
   import FeedHome from './FeedHome.svelte'
   import HistoryView from './HistoryView.svelte'
-  import Icon from '../ui/Icon.svelte'
   import InProgressView from './InProgressView.svelte'
   import PodcastDirectory from './PodcastDirectory.svelte'
   import RecommendedView from './RecommendedView.svelte'
@@ -108,7 +107,6 @@
 {:else if empty}
   <main class="main">
     <EmptyState lead="Nothing followed yet.">
-      {#snippet icon()}<Icon name="rss" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         News, blogs, podcasts and newsletters in one place, readable offline. Follow your first one.
       {/snippet}

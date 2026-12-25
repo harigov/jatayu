@@ -16,14 +16,14 @@
   // the one part of the page that is about now.
 
   import { assistant } from '../../lib/assistant/assistant.svelte'
-  import { groupMemories, PROPOSAL_KIND_LABELS } from '../../lib/assistant/dream'
+  import { groupMemories } from '../../lib/assistant/dream'
   import { panels } from '../../lib/ui/panels.svelte'
   import { library } from '../../lib/library/library.svelte'
   import { proposals, recordAs } from '../../lib/assistant/proposals.svelte'
   import { app } from '../../lib/state.svelte'
   import { PROPOSAL_KINDS } from '../../lib/types'
   import type { Section } from '../../lib/apps'
-  import type { Proposal, ProposalKind } from '../../lib/types'
+  import type { Memory, Proposal, ProposalKind } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import InfoTip from '../settings/InfoTip.svelte'
@@ -64,38 +64,44 @@
   const noticed = $derived(groupMemories(assistant.memories).noticed)
   const count = $derived(groups.reduce((n, g) => n + g.rows.length, 0) + noticed.length)
   /** Rows drawn before "Show all": enough to answer a few on the way past, and
-   *  not so many that a night's worth of proposals is the whole of the page.
-   *  Each group gives its first before any gives its second. */
+   *  not so many that a night's worth of proposals is the whole of the page. */
   const most = 3
   const folded = $derived(!all && count > most + 1)
-  const shares = $derived.by(() => {
-    const sizes: number[] = [...groups.map((g) => g.rows.length), noticed.length]
-    if (!folded) return sizes
-    const share = sizes.map(() => 0)
-    let left = most
-    while (left > 0) {
-      for (let i = 0; i < sizes.length && left > 0; i++) {
-        if (share[i]! < sizes[i]!) {
-          share[i]!++
-          left--
-        }
-      }
+
+  type Row = { kind: ProposalKind; proposal: Proposal } | { kind: 'noticed'; memory: Memory }
+
+  /** One list. Folded, each kind gives its first before any gives its second,
+   *  so three rows are three different things; unfolded, a kind is together. */
+  const rows = $derived.by(() => {
+    const kinds: Row[][] = groups.map((g) =>
+      g.rows.map((proposal) => ({ kind: g.kind, proposal })),
+    )
+    kinds.push(noticed.map((memory) => ({ kind: 'noticed', memory })))
+    if (!folded) return kinds.flat()
+    const picked: Row[] = []
+    for (let i = 0; picked.length < most; i++) {
+      for (const list of kinds) if (list[i] && picked.length < most) picked.push(list[i]!)
     }
-    return share
+    return picked
   })
-  /** The groups with something to draw, and how much of each. */
-  const drawn = $derived(
-    groups
-      .map((g, i) => ({ kind: g.kind, rows: g.rows.slice(0, shares[i]) }))
-      .filter((g) => g.rows.length > 0),
-  )
-  const noticedDrawn = $derived(noticed.slice(0, shares[groups.length]))
+
+  /** What a row is, in the word that begins the line under it. */
+  const KIND: Record<ProposalKind, string> = {
+    task: 'Task',
+    block: 'Time',
+    note: 'Note',
+    mail: 'Mail',
+    routine: 'Routine',
+    skill: 'Skill',
+    memory: 'To remember',
+    log: 'Catch-up',
+  }
 
   // What is drawn here has been looked at, the rule every other place a
   // proposal is drawn follows -- and what clears it from the app bar's count.
   $effect(() => {
     if (hidden) return
-    const looked = drawn.flatMap((g) => g.rows)
+    const looked = rows.flatMap((r) => (r.kind === 'noticed' ? [] : [r.proposal]))
     if (looked.some((p) => !p.seen)) void proposals.markSeen(looked)
   })
 
@@ -151,8 +157,7 @@
       <span class="count">{count}</span>
       <span class="spacer"></span>
       <button class="link answered" onclick={() => panels.openSettings('proposals')}>
-        <span class="desktop-only">Recently answered</span>
-        <span class="phone-only">Answered</span>
+        Handled
       </button>
       <IconButton
         class={hidden ? 'fold' : 'fold down'}
@@ -165,49 +170,45 @@
     </header>
 
     {#if !hidden}
-      <div class="groups">
-        {#each drawn as g (g.kind)}
-          <div class="group">
-            <h3>{PROPOSAL_KIND_LABELS[g.kind]}</h3>
-            {#each g.rows as p (p.id)}
-              <ProposalGhost
-                proposal={p}
-                confirm={p.kind === 'memory'}
-                color="var(--accent)"
-                onopen={() => open(p)}
-              />
-            {/each}
-          </div>
-        {/each}
-
-        {#if noticedDrawn.length > 0}
-          <div class="group">
-            <h3>What Jatayu noticed about you</h3>
-            {#each noticedDrawn as memory (memory.id)}
+      <ul class="rows">
+        {#each rows as r (r.kind === 'noticed' ? r.memory.id : r.proposal.id)}
+          <li>
+            {#if r.kind === 'noticed'}
               <div class="noticed">
                 <span class="spark"><Icon name="sparkle" size={14} /></span>
-                <span class="text">{memory.text}</span>
+                <span class="text">
+                  {r.memory.text}
+                  <span class="why">Noticed about you. Is it true?</span>
+                </span>
                 <span class="answers">
                   <button
                     class="answer yes"
                     aria-label="That’s true"
-                    onclick={() => void assistant.answerNoticed(memory.id, 'confirmed')}
+                    onclick={() => void assistant.answerNoticed(r.memory.id, 'confirmed')}
                   >
                     <Icon name="tick" size={15} />
                   </button>
                   <button
                     class="answer"
                     aria-label="Not true"
-                    onclick={() => void assistant.answerNoticed(memory.id, 'rejected')}
+                    onclick={() => void assistant.answerNoticed(r.memory.id, 'rejected')}
                   >
                     <Icon name="close" size={15} />
                   </button>
                 </span>
               </div>
-            {/each}
-          </div>
-        {/if}
-      </div>
+            {:else}
+              <ProposalGhost
+                proposal={r.proposal}
+                kind={KIND[r.kind]}
+                confirm={r.kind === 'memory'}
+                color="var(--accent)"
+                onopen={() => open(r.proposal)}
+              />
+            {/if}
+          </li>
+        {/each}
+      </ul>
       {#if folded || all}
         <button class="link more" onclick={() => (all = !all)}>
           {all ? 'Show fewer' : `Show all ${count}`}
@@ -221,12 +222,11 @@
   /* A card among the page's cards, not an alarm above them: what is in it is
      worth a look, and nothing in it is wrong. */
   .attention {
-    margin-bottom: var(--sp-4);
     padding: var(--sp-4) var(--sp-5) var(--sp-3);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
-    box-shadow: var(--edge);
+    box-shadow: var(--card-edge);
   }
 
   header {
@@ -256,32 +256,24 @@
      open menu's button does. */
   header :global(.fold[aria-expanded='true']:not(:hover)) {
     background: none;
+    color: var(--fg-subtle);
   }
   /* The icon set's one chevron points right; an open section points down. */
   header :global(.fold.down > svg) {
     rotate: 90deg;
   }
 
-  /* Columns rather than a grid: the groups are of very different heights, and
-     a grid's rows left a hole under every short one. */
-  .groups {
-    columns: 2 24rem;
-    column-gap: var(--sp-8);
-    margin-top: var(--sp-2);
+  /* One under another, with a hairline between: read down, answer down. */
+  .rows {
+    margin: var(--sp-1) 0 0;
+    padding: 0;
+    list-style: none;
   }
-
-  .group {
-    break-inside: avoid;
-    min-width: 0;
-    padding-bottom: var(--sp-3);
-  }
-
-  h3 {
-    margin: 0;
+  .rows > li {
     padding: var(--sp-1) 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    font-weight: 500;
+  }
+  .rows > li + li {
+    border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   }
 
   .link {
@@ -294,8 +286,6 @@
 
   .more {
     min-height: var(--ctl-sm);
-    color: var(--accent);
-    font-weight: 500;
   }
 
   /* The same row a proposal is -- see `ProposalGhost` -- with its own two
@@ -317,6 +307,11 @@
     min-width: 0;
     font-size: var(--text-base);
     line-height: var(--leading-snug);
+  }
+  .noticed .why {
+    display: block;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
   }
   .answers {
     display: flex;
@@ -348,10 +343,6 @@
   /* A phone: the heading on one line, and the controls finger-sized. */
   :global([data-phone]) .attention {
     padding: var(--sp-3) var(--sp-4);
-  }
-  :global([data-phone]) h2,
-  :global([data-phone]) .answered {
-    white-space: nowrap;
   }
   :global([data-phone]) .attention .answered,
   :global([data-phone]) .attention .more {

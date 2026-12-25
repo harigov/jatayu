@@ -68,7 +68,7 @@
 </div>
 
 {#snippet row(toast: Toast)}
-  <div class="toast frost {toast.level}">
+  <div class="toast frost is-{toast.level}">
     <span class="mark"><Icon name={ICON[toast.level]} size={17} /></span>
     <div class="text">
       <strong>{toast.title}</strong>
@@ -76,7 +76,7 @@
     </div>
     {#if toast.action}
       <button
-        class="btn btn-primary"
+        class="btn act"
         data-shortcut={toast.action.label === 'Undo' ? 'app:undo' : undefined}
         onclick={() => notify.act(toast)}
       >
@@ -168,18 +168,28 @@
     padding-top: 1px;
     color: var(--fg-subtle);
   }
-  .error .mark,
-  .warning .mark {
+  .is-error .mark,
+  .is-warning .mark {
     color: var(--danger);
   }
-  .success .mark {
+  .is-success .mark {
     color: var(--success);
   }
 
   /* An error is the one level that stays until dismissed, and should not be
      mistakeable for chatter: its edge is red as well as its mark. */
-  .error {
+  .is-error {
     border-color: color-mix(in oklab, var(--danger) 40%, var(--border));
+  }
+
+  /* The way back, there for as long as the words are and no louder: a filled
+     button would shout about something already done. */
+  .act {
+    flex: none;
+    margin: -4px 0;
+    background: var(--bg-active);
+    color: var(--fg);
+    font-weight: 600;
   }
 
   /* Level with the first line of the words. */
@@ -192,13 +202,6 @@
       opacity: 0;
       transform: translateY(6px);
     }
-  }
-
-  /* While the round assistant button is out (`data-fab`, set by `App.svelte`)
-     the stack stands above it rather than covering it: a toast is the
-     thing that arrives late, and it is the button that is always there. */
-  :global(:root[data-fab]) .stack {
-    bottom: calc(var(--sp-6) + var(--fab-size) + var(--sp-3));
   }
 
   /* A phone: the width of the screen between its edges, standing on the bar
@@ -216,23 +219,6 @@
   :global(:root[data-phone][data-keyboard]) .stack {
     bottom: var(--sp-3);
   }
-  /* The button stands beside the bar, so clearing the bar clears both. */
-  :global(:root[data-phone][data-fab]:has([data-bottom-bar])) .stack {
-    bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--sp-3));
-  }
-  :global(:root[data-phone][data-keyboard][data-fab]) .stack {
-    bottom: var(--sp-3);
-  }
-  /* A finger's reach to put one away, drawn as small as before. */
-  :global([data-phone]) .dismiss {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 44px;
-    height: 44px;
-    margin: calc(var(--sp-3) * -1) calc(var(--sp-3) * -1) calc(var(--sp-3) * -1) 0;
-  }
-
   /* A message that slides in from the corner of the eye is the last thing
      someone who asked for less motion needs. */
   @media (prefers-reduced-motion: reduce) {

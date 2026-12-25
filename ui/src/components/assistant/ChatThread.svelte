@@ -421,7 +421,6 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-{#snippet sparkle()}<Icon name="sparkle" size={28} weight={1.4} />{/snippet}
 
 <div class="thread {variant}">
   <!-- A log, so a reply is read out when it arrives; busy while it is still
@@ -462,7 +461,7 @@
             {/if}
           </div>
         {:else}
-          <EmptyState lead="Ask about anything in Jatayu" icon={bird ? undefined : sparkle}>
+          <EmptyState lead="Ask about anything in Jatayu" symbol={bird ? null : 'wing'}>
             {#snippet note()}
               {reachNote}
             {/snippet}

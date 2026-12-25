@@ -189,7 +189,7 @@ for (const theme of THEMES) {
   const other = [...decls.keys()].filter((k) => !k.startsWith('--') && k !== 'color-scheme')
   check(`${theme.id}: no properties besides tokens and color-scheme`, other, [])
   // A glass theme frosts and spaces its panels; a flat one does neither.
-  const flat = decls.get('--glass-blur') === 'none' && decls.get('--shell-gap') === '0'
+  const flat = decls.get('--glass-blur') === 'none' && decls.get('--shell-gap') === '0px'
   check(`${theme.id}: glass flag matches its frame tokens`, !flat, theme.glass)
   // A framed document is handed these, since it cannot read the stylesheet.
   check(`${theme.id}: frame.card is --card`, theme.frame.card, decls.get('--card'))

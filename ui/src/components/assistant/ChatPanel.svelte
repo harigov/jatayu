@@ -35,7 +35,6 @@
   import ChatThread from './ChatThread.svelte'
   import RenameConversation from './RenameConversation.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   let showHistory = $state(false)
@@ -167,7 +166,6 @@
      preference being rewritten: see `width` and `applied`. -->
 <svelte:window onresize={() => (viewport = window.innerWidth)} />
 
-{#snippet sparkle()}<Icon name="sparkle" size={28} weight={1.4} />{/snippet}
 
 <aside
   class="panel shell-card"
@@ -280,10 +278,10 @@
          what is missing and where to fix it, rather than presenting a box
          that fails on the first message. -->
     <div class="unset">
-      <!-- No sparkle under a bird: the bird, asleep, is the picture. -->
+      <!-- No mark under a bird: the bird, asleep, is the picture. -->
       <EmptyState
         lead={noModel ? `Set up ${agent.displayName}` : 'Assistant is off'}
-        icon={bird ? undefined : sparkle}
+        symbol={bird ? null : 'wing'}
       >
         {#snippet note()}
           {#if noModel}

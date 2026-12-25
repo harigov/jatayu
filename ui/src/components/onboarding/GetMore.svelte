@@ -136,10 +136,10 @@
 
 <style>
   .more {
-    margin-bottom: var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
-    background: var(--card);
+    background: var(--bg-raised);
+    box-shadow: var(--card-edge);
     overflow: hidden;
   }
   header {

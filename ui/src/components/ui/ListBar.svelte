@@ -35,6 +35,7 @@
   const buttons = $derived.by(() => {
     let extra = 0
     const kept = actions.filter((a) => {
+      if (a.tucked) return false
       if (a.primary || fixed.has(a.id) || a.id === spec.layout?.id) return true
       return ++extra <= 2
     })
@@ -48,6 +49,8 @@
   /** How wide the pane is, and what a button and the padding take of it. */
   let width = $state(0)
   const BUTTON = 38
+  /** The word on the main button, when it is not a + : "Log", "Reply". */
+  const worded = (a: TopBarAction) => (a.word && !tight && width > 460 ? a.word : null)
   const PADDING = 32
   const STEP = 150
   /** The name of the list comes before a row of icons: where it could not be
@@ -61,7 +64,8 @@
   const rest = $derived(actions.filter((a) => !a.primary && !shown.includes(a)))
   /** What the buttons take of the title's line. */
   const taken = $derived(
-    (shown.length + main.length + (rest.length > 0 || spec.more ? 1 : 0)) * BUTTON,
+    (shown.length + main.length + (rest.length > 0 || spec.more ? 1 : 0)) * BUTTON +
+      main.reduce((sum, a) => sum + (worded(a)?.length ?? 0) * 8, 0),
   )
   const stepUnder = $derived(
     !!width &&
@@ -252,6 +256,7 @@
             class="main"
             class:filled={isFilled(a)}
             class:busy={a.busy}
+            class:worded={worded(a)}
             data-action={a.id}
             data-shortcut={startsNew(a)
               ? `${shortcutOf(a, app.section)} app:new`
@@ -262,6 +267,7 @@
             onclick={(e) => press(e, a)}
           >
             <Icon name={a.icon ?? 'plus'} size={17} />
+            {#if worded(a)}<span>{worded(a)}</span>{/if}
           </button>
         {/each}
       </div>
@@ -283,7 +289,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--sp-4);
+    padding: var(--sp-2) var(--page-pad);
   }
   /* The title gives way last: buttons keep their size, the title ellipses
      down to a few letters but never vanishes in a narrow column. */
@@ -291,6 +297,8 @@
     /* A title alone and a title with its line under it take the same height,
        so the buttons of every pane's bar are centred on one line across the
        window. */
+    display: flex;
+    flex-direction: column;
     justify-content: center;
     min-height: calc(var(--header-h) - var(--sp-2) * 2);
     flex: 0 1 auto;
@@ -413,6 +421,16 @@
   }
   .main:disabled {
     opacity: 0.45;
+  }
+  .main.worded {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    padding: 0 14px 0 10px;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
   .chips {
     flex: 1 0 100%;
@@ -556,7 +574,7 @@
   }
   .problem {
     margin: 0;
-    padding: 0 var(--sp-4) var(--sp-2);
+    padding: 0 var(--page-pad) var(--sp-2);
     font-size: var(--text-sm);
     color: var(--danger);
   }

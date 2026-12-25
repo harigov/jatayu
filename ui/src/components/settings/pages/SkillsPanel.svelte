@@ -32,7 +32,6 @@
   import type { LibrarySkillEntry, Skill, SkillId } from '../../../lib/types'
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
   import EmptyState from '../../ui/EmptyState.svelte'
-  import Icon from '../../ui/Icon.svelte'
   import Loading from '../../ui/Loading.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import SwitchRow from '../SwitchRow.svelte'
@@ -229,7 +228,6 @@
             <Loading />
           {:else if own.length === 0}
             <EmptyState lead="No skills of your own yet">
-              {#snippet icon()}<Icon name="book" size={34} weight={1.4} />{/snippet}
               {#snippet note()}
                 Teach Jatayu how you like things done, like planning a trip: check the calendar and
                 weather, then draft a packing list.
@@ -380,9 +378,10 @@
     display: grid;
     gap: var(--sp-2);
     padding: var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
   }
 
   .card.off .name,

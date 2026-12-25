@@ -390,7 +390,6 @@
   {:else if items.length === 0}
     {#if hasContinue}<div class="continue-wrap">{@render continueStrip()}</div>{/if}
     <EmptyState lead="Nothing in Up Next.">
-      {#snippet icon()}<Icon name="queue-add" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         Your listening queue. Add episodes or articles and they play in order.
       {/snippet}

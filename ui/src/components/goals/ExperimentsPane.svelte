@@ -12,7 +12,6 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { ExperimentRow } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import { openGoalPage } from './goalpage.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
@@ -80,7 +79,6 @@
       <Loading />
     {:else if rows.length === 0}
       <EmptyState lead="Nothing tried yet">
-        {#snippet icon()}<Icon name="chart" size={28} />{/snippet}
         {#snippet note()}
           Try a change for a few weeks, like magnesium for sleep, and see whether it helps. Open a
           goal and choose Experiments.

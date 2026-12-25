@@ -43,7 +43,6 @@
   } from '../../lib/brief/brief'
   import { briefs } from '../../lib/brief/brief.svelte'
   import { formatClock, friendlyDate, timeOfDay } from '../../lib/format'
-  import type { IconName } from '../../lib/icons'
   import { listening } from '../../lib/player/listen.svelte'
   import { renderMarkdown } from '../../lib/editor/markdown'
   import { openEntryLink } from '../../lib/goals/plan-actions'
@@ -275,11 +274,6 @@
     return speakers.find((s) => s.id === speaker)?.name || speaker
   }
 
-  /** The mark on the page for a kind that has no brief yet. */
-  const emptyIcon = $derived<IconName>(
-    kind === 'podcast' ? 'podcast' : kind === 'evening' ? 'clock' : 'sun',
-  )
-
   /** About how many minutes the podcast takes to hear. */
   const podcastMinutes = $derived(
     podcast ? scriptMinutes(podcast.script) || listeningMinutes(podcast) : 0,
@@ -499,7 +493,6 @@
 
     {#if !briefs.enabled}
       <EmptyState lead="Briefs aren’t available on this device">
-        {#snippet icon()}<Icon name="sun" size={28} />{/snippet}
       </EmptyState>
     {:else if !briefs.loaded}
       <Loading label="Loading your briefs…" centred />
@@ -709,7 +702,6 @@
       {/key}
     {:else if !anyRoutine}
       <EmptyState lead="A brief is your day on one page, ready before it starts.">
-        {#snippet icon()}<Icon name="sun" size={28} />{/snippet}
         {#snippet note()}
           Each morning Jatayu writes what matters from your calendar, tasks, mail, goals and the
           weather. Your AI provider reads them to write it, unless the model runs on your computer.
@@ -737,7 +729,6 @@
               ? `The ${KIND_INFO[kind].name.toLowerCase()} is turned off.`
               : `There is no ${KIND_INFO[kind].name.toLowerCase()} yet.`}
       >
-        {#snippet icon()}<Icon name={emptyIcon} size={28} />{/snippet}
         {#snippet note()}
           {#if making}
             It appears here in a minute or two.

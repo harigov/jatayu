@@ -324,8 +324,8 @@
     height: 44px;
     padding: 0 var(--sp-1);
     border-radius: var(--radius);
-    color: var(--accent);
-    font-weight: 600;
+    color: var(--fg);
+    font-weight: 500;
   }
   .backlabel {
     white-space: nowrap;

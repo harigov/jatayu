@@ -7,6 +7,7 @@
   import { briefs } from '../../lib/brief/brief.svelte'
   import { briefDay, KIND_INFO } from '../../lib/brief/brief'
   import { listening } from '../../lib/player/listen.svelte'
+  import { todayIso } from '../../lib/time'
   import { renderMarkdown } from '../../lib/editor/markdown'
   import type { BriefKind, RoutineRun } from '../../lib/types'
   import BriefStats from '../brief/BriefStats.svelte'
@@ -57,32 +58,11 @@
   {@const b = latestBrief.brief}
   {@const reading = briefs.isListening(run)}
   <div class="brief">
-    {#if !overview.briefOpen}
-      <p class="eyebrow brief-eyebrow">{KIND_INFO[b.kind].name} · {briefDay(b.day)}</p>
-      <!-- The model's own sentence, **bold** and all: rendered, not shown
-           as the asterisks it was written with. `renderMarkdown` escapes
-           before it marks anything up. -->
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      <div class="brief-headline">{@html renderMarkdown(b.headline)}</div>
-      <BriefStats digest={b.digest} compact />
-      {#if b.digest.sections.includes('schedule')}
-        <BriefTimeline digest={b.digest} compact />
-      {/if}
-    {/if}
-    <div class="brief-actions" class:open={overview.briefOpen}>
-      <!-- Read is what the card is for; once open, closing it is not. -->
-      <button
-        class="btn btn-sm"
-        class:btn-primary={!overview.briefOpen}
-        class:btn-outline={overview.briefOpen}
-        aria-expanded={overview.briefOpen}
-        onclick={() => (overview.briefOpen = !overview.briefOpen)}
-      >
-        {overview.briefOpen ? 'Show less' : 'Read'}
-      </button>
+    <!-- On the card's own heading line. -->
+    <div class="brief-actions on-heading">
       {#if !overview.briefOpen}
         <button
-          class="btn btn-outline btn-sm"
+          class="btn btn-sm pill"
           aria-pressed={reading}
           disabled={!listening.available}
           title={listening.available
@@ -92,13 +72,29 @@
             : 'You can’t listen in this window.'}
           onclick={() => listenToBrief(run)}
         >
-          <Icon name={reading ? 'stop' : 'play'} size={13} />
+          <Icon name={reading ? 'stop' : 'play'} size={12} />
           {reading ? 'Stop' : 'Listen'}
         </button>
       {/if}
+      <button
+        class="btn btn-sm pill"
+        aria-expanded={overview.briefOpen}
+        onclick={() => (overview.briefOpen = !overview.briefOpen)}
+      >
+        {overview.briefOpen ? 'Show less' : 'Read'}
+      </button>
     </div>
-    {#if !listening.available && !overview.briefOpen}
-      <p class="footnote">You can’t listen in this window.</p>
+    {#if !overview.briefOpen}
+      <!-- Which day, only when it is not this one: the page says today's. -->
+      {#if b.day !== todayIso()}<p class="eyebrow brief-eyebrow">{briefDay(b.day)}</p>{/if}
+      <!-- The model's own sentence, **bold** and all: rendered, not shown
+           as the asterisks it was written with. `renderMarkdown` escapes
+           before it marks anything up. -->
+      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+      <div class="brief-headline">{@html renderMarkdown(b.headline)}</div>
+      {@const day = b.digest.sections.includes('schedule')}
+      <BriefStats digest={b.digest} compact clashes={!day} />
+      {#if day}<BriefTimeline digest={b.digest} compact />{/if}
     {/if}
     {#if overview.briefOpen}
       <div class="brief-full">
@@ -174,14 +170,26 @@
     align-items: center;
     gap: var(--sp-2);
   }
-  /* Open, only the way to close it is left: on the card's own heading line,
-     which it must not take from the handles while the page is arranged. */
-  .brief-actions.open {
+  /* Beside the card's name, where they do not come between the sentence and
+     the day under it. Not while the page is arranged: the handles are there. */
+  .on-heading {
     justify-content: flex-end;
-    min-height: 28px;
+    height: 28px;
+    margin: calc(-28px - var(--card-gap)) 0 calc(var(--card-gap) - var(--sp-5));
   }
-  :global(.card:not(.editing)) .brief-actions.open {
-    margin-top: calc(-28px - var(--sp-4));
+  :global([data-phone]) .on-heading {
+    margin-bottom: calc(var(--card-gap) - var(--sp-4));
+  }
+  :global(.card.editing) .on-heading {
+    display: none;
+  }
+  .pill {
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--bg-raised) 72%, transparent);
+    color: var(--fg);
+  }
+  .pill:hover:not(:disabled) {
+    background: var(--bg-raised);
   }
 
   .dim {

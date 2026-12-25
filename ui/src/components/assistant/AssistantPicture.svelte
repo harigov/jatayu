@@ -85,9 +85,10 @@
     max-height: 22rem;
     overflow: auto;
     padding: var(--sp-3) var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }

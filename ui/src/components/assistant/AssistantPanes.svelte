@@ -53,7 +53,6 @@
   import ChangeLog from './ChangeLog.svelte'
   import DayPicker from '../ui/DayPicker.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import JobCard from './JobCard.svelte'
   import MemoryView from './MemoryView.svelte'
@@ -427,7 +426,6 @@
         <AssistantToday />
         {#if assistant.runs.length === 0 && jobs.jobs.length === 0}
           <EmptyState lead="{agent.displayName} hasn’t done anything yet">
-            {#snippet icon()}<Icon name="sparkle" size={34} weight={1.4} />{/snippet}
             {#snippet note()}
               Set up a routine and its work shows here. Notes, tasks and time blocks go to their own
               apps.
@@ -878,7 +876,6 @@
            short history of what has been answered lately. -->
       {#if proposals.pending.length === 0}
         <EmptyState lead="No suggestions right now">
-          {#snippet icon()}<Icon name="tick" size={34} weight={1.4} />{/snippet}
           {#snippet note()}
             When Jatayu has something ready, like a task or a time block, it waits here for you to
             accept or dismiss.
@@ -960,9 +957,10 @@
     display: grid;
     gap: var(--sp-2);
     padding: var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
   }
 
   /* A run not looked at yet has the dot of something unread. */

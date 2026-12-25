@@ -298,7 +298,6 @@
 {#if !entry}
   <div class="empty">
     <EmptyState lead="Pick a day">
-      {#snippet icon()}<Icon name="quote" size={34} weight={1.4} />{/snippet}
       {#snippet note()}Choose an entry, or write today’s.{/snippet}
       {#snippet action()}
         <button class="btn btn-outline" onclick={() => app.newEntry()}>Today’s entry</button>

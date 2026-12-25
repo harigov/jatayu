@@ -257,7 +257,6 @@
 <main class="files" class:detailing style:--tint={files.accent} inert={viewing >= 0 || undefined}>
   {#if !files.supported}
     <EmptyState lead="This vault can’t keep files.">
-      {#snippet icon()}<Icon name="folder" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         Files isn’t available for this vault. Update Jatayu or open another vault.
       {/snippet}
@@ -266,7 +265,6 @@
     <Loading label="Looking at your files…" centred />
   {:else if !files.status}
     <EmptyState lead="Couldn’t load your files.">
-      {#snippet icon()}<Icon name="alert" size={30} weight={1.3} />{/snippet}
       {#snippet note()}{files.error}{/snippet}
       {#snippet action()}
         <button class="btn" onclick={() => void files.reload()}>Try again</button>
@@ -274,7 +272,6 @@
     </EmptyState>
   {:else if folder?.state === 'notSetUp'}
     <EmptyState lead="Choose where your files live.">
-      {#snippet icon()}<Icon name="folder" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         Your files stay in a normal folder that other apps can open. Encrypted files are the
         exception: they stay in your vault.
@@ -305,7 +302,6 @@
     </EmptyState>
   {:else if folder?.state === 'unavailable'}
     <EmptyState lead="Can’t reach your files folder.">
-      {#snippet icon()}<Icon name="alert" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         {folder.reason}
         <br />
@@ -364,13 +360,6 @@
           </EmptyState>
         {:else}
           <EmptyState lead={words.lead}>
-            {#snippet icon()}
-              <Icon
-                name={view === 'trash' ? 'trash' : view === 'missing' ? 'alert' : 'folder'}
-                size={30}
-                weight={1.3}
-              />
-            {/snippet}
             {#snippet note()}{phone.on ? (words.phoneNote ?? words.note) : words.note}{/snippet}
             {#snippet action()}
               {#if view === 'browse' || view === 'recent' || view === 'encrypted'}

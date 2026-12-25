@@ -45,7 +45,6 @@
   import HealthToday from './HealthToday.svelte'
   import HealthTraining from './HealthTraining.svelte'
   import HealthVitals from './HealthVitals.svelte'
-  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   // Loaded when the view appears, so a vault whose owner never opens Health
@@ -192,7 +191,6 @@
 
   {#if !app.supportsHealth}
     <EmptyState lead="Health isn’t available here.">
-      {#snippet icon()}<Icon name="info" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         This vault can’t keep health data. Open a vault on your computer, or ask whoever runs this
         server to turn Health on.
@@ -200,7 +198,6 @@
     </EmptyState>
   {:else if blank}
     <EmptyState lead="No health data yet.">
-      {#snippet icon()}<Icon name="info" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         See your sleep, activity, medications and test results in one place. Connect your phone or
         import a file.

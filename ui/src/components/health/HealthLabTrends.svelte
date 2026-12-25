@@ -582,7 +582,6 @@
 
         {#if rows.length === 0 && !draft}
           <EmptyState lead="No lab results yet.">
-            {#snippet icon()}<Icon name="chart" size={30} weight={1.3} />{/snippet}
             {#snippet note()}
               See each test’s history here. Open a report under Documents and choose Read results,
               or add one yourself.
@@ -796,9 +795,10 @@
     flex-direction: column;
     gap: var(--sp-3);
     padding: var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
   }
   .fields {
     display: grid;

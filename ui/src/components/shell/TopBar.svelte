@@ -80,10 +80,12 @@
   data-tauri-drag-region
 >
   <div class="lead" data-tauri-drag-region>
-    {#if !mac}<Logo size={18} tile />{/if}
+    <!-- A window of one app has no app bar and no Ask: the mark says whose
+         window it is. The main one has said so twice by then. -->
+    {#if !mac && pinned}<Logo size={18} tile />{/if}
   </div>
 
-  <div class="side" data-tauri-drag-region>
+  <div class="side" class:bare={!foldable && !here?.back} data-tauri-drag-region>
     {#if foldable && !here?.back}
       <!-- Resting on it shows a folded sidebar for a moment, the way the
            window's left edge does: the button is where somebody looking for
@@ -175,7 +177,7 @@
        sits a little off centre, rather than sliding under the window's own
        buttons. */
     grid-template-columns:
-      var(--appbar-w) minmax(max-content, 1fr) minmax(220px, 460px)
+      var(--appbar-w) minmax(max-content, 1fr) minmax(220px, 480px)
       minmax(max-content, 1fr);
     align-items: center;
     height: var(--topbar-h);
@@ -262,7 +264,7 @@
   }
   /* Nothing to open and nothing to go back to: the title starts where an
      app's own text does. */
-  :global([data-phone]) .side:empty {
+  :global([data-phone]) .side.bare {
     width: var(--sp-2);
   }
   :global([data-phone]) .fold {

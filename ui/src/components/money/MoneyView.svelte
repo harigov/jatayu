@@ -18,6 +18,7 @@
   import { money, type MoneyView as Pane } from '../../lib/money/money.svelte'
   import { formatMoney, monthLabel, thisMonth } from '../../lib/money/money'
   import { moneyBoard } from '../../lib/boards/board.svelte'
+  import { boardActions } from '../../lib/boards/boardbar'
   import { stocks } from '../../lib/money/stocks.svelte'
   import { plural } from '../../lib/format'
   import { SEP, type MenuItem } from '../../lib/ui/menu'
@@ -25,7 +26,6 @@
   import { inTopBar, topbar } from '../../lib/ui/topbar.svelte'
   import { toTopBar, withAdded, type ListBarSpec } from '../../lib/ui/list-bar'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import MoneyAccounts from './MoneyAccounts.svelte'
   import MoneyBudget from './MoneyBudget.svelte'
@@ -306,16 +306,7 @@
     }
     const out: NonNullable<ListBarSpec['actions']> = []
     if (view === 'overview') {
-      out.push(
-        { id: 'add-card', label: 'Add a card', icon: 'plus', run: () => (adding = true) },
-        {
-          id: 'arrange',
-          label: moneyBoard.editing ? 'Done' : 'Arrange this page',
-          icon: 'grip',
-          on: moneyBoard.editing || undefined,
-          run: () => (moneyBoard.editing = !moneyBoard.editing),
-        },
-      )
+      out.push(...boardActions(moneyBoard, () => (adding = true)))
     }
     if (syncAction) out.push(syncAction)
     return out.length > 0 ? out : undefined
@@ -389,7 +380,6 @@
 
     {#if blank}
       <EmptyState lead="Connect a bank or import a statement">
-        {#snippet icon()}<Icon name="landmark" size={30} weight={1.3} />{/snippet}
         {#snippet note()}
           {#if keysMissing}
             See where your money goes. To connect a bank, first add your Plaid keys. Or import a

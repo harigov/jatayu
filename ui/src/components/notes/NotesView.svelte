@@ -375,7 +375,6 @@
          and arriving: the top bar has the way back. -->
     <div class="empty">
       <EmptyState lead="Pick a note">
-        {#snippet icon()}<Icon name="pencil" size={34} weight={1.4} />{/snippet}
         {#snippet note()}
           For anything that isn’t about one day: a recipe, a list, notes from a call.
         {/snippet}
