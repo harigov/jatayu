@@ -106,7 +106,7 @@ impl Sitting {
     /// One pressed on a phone with no signal can arrive after the session was
     /// ended for being left alone, which it was not: that takes it up again.
     pub fn act(&mut self, stamped: &StampedAct) -> bool {
-        if self.ops.iter().any(|op| *op == stamped.op) {
+        if self.ops.contains(&stamped.op) {
             return false;
         }
         let at = stamped.at.max(self.last_at);
