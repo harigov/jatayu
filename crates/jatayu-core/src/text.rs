@@ -8,6 +8,13 @@
 //! reaches models and people, so each keeps its own.
 
 use std::collections::HashSet;
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+
+/// `text` with no marks on its letters: "Bà ngoại" is typed "ba ngoai" as often as not.
+pub fn without_accents(text: &str) -> String {
+    text.nfkd().filter(|c| !is_combining_mark(*c)).collect()
+}
 
 /// Every run of white space made one space, and the ends trimmed: `text` on
 /// one line.
@@ -144,6 +151,11 @@ pub fn stems(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn letters_lose_their_marks_and_nothing_else() {
+        assert_eq!(without_accents("B\u{e0} ngo\u{1ea1}i, 4:30"), "Ba ngoai, 4:30");
+    }
 
     #[test]
     fn white_space_runs_become_one_space_and_the_ends_go() {

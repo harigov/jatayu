@@ -1,7 +1,7 @@
 //! What a brief is about, chosen from a real vault: what needs somebody and what can
 //! wait, the kind of day, what is coming, whom to call, and what a tap changes.
 
-use jatayu_assistant::brief::{DigestMarkdown, Extras, digest, finish, parse};
+use jatayu_assistant::brief::{Asked, DigestMarkdown, Extras, digest, finish, parse};
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::brief::{
     Brief, BriefDigest, BriefEntry, BriefKind, BriefSpec, BriefTap, BriefThread, DayKind,
@@ -287,6 +287,25 @@ fn what_is_done_on_their_own_list_is_not_asked_after() {
 }
 
 #[test]
+fn what_is_done_for_somebody_else_leaves_a_birthday_to_be_asked_after() {
+    let home = Home::new();
+    home.person("Amma Raman", &[("relationship", "Mother"), ("birthday", "1956-12-05")], None);
+    home.done("Order the birthday present for Priya Raman", date(2026, 11, 10));
+    let d = home.brief(BriefKind::Morning, date(2026, 11, 18), 7);
+    assert!(says(&d.worth, "Amma Raman"), "{:?}", titles(&d.worth));
+}
+
+#[test]
+fn a_party_on_their_calendar_is_raised_while_something_for_it_is_open() {
+    let home = Home::new();
+    home.feed("Work", &[("Dev's birthday party", "20261128T150000Z", "20261128T170000Z")]);
+    let party = || says(&home.brief(BriefKind::Morning, date(2026, 11, 18), 7).worth, "Dev");
+    assert!(!party(), "it is on their calendar, and nothing is left to do");
+    home.task("Buy a present for Dev's birthday", date(2026, 11, 27));
+    assert!(party());
+}
+
+#[test]
 fn somebody_to_call_comes_with_a_time_and_never_with_how_long_it_has_been() {
     let home = Home::new();
     let joanna = home.person("Joanna Reyes", &[("circle", "Close")], Some(date(2026, 9, 1)));
@@ -326,6 +345,22 @@ fn a_time_they_wrote_down_for_themselves_is_said_with_when_to_leave() {
     let d = home.brief(BriefKind::Morning, date(2026, 11, 18), 7);
     let must: Vec<&str> = d.shape.iter().filter(|s| s.must).map(|s| s.plain.as_str()).collect();
     assert!(must.iter().any(|p| p.starts_with("Leave by 11:20")), "{must:?} of {:?}", d.shape);
+}
+
+#[test]
+fn a_weekday_in_an_old_note_is_not_this_week_s_because_the_note_was_opened_again() {
+    let home = Home::new();
+    let mut note = Note::new("Errands");
+    note.body = RichDoc::from_plain_text(
+        "Wednesday: leave by 11:20 for the dentist.\nNovember 18 at 4:00 pm: the vet.",
+    );
+    note.created_at = "2026-10-26T18:00:00Z".parse().unwrap();
+    note.updated_at = "2026-11-16T18:00:00Z".parse().unwrap();
+    home.vault.save_note(&note, None).unwrap();
+    let d = home.brief(BriefKind::Morning, date(2026, 11, 18), 7);
+    let said: Vec<&str> = d.shape.iter().map(|s| s.plain.as_str()).collect();
+    assert!(said.iter().any(|s| s.contains("the vet")), "{said:?}");
+    assert!(!said.iter().any(|s| s.contains("11:20")), "{said:?}");
 }
 
 #[test]
@@ -371,7 +406,7 @@ fn what_comes_after_the_first_few_is_named_and_the_rest_is_counted() {
         .collect();
     let answer = format!("# Five for today\n\n{}\n", picks.join("\n"));
     let first = d.needs[0].title.clone();
-    let said = finish(&mut d, parse(&answer), false).parts[0].body.clone();
+    let said = finish(&mut d, parse(&answer), Asked::default()).parts[0].body.clone();
     assert_eq!((&d.needs[0].title, &d.needs[1].title), (&last.title, &first));
     let after = said.lines().find(|l| l.starts_with("After those: ")).expect("what comes after");
     assert!(after.starts_with(&format!("After those: {}; ", sixth.title)), "{after}");
@@ -619,7 +654,7 @@ fn what_has_to_be_said_is_said_whatever_was_picked() {
         .map(|e| format!("- [{}] {}", e.id, e.title))
         .collect();
     let answer = format!("# Errands\n\n{}\n", others.join("\n"));
-    let said = finish(&mut d, parse(&answer), false).parts[0].body.clone();
+    let said = finish(&mut d, parse(&answer), Asked::default()).parts[0].body.clone();
     assert!(said.contains("After those: Send the visa application"), "{said}");
 }
 

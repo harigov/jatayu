@@ -91,7 +91,7 @@
       hint="Slack, Drive and others you let routines use."
       info="Before a brief, Jatayu searches them for news of what is on its list. The search words go to that service, and what it finds goes to your AI model."
       checked={rules.connections}
-      onchange={(connections) => onchange({ connections })}
+      onchange={(connections: boolean) => onchange({ connections })}
     />
   {/if}
 {/if}

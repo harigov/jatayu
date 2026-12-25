@@ -61,6 +61,7 @@
     BriefLength,
     BriefSection,
     BriefSpec,
+    HouseRules,
     ModelTier,
     NewsSource,
     NewsSourceId,
@@ -705,7 +706,7 @@
         >
           <HouseRulesRows
             rules={briefs.book.rules}
-            onchange={(patch) => void briefs.setRules(patch)}
+            onchange={(patch: Partial<HouseRules>) => void briefs.setRules(patch)}
           />
           {#if briefs.bookError}
             <p class="set-pad set-problem" role="alert">{briefs.bookError}</p>

@@ -209,11 +209,13 @@ pub(crate) fn prompt(spec: &BriefSpec, extra: &str, digest: &BriefDigest) -> Str
 
 /// What is kept of a brief's answer: the answer taken apart, with the digest
 /// it was written from, and held to what that digest knows. `extra` is the person's
-/// own paragraph. `None` when the model wrote nothing a person could read.
+/// own paragraph, and `manner` what they told Jatayu of how to be. `None` when the model
+/// wrote nothing a person could read.
 pub(crate) fn keep(
     mut digest: BriefDigest,
     text: &str,
     extra: &str,
+    manner: &str,
     now: jiff::Timestamp,
 ) -> Option<Brief> {
     let parsed = jatayu_assistant::brief::parse(text);
@@ -222,7 +224,13 @@ pub(crate) fn keep(
     }
     let parsed = match digest.kind {
         BriefKind::Podcast => parsed,
-        _ => jatayu_assistant::brief::finish(&mut digest, parsed, !extra.trim().is_empty()),
+        _ => {
+            let asked = jatayu_assistant::brief::Asked {
+                more: !extra.trim().is_empty(),
+                manner: !manner.trim().is_empty(),
+            };
+            jatayu_assistant::brief::finish(&mut digest, parsed, asked)
+        }
     };
     let day = digest.day.unwrap_or_else(|| now.to_zoned(jiff::tz::TimeZone::UTC).date());
     // A podcast's spoken half is a script, said by its speakers; what a call
@@ -319,7 +327,7 @@ mod tests {
         let now = jiff::Timestamp::UNIX_EPOCH;
         let answer = "# Chips.\n\n## Chips\n- **Chips are late** (Blog): late.\n\n\
                       --- spoken ---\nGood morning.\n\nThe fab is late.";
-        let kept = keep(podcast_digest(), answer, "", now).unwrap();
+        let kept = keep(podcast_digest(), answer, "", "", now).unwrap();
         let script = kept.script.as_ref().expect("a script");
         assert_eq!(script.title, "2026-11-22 Daily podcast");
         assert_eq!(script.lines.len(), 2);
@@ -327,12 +335,12 @@ mod tests {
         assert!(kept.audio.is_none(), "rendered afterwards");
 
         // A model that forgot the spoken half still gives something to say.
-        let kept = keep(podcast_digest(), "# Chips.\n\n## Chips\n- late", "", now).unwrap();
+        let kept = keep(podcast_digest(), "# Chips.\n\n## Chips\n- late", "", "", now).unwrap();
         assert!(kept.script.is_some());
         // And no other brief has a script.
         let mut morning = podcast_digest();
         morning.kind = BriefKind::Morning;
-        assert!(keep(morning, answer, "", now).unwrap().script.is_none());
+        assert!(keep(morning, answer, "", "", now).unwrap().script.is_none());
     }
 
     fn account(mail: bool, read: bool, acknowledged: Option<&str>) -> Account {
@@ -388,9 +396,9 @@ mod tests {
     #[test]
     fn an_empty_answer_keeps_nothing() {
         let now = jiff::Timestamp::UNIX_EPOCH;
-        assert!(keep(BriefDigest::default(), "  \n", "", now).is_none());
-        let kept =
-            keep(BriefDigest::default(), "# Quiet day.", "", now).expect("a headline is a brief");
+        assert!(keep(BriefDigest::default(), "  \n", "", "", now).is_none());
+        let kept = keep(BriefDigest::default(), "# Quiet day.", "", "", now)
+            .expect("a headline is a brief");
         assert_eq!(kept.headline, "Quiet day.");
         assert!(kept.spoken.starts_with("Good morning.") && kept.spoken.contains("Quiet day."));
     }

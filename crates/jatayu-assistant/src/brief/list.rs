@@ -18,7 +18,7 @@ use jatayu_core::meeting::brief::{is_public_provider, registrable_domain};
 use jatayu_core::purpose::Purpose;
 use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::mail::ThreadFilter;
-use jatayu_core::store::tasks::{BlockQuery, TaskQuery};
+use jatayu_core::store::tasks::{BlockQuery, TaskQuery, TaskSort};
 use jatayu_core::task::{Assignee, Priority, Task, TaskSource, TaskStatus};
 use jatayu_core::text::{one_line_ellipsized, stems};
 use jiff::civil::{Date, Time};
@@ -75,6 +75,8 @@ pub(super) struct Life<'a> {
     pub calendar: bool,
     /// The calendars that are somebody else's to keep: holidays, a school's.
     pub feeds: HashMap<CalendarId, String>,
+    /// Those that are about them alone, and not a team's or a family's.
+    pub mine: HashSet<CalendarId>,
     /// The domains of where they work, from the addresses they have there.
     pub workplaces: Vec<String>,
     /// The days asked about so far.
@@ -105,7 +107,7 @@ pub(super) fn workplaces(own: &HashSet<String>, cards: &[Item]) -> Vec<String> {
     places.dedup();
     places.retain(|place| {
         let people: Vec<&Item> = cards.iter().filter(|c| there(c, place)).collect();
-        let theirs = people.iter().copied().filter(|c| near(&c)).count();
+        let theirs = people.iter().copied().filter(|c| near(c)).count();
         !place.is_empty()
             && !is_public_provider(place)
             && (theirs < 2 || theirs * 2 <= people.len())
@@ -136,9 +138,32 @@ pub(super) fn kept_by_others(vault: &Vault, today: Date) -> HashMap<CalendarId, 
         .calendars()
         .unwrap_or_default()
         .into_iter()
-        .filter(|c| c.origin.account_id().is_none())
-        .filter(|c| !words::is_work(&c.name) && !has_guests(c.id))
+        // The holidays a mail account brings with it are nobody's own either.
+        .filter(|c| {
+            words::is_holidays(&c.name)
+                || c.origin.account_id().is_none() && !words::is_work(&c.name) && !has_guests(c.id)
+        })
         .map(|c| (c.id, c.name))
+        .collect()
+}
+
+/// The calendars that are about this person alone, by what they are called: an account's
+/// first one has its address for a name. A team's or a family's is not one.
+pub(super) fn their_own(vault: &Vault, own: &HashSet<String>, first: &str) -> HashSet<CalendarId> {
+    let first = first.trim().to_lowercase();
+    let calendars = vault.calendars().unwrap_or_default().into_iter();
+    calendars
+        .filter(|c| {
+            let name = c.name.trim().to_lowercase();
+            c.is_default
+                || own.contains(&name)
+                || matches!(
+                    name.as_str(),
+                    "calendar" | "my calendar" | "personal" | "work" | "home"
+                )
+                || !first.is_empty() && name.split(' ').next() == Some(first.as_str())
+        })
+        .map(|c| c.id)
         .collect()
 }
 
@@ -196,8 +221,24 @@ impl Life<'_> {
         }
         let off = self.book.rules.is_day_off(day)
             || events.iter().any(|e| e.all_day && self.keeps(&e.title))
-            || events.iter().filter(own).any(|e| e.all_day && words::is_off(&e.title));
+            || events.iter().filter(own).any(|e| e.all_day && self.is_off(e));
         if off { DayKind::Off } else { DayKind::Working }
+    }
+
+    /// Whether an all-day event is time off of their own: not "Dana PTO", which is on
+    /// many a shared calendar, nor "Gym closed".
+    fn is_off(&self, e: &BriefEvent) -> bool {
+        let first = self.first_name.trim().to_lowercase();
+        let named = |c: &Item| {
+            c.title.split_whitespace().next().unwrap_or_default().trim_end_matches(',').to_string()
+        };
+        let others: Vec<String> = self
+            .cards
+            .iter()
+            .map(|c| named(c).to_lowercase())
+            .filter(|n| n.chars().count() >= 3 && *n != first)
+            .collect();
+        words::is_off(&e.title, &first, &others, self.mine.contains(&e.calendar_id))
     }
 
     /// Whether `title` names a festival they keep.
@@ -382,7 +423,8 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
         .collect();
     for t in threads {
         let Some(read) = read(life, t) else { continue };
-        if later_word(&recent, t, &read.from, &life.own)
+        let later = later_word(&recent, t, &read.quote, &read.from, &life.own);
+        if later.is_some_and(|word| word.is_about(&t.subject, &read.quote, &t.with))
             || life.is_a_likeness(&read.from)
             || t.waiting != MailWaiting::OnThem
                 && read.by.is_none()
@@ -432,6 +474,18 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
             entry.facts.push(format!("{who} is: {relationship}."));
         }
         entry.facts.push(format!("Subject: {subject}"));
+        if let Some(word) = later {
+            let (day, about) = (day_words(life.day_of(word.at)), &word.subject);
+            let begins = one_line_ellipsized(&word.begins, LATER_CHARS);
+            let wrote = match kind {
+                EntryKind::Nudge => format!("{who} wrote to them since"),
+                _ => format!("They wrote to {who} since"),
+            };
+            entry.facts.push(format!(
+                "{wrote}, on {day}, under \u{201c}{about}\u{201d}: \u{201c}{begins}\u{201d}. It may \
+                 be about something else."
+            ));
+        }
         if let Some((day, time)) = read.by {
             let says = if read.by_says.is_empty() || read.quote.contains(&read.by_says) {
                 String::new()
@@ -763,32 +817,54 @@ fn sentences(text: &str) -> Vec<String> {
     out
 }
 
+/// How much of a later message is told.
+const LATER_CHARS: usize = 120;
+
 /// One sent or received message, as far as finding a later word needs.
+#[cfg_attr(test, derive(Clone))]
 struct Word {
     at: Timestamp,
     from: String,
     to: Vec<String>,
     thread: ThreadId,
+    subject: String,
+    /// How it begins.
+    begins: String,
 }
 
-/// Whether the two have written since `thread` began waiting, in another
-/// conversation, the way that could have closed it: from `other` to the person when
-/// they are the one waiting, and from the person to them when a reply is owed. A
-/// question is often answered under a new subject.
-fn later_word(
-    recent: &[Word],
+impl Word {
+    /// Whether it is about what `with` was asked, or asked: it shares two of the words
+    /// that say what that is, or one and reads as an answer ("yes, both nights"). A mail
+    /// about lunch settles no contract.
+    fn is_about(&self, subject: &str, quote: &str, with: &str) -> bool {
+        let names: HashSet<String> = stems(with).into_iter().collect();
+        let asked: HashSet<String> = stems(&format!("{subject} {quote}")).into_iter().collect();
+        let said = stems(&format!("{} {}", self.subject, self.begins));
+        let shared = said.iter().filter(|w| asked.contains(*w) && !names.contains(*w)).count();
+        shared >= 2 || shared == 1 && words::answers_something(&self.begins)
+    }
+}
+
+/// The last thing written since `thread` began waiting, in another conversation, the
+/// way that could have closed it: from `other` to the person when they are the one
+/// waiting, and from the person to them when a reply is owed. A question is often
+/// answered under a new subject.
+fn later_word<'a>(
+    recent: &'a [Word],
     thread: &BriefThread,
+    quote: &str,
     other: &String,
     own: &HashSet<String>,
-) -> bool {
-    recent.iter().filter(|w| w.thread != thread.thread_id && w.at > thread.since).any(|w| {
-        match thread.waiting {
-            MailWaiting::OnThem => w.from == *other && w.to.iter().any(|a| own.contains(a)),
-            MailWaiting::OnYou | MailWaiting::Unread => {
-                own.contains(&w.from) && w.to.contains(other)
-            }
-        }
-    })
+) -> Option<&'a Word> {
+    let since = recent.iter().filter(|w| w.thread != thread.thread_id && w.at > thread.since);
+    let the_other_way = |w: &&Word| match thread.waiting {
+        MailWaiting::OnThem => w.from == *other && w.to.iter().any(|a| own.contains(a)),
+        MailWaiting::OnYou | MailWaiting::Unread => own.contains(&w.from) && w.to.contains(other),
+    };
+    // One that is about it before a later one that is not.
+    since
+        .filter(the_other_way)
+        .max_by_key(|w| (w.is_about(&thread.subject, quote, &thread.with), w.at))
 }
 
 /// The messages in the Inbox and Sent of `accounts` since `since`.
@@ -819,6 +895,8 @@ fn words_since(vault: &Vault, accounts: &[AccountId], since: Timestamp) -> Vec<W
                         from: lower(&m.from.email),
                         to: m.to.iter().chain(&m.cc).map(|a| lower(&a.email)).collect(),
                         thread: m.thread_id,
+                        subject: subject_of(&m.subject),
+                        begins: jatayu_core::hidden::strip_hidden(&m.snippet).into_owned(),
                     },
                 ));
             }
@@ -885,14 +963,32 @@ fn unread(vault: &Vault, accounts: &[AccountId], listed: &[BriefThread]) -> Vec<
 
 // ---- tasks ------------------------------------------------------------------
 
+/// The most tasks read for one of the questions below.
+const TASKS_READ: u32 = 500;
+
 /// Their open tasks that are due up to the horizon or late, and the pressing ones
 /// with no day.
 pub(super) fn from_tasks(life: &Life) -> Vec<Found> {
-    let open: Vec<TaskStatus> = TaskStatus::ALL.into_iter().filter(|s| s.is_open()).collect();
-    let tasks = life
-        .vault
-        .tasks(&TaskQuery { statuses: open, limit: Some(500), ..Default::default() })
-        .unwrap_or_default();
+    let oldest = life.today.checked_sub(Span::new().days(LATE_DAYS)).unwrap_or(life.today);
+    let a_week = life.ahead.checked_add(Span::new().days(7)).unwrap_or(life.ahead);
+    // Asked for by what puts a task on the list, so that a long list of others does not
+    // crowd out the one that is due.
+    let asked = |query: TaskQuery| {
+        let statuses = TaskStatus::ALL.into_iter().filter(|s| s.is_open()).collect();
+        let query = TaskQuery { statuses, limit: Some(TASKS_READ), ..query };
+        life.vault.tasks(&query).unwrap_or_default()
+    };
+    let mut tasks = asked(TaskQuery {
+        due_from: Some(oldest),
+        due_to: Some(a_week.max(life.horizon)),
+        sort: TaskSort::DueAsc,
+        ..Default::default()
+    });
+    tasks.extend(asked(TaskQuery {
+        has_due: Some(false),
+        priority_at_least: Some(Priority::Urgent),
+        ..Default::default()
+    }));
     let planned: HashSet<_> = life
         .vault
         .blocks(&BlockQuery {
@@ -904,8 +1000,6 @@ pub(super) fn from_tasks(life: &Life) -> Vec<Found> {
         .iter()
         .filter_map(|b| b.subject.task_id())
         .collect();
-    let oldest = life.today.checked_sub(Span::new().days(LATE_DAYS)).unwrap_or(life.today);
-    let a_week = life.ahead.checked_add(Span::new().days(7)).unwrap_or(life.ahead);
     tasks
         .iter()
         .filter(|t| t.assignee == Assignee::Owner && !t.is_session())
@@ -1015,14 +1109,22 @@ mod tests {
             from: from.into(),
             to: vec![to.into()],
             thread,
+            subject: "The room for Friday".into(),
+            begins: "The big room is booked for us".into(),
         };
         let own: HashSet<String> = ["me@x.example".to_string()].into();
         let other = "sam@x.example".to_string();
-        let since = |word: Word| later_word(&[word], &waiting, &other, &own);
+        let since = |word: Word| later_word(&[word], &waiting, "", &other, &own).is_some();
         assert!(!since(word("sam@x.example", "me@x.example", waiting.thread_id, 14)));
         assert!(!since(word("sam@x.example", "me@x.example", ThreadId::new(), 12)));
         assert!(!since(word("me@x.example", "sam@x.example", ThreadId::new(), 14)));
-        assert!(since(word("sam@x.example", "me@x.example", ThreadId::new(), 14)));
+        let answer = word("sam@x.example", "me@x.example", ThreadId::new(), 14);
+        assert!(answer.is_about("The room", "Is the room booked for Friday?", "Sam"));
+        assert!(!answer.is_about("The lease", "Could you send the signed lease?", "Sam"));
+        let yes = Word { begins: "Yes! I'm at yours both nights".into(), ..answer.clone() };
+        assert!(yes.is_about("The 23rd??", "Can the kids be with you those two nights?", "Sam"));
+        assert!(!yes.is_about("The lease", "Could you send the signed lease?", "Sam"));
+        assert!(since(answer));
     }
 
     #[test]

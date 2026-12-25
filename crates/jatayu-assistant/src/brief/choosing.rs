@@ -19,7 +19,7 @@ use jatayu_core::routine::Weekday;
 use jatayu_core::text::one_line_ellipsized;
 use jiff::civil::{Date, Time, time};
 use jiff::{SignedDuration, Span, Timestamp, Zoned};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The most that needs them in one brief.
 const NEEDS: usize = 5;
@@ -76,6 +76,7 @@ pub(super) fn choose(
         workplaces: super::list::workplaces(&own, &cards),
         cards,
         first_name: d.first_name.clone(),
+        mine: super::list::their_own(vault, &own, &d.first_name),
         own,
         written: vault.mail_contacts().ok().filter(|book| book.backfilled),
         holds,
@@ -115,15 +116,22 @@ pub(super) fn choose(
         list.extend(from_mail(&life, extras));
     }
     // Ranked again once joined: a small task and the mail it is about weigh more together.
+    // The conversations somebody waits in, before one is joined to the task it is about.
+    let waited_in: HashSet<_> = list
+        .iter()
+        .filter(|f| f.entry.kind == EntryKind::Reply)
+        .filter_map(|f| f.entry.thread_id)
+        .collect();
     let list = rank(&life, one_an_issue(rank(&life, list)));
     let before = Before::read(&life);
 
     // Whoever they are about to see is waiting only if nothing has answered them since.
     if spec.covers(BriefSection::Mail) {
         for person in &mut d.people {
-            person.waiting_on_you &= list
+            person.waiting_on_you &= extras
+                .follow_ups
                 .iter()
-                .any(|(_, f)| f.entry.kind == EntryKind::Reply && f.entry.who == person.name);
+                .any(|t| waited_in.contains(&t.thread_id) && super::build::is_with(t, person));
         }
     }
     // What is worth doing is what the evening before days off is for, whether or not
@@ -436,13 +444,15 @@ impl Before {
             if brief.day < oldest {
                 continue;
             }
+            // One made again says what the one it takes the place of said.
+            let again = brief.day == life.today && brief.kind == life.kind;
             for entry in brief.digest.worth.iter().chain(&brief.digest.upkeep) {
                 let days = made.entry(entry.key.clone()).or_default();
-                if !days.contains(&brief.day) {
+                if !again && !days.contains(&brief.day) {
                     days.push(brief.day);
                 }
             }
-            if last.is_none() && brief.kind == life.kind {
+            if last.is_none() && brief.kind == life.kind && !again {
                 last = Some(brief);
             }
         }
@@ -827,7 +837,15 @@ fn one_day(life: &Life, d: &BriefDigest, day: Date, many: bool) -> Vec<BriefShap
         };
         out.push(BriefShape { day: Some(day), fact: head(&line), plain, must: false });
     }
-    for clash in super::markdown::overlaps(&timed, &life.zone) {
+    // What is hard is not named here either.
+    let told: Vec<BriefEvent> = timed
+        .iter()
+        .map(|e| match quiet(e) {
+            true => BriefEvent { title: "An appointment".into(), ..e.clone() },
+            false => e.clone(),
+        })
+        .collect();
+    for clash in super::markdown::overlaps(&told, &life.zone) {
         let plain = if many { format!("{name}: {clash}.") } else { format!("{clash}.") };
         out.push(BriefShape { day: Some(day), fact: head(&clash), plain, must: true });
     }
@@ -940,7 +958,6 @@ fn extra_sections(d: &BriefDigest, spec: &BriefSpec, last: Option<&Brief>) -> Ve
     let closing = asked.contains(&Review) && spec.brief == BriefKind::Evening;
     let room = match spec.length {
         BriefLength::Short => 0,
-        BriefLength::Standard if spec.brief == BriefKind::Evening => 0,
         BriefLength::Standard => 1,
         BriefLength::Long => 3,
     };

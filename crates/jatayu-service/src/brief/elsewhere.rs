@@ -295,11 +295,9 @@ fn settle(d: &mut BriefDigest, finding: &Finding, ran: &[Ran]) {
     let place = &ran.connection.name;
     entry.facts.push(format!("Since then, in {place}, {who} wrote: \u{201c}{words}\u{201d}"));
     // What they waited to hear has come: it is there to read, and nobody to remind.
-    let same = entry.who.split(' ').next().is_some_and(|first| {
-        !first.is_empty() && who.to_lowercase().starts_with(&first.to_lowercase())
-    });
-    if finding.settles && entry.kind == EntryKind::Nudge && same {
+    if finding.settles && entry.kind == EntryKind::Nudge && is_the_same(&entry.who, &who) {
         entry.kind = EntryKind::News;
+        entry.waits = false;
         entry.facts.push(format!("It was waited for: {}", entry.title));
         entry.title = format!("{} answered in {place}", entry.who);
         entry.quote = words;
@@ -310,6 +308,21 @@ fn settle(d: &mut BriefDigest, finding: &Finding, ran: &[Ran]) {
     if !link.is_empty() && ran.answer.contains(link) && is_theirs(link, &ran.connection) {
         entry.link = Some(link.to_string());
     }
+}
+
+/// Whether two names are one person's: the same first name, and the same last one where
+/// both have it. "Jo" is not "Joanna", and one Sam is not another.
+fn is_the_same(one: &str, other: &str) -> bool {
+    let parts = |name: &str| -> Vec<String> {
+        name.split(|c: char| !c.is_alphanumeric() && c != '\'' && c != '\u{2019}')
+            .filter(|w| !w.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let (one, other) = (parts(one), parts(other));
+    !one.is_empty()
+        && one.first() == other.first()
+        && (one.len() < 2 || other.len() < 2 || one.last() == other.last())
 }
 
 /// `text` for comparing: a service's answer is often JSON, with its line ends and
@@ -533,6 +546,15 @@ mod tests {
         look(&bench.svc.hub(), &bench.vault, &asker, ModelTier::Medium, &mut d).await;
         assert_eq!(asker.asked().len(), 1, "a search that was not offered is not run");
         assert_eq!(d.needs, waiting().needs);
+    }
+
+    #[test]
+    fn an_answer_from_somebody_of_nearly_the_same_name_settles_nothing() {
+        assert!(is_the_same("Ana Ruiz", "ana"));
+        assert!(is_the_same("Ana Ruiz", "Ana M. Ruiz"));
+        assert!(!is_the_same("Jo Park", "Joanna Park"));
+        assert!(!is_the_same("Sam Lee", "Sam Ortiz"));
+        assert!(!is_the_same("", ""));
     }
 
     #[test]

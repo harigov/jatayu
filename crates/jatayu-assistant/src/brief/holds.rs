@@ -64,9 +64,15 @@ pub fn own_holds(vault: &Vault, today: Date, last: Date, zone: &TimeZone) -> Vec
     let mut out: Vec<OwnHold> = Vec::new();
     for listed in notes.into_iter().take(NOTES_READ) {
         let Ok(note) = vault.note(listed.id) else { continue };
-        let written = day_of(note.updated_at);
+        let (begun, written) = (day_of(note.created_at), day_of(note.updated_at));
         let text = format!("{}\n\n{}", note.title, note.body.plain_text());
+        // "Thursday" in a note of last month, opened again today, may be either week's:
+        // only a day that is the same whichever it was written on is kept.
+        let sure = (begun != written).then(|| in_text(&text, begun, zone));
         for hold in in_text(&text, written, zone) {
+            if sure.as_ref().is_some_and(|s| !s.iter().any(|h| h.start == hold.start)) {
+                continue;
+            }
             let known = |h: &OwnHold| h.day == hold.day && h.start == hold.start;
             if hold.day >= today && hold.day <= last && !out.iter().any(known) {
                 out.push(hold);
@@ -77,13 +83,59 @@ pub fn own_holds(vault: &Vault, today: Date, last: Date, zone: &TimeZone) -> Vec
     out
 }
 
-/// The times `text`, written on `written`, keeps. A day named in a paragraph is the
-/// day of every time after it there, and of none in the next.
+/// The lines of `text` that are about one thing, together. Each is its own, but for
+/// those under a line that is only a day, and one that goes on about the line above it:
+/// when to leave for that, and when they are back.
+fn together(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let (mut open, mut under_a_day) = (false, false);
+    for line in text.lines().map(str::trim) {
+        let lower = line.to_lowercase();
+        let goes_on = words::is_leaving(&lower) || says_back(&lower);
+        match out.last_mut() {
+            _ if line.is_empty() => open = false,
+            Some(above) if open && !names_a_day(&lower) && (under_a_day || goes_on) => {
+                above.push('\n');
+                above.push_str(line);
+            }
+            _ => {
+                (open, under_a_day) = (true, is_only_a_day(&lower));
+                out.push(line.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Whether `line`, in lower case, says a day of the week or a month, or "tomorrow".
+fn names_a_day(line: &str) -> bool {
+    line.split(|c: char| !c.is_alphabetic())
+        .any(|w| words::is_of_the_calendar(w) || matches!(w, "today" | "tomorrow" | "tonight"))
+}
+
+/// Whether `line`, in lower case, is a day and nothing else, as a heading is.
+fn is_only_a_day(line: &str) -> bool {
+    let other = |w: &str| {
+        !words::is_of_the_calendar(w)
+            && !matches!(w, "today" | "tomorrow" | "the" | "of" | "st" | "nd" | "rd" | "th")
+    };
+    names_a_day(line)
+        && !line.split(|c: char| !c.is_alphabetic()).any(|w| !w.is_empty() && other(w))
+}
+
+/// The times `text`, written on `written`, keeps. A day that is named is the day of
+/// every time after it in what belongs together, and of none in the next.
 fn in_text(text: &str, written: Date, zone: &TimeZone) -> Vec<OwnHold> {
     let mut out = Vec::new();
-    for paragraph in text.split("\n\n") {
-        let hard = words::is_hard(paragraph);
-        let named = times::with_limits(paragraph, written);
+    for group in together(text) {
+        let named = times::with_limits(&group, written);
+        // What is hard is so of its own line, and of when to leave for it.
+        let hard = |sentence: &str| {
+            let line = group.lines().find(|l| l.contains(sentence.trim())).unwrap_or(&group);
+            let lower = line.to_lowercase();
+            let goes_on = words::is_leaving(&lower) || says_back(&lower);
+            words::is_hard(if goes_on { &group } else { line })
+        };
         let at = |day: Date, time: Time| {
             Some(day.to_datetime(time).to_zoned(zone.clone()).ok()?.timestamp())
         };
@@ -109,7 +161,7 @@ fn in_text(text: &str, written: Date, zone: &TimeZone) -> Vec<OwnHold> {
             }
             // "Leave by 7", with nothing to say which: people note when to set off for
             // their mornings.
-            let from = n.or_else.filter(|_| leave).unwrap_or(from);
+            let from = n.or_else.filter(|_| leave).map_or(from, |early| early.time());
             let Some(start) = at(n.day, from) else { continue };
             // Until the last thing that is said of that day: the appointment they are
             // leaving for, or when they are back.
@@ -138,7 +190,7 @@ fn in_text(text: &str, written: Date, zone: &TimeZone) -> Vec<OwnHold> {
                 end,
                 line: one_line_ellipsized(&n.sentence, LINE_CHARS),
                 leave,
-                quiet: hard,
+                quiet: hard(&n.sentence),
             });
         }
     }
@@ -322,7 +374,27 @@ mod tests {
         assert_eq!(read("Order 30 units on Friday, by 3"), []);
         assert_eq!(read("Lunch with Jo on Friday at noon, canceled"), []);
         assert_eq!(read("Offer: expires Wed 18 Nov 17:00"), []);
-        // The next paragraph is about something else.
+        // The next line is about something else, whether or not one is left empty.
         assert_eq!(read("Friday is the party.\n\nCall the plumber at 4:00"), []);
+        assert_eq!(read("Friday is the party.\nCall the plumber at 4:00"), []);
+    }
+
+    #[test]
+    fn a_line_that_is_only_a_day_is_the_day_of_the_lines_under_it() {
+        assert_eq!(
+            read("Wednesday 18\nBiopsy results at 3:30\nTeam lunch at 12:30\n\nRing Jo at 5:00"),
+            [
+                (18, "15:30".into(), "16:30".into(), false, true),
+                (18, "12:30".into(), "13:30".into(), false, false)
+            ]
+        );
+        // When to leave is for the line above, and as private as it.
+        assert_eq!(
+            read("Biopsy results Wednesday at 3:30\nLeave by 3\nOil the gate"),
+            [
+                (18, "15:30".into(), "16:30".into(), false, true),
+                (18, "15:00".into(), "17:00".into(), true, true)
+            ]
+        );
     }
 }

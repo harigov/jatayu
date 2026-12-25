@@ -2952,8 +2952,11 @@ Each entry has its facts and a tag, and the model writes a line for each it
 picks. `brief::check` then reads every line against its entry. One that gives a
 time, a day, a figure or a name nothing says, that calls something done which is
 not, that turns round who waits for whom, that offers time that is taken, or that
-scolds, is replaced by the app's own plain words. What it cannot see is a line
-that has every fact right and still draws the wrong conclusion from them.
+scolds, does not stand. Where one detail is wrong, the sentence it is in goes and
+the first one stays; where the line has not understood what it is about, the
+app's own plain words take its place. A "he" or a "she" nothing gives becomes the
+name. What it cannot see is a line that has every fact right and still draws the
+wrong conclusion from them.
 
 **The kind of day decides what may be in it.** On a day off, work appears only
 if it cannot wait for the next working day; the brief of the evening before is

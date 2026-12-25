@@ -95,7 +95,7 @@ Writing a brief sends what it covers to your AI provider, unless the model runs 
 No. It only reads.
 
 **Are the times and numbers reliable?**
-The times, counts and charts are taken from your data, and a line with a time, day, amount or name that isn’t there is replaced. The sentences are still written by AI, so check anything that matters.
+The times, counts and charts are taken from your data, and a line with a time, day, amount or name that isn’t there is cut or replaced. The sentences are still written by AI, so check anything that matters.
 
 **Where is the brief before a meeting?**
 Set it under [Settings → Meetings](settings:meetings). See [Meetings](help:meetings).

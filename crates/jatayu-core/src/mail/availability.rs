@@ -30,7 +30,7 @@
 
 use std::collections::HashSet;
 
-use jiff::civil::{Date, Weekday};
+use jiff::civil::{Date, DateTime, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 
@@ -385,19 +385,23 @@ impl Schedule {
         // Seven o'clock, and nothing to say which one: what is on at both, and
         // neither of them free.
         if let (Some(first), Some(second)) = (named.or_else, named.from) {
-            let at = |time| {
-                let one = Named { from: Some(time), or_else: None, ..named.clone() };
-                let on = match self.taken(&one, zone) {
+            let at = |half: DateTime| {
+                let on = match self.taken(&named.only(half), zone) {
                     Some(title) => format!("TAKEN by {title}"),
                     None => "nothing on then".to_string(),
                 };
-                format!("{} {on}", time.strftime("%H:%M"))
+                let other_day = if half.date() == named.day {
+                    String::new()
+                } else {
+                    half.strftime("%A %-d %B, ").to_string()
+                };
+                format!("{other_day}{} {on}", half.strftime("%H:%M"))
             };
             return Some(format!(
                 "{day}, {}: it does not say whether that is the morning or the evening. {}; {}{label}",
                 first.strftime("%-I:%M"),
                 at(first),
-                at(second)
+                at(named.day.to_datetime(second))
             ));
         }
         let Some(time) = named.from else {
@@ -449,8 +453,8 @@ impl Schedule {
         named.from?;
         // Either half of the day will do for a mistake while it may be the one meant.
         if let Some(other) = named.or_else {
-            let one = |time| Named { from: Some(time), or_else: None, ..named.clone() };
-            let (first, second) = (one(other), one(named.from?));
+            let (first, second) =
+                (named.only(other), named.only(named.day.to_datetime(named.from?)));
             return self.taken(&first, zone).or_else(|| self.taken(&second, zone));
         }
         let (from, until) = self.stretch(named, zone)?;
@@ -848,6 +852,13 @@ mod tests {
         schedule.add_own(None, at("2026-11-18", 7, 0), at("2026-11-18", 8, 0));
         let said = schedule.look_up(&named("Could you do 7:15 on Wednesday?"), &zone()).unwrap();
         assert!(said.contains("TAKEN"), "{said}");
+        // Asked from Tokyo, the two halves are on two days here.
+        let (tokyo, york) = ("Asia/Tokyo", "America/New_York");
+        let zone_of = |name: &str| TimeZone::get(name).unwrap();
+        let asked = named("Could you do 7:15 on Wednesday?").moved(&zone_of(tokyo), &zone_of(york));
+        let other = asked.or_else.unwrap();
+        assert_eq!((asked.day.day(), asked.from.map(|t| t.hour())), (18, Some(5)));
+        assert_eq!((other.date().day(), other.time().hour()), (17, 17));
         // Its own end says which half it is.
         let run = named("Can you drive on Wednesday, 7:15 to 4:30?");
         assert_eq!((run.from.map(|t| t.hour()), run.or_else), (Some(7), None));

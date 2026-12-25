@@ -8,7 +8,6 @@
 
 use super::list::{Found, Life, by_words, day_words, one_task};
 use super::words;
-use jatayu_core::Event;
 use jatayu_core::brief::{BriefEntry, EntryKind};
 use jatayu_core::keepintouch::{self, celebrates, key_dates, next_on};
 use jatayu_core::library::Item;
@@ -18,6 +17,7 @@ use jatayu_core::store::mail::ThreadFilter;
 use jatayu_core::store::tasks::{TaskQuery, TaskSort};
 use jatayu_core::task::{Assignee, Task, TaskStatus};
 use jatayu_core::text::{one_line_ellipsized, stems};
+use jatayu_core::{Event, EventStatus};
 use jiff::Span;
 use jiff::civil::Date;
 use std::collections::HashSet;
@@ -83,10 +83,11 @@ const JOURNEY_DAYS: i64 = 4;
 /// `list` is what is already on the list, for what belongs with each.
 pub(super) fn coming(life: &Life, list: &[(u8, Found)]) -> Vec<Coming> {
     let last = after(life.today, AHEAD_DAYS);
-    let events = life
-        .vault
-        .events(&EventQuery { visible_only: true, ..EventQuery::between(life.today, last) })
-        .unwrap_or_default();
+    // Nothing of a calendar that is switched off, and nothing called off or turned down.
+    let query = EventQuery { visible_only: true, ..EventQuery::between(life.today, last) };
+    let mut events =
+        if life.calendar { life.vault.events(&query).unwrap_or_default() } else { Vec::new() };
+    events.retain(|e| e.status != EventStatus::Cancelled && !super::build::declined(e, &life.own));
     let signs = Signs::read(life);
     let mut out = Vec::new();
     from_cards(life, &mut out);
@@ -94,6 +95,8 @@ pub(super) fn coming(life: &Life, list: &[(u8, Found)]) -> Vec<Coming> {
     from_calendars(life, &events, &mut out);
     for one in &mut out {
         let beside = signs.belonging(one, list);
+        // What still stands on their list for it says that there is more to do.
+        one.in_hand &= !beside.iter().any(|b| b.starts_with(ON_THEIR_LIST));
         one.in_hand |= life.book.is_in_hand(&one.found.entry.key) || signs.seen_to(one, &beside);
         for task in &beside {
             one.found.entry.facts.push(task.clone());
@@ -263,7 +266,7 @@ fn from_calendars(life: &Life, events: &[Event], out: &mut Vec<Coming>) {
         let lead = match feed {
             // Holidays are the festivals' business.
             Some(name) if words::is_holidays(name) => continue,
-            Some(_) if words::is_off(&title) => Lead::Break,
+            Some(_) if words::is_a_break(&title) => Lead::Break,
             Some(_) => Lead::School,
             None if words::is_trip(&title) => Lead::Trip,
             None if words::is_party(&title) => Lead::Party,
@@ -328,6 +331,9 @@ struct Signs {
 impl Signs {
     fn read(life: &Life) -> Signs {
         let tasks = |statuses: Vec<TaskStatus>, sort| {
+            if life.vault.app_off("todo") {
+                return Vec::new();
+            }
             life.vault
                 .tasks(&TaskQuery { statuses, sort, limit: Some(500), ..Default::default() })
                 .unwrap_or_default()
@@ -343,7 +349,8 @@ impl Signs {
             .map(|t| t.title)
             .collect();
         let mut sent = Vec::new();
-        for account in life.vault.accounts().unwrap_or_default() {
+        let mail = !life.vault.app_off("mail");
+        for account in life.vault.accounts().unwrap_or_default().into_iter().filter(|_| mail) {
             let boxes = life.vault.mailboxes(account.id).unwrap_or_default();
             let Some(mailbox) = boxes.into_iter().find(|m| m.role == MailboxRole::Sent) else {
                 continue;
@@ -355,21 +362,39 @@ impl Signs {
                 }
             }
         }
-        Signs { open: tasks(open, TaskSort::default()), done, sent }
+        Signs { open: tasks(open, TaskSort::DueAsc), done, sent }
     }
 
     /// Whether `text`, written about something coming, is about `one`: it has the
-    /// name of who it is for and a word that starts such things, or two of its words,
-    /// or its date.
+    /// name of who it is for and a word of it or one that starts such things, or two of
+    /// its words, or its date.
     fn is_about(one: &Coming, text: &str, today: Date) -> bool {
         let words: HashSet<String> = stems(text).into_iter().collect();
-        let shared = one.found.words.intersection(&words).count();
-        let name: HashSet<String> = stems(&one.found.entry.who).into_iter().collect();
-        let named = !name.is_disjoint(&words);
-        shared >= 2
-            || (named && words::starts_something(text))
-            || (words::starts_something(text)
-                && times::named(text, today).iter().any(|n| n.day == one.date))
+        let starts = words::starts_something(text);
+        let who = &one.found.entry.who;
+        let Some(first) = who.split_whitespace().next().map(str::to_lowercase) else {
+            return Self::shares(one, &words)
+                || (starts && times::named(text, today).iter().any(|n| n.day == one.date));
+        };
+        // Somebody's birthday is about them, by the name they go by: a cake for Dev Shah
+        // does nothing for Priya Shah's.
+        let named = text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| w == first);
+        let theirs = stems(who);
+        named
+            && (starts
+                || one
+                    .found
+                    .words
+                    .intersection(&words)
+                    .any(|w| !theirs.contains(w) && !words::is_of_the_calendar(w)))
+    }
+
+    /// Whether `words` has two of what is coming, and more than what any day or any
+    /// birthday has.
+    fn shares(one: &Coming, words: &HashSet<String>) -> bool {
+        let shared: Vec<&String> =
+            one.found.words.intersection(words).filter(|w| !words::is_of_the_calendar(w)).collect();
+        shared.len() >= 2 && shared.iter().any(|w| !words::is_of_every_birthday(w))
     }
 
     /// What on their list and in their mail belongs with it, each said once.
@@ -389,8 +414,7 @@ impl Signs {
         for (_, f) in
             list.iter().filter(|(_, f)| f.entry.thread_id.is_some() && f.work != Some(true))
         {
-            let shared = one.found.words.intersection(&f.words).count();
-            if shared >= 2 {
+            if Self::shares(one, &f.words) {
                 out.push(format!("{}: \u{201c}{}\u{201d}", f.entry.title, f.entry.quote));
             }
         }

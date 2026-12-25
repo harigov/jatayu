@@ -515,8 +515,13 @@ pub(super) async fn resume(
                 // phone and the email get the written brief without its
                 // section marks, and a call gets the spoken one.
                 Mode::Brief(digest) => {
-                    let extra = &routine.instructions;
-                    match crate::brief::keep(*digest, &turned.text, extra, service.now()) {
+                    let settings = blocking({
+                        let vault = vault.clone();
+                        move || Ok(vault.agent_settings().unwrap_or_default())
+                    });
+                    let manner = settings.await.unwrap_or_default().instructions;
+                    let (extra, now) = (&routine.instructions, service.now());
+                    match crate::brief::keep(*digest, &turned.text, extra, &manner, now) {
                         Some(brief) => {
                             run.finish(Outcome::Done, brief.markdown());
                             run.brief = Some(Box::new(brief));

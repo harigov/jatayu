@@ -673,7 +673,7 @@ fn shown(events: Vec<BriefEvent>) -> Vec<BriefEvent> {
 }
 
 /// Whether the person said no to `event`.
-fn declined(event: &jatayu_core::Event, own: &HashSet<String>) -> bool {
+pub(super) fn declined(event: &jatayu_core::Event, own: &HashSet<String>) -> bool {
     event.guests.iter().any(|g| {
         own.contains(&g.key()) && g.response == Some(jatayu_core::mail::AttendeeResponse::Declined)
     })
@@ -936,13 +936,16 @@ fn people(
 
     // A thread from them waiting on a reply.
     for p in &mut people {
-        p.waiting_on_you = extras.follow_ups.iter().any(|t| {
-            t.waiting == MailWaiting::OnYou
-                && (t.with.to_ascii_lowercase().contains(&p.email) && !p.email.is_empty()
-                    || t.with.eq_ignore_ascii_case(&p.name))
-        });
+        p.waiting_on_you =
+            extras.follow_ups.iter().any(|t| t.waiting == MailWaiting::OnYou && is_with(t, p));
     }
     people
+}
+
+/// Whether `thread` is with `person`, by address or by name.
+pub(super) fn is_with(thread: &BriefThread, person: &BriefPerson) -> bool {
+    thread.with.to_ascii_lowercase().contains(&person.email) && !person.email.is_empty()
+        || thread.with.eq_ignore_ascii_case(&person.name)
 }
 
 /// The most tasks due in its week a weekly brief lists. A day's list is cut at

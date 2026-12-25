@@ -288,9 +288,10 @@ pub(super) fn is_usual(title: &str) -> bool {
 /// A day with one of these on it is a hard one.
 const HARD: &[&str] = &[
     "funeral",
-    "memorial",
+    // "Memorial Day" and "wake at 5:30" are ordinary.
     "memorial service",
-    "wake",
+    "memorial for",
+    "wake for",
     "burial",
     "cremation",
     "shiva",
@@ -333,8 +334,123 @@ const OFF: &[&str] = &[
     "spring break",
 ];
 
-pub(super) fn is_off(title: &str) -> bool {
+/// Whether a word is a month's or a weekday's, which says nothing of what is on.
+pub(super) fn is_of_the_calendar(word: &str) -> bool {
+    const DAYS: &[&str] = &[
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ];
+    // Shortened as `stems` leaves it, or as people do.
+    word.chars().count() >= 3 && DAYS.iter().any(|day| day.starts_with(word))
+}
+
+/// Whether a word is one that every birthday shares with the next.
+pub(super) fn is_of_every_birthday(word: &str) -> bool {
+    ["birthd", "annive", "party", "parti"].iter().any(|start| word.starts_with(start))
+}
+
+/// Whether `text`, the beginning of a message, reads as an answer to something.
+pub(super) fn answers_something(text: &str) -> bool {
+    const ANSWERS: &[&str] = &[
+        "yes",
+        "yep",
+        "yeah",
+        "no",
+        "nope",
+        "sure",
+        "ok",
+        "okay",
+        "of course",
+        "got your",
+        "attached",
+        "here is",
+        "here are",
+        "here's",
+        "as you asked",
+        "to answer",
+        "will do",
+        "done",
+        "sorry",
+    ];
+    says(text, ANSWERS)
+}
+
+/// Whether something on a school's or somebody else's calendar is time off.
+pub(super) fn is_a_break(title: &str) -> bool {
     says(title, OFF)
+}
+
+/// Whether an all-day event called `title` is time off of whoever goes by `first`. One
+/// that names somebody else of `others` is that person's, and on a calendar that is not
+/// `mine` one has to be plain about whose it is: "Dana PTO" is on many a team's.
+pub(super) fn is_off(title: &str, first: &str, others: &[String], mine: bool) -> bool {
+    let text = spaced(title);
+    let words: Vec<&str> = text.split(' ').filter(|w| !w.is_empty()).collect();
+    let Some((at, len)) = OFF.iter().find_map(|phrase| {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        let at = words.windows(phrase.len()).position(|w| w == phrase)?;
+        Some((at, phrase.len()))
+    }) else {
+        return false;
+    };
+    let whose = |w: &str| w.strip_suffix("'s").unwrap_or(w).to_string();
+    let named = |i: &usize| {
+        let with = *i > 0 && matches!(words[i - 1], "with" | "and");
+        !with && others.contains(&whose(words[*i]))
+    };
+    if (0..words.len()).any(|i| named(&i)) {
+        return false;
+    }
+    let plain = |w: &&str| {
+        whose(w) == first
+            || matches!(
+                *w,
+                "my" | "our"
+                    | "the"
+                    | "a"
+                    | "half"
+                    | "full"
+                    | "day"
+                    | "days"
+                    | "all"
+                    | "office"
+                    | "company"
+                    | "work"
+                    | "family"
+                    | "summer"
+                    | "winter"
+                    | "spring"
+                    | "fall"
+                    | "public"
+                    | "bank"
+                    | "national"
+            )
+    };
+    let before = words[..at].iter().all(plain);
+    if words[at] == "closed" || !mine {
+        let after = words.get(at + len).is_none_or(|w| {
+            plain(w) || matches!(*w, "in" | "at" | "to" | "with" | "from" | "until" | "for" | "and")
+        });
+        return before && after;
+    }
+    true
 }
 
 /// Whether a sentence leaves it open: an offer, a thought, a maybe.
@@ -777,6 +893,22 @@ mod tests {
         assert!(is_a_chase("Chase the plumber", ""));
         assert!(!is_a_chase("Get the kids out of school at 2", ""));
         assert!(!is_a_chase("Get Kofi out of daycare early", "Kofi Mensah"));
+    }
+
+    #[test]
+    fn a_colleague_s_time_off_is_not_theirs() {
+        let others = ["dana".to_string()];
+        let off = |title: &str, mine: bool| is_off(title, "sam", &others, mine);
+        assert!(off("Vacation", false) && off("Sam's PTO", false) && off("Office closed", false));
+        assert!(off("Vacation in Maine with Dana", false) && off("Hawaii vacation", true));
+        assert!(!off("Dana PTO", true) && !off("PTO: Dana", false) && !off("Priyanka OOO", false));
+        assert!(!off("Gym closed", true) && !off("Team sync", true));
+    }
+
+    #[test]
+    fn a_holiday_and_an_early_start_are_not_hard() {
+        assert!(!is_hard("Memorial Day") && !is_hard("Thursday: wake at 5:30, leave by 6"));
+        assert!(is_hard("Memorial service for Ed") && is_hard("Wake for Ed, 6 pm"));
     }
 
     #[test]

@@ -168,7 +168,17 @@ switched off stay off, and the page's own drawings (the timeline, the weather) s
   few searches before anything has been read, the app runs them with tools the service says only
   read, and a second question reads what came back. A finding is kept only if the words it quotes
   are there letter for letter. It has been tried on a made-up service and on no real one.
-- *A brief asked for in another language is left as it was written.* The checks read English.
+- *A brief asked for in another language is left as it was written*, whether it was asked for with
+  the brief or of Jatayu altogether. The checks read English.
+- *A weekday in an old note is not this week's.* Where a note was begun in one week and opened
+  again in another, only a day that is the same read from either is kept.
+- *Time off on a shared calendar is somebody's, and not always theirs.* A day is off when the
+  calendar is about them alone or the title names them, and never when it names somebody else.
+- *A line is mended before it is replaced.* The design had any line that fails a check replaced by
+  the app's plain one. That threw out good writing for a small fault, and a plain line is a subject
+  and a piece of somebody's mail. So a guessed "he" or "she" becomes the name, a sentence that is
+  wrong in a detail goes and the first one stays, and a line tagged one off goes to the entry it is
+  about. One that has not understood who waits for whom is still replaced whole.
 - *One more line, "After those".* The first four or five are written out. The next few are
   named in one line, a few words each, and the rest counted: the count alone was hiding things
   they had to know. It says how many were left out, and not that they can wait, which the app
@@ -183,6 +193,10 @@ switched off stay off, and the page's own drawings (the timeline, the weather) s
   weight, from a sender they know. Nothing else in one is on the list.
 - *Setup asks four of the five questions* and leaves the length to the brief's own settings.
 
-**Whether it worked** is in [evals.md](evals.md), under the fourth round. @@SHORT@@ The table above
-says must-knows were at "about 55%". That was round three as the reader marked it then. Marked as
-this round is, the same application is at 70 to 83%, so there was less to win than was thought.
+**Whether it worked** is in [evals.md](evals.md), under the fourth round. In short: wrong
+statements fell by a third to a half, scolding nearly stopped, and what is coming in somebody's own
+life is raised in time six times in ten. But the right thing leads less often than it did for the
+people held out, and on DeepSeek for everybody, and time that is taken is offered a little more
+often. The table above says must-knows were at "about 55%". That was round three as the reader
+marked it then. Marked as this round is, the same application is at 70 to 83%, so there was less to
+win than was thought.

@@ -16,19 +16,23 @@ import { registerApply } from '../live-apply'
 import { inShell } from '../platform'
 import { app, handle, isLocked } from '../state.svelte'
 import { latest } from '../store/latest'
-import type {
-  BriefBook,
-  BriefKind,
-  BriefTap,
-  HouseRules,
-  Routine,
-  RoutineInfo,
-  RoutineRun,
-  RoutineRunId,
+import {
+  VaultError,
+  type BriefBook,
+  type BriefKind,
+  type BriefTap,
+  type HouseRules,
+  type Routine,
+  type RoutineInfo,
+  type RoutineRun,
+  type RoutineRunId,
 } from '../types'
 
 /** How many briefs are kept loaded: a fortnight of mornings, evenings and podcasts. */
 const HISTORY = 42
+
+/** What a server older than the house rules answers `briefBook` with. */
+const TOO_OLD = new Set(['unknown_command', 'unsupported'])
 
 /** What `making` holds for a brief asked for whose run is not queued yet. */
 const PENDING = 'pending' as RoutineRunId
@@ -185,7 +189,9 @@ class BriefState {
       const book = await api.briefBook()
       if (this.#bookGeneration.isCurrent(token)) this.book = book
     } catch (e) {
-      if (!isLocked(e)) this.bookError = e instanceof Error ? e.message : String(e)
+      // The briefs are all there without it, and the rules are not drawn.
+      if (isLocked(e) || (e instanceof VaultError && TOO_OLD.has(e.code))) return
+      this.bookError = e instanceof Error ? e.message : String(e)
     }
   }
 

@@ -121,7 +121,10 @@ fn shape(spec: &BriefSpec, d: &BriefDigest) -> String {
     let kind = spec.brief;
     let first = match (kind, d.day_kind) {
         (_, DayKind::Quiet) => "what they have to do and when, and nothing else",
-        (BriefKind::Weekly, _) => "what this week is about, with its one most important thing",
+        (BriefKind::Weekly, _) => {
+            "the one or two things with a day of their own that this week turns on, with the one \
+             that costs most to miss"
+        }
         (_, DayKind::Off) if d.off_until.is_some() && d.off_until == d.ahead => {
             "what this one day off holds, with the one thing not to miss"
         }

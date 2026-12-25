@@ -71,7 +71,7 @@ pub(crate) use build::events_on;
 pub use build::{
     Extras, digest, free_stretches, newest, own_addresses, podcast_digest, weather_from,
 };
-pub use check::finish;
+pub use check::{Asked, finish};
 pub use holds::{OwnHold, own_holds};
 pub use markdown::DigestMarkdown;
 use markdown::{clock, task_line};
