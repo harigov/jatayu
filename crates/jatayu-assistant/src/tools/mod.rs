@@ -128,6 +128,7 @@ mod boards;
 mod calc;
 mod calendar;
 mod conversations;
+mod custom_cards;
 mod growth;
 mod proactive;
 // `pub(crate)` for one reader outside the catalogue: `onscreen`, which
@@ -539,9 +540,9 @@ pub fn is_mcp_device_id(id: &str) -> bool {
 /// so `update_job` is, with the tools that start a watch or a project and the
 /// one a project reports through.
 ///
-/// The pages of cards are here too, including the read `show_board`: they
-/// are the person's own screen, and an outside client has no business seeing
-/// or rearranging them.
+/// The pages of cards are here too, including the reads `show_board` and
+/// `read_custom_card`: they are the person's own screen, and an outside client
+/// has no business seeing or rearranging them.
 pub const NOT_OVER_MCP: &[&str] = &[
     // Standing work: making it, changing it, running it, removing it.
     "create_routine",
@@ -612,6 +613,8 @@ pub const NOT_OVER_MCP: &[&str] = &[
     // no business reading or rearranging them, though `show_board` is a read.
     "show_board",
     "arrange_board",
+    "save_custom_card",
+    "read_custom_card",
 ];
 
 /// The destructive tools a dream runs for real, with nobody there to ask:
@@ -1602,6 +1605,7 @@ fn all() -> &'static [Tool] {
             conversations::TOOLS,
             skills::TOOLS,
             boards::TOOLS,
+            custom_cards::TOOLS,
             mail::TOOLS,
             meetings::TOOLS,
             news::TOOLS,
@@ -2261,6 +2265,7 @@ mod tests {
             (RecordKind::HealthEntry, Domain::Health),
             (RecordKind::PracticeTopic, Domain::Practice),
             (RecordKind::PracticeItem, Domain::Practice),
+            (RecordKind::CustomCard, Domain::Agent),
         ] {
             assert_eq!(Domain::try_from(kind), Ok(domain), "{kind:?}");
         }
@@ -2350,9 +2355,9 @@ mod tests {
     /// next year fails this rather than shipping reachable.
     #[test]
     fn nothing_that_makes_the_assistant_act_or_remember_is_left_to_mcp() {
-        // The pages of cards are the person's own screen, so the one read
-        // kept from an outside client too.
-        const READS_KEPT_FROM_CLIENTS: &[&str] = &["show_board"];
+        // The pages of cards are the person's own screen, so the reads of
+        // them are kept from an outside client too.
+        const READS_KEPT_FROM_CLIENTS: &[&str] = &["show_board", "read_custom_card"];
         for name in NOT_OVER_MCP {
             let tool = find(name).unwrap_or_else(|| panic!("{name} is not a tool"));
             if tool.effect == Effect::Read {

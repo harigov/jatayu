@@ -185,6 +185,9 @@ typed_id!(HealthEntryId, "hentry");
 typed_id!(PracticeTopicId, "practice_topic");
 typed_id!(PracticeItemId, "practice_item");
 
+// A card somebody wrote in HTML and CSS. See `crate::board::custom`.
+typed_id!(CustomCardId, "custom_card");
+
 // The tracking domain. A `TrackerId` names a thing you decided to record --
 // a habit, a supplement, a symptom -- and is a vault record in its own right,
 // not a setting of any one journal; a `ReadingId` names one recorded value. The split matters more here than

@@ -81,6 +81,9 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             "update_profile" | "save_mail_category" | "delete_mail_category" => Kind::Settings,
             // A page of cards the assistant arranged.
             "arrange_board" => Kind::Board,
+            // It may have put the card on a page as well: whoever hears of a
+            // custom card reads the pages again.
+            "save_custom_card" => Kind::CustomCard,
             // Filing a sender's mail into a category moves threads too, as
             // does deciding about a screened sender.
             "file_mail_from" | "screen_sender" => Kind::Thread,
@@ -216,6 +219,7 @@ pub(crate) fn change_of_direct_call(name: &str) -> Option<(Kind, Op)> {
         | "trash_thread" | "file_mail_from" | "screen_sender" => Some((Kind::Thread, Op::Updated)),
         "save_mail_category" | "delete_mail_category" => Some((Kind::Settings, Op::Updated)),
         "arrange_board" => Some((Kind::Board, Op::Updated)),
+        "save_custom_card" => Some((Kind::CustomCard, Op::Updated)),
         "save_stock" => Some((Kind::Stock, Op::Updated)),
         "remove_stock" => Some((Kind::Stock, Op::Deleted)),
         "mark_subscription" => Some((Kind::Subscription, Op::Updated)),

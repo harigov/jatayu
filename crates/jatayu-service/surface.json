@@ -2334,6 +2334,17 @@
       "args": [],
       "changes": null,
       "effect": "read",
+      "name": "custom_cards",
+      "orScope": null,
+      "returns": "CustomCardDrawn[]",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
       "name": "decision_models",
       "orScope": null,
       "returns": "LocalModelInfo[]",
@@ -2649,6 +2660,26 @@
       "orScope": null,
       "returns": "void",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "CustomCardId"
+        }
+      ],
+      "changes": {
+        "kind": "customCard",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "delete_custom_card",
+      "orScope": null,
+      "returns": "void",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -4173,6 +4204,23 @@
       "orScope": null,
       "returns": "WrittenText",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "html",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "draw_custom_card",
+      "orScope": null,
+      "returns": "CustomCardTry",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -11462,6 +11510,41 @@
       "orScope": null,
       "returns": "Condition",
       "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": false,
+          "type": "CustomCardId | null"
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "html",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "heading",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "customCard",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_custom_card",
+      "orScope": null,
+      "returns": "CustomCardDrawn",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },

@@ -20,6 +20,7 @@
 //! with it fails until its payload keeps that too.
 
 mod agent;
+mod boards;
 mod events;
 mod health;
 mod library;
@@ -86,6 +87,7 @@ impl TrashPayload for Trashed {
             Trashed::Event(p) => p.restore(vault),
             Trashed::PracticeTopic(p) => p.restore(vault),
             Trashed::PracticeItem(p) => p.restore(vault),
+            Trashed::CustomCard(p) => p.restore(vault),
         }
     }
 
@@ -126,6 +128,7 @@ impl TrashPayload for Trashed {
             Trashed::Event(p) => p.release(vault),
             Trashed::PracticeTopic(p) => p.release(vault),
             Trashed::PracticeItem(p) => p.release(vault),
+            Trashed::CustomCard(p) => p.release(vault),
         }
     }
 }

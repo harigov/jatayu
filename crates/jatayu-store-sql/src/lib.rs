@@ -149,7 +149,7 @@
 //!   schema.rs      the tables, and the migrations that reach them
 //!   blobs.rs       attachments, in a table, for a store with no local disk
 //!   journals.rs    impl JournalStore -- journals, entries, blobs
-//!   boards.rs      pages of cards, the sealed singleton
+//!   boards.rs      pages of cards, the sealed singleton, and custom cards
 //!   tasks.rs       impl TaskStore    -- projects, tasks, time blocks
 //!   calendars.rs   impl CalendarStore -- subscriptions and their events
 //!   library.rs     impl LibraryStore  -- shelves, items and the log

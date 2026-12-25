@@ -150,6 +150,7 @@ pub static PARTS: &[&dyn Portable] = &[
     &parts::trackers::TRACKERS,
     &parts::observations::OBSERVATIONS,
     &parts::purpose::PURPOSE,
+    &parts::cards::CARDS,
     &parts::assistant::ASSISTANT,
     &parts::you::YOU,
 ];

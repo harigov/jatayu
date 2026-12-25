@@ -976,6 +976,14 @@ async fn every_write() {
     let card = json!({ "id": "mailCounts:1", "type": "mailCounts", "size": "small", "subject": null, "days": null });
     run(&svc, &h, "save_board", json!({ "board": "mail", "cards": [card] })).await;
     run(&svc, &h, "reset_board", json!({ "board": "mail" })).await;
+    let own = run(
+        &svc,
+        &h,
+        "save_custom_card",
+        json!({ "name": "Quote", "html": "<p>Be here.</p>", "heading": false }),
+    )
+    .await;
+    run(&svc, &h, "delete_custom_card", json!({ "id": own["card"]["id"] })).await;
     let writing = call(&svc, &h, "mail_writing", json!({})).await;
     run(&svc, &h, "save_mail_writing", json!({ "writing": writing })).await;
     run(&svc, &h, "save_voice_learning", json!({ "notes": "- Says yes in one line." })).await;

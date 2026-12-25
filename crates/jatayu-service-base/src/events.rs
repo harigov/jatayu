@@ -555,6 +555,11 @@ kinds! {
         // Pages of cards are arranged by commands every whole copy of the
         // app may call. Not a record either: they are one sealed singleton.
         Board { scope: All },
+        /// A card of somebody's own HTML and CSS. A delete takes it off the
+        /// pages, and the assistant may place one as it makes it, so a listener
+        /// reads the pages again too. See `jatayu_core::board::custom`.
+        // Placed by the same commands the pages are.
+        CustomCard { scope: All, record: CustomCard },
         /// The vault's own settings: auto-lock, the assistant's configuration.
         // No scope: entries of every domain, so only a whole copy of the app
         // is told. Not a record: the vault's own settings.

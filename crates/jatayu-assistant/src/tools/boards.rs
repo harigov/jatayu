@@ -11,7 +11,10 @@
 
 use serde_json::{Value, json};
 
-use super::{Args, Domain, Hears, Keeps, Tool, ToolContext, number, one_of, schema, text};
+use super::{
+    Args, Domain, Hears, Keeps, Tool, ToolContext, custom_cards, number, one_of, schema, text,
+};
+use jatayu_core::board::custom::{self, CUSTOM, CustomCard};
 use jatayu_core::board::{
     self, BoardCard, BoardId, BoardPage, CardInfo, CardSize, Catalogue, Place,
 };
@@ -19,7 +22,7 @@ use jatayu_core::error::{Error, Result};
 
 const ACTIONS: &[&str] = &["add", "move", "remove", "resize", "set_days", "restore_default"];
 const PLACES: &[&str] = &["top", "bottom", "before", "after"];
-const SIZES: &[&str] = &["small", "medium", "large"];
+pub(super) const SIZES: &[&str] = &["small", "medium", "large"];
 
 pub(super) static TOOLS: &[Tool] = &[
     Tool {
@@ -46,7 +49,9 @@ pub(super) static TOOLS: &[Tool] = &[
              Answers \
              the page's cards in drawn order, each with the id arrange_board needs, its type, \
              label, size, the sizes and day windows it may take, and any subject it is about; \
-             and can_add, every card the page offers with its label, note and what it asks for. \
+             can_add, every card the page offers with its label, note and what it asks for; and \
+             custom_cards, the cards of their own HTML and CSS that save_custom_card makes, with \
+             the pages each is on. \
              Call this before arrange_board for card ids, card types and the sizes and windows \
              each card may take.",
             run_show_board
@@ -80,7 +85,7 @@ pub(super) static TOOLS: &[Tool] = &[
                         text(
                             "For add: a card type from show_board's can_add. Otherwise: a card id \
                              from show_board, or a card type when exactly one card of that type is \
-                             on the page."
+                             on the page. A custom card may be named by its own name."
                         )
                     ),
                     (
@@ -111,7 +116,7 @@ pub(super) static TOOLS: &[Tool] = &[
                         text(
                             "For add, when the card asks for one (show_board's asks_for): for \
                              tracker, the tracker's id or name; for stock, a followed stock's id \
-                             or symbol."
+                             or symbol; for customCard, the custom card's id or name."
                         )
                     ),
                 ],
@@ -167,8 +172,12 @@ fn run_show_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let board = board_arg(args, Some(BoardId::Overview))?;
     let now = ctx.now().timestamp();
     let boards = ctx.vault.boards()?;
+    let kept = ctx.vault.custom_cards()?;
     let (page, arranged) = board::current_page(&boards, board, now);
-    Ok(show_board_json(board, &page, arranged))
+    let mut shown = show_board_json(board, &page, arranged, &kept);
+    shown["custom_cards"] =
+        kept.iter().map(|card| custom_cards::summary(card, &boards)).collect::<Vec<_>>().into();
+    Ok(shown)
 }
 
 fn run_arrange_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -179,11 +188,9 @@ fn run_arrange_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     })?;
     // Looked up before the page is, so the vault is not read for a tracker
     // while the page is held for changing.
-    let subject = match action {
-        Action::Add => match board::catalogue().card(args.str("card")?) {
-            Some(info) => parse_subject(ctx, args, info)?,
-            None => None,
-        },
+    let kept = ctx.vault.custom_cards()?;
+    let adding = match action {
+        Action::Add => Some(card_to_add(ctx, args, &kept)?),
         _ => None,
     };
     let now = ctx.now().timestamp();
@@ -193,7 +200,7 @@ fn run_arrange_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             return Ok(board::current_page(boards, board, now));
         }
         let (mut page, _) = board::current_page(boards, board, now);
-        apply_card_action(args, board, action, subject.clone(), &mut page)?;
+        apply_card_action(args, board, action, adding, &mut page, &kept)?;
         board::check_page(&page.cards, &page.introduced)?;
         page.updated_at = now;
         boards.set_page(board, Some(page));
@@ -203,11 +210,11 @@ fn run_arrange_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         "ok": true,
         "action": action.as_str(),
         "board": board.as_str(),
-        "cards": arrange_cards_json(&page.cards),
+        "cards": arrange_cards_json(&page.cards, &kept),
     }))
 }
 
-fn board_arg(args: &Args<'_>, default: Option<BoardId>) -> Result<BoardId> {
+pub(super) fn board_arg(args: &Args<'_>, default: Option<BoardId>) -> Result<BoardId> {
     let raw = match args.opt_str("board") {
         Some(raw) => raw,
         None => match default {
@@ -225,57 +232,88 @@ fn board_arg(args: &Args<'_>, default: Option<BoardId>) -> Result<BoardId> {
     })
 }
 
-/// `subject` is the one [`parse_subject`] found for an add.
+/// `size`, when one was given.
+pub(super) fn size_arg(args: &Args<'_>) -> Result<Option<CardSize>> {
+    let Some(raw) = args.opt_str("size") else { return Ok(None) };
+    CardSize::parse(raw)
+        .map(Some)
+        .ok_or_else(|| args.bad(format!("`size` must be one of {}, got {raw:?}", SIZES.join(", "))))
+}
+
+/// A card about to be added: its catalogue entry, and what it is about.
+struct Adding {
+    info: &'static CardInfo,
+    subject: Option<String>,
+}
+
+/// What `card` names for an add: a card type of the catalogue's, or a custom
+/// card by its own name.
+fn card_to_add(ctx: &ToolContext<'_>, args: &Args<'_>, kept: &[CustomCard]) -> Result<Adding> {
+    let raw = args.str("card")?;
+    let cat = board::catalogue();
+    if let Some(info) = cat.card(raw) {
+        return Ok(Adding { info, subject: parse_subject(ctx, args, info, kept)? });
+    }
+    let own = kept.iter().any(|card| card.answers_to(raw));
+    match cat.card(CUSTOM) {
+        Some(info) if own => {
+            let subject = Some(custom_cards::find(kept, args, raw)?.id.to_string());
+            Ok(Adding { info, subject })
+        }
+        _ => Err(args.bad(format!(
+            "there is no card called {raw:?}. Call show_board for the cards this page can add \
+             (its can_add)."
+        ))),
+    }
+}
+
+/// `adding` is what [`card_to_add`] found for an add, and `None` otherwise.
 fn apply_card_action(
     args: &Args<'_>,
     board: BoardId,
     action: Action,
-    subject: Option<String>,
+    adding: Option<Adding>,
     page: &mut BoardPage,
+    kept: &[CustomCard],
 ) -> Result<()> {
     match action {
         // Handled before this by the caller, which clears the page.
         Action::RestoreDefault => Ok(()),
         Action::Add => {
-            let kind = args.str("card")?;
-            let info = board::catalogue().card(kind).ok_or_else(|| {
-                args.bad(format!(
-                    "there is no card called {kind:?}. Call show_board for the cards this page \
-                     can add (its can_add)."
-                ))
-            })?;
+            let Some(Adding { info, subject }) = adding else {
+                return Err(args.bad("`card` is required"));
+            };
             if !info.boards.contains(&board) {
                 return Err(args.bad(format!(
-                    "{} does not offer the card {kind:?} ({}). Call show_board for this page's \
+                    "{} does not offer the card {:?} ({}). Call show_board for this page's \
                      can_add.",
                     board.label(),
+                    info.key,
                     info.label
                 )));
             }
-            let place = parse_place(args, &page.cards, Some(Place::Bottom))?;
+            let place = parse_place(args, &page.cards, Some(Place::Bottom), kept)?;
             board::add_card(&mut page.cards, info, subject, &place)?;
             Ok(())
         }
         Action::Move => {
-            let id = resolve_card(&page.cards, args.str("card")?, args)?;
-            let place = parse_place(args, &page.cards, None)?;
+            let id = resolve_card(&page.cards, args.str("card")?, args, kept)?;
+            let place = parse_place(args, &page.cards, None, kept)?;
             board::move_card(&mut page.cards, &id, &place)
         }
         Action::Remove => {
-            let id = resolve_card(&page.cards, args.str("card")?, args)?;
+            let id = resolve_card(&page.cards, args.str("card")?, args, kept)?;
             board::remove_card(&mut page.cards, &id)?;
             Ok(())
         }
         Action::Resize => {
-            let id = resolve_card(&page.cards, args.str("card")?, args)?;
-            let raw = args.str("size")?;
-            let size = CardSize::parse(raw).ok_or_else(|| {
-                args.bad(format!("`size` must be one of {}, got {raw:?}", SIZES.join(", ")))
-            })?;
+            let id = resolve_card(&page.cards, args.str("card")?, args, kept)?;
+            args.str("size")?;
+            let size = size_arg(args)?.ok_or_else(|| args.bad("`size` is required"))?;
             board::resize_card(&mut page.cards, &id, size)
         }
         Action::SetDays => {
-            let id = resolve_card(&page.cards, args.str("card")?, args)?;
+            let id = resolve_card(&page.cards, args.str("card")?, args, kept)?;
             let days = args.opt_u32("days").ok_or_else(|| {
                 args.bad("`days` is required for set_days: the day window to set")
             })?;
@@ -292,6 +330,7 @@ fn parse_subject(
     ctx: &ToolContext<'_>,
     args: &Args<'_>,
     info: &CardInfo,
+    kept: &[CustomCard],
 ) -> Result<Option<String>> {
     match (args.opt_str("subject"), info.subject.as_deref()) {
         (Some(raw), Some("tracker")) => {
@@ -303,6 +342,9 @@ fn parse_subject(
                 return Err(Error::NotFound { kind: "stock", id: raw.trim().to_string() });
             }
             Ok(Some(super::stocks::find_stock(ctx, args, raw)?.id.to_string()))
+        }
+        (Some(raw), Some("customCard")) => {
+            Ok(Some(custom_cards::find(kept, args, raw)?.id.to_string()))
         }
         // A kind of subject this build has nothing to look up in.
         (Some(subject), Some(_)) => Ok(Some(subject.trim().to_string())),
@@ -317,7 +359,12 @@ fn parse_subject(
     }
 }
 
-fn parse_place(args: &Args<'_>, cards: &[BoardCard], default: Option<Place>) -> Result<Place> {
+fn parse_place(
+    args: &Args<'_>,
+    cards: &[BoardCard],
+    default: Option<Place>,
+    kept: &[CustomCard],
+) -> Result<Place> {
     let Some(raw) = args.opt_str("place") else {
         return default
             .ok_or_else(|| args.bad("`place` is required: top, bottom, before or after"));
@@ -337,19 +384,32 @@ fn parse_place(args: &Args<'_>, cards: &[BoardCard], default: Option<Place>) -> 
                      or a card type with one card of that type on the page",
                 )
             })?;
-            let target = resolve_card(cards, relative, args)?;
+            let target = resolve_card(cards, relative, args, kept)?;
             Ok(if name == "before" { Place::Before(target) } else { Place::After(target) })
         }
         _ => Err(args.bad(format!("`place` must be one of {}, got {raw:?}", PLACES.join(", ")))),
     }
 }
 
-fn resolve_card(cards: &[BoardCard], raw: &str, args: &Args<'_>) -> Result<String> {
+/// The card on the page a caller means: by its id there, by its type when one
+/// card has it, or by the name of the custom card it shows -- two custom cards
+/// are one type, and nobody calls either of them "custom".
+fn resolve_card(
+    cards: &[BoardCard],
+    raw: &str,
+    args: &Args<'_>,
+    kept: &[CustomCard],
+) -> Result<String> {
     let raw = raw.trim();
     if cards.iter().any(|card| card.id.as_str() == raw) {
         return Ok(raw.to_string());
     }
-    let matching: Vec<&BoardCard> = cards.iter().filter(|card| card.kind.as_str() == raw).collect();
+    let matching: Vec<&BoardCard> = cards
+        .iter()
+        .filter(|card| {
+            card.kind.as_str() == raw || shown(card, kept).is_some_and(|own| own.answers_to(raw))
+        })
+        .collect();
     match matching.len() {
         1 => Ok(matching[0].id.clone()),
         0 => Err(args.bad(format!(
@@ -367,9 +427,15 @@ fn resolve_card(cards: &[BoardCard], raw: &str, args: &Args<'_>) -> Result<Strin
     }
 }
 
-fn show_board_json(board: BoardId, page: &BoardPage, arranged: bool) -> Value {
+/// The custom card a card on the page shows, if it shows one that is there.
+fn shown<'c>(card: &BoardCard, kept: &'c [CustomCard]) -> Option<&'c CustomCard> {
+    let id = custom::shown_by(card)?;
+    kept.iter().find(|own| own.id == id)
+}
+
+fn show_board_json(board: BoardId, page: &BoardPage, arranged: bool, kept: &[CustomCard]) -> Value {
     let cat = board::catalogue();
-    let cards: Vec<Value> = page.cards.iter().map(|card| card_json(cat, card)).collect();
+    let cards: Vec<Value> = page.cards.iter().map(|card| card_json(cat, card, kept)).collect();
     let can_add: Vec<Value> = cat
         .offered_on(board)
         .into_iter()
@@ -391,7 +457,7 @@ fn show_board_json(board: BoardId, page: &BoardPage, arranged: bool) -> Value {
     })
 }
 
-fn card_json(cat: &Catalogue, card: &BoardCard) -> Value {
+fn card_json(cat: &Catalogue, card: &BoardCard, kept: &[CustomCard]) -> Value {
     let info = cat.card(&card.kind);
     let sizes: Vec<&str> = match info {
         Some(info) => info.sizes.iter().map(|size| size.as_str()).collect(),
@@ -401,7 +467,7 @@ fn card_json(cat: &Catalogue, card: &BoardCard) -> Value {
     json!({
         "id": card.id,
         "card": card.kind,
-        "label": label_of(cat, card),
+        "label": label_of(cat, card, kept),
         "size": card.size.as_str(),
         "sizes": sizes,
         "days": card.days,
@@ -410,26 +476,35 @@ fn card_json(cat: &Catalogue, card: &BoardCard) -> Value {
     })
 }
 
-fn arrange_cards_json(cards: &[BoardCard]) -> Vec<Value> {
+fn arrange_cards_json(cards: &[BoardCard], kept: &[CustomCard]) -> Vec<Value> {
     let cat = board::catalogue();
     cards
         .iter()
-        .map(|card| json!({ "id": card.id, "label": label_of(cat, card), "size": card.size.as_str() }))
+        .map(|card| {
+            json!({
+                "id": card.id,
+                "label": label_of(cat, card, kept),
+                "size": card.size.as_str(),
+            })
+        })
         .collect()
 }
 
-/// A card's heading, or its type for a card this build's catalogue does not
-/// have (a newer interface may have put it there).
-fn label_of(cat: &Catalogue, card: &BoardCard) -> String {
+/// A card's heading: a custom card's own name, or its type for a card this
+/// build's catalogue does not have (a newer interface may have put it there).
+fn label_of(cat: &Catalogue, card: &BoardCard, kept: &[CustomCard]) -> String {
+    if let Some(own) = shown(card, kept) {
+        return own.name.clone();
+    }
     cat.card(&card.kind).map_or_else(|| card.kind.clone(), |info| info.label.clone())
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use jiff::civil::Date;
 
-    fn vault() -> (tempfile::TempDir, jatayu_core::vault::Vault) {
+    pub(in super::super) fn vault() -> (tempfile::TempDir, jatayu_core::vault::Vault) {
         let dir = tempfile::tempdir().unwrap();
         let vault = jatayu_core::vault::Vault::create(
             dir.path(),
@@ -445,7 +520,7 @@ mod tests {
         (dir, vault)
     }
 
-    fn ctx(vault: &jatayu_core::vault::Vault) -> ToolContext<'_> {
+    pub(in super::super) fn ctx(vault: &jatayu_core::vault::Vault) -> ToolContext<'_> {
         ToolContext::new(vault, Date::constant(2026, 12, 20), "UTC")
     }
 
@@ -453,15 +528,23 @@ mod tests {
     /// `Domain::Agent` tool on the in-memory backend these tests use -- as
     /// `memory.rs`'s tests do.
     fn run(ctx: &ToolContext<'_>, tool: &'static str, args: &Value) -> Result<Value> {
-        let found = TOOLS.iter().find(|t| t.name == tool).expect("a tool of this module");
+        let found = TOOLS
+            .iter()
+            .chain(custom_cards::TOOLS)
+            .find(|t| t.name == tool)
+            .expect("a tool of this module or of the custom cards'");
         (found.run)(ctx, &Args::new(tool, args))
     }
 
-    fn call(ctx: &ToolContext<'_>, tool: &'static str, args: Value) -> Value {
+    pub(in super::super) fn call(ctx: &ToolContext<'_>, tool: &'static str, args: Value) -> Value {
         run(ctx, tool, &args).unwrap_or_else(|e| panic!("{tool} failed: {e}"))
     }
 
-    fn refused(ctx: &ToolContext<'_>, tool: &'static str, args: Value) -> String {
+    pub(in super::super) fn refused(
+        ctx: &ToolContext<'_>,
+        tool: &'static str,
+        args: Value,
+    ) -> String {
         run(ctx, tool, &args)
             .map(|v| panic!("{tool} unexpectedly succeeded: {v}"))
             .unwrap_err()
@@ -488,10 +571,13 @@ mod tests {
         assert_eq!(cards.len(), board::catalogue().default_page(BoardId::Overview).len());
 
         let can_add = shown["can_add"].as_array().unwrap();
-        assert_eq!(can_add[0]["card"], "brief");
-        assert_eq!(can_add[0]["label"], "Brief");
-        assert!(can_add[0]["note"].is_string());
-        assert!(can_add[0]["asks_for"].is_null());
+        // The person's own cards are offered first, on every page.
+        assert_eq!(can_add[0]["card"], "custom");
+        assert_eq!(can_add[0]["asks_for"], "customCard");
+        assert_eq!(can_add[1]["card"], "brief");
+        assert_eq!(can_add[1]["label"], "Brief");
+        assert!(can_add[1]["note"].is_string());
+        assert!(can_add[1]["asks_for"].is_null());
         let chart = can_add
             .iter()
             .find(|card| card["card"] == "trackerChart")

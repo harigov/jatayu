@@ -13,13 +13,16 @@
 
   import type { Snippet } from 'svelte'
   import { untrack } from 'svelte'
+  import type { CustomCardId } from '../../lib/types'
   import type { Board } from '../../lib/boards/board.svelte'
   import { boards } from '../../lib/boards/boards.svelte'
+  import { cardName } from '../../lib/boards/custom-cards.svelte'
   import { fillRows, specOf, SPAN, type Widget, type WidgetType } from '../../lib/boards/dashboard'
   import { menu } from '../../lib/ui/menu.svelte'
   import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import AddWidgetDialog from './AddWidgetDialog.svelte'
+  import CustomCardEditor from './CustomCardEditor.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import PanelBody from './PanelBody.svelte'
@@ -60,7 +63,10 @@
    * dragged up past everything else -- so the page asks where it goes, and
    * every card on it becomes a place to put it in front of.
    */
-  let placing = $state<WidgetType | null>(null)
+  let placing = $state<{ type: WidgetType; subject: string | null } | null>(null)
+
+  /** The custom card open in the editor; `id` is null for one being made. */
+  let writing = $state<{ id: CustomCardId | null } | null>(null)
 
   // The page's own reads, where it has any: an app's page borrows the
   // Overview store's while it is on screen. Untracked because the call reads
@@ -80,11 +86,14 @@
 
   const trueSizes = $derived(board.editing || placing !== null)
 
-  /** Leaves out the cards with nothing to show, except while arranging or placing. */
+  /**
+   * Leaves out the cards with nothing to show, except while arranging or
+   * placing. A card of somebody's own is not one the page can judge.
+   */
   const cards = $derived(
     board.editing || placing !== null || !visible
       ? board.shownWidgets
-      : board.shownWidgets.filter(visible),
+      : board.shownWidgets.filter((w) => w.type === 'custom' || visible(w)),
   )
 
   // Move earlier and later count over the cards drawn, not over
@@ -98,16 +107,21 @@
     board.reorder(id, (by < 0 ? cards[to] : cards[to + 1])?.id ?? null)
   }
 
-  function pick(type: WidgetType) {
+  function pick(type: WidgetType, subject: string | null = null) {
     adding = false
     // An empty page has only one place, so there is nothing to ask.
-    if (board.widgets.length === 0) board.add(type)
-    else placing = type
+    if (board.widgets.length === 0) board.add(type, subject)
+    else placing = { type, subject }
+  }
+
+  function write(id: CustomCardId | null) {
+    adding = false
+    writing = { id }
   }
 
   /** Put the picked card in front of `before`, or at the end. */
   function place(before: string | null) {
-    if (placing) board.add(placing, null, before)
+    if (placing) board.add(placing.type, placing.subject, before)
     placing = null
   }
 
@@ -202,7 +216,22 @@
     section={board.section}
     widgets={board.widgets}
     onpick={pick}
+    onwrite={write}
     onclose={() => (adding = false)}
+  />
+{/if}
+
+{#if writing}
+  <CustomCardEditor
+    id={writing.id}
+    page={board.section}
+    onsaved={(id: CustomCardId) => {
+      // A new one asks where it goes, as a card picked from the catalogue does.
+      const made = writing?.id === null
+      writing = null
+      if (made) pick('custom', id)
+    }}
+    onclose={() => (writing = null)}
   />
 {/if}
 
@@ -220,8 +249,8 @@
     {#if placing}
       <div class="placing" role="status">
         <span>
-          Where should <b>{specOf(placing).label}</b> go? {phone.on ? 'Tap' : 'Click'} a card to place
-          it before, or choose the end.
+          Where should <b>{cardName(placing)}</b> go? {phone.on ? 'Tap' : 'Click'} a card to place it
+          before, or choose the end.
         </span>
         <button class="btn btn-outline btn-sm" onclick={() => (placing = null)}>Cancel</button>
       </div>
@@ -275,6 +304,7 @@
               index={i}
               count={cards.length}
               dragOver={over === w.id}
+              onedit={() => write(w.subject)}
             >
               <PanelBody widget={w} {board} />
             </WidgetCard>
@@ -283,7 +313,7 @@
                    sliver nobody can hit, and a card is a target. -->
               <button
                 class="target"
-                aria-label="Put {specOf(placing).label} before {specOf(w.type).label}"
+                aria-label="Put {cardName(placing)} before {cardName(w)}"
                 onclick={() => place(w.id)}
               >
                 <span><Icon name="plus" size={14} /> Put it here</span>
@@ -296,7 +326,7 @@
                so this is also a preview of what it will take up. -->
           <button
             class="slot ghost"
-            style="--span: {SPAN[specOf(placing).size]}"
+            style="--span: {SPAN[specOf(placing.type).size]}"
             onclick={() => place(null)}
           >
             <Icon name="plus" size={14} /> At the end

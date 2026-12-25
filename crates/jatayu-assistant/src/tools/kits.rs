@@ -208,8 +208,9 @@ impl Kit {
             }
             Kit::Pages => {
                 "Home and the apps' own overviews, their pages of cards (Health's, Mail's, \
-                 the Feed's, Money's): what is on them, and adding, moving, removing and \
-                 resizing cards"
+                 the Feed's, Money's): what is on them, adding, moving, removing and resizing \
+                 cards, and making a card of their own in HTML and CSS -- a quote, a poem, a \
+                 picture, a piece of art -- to decorate one"
             }
             Kit::Planning => {
                 "planning a week, a month, a quarter or a year with them, looking back on one, \
@@ -666,7 +667,21 @@ impl Kit {
                 "layout",
                 "rearrange",
                 "home page",
+                "home screen",
+                "my home",
+                "on home",
+                "to home",
                 "board",
+                // A card of their own, by what is asked for rather than by
+                // the word card.
+                "quote",
+                "poem",
+                "artwork",
+                "decorate",
+                "decorating",
+                "decoration",
+                "html",
+                "css",
             ],
             Kit::Planning => &[
                 "planning",
@@ -967,7 +982,9 @@ fn catalogue_kit(name: &str, domain: Domain) -> Option<Kit> {
         "read_karma" => return Some(Kit::Goals),
         // The pages of cards live in the assistant's own domain, but they
         // are not the assistant's housekeeping.
-        "show_board" | "arrange_board" => return Some(Kit::Pages),
+        "show_board" | "arrange_board" | "save_custom_card" | "read_custom_card" => {
+            return Some(Kit::Pages);
+        }
         // Plans are pages of a journal, and their numbers come from the
         // calendar; planning is neither.
         "read_period_plans" | "period_numbers" | "write_period_plan" | "agree_period_plan"
@@ -1412,6 +1429,10 @@ mod tests {
         assert_eq!(kits("add a panel to the dashboard"), vec![Kit::Pictures, Kit::Pages]);
         assert_eq!(kits("change the layout of my home page"), vec![Kit::Pages]);
         assert_eq!(kits("put that widget at the bottom"), vec![Kit::Pages]);
+        // A card of their own is asked for by what it shows.
+        assert_eq!(kits("Put a quote of the day on Home"), vec![Kit::Pages]);
+        assert_eq!(kits("decorate my Health page").last(), Some(&Kit::Pages));
+        assert!(kits("I want some artwork on my home screen").contains(&Kit::Pages));
         // Common words that mean something else as often as not.
         assert_eq!(kits("don't forget to call Mom"), vec![]);
         assert_eq!(kits("Listen, can you help me with something?"), vec![]);

@@ -1,6 +1,29 @@
 {
   "cards": [
     {
+      "key": "custom",
+      "label": "Custom card",
+      "note": "A quote, a picture or anything else you make with HTML and CSS.",
+      "app": "overview",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": "customCard",
+      "boards": [
+        "overview",
+        "health",
+        "mail",
+        "feed",
+        "money",
+        "screentime"
+      ]
+    },
+    {
       "key": "brief",
       "label": "Brief",
       "note": "Your day in a sentence, with a timeline. Open it to read the whole brief.",

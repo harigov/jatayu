@@ -31,6 +31,8 @@
 //! assistant's own changes go through the arranging rules below, which only
 //! ever place cards the catalogue offers on that page.
 
+pub mod custom;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -348,7 +350,8 @@ pub struct CardInfo {
     pub windows: Vec<u32>,
     /// The window it arrives at, when not the longest.
     pub window: Option<u32>,
-    /// What kind of record it asks to be about (`tracker`), or `None`.
+    /// What kind of record it asks to be about (`tracker`, `stock`,
+    /// `customCard`), or `None`.
     pub subject: Option<String>,
     /// The pages that offer it. Always includes the Overview.
     pub boards: Vec<BoardId>,

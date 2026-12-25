@@ -41,7 +41,7 @@ stubBrowser({
 })
 
 const {
-  modules: [boardsModule, apiModule, dashboard, types],
+  modules: [boardsModule, apiModule, dashboard, types, customModule],
   close,
 } = await load(
   [
@@ -49,6 +49,7 @@ const {
     '/src/lib/api.ts',
     '/src/lib/boards/dashboard.ts',
     '/src/lib/types.ts',
+    '/src/lib/boards/custom-cards.svelte.ts',
     // Not used below, but loaded so the Overview listens for the pages.
     '/src/lib/overview/overview.svelte.ts',
   ],
@@ -563,6 +564,49 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
     'feedBacklog',
   )
   ok('and the old key goes', !memory.has('jatayu.board.feed'))
+}
+
+// ── the custom cards on them ─────────────────────────────────────────
+
+{
+  const { customCards } = customModule
+  const drawn = (id) => ({ card: { id, name: id, html: '', heading: false } })
+  const names = () => customCards.cards.map((c) => c.card.id)
+  const saves = (id) => (api.saveCustomCard = async () => drawn(id))
+  const draft = { id: null, name: 'new', html: '', heading: false }
+
+  // A list that did not come is not a list of one.
+  customCards.clear()
+  let vault = ['a', 'b']
+  let down = true
+  api.customCards = async () => {
+    if (down) throw new VaultError('offline', 'no')
+    return vault.map(drawn)
+  }
+  await customCards.ensure()
+  check('a first read that fails is said', [customCards.ready, customCards.failed], [false, true])
+  saves('new')
+  await customCards.save(draft)
+  ok('a save does not make a list of one card', !customCards.ready && customCards.failed)
+  down = false
+  vault = ['a', 'b', 'new']
+  await customCards.save(draft)
+  check('and reads the rest once it can', names(), ['a', 'b', 'new'])
+
+  // A read on its way when a save lands was asked before it.
+  let answer
+  const slow = new Promise((resolve) => (answer = resolve))
+  let reads = 0
+  api.customCards = () => {
+    reads += 1
+    return reads === 1 ? slow : Promise.resolve(['a', 'b', 'new', 'theirs', 'mine'].map(drawn))
+  }
+  const reading = customCards.reload()
+  saves('mine')
+  await customCards.save(draft)
+  answer(['a', 'b', 'new', 'theirs'].map(drawn))
+  await reading
+  check('it is asked again, and nothing is lost', names(), ['a', 'b', 'new', 'theirs', 'mine'])
 }
 
 await close()

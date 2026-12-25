@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 12;
+pub const SCHEMA_VERSION: i64 = 13;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -48,6 +48,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (10, stocks(d)),
         (11, practice(d)),
         (12, observations(d)),
+        (13, custom_cards(d)),
     ]
 }
 
@@ -405,6 +406,20 @@ fn boards(d: Dialect) -> Vec<String> {
         "CREATE TABLE IF NOT EXISTS boards (
              id       {int} PRIMARY KEY CHECK (id = 1),
              data     {blob} NOT NULL
+         )"
+    )]
+}
+
+/// Version 13: custom cards -- `jatayu_core::board::custom`: a sealed row a
+/// card. When it was made is in the clear, to list them in order; its name and
+/// its HTML are not. Which pages show it is in `boards`.
+fn custom_cards(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![format!(
+        "CREATE TABLE IF NOT EXISTS custom_cards (
+             id         TEXT PRIMARY KEY NOT NULL,
+             created_us {int} NOT NULL,
+             data       {blob} NOT NULL
          )"
     )]
 }

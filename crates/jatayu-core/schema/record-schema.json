@@ -2528,6 +2528,46 @@
     "title": "Conversation",
     "type": "object"
   },
+  "CustomCard": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A card of somebody's own. See the module docs.",
+    "properties": {
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "heading": {
+        "default": false,
+        "description": "Whether the name is drawn over the card. Off, the HTML runs to the\ncard's edges.",
+        "type": "boolean"
+      },
+      "html": {
+        "default": "",
+        "description": "What it shows, as written, with its CSS in a `<style>`.",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "name": {
+        "description": "What it is called: in Add a card, in its menu, and over it when\n[`heading`](Self::heading) is on.",
+        "type": "string"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "createdAt",
+      "updatedAt"
+    ],
+    "title": "CustomCard",
+    "type": "object"
+  },
   "Dose": {
     "$defs": {
       "DoseOrigin": {

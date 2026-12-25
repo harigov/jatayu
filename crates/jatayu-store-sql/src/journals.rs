@@ -305,6 +305,18 @@ impl JournalStore for SqlStore {
         self.write_boards(boards)
     }
 
+    fn custom_cards(&self) -> Result<Vec<jatayu_core::board::custom::CustomCard>> {
+        self.read_custom_cards()
+    }
+
+    fn put_custom_card(&self, card: &jatayu_core::board::custom::CustomCard) -> Result<()> {
+        self.write_custom_card(card)
+    }
+
+    fn delete_custom_card(&self, id: jatayu_core::CustomCardId) -> Result<()> {
+        self.remove_custom_card(id)
+    }
+
     // ---- journals -------------------------------------------------------
 
     fn list_journals(&self) -> Result<Vec<Journal>> {
