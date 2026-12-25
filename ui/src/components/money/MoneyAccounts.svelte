@@ -18,7 +18,6 @@
   import { formatMoney, isLiability } from '../../lib/money/money'
   import { relativeTime } from '../../lib/format'
   import { focusOnMount } from '../../lib/ui/focus'
-  import { phone } from '../../lib/phone/phone.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { alsoInTopBar } from '../../lib/ui/topbar.svelte'
@@ -44,6 +43,13 @@
 
   function accountsOf(s: LinkSummary): BankAccount[] {
     return money.accounts.filter((a) => a.linkId === s.link.id)
+  }
+
+  /** When a bank last synced, and when it will next. */
+  function synced(s: LinkSummary): string {
+    if (!s.lastOk) return 'Not synced yet.'
+    const next = s.nextAt ? `Next sync ${relativeTime(s.nextAt)}.` : ''
+    return [`Last synced ${relativeTime(s.lastOk)}.`, next].filter(Boolean).join(' ')
   }
 
   // What a sync found is the store's `note`, which `MoneyView` shows under
@@ -132,8 +138,7 @@
     ])
   }
 
-  /** What an account's row does: a right-click, and on a phone its one button,
-   *  where four in a row took a line of their own under every account. */
+  /** What an account's row does: its ⋯, and a right-click. */
   function accountMenu(a: BankAccount): MenuItem[] {
     return tidyMenu([
       { label: 'Rename', icon: 'pencil', run: () => startRename(`account:${a.id}`, a.name) },
@@ -259,12 +264,8 @@
                 <span>Couldn’t sync: {s.lastError}</span>
               {:else if link.paused}
                 Paused. Nothing syncs until you resume.
-              {:else if s.lastOk}
-                Last synced {relativeTime(s.lastOk)}.{#if s.nextAt}&#32;Next sync {relativeTime(
-                    s.nextAt,
-                  )}.{/if}
               {:else}
-                Not synced yet.
+                {synced(s)}
               {/if}
             </span>
           </div>
@@ -418,44 +419,13 @@
       {/if}
     </div>
     <div class="acct-actions">
-      {#if phone.on}
-        <IconButton
-          icon="more"
-          label="Actions for {a.name}"
-          size="small"
-          menu
-          onclick={(e: MouseEvent) => menu.show(e, accountMenu(a))}
-        />
-      {:else}
-        <IconButton
-          icon={a.hidden ? 'hidden' : 'eye'}
-          label={a.hidden ? `Show ${a.name}` : `Hide ${a.name}`}
-          size="small"
-          on={a.hidden}
-          onclick={() => void money.saveAccount({ ...$state.snapshot(a), hidden: !a.hidden })}
-        />
-        <IconButton
-          icon="pencil"
-          label="Rename {a.name}"
-          size="small"
-          onclick={() => startRename(key, a.name)}
-        />
-        {#if !a.linkId}
-          <IconButton
-            icon="upload"
-            label="Import into {a.name}"
-            size="small"
-            onclick={() => openImport(a.id)}
-          />
-          <IconButton
-            icon="trash"
-            label="Delete {a.name}"
-            size="small"
-            danger
-            onclick={() => void money.deleteAccount(a.id)}
-          />
-        {/if}
-      {/if}
+      <IconButton
+        icon="more"
+        label="Actions for {a.name}"
+        size="small"
+        menu
+        onclick={(e: MouseEvent) => menu.show(e, accountMenu(a))}
+      />
     </div>
   </li>
 {/snippet}
@@ -546,7 +516,8 @@
     color: var(--fg-subtle);
   }
   .acct:hover .acct-actions,
-  .acct:focus-within .acct-actions {
+  .acct:focus-within .acct-actions,
+  .acct-actions:has(:global([aria-expanded='true'])) {
     opacity: 1;
   }
   .acct-main {
@@ -591,14 +562,8 @@
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
-  /* As wide on a row with two buttons as on one with four, so the amounts
-     stand in one column. */
   .acct-actions {
     flex: none;
-    display: flex;
-    justify-content: flex-end;
-    width: calc(4 * 28px + 3 * 2px);
-    gap: 2px;
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
@@ -641,12 +606,8 @@
 
   /* ── A phone ──────────────────────────────────────────────────────────
      A bank is its name and how it is doing, with its buttons on a row under
-     that; an account is its name and balance, with its four buttons on a row
-     under them, shown at a finger's size and not on hover; the form to start
-     one is a column. */
-  :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-  }
+     that; an account is its name, its balance and its ⋯ at a finger's size,
+     shown and not on hover; the form to start one is a column. */
   :global([data-phone]) .card {
     padding: var(--sp-4);
   }
@@ -675,7 +636,6 @@
     min-height: 36px;
   }
   :global([data-phone]) .acct-actions {
-    width: auto;
     margin-right: calc(var(--sp-3) * -1);
     opacity: 1;
   }

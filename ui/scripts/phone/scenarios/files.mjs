@@ -110,6 +110,9 @@ const openPhoto = (n) => async (ctx) => {
 
 const SELECTED = 'Actions for the selected files'
 const THIS_FILE = 'Actions for this file'
+/** The pane for one picked file: beside a pointer its details' own, which has
+ *  everything; a phone's is the selection's. */
+const ONE = () => (desktop() ? THIS_FILE : SELECTED)
 
 /** A long press: Android sends `contextmenu` at the finger. */
 async function longPress(page, selector) {
@@ -131,19 +134,30 @@ async function longPress(page, selector) {
 const menuItem = (page, name) =>
   page.locator('[role=menu] [role^=menuitem]').filter({ hasText: name }).first()
 
-/** A file picked, to act on: a click on a desktop, the picking circle on a
- *  phone. */
-const pickFile = (name) => async (ctx) => {
-  if (desktop()) await fileTile(ctx.page, name).click()
-  else {
-    const circle = ctx.page.getByRole('button', { name: `Select ${name}` }).first()
-    // WebKit's own scroll for a tap does not reach into the list's scroller
-    // when the tile is below the fold; a finger would simply scroll.
-    await circle.scrollIntoViewIfNeeded()
-    await press(circle)
+/** A file picked, to act on: a click on a desktop (with Ctrl for one `more`),
+ *  the picking circle on a phone. */
+const pickFile =
+  (name, more = false) =>
+  async (ctx) => {
+    if (desktop()) await fileTile(ctx.page, name).click({ modifiers: more ? ['Control'] : [] })
+    else {
+      const circle = ctx.page.getByRole('button', { name: `Select ${name}` }).first()
+      // A grid's circles are there once one file is picked: the first is a long
+      // press, which raises its menu too.
+      if ((await circle.count()) === 0) {
+        await fileTile(ctx.page, name).dispatchEvent('contextmenu')
+        await ctx.settle()
+        await ctx.page.keyboard.press('Escape')
+        await ctx.settle()
+        return
+      }
+      // WebKit's own scroll for a tap does not reach into the list's scroller
+      // when the tile is below the fold; a finger would simply scroll.
+      await circle.scrollIntoViewIfNeeded()
+      await press(circle)
+    }
+    await ctx.settle()
   }
-  await ctx.settle()
-}
 
 /** Do something from the list bar: the top bar's button on a phone, the same
  *  button in the bar over the list on a desktop. */
@@ -363,7 +377,7 @@ const scenarios = [
     run: async (ctx) => {
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
-      await pickFile(SECOND())(ctx)
+      await pickFile(SECOND(), true)(ctx)
     },
   },
   {
@@ -378,7 +392,7 @@ const scenarios = [
     run: async (ctx) => {
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
-      await paneMore(ctx, SELECTED)
+      await paneMore(ctx, ONE())
     },
   },
   {
@@ -386,7 +400,7 @@ const scenarios = [
     run: async (ctx) => {
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
-      await pickFile(SECOND())(ctx)
+      await pickFile(SECOND(), true)(ctx)
       await paneAction(ctx.page, 'move', 'Move', SELECTED)
       await ctx.settle(600)
     },
@@ -396,7 +410,7 @@ const scenarios = [
     run: async (ctx) => {
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
-      await paneAction(ctx.page, 'tag', 'Tag…', SELECTED)
+      await paneAction(ctx.page, 'tag', 'Tag…', ONE())
       await ctx.settle()
     },
   },
@@ -406,10 +420,11 @@ const scenarios = [
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
       // A phone's bar has the way out of the selection where the way back is;
-      // a desktop's is the pane's own.
+      // a desktop's is the cross at the end of the row two or more files get.
+      if (desktop()) await pickFile(SECOND(), true)(ctx)
       await press(
         desktop()
-          ? pane(ctx.page, SELECTED).getByRole('button', { name: 'Clear the selection' })
+          ? ctx.page.getByRole('button', { name: 'Clear the selection' }).first()
           : ctx.page.getByRole('button', { name: /^Back to/ }),
       )
       await ctx.settle()
@@ -601,7 +616,8 @@ const scenarios = [
     run: async (ctx) => {
       await goTo('Photos')(ctx)
       if (desktop()) {
-        await press(ctx.page.getByRole('button', { name: /^2025/ }).first())
+        await press(ctx.page.getByRole('button', { name: 'Years' }))
+        await press(menuItem(ctx.page, /^\s*2025/))
       } else {
         await browseBy(ctx)
         await ctx.settle()
@@ -632,10 +648,14 @@ const scenarios = [
     run: async (ctx) => {
       await goTo('Photos')(ctx)
       const tile = ctx.page.locator('[data-tile]').nth(1)
+      // A phone picks with a long press: the circles are there once one is.
       if (desktop()) await tile.locator('.hit').click()
-      else await press(tile.getByRole('button', { name: 'Select' }))
+      else {
+        await longPress(ctx.page, '[data-tile] .hit')
+        await ctx.page.keyboard.press('Escape')
+      }
       await ctx.settle()
-      await paneMore(ctx, SELECTED)
+      await paneMore(ctx, ONE())
     },
   },
   {
@@ -686,7 +706,10 @@ const scenarios = [
           .locator('.hit')
           .click({ modifiers: ['Control'] })
       } else {
-        await press(tiles.nth(1).getByRole('button', { name: 'Select' }))
+        // The first by a long press, which raises its menu; then the circle.
+        await longPress(ctx.page, '[data-tile] .hit')
+        await ctx.page.keyboard.press('Escape')
+        await ctx.settle()
         await press(tiles.nth(3).getByRole('button', { name: 'Select' }))
       }
       await ctx.settle()
@@ -700,7 +723,7 @@ const scenarios = [
       if (desktop()) {
         await tiles.nth(1).locator('.hit').click()
         await ctx.settle()
-        await paneAction(ctx.page, 'album', 'Add to album', SELECTED)
+        await paneAction(ctx.page, 'album', 'Add to album', ONE())
         await ctx.settle()
         // On a desktop the toolbar's Album button is a menu with "New album…"
         // in it, and the picker is the timeline's.
@@ -769,7 +792,11 @@ const scenarios = [
       await ctx.settle(600)
       const tiles = ctx.page.locator('[data-tile]')
       if (desktop()) await tiles.nth(1).locator('.hit').click()
-      else await press(tiles.nth(1).getByRole('button', { name: 'Select' }))
+      else {
+        await tiles.nth(1).locator('.hit').dispatchEvent('contextmenu')
+        await ctx.settle()
+        await ctx.page.keyboard.press('Escape')
+      }
       await ctx.settle()
     },
   },

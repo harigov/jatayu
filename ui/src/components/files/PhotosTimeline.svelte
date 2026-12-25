@@ -49,6 +49,7 @@
     type MoveKey,
     type Zoom,
   } from '../../lib/files/photos'
+  import { dateFormat } from '../../lib/format'
   import type { FileEntry, FileId } from '../../lib/types'
   import AlbumPicker from './AlbumPicker.svelte'
   import FileThumb from './FileThumb.svelte'
@@ -131,6 +132,17 @@
   const selected = $derived(new Set(files.selection))
   const selecting = $derived(files.selection.length > 0)
   const viewing = $derived(viewerId ? (at.get(viewerId) ?? -1) : -1)
+
+  /** A day's heading is as wide as its pictures in the row. Under this, the
+   *  weekday, the month in full and the count do not fit. */
+  const ROOMY = 170
+  const headingWidth = (count: number) => Math.min(count, layout.cols) * (layout.cell + GAP) - GAP
+  function shortDay(index: number): string {
+    const at = new Date(shown[index]?.when ?? '')
+    return Number.isNaN(at.getTime())
+      ? 'No date'
+      : dateFormat({ day: 'numeric', month: 'short' }).format(at)
+  }
 
   /** The items drawn now, `[lo, hi)`: the Tab stop has to be one of them. */
   const span = $derived.by(() => {
@@ -439,9 +451,17 @@
             <span class="n">{line.count.toLocaleString()}</span>
           </h2>
         {:else if line.kind === 'day'}
-          <h3 class="day" style="top: {line.top}px; height: {line.height}px">
-            {line.label}
-            <span class="n">{line.count.toLocaleString()}</span>
+          {@const wide = headingWidth(line.count)}
+          <h3
+            class="day"
+            title={wide < ROOMY ? line.label : undefined}
+            style="top: {line.top}px; height: {line.height}px; left: calc(var(--pad) + {line.col *
+              (layout.cell + GAP)}px); width: {wide}px"
+          >
+            <span class="when">
+              {wide < ROOMY && line.label.length > 10 ? shortDay(line.first) : line.label}
+            </span>
+            {#if wide >= ROOMY}<span class="n">{line.count.toLocaleString()}</span>{/if}
           </h3>
         {:else if line.kind === 'row'}
           <div class="row" style="top: {line.top}px; height: {layout.cell}px">
@@ -583,7 +603,11 @@
     font-weight: 600;
     letter-spacing: var(--track-title);
   }
+  /* Its own place along the row, set where it is drawn. */
   .day {
+    right: auto;
+    overflow: hidden;
+    white-space: nowrap;
     font-size: var(--text-sm);
     font-weight: 600;
     color: var(--fg-muted);
@@ -724,10 +748,14 @@
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────
-     A tap opens a picture, so picking is the circle in its corner: a ring
-     always, filled once picked, with a finger's room round it (inside the
-     tile, which clips what is outside it). The favourite shows only where
+     A tap opens a picture, and picking starts with a long press (or Select
+     all in the ⋯). Once something is picked each tile has a ring in its
+     corner, filled once picked, with a finger's room round it (inside the
+     tile, which clips what is outside it). The favorite shows only where
      there is one; the toolbar's bar is where it is given. */
+  :global([data-phone]) .canvas:not(.selecting) .check {
+    display: none;
+  }
   :global([data-phone]) .check {
     top: 4px;
     left: 4px;

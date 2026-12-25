@@ -15,7 +15,7 @@
 // The phone's half exists only on a phone, so those scenarios stop at the
 // settings page on a desktop.
 
-import { back, barAction, barView, menuRow, openSearch, press } from '../helpers.mjs'
+import { back, barAction, barView, listAction, menuRow, openSearch, press } from '../helpers.mjs'
 
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
@@ -195,7 +195,9 @@ export default {
     {
       name: 'arrange',
       run: async ({ page, settle }) => {
-        await barAction(page, 'arrange', 'Arrange this page')
+        await barAction(page, 'arrange', 'Arrange this page', () =>
+          listAction(page, 'arrange', 'Arrange this page'),
+        )
         await settle()
       },
     },

@@ -16,6 +16,7 @@
   // A source left at its own priority and Auto is not written at all, so a
   // better default later reaches everybody who never chose.
 
+  import Icon from '../../ui/Icon.svelte'
   import { untrack } from 'svelte'
   import { notices } from '../../../lib/notices/notices.svelte'
   import type {
@@ -248,6 +249,7 @@
             <span class="set-hint">{s.about}</span>
           </span>
           <span class="set-value">{s.ownAction ? 'Where you are' : summary(s)}</span>
+          <span class="set-go turn"><Icon name="chevron" size={14} /></span>
         </summary>
         <div class="set-rows choices">
           {#if s.ownAction}
@@ -322,6 +324,17 @@
   .source > summary::-webkit-details-marker {
     display: none;
   }
+  .turn {
+    transition: transform var(--fast) var(--ease);
+  }
+  .source[open] > summary > .turn {
+    transform: rotate(90deg);
+  }
+  /* The chevron stays at the end of the line, beside what the source is set
+     to. */
+  .source > summary {
+    flex-wrap: nowrap;
+  }
   .source > summary:hover {
     background: var(--bg-hover);
   }
@@ -331,8 +344,15 @@
   }
   /* A phone: what a source is set to is under its words on every row, not on
      some, and the choices keep the card's whole width. */
+  :global([data-phone]) .source > summary {
+    flex-wrap: wrap;
+  }
   :global([data-phone]) .source > summary .set-words {
-    flex-basis: 100%;
+    flex-basis: calc(100% - 40px);
+  }
+  /* Beside the name, with what it is set to under them both. */
+  :global([data-phone]) .source > summary .set-value {
+    order: 1;
   }
   :global([data-phone]) .choices {
     padding-left: 0;

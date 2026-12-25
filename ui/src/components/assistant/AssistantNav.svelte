@@ -7,14 +7,13 @@
   // last spoken in, because "the one from yesterday" is how anybody goes
   // looking for one.
   //
-  // Rows sit above the list, and only when they have something to say:
-  // what the routines did since anybody looked, what is waiting for an
-  // answer, and the notices that need one. They are the other half of the
-  // count on the app bar -- pressing Assistant because of a number has to
-  // lead somewhere the number can be cleared -- and they open the Settings
-  // tab that holds it. "Needs you" is the notices router's: questions and
-  // decisions from any source, the agents it follows among them, answered
-  // under Settings → Activity.
+  // The app's four standing pages are under the list, always there: what the
+  // routines did, suggestions waiting for an answer, routines, memory. The
+  // first two are half of the count on the app bar -- pressing Assistant
+  // because of a number has to lead somewhere the number can be cleared.
+  // "Needs you" is above the list, and only when there is something: the
+  // notices router's questions and decisions from any source, the agents it
+  // follows among them, answered under Settings → Activity.
 
   import { onMount } from 'svelte'
   import { threadGroups } from '../../lib/assistant/agent'
@@ -40,8 +39,8 @@
   // The "Needs you" count is kept current while the sidebar is on screen:
   // notices are polled, not pushed, so something has to be looking.
   onMount(() => notices.use())
-  // Less the questions on screen right now: this row sits under "While you
-  // were away", and a card in front of them is not something they missed.
+  // Less the questions on screen right now: a card in front of somebody is
+  // not something they missed.
   const needsYou = $derived(notices.awayCount)
 
   const groups = $derived(threadGroups(agent.threads))
@@ -148,42 +147,16 @@
     disabled={agent.busy || !agent.ready}
   />
 
-  {#if didUnseen > 0 || (app.supportsProposals && proposals.unseen > 0) || needsYou > 0}
-    <SideHead label="While you were away" />
-    <!-- Badged counts: these rows are here only because something is
-         unseen, and they are the app bar's count broken down -- the number
-         somebody pressed Assistant to find. -->
-    {#if didUnseen > 0}
-      <SideRow
-        label="What Jatayu did"
-        icon="inbox"
-        selected={assistant.pane === 'runs'}
-        current={assistant.pane === 'runs'}
-        count={didUnseen}
-        onclick={() => openPane('runs')}
-      />
-    {/if}
-    {#if app.supportsProposals && proposals.unseen > 0}
-      <SideRow
-        label="Suggestions"
-        icon="tick"
-        selected={assistant.pane === 'proposals'}
-        current={assistant.pane === 'proposals'}
-        count={proposals.unseen}
-        onclick={() => openPane('proposals')}
-      />
-    {/if}
-    {#if needsYou > 0}
-      <!-- Not a pane of this app: its panes are the four standing ones. It
-           opens Settings at the notices that need an answer. -->
-      <SideRow
-        label="Needs you"
-        icon="bell"
-        count={needsYou}
-        strong
-        onclick={() => panels.openSettings('activity', 'needs')}
-      />
-    {/if}
+  {#if needsYou > 0}
+    <!-- Not a pane of this app: its panes are the four at the foot. It opens
+         Settings at the notices that need an answer. -->
+    <SideRow
+      label="Needs you"
+      icon="bell"
+      count={needsYou}
+      strong
+      onclick={() => panels.openSettings('activity', 'needs')}
+    />
   {/if}
 
   {#each groups as group (group.label)}
@@ -206,7 +179,30 @@
   {/each}
 </nav>
 
+<!-- The app's standing pages, always in the same place. The first two count
+     what nobody has looked at yet: with "Needs you" they are the app bar's
+     number broken down, and looking is what clears them. -->
 <footer class="foot">
+  <SideRow
+    label="What Jatayu did"
+    icon="inbox"
+    size={16}
+    selected={assistant.pane === 'runs'}
+    current={assistant.pane === 'runs'}
+    count={didUnseen || null}
+    onclick={() => openPane('runs')}
+  />
+  {#if app.supportsProposals}
+    <SideRow
+      label="Suggestions"
+      icon="tick"
+      size={16}
+      selected={assistant.pane === 'proposals'}
+      current={assistant.pane === 'proposals'}
+      count={proposals.unseen || null}
+      onclick={() => openPane('proposals')}
+    />
+  {/if}
   <SideRow
     label="Routines"
     icon="clock"

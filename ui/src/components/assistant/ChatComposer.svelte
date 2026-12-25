@@ -129,6 +129,9 @@
    */
   function fit() {
     if (!box) return
+    // Set here, not by the markup: the box has to be its new width before it
+    // is measured, and the markup is not there yet when this runs.
+    box.parentElement?.toggleAttribute('data-stacked', phone.on && draft !== '')
     const max = variant === 'page' ? 240 : 160
     const width = box.clientWidth
     const rows = box.rows
@@ -598,7 +601,7 @@
         bind:value={draft}
         onkeydown={onKeydown}
         onpaste={onPaste}
-        placeholder="Ask or tell Jatayu anything…"
+        placeholder="Ask Jatayu…"
         rows={1}
         aria-label="Message Jatayu"
       ></textarea>
@@ -781,7 +784,7 @@
      page, and it sits where the conversation is. */
   :global(.thread:where(.page)) .composer {
     width: 100%;
-    max-width: 760px;
+    max-width: calc(var(--page-narrow) + var(--sp-6) * 2);
     margin: 0 auto;
     padding: 0 var(--sp-6) var(--sp-5);
     border-top: 0;
@@ -808,6 +811,8 @@
   }
   textarea {
     flex: 1;
+    /* It is measured the moment its width changes, so nothing eases here. */
+    transition: none;
     resize: none;
     min-height: calc(1lh + 12px);
     overflow-y: hidden;
@@ -864,6 +869,21 @@
   }
   :global([data-phone]) textarea {
     padding: 11px 0;
+  }
+  /* Once something is typed the words take the box's whole width, on a line
+     of their own, and the buttons stand under them: beside three thumb-sized
+     buttons a sentence is a column of two words. */
+  :global([data-phone]) .compose:global([data-stacked]) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  :global([data-phone]) .compose:global([data-stacked]) textarea {
+    order: -1;
+    flex-basis: 100%;
+    padding-inline: var(--sp-2);
+  }
+  :global([data-phone]) .compose:global([data-stacked]) textarea + :global(*) {
+    margin-left: auto;
   }
   :global([data-phone]) .compose :global(.icon-button),
   :global([data-phone]) .send {

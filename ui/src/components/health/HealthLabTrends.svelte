@@ -15,6 +15,7 @@
   // decide what is healthy.
 
   import { health } from '../../lib/health/health.svelte'
+  import { labPage } from '../../lib/health/lab-page.svelte'
   import {
     HEALTH_ACCENT,
     formatNumber,
@@ -30,6 +31,7 @@
   import type { TopBarAction } from '../../lib/ui/topbar'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
+  import DateField from '../ui/DateField.svelte'
   import DetailShell from '../ui/DetailShell.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import HealthLine from './HealthLine.svelte'
@@ -139,6 +141,10 @@
     openKey === null ? null : (health.labTrends.find((t) => t.key === openKey) ?? null),
   )
   const results = $derived(trend ? [...trend.results].sort(newest) : [])
+  $effect(() => {
+    labPage.open = trend !== null
+    return () => (labPage.open = false)
+  })
   /** The numeric results, oldest first, for the chart. */
   const points = $derived(
     results
@@ -368,7 +374,10 @@
   }
   const spec = $derived<ActionPaneSpec>({
     back: phone.on ? undefined : { label: 'All tests', run: () => (openKey = null) },
-    main: addResult,
+    title: trend?.name,
+    detail: trend ? `${trend.unit || 'No unit'} · ${plural(results.length, 'result')}` : undefined,
+    // The form that is already up is not started over.
+    main: { ...addResult, word: 'Add result', disabled: draft !== null },
     voice: askByVoice(),
     actions: [],
   })
@@ -410,6 +419,7 @@
         <label class="f wide">
           <span>Test</span>
           <input
+            class="field"
             bind:value={draft.name}
             list="lab-names"
             autocomplete="off"
@@ -419,47 +429,52 @@
         </label>
         <label class="f">
           <span>Result</span>
-          <input bind:value={draft.result} autocomplete="off" inputmode="decimal" />
+          <input class="field" bind:value={draft.result} autocomplete="off" inputmode="decimal" />
         </label>
         <label class="f">
           <span>Unit</span>
-          <input bind:value={draft.unit} autocomplete="off" />
+          <input class="field" bind:value={draft.unit} autocomplete="off" />
         </label>
         <label class="f">
           <span>Range low</span>
-          <input bind:value={draft.refLow} autocomplete="off" inputmode="decimal" />
+          <input class="field" bind:value={draft.refLow} autocomplete="off" inputmode="decimal" />
         </label>
         <label class="f">
           <span>Range high</span>
-          <input bind:value={draft.refHigh} autocomplete="off" inputmode="decimal" />
+          <input class="field" bind:value={draft.refHigh} autocomplete="off" inputmode="decimal" />
         </label>
         <label class="f wide">
           <span>Range as printed</span>
-          <input bind:value={draft.refText} autocomplete="off" placeholder="e.g. 0.4 – 4.0" />
+          <input
+            class="field"
+            bind:value={draft.refText}
+            autocomplete="off"
+            placeholder="e.g. 0.4 – 4.0"
+          />
         </label>
         <label class="f">
           <span>Flag</span>
-          <select bind:value={draft.flag}>
+          <select class="field" bind:value={draft.flag}>
             {#each FLAGS as f (f.value)}
               <option value={f.value}>{f.label}</option>
             {/each}
           </select>
         </label>
-        <label class="f">
+        <div class="f">
           <span>Collected</span>
-          <input type="date" bind:value={draft.collected} />
-        </label>
+          <DateField bind:value={draft.collected} required label="Collected" />
+        </div>
         <label class="f">
           <span>Test code</span>
-          <input bind:value={draft.code} autocomplete="off" />
+          <input class="field" bind:value={draft.code} autocomplete="off" />
         </label>
         <label class="f wide">
           <span>Lab</span>
-          <input bind:value={draft.lab} autocomplete="off" placeholder="Who ran it" />
+          <input class="field" bind:value={draft.lab} autocomplete="off" placeholder="Who ran it" />
         </label>
         <label class="f wider">
           <span>Note</span>
-          <input bind:value={draft.note} autocomplete="off" />
+          <input class="field" bind:value={draft.note} autocomplete="off" />
         </label>
       </div>
       {#if problem && !phone.on}<p class="error" role="alert">{problem}</p>{/if}
@@ -481,22 +496,26 @@
   {/each}
 </datalist>
 
-<DetailShell spec={trend && !draft && spec} label="Actions for this test">
+<!-- A phone's form has its own bar at the top, so the pane steps aside
+     there; beside a pointer it stays, as the page's title row. -->
+<DetailShell spec={trend && !(phone.on && draft) && spec} label="Actions for this test">
   <div class="trends scroll">
-    <div class="page">
+    <div class="page-column trends-page" class:narrow={!trend}>
       {#if trend}
-        <div class="d-head">
-          <div class="pane-titles">
+        {#if phone.on}
+          <div class="pane-titles d-head">
             <h2 class="pane-title">{trend.name}</h2>
             <span class="pane-sub">
               {trend.unit || 'No unit'} · {plural(results.length, 'result')}
             </span>
           </div>
-        </div>
+        {/if}
 
         {@render editor()}
 
-        {#if series.length > 0}
+        {#if series.length === 1}
+          <p class="hint one">One result with a number so far. A chart appears with the second.</p>
+        {:else if series.length > 1}
           <figure class="chart" aria-label="{trend.name} over time">
             <HealthLine
               {series}
@@ -587,13 +606,10 @@
               or add one yourself.
             {/snippet}
             {#snippet action()}
-              <button class="btn btn-primary" onclick={startAdd}>Add a result</button>
+              <button class="btn btn-outline" onclick={startAdd}>Add a result</button>
             {/snippet}
           </EmptyState>
         {:else if rows.length > 0}
-          <div class="l-head">
-            <span class="eyebrow">Tests</span>
-          </div>
           <div class="cols" aria-hidden="true">
             <span>Test</span>
             <span>Latest</span>
@@ -619,7 +635,9 @@
                     {/if}
                   </span>
                   <span class="t-date">{latest ? dateText(latest.collected) : ''}</span>
-                  <span class="t-count">{plural(t.results.length, 'result')}</span>
+                  <span class="t-count" class:single={t.results.length === 1}>
+                    {plural(t.results.length, 'result')}
+                  </span>
                 </button>
               </li>
             {/each}
@@ -639,24 +657,14 @@
     overflow-y: auto;
     container-type: inline-size;
   }
-  .page {
+  .trends-page {
     flex: 1 0 auto;
-    width: 100%;
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
     gap: var(--sp-3);
+  }
+  .one {
+    margin: 0;
   }
 
-  .l-head,
-  .d-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-  }
   /* The list: a quiet header over rows of the same four columns. */
   .cols,
   .test {
@@ -665,18 +673,32 @@
     align-items: center;
     gap: var(--sp-3);
   }
+  /* The rows hang their own padding outside the page's edge, so their words
+     stand on it; the header is as wide as they are, so the columns agree. */
   .cols {
-    padding: 0 var(--sp-5);
+    margin: 0 calc(-1 * var(--sp-3));
+    padding: 0 var(--sp-3);
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--fg-subtle);
+  }
+  /* Wider than the column by what hangs outside it, which the column's own
+     `width: 100%` would not allow. */
+  /* A heading takes the spare room along a row (`.pane-titles`); down this
+     column that was a blank half screen. */
+  .trends-page > .d-head {
+    flex: none;
+  }
+  .trends-page > .cols,
+  .trends-page > .tests {
+    width: auto;
   }
   .end,
   .t-count {
     text-align: right;
   }
   .tests {
-    margin: 0;
+    margin: 0 calc(-1 * var(--sp-3));
     padding: 0;
     list-style: none;
     display: flex;
@@ -684,6 +706,8 @@
     gap: 2px;
   }
   .test {
+    width: 100%;
+    margin: 0;
     padding: var(--sp-3);
   }
   .t-name {
@@ -743,6 +767,14 @@
     width: 100%;
     border-collapse: collapse;
     font-size: var(--text-sm);
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: 0;
+  }
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
   }
   th {
     padding: var(--sp-2) var(--sp-3);
@@ -822,24 +854,9 @@
     font-weight: 500;
     color: var(--fg-subtle);
   }
-  .editor input,
-  .editor select {
-    width: 100%;
-    min-width: 0;
-    padding: 6px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font: inherit;
+  .editor .field {
+    height: var(--ctl);
     font-size: var(--text-sm);
-    user-select: text;
-  }
-  .editor input:focus,
-  .editor select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
   }
   .editor .error {
     margin: 0;
@@ -856,19 +873,23 @@
     }
     .test {
       grid-template-columns: minmax(0, 1fr) auto;
-      row-gap: var(--sp-1);
+      row-gap: 2px;
     }
     .t-latest {
-      grid-column: 1 / -1;
-      grid-row: 2;
+      grid-column: 2;
+      grid-row: 1;
+      justify-content: flex-end;
     }
     .t-date {
       grid-column: 1;
-      grid-row: 3;
+      grid-row: 2;
     }
     .t-count {
       grid-column: 2;
-      grid-row: 1;
+      grid-row: 2;
+    }
+    .t-count.single {
+      display: none;
     }
     .fields {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -884,17 +905,11 @@
      -- date, value, then what the reference and the source were -- rather
      than five columns in a box that scrolls sideways; the form's fields
      are a finger tall. */
-  :global([data-phone]) .page {
-    padding-inline: var(--sp-3);
-  }
-  :global([data-phone]) .d-head .pane-titles {
-    padding-inline: var(--sp-2);
-  }
   :global([data-phone]) .d-head .pane-title {
     white-space: normal;
   }
   :global([data-phone]) .test {
-    min-height: 64px;
+    min-height: 56px;
   }
   :global([data-phone]) table,
   :global([data-phone]) tbody,
@@ -959,8 +974,7 @@
   :global([data-phone]) .editor {
     padding: var(--sp-3);
   }
-  :global([data-phone]) .editor input,
-  :global([data-phone]) .editor select {
-    min-height: 40px;
+  :global([data-phone]) .editor .field {
+    height: 44px;
   }
 </style>

@@ -55,6 +55,7 @@
   <MenuPanel
     items={menu.items}
     at={menu.at}
+    under={menu.under}
     onclose={() => menu.close()}
     onexit={() => menu.close()}
     ondismiss={() => menu.close(false)}

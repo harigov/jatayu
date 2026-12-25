@@ -2,7 +2,8 @@
   // The bar over the Files list, and over Photos and Albums too: where this is
   // (the folder's path, with every step a way back), how it is sorted and laid
   // out, whether hidden files show, and the ways to add. When files are
-  // selected the action pane gives what can be done to them -- a different set
+  // selected the action pane takes the title row's place beside a pointer, so
+  // that nothing under it moves, and gives what can be done to them -- a different set
   // in the trash and under Missing, where what the files need is getting back,
   // not tagging -- and, over pictures, what only a picture can be: left out of
   // the timeline, stacked, an album's cover.
@@ -41,6 +42,7 @@
   import type { FileSort, FolderInfo } from '../../lib/types'
   import ActionPane from '../ui/ActionPane.svelte'
   import Icon from '../ui/Icon.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
@@ -99,12 +101,6 @@
         return [count, days > 0 ? `deleted after ${plural(days, 'day')}` : '']
           .filter(Boolean)
           .join(' · ')
-      case 'missing':
-        return [count, 'not found in the folder; your tags and captions are kept']
-          .filter(Boolean)
-          .join(' · ')
-      case 'unused':
-        return [count, 'not attached to any entry, note or message'].filter(Boolean).join(' · ')
       default:
         return count
     }
@@ -202,15 +198,18 @@
   const allHidden = $derived(chosen.length > 0 && chosen.every((f) => f.hidden))
   const stacked = $derived(chosen.some((f) => f.stack || stackSize(f, files.page?.stackCounts) > 0))
 
+  /** Whether the selection has its own row. One file beside its details does
+   *  not: the details' pane has everything, and two bars would say it twice. */
+  const picked = $derived(
+    ids.length > 0 && (phone.on || ids.length > 1 || files.focused !== ids[0]),
+  )
+
   /** What the action pane offers for what is selected, the most wanted first.
    *  What only a picture can be comes after the rest, in Photos and Albums. */
   const paneSpec = $derived.by((): ActionPaneSpec => {
-    // A phone's way back is in its top bar.
-    const back = phone.on ? undefined : { label: 'Clear the selection', run: clearAll }
     if (view === 'trash') {
       return {
         selected: ids.length,
-        back,
         actions: [
           {
             id: 'restore',
@@ -231,7 +230,6 @@
     if (view === 'missing') {
       return {
         selected: ids.length,
-        back,
         actions: [
           ids.length === 1 && {
             id: 'restore-backup',
@@ -252,7 +250,6 @@
     const pictures = view === 'photos' || view === 'albums'
     return {
       selected: ids.length,
-      back,
       main: one && {
         id: 'open',
         label: 'Open',
@@ -432,10 +429,24 @@
         }
       : undefined,
     actions: [
-      browsing && { id: 'new-folder', label: 'New folder', icon: 'folder', run: newFolder },
+      browsing && {
+        id: 'new-folder',
+        label: 'New folder',
+        icon: 'folder',
+        tucked: true,
+        run: newFolder,
+      },
     ],
     more: () =>
       tidyMenu([
+        phone.on &&
+          view !== 'photos' &&
+          view !== 'albums' &&
+          files.visibleFiles.length > 0 && {
+            label: 'Select all',
+            icon: 'check',
+            run: () => files.selectAll(),
+          },
         view === 'trash' &&
           (files.status?.usage.trashedFiles ?? 0) > 0 && {
             label: 'Delete all forever…',
@@ -534,10 +545,11 @@
   }
 </script>
 
-<!-- The steps above the folder you are in: a way back, and where a file can be
-     dropped. A phone has the way up in its top bar. -->
-{#if browsing && trail.length > 0}
-  <nav class="crumbs desktop-only" aria-label="Folder">
+<!-- Inside a folder the line under the title is the path: every step a way
+     back, and a place a file can be dropped. A phone has the way up in its top
+     bar. -->
+{#snippet path()}
+  <nav class="crumbs" aria-label="Folder">
     <button
       class="crumb"
       class:drop={over === ''}
@@ -552,7 +564,7 @@
       }}>{TITLES.browse}</button
     >
     {#if hiddenAbove}
-      <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
+      <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={11} /></span>
       <button
         class="crumb"
         aria-label={hiddenAbove.name}
@@ -560,7 +572,7 @@
       >
     {/if}
     {#each shownTrail.slice(0, -1) as c (c.path)}
-      <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
+      <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={11} /></span>
       <button
         class="crumb"
         class:drop={over === c.path}
@@ -575,18 +587,32 @@
         }}>{c.name}</button
       >
     {/each}
+    {#if sub}<span class="counted">· {sub}</span>{/if}
   </nav>
-{/if}
+{/snippet}
 
-<!-- Photos have their bar in `PhotosBar`; an open album heads itself, in `AlbumsView`. -->
 {#if view !== 'photos' && !inAlbum}
-  <ListBar spec={listSpec} />
+  <!-- Photos have their bar in `PhotosBar`; an open album heads itself, in
+       `AlbumsView`. -->
+  <div class="bar" inert={(picked && !phone.on) || undefined}>
+    <ListBar spec={listSpec} under={browsing && trail.length > 0 && !phone.on ? path : undefined} />
+  </div>
 {/if}
 
 <!-- On a phone the details page has its own pane (`FileInspector`), and two
      would be stacked in one place. -->
-{#if ids.length > 0 && !(phone.on && details.isOpen('files'))}
-  <ActionPane spec={paneSpec} label="Actions for the selected files" />
+{#if picked && !(phone.on && details.isOpen('files'))}
+  {#if phone.on}
+    <ActionPane spec={paneSpec} label="Actions for the selected files" />
+  {:else}
+    <!-- Over the title row, whichever view drew it. -->
+    <div class="chosen">
+      <div class="chosen-pane">
+        <ActionPane spec={paneSpec} label="Actions for the selected files" />
+      </div>
+      <IconButton icon="close" label="Clear the selection" onclick={clearAll} />
+    </div>
+  {/if}
 {/if}
 
 {#if filesUi.name}
@@ -666,17 +692,33 @@
 {/if}
 
 <style>
-  /* The path: every step but the last is a way back, the last is the heading. */
+  .bar {
+    flex: none;
+  }
+  .chosen {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    height: var(--header-h);
+    padding-right: var(--sp-4);
+    background: var(--stage);
+  }
+  .chosen-pane {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* The path: every step is a way back, the folder itself is the heading. */
   .crumbs {
     display: flex;
     align-items: center;
-    gap: 2px;
-    flex: none;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    padding: var(--sp-3) var(--sp-4) 0;
-    margin-bottom: calc(var(--sp-2) * -1);
   }
   .crumb {
     flex: 0 1 auto;
@@ -684,11 +726,12 @@
     max-width: 14em;
     overflow: hidden;
     text-overflow: ellipsis;
-    padding: 0 var(--sp-1);
+    padding: 0 2px;
     border-radius: var(--radius-sm);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--fg-subtle);
+  }
+  /* Its words start where the title's do. */
+  .crumb:first-child {
+    margin-left: -2px;
   }
   .crumb:hover:not(:disabled) {
     background: var(--bg-hover);
@@ -705,6 +748,10 @@
     align-self: center;
     display: flex;
     color: var(--fg-faint);
+  }
+  .counted {
+    flex: none;
+    margin-left: var(--sp-1);
   }
 
   /* The two questions. */

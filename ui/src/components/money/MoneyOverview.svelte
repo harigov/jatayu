@@ -67,7 +67,7 @@
 </script>
 
 <div class="overview scroll" use:pullToRefresh={{ refresh: () => money.syncNow() }}>
-  <div class="page">
+  <div class="page page-column">
     {#if needsYou}
       <section class="card page-card" aria-labelledby="ov-attention">
         <h2 class="eyebrow" id="ov-attention">Needs you</h2>
@@ -109,7 +109,7 @@
                   >{plural(uncategorized.count, 'transaction needs', 'transactions need')} a category</b
                 >
                 <span class="why">
-                  {formatMoney(uncategorized.spent, currency)} of {monthLabel(thisMonth())}'s
+                  {formatMoney(uncategorized.spent, currency)} of {monthLabel(thisMonth())}’s
                   spending has no budget.
                 </span>
               </span>
@@ -143,17 +143,6 @@
     min-height: 0;
     overflow-y: auto;
   }
-  .page {
-    /* Wider than a page of words: a dozen cards, two and three abreast. */
-    max-width: 84rem;
-    margin: 0 auto;
-    /* The cards' edge stands under the title. */
-    padding: var(--sp-2) var(--sp-4) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-5);
-  }
-
   .card {
     display: flex;
     flex-direction: column;
@@ -223,10 +212,6 @@
 
   /* ── A phone ──────────────────────────────────────────────────────────
      What needs you is a line of words with its button under it. */
-  :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-    gap: var(--sp-4);
-  }
   :global([data-phone]) .attention li {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

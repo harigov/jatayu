@@ -74,6 +74,8 @@
   {#each APP_ORDER.filter((s) => APPS[s].supported(app)) as s (s)}
     <SwitchRow
       label={APPS[s].label}
+      symbol={APPS[s].symbol}
+      tint="var(--app-{s})"
       hint={s === 'journal' ? `${APPS[s].about} Always on.` : APPS[s].about}
       checked={!onboarding.isAppOff(s)}
       disabled={s === 'journal' || onboarding.busy}

@@ -15,6 +15,8 @@
   import { mayNotify } from '../../lib/ui/notify.svelte'
   import type { HouseRules } from '../../lib/types'
   import HouseRulesRows from '../brief/HouseRulesRows.svelte'
+  import Fold from '../settings/Fold.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import Stage from './Stage.svelte'
 
   let { done, skip, onback, at, of }: StepProps = $props()
@@ -105,7 +107,7 @@
 >
   <div class="row">
     <label for="fr-time">Ready at</label>
-    <input id="fr-time" class="field" type="time" bind:value={time} />
+    <TimeField id="fr-time" bind:value={time} />
   </div>
   <label class="check-row">
     <input type="checkbox" bind:checked={quiet} />
@@ -117,12 +119,11 @@
   <div class="set-card house">
     <HouseRulesRows {rules} onchange={change} nested show="daysOff" />
   </div>
-  <details class="more">
-    <summary>A few more</summary>
+  <Fold label="A few more" class="extra">
     <div class="set-card house">
       <HouseRulesRows {rules} onchange={change} nested show="more" />
     </div>
-  </details>
+  </Fold>
   {#snippet under()}
     If {here} is asleep at {clock(time)}, the brief is written when it wakes. After {clock(
       addMinutes(time, GRACE),
@@ -139,24 +140,17 @@
     min-height: 44px;
     margin-bottom: var(--sp-3);
   }
-  .row .field {
-    width: auto;
+  .row :global(.field) {
+    width: 9rem;
   }
   .house {
     margin-top: var(--sp-4);
     text-align: left;
   }
-  .more summary {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
+  :global(.fold.extra) {
     margin-top: var(--sp-2);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    cursor: pointer;
   }
-  .more .house {
+  :global(.fold.extra) .house {
     margin-top: 0;
   }
 </style>

@@ -299,7 +299,8 @@ it is, so an app never draws a strip of its own:
 - **The order is fixed**: back (a desktop's; a phone's is in the top bar),
   listen, the main action, voice, the rest, ⋯. A slot the item has no use for
   is left out of the spec and drawn dimmed, so nothing after it moves.
-- **Icons alone.** The label is the tooltip and what is read out. An action
+- **One word.** The main action says its `word` ("Reply", "Join call"); the
+  others are icons, and the label is the tooltip and what is read out. An action
   with the same meaning has the same icon and id in every app: `delete` is
   `trash`, `done` is `tick`, `schedule` is `clock`, `edit` is `pencil`,
   `open` is `link`, `share` is `share`.
@@ -307,16 +308,22 @@ it is, so an app never draws a strip of its own:
   ways to do that same thing, under its chevron.
 - **`voice`** is the item's own speaking where it has some (Mail's reply);
   otherwise `askByVoice()`, which opens the assistant on it.
-- **`actions`** go in order of importance. Those that fit are drawn and the
-  rest are in the ⋯ with the rows of `more`, so nothing is lost. The item's
-  right-click menu will do for `more`: repeats are left out.
+- **`title`** and `detail` are what is open, on a desktop, where the page does
+  not say it: the pane is then the only row over it. On a phone the top bar has
+  them.
+- **`actions`** go in order of importance. A few are drawn (`MOST`: five beside a
+  page, three on a phone, listening and voice among them), what deletes never,
+  and the rest are in the ⋯ with the rows of `more`, so nothing is lost. The
+  item's right-click menu will do for `more`: repeats are left out. On a phone
+  the ⋯ also asks the assistant about the item.
 - **Ticked things**: `selected` is how many, `back` clears them.
 - On a phone the item's `inTopBar` then has only `back`, and a title where the
   page does not say its own name.
 - Forms are not items: a Save and a Cancel stay with the form, and in the top
   bar on a phone.
 
-The bar floats, so the page runs under it. What scrolls ends with
+The assistant's round button is only beside the app selector, so an open item's
+bar has the whole width. The bar floats, so the page runs under it. What scrolls ends with
 `--fab-clear` of room; what is pinned to the foot of a page stands
 `--bar-clear` above it. `scripts/action-pane.test.mjs` fails on a toolbar
 drawn anywhere else.
@@ -739,6 +746,13 @@ Media3's `ExoPlayer`), not by the page: a paused page is suspended within
 seconds and never hears the Play of a headset or the lock screen. The shell
 keeps their progress, goes on to the next and minds the sleep timer while the
 page sleeps. See [plans/native-player.md](plans/native-player.md).
+
+What is playing, a podcast or a page being read aloud, stands in a strip over the
+bottom bar (`PhoneStrip.svelte`): its name, play or pause, and closing it once it
+is paused; a tap on it opens the player. It is 52 pixels high, `--bar-clear`
+counts it while it is there, and nothing of it is in the top bar. It is away
+while the page on the screen is of the thing that plays, which has its own play
+and pause (`on-screen.svelte.ts`).
 
 In Jatayu opened in a phone's browser or from its home screen there is no such
 permission to ask for, and an iPhone may still suspend the page. The page says

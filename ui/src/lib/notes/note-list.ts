@@ -90,6 +90,20 @@ export function rowWhen(note: NoteSummary, sort: NoteSort, now = new Date()): st
   return daysBetween(startOfDay(day), now) === 1 ? friendlyDate(day, now) : rowDate(at, now)
 }
 
+/**
+ * The line of a note's text a row shows, or nothing where it only says the
+ * title again -- a note written without one is titled by its first line.
+ */
+export function rowExcerpt(title: string, excerpt: string): string {
+  const plain = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[\s\p{P}]+/gu, ' ')
+      .trim()
+  const [t, e] = [plain(title), plain(excerpt)]
+  return t && e && (e.startsWith(t) || t.startsWith(e)) ? '' : excerpt
+}
+
 /** How many tags get a chip of their own before the rest go behind "More". */
 export const TOP_TAGS = 6
 

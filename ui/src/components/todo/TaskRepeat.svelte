@@ -64,55 +64,58 @@
   const days = $derived(repeat?.every.kind === 'sinceLastDone' ? repeat.every.days : 7)
 </script>
 
-<select
-  id="d-repeat"
-  class="pick"
-  aria-label="Repeats"
-  {disabled}
-  value={shown}
-  onchange={(e) => choose(e.currentTarget.value as Mode)}
->
-  <option value="none">Does not repeat</option>
-  <option value="calendar">On a schedule</option>
-  <option value="sinceLastDone">A while after it’s done</option>
-</select>
+<div class="repeat">
+  <select
+    id="d-repeat"
+    class="pick field-quiet"
+    aria-label="Repeats"
+    {disabled}
+    value={shown}
+    onchange={(e) => choose(e.currentTarget.value as Mode)}
+  >
+    <option value="none">Does not repeat</option>
+    <option value="calendar">On a schedule</option>
+    <option value="sinceLastDone">A while after it’s done</option>
+  </select>
 
-{#if shown === 'calendar'}
-  <span></span>
-  {#if task.dueDate}
-    <RepeatField value={rule} start={task.dueDate} {disabled} noCount onchange={setRule} />
-  {:else}
-    <p class="hint">Add a due date to repeat on a schedule.</p>
+  {#if shown === 'calendar'}
+    {#if task.dueDate}
+      <RepeatField value={rule} start={task.dueDate} {disabled} noCount onchange={setRule} />
+    {:else}
+      <p class="hint">Add a due date to repeat on a schedule.</p>
+    {/if}
+  {:else if shown === 'sinceLastDone'}
+    <label class="after">
+      <input
+        class="pick num field-quiet"
+        type="number"
+        min="1"
+        max="3650"
+        aria-label="Days after it’s done"
+        {disabled}
+        value={days}
+        onchange={(e) => setDays(e.currentTarget.value)}
+      />
+      <span>{days === 1 ? 'day' : 'days'} after done</span>
+    </label>
   {/if}
-{:else if shown === 'sinceLastDone'}
-  <span></span>
-  <label class="after">
-    <input
-      class="pick num field-quiet"
-      type="number"
-      min="1"
-      max="3650"
-      aria-label="Days after it’s done"
-      {disabled}
-      value={days}
-      onchange={(e) => setDays(e.currentTarget.value)}
-    />
-    <span>{days === 1 ? 'day' : 'days'} after done</span>
-  </label>
-{/if}
-{#if repeat}
-  <span></span>
-  <p class="hint">
-    {repeatLabel(repeat)}. The next one appears when you finish this one.
-  </p>
-{/if}
+  {#if repeat}
+    <p class="hint">
+      {repeatLabel(repeat)}. The next one appears when you finish this one.
+    </p>
+  {/if}
+</div>
 
 <style>
+  .repeat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
   .pick {
     width: 100%;
     min-width: 0;
-    height: var(--ctl-sm);
-    font-size: var(--text-sm);
   }
   .pick:disabled {
     opacity: 0.45;
@@ -135,10 +138,6 @@
     line-height: 1.4;
   }
 
-  :global([data-phone]) .pick {
-    height: 40px;
-    font-size: var(--text-md);
-  }
   :global([data-phone]) .hint {
     font-size: var(--text-sm);
   }

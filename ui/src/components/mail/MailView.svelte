@@ -110,7 +110,6 @@
   import MailThreadDrafts from './MailThreadDrafts.svelte'
   import ThreadRow from './ThreadRow.svelte'
   import PaneResizer from '../ui/PaneResizer.svelte'
-  import PhoneHomeRow from '../ui/PhoneHomeRow.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
 
@@ -252,32 +251,57 @@
     }
   }
 
-  /** The categories over the list: All and the ones shown as tabs, then
-   *  More for the rest -- named for the open one when it is one of them.
-   *  A phone's title menu lists every one in list order instead. */
+  /** About what a chip takes: its padding, its words and, on the open one,
+   *  its number. A row that guesses short wraps rather than breaking. */
+  function chipWidth(label: string, number?: number | string): number {
+    return 26 + label.length * 6.8 + (number ? 8 + String(number).length * 7 : 0)
+  }
+
+  /** The categories over the list, in words: All and the tabs for as long as
+   *  they fit, then More for the rest -- named for the open one when it is
+   *  one of those. Only the open chip says its number, so that more of them
+   *  have room to say their name. A phone's title menu lists every one. */
   function categoryViews(): ListBarView[] {
     if (phone.on) return [null, ...categories].map(categoryView)
-    const views = [null, ...visibleTabs].map(categoryView)
-    if (hiddenCategories.length === 0) return views
-    const open = hiddenCategories.find((c) => c.id === mail.category)
+    const chips = [null, ...visibleTabs].map((c) => {
+      const view = categoryView(c)
+      return { category: c, view: { ...view, count: view.on ? view.count : undefined } }
+    })
+    // The bar's padding and the strip's own.
+    const room = (listWidth || 400) - 38
+    const widths = chips.map(({ view }) => chipWidth(view.label, view.count))
+    const all = widths.reduce((sum, w) => sum + w, 0)
+    let shown = chips.length
+    if (hiddenCategories.length > 0 || all > room) {
+      const openOne = categories.find((c) => c.id === mail.category)
+      const openAt = chips.findIndex(({ view }) => view.on)
+      for (shown = chips.length; shown > 1; shown--) {
+        const inside = openAt >= 0 && openAt < shown
+        const more = !inside && openOne ? categoryView(openOne) : null
+        const taken = widths.slice(0, shown).reduce((sum, w) => sum + w, 0)
+        if (taken + chipWidth(more?.label ?? 'More', more?.count) <= room) break
+      }
+    }
+    const views = chips.slice(0, shown).map(({ view }) => view)
+    const rest = [...chips.slice(shown).map((c) => c.category!), ...hiddenCategories]
+    if (rest.length === 0) return views
+    const open = rest.find((c) => c.id === mail.category)
     const more = open ? categoryView(open) : null
     views.push({
       id: 'more',
-      label: open ? more!.label : 'More categories',
-      icon: 'more',
+      label: more ? more.label : 'More',
       count: more?.count,
-      fresh: more?.fresh,
       on: !!open,
       run: () => {},
-      menu: moreCategoryMenu,
+      menu: () => moreCategoryMenu(rest),
     })
     return views
   }
 
   /** The "More" menu at the end of the tab strip: every category that is
    *  not shown as a tab, with its count. */
-  function moreCategoryMenu(): MenuItem[] {
-    return hiddenCategories.map((category) => {
+  function moreCategoryMenu(rest: SortCategory[]): MenuItem[] {
+    return rest.map((category) => {
       const count = categoryCountOf(category.id)
       const number = tabNumber(count)
       return {
@@ -1296,6 +1320,11 @@
 
   /** On a phone: is the mail home the detail screen in front of the list? */
   let phoneHome = $state(false)
+  /** Under this width the list and the overview beside it are each too narrow
+   *  to read, so the list has the window until the overview is asked for. */
+  const WIDE = 960
+  let windowWidth = $state(window.innerWidth)
+  let homeAsked = $state(false)
   // Picking another mailbox puts the list back first.
   let lastMailbox = untrack(() => mail.selectedMailbox)
   $effect(() => {
@@ -1303,16 +1332,18 @@
     if (box !== lastMailbox) {
       lastMailbox = box
       phoneHome = false
+      homeAsked = false
     }
   })
 
-  /** Beside the list, the mail home shows when nothing is open or picked --
-   *  the list keeps its usual width and the pane is never left empty. */
+  /** Beside the list, the mail home shows when nothing is open -- the list
+   *  keeps its usual width and the pane is never left empty. Picking threads
+   *  leaves it where it is, so nothing on the page moves under the pointer. */
   const homeShown = $derived(
     !phone.on &&
+      (windowWidth >= WIDE || homeAsked) &&
       mail.composing === null &&
-      mail.checked.size === 0 &&
-      mail.selectedThread === null &&
+      (mail.selectedThread === null || mail.checked.size > 0) &&
       mail.openThread === null,
   )
   const phoneHomeShown = $derived(
@@ -1325,11 +1356,11 @@
   )
 
   /** Is the reading pane there at all? A thread, a message being written, or
-   *  the mail home with nothing open. With threads picked -- whose actions
-   *  are a bar over the list instead -- the list takes the whole width. */
+   *  the mail home with nothing open. A phone's picked threads are picked in
+   *  the list, so the thread is not over it then. */
   const paneOpen = $derived(
     (mail.composing !== null && !mail.composeInline) ||
-      (mail.checked.size === 0 && mail.openThread !== null) ||
+      ((!phone.on || mail.checked.size === 0) && mail.openThread !== null) ||
       homeShown,
   )
 
@@ -1493,6 +1524,12 @@
     const offer = mail.openOffer
     const theirs = [...open.messages].reverse().find((m) => !isOwn(m))
     return tidyMenu([
+      // A phone's way to it: the waiting line under the subject is words only.
+      !!open.thread.followUp && {
+        label: 'Remove from follow-ups',
+        icon: 'tick',
+        run: () => void mail.dismissFollowUp(open.thread.id),
+      },
       newest && {
         label: 'Reply all',
         icon: 'reply-all',
@@ -1622,13 +1659,14 @@
     }))
 
   let listWidth = $state(0)
-  /** Is there room for every category to say its name? About what each
-   *  chip’s words and number take; where there is not, all but the open one
-   *  are their icons, named by their tooltips. */
-  function namesFit(views: ListBarView[]): boolean {
-    const taken = views.reduce((sum, v) => sum + v.label.length * 8 + 28 + (v.count ? 24 : 0), 32)
-    return taken <= listWidth
-  }
+
+  /** On a phone, the category the list is narrowed to: its views are behind
+   *  the title, so the title is what says which one is open. */
+  const phoneCategory = $derived(
+    phone.on && showTabs && !mail.sendsView && !mail.searchQuery.trim()
+      ? (categories.find((c) => c.id === mail.category) ?? null)
+      : null,
+  )
 
   /** The list’s one bar: beside a pointer it is drawn over the list, on a
    *  phone it is the top bar. */
@@ -1636,12 +1674,18 @@
     const box = mail.mailbox
     const tabs = showTabs && !mail.sendsView && !mail.searchQuery.trim()
     const views = tabs ? categoryViews() : undefined
+    const narrowed = phoneCategory ? categoryCountOf(phoneCategory.id) : null
     return {
-      title: heading,
-      detail: [everyAccount && 'All accounts', unreadLine].filter(Boolean).join(' · ') || undefined,
+      title: phoneCategory ? phoneCategory.name || 'Unnamed category' : heading,
+      detail:
+        (narrowed
+          ? [heading, narrowed.unread > 0 && `${narrowed.unread.toLocaleString()} unread`]
+          : [everyAccount && 'All accounts', unreadLine]
+        )
+          .filter(Boolean)
+          .join(' · ') || undefined,
       views,
       viewsLabel: 'Mail categories',
-      compact: !namesFit(views ?? []),
       filter: filterable && !mail.sendsView ? filterMenu : undefined,
       active: (filterable && !mail.sendsView ? MAIL_ONLY : [])
         .filter((o) => mail.only.has(o.key))
@@ -1671,6 +1715,15 @@
       ],
       more: () =>
         tidyMenu([
+          // A window too narrow to keep it beside the list.
+          !phone.on &&
+            !homeShown &&
+            mail.openThread === null &&
+            windowWidth < WIDE && {
+              label: 'Overview',
+              icon: 'grid',
+              run: () => (homeAsked = true),
+            },
           { label: 'Quick cleanup', icon: 'broom', run: () => openCleanup() },
           !mail.sendsView &&
             !!mail.emptiableRole &&
@@ -1772,12 +1825,17 @@
 
     if (phoneDetail) {
       return {
+        title: phoneHomeShown ? 'Overview' : undefined,
         back: { label: heading, run: () => closeDetail() },
         // Everything to do with it is in the action pane (`MailReplyBar`).
       }
     }
 
-    return toTopBar(listSpec)
+    // The overview is a row of the title's menu, over the categories.
+    const bar = toTopBar(listSpec)
+    const overview: MenuItem = { label: 'Overview', icon: 'grid', run: () => (phoneHome = true) }
+    const views = bar.views
+    return { ...bar, views: () => tidyMenu([overview, SEP, ...(views?.() ?? [])]) }
   })
 
   /** The mailbox's own list, to bring the open thread's row back into view
@@ -1859,7 +1917,7 @@
   }
 </script>
 
-<svelte:window onfocus={() => mail.windowShown()} />
+<svelte:window onfocus={() => mail.windowShown()} bind:innerWidth={windowWidth} />
 <svelte:document onvisibilitychange={() => mail.windowShown()} />
 
 <!-- The list and the reading pane, as one positioned box: the pane stands
@@ -1875,12 +1933,21 @@
     data-mail-pane
     bind:clientWidth={listWidth}
   >
-    <ListBar spec={listSpec} />
+    <!-- One row at the top: what can be done to the picked threads takes the
+       list's bar, since it is about them and not about the list. A phone's is
+       the last thing in the section. -->
+    {#if mail.checked.size > 0 && !phone.on && !mail.sendsView && !screener.open}
+      <ActionPane spec={bulkSpec} label="Actions for the selected conversations" />
+      <p class="sr-only">
+        Shift-click or Shift+Down selects a range, {modKey}-click adds one, and X selects the
+        highlighted one.
+      </p>
+    {:else}
+      <ListBar spec={listSpec} />
+    {/if}
 
     <!-- Whether or not a thread is open: the list column is always here. -->
     <OutboxAlert inOutbox={mail.sendsView?.list === 'outbox'} />
-
-    <PhoneHomeRow onopen={() => (phoneHome = true)} />
 
     {#if screener.open}
       <MailScreener />
@@ -1889,17 +1956,6 @@
     {:else if mail.sendsView?.list === 'outbox'}
       <MailOutbox accountId={mail.sendsView.account} />
     {:else}
-      {#if mail.checked.size > 0 && !phone.on}
-        <!-- What can be done to every picked thread at once, over the list
-           they were picked from rather than in a reading pane of its own:
-           the list keeps the whole width while they are. A phone's is the
-           last thing in the list's section. -->
-        <ActionPane spec={bulkSpec} label="Actions for the selected conversations" />
-        <p class="bulk-hint">
-          Shift-click or <kbd>Shift</kbd>+<kbd>↓</kbd> selects a range, {modKey}-click adds one, and
-          <kbd>X</kbd> selects the highlighted one.
-        </p>
-      {/if}
       {#if newsletterTipShown}
         <!-- The two things worth doing with a tab full of newsletters, said
            once where they are wanted, in the follow-up notice's quiet shape:
@@ -1978,7 +2034,7 @@
               {#if row.type === 'header'}
                 <div class="date-section" aria-hidden="true">{row.label}</div>
               {:else}
-                <ThreadRow thread={threadOf(row)} unified={unifiedView} {accountIds} {rows} />
+                <ThreadRow thread={threadOf(row)} unified={unifiedView} {rows} />
               {/if}
             {/each}
             {#if mail.searchCursor}
@@ -2004,8 +2060,9 @@
         </EmptyState>
       {:else if listEmpty}
         {@const copy = mailboxEmptyCopy(mail.mailbox, inSnoozedView)}
-        <EmptyState lead={copy.lead}>
-          {#snippet note()}{copy.note}{/snippet}
+        {@const clear = mail.mailbox?.role === 'inbox' && !inSnoozedView}
+        <EmptyState lead={clear ? 'All clear.' : copy.lead}>
+          {#snippet note()}{clear && syncHint ? `Checked ${syncHint}.` : copy.note}{/snippet}
         </EmptyState>
       {:else}
         <!-- The scrolling parent `VirtualList` needs: `virtua` watches its
@@ -2032,7 +2089,6 @@
                   followUp={followUpOf(row)}
                   invite={inviteOf(row)}
                   unified={unifiedView}
-                  {accountIds}
                   {rows}
                 />
               {/if}
@@ -2046,8 +2102,8 @@
         cssVar="--mail-list-w"
         scope={() => mailBox}
         storageKey="pane-w:mail-list"
-        defaultWidth={380}
-        min={280}
+        defaultWidth={400}
+        min={340}
         max={640}
       />
     {/if}
@@ -2251,7 +2307,9 @@
           {/key}
         {/if}
       {:else if homeShown || phoneHomeShown}
-        <MailHome />
+        <MailHome
+          onclose={!phone.on && windowWidth < WIDE ? () => (homeAsked = false) : undefined}
+        />
       {:else}
         <!-- A phone's tap on a row, before the thread has come: the screen
              it will be on, its way back in the top bar. -->
@@ -2335,7 +2393,7 @@
        the pane less than 360px. The two always tile, never overlap -- the
        pane has no background of its own to hide the list with. Percentages
        here resolve where it is used, against this box, for both. */
-    --list-at: max(220px, min(var(--mail-list-w), 100% - 360px));
+    --list-at: max(340px, min(var(--mail-list-w), 100% - 360px));
   }
   .list {
     height: 100%;
@@ -2578,23 +2636,6 @@
     container-type: inline-size;
   }
 
-  /* What the pane above does not say: how to pick more. */
-  .bulk-hint kbd {
-    padding: 0 4px;
-    border-radius: 4px;
-    background: var(--bg-hover);
-    font-family: inherit;
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-  }
-  .bulk-hint {
-    flex: none;
-    margin: var(--sp-2) var(--sp-4);
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-    line-height: var(--leading-normal);
-  }
-
   /* ── On a phone ─────────────────────────────────────────────────────
      One column. The list has the whole width; a thread, or a message being
      written, is a screen over it (`phoneDetail`). The list stays under it,
@@ -2631,6 +2672,12 @@
   }
   :global([data-phone]) .subject-block {
     padding: var(--sp-4) var(--sp-4) var(--sp-2);
+  }
+  /* The subject and one line under it. Whose account and what it was sorted
+     as are on the list and in the message's own details. */
+  :global([data-phone]) .subject-block .meta-acct,
+  :global([data-phone]) .subject-block .sorted-mark {
+    display: none;
   }
   :global([data-phone]) .snoozed-banner .link,
   :global([data-phone]) .meta-link {

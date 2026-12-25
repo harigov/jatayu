@@ -9,6 +9,7 @@
   // as it is changed. The reminders and the quiet hours are fields of the
   // assistant's record, so each is put on what is stored when it changes.
 
+  import TimeField from '../../ui/TimeField.svelte'
   import { onMount } from 'svelte'
   import { agent } from '../../../lib/assistant/agent.svelte'
   import { mobileShell } from '../../../lib/api'
@@ -121,16 +122,6 @@
       quietHours: { ...(agent.settings?.quietHours ?? DEFAULT_QUIET_HOURS), ...change },
     })
   }
-  /**
-   * A time field cleared is `''`, which the service refuses as a time. Keep
-   * what was there and put it back in the box, rather than save a hole.
-   */
-  function setQuietTime(field: 'start' | 'end', input: HTMLInputElement) {
-    if (input.value)
-      void setQuiet(field === 'start' ? { start: input.value } : { end: input.value })
-    else input.value = quiet[field]
-  }
-
   // ── Icon badge ─────────────────────────────────────────────────────────
 
   // The badge is drawn on the application's icon, so the setting has to say
@@ -149,18 +140,6 @@
   }
 </script>
 
-{#if phoneVault}
-  <div class="set-card phone-note">
-    <SettingRow
-      label="While Jatayu is closed"
-      hint={userAgentAndroid
-        ? 'Reminders still arrive. Swipe Jatayu away and nothing runs until you open it.'
-        : 'Reminders still arrive. Anything urgent waits until you open the app.'}
-      info="Your phone wakes Jatayu now and then to check mail and run routines. Urgent things wait until you open it."
-    />
-  </div>
-{/if}
-
 {#if tabs.length > 1}
   <SubTabs
     {tabs}
@@ -170,6 +149,18 @@
 {/if}
 
 {#if sub === 'reminders'}
+  {#if phoneVault}
+    <div class="set-card phone-note">
+      <SettingRow
+        label="While Jatayu is closed"
+        hint={userAgentAndroid
+          ? 'Reminders still arrive. Swipe Jatayu away and nothing runs until you open it.'
+          : 'Reminders still arrive. Anything urgent waits until you open the app.'}
+        info="Your phone wakes Jatayu now and then to check mail and run routines. Urgent things wait until you open it."
+      />
+    </div>
+  {/if}
+
   {#if !settings}
     <Loading />
   {:else}
@@ -237,21 +228,19 @@
       />
       {#if quiet.enabled}
         <SettingRow label="From" for="quiet-start" child>
-          <input
+          <TimeField
             id="quiet-start"
-            class="field"
-            type="time"
+            required
             value={quiet.start}
-            onchange={(e) => setQuietTime('start', e.currentTarget)}
+            onchange={(start: string) => void setQuiet({ start })}
           />
         </SettingRow>
         <SettingRow label="To" for="quiet-end" child>
-          <input
+          <TimeField
             id="quiet-end"
-            class="field"
-            type="time"
+            required
             value={quiet.end}
-            onchange={(e) => setQuietTime('end', e.currentTarget)}
+            onchange={(end: string) => void setQuiet({ end })}
           />
         </SettingRow>
       {/if}

@@ -35,7 +35,7 @@ You can add the same card twice, for example to follow two trackers.
 
 ## Arranging cards
 
-Press **Arrange this page**. On a computer, drag cards, set each one’s width to **Narrow**, **Half** or **Full width**, or remove it. Press **Done arranging** when you’re finished. On a phone, move cards with the up and down buttons, then tap **Done**.
+Press **Arrange this page**. On a computer, drag cards, set each one’s width to **Narrow**, **Half** or **Full width**, or remove it. Press **Done** when you’re finished. On a phone, move cards with the up and down buttons, then tap **Done**.
 
 Right-click a card, or press and hold it, to change which tracker or stock it shows, its **Time range**, or to **Remove from this page**. The title of a card about another app opens that app.
 

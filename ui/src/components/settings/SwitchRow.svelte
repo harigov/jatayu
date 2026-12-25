@@ -5,10 +5,13 @@
   // back to `checked` after every press, so one that waits for a password, or
   // is refused, never says it is on when it is not.
 
+  import type { SymbolName } from '../../lib/symbols'
   import SettingRow from './SettingRow.svelte'
 
   let {
     label,
+    symbol,
+    tint,
     hint,
     info,
     checked,
@@ -18,6 +21,8 @@
     onchange,
   }: {
     label: string
+    symbol?: SymbolName
+    tint?: string
     hint?: string | null
     info?: string | null
     checked: boolean
@@ -40,6 +45,8 @@
 
 <SettingRow
   {label}
+  {symbol}
+  {tint}
   {hint}
   {info}
   for={id}

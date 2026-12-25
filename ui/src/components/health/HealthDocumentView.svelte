@@ -15,7 +15,7 @@
   // it is untouched -- a re-read, a sync -- and is left alone once it has
   // been edited, so a background change never eats what was being typed.
 
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { fetchWhole, mediaUrl } from '../../lib/api'
   import { health } from '../../lib/health/health.svelte'
   import { docKindName } from '../../lib/health/health'
@@ -23,14 +23,17 @@
   import { startOfDay } from '../../lib/time'
   import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { ConditionId, DocFile, DocKind } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import DetailShell from '../ui/DetailShell.svelte'
   import HealthLabReview from './HealthLabReview.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import PdfView from '../reader/PdfView.svelte'
+  import Prop from '../ui/Prop.svelte'
 
   const KINDS: DocKind[] = [
     'labReport',
@@ -67,6 +70,19 @@
   let saving = $state(false)
   let seededFor = ''
 
+  /** Empty facts that have been asked for, so their rows are drawn. */
+  let asked = $state<('date' | 'provider')[]>([])
+  let dateOpen = $state(false)
+  const hasDate = $derived(date !== '' || !!doc?.date || asked.includes('date'))
+  const hasProvider = $derived(provider !== '' || !!doc?.provider || asked.includes('provider'))
+
+  async function add(what: 'date' | 'provider') {
+    asked = [...asked, what]
+    await tick()
+    if (what === 'date') dateOpen = true
+    else document.getElementById('doc-provider')?.focus()
+  }
+
   function sameIds(a: string[], b: string[]): boolean {
     return a.length === b.length && a.every((id) => b.includes(id))
   }
@@ -98,6 +114,7 @@
     const d = doc
     if (!d) return
     untrack(() => {
+      if (d.id !== seededFor) asked = []
       if (d.id !== seededFor || !dirty) {
         seededFor = d.id
         load()
@@ -171,6 +188,9 @@
   let fileIndex = $state(0)
   let shown = $state.raw<Shown>({ state: 'loading' })
   let zoomed = $state(false)
+  /** On a phone the page gives way to results waiting to be checked, until it
+   *  is asked to be large. */
+  let large = $state(false)
   let openedId = ''
 
   const file = $derived(
@@ -188,6 +208,7 @@
     openedId = id
     fileIndex = 0
     zoomed = false
+    large = false
   })
 
   function viewKind(f: DocFile): 'pdf' | 'image' | 'other' {
@@ -243,23 +264,36 @@
 
   // What can be done with the document is in the action pane: straight above
   // it beside a pointer, floating at a phone's foot. Reading its results is
-  // the one thing to do first, where it can be; the details form keeps its own
-  // Revert and Save.
+  // the one thing to do first while it has never been read; after that it is
+  // one more thing that can be done. The details keep their own Revert and
+  // Save.
+  const readAction = $derived(
+    doc && !waiting && doc.files.length > 0
+      ? {
+          id: 'read',
+          label: readLabel,
+          word: busyReading ? 'Reading…' : readLabel,
+          icon: 'sparkle' as const,
+          busy: busyReading,
+          disabled: busyReading,
+          run: () => void read(),
+        }
+      : null,
+  )
+  const unread = $derived(busyReading || doc?.extraction === 'none' || doc?.extraction === 'failed')
+  const about = $derived(
+    doc
+      ? [docKindName(doc.kind), dateText(doc.date), doc.provider].filter(Boolean).join(' · ')
+      : '',
+  )
   const spec = $derived<ActionPaneSpec>({
     back: phone.on ? undefined : { label: 'Records', run: () => health.openDocument(null) },
-    main:
-      doc && !waiting && doc.files.length > 0
-        ? {
-            id: 'read',
-            label: readLabel,
-            icon: 'sparkle',
-            busy: busyReading,
-            disabled: busyReading,
-            run: () => void read(),
-          }
-        : null,
+    title: doc?.title || 'Untitled document',
+    detail: about,
+    main: unread ? readAction : null,
     voice: askByVoice(),
     actions: [
+      !unread && readAction,
       doc && {
         id: 'delete',
         label: 'Delete this document',
@@ -270,7 +304,8 @@
     ],
   })
 
-  // The title stays in the page's own large type; the bar has the way back.
+  // A phone says the title in the page's own large type; the bar has the way
+  // back.
   inTopBar(() =>
     doc ? { back: { label: 'Records', run: () => health.openDocument(null) } } : null,
   )
@@ -279,19 +314,18 @@
 {#if doc}
   <div class="doc">
     <DetailShell {spec} label="Actions for this document">
-      <header class="top">
-        <div class="pane-titles">
-          <h2 class="pane-title">{doc.title || 'Untitled document'}</h2>
-          <span class="pane-sub">
-            {docKindName(doc.kind)} · {dateText(doc.date)}{#if doc.provider}&nbsp;·
-              {doc.provider}{/if}
-          </span>
-        </div>
-      </header>
+      {#if phone.on}
+        <header class="top">
+          <div class="pane-titles">
+            <h2 class="pane-title">{doc.title || 'Untitled document'}</h2>
+            <span class="pane-sub">{about}</span>
+          </div>
+        </header>
+      {/if}
 
       <div class="cols" class:review={pending > 0} class:single={!file}>
         {#if file}
-          <section class="page" aria-label="The document">
+          <section class="page" class:large aria-label="The document">
             {#if doc.files.length > 1}
               <div class="filters files" role="tablist" aria-label="Files in this document">
                 {#each doc.files as f, i (f.file)}
@@ -326,12 +360,23 @@
                     onerror={() => failed('Can’t show this picture here.')}
                   />
                 </div>
-                <button class="pill" onclick={() => (zoomed = !zoomed)}>
-                  {zoomed ? 'Fit to the window' : 'Actual size'}
-                </button>
               {:else}
                 <div class="reader">
                   <PdfView data={shown.data} onfail={failed} />
+                </div>
+              {/if}
+              {#if shown.state === 'image' || (phone.on && pending > 0)}
+                <div class="pills">
+                  {#if phone.on && pending > 0}
+                    <button class="pill" aria-pressed={large} onclick={() => (large = !large)}>
+                      {large ? 'Smaller page' : 'Larger page'}
+                    </button>
+                  {/if}
+                  {#if shown.state === 'image'}
+                    <button class="pill" onclick={() => (zoomed = !zoomed)}>
+                      {zoomed ? 'Fit to the window' : 'Actual size'}
+                    </button>
+                  {/if}
                 </div>
               {/if}
             </div>
@@ -385,53 +430,77 @@
             }}
           >
             <span class="eyebrow" id="details-head">Details</span>
-            <label>
-              <span class="field-label">Title</span>
-              <input class="field" bind:value={title} autocomplete="off" />
-            </label>
-            <div class="two">
-              <label>
-                <span class="field-label">Kind</span>
-                <select class="field" bind:value={kind}>
+            <div class="props">
+              <Prop label="Title" for="doc-title">
+                <input id="doc-title" class="field-quiet" bind:value={title} autocomplete="off" />
+              </Prop>
+              <Prop label="Kind" for="doc-kind">
+                <select id="doc-kind" class="field-quiet" bind:value={kind}>
                   {#each KINDS as k (k)}
                     <option value={k}>{docKindName(k)}</option>
                   {/each}
                 </select>
-              </label>
-              <label>
-                <span class="field-label">Date on it</span>
-                <input class="field" type="date" bind:value={date} />
-              </label>
+              </Prop>
+              {#if hasDate}
+                <Prop label="Date on it" for="doc-date">
+                  <DateField
+                    id="doc-date"
+                    class="field-quiet"
+                    bind:value={date}
+                    bind:open={dateOpen}
+                  />
+                </Prop>
+              {/if}
+              {#if hasProvider}
+                <Prop label="Provider" for="doc-provider">
+                  <input
+                    id="doc-provider"
+                    class="field-quiet"
+                    bind:value={provider}
+                    placeholder="Clinic, hospital or lab"
+                    autocomplete="off"
+                  />
+                </Prop>
+              {/if}
+              {#if conditions.length > 0}
+                <Prop label="About" tall>
+                  <div class="conds" role="group" aria-label="About these conditions">
+                    {#each conditions as c (c.id)}
+                      <label class="check">
+                        <input
+                          type="checkbox"
+                          checked={conditionIds.includes(c.id)}
+                          onchange={() => toggle(c.id)}
+                        />
+                        <span>{c.name}</span>
+                      </label>
+                    {/each}
+                  </div>
+                </Prop>
+              {/if}
             </div>
-            <label>
-              <span class="field-label">Provider</span>
-              <input
-                class="field"
-                bind:value={provider}
-                placeholder="Clinic, hospital or lab"
-                autocomplete="off"
-              />
-            </label>
+
+            {#if !hasDate || !hasProvider}
+              <button
+                type="button"
+                class="btn btn-sm add-fact"
+                aria-haspopup="menu"
+                onclick={(e) =>
+                  menu.show(e, [
+                    ...(hasDate ? [] : [{ label: 'Date on it', run: () => void add('date') }]),
+                    ...(hasProvider
+                      ? []
+                      : [{ label: 'Provider', run: () => void add('provider') }]),
+                  ])}
+              >
+                Add…
+              </button>
+            {/if}
+
             <label>
               <span class="field-label">Notes</span>
               <textarea class="field" rows="3" bind:value={notes}></textarea>
             </label>
-
-            {#if conditions.length > 0}
-              <fieldset class="conds">
-                <legend class="field-label">About these conditions</legend>
-                {#each conditions as c (c.id)}
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      checked={conditionIds.includes(c.id)}
-                      onchange={() => toggle(c.id)}
-                    />
-                    <span>{c.name}</span>
-                  </label>
-                {/each}
-              </fieldset>
-            {/if}
 
             <div class="save">
               <button type="button" class="btn" disabled={!dirty || saving} onclick={load}>
@@ -494,6 +563,8 @@
     display: flex;
     flex-direction: column;
     container-type: inline-size;
+    /* This page fills its pane: its row starts where the columns do. */
+    --page-pad: var(--sp-4);
   }
 
   .top {
@@ -516,8 +587,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   }
   .cols.single {
-    grid-template-columns: minmax(0, 720px);
-    justify-content: center;
+    grid-template-columns: minmax(0, var(--page-narrow));
   }
 
   .page {
@@ -577,11 +647,16 @@
   .picture.zoomed {
     max-width: none;
   }
-  .pill {
+  .pills {
     position: absolute;
     left: 50%;
     bottom: var(--sp-3);
     translate: -50% 0;
+    display: flex;
+    gap: var(--sp-2);
+    white-space: nowrap;
+  }
+  .pill {
     height: 32px;
     padding: 0 var(--sp-4);
     border-radius: var(--radius-pill);
@@ -637,35 +712,22 @@
   label {
     min-width: 0;
   }
-  textarea.field {
-    resize: vertical;
-  }
-  .two {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--sp-3);
-  }
   .conds {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
-  }
-  .conds legend {
-    padding: 0;
+    padding-inline: calc(var(--sp-2) + 1px);
   }
   .check {
     display: flex;
     align-items: center;
     gap: var(--sp-2);
+    min-height: var(--ctl);
     font-size: var(--text-base);
     cursor: pointer;
   }
-  .check input {
-    accent-color: var(--accent);
+  .add-fact {
+    align-self: flex-start;
+    margin-top: calc(-1 * var(--sp-2));
   }
   .save {
     display: flex;
@@ -758,15 +820,23 @@
   :global([data-phone]) .page {
     height: min(62dvh, 640px);
   }
-  :global([data-phone]) .two {
-    grid-template-columns: minmax(0, 1fr);
+  :global([data-phone]) .cols.review .page:not(.large) {
+    height: 30dvh;
+  }
+  :global([data-phone]) .conds {
+    align-items: flex-end;
+    padding-inline: 0;
   }
   :global([data-phone]) .check {
     min-height: 44px;
   }
-  :global([data-phone]) .check input {
-    width: 20px;
-    height: 20px;
+  /* A PDF has its zoom bar at the foot, so ours go to the head of the page. */
+  :global([data-phone]) .pills {
+    top: var(--sp-3);
+    bottom: auto;
+  }
+  :global([data-phone]) .picture-wrap {
+    padding: 64px var(--sp-3) var(--sp-3);
   }
   :global([data-phone]) .pill {
     height: 40px;

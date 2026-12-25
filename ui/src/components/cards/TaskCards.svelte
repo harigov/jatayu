@@ -5,6 +5,7 @@
   import { overview } from '../../lib/overview/overview.svelte'
   import { app } from '../../lib/state.svelte'
   import { todo } from '../../lib/todo/todo.svelte'
+  import { daysLate, lateLabel } from '../../lib/todo/tasklist'
   import { currentDay } from '../../lib/today.svelte'
   import { tasksForToday } from '../../lib/boards/dashboard'
   import type { Widget } from '../../lib/boards/dashboard'
@@ -102,9 +103,7 @@
             <span class="nname">{title}</span>
             {#if row.overdue && !done}
               <span class="late" title="Was due {friendlyDate(row.task.dueDate!)}">
-                {widget.size === 'small'
-                  ? 'Overdue'
-                  : `Overdue · ${friendlyDate(row.task.dueDate!)}`}
+                {lateLabel(daysLate(row.task, today))}
               </span>
             {:else if row.task.dueTime}
               <span class="dim">{formatClock(row.task.dueTime)}</span>

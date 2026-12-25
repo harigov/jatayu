@@ -35,6 +35,10 @@ export interface ActionPaneSpec {
   /** The one thing somebody opens this to do, and other ways to do it. */
   main?: TopBarAction | null
   variants?: () => MenuItem[]
+  /** The main thing is a choice that is taken back with a second press (Save,
+   *  Up next): neutral on a phone too, so that its own mark says which way it
+   *  stands. */
+  plain?: boolean
   /** Answer, add or ask by speaking. */
   voice?: TopBarAction | null
   /** The rest, the most wanted first. Those that do not fit are in the ⋯. */
@@ -56,16 +60,22 @@ export const MOST = { narrow: 3, wide: 5 }
 export const mainWidth = (spec: ActionPaneSpec) =>
   spec.main ? (wordOf(spec.main)?.length ?? 0) * 8 + (spec.variants ? 20 : 0) : 0
 
+/** What a name at the head of the row needs to be read: all of a short one
+ *  ("Movie"), the start of a long one. */
+const titleWidth = (title: string) => Math.min(title.length * 9 + 16, 140)
+
 /** The actions drawn in `width`, and those left for the ⋯ menu. Listen, main
- *  and voice come first where there is one, and ⋯ is always there. */
-export function fitPane(spec: ActionPaneSpec, width: number) {
+ *  and voice come first where there is one, and ⋯ is always there. `titled`
+ *  where the row says the thing's name too, as a desktop's does. */
+export function fitPane(spec: ActionPaneSpec, width: number, titled = false) {
   const given = spec.actions.filter((a): a is TopBarAction => !!a)
   const all = given.filter((a) => !a.danger)
   const narrow = width < TIGHT
   const slot = narrow ? 40 : SLOT
   const beside = [spec.listen, spec.voice].filter(Boolean).length
   const first = beside + [spec.main, spec.back].filter(Boolean).length
-  const fixed = slot * (first + 1) + 24 + mainWidth(spec)
+  const name = titled && spec.title ? titleWidth(spec.title) : 0
+  const fixed = slot * (first + 1) + 24 + mainWidth(spec) + name
   const most = Math.max(0, (narrow ? MOST.narrow : MOST.wide) - beside)
   const room = Math.min(most, Math.max(0, Math.floor((width - fixed) / slot)))
   return { shown: all.slice(0, room), rest: [...all.slice(room), ...given.filter((a) => a.danger)] }

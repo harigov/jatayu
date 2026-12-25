@@ -13,7 +13,7 @@
     todo,
   } from '../../lib/todo/todo.svelte'
   import { plural } from '../../lib/format'
-  import { todayIso } from '../../lib/time'
+  import { isoDate, todayIso } from '../../lib/time'
   import { dueBucket, purposeKey, type Bucket } from '../../lib/todo/tasklist'
   import { menu } from '../../lib/ui/menu.svelte'
   import { purpose } from '../../lib/goals/purpose.svelte'
@@ -125,6 +125,14 @@
 
   const GROUPS = $derived(groupChoices(purpose.enabled))
 
+  /** What was ticked off today, for a Today list with nothing left in it. */
+  const finishedToday = $derived(
+    todo.tasks.filter(
+      (t) =>
+        t.status === 'done' && !!t.completedAt && isoDate(new Date(t.completedAt)) === todayIso(),
+    ).length,
+  )
+
   /**
    * The list itself, where there is no task under the pointer.
    *
@@ -193,68 +201,74 @@
        bar has narrowed to nothing is a different thing to be told than a
        scope that is genuinely empty, and saying "no tasks yet" over a list
        somebody has just filtered is how a filter looks like a bug. -->
-  {#if todo.visible.length === 0 && shownGhosts.length === 0}
-    <!-- The two narrowings are told apart, because only one of them can be
+  <div class="page-column tasks">
+    {#if todo.visible.length === 0 && shownGhosts.length === 0}
+      <!-- The two narrowings are told apart, because only one of them can be
          counted. The text filter is applied by the backend, so `tasks` is
          already down to what matched it -- offering "there are 0 tasks here
          in all" over a project of forty was arithmetic on a number that
          means something else. The chips and dropdowns are applied here, so
          over those the total is honest and worth saying. -->
-    {#if todo.filter.trim()}
-      <EmptyState lead={`Nothing matches “${todo.filter.trim()}”`}>
-        {#snippet note()}Try fewer words, or look in another list.{/snippet}
-        {#snippet action()}
-          <button class="btn" onclick={() => todo.clearFilters()}>Clear filters</button>
-        {/snippet}
-      </EmptyState>
-    {:else if todo.narrowed}
-      <EmptyState lead="No tasks match these filters">
-        {#snippet note()}
-          This list has {plural(todo.tasks.length, 'task')} in all.
-        {/snippet}
-        {#snippet action()}
-          <button class="btn" onclick={() => todo.clearFilters()}>Clear filters</button>
-        {/snippet}
-      </EmptyState>
-    {:else if todo.scope.kind === 'today'}
-      <EmptyState lead="Nothing due today">
-        {#snippet note()}Tasks due today and overdue ones show here.{/snippet}
-      </EmptyState>
-    {:else if todo.scope.kind === 'upcoming'}
-      <EmptyState lead="Nothing coming up">
-        {#snippet note()}Tasks with a date in the next {UPCOMING_DAYS} days will show here.{/snippet}
-      </EmptyState>
-    {:else if todo.scope.kind === 'inbox'}
-      <EmptyState lead="The inbox is empty">
-        {#snippet note()}Tasks with no project wait here until you sort them.{/snippet}
-      </EmptyState>
-    {:else}
-      <EmptyState lead="No tasks yet">
-        {#snippet note()}
-          Type one above, like <code>Buy milk @tomorrow !high</code>. Bring tasks in from Settings →
-          Import & export, as a zip with a tasks folder of Markdown.
-        {/snippet}
-      </EmptyState>
-    {/if}
-  {:else}
-    {#each groups as group (group.key)}
-      {#if group.label}
-        <div class="grouphead">
-          <span class="eyebrow" class:late={group.key === 'overdue'}>{group.label}</span>
-          <span class="n">{group.nodes.length}</span>
-        </div>
+      {#if todo.filter.trim()}
+        <EmptyState lead={`Nothing matches “${todo.filter.trim()}”`}>
+          {#snippet note()}Try fewer words, or look in another list.{/snippet}
+          {#snippet action()}
+            <button class="btn" onclick={() => todo.clearFilters()}>Clear filters</button>
+          {/snippet}
+        </EmptyState>
+      {:else if todo.scope.kind === 'today' && finishedToday > 0 && todo.statusFilter === 'open' && !todo.priorityFilter && !todo.tagFilter}
+        <EmptyState lead="Done for today.">
+          {#snippet note()}You finished {plural(finishedToday, 'task')}.{/snippet}
+        </EmptyState>
+      {:else if todo.narrowed}
+        <EmptyState lead="No tasks match these filters">
+          {#snippet note()}
+            This list has {plural(todo.tasks.length, 'task')} in all.
+          {/snippet}
+          {#snippet action()}
+            <button class="btn" onclick={() => todo.clearFilters()}>Clear filters</button>
+          {/snippet}
+        </EmptyState>
+      {:else if todo.scope.kind === 'today'}
+        <EmptyState lead="Nothing due today">
+          {#snippet note()}Tasks due today and overdue ones show here.{/snippet}
+        </EmptyState>
+      {:else if todo.scope.kind === 'upcoming'}
+        <EmptyState lead="Nothing coming up">
+          {#snippet note()}Tasks with a date in the next {UPCOMING_DAYS} days will show here.{/snippet}
+        </EmptyState>
+      {:else if todo.scope.kind === 'inbox'}
+        <EmptyState lead="The inbox is empty">
+          {#snippet note()}Tasks with no project wait here until you sort them.{/snippet}
+        </EmptyState>
+      {:else}
+        <EmptyState lead="No tasks yet">
+          {#snippet note()}
+            Type one above, like <code>Buy milk @tomorrow !high</code>. Bring tasks in from Settings
+            → Import & export, as a zip with a tasks folder of Markdown.
+          {/snippet}
+        </EmptyState>
       {/if}
-      {#each group.nodes as node (node.task.id)}
-        <TaskRow {node} section={group.key} />
-      {/each}
-      <!-- Ghosts never count toward the group total above, and always sit
+    {:else}
+      {#each groups as group (group.key)}
+        {#if group.label}
+          <div class="grouphead">
+            <span class="eyebrow" class:late={group.key === 'overdue'}>{group.label}</span>
+            <span class="n">{group.nodes.length}</span>
+          </div>
+        {/if}
+        {#each group.nodes as node (node.task.id)}
+          <TaskRow {node} section={group.key} />
+        {/each}
+        <!-- Ghosts never count toward the group total above, and always sit
            at the foot -- never counted, never reordered, never mistaken for
            real work. -->
-      {#each group.ghosts as p (p.id)}
-        <TaskGhostRow proposal={p} />
+        {#each group.ghosts as p (p.id)}
+          <TaskGhostRow proposal={p} />
+        {/each}
       {/each}
-    {/each}
-  {/if}
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -262,22 +276,25 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    /* Rows stand 8px in, so a ring is on the title's left edge and the hover
-       fill reaches past it. The tail clears the floating assistant button. */
-    padding: 0 var(--sp-2) var(--fab-clear);
   }
-  /* The rows stop at a page's width however wide the window is. A question
-     asked from the list is drawn in it too, and its backdrop is the window's. */
-  .list > :global(:not(.scrim, .sheet)) {
+  /* Rows hang 8px outside the column, so a ring stands on the title's left
+     edge and the hover fill reaches past it. */
+  .page-column.tasks {
+    flex: 1 0 auto;
+    gap: 0;
+    padding-top: 0;
+    padding-left: calc(var(--page-side) - var(--sp-2));
+    padding-right: calc(var(--page-side) - var(--scrollbar-w) - var(--sp-2));
+  }
+  .tasks > :global(*) {
     flex-shrink: 0;
-    max-width: calc(var(--page-w) + var(--sp-4));
   }
   /* A proposal stands as a row does: its spark where the ring is. */
-  .list > :global(.ghost:not(.compact)) {
+  .tasks > :global(.ghost:not(.compact)) {
     gap: 10px;
     padding-inline: var(--sp-2);
   }
-  .list > :global(.ghost:not(.compact) > .spark) {
+  .tasks > :global(.ghost:not(.compact) > .spark) {
     justify-content: center;
     width: 18px;
   }
@@ -311,8 +328,11 @@
   :global([data-phone]) .grouphead {
     padding-top: var(--sp-4);
   }
+  :global([data-phone]) .page-column.tasks {
+    padding-inline: var(--sp-2);
+  }
   /* The finger-sized ring stands a little further in. */
-  :global([data-phone]) .list > :global(.ghost:not(.compact)) {
+  :global([data-phone]) .tasks > :global(.ghost:not(.compact)) {
     gap: 15px;
     padding-left: 11px;
   }

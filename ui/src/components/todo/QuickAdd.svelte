@@ -13,7 +13,7 @@
   import { todo } from '../../lib/todo/todo.svelte'
   import { QUICK_ADD_HINT, parseQuickAdd } from '../../lib/todo/quickadd'
   import { PRIORITY_LABELS, STATUS_LABELS } from '../../lib/todo/labels'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import { friendlyDate, formatClock, formatMinutes } from '../../lib/format'
   import { focusOnMount } from '../../lib/ui/focus'
   import Icon from '../ui/Icon.svelte'

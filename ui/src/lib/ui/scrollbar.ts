@@ -8,7 +8,8 @@
 export function measureScrollbar(root: HTMLElement = document.documentElement) {
   const box = document.createElement('div')
   box.className = 'scroll'
-  box.style.cssText = 'position:absolute;top:-200px;width:100px;height:100px;overflow-y:scroll;scrollbar-gutter:stable'
+  box.style.cssText =
+    'position:absolute;top:-200px;width:100px;height:100px;overflow-y:scroll;scrollbar-gutter:stable'
   document.body.append(box)
   root.style.setProperty('--scrollbar-w', `${box.offsetWidth - box.clientWidth}px`)
   box.remove()

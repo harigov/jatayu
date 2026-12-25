@@ -51,6 +51,7 @@
   import { LETTERED_WEEK } from '../../lib/ui/week'
   import AssistantToday from './AssistantToday.svelte'
   import ChangeLog from './ChangeLog.svelte'
+  import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import DayPicker from '../ui/DayPicker.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -66,7 +67,9 @@
   import SettingRow from '../settings/SettingRow.svelte'
   import SettingsSection from '../settings/SettingsSection.svelte'
   import SwitchRow from '../settings/SwitchRow.svelte'
+  import ThingRow from '../settings/ThingRow.svelte'
   import TextRow from '../settings/TextRow.svelte'
+  import TimeField from '../ui/TimeField.svelte'
 
   let {
     pane,
@@ -242,6 +245,10 @@
     podcast: 'Daily podcast',
   }
 
+  /** A routine named after its brief ("Morning brief") has said which. */
+  const saysKind = (name: string, kind: BriefKind) =>
+    name.toLowerCase().includes(BRIEF_PILLS[kind].toLowerCase())
+
   // However the editor came to be holding a brief, it is the wrong place for
   // one: Settings → Briefs is where it is edited, so that is where it goes.
   $effect(() => {
@@ -255,6 +262,72 @@
    *  one shape it cannot yet say. See `monthlySchedule`. */
   function whenLabel(routine: RoutineInfo): string {
     return monthlySchedule(routine.trigger) ?? routine.when
+  }
+
+  /** A routine asked to be deleted, until that is answered. */
+  let removing = $state<RoutineInfo | null>(null)
+
+  function editRoutine(routine: RoutineInfo) {
+    if (isBriefRoutine(routine)) panels.openSettings('briefs')
+    else assistant.edit(routine)
+  }
+
+  /** What a routine's row says under its name. When it last ran comes early,
+   *  since a narrow window cuts the end of the line. */
+  function routineLine(routine: RoutineInfo): string {
+    const phone =
+      routine.delivery?.phone &&
+      [routine.delivery.call ? 'calls you' : 'phone', routine.delivery.ask && 'asks you']
+        .filter(Boolean)
+        .join(', ')
+    return [
+      !routine.enabled && 'Off',
+      whenLabel(routine),
+      routine.lastRunAt ? `last ran ${relativeTime(routine.lastRunAt)}` : 'not run yet',
+      routine.model && routine.model !== 'medium' && TIER_LABELS[routine.model],
+      [phone, routine.delivery?.email && 'email'].filter(Boolean).join(' and '),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  /** The dream's scope or the brief's kind, where the name has not said it. */
+  function routineKind(routine: RoutineInfo): string | null {
+    if (routine.kind?.type === 'dream') return DREAM_SCOPE_LABELS[routine.kind.scope]
+    if (routine.kind?.type === 'brief' && !saysKind(routine.name, routine.kind.brief))
+      return BRIEF_PILLS[routine.kind.brief]
+    return null
+  }
+
+  function routineMenu(routine: RoutineInfo): MenuItem[] {
+    const unready = !!agent.settings && !agent.ready
+    return tidyMenu([
+      {
+        label: isBriefRoutine(routine) ? 'Edit in Briefs' : 'Edit',
+        icon: 'pencil',
+        run: () => editRoutine(routine),
+      },
+      {
+        label: 'Run now',
+        icon: 'play',
+        hint: unready ? 'Add an AI provider first' : undefined,
+        run: () => (unready ? panels.openSettings('models') : void assistant.runNow(routine.id)),
+      },
+      {
+        label: assistant.expanded === routine.id ? 'Hide history' : 'History',
+        icon: 'clock',
+        run: () => assistant.toggleExpanded(routine.id),
+      },
+      SEP,
+      // Briefs and the nightly review are switched off, not deleted: the
+      // service refuses.
+      (!routine.kind || routine.kind.type === 'custom') && {
+        label: 'Delete',
+        icon: 'trash',
+        danger: true,
+        run: () => (removing = routine),
+      },
+    ])
   }
 
   // ── "Waiting for you" ────────────────────────────────────────────────────
@@ -577,7 +650,9 @@
             note="If it’s more than {graceText(editing.graceMinutes)} late, it’s skipped."
           >
             {#if schedule}
-              <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
+              <SettingRow label="Time" for="routine-time">
+                <TimeField id="routine-time" required value={schedule.at} onchange={setTime} />
+              </SettingRow>
               {#if schedule.dayOfMonth != null}
                 <FactRow label="Once a month" value="On the {ordinal(schedule.dayOfMonth)}" />
               {:else}
@@ -684,24 +759,18 @@
           </div>
         </div>
       {:else}
-        {#snippet routineCard(routine: RoutineInfo)}
-          {@const isDream = routine.kind?.type === 'dream'}
-          {@const isBrief = routine.kind?.type === 'brief'}
-          <article
-            class="card"
-            class:off={!routine.enabled}
-            oncontextmenu={(e) => menu.show(e, [])}
+        {#snippet routineRow(routine: RoutineInfo)}
+          <ThingRow
+            name={routine.name}
+            hint={routineLine(routine)}
+            meta={routineKind(routine)}
+            off={!routine.enabled}
+            onopen={() => editRoutine(routine)}
+            items={() => routineMenu(routine)}
           >
-            <header class="cardhead">
-              <span class="name">{routine.name}</span>
-              {#if isDream && routine.kind?.type === 'dream'}
-                <span class="pill dream">{DREAM_SCOPE_LABELS[routine.kind.scope]}</span>
-              {:else if routine.kind?.type === 'brief'}
-                <span class="pill dream">{BRIEF_PILLS[routine.kind.brief]}</span>
-              {/if}
-              <span class="spacer"></span>
+            {#snippet control()}
               <!-- A brief is switched on and off in Briefs, beside what it covers. -->
-              {#if !isBrief}
+              {#if !isBriefRoutine(routine)}
                 <input
                   class="switch"
                   type="checkbox"
@@ -711,70 +780,14 @@
                   onchange={() => void assistant.toggle(routine)}
                 />
               {/if}
-            </header>
-            <p class="dim">
-              {[
-                !routine.enabled && 'Off',
-                whenLabel(routine),
-                routine.model && routine.model !== 'medium' && TIER_LABELS[routine.model],
-                [
-                  routine.delivery?.phone &&
-                    [
-                      routine.delivery.call ? 'calls you' : 'phone',
-                      routine.delivery.ask && 'asks you',
-                    ]
-                      .filter(Boolean)
-                      .join(', '),
-                  routine.delivery?.email && 'email',
-                ]
-                  .filter(Boolean)
-                  .join(' and '),
-                routine.lastRunAt ? `last ran ${relativeTime(routine.lastRunAt)}` : 'not run yet',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-            {#if routine.instructions}<p class="said">{routine.instructions}</p>{/if}
-            <footer class="cardfoot">
-              {#if isBrief}
-                <button
-                  class="btn btn-sm btn-outline"
-                  onclick={() => panels.openSettings('briefs')}
-                >
-                  Edit in Briefs
-                </button>
-              {:else}
-                <button class="btn btn-sm btn-outline" onclick={() => assistant.edit(routine)}>
-                  Edit
-                </button>
-              {/if}
-              <button
-                class="btn btn-sm btn-outline"
-                title={agent.settings && !agent.ready
-                  ? 'Add an AI provider in Models first'
-                  : undefined}
-                onclick={() =>
-                  agent.settings && !agent.ready
-                    ? panels.openSettings('models')
-                    : void assistant.runNow(routine.id)}
-              >
-                Run now
-              </button>
-              <button
-                class="btn btn-sm"
-                aria-expanded={assistant.expanded === routine.id}
-                onclick={() => assistant.toggleExpanded(routine.id)}
-              >
-                {assistant.expanded === routine.id ? 'Hide history' : 'History'}
-              </button>
-            </footer>
+            {/snippet}
             {#if assistant.expanded === routine.id}
               <div class="runlog">
                 {#each assistant.logFor(routine.id) as run (run.id)}
                   <div class="runrow">
                     <span class="pill {run.outcome}">{OUTCOME_WORDS[run.outcome]}</span>
                     <span class="dim">{relativeTime(run.startedAt)}</span>
-                    {#if isDream}
+                    {#if routine.kind?.type === 'dream'}
                       <!-- Lazy, and only for a dream: the count is a query per
                            row, and only a dream's runs are ever worth asking
                            about proposals -- see docs/plans/dreaming.md. -->
@@ -798,36 +811,34 @@
                 {/each}
               </div>
             {/if}
-          </article>
+          </ThingRow>
         {/snippet}
 
         <div>
           {#if dreamRoutines.length > 0}
-            <SettingsSection title="Nightly review" plain>
-              <div class="cards">
+            <SettingsSection title="Nightly review">
+              <ul class="set-list">
                 {#each dreamRoutines as routine (routine.id)}
-                  {@render routineCard(routine)}
+                  {@render routineRow(routine)}
                 {/each}
-              </div>
+              </ul>
             </SettingsSection>
           {/if}
           {#if briefRoutines.length > 0}
             <SettingsSection
               title="Briefs"
               note="Added when you turn a brief on. Edit them in Settings → Briefs."
-              plain
             >
-              <div class="cards">
+              <ul class="set-list">
                 {#each briefRoutines as routine (routine.id)}
-                  {@render routineCard(routine)}
+                  {@render routineRow(routine)}
                 {/each}
-              </div>
+              </ul>
             </SettingsSection>
           {/if}
           <SettingsSection
             title="Your routines"
             info="Pick a time and say what to do, in your own words. Jatayu does it on schedule."
-            plain
           >
             {#snippet aside()}
               {#if app.supportsRoutines}
@@ -837,15 +848,13 @@
               {/if}
             {/snippet}
             {#if customRoutines.length > 0}
-              <div class="cards">
+              <ul class="set-list">
                 {#each customRoutines as routine (routine.id)}
-                  {@render routineCard(routine)}
+                  {@render routineRow(routine)}
                 {/each}
-              </div>
+              </ul>
             {:else}
-              <div class="set-card">
-                <p class="set-pad set-empty">No routines yet. Add one, such as a Friday review.</p>
-              </div>
+              <p class="set-pad set-empty">No routines yet. Add one, such as a Friday review.</p>
             {/if}
           </SettingsSection>
           {#if assistant.routines.length === 0}
@@ -922,6 +931,21 @@
   </div>
 </div>
 
+{#if removing}
+  <ConfirmDialog
+    title="Delete this routine?"
+    detail={'“' +
+      removing.name +
+      '” goes to Recently deleted, where you can restore it. The record of its past runs doesn’t.'}
+    confirmLabel="Delete"
+    onconfirm={() => {
+      if (removing) void assistant.remove(removing.id)
+      removing = null
+    }}
+    oncancel={() => (removing = null)}
+  />
+{/if}
+
 <style>
   .panes {
     display: flex;
@@ -972,14 +996,6 @@
     margin-right: calc(-1 * var(--sp-1));
     border-radius: 50%;
     background: var(--accent);
-  }
-
-  /* Off is said in words and in quieter text, not by fading the whole card:
-     the links on it are still what somebody came to press, and must read at
-     full contrast. */
-  .card.off .name,
-  .card.off .said {
-    color: var(--fg-muted);
   }
 
   .cardhead,
@@ -1033,10 +1049,6 @@
     text-decoration: underline;
   }
 
-  .cardhead .switch {
-    margin-left: auto;
-  }
-
   .cards {
     display: grid;
     gap: var(--sp-3);
@@ -1076,6 +1088,7 @@
   .runlog {
     display: grid;
     gap: var(--sp-1);
+    margin-top: var(--sp-2);
     padding-top: var(--sp-2);
     border-top: 1px solid var(--border);
   }
@@ -1129,13 +1142,6 @@
     flex: 1 1 100%;
     min-height: 44px;
     padding: var(--sp-2) 0;
-  }
-  :global([data-phone]) .cardfoot:has(.btn) {
-    gap: var(--sp-2);
-    margin-inline: 0;
-  }
-  :global([data-phone]) .cardfoot .btn {
-    min-height: 44px;
   }
   /* What the Overview and Assistant pass added beside it: the card's own
      padding, the head's spacer dropped when it wraps, the "more" links at a

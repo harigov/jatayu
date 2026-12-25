@@ -110,7 +110,8 @@
       node.scrollTop = row.offsetTop - node.clientHeight / 2 + row.offsetHeight / 2
   }
   $effect(() => {
-    if (open && at >= 0) document.getElementById(`${listId}-${at}`)?.scrollIntoView({ block: 'nearest' })
+    if (open && at >= 0)
+      document.getElementById(`${listId}-${at}`)?.scrollIntoView({ block: 'nearest' })
   })
 </script>
 

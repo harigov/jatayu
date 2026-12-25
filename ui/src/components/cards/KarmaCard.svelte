@@ -19,7 +19,7 @@
   import Gauge from '../ui/charts/Gauge.svelte'
   import KarmaHeatmap from '../trackers/KarmaHeatmap.svelte'
   import Loading from '../ui/Loading.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   const { widget }: { widget: Widget } = $props()
 

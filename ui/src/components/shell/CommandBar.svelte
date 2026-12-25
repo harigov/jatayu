@@ -769,7 +769,7 @@
     left: 0;
     right: 0;
     z-index: 60;
-    max-height: min(60vh, 460px);
+    max-height: min(72vh, 640px);
     margin: 0;
     padding: 4px;
     list-style: none;

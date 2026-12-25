@@ -229,7 +229,8 @@ const scenarios = [
     name: 'task-purpose',
     run: async (ctx) => {
       await openTask(ctx)
-      await press(ctx.page.locator('button.mini.more'))
+      await press(ctx.page.getByRole('button', { name: 'Add…' }))
+      await menuRow(ctx.page, 'Goal or area')
       await ctx.settle(200)
       await press(
         ctx.page

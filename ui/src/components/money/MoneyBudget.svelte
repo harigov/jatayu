@@ -27,7 +27,7 @@
   import { alsoInTopBar } from '../../lib/ui/topbar.svelte'
   import type { CategoryKind, CategorySpend, MoneyCategory, MoneyCategoryId } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Sheet from '../ui/Sheet.svelte'
@@ -157,8 +157,7 @@
       icon: 'plus',
       primary: true,
       run: () => {
-        addingTo = groups.at(-1)?.name ?? ''
-        addingName = ''
+        addUnder(groups.at(-1)?.name ?? '')
       },
     },
   ])
@@ -198,6 +197,11 @@
     addingName = null
     if (!name) return
     await money.newCategory(name, group)
+  }
+
+  function addUnder(group: string) {
+    addingTo = group
+    addingName = ''
   }
 
   function categoryMenu(c: MoneyCategory): MenuItem[] {
@@ -242,7 +246,7 @@
       {/snippet}
     </EmptyState>
   {:else}
-    <div class="sheet-of-rows">
+    <div class="sheet-of-rows page-column">
       <div class="total">
         <div class="total-figures">
           <span class="total-spent">{fmt(totals.spent)}</span>
@@ -274,6 +278,17 @@
             <span class="group-figures">
               {fmt(g.spent)}{#if g.budget > 0}<span>&nbsp;of {fmt(g.budget)}</span>{/if}
             </span>
+            <IconButton
+              icon="more"
+              label="More for the group {g.name || 'Other'}"
+              size="small"
+              menu
+              class="group-more"
+              onclick={(e: MouseEvent) =>
+                menu.show(e, [
+                  { label: 'New category', icon: 'plus', run: () => addUnder(g.name) },
+                ])}
+            />
           </div>
 
           {#each g.categories as c (c.id)}
@@ -282,7 +297,12 @@
             {@const over = budget > 0 && spent > budget}
             {@const count = spendById.get(c.id)?.count ?? 0}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="row" oncontextmenu={(e) => menu.show(e, categoryMenu(c))}>
+            <div
+              class="row"
+              class:unset={budget <= 0}
+              class:idle={spent === 0}
+              oncontextmenu={(e) => menu.show(e, categoryMenu(c))}
+            >
               <button
                 class="name"
                 title={count > 0
@@ -290,7 +310,7 @@
                   : `Nothing in ${c.name} this month`}
                 onclick={() => showTransactions(c.id)}
               >
-                <span class="dot" style:background={c.color || 'var(--fg-faint)'}></span>
+                {#if c.color}<span class="dot" style:background={c.color}></span>{/if}
                 <span class="label">{c.name}</span>
               </button>
 
@@ -366,16 +386,6 @@
               }}
               onblur={() => void addCategory(g.name)}
             />
-          {:else}
-            <button
-              class="add"
-              onclick={() => {
-                addingTo = g.name
-                addingName = ''
-              }}
-            >
-              <Icon name="plus" size={13} /> New category
-            </button>
           {/if}
         </section>
       {/each}
@@ -384,7 +394,6 @@
         <section class="group">
           <div class="row none">
             <button class="name" onclick={() => showTransactions('none')}>
-              <span class="dot empty"></span>
               <span class="label">No category</span>
             </button>
             <span class="bar">
@@ -401,6 +410,10 @@
           </div>
         </section>
       {/if}
+
+      <button class="add" onclick={() => addUnder(groups.at(-1)?.name ?? '')}>
+        <Icon name="plus" size={13} /> New category
+      </button>
 
       {#if summary && summary.otherCurrencies.length > 0}
         <p class="hint">
@@ -507,17 +520,14 @@
     flex-direction: column;
   }
   .sheet-of-rows {
-    width: 100%;
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
+    gap: var(--sp-5);
   }
 
   .total {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    padding: var(--sp-3) 0 var(--sp-5);
+    padding-top: var(--sp-3);
   }
   .total-figures {
     display: flex;
@@ -543,18 +553,16 @@
     color: var(--danger);
   }
 
-  .group {
-    margin-bottom: var(--sp-5);
-  }
   .group-head {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
     gap: var(--sp-3);
+    min-height: 28px;
     padding: 0 0 var(--sp-1);
     border-bottom: 1px solid var(--border);
   }
   .group-figures {
+    margin-left: auto;
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
@@ -570,11 +578,15 @@
     min-height: 38px;
     border-bottom: 1px solid var(--border);
   }
+  .group-head :global(.group-more),
   .row :global(.row-more) {
     color: var(--fg-subtle);
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
+  .group-head:hover :global(.group-more),
+  .group-head :global(.group-more:focus-visible),
+  .group-head :global(.group-more[aria-expanded='true']),
   .row:hover :global(.row-more),
   .row:focus-within :global(.row-more),
   .row :global(.row-more:focus-visible),
@@ -608,14 +620,12 @@
     height: 8px;
     border-radius: 50%;
   }
-  .dot.empty {
-    border: 1px solid var(--border-strong);
-  }
 
   /* A real width for the fill's percentage -- see the house chart notes on
      the bar that drew nothing inside a shrink-to-fit box. The track is a
      lighter step of the category's own colour, so an empty bar still says
-     whose it is; over budget, the whole bar turns to the danger colour. */
+     whose it is. Over budget the bar stays that colour, with a mark at its
+     end where it ran past: the words beside it are what is red. */
   .bar {
     display: block;
     min-width: 0;
@@ -639,10 +649,17 @@
     transition: width var(--med) var(--ease);
   }
   .track.over {
-    background: color-mix(in oklab, var(--danger) 16%, transparent);
+    display: flex;
+    gap: 2px;
+  }
+  .track.over::after {
+    content: '';
+    flex: none;
+    width: 2px;
+    background: var(--fg);
   }
   .track.over .fill {
-    background: var(--danger);
+    flex: 1;
   }
 
   .spent {
@@ -703,10 +720,10 @@
   }
 
   .add {
+    align-self: flex-start;
     display: inline-flex;
     align-items: center;
     gap: var(--sp-1);
-    margin-top: var(--sp-1);
     height: var(--ctl-sm);
     padding: 0 var(--sp-2);
     border-radius: var(--radius-pill);
@@ -755,9 +772,6 @@
      A category is two lines: its name and what has been spent, then the bar
      and what it is budgeted -- the figure that opens the field for it. The
      menu is always there, at a finger's size, at the end of both. */
-  :global([data-phone]) .sheet-of-rows {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-  }
   :global([data-phone]) .row {
     grid-template-columns: minmax(0, 1fr) auto 44px;
     grid-template-areas:
@@ -765,6 +779,21 @@
       'bar   limit more';
     gap: 0 var(--sp-2);
     padding: 2px 0;
+  }
+  /* With no budget there is no bar to fill a second line: what was spent, or
+     the offer to set one, stands on the first. */
+  :global([data-phone]) .row.unset {
+    grid-template-columns: minmax(0, 1fr) auto auto 44px;
+    grid-template-areas: 'name spent limit more';
+  }
+  :global([data-phone]) .row.unset > .bar,
+  :global([data-phone]) .row.unset.idle > .spent {
+    display: none;
+  }
+  :global([data-phone]) .group-head :global(.group-more) {
+    width: 44px;
+    height: 44px;
+    opacity: 1;
   }
   :global([data-phone]) .row > .name {
     grid-area: name;
@@ -779,7 +808,6 @@
   }
   :global([data-phone]) .row > .bar {
     grid-area: bar;
-    padding: 0 0 0 var(--sp-4);
   }
   :global([data-phone]) .row > .limit {
     grid-area: limit;

@@ -62,6 +62,7 @@
     RemoteImageAllowances,
   } from '../../lib/types'
   import AttachmentViewer from './AttachmentViewer.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -418,8 +419,8 @@
     mail.toggleExpanded(id)
   }
 
-  /** What answering one message offers on a phone, where its three buttons
-   *  are a menu of their own rather than a row of icons beside the date. */
+  /** What answering one message offers, under its ⋯. A phone has listening
+   *  and copying the addresses there too. */
   function answerMenu(message: MailMessageDetail): MenuItem[] {
     const sender = senderMenu?.(message) ?? []
     return [
@@ -435,6 +436,15 @@
       { label: 'Reply', icon: 'reply', run: () => void mail.reply(message.id, false) },
       { label: 'Reply all', icon: 'reply-all', run: () => void mail.reply(message.id, true) },
       { label: 'Forward', icon: 'forward', run: () => void mail.forward(message.id) },
+      ...(phone.on
+        ? [
+            {
+              label: 'Copy all addresses',
+              icon: 'copy' as const,
+              run: () => void copyText(`all:${message.id}`, messageEmails(message).join(', ')),
+            },
+          ]
+        : []),
       ...(sender.length > 0 ? [SEP, ...sender] : []),
     ]
   }
@@ -632,25 +642,28 @@
         {#if isOpen}
           <!-- This message's own answers: the action pane answers the
                newest, and a reply to something said further up is written
-               to that, quoting it. Its Listen and a menu of the answers,
-               beside a pointer and on a phone alike. -->
-          <IconButton
-            icon={copied === `all:${message.id}` ? 'check' : 'copy'}
-            label="Copy all addresses"
-            size="small"
-            class={copied === `all:${message.id}` ? 'act on' : 'act'}
-            onclick={() => void copyText(`all:${message.id}`, messageEmails(message).join(', '))}
-          />
-          {#if listening.available}
-            {@const now = reading(message)}
+               to that, quoting it. Beside a pointer its Listen and the
+               addresses are buttons of their own. -->
+          <!-- A phone has these two in the ⋯, to leave the name its room. -->
+          {#if !phone.on}
             <IconButton
-              icon={now ? 'stop' : 'play'}
-              label={now ? 'Stop reading aloud' : 'Listen to this message'}
+              icon={copied === `all:${message.id}` ? 'check' : 'copy'}
+              label="Copy all addresses"
               size="small"
-              class="act"
-              on={now}
-              onclick={() => toggleListen(message)}
+              class={copied === `all:${message.id}` ? 'act on' : 'act'}
+              onclick={() => void copyText(`all:${message.id}`, messageEmails(message).join(', '))}
             />
+            {#if listening.available}
+              {@const now = reading(message)}
+              <IconButton
+                icon={now ? 'stop' : 'play'}
+                label={now ? 'Stop reading aloud' : 'Listen to this message'}
+                size="small"
+                class="act"
+                on={now}
+                onclick={() => toggleListen(message)}
+              />
+            {/if}
           {/if}
           <IconButton
             icon="more"
@@ -1423,11 +1436,11 @@
   }
   :global([data-phone]) .message.open .toggle {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    /* Two lines: who and when, then where it really came from and to whom. */
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
     grid-template-areas:
       'from clip date'
-      'addr addr addr'
-      'to to to';
+      'addr to to';
     gap: 0 var(--sp-2);
     align-items: baseline;
     padding: 12px 0 6px;
@@ -1443,6 +1456,7 @@
   }
   :global([data-phone]) .message.open .addr {
     grid-area: addr;
+    max-width: 55vw;
     margin-top: 2px;
   }
   :global([data-phone]) .message.open .to {

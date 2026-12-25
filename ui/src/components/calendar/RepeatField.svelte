@@ -27,6 +27,7 @@
     type RepeatDay,
   } from '../../lib/calendar/recurrence'
   import type { Frequency, Recurrence } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import DayPicker from '../ui/DayPicker.svelte'
 
   let {
@@ -36,6 +37,7 @@
     disabled = false,
     confirm = false,
     noCount = false,
+    quiet = false,
     id,
     onchange,
   }: {
@@ -49,6 +51,8 @@
     confirm?: boolean
     /** Offer no "after a number of times": a to-do's repeat ends on a date or never. */
     noCount?: boolean
+    /** A value in a pane of properties: words until pointed at. */
+    quiet?: boolean
     /** For a `<label for>` outside. */
     id?: string
     onchange: (rule: Recurrence | null) => unknown
@@ -167,7 +171,7 @@
 <div class="repeat">
   <select
     {id}
-    class="field pick"
+    class="{quiet ? 'field-quiet' : 'field'} pick"
     {disabled}
     value={showingCustom ? 'custom' : matched}
     onchange={(e) => pick(e.currentTarget.value)}
@@ -252,14 +256,14 @@
         </select>
       </div>
       {#if ending === 'until'}
-        <input
+        <DateField
           class="field pick"
-          type="date"
-          aria-label="Last day"
+          label="Last day"
+          required
           min={day}
           {disabled}
           value={working.until ?? ''}
-          onchange={(e) => e.currentTarget.value && edit({ until: e.currentTarget.value })}
+          onchange={(until: string) => until && edit({ until })}
         />
       {:else if ending === 'count'}
         <div class="line">
@@ -297,21 +301,6 @@
     min-width: 0;
   }
 
-  /* The system's own arrow is drawn in its own colour and size, which is the
-     one thing on this field that did not follow the theme. A drawn one does,
-     and the field keeps room for it. */
-  select.pick {
-    appearance: none;
-    padding-right: 24px;
-    background-image:
-      linear-gradient(45deg, transparent 50%, var(--fg-subtle) 50%),
-      linear-gradient(135deg, var(--fg-subtle) 50%, transparent 50%);
-    background-position:
-      calc(100% - 14px) 50%,
-      calc(100% - 9px) 50%;
-    background-size: 5px 5px;
-    background-repeat: no-repeat;
-  }
   .pick:disabled {
     opacity: 0.45;
   }
@@ -347,6 +336,7 @@
 
   /* Fields and the seven days a finger can hit, in type iOS will not zoom
      into. The days share the row, so each is as wide as seven will go. */
+  :global([data-phone] .repeat .datefield),
   :global([data-phone]) .pick {
     height: 44px;
     font-size: var(--text-md);

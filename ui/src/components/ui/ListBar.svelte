@@ -11,6 +11,7 @@
   // pane the title and the buttons keep the first line, and a step there is no
   // room for goes under them.
 
+  import type { Snippet } from 'svelte'
   import { barActions, type ListBarSpec, type ListBarView } from '../../lib/ui/list-bar'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
@@ -26,7 +27,15 @@
   } from '../../lib/ui/topbar'
   import Icon from './Icon.svelte'
 
-  let { spec }: { spec: ListBarSpec } = $props()
+  let {
+    spec,
+    under,
+  }: {
+    spec: ListBarSpec
+    /** The line under the title, where it is more than words: a folder's path,
+     *  a timer that can be stopped. In place of `detail`, which a phone keeps. */
+    under?: Snippet
+  } = $props()
 
   const actions = $derived(barActions(spec))
   /** Drawn as buttons: the fixed ones, and the main one. The app's extra
@@ -46,6 +55,11 @@
     return [...lead, ...kept.filter((a) => !a.primary && !lead.includes(a))]
   })
   const main = $derived(actions.filter((a) => a.primary))
+  /** A button beside the main one that says its word: few of them, where the
+   *  icon alone would not be understood ("To schedule 12"). A short one
+   *  ("Done") has the room in a narrower pane. */
+  const spelled = (a: TopBarAction) =>
+    a.word && !tight && width > (a.word.length <= 5 ? 460 : 880) ? a.word : null
   /** How wide the pane is, and what a button and the padding take of it. */
   let width = $state(0)
   const BUTTON = 38
@@ -65,7 +79,8 @@
   /** What the buttons take of the title's line. */
   const taken = $derived(
     (shown.length + main.length + (rest.length > 0 || spec.more ? 1 : 0)) * BUTTON +
-      main.reduce((sum, a) => sum + (worded(a)?.length ?? 0) * 8, 0),
+      main.reduce((sum, a) => sum + (worded(a)?.length ?? 0) * 8, 0) +
+      shown.reduce((sum, a) => sum + (spelled(a) ? spelled(a)!.length * 8 + 24 : 0), 0),
   )
   const stepUnder = $derived(
     !!width &&
@@ -73,7 +88,49 @@
       width < 720 &&
       width - PADDING - taken - STEP < (spec.title?.length ?? 0) * 10,
   )
-  const views = $derived(spec.views && spec.views.length > 1 ? spec.views : null)
+  const given = $derived(spec.views && spec.views.length > 1 ? spec.views : null)
+  /** So many views that they have a line of their own under the title. */
+  const ownLine = $derived((given?.length ?? 0) > 6)
+  /** About what a view in words takes of that line. */
+  const chip = (v: ListBarView) =>
+    26 + v.label.length * 6.8 + (v.dot ? 14 : 0) + (v.count ? 8 + String(v.count).length * 7 : 0)
+  /** The views drawn: all of them, or on a line of their own as many as fit,
+   *  then More with the rest -- called by the open one when it is in there. */
+  const views = $derived.by<ListBarView[] | null>(() => {
+    if (!given || spec.compact || !ownLine || !width) return given
+    const room = width - PADDING - 6
+    let taken = given.reduce((sum, v) => sum + chip(v), 0)
+    if (taken <= room) return given
+    let shown = given.length
+    const rest = () => given.slice(shown)
+    const open = () => rest().find((v) => v.on)
+    const moreWidth = () => chip(open() ?? { id: 'more', label: 'More', on: false, run() {} })
+    while (shown > 1 && taken + moreWidth() > room) {
+      shown--
+      taken -= chip(given[shown]!)
+    }
+    const kept = rest()
+    const on = open()
+    return [
+      ...given.slice(0, shown),
+      {
+        id: 'more',
+        label: on?.label ?? 'More',
+        dot: on?.dot,
+        count: on?.count,
+        on: !!on,
+        run: () => {},
+        menu: () =>
+          kept.map((v) => ({
+            label: v.label,
+            icon: v.icon,
+            checked: v.on,
+            hint: v.count ? String(v.count) : undefined,
+            run: () => void v.run(),
+          })),
+      },
+    ]
+  })
   /** More views than fit in one row with their numbers: those not open say
    *  only that there is something new, and the tooltip says how much. */
   const slim = $derived(!!spec.compact && !!views && views.length > 6)
@@ -174,14 +231,15 @@
       class="listbar"
       class:step-under={stepUnder}
       style:--acts="{taken}px"
-      class:own-line={active.length > 0 || (views?.length ?? 0) > 6}
+      class:own-line={active.length > 0 || ownLine}
       role="toolbar"
       aria-label="{spec.title ?? 'List'} controls"
     >
-      {#if spec.title || spec.detail}
+      {#if spec.title || spec.detail || under}
         <div class="titles">
           {#if spec.title}<h2 class="pane-title">{spec.title}</h2>{/if}
-          {#if spec.detail}<div class="pane-sub">{spec.detail}</div>{/if}
+          {#if under}<div class="pane-sub under">{@render under()}</div>
+          {:else if spec.detail}<div class="pane-sub">{spec.detail}</div>{/if}
         </div>
       {/if}
       {#if spec.step}
@@ -224,6 +282,7 @@
         {#each shown as a (a.id)}
           <button
             class="slot"
+            class:spelled={spelled(a)}
             class:on={a.on}
             class:busy={a.busy}
             class:danger={a.danger}
@@ -235,8 +294,13 @@
             aria-haspopup={a.menu ? 'menu' : undefined}
             onclick={(e) => press(e, a)}
           >
-            <Icon name={a.icon ?? 'more'} size={18} />
-            {#if a.count}<span class="badge">{a.count}</span>{/if}
+            {#if spelled(a)}
+              {spelled(a)}
+              {#if a.count}<span class="tally">{a.count}</span>{/if}
+            {:else}
+              <Icon name={a.icon ?? 'more'} size={18} />
+              {#if a.count}<span class="badge">{a.count}</span>{/if}
+            {/if}
           </button>
         {/each}
         {#if rest.length > 0 || spec.more}
@@ -289,7 +353,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--page-pad);
+    padding: var(--sp-2) var(--page-end, var(--page-pad)) var(--sp-2) var(--page-pad);
   }
   /* The title gives way last: buttons keep their size, the title ellipses
      down to a few letters but never vanishes in a narrow column. */
@@ -373,6 +437,33 @@
   .slot.on {
     background: var(--bg-active);
     color: var(--fg);
+  }
+  .slot.spelled {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    margin-right: var(--sp-1);
+    padding: 0 var(--sp-3);
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    color: var(--fg);
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+  .slot.spelled:is(:hover, .on):not(:disabled) {
+    background: var(--bg-active);
+  }
+  .tally {
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+  /* What stands in it is as tall as the words would be. */
+  .under {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 18px;
   }
   .slot.danger:hover:not(:disabled) {
     color: var(--danger);
@@ -574,7 +665,7 @@
   }
   .problem {
     margin: 0;
-    padding: 0 var(--page-pad) var(--sp-2);
+    padding: 0 var(--page-end, var(--page-pad)) var(--sp-2) var(--page-pad);
     font-size: var(--text-sm);
     color: var(--danger);
   }

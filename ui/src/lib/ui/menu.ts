@@ -83,6 +83,33 @@ export function placeMenu(at: Point, size: Size, viewport: Size): Point {
   }
 }
 
+/** The box of a button, in client coordinates. */
+export interface Box {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+/** The space between a button and its menu. */
+const UNDER = 4
+
+/**
+ * Where a button's menu should be drawn: hung under it from its left edge, or
+ * from its right one where the window ends first, or over it at the foot of
+ * the window. The button itself stays in sight, to press again.
+ */
+export function placeUnder(button: Box, size: Size, viewport: Size): Point {
+  const left = button.left + size.width <= viewport.width - MENU_MARGIN
+  const below = button.bottom + UNDER
+  const over = button.top - UNDER - size.height
+  const last = viewport.height - MENU_MARGIN - size.height
+  return {
+    x: Math.max(MENU_MARGIN, left ? button.left : button.right - size.width),
+    y: Math.max(MENU_MARGIN, below <= last ? below : over >= MENU_MARGIN ? over : last),
+  }
+}
+
 /**
  * Where a submenu should be drawn.
  *

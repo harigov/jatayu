@@ -30,6 +30,7 @@
   import { todayIso } from '../../lib/time'
   import { inTopBar, topbar } from '../../lib/ui/topbar.svelte'
   import { RANGE_LABELS, timeBar } from '../../lib/health/healthbar'
+  import { labPage } from '../../lib/health/lab-page.svelte'
   import { fromTopBar, toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import ListBar from '../ui/ListBar.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -161,14 +162,16 @@
     return listSpec.step ? { ...bar, detail: timeBar(view === 'today').detail } : bar
   })
 
-  /** Something opened from this pane's list is showing in its place. */
+  /** Something opened from this pane's list is showing in its place. Its
+   *  action pane is then the page's one row, with its way back and its name. */
   const opened = $derived(
     (view === 'activity' && health.workoutId !== null) ||
       (view === 'conditions' && health.conditionId !== null) ||
-      (view === 'records' && health.documentId !== null),
+      (view === 'records' && (health.documentId !== null || labPage.open)),
   )
+  // A lab test closes itself (`HealthLabTrends`).
   closesOnBack(
-    () => phone.on && opened,
+    () => phone.on && opened && !(view === 'records' && health.documentId === null),
     () => {
       if (view === 'activity') health.openWorkout(null)
       else if (view === 'conditions') health.openCondition(null)
@@ -177,8 +180,12 @@
   )
 </script>
 
-<main class="health" class:card-page={view !== 'records'} style:--tint="var(--app-health)">
-  {#if !phone.on}
+<main
+  class="health column-page"
+  class:card-page={view !== 'records'}
+  style:--tint="var(--app-health)"
+>
+  {#if !phone.on && !opened}
     <ListBar spec={listSpec} />
   {/if}
 
@@ -259,7 +266,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    margin: 0 var(--sp-6) var(--sp-2);
+    margin: 0 var(--page-pad) var(--sp-2);
     overflow-wrap: anywhere;
   }
   .problem span {

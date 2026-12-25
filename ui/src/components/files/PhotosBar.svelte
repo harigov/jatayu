@@ -1,12 +1,13 @@
 <script module lang="ts">
   // The list bar over the pictures: what the Files toolbar has no place for.
-  // The size of the tiles, the way to show or hide the facets, and the facet
+  // The size of the tiles, a phone's way to the facets, and the facet
   // the timeline is narrowed to (with the way out of it). What can be done to
   // the selected pictures is the Files toolbar's action pane. Photos also say
   // their own title, because the Files toolbar draws nothing over them.
 
   import { files, type PhotoFacet } from '../../lib/files/files.svelte'
   import type { ListBarSpec } from '../../lib/ui/list-bar'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { tidyMenu } from '../../lib/ui/menu'
   import { plural } from '../../lib/format'
   import { ZOOMS, type Zoom } from '../../lib/files/photos'
@@ -58,8 +59,9 @@
         shortcut: 'app:new',
         run: () => files.create(),
       },
+      // Beside a pointer the facets are on the page.
       actions: [
-        {
+        phone.on && {
           id: 'browse',
           label: 'Browse by',
           icon: 'filter',
@@ -96,7 +98,7 @@
   }: {
     zoom: Zoom
     onzoom: (zoom: Zoom) => void
-    /** The facet column is showing. */
+    /** The facets' sheet is out. */
     facetsOpen?: boolean
     ontoggleFacets: () => void
   } = $props()

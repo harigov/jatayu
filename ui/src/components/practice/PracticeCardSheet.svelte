@@ -187,7 +187,7 @@
       {#if item}
         {#each questions as q, i (q.rung)}
           <fieldset>
-            <legend class="eyebrow">{RUNG_LABELS[q.rung]}</legend>
+            <legend>{RUNG_LABELS[q.rung]}</legend>
             <label>
               <span class="field-label">Question</span>
               <textarea class="field" rows="2" bind:value={questions[i]!.asked}></textarea>
@@ -295,9 +295,19 @@
     padding: 0;
     border: 0;
   }
+  /* Each way of asking is a group of its own, set apart and named. */
+  fieldset {
+    margin-top: var(--sp-2);
+  }
   legend {
     padding: 0;
-    margin-bottom: var(--sp-1);
+    margin-bottom: var(--sp-2);
+    color: var(--fg);
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+  fieldset .field-label {
+    font-weight: 400;
   }
   blockquote {
     max-height: 10em;

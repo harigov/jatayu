@@ -1103,6 +1103,8 @@ const PLAIN_STATUS: Record<ItemStatus, string> = {
  * reads as broken rather than as varied.
  */
 export function coverRatio(kind: Kind | null): string {
+  // A person is a round picture, which wants a square.
+  if (kind?.slug === CONTACT_SLUG) return '1 / 1'
   const landscape = ['restaurant', 'place', 'recipe', 'article']
   return kind && landscape.includes(kind.slug) ? '4 / 3' : '2 / 3'
 }

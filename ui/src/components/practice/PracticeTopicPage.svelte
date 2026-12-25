@@ -224,6 +224,7 @@
     if (id === null) {
       return {
         back,
+        title,
         main: { id: 'new', label: 'New card', icon: 'plus', run: () => practice.create() },
         actions: [{ id: 'import', label: 'Import', icon: 'upload', run: bringIn }],
       }
@@ -232,6 +233,7 @@
     const about = topic
     return {
       back,
+      title,
       main: { id: 'card', label: 'New card', icon: 'plus', run: () => practice.create() },
       actions: [
         // A window of Practice alone has no assistant beside it to answer.
@@ -260,9 +262,11 @@
     }
   })
 
-  /** Everything else that starts here, under one word, as on Practice's first page. */
-  function newMenu(): MenuItem[] {
+  /** Everything that starts from a topic, under one button. */
+  function startMenu(): MenuItem[] {
     return [
+      { label: 'New card', icon: 'plus', run: () => practice.create() },
+      SEP,
       { label: 'Decision…', icon: 'scan', run: () => startCase('decide') },
       { label: 'Conversation…', icon: 'people', run: () => startCase('talk') },
       { label: 'Teach it back…', icon: 'mic', run: () => startCase('teach') },
@@ -304,7 +308,7 @@
 {/if}
 
 <div class="scroll topic-page" use:pullToRefresh={{ refresh: () => practice.reload() }}>
-  <div class="column">
+  <div class="page-column narrow">
     {#if practice.problem && !practice.sheet}
       <p class="error" role="alert">{practice.problem}</p>
     {/if}
@@ -316,25 +320,26 @@
         {/snippet}
       </EmptyState>
     {:else}
-      <header>
-        {#if !phone.on}<h1>{title}</h1>{/if}
-        {#if topic?.aim}<p class="aim">{topic.aim}</p>{/if}
-        {#if topic?.paused}
-          <p class="quiet">Paused. These cards are asked only when you start them here.</p>
-        {/if}
-        {#if topic && !selecting}
-          <div class="buttons">
-            <button class="btn btn-sm" onclick={() => practice.create()}>New card</button>
-            <button
-              class="btn btn-sm"
-              aria-haspopup="menu"
-              onclick={(e) => menu.show(e, newMenu())}
-            >
-              New
-            </button>
-          </div>
-        {/if}
-      </header>
+      {#if topic?.aim || topic?.paused || (topic && !selecting)}
+        <header>
+          {#if topic?.aim}<p class="aim">{topic.aim}</p>{/if}
+          {#if topic?.paused}
+            <p class="quiet">Paused. These cards are asked only when you start them here.</p>
+          {/if}
+          {#if topic && !selecting}
+            <div class="buttons">
+              <button
+                class="btn btn-sm btn-outline start"
+                aria-haspopup="menu"
+                onclick={(e) => menu.show(e, startMenu())}
+              >
+                New
+                <Icon name="chevron" size={12} />
+              </button>
+            </div>
+          {/if}
+        </header>
+      {/if}
 
       {#if underWay || toGoOver}
         <section class="page-card today" aria-label="This topic’s cards">
@@ -482,24 +487,10 @@
   .topic-page {
     flex: 1;
     min-height: 0;
-    padding: var(--sp-4) var(--sp-5) var(--fab-clear);
-  }
-  .column {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-    max-width: var(--page-w);
-    margin-inline: auto;
-  }
-  h1 {
-    margin: 0;
-    font-size: var(--text-lg);
-    letter-spacing: var(--track-title);
-    overflow-wrap: anywhere;
   }
   header p {
     max-width: var(--measure);
-    margin: var(--sp-2) 0 0;
+    margin: 0 0 var(--sp-2);
     line-height: var(--leading-normal);
   }
   .aim {
@@ -543,7 +534,10 @@
   }
   header .buttons {
     justify-content: flex-start;
-    margin-top: var(--sp-3);
+    margin-top: var(--sp-1);
+  }
+  .start :global(svg) {
+    rotate: 90deg;
   }
   li + li {
     border-top: 1px solid var(--border);
@@ -621,10 +615,15 @@
     align-self: center;
   }
 
-  :global([data-phone]) .topic-page {
-    padding: var(--sp-3) var(--sp-3) var(--fab-clear);
-  }
   :global([data-phone]) .row {
     min-height: 52px;
+  }
+  /* A card is one sentence, and its end is often what tells two apart. */
+  :global([data-phone]) .card-row .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
   }
 </style>

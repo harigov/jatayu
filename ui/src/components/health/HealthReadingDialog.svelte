@@ -16,6 +16,7 @@
   import { focusOnMount } from '../../lib/ui/focus'
   import { toLocalInputValue } from '../../lib/format'
   import { phone } from '../../lib/phone/phone.svelte'
+  import DateTimeField from '../ui/DateTimeField.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import type { Metric } from '../../lib/types'
 
@@ -179,14 +180,7 @@
 
     <div class="row">
       <label class="field-label" for="hr-at">When</label>
-      <input
-        id="hr-at"
-        class="field"
-        type="datetime-local"
-        max={maxAt}
-        bind:value={at}
-        disabled={busy}
-      />
+      <DateTimeField id="hr-at" label="When" max={maxAt} required bind:value={at} disabled={busy} />
     </div>
 
     {#if !timeOk}

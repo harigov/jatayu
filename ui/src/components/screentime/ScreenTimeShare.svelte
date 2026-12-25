@@ -120,8 +120,7 @@
               : undefined)}
           onclick={row.pickable ? () => pick(row) : undefined}
         >
-          <span class="back viz-back" style:width="{(row.secs / biggest) * 100}%" aria-hidden="true"
-          ></span>
+          <span class="back" style:--share={row.secs / biggest} aria-hidden="true"></span>
           <span class="swatch"></span>
           <span class="name">{row.name}</span>
           <span class="pct">{share(row.secs)}%</span>
@@ -151,14 +150,14 @@
   .key {
     display: grid;
     gap: var(--sp-1);
-    margin: var(--sp-3) 0 0;
+    /* The rows' padding hangs outside, so their words keep the card's edge. */
+    margin: var(--sp-3) calc(-1 * var(--sp-3)) 0;
     padding: 0;
     list-style: none;
   }
 
   .entry {
     position: relative;
-    isolation: isolate;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) 48px 6em;
     align-items: center;
@@ -177,8 +176,7 @@
   .entry.pick:hover {
     background: var(--bg-hover);
   }
-  /* A fill alone would be lost under a full-width bar: the row is ringed in
-     its own colour too. */
+  /* The one the page is narrowed to is ringed in its own colour too. */
   .entry.on {
     background: var(--bg-selected);
     box-shadow: inset 0 0 0 1.5px var(--c);
@@ -186,12 +184,16 @@
   .entry.on .name {
     font-weight: 600;
   }
+  /* The share as a line under the row, so it never cuts through the name. */
   .back {
     position: absolute;
-    inset: 0 auto 0 0;
-    z-index: -1;
+    bottom: 0;
+    left: var(--sp-3);
+    width: calc((100% - 2 * var(--sp-3)) * var(--share));
+    height: 3px;
     min-width: 4px;
-    border-radius: var(--radius);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--c) 55%, transparent);
   }
 
   .swatch {

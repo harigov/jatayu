@@ -64,13 +64,25 @@
   // scrolled to the same row.
   //
   // The Feed's home -- its page of cards -- is a page over the list too,
-  // opened by the button above it (`PhoneHomeRow`), as Mail's is. Choosing a
-  // list, in the sidebar or from one of its cards, puts that list in front.
+  // opened from the title's menu, as Mail's is. Choosing a list, in the
+  // sidebar or from one of its cards, puts that list in front.
   let phoneHome = $state(false)
+  // Beside a pointer it is what the pane shows with no story open, unless the
+  // window is too narrow to hold both: then the list has it until asked.
+  const WIDE = 960
+  let windowWidth = $state(window.innerWidth)
+  let homeAsked = $state(false)
   $effect(() => {
     void feed.scope
     phoneHome = false
+    homeAsked = false
   })
+  const wide = $derived(windowWidth >= WIDE)
+  const beside = $derived(!phone.on && (story !== null || wide || homeAsked))
+  function showHome() {
+    if (phone.on) phoneHome = true
+    else homeAsked = true
+  }
   const homeOver = $derived(phone.on && phoneHome && story === null)
   const layered = $derived(phone.on && (story !== null || phoneHome))
   // The home stays open under a story opened from one of its cards, so back
@@ -94,6 +106,8 @@
     followingHackerNews = false
   }
 </script>
+
+<svelte:window bind:innerWidth={windowWidth} />
 
 {#if scope === 'upnext'}
   <!-- Whether or not anything is followed: files and library items queue too. -->
@@ -129,17 +143,20 @@
   </main>
 {:else}
   {#if scope === 'recommended'}
-    <RecommendedView under={layered} onhome={() => (phoneHome = true)} />
+    <RecommendedView under={layered} alone={!phone.on && !beside} onhome={showHome} />
   {:else}
-    <StoryList under={layered} onhome={() => (phoneHome = true)} />
+    <StoryList under={layered} alone={!phone.on && !beside} onhome={showHome} />
   {/if}
   <!-- A phone has no room beside the list: a pane only for what is open over it. -->
-  {#if story || homeOver || !phone.on}
+  {#if beside || (phone.on && (story || homeOver))}
     <main class="main" class:layered>
       {#if story}
         <StoryView {story} />
       {:else}
-        <FeedHome onback={phone.on ? () => (phoneHome = false) : undefined} />
+        <FeedHome
+          onback={phone.on ? () => (phoneHome = false) : undefined}
+          onclose={!phone.on && !wide ? () => (homeAsked = false) : undefined}
+        />
       {/if}
     </main>
   {/if}

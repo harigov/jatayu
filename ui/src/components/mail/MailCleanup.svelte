@@ -155,6 +155,8 @@
    *  categories. */
   let sort = $state(untrack(() => kind))
   let query = $state('')
+  /** A phone's sheet of filters, over the list. */
+  let filtering = $state(false)
   /** The filters in force, all of them at once. */
   let on = $state.raw<ReadonlySet<SenderFilter>>(new Set())
   let order = $state<SenderSort>('emails')
@@ -259,6 +261,49 @@
   /** The category the list is narrowed to, which "Move to…" leaves out. */
   const inCategory = $derived(sort.startsWith('own:') ? sort.slice(4) : null)
   const pageSelected = $derived(shown.length > 0 && shown.every((s) => selected.has(s.email)))
+
+  const periodLabel = $derived(
+    older ? `Older than ${period.label}` : days === null ? 'All time' : `Last ${period.label}`,
+  )
+  /** What a phone says is narrowing the list, each taken off by its own press.
+   *  The period is not among them: there is always one. */
+  const applied = $derived.by(() => {
+    const list: { key: string; label: string; remove: () => void }[] = []
+    if (account && mailAccounts.length > 1) {
+      list.push({
+        key: 'account',
+        label: scopeLabel,
+        remove: () => {
+          account = null
+          restart()
+        },
+      })
+    }
+    if (sort) {
+      list.push({
+        key: 'category',
+        label: sortLabel || 'Unnamed category',
+        remove: () => {
+          sort = ''
+          restart()
+        },
+      })
+    }
+    if (order !== 'emails') {
+      list.push({
+        key: 'order',
+        label: SENDER_SORTS.find((o) => o.id === order)?.label ?? order,
+        remove: () => {
+          order = 'emails'
+          restart()
+        },
+      })
+    }
+    for (const f of SENDER_FILTERS) {
+      if (on.has(f.id)) list.push({ key: f.id, label: f.label, remove: () => filterBy(f.id) })
+    }
+    return list
+  })
 
   // A header checkbox's third state is a DOM property with no attribute
   // behind it, so it is set on the element rather than in the markup.
@@ -411,6 +456,21 @@
 
   function nameOf(sender: InboxSender): string {
     return sender.name || sender.email
+  }
+
+  /** The line under a sender's name. A phone shows two lines of it, so there
+   *  the date goes last: the counts and any warning are what somebody acts on. */
+  function factsOf(s: InboxSender): string[] {
+    const counts = [
+      plural(s.messages, 'message'),
+      `${s.unread.toLocaleString()} unread`,
+      ...(order === 'space' ? [humanBytes(s.bytes)] : []),
+    ]
+    const date = threadListDate(s.latest)
+    if (!phone.on) return [...counts, date, ...senderFacts(s)]
+    // Its button's word, where a phone has no button.
+    const stopped = s.unsubscribedAt && !s.ignoredUnsubscribe ? ['Unsubscribed'] : []
+    return [...counts, ...stopped, ...senderFacts(s), date]
   }
 
   function removeAllFrom(sender: InboxSender) {
@@ -1085,6 +1145,121 @@
   />
 {/snippet}
 
+{#snippet periods()}
+  <Segmented
+    value={older}
+    options={[
+      { value: false, label: 'Last', disabled: busy },
+      { value: true, label: 'Older than', disabled: busy },
+    ]}
+    onchange={turn}
+    label="Which mail"
+  />
+  <Segmented
+    value={days}
+    options={PERIODS.filter((p) => !older || p.days !== null).map((p) => ({
+      value: p.days,
+      label: p.label,
+      disabled: busy,
+    }))}
+    onchange={(value: number | null) => {
+      days = value
+      restart()
+    }}
+    label={older ? 'Older than' : 'Over the last'}
+  />
+{/snippet}
+
+{#snippet whose()}
+  {#if mailAccounts.length > 1}
+    <label class="scope">
+      <Icon name="inbox" size={12} />
+      <select bind:value={account} aria-label="Which account" disabled={busy} onchange={restart}>
+        <option value={null}>All accounts</option>
+        {#each mailAccounts as a (a.id)}
+          <option value={a.id}>{a.address}</option>
+        {/each}
+      </select>
+    </label>
+  {:else}
+    <span class="scope" title="Looking through {scopeLabel}">
+      <Icon name="inbox" size={12} />
+      {scopeLabel}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet find()}
+  <label class="find">
+    <Icon name="search" size={13} />
+    <input
+      type="search"
+      placeholder="Filter by name or address"
+      aria-label="Filter senders by name or address"
+      spellcheck="false"
+      autocomplete="off"
+      bind:value={query}
+      oninput={typed}
+      onkeydown={(e) => {
+        // The first Escape in the filter box empties it, as a search
+        // field's does; prevented, so the sheet waits for the next one.
+        if (e.key !== 'Escape' || !query) return
+        e.preventDefault()
+        query = ''
+        typed()
+      }}
+      use:focusOnMount
+    />
+  </label>
+{/snippet}
+
+{#snippet kinds()}
+  <select
+    class="kind"
+    class:on={sort !== ''}
+    bind:value={sort}
+    aria-label="Category"
+    disabled={busy}
+    onchange={restart}
+  >
+    <option value="">All categories</option>
+    {#each ownCategories as c (c.id)}
+      <option value="own:{c.id}">{c.name || 'Unnamed category'}</option>
+    {/each}
+  </select>
+  <select class="kind" bind:value={order} aria-label="Order" onchange={restart}>
+    {#each SENDER_SORTS as o (o.id)}
+      <option value={o.id}>{o.label}</option>
+    {/each}
+  </select>
+{/snippet}
+
+{#snippet reasons()}
+  <div class="controls chips" role="group" aria-label="Only senders who are">
+    {#each SENDER_FILTERS as f (f.id)}
+      {@const known = counted || !f.history}
+      <!-- A filter nobody passes is left out rather than shown with a 0. -->
+      {#if !known || senders.length === 0 || counts[f.id] > 0 || on.has(f.id)}
+        <button
+          class="chip"
+          class:on={on.has(f.id)}
+          aria-pressed={on.has(f.id)}
+          title={known ? f.title : counting ? 'Counting their mail…' : 'Couldn’t count their mail'}
+          disabled={busy || (!on.has(f.id) && !known)}
+          onclick={() => filterBy(f.id)}
+        >
+          {f.label}
+          {#if known && senders.length > 0}<span class="n">{counts[f.id].toLocaleString()}</span
+            >{/if}
+        </button>
+      {/if}
+    {/each}
+    {#if on.size > 0}
+      <button class="every" disabled={busy} onclick={clearFilters}>Clear filters</button>
+    {/if}
+  </div>
+{/snippet}
+
 <svelte:window {onkeydown} />
 
 <Sheet
@@ -1106,121 +1281,43 @@
       {/if}
     </p>
 
-    <div class="controls">
-      <Segmented
-        value={older}
-        options={[
-          { value: false, label: 'Last', disabled: busy },
-          { value: true, label: 'Older than', disabled: busy },
-        ]}
-        onchange={turn}
-        label="Which mail"
-      />
-      <Segmented
-        value={days}
-        options={PERIODS.filter((p) => !older || p.days !== null).map((p) => ({
-          value: p.days,
-          label: p.label,
-          disabled: busy,
-        }))}
-        onchange={(value: number | null) => {
-          days = value
-          restart()
-        }}
-        label={older ? 'Older than' : 'Over the last'}
-      />
-      {#if mailAccounts.length > 1}
-        <label class="scope">
-          <Icon name="inbox" size={12} />
-          <select
-            bind:value={account}
-            aria-label="Which account"
-            disabled={busy}
-            onchange={restart}
-          >
-            <option value={null}>All accounts</option>
-            {#each mailAccounts as a (a.id)}
-              <option value={a.id}>{a.address}</option>
-            {/each}
-          </select>
-        </label>
-      {:else}
-        <span class="scope" title="Looking through {scopeLabel}">
-          <Icon name="inbox" size={12} />
-          {scopeLabel}
-        </span>
-      {/if}
-    </div>
-
-    <div class="controls narrow">
-      <label class="find">
-        <Icon name="search" size={13} />
-        <input
-          type="search"
-          placeholder="Filter by name or address"
-          aria-label="Filter senders by name or address"
-          spellcheck="false"
-          autocomplete="off"
-          bind:value={query}
-          oninput={typed}
-          onkeydown={(e) => {
-            // The first Escape in the filter box empties it, as a search
-            // field's does; prevented, so the sheet waits for the next one.
-            if (e.key !== 'Escape' || !query) return
-            e.preventDefault()
-            query = ''
-            typed()
-          }}
-          use:focusOnMount
-        />
-      </label>
-      <select
-        class="kind"
-        class:on={sort !== ''}
-        bind:value={sort}
-        aria-label="Category"
-        disabled={busy}
-        onchange={restart}
-      >
-        <option value="">All categories</option>
-        {#each ownCategories as c (c.id)}
-          <option value="own:{c.id}">{c.name || 'Unnamed category'}</option>
-        {/each}
-      </select>
-      <select class="kind" bind:value={order} aria-label="Order" onchange={restart}>
-        {#each SENDER_SORTS as o (o.id)}
-          <option value={o.id}>{o.label}</option>
-        {/each}
-      </select>
-    </div>
-
-    <div class="controls chips" role="group" aria-label="Only senders who are">
-      {#each SENDER_FILTERS as f (f.id)}
-        {@const known = counted || !f.history}
-        <!-- A filter nobody passes is left out rather than shown with a 0. -->
-        {#if !known || senders.length === 0 || counts[f.id] > 0 || on.has(f.id)}
+    {#if phone.on}
+      <!-- A phone has no room for every control at once: the search, one
+           button for the rest, and what is chosen among them. -->
+      <div class="controls narrow">
+        {@render find()}
+        <button class="btn btn-outline filters" onclick={() => (filtering = true)}>
+          <Icon name="filter" size={14} />
+          Filters
+        </button>
+      </div>
+      <div class="applied" role="group" aria-label="Filters in use">
+        <button class="chip" onclick={() => (filtering = true)}>{periodLabel}</button>
+        {#each applied as a (a.key)}
           <button
-            class="chip"
-            class:on={on.has(f.id)}
-            aria-pressed={on.has(f.id)}
-            title={known
-              ? f.title
-              : counting
-                ? 'Counting their mail…'
-                : 'Couldn’t count their mail'}
-            disabled={busy || (!on.has(f.id) && !known)}
-            onclick={() => filterBy(f.id)}
+            class="chip on"
+            disabled={busy}
+            aria-label="Remove filter {a.label}"
+            onclick={a.remove}
           >
-            {f.label}
-            {#if known && senders.length > 0}<span class="n">{counts[f.id].toLocaleString()}</span
-              >{/if}
+            {a.label}
+            <Icon name="close" size={12} />
           </button>
-        {/if}
-      {/each}
-      {#if on.size > 0}
-        <button class="every" disabled={busy} onclick={clearFilters}>Clear filters</button>
-      {/if}
-    </div>
+        {/each}
+      </div>
+    {:else}
+      <div class="controls">
+        {@render periods()}
+        {@render whose()}
+      </div>
+
+      <div class="controls narrow">
+        {@render find()}
+        {@render kinds()}
+      </div>
+
+      {@render reasons()}
+    {/if}
     {#if sortNote}
       <p class="note">{sortNote}</p>
     {/if}
@@ -1266,21 +1363,23 @@
               : 'No likely spam'}
         </button>
       </div>
-      <div class="deeds" role="group" aria-label="With the selected senders">
-        {#each deeds as d (d.label)}
-          <button
-            class="btn btn-sm"
-            class:btn-ghost-danger={d.danger}
-            title={d.title}
-            aria-haspopup={d.menu ? 'menu' : undefined}
-            disabled={busy || loading || !d.ready}
-            onclick={d.run}
-          >
-            <Icon name={d.icon} size={14} />
-            {d.label}
-          </button>
-        {/each}
-      </div>
+      {#if !phone.on || chosen.length > 0}
+        <div class="deeds" role="group" aria-label="With the selected senders">
+          {#each deeds as d (d.label)}
+            <button
+              class="btn btn-sm"
+              class:btn-ghost-danger={d.danger}
+              title={d.title}
+              aria-haspopup={d.menu ? 'menu' : undefined}
+              disabled={busy || loading || !d.ready}
+              onclick={d.run}
+            >
+              <Icon name={d.icon} size={14} />
+              {d.label}
+            </button>
+          {/each}
+        </div>
+      {/if}
     </div>
 
     <div class="scroll body" aria-busy={loading} bind:this={scroller}>
@@ -1325,17 +1424,7 @@
                     {#if s.name}<span class="email">{s.email}</span>{/if}
                   </span>
                   <span class="facts">
-                    {[
-                      plural(s.messages, 'message'),
-                      `${s.unread.toLocaleString()} unread`,
-                      ...(order === 'space' ? [humanBytes(s.bytes)] : []),
-                      threadListDate(s.latest),
-                      // Its button's word, where a phone has no button.
-                      ...(phone.on && s.unsubscribedAt && !s.ignoredUnsubscribe
-                        ? ['Unsubscribed']
-                        : []),
-                      ...senderFacts(s),
-                    ].join(' · ')}
+                    {factsOf(s).join(' · ')}
                   </span>
                 </span>
               </label>
@@ -1415,6 +1504,20 @@
       {/if}
     </div>
   </div>
+  {#if phone.on && filtering}
+    <Sheet title="Filters" sheetClass="cleanup-filters" onclose={() => (filtering = false)}>
+      <div class="filtering">
+        {@render periods()}
+        {@render whose()}
+        <div class="kinds-row">{@render kinds()}</div>
+        {@render reasons()}
+      </div>
+      {#snippet footer()}
+        <span class="spacer"></span>
+        <button class="btn btn-primary" onclick={() => (filtering = false)}>Done</button>
+      {/snippet}
+    </Sheet>
+  {/if}
 </Sheet>
 
 {#if question}
@@ -1841,48 +1944,63 @@
   :global([data-phone]) .controls {
     padding: 0 var(--sp-4) var(--sp-2);
   }
-  :global([data-phone]) .controls :global(.seg-group) {
-    max-width: 100%;
-  }
-  :global([data-phone]) .controls :global(.seg-opt) {
-    min-width: 0;
-    padding: 0 var(--sp-2);
-  }
-  /* The periods share the line; the one-line choice of Last or Older than
-     keeps to its own words. */
-  :global([data-phone]) .controls > :global(.seg-group:nth-child(2)) {
-    flex: 1 1 100%;
-  }
-  :global([data-phone]) .controls > :global(.seg-group:first-child .seg-opt) {
-    flex: none;
-    padding: 0 var(--sp-3);
-  }
-  :global([data-phone]) .scope {
-    flex: 1 1 100%;
-    margin-left: 0;
-  }
-  :global([data-phone]) .scope select {
-    flex: 1;
-    max-width: none;
-  }
-  :global([data-phone]) .controls select {
-    height: 44px;
-    font-size: var(--text-md);
-  }
-  :global([data-phone]) .narrow {
-    flex-wrap: wrap;
-  }
   :global([data-phone]) .find {
-    flex: 1 1 100%;
+    flex: 1;
     height: 44px;
   }
   :global([data-phone]) .find input {
     font-size: var(--text-md);
   }
-  :global([data-phone]) .narrow .kind {
-    flex: 1 1 0;
-    max-width: none;
+  :global([data-phone]) .filters {
+    flex: none;
+    min-height: 44px;
+  }
+  .applied {
+    display: flex;
+    gap: var(--sp-1);
+    overflow-x: auto;
+    padding: 0 var(--sp-4) var(--sp-2);
+  }
+  .applied .chip {
+    flex: none;
+  }
+  .filtering {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-3);
+  }
+  .filtering :global(.seg-opt) {
+    flex: 1;
+    min-width: 0;
+    padding: 0 var(--sp-2);
+    white-space: nowrap;
+  }
+  .filtering .scope {
+    display: flex;
+    margin-left: 0;
+  }
+  .filtering select {
+    min-width: 0;
     height: 44px;
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+    color: var(--fg);
+    font-size: var(--text-md);
+  }
+  .filtering .scope select {
+    flex: 1;
+    max-width: none;
+  }
+  .kinds-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .filtering .chips {
+    padding: 0;
   }
   :global([data-phone]) .chip {
     height: 40px;
@@ -1945,5 +2063,13 @@
   :global([data-phone]) .email,
   :global([data-phone]) .facts {
     font-size: var(--text-sm);
+  }
+  :global([data-phone]) .facts {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
   }
 </style>

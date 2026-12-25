@@ -32,6 +32,7 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import { addDays, isoDate, todayIso } from '../../lib/time'
   import type { BodyRegion, EntryKind, HealthEntry, Instrument, Side } from '../../lib/types'
+  import DateTimeField from '../ui/DateTimeField.svelte'
   import ColumnChart from '../ui/ColumnChart.svelte'
   import HealthBody from './HealthBody.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -531,10 +532,10 @@
                 bind:value={medMinutes}
               />
             </label>
-            <label class="form-row small">
+            <div class="form-row small">
               <span>When</span>
-              <input class="field" type="datetime-local" bind:value={medAt} />
-            </label>
+              <DateTimeField label="When" placeholder="Just now" bind:value={medAt} />
+            </div>
             <button class="btn btn-outline" disabled={!medMinutes || medMinutes <= 0 || savingMed}>
               Save session
             </button>
@@ -917,7 +918,6 @@
   }
   .form-row textarea {
     min-height: 4.5em;
-    resize: vertical;
   }
   .grid {
     stroke: var(--border);

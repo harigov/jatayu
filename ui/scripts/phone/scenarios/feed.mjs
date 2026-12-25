@@ -28,10 +28,17 @@ const chooseRow = (name) => async (ctx) => {
   await ctx.settle(500)
 }
 
-/** The sidebar's add and browse buttons. */
+/** The sidebar's add button. */
 const sideButton = (label) => async (ctx) => {
   if (!desktop()) await openDrawer(ctx)
   await press(ctx.page.getByRole('button', { name: label }))
+  await ctx.settle(600)
+}
+
+/** A row of the ⋯ beside "Following". */
+const followingMenu = (label) => async (ctx) => {
+  await sideButton('More for what you follow')(ctx)
+  await menuRow(ctx.page, label)
   await ctx.settle(600)
 }
 
@@ -83,7 +90,14 @@ const openPlayer = (title) => async (ctx) => {
   await openStory(title)(ctx)
   await press(pane(ctx.page, 'listen'))
   await ctx.settle(900)
-  await press(ctx.page.getByRole('button', { name: /^Open the player/ }))
+  // A phone's strip is away while the episode playing is the page open, and
+  // the page's menu opens the player.
+  if (desktop()) await press(ctx.page.getByRole('button', { name: /^Open the player/ }))
+  else {
+    await press(pane(ctx.page, 'more'))
+    await ctx.settle()
+    await menuRow(ctx.page, 'Now playing')
+  }
   await ctx.settle(600)
 }
 
@@ -350,14 +364,19 @@ const scenarios = [
     },
   },
   {
-    // The conversation about what is playing, typed: the round button in the
-    // desktop panel's corner, "Chat about this" in a phone's menu. It opens,
+    // The conversation about what is playing, typed: "Ask about this" and then
+    // "By typing" on the desktop, a row of a phone's menu. It opens,
     // and names what is playing.
     name: 'player-ask',
     run: async (ctx) => {
       await openPlayer('Episode 41')(ctx)
       if (desktop()) {
-        await press(ctx.page.getByRole('button', { name: 'Ask about what’s playing' }))
+        const ask = inPlayer(ctx.page).getByRole('button', { name: 'Ask about this' })
+        await press(ask)
+        await ctx.settle()
+        // Without a voice the button opens the typed one itself.
+        const typed = ctx.page.getByRole('menuitem', { name: 'By typing' })
+        if (await typed.count()) await press(typed)
       } else {
         await press(inPlayer(ctx.page).getByRole('button', { name: 'More', exact: true }))
         await ctx.settle()
@@ -478,11 +497,11 @@ const scenarios = [
       await ctx.settle()
     },
   },
-  { name: 'directory', run: sideButton('Browse podcasts and feeds') },
+  { name: 'directory', run: followingMenu('Browse podcasts and feeds…') },
   {
     name: 'directory-search',
     run: async (ctx) => {
-      await sideButton('Browse podcasts and feeds')(ctx)
+      await followingMenu('Browse podcasts and feeds…')(ctx)
       await ctx.page.getByRole('searchbox', { name: 'Search podcasts' }).fill('radio')
       await ctx.settle(1200)
     },
@@ -490,7 +509,7 @@ const scenarios = [
   {
     name: 'directory-feeds',
     run: async (ctx) => {
-      await sideButton('Browse podcasts and feeds')(ctx)
+      await followingMenu('Browse podcasts and feeds…')(ctx)
       await tab('Sites')(ctx)
       await ctx.page.getByRole('searchbox', { name: /^Search, or paste/ }).fill('weather')
       await ctx.settle(1200)
@@ -501,7 +520,7 @@ const scenarios = [
   {
     name: 'cards',
     run: async ({ page, settle }) => {
-      if (!desktop()) await press(page.getByRole('button', { name: 'Overview', exact: true }))
+      await barView(page, 'Overview')
       await settle(700)
     },
   },
@@ -509,7 +528,7 @@ const scenarios = [
     name: 'cards-back',
     run: async ({ page, settle }) => {
       if (desktop()) return
-      await press(page.getByRole('button', { name: 'Overview', exact: true }))
+      await barView(page, 'Overview')
       await settle(700)
       await back(page)
       await settle()
@@ -540,9 +559,9 @@ const scenarios = [
     // Last: the kind chosen is kept, and narrows every scenario after it.
     name: 'home-filter-podcasts',
     run: async (ctx) => {
-      await barAction(ctx.page, 'filter', 'Filter', () =>
-        press(ctx.page.getByRole('tab', { name: 'Podcasts', exact: true })),
-      )
+      await barAction(ctx.page, 'filter', 'Filter', async () => {
+        await followingMenu('Podcasts')(ctx)
+      })
       if (!desktop()) await menuRow(ctx.page, 'Podcasts')
       await ctx.settle()
     },

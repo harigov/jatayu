@@ -338,7 +338,7 @@
             class="field"
             bind:value={adding}
             aria-label="Add something you are working on"
-            placeholder="Be more concise in mail"
+            placeholder="Something else you are working on"
             maxlength="200"
             onkeydown={(e) => {
               if (e.key !== 'Enter' || e.isComposing) return

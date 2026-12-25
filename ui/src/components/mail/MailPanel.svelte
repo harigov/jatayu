@@ -49,7 +49,7 @@
   import Avatar from '../ui/Avatar.svelte'
   import BackColumns from '../ui/charts/BackColumns.svelte'
   import StackedColumns from '../ui/charts/StackedColumns.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'

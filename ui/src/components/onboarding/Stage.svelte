@@ -243,12 +243,12 @@
   }
   .sky h1 {
     margin-top: var(--sp-6);
-    font-size: 34px;
+    font-size: var(--text-3xl);
     letter-spacing: -0.025em;
   }
   .sky .line {
     max-width: 40ch;
-    font-size: 17px;
+    font-size: var(--text-prose);
     line-height: 1.5;
   }
   .hello {
@@ -338,7 +338,7 @@
     font-size: var(--text-xl);
   }
   :global([data-phone]) .sky h1 {
-    font-size: 30px;
+    font-size: var(--text-2xl);
   }
   :global([data-phone]) .hello {
     width: 100%;

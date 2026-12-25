@@ -1,6 +1,7 @@
 <script lang="ts">
   import { appLock, methodName } from '../../lib/phone/applock.svelte'
   import { back } from '../../lib/phone/phone.svelte'
+  import { quietly } from '../../lib/ui/focus'
   import Logo from '../ui/Logo.svelte'
 
   // The phone's app lock over everything. `main.ts` mounts this into an
@@ -33,7 +34,7 @@
 
   // The button is where the person's attention goes as it appears.
   $effect(() => {
-    if (shut && !appLock.asking) button?.focus()
+    if (shut && !appLock.asking && button) quietly(button)
   })
 
   // Nothing under it can be reached by a screen reader or the keyboard.

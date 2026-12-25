@@ -73,9 +73,13 @@
   )
   const stretch = $derived(view === 'timeline' ? friendlyDate(timelineDate) : screentime.rangeLabel)
 
+  // A phone's title row has little room, and unfiltered is what goes without
+  // saying.
   const deviceWords = $derived(
     screentime.devices.length === 0
-      ? 'All devices'
+      ? phone.on
+        ? ''
+        : 'All devices'
       : screentime.devices.length === 1
         ? screentime.devices[0]
         : plural(screentime.devices.length, 'device'),
@@ -93,7 +97,7 @@
           (sum, r) => sum + Math.max(0, (Date.parse(r.end) - Date.parse(r.start)) / 1000),
           0,
         )
-        return secs > 0 ? `${deviceWords} · ${formatDuration(secs)}` : deviceWords
+        return [deviceWords, secs > 0 && formatDuration(secs)].filter(Boolean).join(' · ')
       }
       case 'apps': {
         const n = screentime.apps.length
@@ -199,7 +203,7 @@
 </script>
 
 <main
-  class="screentime"
+  class="screentime column-page"
   class:card-page={view === 'summary' || view === 'timeline'}
   style:--tint="var(--app-screentime)"
 >
@@ -268,7 +272,7 @@
 
   .note {
     flex: none;
-    margin: 0 var(--sp-6) var(--sp-2);
+    margin: 0 var(--page-pad) var(--sp-2);
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
@@ -288,12 +292,7 @@
     gap: var(--sp-2);
   }
 
-  /* ── A phone ────────────────────────────────────────────────────────
-     Every pane's page is a column as wide as the screen, with a thumb's
-     width less margin than a desktop's. */
-  :global([data-phone] .screentime .scroll > .page) {
-    padding-inline: var(--sp-3);
-  }
+  /* ── A phone ──────────────────────────────────────────────────────── */
   :global([data-phone]) .screentime {
     padding-top: var(--sp-2);
   }

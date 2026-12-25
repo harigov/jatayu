@@ -257,6 +257,11 @@ textarea::-webkit-resizer {
   color: inherit;
   text-align: right;
 }
+/* A field with suggestions is given an arrow of the browser's own, which held
+   its value short of the edge the other rows end on. Typing still suggests. */
+[data-phone] .prop-value input[list]::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
 [data-phone] .prop-value select.field-quiet {
   padding-right: 22px;
   background-position: right -2px center;

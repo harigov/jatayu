@@ -35,6 +35,10 @@
     gap: 4px;
     white-space: nowrap;
   }
+  /* No keyboard on a phone, so no hints about its shortcuts. */
+  :global([data-phone]) .keys {
+    display: none;
+  }
   .then {
     font-size: var(--text-xs);
     color: var(--fg-subtle);

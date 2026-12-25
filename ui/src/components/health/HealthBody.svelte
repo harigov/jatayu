@@ -56,7 +56,7 @@
   import { portal } from '../../lib/ui/portal'
   import Figure from '../ui/Figure.svelte'
   import HealthCompareDialog from './HealthCompareDialog.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -1210,7 +1210,7 @@
       />
       <button
         type="button"
-        class="btn btn-outline btn-sm checkin-btn"
+        class="btn btn-sm checkin-btn"
         onclick={() => (health.checkinOpen = true)}
       >
         Add photos
@@ -2115,8 +2115,10 @@
   .head-actions :global(.lens) {
     white-space: nowrap;
   }
+  /* An act of its own, so it stands apart from the choice of lens. */
   .checkin-btn {
     flex: none;
+    margin-left: var(--sp-2);
     white-space: nowrap;
   }
   /* A narrow card: the lenses have a line to themselves. */

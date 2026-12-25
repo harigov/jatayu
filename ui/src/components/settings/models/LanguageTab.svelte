@@ -119,6 +119,11 @@
   }
 
   const device = mobileShell ? 'phone' : 'computer'
+
+  /** Everyday first: it is the one to set up, and the others are optional. */
+  const ordered = [...CARDS].sort(
+    (a, b) => Number(b.tier === 'medium') - Number(a.tier === 'medium'),
+  )
 </script>
 
 {#if routerKeyed || canConnect}
@@ -183,11 +188,9 @@
   </SettingsSection>
 {/if}
 
-<p class="hint">
-  A model is the AI that does the work. Set up Everyday first. The others are optional.
-</p>
+<p class="intro">A model is the AI that does the work. Only Everyday is needed.</p>
 
-{#each CARDS as card (card.tier)}
+{#each ordered as card (card.tier)}
   {@const config = form.configOf(card.tier)}
   <SettingsSection
     title={card.title}
@@ -275,3 +278,11 @@
     {/if}
   </SettingsSection>
 {/each}
+
+<style>
+  .intro {
+    margin-bottom: var(--sp-6);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+  }
+</style>

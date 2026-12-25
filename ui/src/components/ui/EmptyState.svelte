@@ -41,9 +41,7 @@
     centred?: boolean
   } = $props()
 
-  const mark = $derived(
-    !centred ? null : symbol === undefined ? APPS[app.section].symbol : symbol,
-  )
+  const mark = $derived(!centred ? null : symbol === undefined ? APPS[app.section].symbol : symbol)
 </script>
 
 <div class="empty" class:centred>

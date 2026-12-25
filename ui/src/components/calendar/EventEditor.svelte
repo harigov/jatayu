@@ -36,8 +36,10 @@
   } from '../../lib/time'
   import { looksLikeEmail } from '../../lib/calendar/guests'
   import GuestsField from './GuestsField.svelte'
+  import DateField from '../ui/DateField.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import RepeatField from './RepeatField.svelte'
   import type {
     Attendee,
@@ -275,21 +277,180 @@
   }))
 </script>
 
-<div class="panel scroll" style="--c: {colour}">
-  <header class="phead" class:asking={askingScope}>
-    <span class="kind" class:desktop-only={isNew}>
-      <span class="cdot" aria-hidden="true"></span>
-      {#if isNew}
-        {moving ? 'Move to a calendar' : 'New event'}
-      {:else}
-        {cal?.name ?? 'Event'}
-      {/if}
-    </span>
-    <IconButton class="shut" icon="close" label="Close" size="small" onclick={() => oncancel()} />
-    {#if askingScope}
-      <!-- The second half of pressing Save, up here under the button that was
+<div class="editor" style="--c: {colour}">
+  <div class="panel scroll">
+    <header class="phead" class:asking={askingScope}>
+      <span class="kind" class:desktop-only={isNew}>
+        <span class="cdot" aria-hidden="true"></span>
+        {#if isNew}
+          {moving ? 'Move to a calendar' : 'New event'}
+        {:else}
+          {cal?.name ?? 'Event'}
+        {/if}
+      </span>
+      <IconButton class="shut" icon="close" label="Close" size="small" onclick={() => oncancel()} />
+      {#if askingScope}
+        <!-- The second half of pressing Save, up here under the button that was
            pressed, wherever the form is scrolled to. -->
-      <div class="pask phone-only">
+        <div class="pask phone-only">
+          <p class="ask">This is part of a series. Save the change to…</p>
+          <button class="btn btn-primary" onclick={() => commit('occurrence')}
+            >Only this event</button
+          >
+          <button class="btn btn-outline" onclick={() => commit('series')}
+            >All events in the series</button
+          >
+          <button class="btn" onclick={() => (askingScope = false)}>Back</button>
+        </div>
+      {/if}
+    </header>
+
+    <input
+      class="titlefield"
+      placeholder="Add a title"
+      aria-label="Title"
+      value={draft.title}
+      use:focusOnMount={isNew && !draft.title}
+      oninput={(e) => onpatch({ title: e.currentTarget.value })}
+      onkeydown={(e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault()
+          void save()
+        }
+      }}
+    />
+
+    {#if isNew}
+      <div class="row">
+        <span class="lbl">Calendar</span>
+        <button class="field pick choose" title="Where this is saved" onclick={chooseCalendar}>
+          <span class="pdot" aria-hidden="true"></span>
+          <span class="pname">{cal?.name ?? 'Jatayu'}</span>
+          <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
+        </button>
+      </div>
+    {/if}
+
+    <div class="times">
+      <div class="when-field">
+        <label class="lbl" for="{uid}-day">{draft.allDay ? 'From' : 'Date'}</label>
+        <DateField id="{uid}-day" required value={firstDay} onchange={setDay} />
+      </div>
+      {#if draft.allDay}
+        <div class="when-field">
+          <label class="lbl" for="{uid}-last">To</label>
+          <DateField
+            id="{uid}-last"
+            required
+            min={firstDay}
+            value={lastDay}
+            onchange={setLastDay}
+          />
+        </div>
+      {/if}
+    </div>
+
+    {#if !draft.allDay}
+      <div class="times">
+        <div class="when-field">
+          <label class="lbl" for="{uid}-from">From</label>
+          <TimeField id="{uid}-from" step={15} required value={fromClock} onchange={setFrom} />
+        </div>
+        <div class="when-field">
+          <label class="lbl" for="{uid}-to">
+            To
+            {#if endsNextDay}<span class="nextday">next day</span>{/if}
+          </label>
+          <TimeField id="{uid}-to" step={15} required value={toClock} onchange={setTo} />
+        </div>
+      </div>
+      <p class="length">{formatMinutes(minutesBetween(draft.start, draft.end))}</p>
+    {/if}
+
+    <!-- This computer has nowhere to draw an all-day block of its own -- the
+       band over the grid holds calendars' days -- so the switch is only
+       offered where the answer can be kept. -->
+    {#if !local}
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={draft.allDay}
+          onchange={(e) => setAllDay(e.currentTarget.checked)}
+        />
+        All day
+      </label>
+    {/if}
+
+    <div class="row">
+      <label class="lbl" for="{uid}-repeat">Repeat</label>
+      {#if editing?.customRecurrence}
+        <p class="note">
+          Change how this repeats in the calendar it came from. You can edit the rest here.
+        </p>
+      {:else}
+        <RepeatField
+          id="{uid}-repeat"
+          value={draft.recurrence ?? null}
+          start={draft.allDay ? firstDay : draft.start}
+          tz={draft.tz}
+          onchange={(recurrence: Recurrence | null) => onpatch({ recurrence })}
+        />
+      {/if}
+    </div>
+
+    <div class="row">
+      <label class="lbl" for="{uid}-where">Location</label>
+      <input
+        id="{uid}-where"
+        class="field pick"
+        placeholder="A place, or a link to the call"
+        value={draft.location}
+        oninput={(e) => onpatch({ location: e.currentTarget.value })}
+      />
+    </div>
+
+    <div class="row">
+      <label class="lbl" for="{uid}-guests">Guests</label>
+      {#if local}
+        <p class="note">To invite guests, save this to a calendar from one of your accounts.</p>
+      {:else}
+        <GuestsField
+          id="{uid}-guests"
+          guests={draft.attendees}
+          bind:typed={guestText}
+          onchange={(attendees: Attendee[]) => onpatch({ attendees })}
+        />
+        {#if hasGuests}
+          <!-- What Save says on a desktop, where the button can say it. -->
+          <p class="note phone-only">
+            {isNew ? 'Saving sends the invitations.' : 'Guests are told when you save.'}
+          </p>
+        {/if}
+      {/if}
+    </div>
+
+    <div class="row">
+      <label class="lbl" for="{uid}-about">Description</label>
+      <textarea
+        id="{uid}-about"
+        class="field notes"
+        rows="4"
+        placeholder={local ? 'Notes' : 'Anything the people coming should know'}
+        value={draft.description}
+        oninput={(e) => onpatch({ description: e.currentTarget.value })}
+      ></textarea>
+    </div>
+  </div>
+
+  <!-- Pinned under the form, so Save is never below the fold. -->
+  <div class="foot">
+    {#if error}<p class="error">{error}</p>{/if}
+
+    <div class="actions">
+      {#if askingScope}
+        <!-- Asked here rather than in a dialog over the window: it is the
+             second half of pressing Save, and the fields it is about should
+             stay in view while it is answered. -->
         <p class="ask">This is part of a series. Save the change to…</p>
         <button class="btn btn-primary" onclick={() => commit('occurrence')}>Only this event</button
         >
@@ -297,195 +458,40 @@
           >All events in the series</button
         >
         <button class="btn" onclick={() => (askingScope = false)}>Back</button>
-      </div>
-    {/if}
-  </header>
-
-  <input
-    class="titlefield"
-    placeholder="Add a title"
-    aria-label="Title"
-    value={draft.title}
-    use:focusOnMount={isNew && !draft.title}
-    oninput={(e) => onpatch({ title: e.currentTarget.value })}
-    onkeydown={(e) => {
-      if (e.key === 'Enter' && !e.isComposing) {
-        e.preventDefault()
-        void save()
-      }
-    }}
-  />
-
-  {#if isNew}
-    <div class="row">
-      <span class="lbl">Calendar</span>
-      <button class="field pick choose" title="Where this is saved" onclick={chooseCalendar}>
-        <span class="pdot" aria-hidden="true"></span>
-        <span class="pname">{cal?.name ?? 'Jatayu'}</span>
-        <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
-      </button>
-    </div>
-  {/if}
-
-  <div class="times">
-    <label class="timefield">
-      <span class="lbl">{draft.allDay ? 'From' : 'Date'}</span>
-      <input
-        class="field"
-        type="date"
-        value={firstDay}
-        onchange={(e) => setDay(e.currentTarget.value)}
-      />
-    </label>
-    {#if draft.allDay}
-      <label class="timefield">
-        <span class="lbl">To</span>
-        <input
-          class="field"
-          type="date"
-          min={firstDay}
-          value={lastDay}
-          onchange={(e) => setLastDay(e.currentTarget.value)}
-        />
-      </label>
-    {/if}
-  </div>
-
-  {#if !draft.allDay}
-    <div class="times">
-      <label class="timefield">
-        <span class="lbl">From</span>
-        <input
-          class="field"
-          type="time"
-          step="900"
-          value={fromClock}
-          onchange={(e) => setFrom(e.currentTarget.value)}
-        />
-      </label>
-      <label class="timefield">
-        <span class="lbl">
-          To
-          {#if endsNextDay}<span class="nextday">next day</span>{/if}
-        </span>
-        <input
-          class="field"
-          type="time"
-          step="900"
-          value={toClock}
-          onchange={(e) => setTo(e.currentTarget.value)}
-        />
-      </label>
-    </div>
-    <p class="length">{formatMinutes(minutesBetween(draft.start, draft.end))}</p>
-  {/if}
-
-  <!-- This computer has nowhere to draw an all-day block of its own -- the
-       band over the grid holds calendars' days -- so the switch is only
-       offered where the answer can be kept. -->
-  {#if !local}
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={draft.allDay}
-        onchange={(e) => setAllDay(e.currentTarget.checked)}
-      />
-      All day
-    </label>
-  {/if}
-
-  <div class="row">
-    <label class="lbl" for="{uid}-repeat">Repeat</label>
-    {#if editing?.customRecurrence}
-      <p class="note">
-        Change how this repeats in the calendar it came from. You can edit the rest here.
-      </p>
-    {:else}
-      <RepeatField
-        id="{uid}-repeat"
-        value={draft.recurrence ?? null}
-        start={draft.allDay ? firstDay : draft.start}
-        tz={draft.tz}
-        onchange={(recurrence: Recurrence | null) => onpatch({ recurrence })}
-      />
-    {/if}
-  </div>
-
-  <div class="row">
-    <label class="lbl" for="{uid}-where">Location</label>
-    <input
-      id="{uid}-where"
-      class="field pick"
-      placeholder="A place, or a link to the call"
-      value={draft.location}
-      oninput={(e) => onpatch({ location: e.currentTarget.value })}
-    />
-  </div>
-
-  <div class="row">
-    <label class="lbl" for="{uid}-guests">Guests</label>
-    {#if local}
-      <p class="note">To invite guests, save this to a calendar from one of your accounts.</p>
-    {:else}
-      <GuestsField
-        id="{uid}-guests"
-        guests={draft.attendees}
-        bind:typed={guestText}
-        onchange={(attendees: Attendee[]) => onpatch({ attendees })}
-      />
-      {#if hasGuests}
-        <!-- What Save says on a desktop, where the button can say it. -->
-        <p class="note phone-only">
-          {isNew ? 'Saving sends the invitations.' : 'Guests are told when you save.'}
-        </p>
+      {:else}
+        <button class="btn btn-primary" disabled={saving} onclick={() => save()}>{saveLabel}</button
+        >
+        <button class="btn" disabled={saving} onclick={() => oncancel()}>Cancel</button>
       {/if}
-    {/if}
-  </div>
-
-  <div class="row">
-    <label class="lbl" for="{uid}-about">Description</label>
-    <textarea
-      id="{uid}-about"
-      class="field notes"
-      rows="4"
-      placeholder={local ? 'Notes' : 'Anything the people coming should know'}
-      value={draft.description}
-      oninput={(e) => onpatch({ description: e.currentTarget.value })}
-    ></textarea>
-  </div>
-
-  {#if error}<p class="error pfoot">{error}</p>{/if}
-
-  <div class="actions">
-    {#if askingScope}
-      <!-- Asked here rather than in a dialog over the window: it is the
-           second half of pressing Save, and the fields it is about should
-           stay in view while it is answered. -->
-      <p class="ask">This is part of a series. Save the change to…</p>
-      <button class="btn btn-primary" onclick={() => commit('occurrence')}>Only this event</button>
-      <button class="btn btn-outline" onclick={() => commit('series')}
-        >All events in the series</button
-      >
-      <button class="btn" onclick={() => (askingScope = false)}>Back</button>
-    {:else}
-      <button class="btn btn-primary" disabled={saving} onclick={() => save()}>{saveLabel}</button>
-      <button class="btn" disabled={saving} onclick={() => oncancel()}>Cancel</button>
-    {/if}
+    </div>
   </div>
 </div>
 
 <style>
   /* The rail's own panel and field styles, as `EventDetail` draws them --
      this is that rail's other face, and it should not look like a form
-     dropped into it from somewhere else. The foot has room to scroll clear
-     of the floating assistant button, as the rail's other panels do. */
+     dropped into it from somewhere else. */
+  .editor {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
   .panel {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    padding: var(--sp-4) var(--sp-4) var(--fab-clear);
+    padding: var(--sp-4);
+  }
+  .foot {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+    border-top: 1px solid var(--border);
   }
   .phead {
     display: flex;
@@ -548,15 +554,12 @@
     display: flex;
     gap: var(--sp-2);
   }
-  .timefield {
+  .when-field {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
-  }
-  .timefield input {
-    font-variant-numeric: tabular-nums;
   }
   .length {
     margin-top: calc(-1 * var(--sp-2));
@@ -601,10 +604,6 @@
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
-  .check input {
-    accent-color: var(--accent);
-  }
-
   .note {
     font-size: var(--text-sm);
     color: var(--fg-subtle);
@@ -613,19 +612,12 @@
 
   .notes {
     line-height: var(--leading-normal);
-    resize: vertical;
   }
 
-  /* From the left, as the block panel's actions are: the floating
-     assistant button sits over the rail's bottom-right corner, and a Save
-     pushed against that edge is a Save half under it. */
   .actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-start;
     gap: var(--sp-2);
-    margin-top: auto;
-    padding-top: var(--sp-2);
   }
   .ask {
     flex-basis: 100%;
@@ -671,15 +663,20 @@
   .pask .btn {
     min-height: 44px;
   }
-  :global([data-phone]) .pfoot,
-  :global([data-phone]) .actions {
+  :global([data-phone]) .foot {
     display: none;
   }
 
-  :global([data-phone]) .titlefield {
+  /* Larger than the labels under it, past the phone's own rule for inputs,
+     with a line under it while it is empty so it reads as a field. */
+  :global([data-phone]) input.titlefield {
     min-height: 56px;
+    font-size: var(--text-lg);
   }
-  :global([data-phone]) .timefield input,
+  :global([data-phone]) input.titlefield:placeholder-shown {
+    border-bottom: 1px solid var(--border-strong);
+  }
+  :global([data-phone] .editor :is(.datefield, .timefield)),
   :global([data-phone]) .pick {
     height: 44px;
     font-size: var(--text-md);

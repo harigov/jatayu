@@ -13,7 +13,14 @@
 
   import { dismissable } from '../../lib/ui/dismiss'
   import { keysFor } from '../../lib/ui/key-hints'
-  import { placeMenu, placeSubmenu, type MenuAction, type MenuItem } from '../../lib/ui/menu'
+  import {
+    placeMenu,
+    placeSubmenu,
+    placeUnder,
+    type Box,
+    type MenuAction,
+    type MenuItem,
+  } from '../../lib/ui/menu'
   import { phone } from '../../lib/phone/phone.svelte'
   import Icon from './Icon.svelte'
   import Kbd from './Kbd.svelte'
@@ -25,6 +32,7 @@
   let {
     items: given,
     at = null,
+    under = null,
     anchor = null,
     autofocus = false,
     onclose,
@@ -34,6 +42,8 @@
     items: MenuItem[]
     /** Root panel: where the menu was raised, in client coordinates. */
     at?: { x: number; y: number } | null
+    /** Root panel: the button it was raised from, to hang under. */
+    under?: Box | null
     /** Submenu: the panel it opens out of, and the top of its own row. */
     anchor?: { left: number; right: number; top: number } | null
     /** Take focus on open. Set when the keyboard opened this panel. */
@@ -133,14 +143,26 @@
           size,
           viewport,
         )
-      : at
-        ? placeMenu({ x: at.x - edges.left, y: at.y - edges.top }, size, viewport)
-        : null
-    pos = placed && { x: placed.x + edges.left, y: placed.y + edges.top }
+      : under
+        ? placeUnder(
+            {
+              left: under.left - edges.left,
+              right: under.right - edges.left,
+              top: under.top - edges.top,
+              bottom: under.bottom - edges.top,
+            },
+            size,
+            viewport,
+          )
+        : at
+          ? placeMenu({ x: at.x - edges.left, y: at.y - edges.top }, size, viewport)
+          : null
+    const put = placed && { x: placed.x + edges.left, y: placed.y + edges.top }
+    pos = put
     // It grows out of what raised it.
-    if (pos && at) {
-      const x = at.x > pos.x + size.width / 2 ? 'right' : 'left'
-      const y = at.y > pos.y + size.height / 2 ? 'bottom' : 'top'
+    if (put && at) {
+      const x = at.x > put.x + size.width / 2 ? 'right' : 'left'
+      const y = at.y > put.y + size.height / 2 ? 'bottom' : 'top'
       origin = `${y} ${x}`
     }
     // A panel opened by the keyboard puts the caret on its first item. The
@@ -551,7 +573,7 @@
     inset: auto calc(var(--safe-right) + var(--sp-2)) calc(var(--safe-bottom) + var(--sp-2))
       calc(var(--safe-left) + var(--sp-2));
     max-width: none;
-    max-height: 72dvh;
+    max-height: min(88dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 2 * var(--sp-4)));
     border-radius: calc(var(--radius-lg) + 6px);
     box-shadow: 0 0 0 100vmax rgb(12 14 24 / 0.28);
   }

@@ -62,10 +62,25 @@ const only = async ({ page, settle }, name) => {
   await settle()
 }
 
-/** One category of the list: a chip beside a pointer, a row of the title's
- *  menu on a phone. */
+/** One category of the list: a chip beside a pointer, or a row of the More
+ *  after them where they do not all fit; a row of the title's menu on a
+ *  phone. */
 const category = (page, name) =>
-  barView(page, name, () => press(page.getByRole('tab', { name: new RegExp(`^${name}`) })))
+  barView(page, name, async () => {
+    const tab = page.getByRole('tab', { name: new RegExp(`^${name}`) })
+    if ((await tab.count()) > 0) return press(tab)
+    await press(page.getByRole('tab', { name: /^More/ }))
+    await menuRow(page, new RegExp(`^\\s*${name}`))
+  })
+
+/** A message's own Listen: a button beside it, and on a phone a row of its ⋯. */
+const listenToMessage = async ({ page }) => {
+  if (desktopRun()) {
+    return press(page.locator('button.act[aria-label="Listen to this message"]').first())
+  }
+  await press(page.locator('button.act[aria-label="Message actions"]').first())
+  await menuRow(page, 'Listen to this message')
+}
 
 const openThread = async ({ page, settle }) => {
   await press(page.locator('button[data-thread]').first())
@@ -315,7 +330,7 @@ const scenarios = [
     // One message read as it was written, from its own button.
     run: async (ctx) => {
       await openThread(ctx)
-      await press(ctx.page.locator('button.act[aria-label="Listen to this message"]').first())
+      await listenToMessage(ctx)
       await ctx.settle(900)
     },
   },
@@ -325,7 +340,7 @@ const scenarios = [
     run: async (ctx) => {
       await openThread(ctx)
       if (desktopRun()) return
-      await press(ctx.page.locator('button.act[aria-label="Listen to this message"]').first())
+      await listenToMessage(ctx)
       await ctx.settle(700)
       await press(ctx.page.locator('.player .phone-more'))
       await ctx.settle(300)

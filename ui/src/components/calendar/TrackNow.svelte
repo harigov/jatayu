@@ -1,8 +1,10 @@
 <script lang="ts">
   // "What am I doing right now."
   //
-  // The strip at the top of the calendar's right-hand rail, and the answer
-  // to the question the whole planned/actual split exists for. Pressing
+  // One line while something runs -- under the calendar's title, or in its
+  // right-hand pane -- and, at the head of the list of what is not scheduled,
+  // the way to start: the answer to the question the whole planned/actual
+  // split exists for. Pressing
   // start writes an *actual* time block that begins now; pressing stop puts
   // an end on it. Two writes for a two-hour session, because between them
   // the length is drawn from the wall clock rather than from storage.
@@ -20,6 +22,13 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import type { BlockSubject } from '../../lib/types'
+
+  let {
+    place = 'list',
+  }: {
+    /** Where it stands. Only the list offers to start one. */
+    place?: 'list' | 'title' | 'foot'
+  } = $props()
 
   let note = $state('')
 
@@ -78,70 +87,76 @@
   const loggedToday = $derived(calendar.spentOn(todayIso()))
 </script>
 
-<section class="track" class:on={!!running}>
-  {#if running}
-    {@const colour = calendar.colorOfSubject(running.subject)}
-    <div class="live" style="--c: {colour}">
-      <span class="pulse" aria-hidden="true"></span>
-      <div class="what">
+{#if running || place === 'list'}
+  <section class="track {place}">
+    {#if running}
+      <p
+        class="live"
+        style="--c: {calendar.colorOfSubject(running.subject)}"
+        title="Since {startedAt}"
+      >
+        <span class="pulse" aria-hidden="true"></span>
         <span class="title">{running.title || calendar.titleOfSubject(running.subject)}</span>
-        <span class="since">since {startedAt}</span>
+        <span aria-hidden="true">·</span>
+        <span class="elapsed">{elapsed}</span>
+        <span aria-hidden="true">·</span>
+        <button
+          class="btn btn-sm stop"
+          aria-label="Stop tracking"
+          onclick={() => calendar.stopTimer()}>Stop</button
+        >
+      </p>
+    {:else}
+      <div class="idle">
+        {#if current}
+          <button class="start" style="--c: {current.color}" onclick={startCurrent}>
+            <Icon name="play" size={14} />
+            <span class="startlabel">
+              <span class="title">{current.title}</span>
+              <span class="hint">Happening now. Track it.</span>
+            </span>
+          </button>
+        {/if}
+        <div class="noterow">
+          <input
+            class="notefield"
+            placeholder="Or type what you’re doing"
+            bind:value={note}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') void startNote()
+            }}
+          />
+          <IconButton
+            icon="play"
+            label="Start tracking"
+            size="small"
+            disabled={!note.trim()}
+            onclick={startNote}
+          />
+        </div>
       </div>
-      <span class="elapsed">{elapsed}</span>
-      <IconButton
-        class="stop"
-        icon="stop"
-        label="Stop tracking"
-        size="small"
-        danger
-        onclick={() => calendar.stopTimer()}
-      />
-    </div>
-  {:else}
-    <div class="idle">
-      {#if current}
-        <button class="start" style="--c: {current.color}" onclick={startCurrent}>
-          <Icon name="play" size={14} />
-          <span class="startlabel">
-            <span class="title">{current.title}</span>
-            <span class="hint">Happening now. Track it.</span>
-          </span>
-        </button>
-      {/if}
-      <div class="noterow">
-        <input
-          class="notefield"
-          placeholder="Or type what you’re doing"
-          bind:value={note}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') void startNote()
-          }}
-        />
-        <IconButton
-          icon="play"
-          label="Start tracking"
-          size="small"
-          disabled={!note.trim()}
-          onclick={startNote}
-        />
-      </div>
-    </div>
-  {/if}
+    {/if}
 
-  {#if loggedToday > 0}
-    <p class="tally">{formatMinutes(loggedToday)} logged today</p>
-  {/if}
-</section>
+    {#if place === 'list' && loggedToday > 0}
+      <p class="tally">{formatMinutes(loggedToday)} logged today</p>
+    {/if}
+  </section>
+{/if}
 
 <style>
   .track {
     flex: none;
-    padding: var(--sp-3);
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-panel);
+    min-width: 0;
   }
-  .track.on {
-    background: var(--bg-raised);
+  /* In the title's second line, and as tall as its words. */
+  .track.title .stop {
+    height: 18px;
+    min-height: 0;
+    padding: 0 var(--sp-1);
+  }
+  .track.foot {
+    padding: var(--sp-2) var(--sp-4);
+    border-top: 1px solid var(--border);
   }
 
   /* ── Running ────────────────────────────────────────────────────────── */
@@ -151,6 +166,9 @@
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
   }
   .pulse {
     position: relative;
@@ -186,32 +204,24 @@
     }
   }
 
-  .what {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
   .title {
-    font-size: var(--text-base);
+    min-width: 0;
+    font-size: var(--text-sm);
     font-weight: 500;
+    color: var(--fg);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .since {
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-  }
-
-  /* Tabular, and wide enough for `1:02:03`, so the strip does not jitter as
-     the seconds tick over. */
+  /* Tabular, so the line does not jitter as the seconds tick over. */
   .elapsed {
     flex: none;
     font-variant-numeric: tabular-nums;
-    font-size: var(--text-md);
-    font-weight: 600;
-    letter-spacing: -0.01em;
+  }
+  .stop {
+    flex: none;
+    color: var(--fg);
+    font-weight: 500;
   }
 
   /* ── Idle ───────────────────────────────────────────────────────────── */
@@ -290,24 +300,30 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* The strip while one runs, and the page of what is not scheduled's
-     first lines: buttons a finger can hit, a field it can type in. */
+  /* The line while one runs, and the page of what is not scheduled's first
+     lines: buttons a finger can hit, a field it can type in. */
   :global([data-phone]) .track {
-    padding: var(--sp-2) var(--sp-3);
+    padding: var(--sp-1) var(--sp-3);
+  }
+  :global([data-phone]) .track.list {
+    padding-inline: 0;
   }
   :global([data-phone]) .track :global(.icon-button) {
     width: 44px;
     height: 44px;
   }
-  :global([data-phone]) .track :global(.icon-button.stop) {
-    color: var(--danger);
+  :global([data-phone]) .live,
+  :global([data-phone]) .title {
+    font-size: var(--text-base);
+  }
+  :global([data-phone]) .stop {
+    min-height: 44px;
   }
   :global([data-phone]) .notefield {
     height: 44px;
     padding-right: 48px;
     font-size: var(--text-md);
   }
-  :global([data-phone]) .since,
   :global([data-phone]) .hint,
   :global([data-phone]) .tally {
     font-size: var(--text-sm);

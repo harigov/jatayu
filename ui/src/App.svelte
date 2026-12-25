@@ -90,6 +90,7 @@
   import Symbol from './components/ui/Symbol.svelte'
   import MeetingOfferBanner from './components/meetings/MeetingOfferBanner.svelte'
   import PhoneNotifyOffer from './components/shell/PhoneNotifyOffer.svelte'
+  import PhoneStrip from './components/player/PhoneStrip.svelte'
   import PlayerHost from './components/player/PlayerHost.svelte'
   import TopBar from './components/shell/TopBar.svelte'
   import HelpButton from './components/help/HelpButton.svelte'
@@ -817,6 +818,7 @@
       {#if !pinned && phone.on && actionPanes.count === 0}
         <BottomBar />
       {/if}
+      {#if !pinned && phone.on}<PhoneStrip />{/if}
     </div>
 
     <!-- The window's one media element, and the player's panel: outside the

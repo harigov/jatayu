@@ -9,12 +9,13 @@
   import DetailShell from '../ui/DetailShell.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { app, handle } from '../../lib/state.svelte'
   import { insertFilled, templates } from '../../lib/meetings/templates.svelte'
   import { longDate, plural, relativeTime } from '../../lib/format'
   import { documentToMarkdown, type PMNode } from '../../lib/editor/markdown-copy'
   import RichText from '../editor/RichText.svelte'
+  import { fitTitle } from '../../lib/editor/fit-title'
   import Toolbar from '../editor/Toolbar.svelte'
   import type { Editor as TipTapEditor } from '@tiptap/core'
   import EntryMeta from './EntryMeta.svelte'
@@ -67,9 +68,14 @@
   }
 
   const paneSpec = $derived<ActionPaneSpec>({
+    // Beside a pointer the row over the page is its heading too: the day,
+    // and which journal it is in.
+    title: entry ? longDate(entry.localDate) : undefined,
+    detail: app.journals.find((j) => j.id === entry?.journalId)?.name,
     main: {
       id: 'edit',
       label: 'Write',
+      word: 'Write',
       icon: 'pencil',
       run: writeAtEnd,
     },
@@ -178,6 +184,13 @@
     })
   }
 
+  // A page nobody has written on yet is there to be written on: beside a
+  // pointer the caret is already in it. A phone would raise its keyboard over
+  // the page unasked. Untracked, because moving the caret redraws the toolbar.
+  $effect(() => {
+    if (editor && !phone.on && app.untouched) untrack(writeAtEnd)
+  })
+
   // Opening another day drops what was suggested about the last one. The slot
   // refuses a late answer; this clears one that already landed.
   $effect(() => {
@@ -263,23 +276,6 @@
     if (id) await app.deleteEntry(id)
   }
 
-  /**
-   * A title that wraps, on a phone: a line of a title is too short for most
-   * of them, and an input cannot show the rest. Sized to its text.
-   */
-  function fit(node: HTMLTextAreaElement, _text: string) {
-    const size = () => {
-      node.style.height = 'auto'
-      node.style.height = `${node.scrollHeight}px`
-    }
-    size()
-    node.addEventListener('input', size)
-    return {
-      update: size,
-      destroy: () => node.removeEventListener('input', size),
-    }
-  }
-
   /** Enter in the title goes on to the writing, as it would in a field. */
   function titleKeys(e: KeyboardEvent) {
     if (e.key !== 'Enter') return
@@ -323,41 +319,41 @@
         source={daySource}
       />
 
-      <div class="scroll canvas">
+      <!-- A press in the empty room below the page lands at the end of the
+           writing, as it would on paper. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div
+        class="scroll canvas"
+        onclick={(e) => {
+          const at = e.target as HTMLElement
+          if (at === e.currentTarget || at.classList.contains('page')) writeAtEnd()
+        }}
+      >
         <div class="page">
           {#if inPlans}
             {#key entry.id}<PlanBar {entry} />{/key}
           {/if}
 
           <header class="head">
-            <div class="date">{longDate(entry.localDate)}</div>
             {#if phone.on}
-              <textarea
-                class="title"
-                rows="1"
-                placeholder="Title"
-                aria-label="Title"
-                bind:value={entry.title}
-                use:fit={entry.title}
-                oninput={() => {
-                  app.scheduleSave()
-                  app.touch()
-                }}
-                onkeydown={titleKeys}
-                spellcheck="false"
-              ></textarea>
-            {:else}
-              <input
-                class="title"
-                placeholder="Title"
-                bind:value={entry.title}
-                oninput={() => {
-                  app.scheduleSave()
-                  app.touch()
-                }}
-                spellcheck="false"
-              />
+              <div class="date">{longDate(entry.localDate)}</div>
             {/if}
+            <textarea
+              class="title"
+              rows="1"
+              placeholder="Title"
+              aria-label="Title"
+              value={entry.title}
+              use:fitTitle={entry.title}
+              oninput={(e) => {
+                // A pasted line break is a space: a title is one line of words.
+                entry.title = e.currentTarget.value.replace(/\s*\n\s*/g, ' ')
+                app.scheduleSave()
+                app.touch()
+              }}
+              onkeydown={titleKeys}
+              spellcheck="false"
+            ></textarea>
             <!-- Offered only into an empty title. A title you wrote is not a
                gap, and this is never allowed to argue with one. -->
             {#if title && !entry.title.trim()}
@@ -394,9 +390,7 @@
 
           <!-- Everything about the day that is not the writing, under it. The
              page opens on the title and then the prose, so the first thing a
-             blank entry offers is somewhere to type, not a row of chips. The
-             prose takes whatever height is left, which keeps this at the foot
-             of the window until the writing outgrows it. -->
+             blank entry offers is somewhere to type, not a row of chips. -->
           <section class="day" aria-label="About this day">
             <EntryMeta {entry} />
             <!-- What the day recorded in numbers, under what it recorded in
@@ -458,7 +452,7 @@
         <span class="dot">·</span>
         <span>
           {#if storing}Storing {storing}…
-          {:else if app.untouched}From a template. Saved once you write.
+          {:else if app.untouched}Saved once you write.
           {:else if app.saving}Saving…
           {:else if app.lastSaved}Saved {relativeTime(app.lastSaved)}
           {:else}Edited {relativeTime(entry.updatedAt)}{/if}
@@ -533,40 +527,20 @@
     flex: 1;
   }
 
-  /* --measure is the text column; the padding sits outside it. Setting it as
-     the box width instead cost two thirds of an inch of line on every side.
-     At least as tall as the canvas, so the prose can stretch to fill it and
-     the day's tags and trackers sit at the bottom rather than straight under
-     the last line written. The bottom padding keeps that last row clear of
-     the floating assistant button, which rises --fab-size + --sp-6 from the
-     window's foot and so stands 42px above the 30px status bar.
-
-     A `min-height` in a plain block, not `flex: 1 0 auto` in a flex column:
-     grown by a flex column, the page was laid out at its content's height
-     first and then stretched, so every key moved the tags and trackers up
-     under the text and back down, and repainted the whole stretch between
-     -- most of the page on a tall window. */
+  /* --measure is the text column; the padding sits outside it. It starts on
+     the pane's edge, under the row over it. The writing is as tall as what is
+     written, so what is known about the day follows it; a `min-height` in a
+     plain block, since a page grown by a flex column moved everything under
+     the text on every key. */
   .page {
     min-height: 100%;
-    display: flex;
-    flex-direction: column;
     width: 100%;
-    max-width: calc(var(--measure) + var(--sp-8) * 2);
-    margin: 0 auto;
-    padding: var(--sp-8) var(--sp-8) var(--fab-size);
+    max-width: calc(var(--measure) + var(--sp-4) * 2);
+    padding: var(--sp-6) var(--sp-4) var(--fab-clear);
   }
 
-  /* The whole stretch is the editable surface, so a click anywhere in the
-     empty space below the text lands in the entry. */
-  .body,
-  .body > :global(.prose) {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-  }
   .body :global(.ed-content) {
-    flex: 1;
-    min-height: 12em;
+    min-height: 8em;
   }
 
   .head {
@@ -585,7 +559,10 @@
   }
 
   .title {
+    display: block;
     width: 100%;
+    resize: none;
+    overflow: hidden;
     border: none;
     background: none;
     padding: 0;
@@ -637,9 +614,6 @@
     margin-top: var(--sp-6);
   }
   :global([data-phone]) .title {
-    display: block;
-    resize: none;
-    overflow: hidden;
     font-size: max(var(--text-md), var(--text-page-title));
   }
   :global([data-phone]) .status {

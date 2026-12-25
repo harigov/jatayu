@@ -27,11 +27,11 @@
   // either.
   //
   // "Ask about this" pauses what is playing and starts a spoken conversation
-  // with the assistant (`voice.askAboutPlaying`). The round button in the
-  // desktop panel's corner (and "Chat about this" in a phone's menu) is the
-  // same offer typed: the window's own assistant button is under this panel,
+  // with the assistant (`voice.askAboutPlaying`), or opens a typed one: on
+  // the desktop one button offers both, and on a phone "Ask" is the spoken one
+  // and the menu's row the typed one. The window's own Ask is under this panel,
   // and what is playing goes with every message anyway (`player.playingAt`),
-  // so it only has to open the conversation. The assistant's rail is where
+  // so typing only has to open the conversation. The assistant's rail is where
   // either is drawn, which is under this panel's place, so both put the panel
   // away.
   //
@@ -46,6 +46,7 @@
   import { onMount } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { thumbnailUrl } from '../../lib/api'
+  import { avatarColor, initialsOf } from '../../lib/ui/avatar'
   import { feed } from '../../lib/feed/feed.svelte'
   import { files } from '../../lib/files/files.svelte'
   import { focusOnMount } from '../../lib/ui/focus'
@@ -68,7 +69,6 @@
   import PlayerNotes from './PlayerNotes.svelte'
   import Scrubber from './Scrubber.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
-  import Symbol from '../ui/Symbol.svelte'
   import TopicList from './TopicList.svelte'
 
   interface Props {
@@ -156,8 +156,29 @@
     await feed.reveal(storyId)
   }
 
-  /** A phone's menu at the top: what the desktop panel has as buttons and
-   *  the round one in its corner. */
+  /** The desktop's one button for both ways of asking: a menu of the two, or
+   *  straight to typing where there is no voice. */
+  function askMenu(e: MouseEvent) {
+    if (!askable) {
+      void chatAbout()
+      return
+    }
+    if (menu.at) {
+      menu.close()
+      return
+    }
+    menu.show(e, [
+      {
+        label: 'By voice',
+        icon: 'mic',
+        disabled: voice.active,
+        run: () => void voice.askAboutPlaying(),
+      },
+      { label: 'By typing', icon: 'pencil', run: () => void chatAbout() },
+    ])
+  }
+
+  /** A phone's menu at the top: what the desktop panel has as buttons. */
   function moreMenu(e: MouseEvent) {
     if (menu.at) {
       menu.close()
@@ -286,6 +307,10 @@
   const glyph = $derived<IconName>(
     current?.kind === 'video' ? 'film' : current?.what.type === 'file' ? 'music' : 'podcast',
   )
+
+  /** The show a picture-less episode wears the colour and initials of, as
+   *  its rows in the Feed do. A file on its own has no show. */
+  const mark = $derived(!artwork && current?.what.type === 'story' ? current.source : null)
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -443,7 +468,6 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
   class="panel frost"
-  class:asks={agent.supported && !phone.on}
   class:film={!!current && player.video}
   class:cover={!!current && !player.video}
   aria-label="Player"
@@ -497,9 +521,15 @@
     {#if current}
       <div class="now">
         {#if !player.video}
-          <div class="art">
+          <div
+            class="art"
+            class:initials={!!mark}
+            style:background={mark ? avatarColor(mark) : null}
+          >
             {#if artwork}
               <img src={artwork} alt="" onerror={() => (broken = artwork)} />
+            {:else if mark}
+              <span aria-hidden="true">{initialsOf(mark, '')}</span>
             {:else}
               <Icon name={glyph} size={phone.on ? 72 : 28} weight={phone.on ? 1.6 : 1.3} />
             {/if}
@@ -643,14 +673,18 @@
               <span class="word">Ask</span>
             </button>
           {/if}
-          <button
-            class="control"
-            aria-label={section === 'upnext' ? 'Show Up Next' : `Show the ${section}`}
-            onclick={toList}
-          >
-            <span class="sign"><Icon name="list" size={22} /></span>
-            <span class="word">{NAMES[section]}</span>
-          </button>
+          <!-- To the topics or the notes, which are further down; with only Up
+               Next there, it is right below and headed already. -->
+          {#if topicsOffered}
+            <button
+              class="control"
+              aria-label={section === 'upnext' ? 'Show Up Next' : `Show the ${section}`}
+              onclick={toList}
+            >
+              <span class="sign"><Icon name="list" size={22} /></span>
+              <span class="word">{NAMES[section]}</span>
+            </button>
+          {/if}
         </div>
       {:else}
         <div class="extras">
@@ -717,16 +751,15 @@
               Sleep
             {/if}
           </button>
-          {#if askable}
+          {#if agent.supported}
             <button
               class="btn btn-sm btn-outline"
-              disabled={voice.active}
-              title={voice.active
-                ? 'You’re talking to Jatayu'
-                : 'Pause and ask about this by voice'}
-              onclick={() => void voice.askAboutPlaying()}
+              data-menu-trigger={askable || undefined}
+              aria-haspopup={askable ? 'menu' : undefined}
+              title={askable ? 'Ask by voice or by typing' : 'Ask by typing'}
+              onclick={askMenu}
             >
-              <Icon name="mic" size={14} /> Ask about this
+              <Icon name={askable ? 'mic' : 'wing'} size={14} /> Ask about this
             </button>
           {/if}
         </div>
@@ -871,19 +904,6 @@
       {/if}
     </section>
   </div>
-
-  <!-- The window's own assistant button, standing in its corner of the
-       panel, since the panel is over the window's. A phone has it in the
-       menu at the top instead, where it covers nothing. -->
-  {#if agent.supported && !phone.on}
-    <button
-      class="ask-float"
-      aria-label="Ask about what’s playing"
-      onclick={() => void chatAbout()}
-    >
-      <Symbol name="wing" size={22} />
-    </button>
-  {/if}
 </aside>
 
 <style>
@@ -968,6 +988,12 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  /* White on every one of the avatar colours. */
+  .art.initials {
+    color: #fff;
+    font-size: var(--text-2xl);
+    font-weight: 600;
   }
   .titles {
     display: flex;
@@ -1276,40 +1302,6 @@
     overflow-y: auto;
     list-style: none;
   }
-  /* The last of a list scrolls clear of the round assistant button. */
-  .panel.asks .rows,
-  .panel.asks .lower :global(.topic-list),
-  .panel.asks .lower :global(.player-notes) {
-    padding-bottom: calc(var(--fab-size) + var(--sp-6));
-  }
-  /* The window's assistant button, in the panel's corner: the same size,
-     colour and shadow, so it reads as the same offer. */
-  .ask-float {
-    position: absolute;
-    right: var(--sp-4);
-    bottom: var(--sp-4);
-    z-index: 2;
-    display: grid;
-    place-items: center;
-    width: var(--fab-size);
-    height: var(--fab-size);
-    border-radius: 50%;
-    background: var(--wing-night);
-    color: var(--wing-gold);
-    --symbol-back: 0.7;
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.1),
-      0 2px 8px rgb(18 22 40 / 0.18);
-    transition:
-      scale var(--fast) var(--ease),
-      box-shadow var(--fast) var(--ease);
-  }
-  .ask-float:hover {
-    scale: 1.06;
-  }
-  .ask-float:active {
-    scale: 0.97;
-  }
   .row {
     display: flex;
     align-items: center;
@@ -1511,6 +1503,8 @@
     border-radius: var(--radius-xl);
     box-shadow: var(--shadow-lg);
     background: var(--bg-sunken);
+    /* Initials as large as the square they stand for a picture in. */
+    font-size: calc(var(--art) * 0.3);
   }
   :global([data-phone]) .titles {
     align-items: center;

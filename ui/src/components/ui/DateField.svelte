@@ -12,13 +12,20 @@
   // that was chosen, never for a year half typed. `class="field"` in a form,
   // `class="field-quiet"` in a pane of properties.
 
-  import { addDays, addMonths, localeWeekStart, nextWeekday, startOfDay, todayIso } from '../../lib/time'
+  import {
+    addDays,
+    addMonths,
+    localeWeekStart,
+    nextWeekday,
+    startOfDay,
+    todayIso,
+  } from '../../lib/time'
   import { dateFormat, longDate } from '../../lib/format'
   import { dateFromWords, dayInWords } from '../../lib/ui/date-words'
   import { floating } from '../../lib/ui/floating'
   import { trapFocus } from '../../lib/ui/focus'
   import { phone } from '../../lib/phone/phone.svelte'
-  import MiniMonth from '../calendar/MiniMonth.svelte'
+  import MiniMonth from './MiniMonth.svelte'
   import Icon from './Icon.svelte'
 
   let {
@@ -105,7 +112,9 @@
     e.preventDefault()
     const next = addDays(read ?? (value || todayIso()), e.key === 'ArrowDown' ? 1 : -1)
     if (allowed(next))
-      typed = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' }).format(startOfDay(next))
+      typed = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' }).format(
+        startOfDay(next),
+      )
   }
 </script>
 
@@ -190,7 +199,7 @@
         {weekStart}
         prevLabel="Earlier month"
         nextLabel="Later month"
-        onstep={(n) => (shown = addMonths(shown, n))}
+        onstep={(n: number) => (shown = addMonths(shown, n))}
         ontitle={() => (shown = todayIso())}
         titleTitle="Back to this month"
         isOn={(iso) => iso === (read ?? value)}

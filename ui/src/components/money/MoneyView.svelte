@@ -102,7 +102,6 @@
   }
 
   const sub = $derived.by(() => {
-    const currency = money.mainCurrency
     switch (view) {
       case 'transactions': {
         const page = money.page
@@ -111,13 +110,6 @@
           .filter((s) => s.amount !== 0)
           .map((s) => formatMoney(s.amount, s.currency, { sign: true }))
         return [plural(page.total, 'transaction'), ...sums].join(' · ')
-      }
-      case 'budget': {
-        const s = money.summary
-        if (!s) return ''
-        return s.budgeted > 0
-          ? `${formatMoney(s.spending, currency)} of ${formatMoney(s.budgeted, currency)}`
-          : `${formatMoney(s.spending, currency)} spent`
       }
       case 'accounts': {
         const banks = money.links.length
@@ -259,19 +251,16 @@
     }),
   )
 
-  /** The pane's own line: what it counts, after the month where it has one. */
+  /** The line under a phone's title, which has room for the month and one
+   *  figure, and for what narrows the list. That comes first: the end of the
+   *  line is what gets cut. */
   const barDetail = $derived.by(() => {
     if (view !== 'transactions') return [monthly ? shortMonth : '', sub].filter(Boolean).join(' · ')
     const page = money.page
     const sums = (page?.sums ?? [])
       .filter((s) => s.amount !== 0)
-      .map((s) => formatMoney(s.amount, s.currency, { sign: true }))
-    return [
-      everyMonth ? 'Every month' : shortMonth,
-      ...narrowing,
-      page ? String(page.total) : '',
-      ...sums,
-    ]
+      .map((s) => formatMoney(s.amount, s.currency, { sign: true, whole: true }))
+    return [...narrowing, everyMonth ? 'Every month' : shortMonth, ...sums]
       .filter(Boolean)
       .join(' · ')
   })
@@ -348,6 +337,10 @@
           clear: clearFilters,
           main,
           actions,
+          more:
+            phone.on && view === 'transactions'
+              ? () => [{ label: 'Select', icon: 'tick', run: () => (money.selecting = true) }]
+              : undefined,
         },
   )
 
@@ -371,7 +364,9 @@
   class:card-page={view !== 'transactions' && view !== 'budget' && view !== 'rules'}
   style:--tint={money.accent}
 >
-  <div class="pane">
+  <!-- One column for every page but the transactions, which are a list beside
+       what is open and fill their pane. -->
+  <div class="pane" class:column-page={view !== 'transactions' || blank}>
     <!-- A phone has this in its top bar: `inTopBar`, above. The transactions
          draw it themselves, over their own list. -->
     {#if view !== 'transactions' || blank}
@@ -394,7 +389,7 @@
             <button class="btn btn-primary" disabled={money.linking !== null} onclick={connect}>
               {keysMissing ? 'Add Plaid keys' : 'Connect a bank'}
             </button>
-            <button class="link" onclick={() => (importing = true)}>Import a statement</button>
+            <button class="btn" onclick={() => (importing = true)}>Import a statement</button>
           </div>
         {/snippet}
       </EmptyState>
@@ -454,7 +449,7 @@
   .note {
     flex: none;
     margin: 0;
-    padding: var(--sp-2) var(--sp-6);
+    padding: var(--sp-2) var(--page-pad, var(--sp-4));
     border-top: 1px solid var(--border);
     font-size: var(--text-xs);
     color: var(--fg-subtle);
@@ -466,18 +461,6 @@
     justify-content: center;
     align-items: center;
     gap: var(--sp-2) var(--sp-4);
-  }
-
-  .link {
-    color: var(--accent);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-  :global([data-phone]) .link {
-    min-height: 40px;
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────

@@ -17,7 +17,7 @@ import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
 const { module: menuLib, close } = await load('/src/lib/ui/menu.ts')
-const { MENU_MARGIN, SEP, placeMenu, placeSubmenu, tidyMenu } = menuLib
+const { MENU_MARGIN, SEP, placeMenu, placeSubmenu, placeUnder, tidyMenu } = menuLib
 
 const SCREEN = { width: 1000, height: 800 }
 const SIZE = { width: 200, height: 300 }
@@ -49,6 +49,24 @@ assert.deepEqual(placeMenu({ x: 960, y: 700 }, SIZE, SCREEN), { x: 760, y: 400 }
   const at = placeMenu({ x: 40, y: 400 }, { width: 200, height: 900 }, SCREEN)
   assert.equal(at.y, MENU_MARGIN)
 }
+
+// ── placing a button's menu ───────────────────────────────────────────
+
+const BUTTON = { left: 100, right: 134, top: 50, bottom: 84 }
+
+// Under the button, from its left edge, clear of the button itself.
+assert.deepEqual(placeUnder(BUTTON, SIZE, SCREEN), { x: 100, y: 88 })
+
+// Near the right edge of the window, their right edges line up instead.
+assert.deepEqual(placeUnder({ ...BUTTON, left: 940, right: 974 }, SIZE, SCREEN), { x: 774, y: 88 })
+
+// At the foot of the window it stands over the button, and where neither side
+// has room it is only kept in sight.
+assert.deepEqual(placeUnder({ ...BUTTON, top: 750, bottom: 784 }, SIZE, SCREEN), {
+  x: 100,
+  y: 446,
+})
+assert.deepEqual(placeUnder(BUTTON, { width: 200, height: 780 }, SCREEN), { x: 100, y: 14 })
 
 // ── placing a submenu ─────────────────────────────────────────────────
 

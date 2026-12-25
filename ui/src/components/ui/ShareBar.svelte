@@ -32,11 +32,16 @@
     slices: Slice[]
     /** What a zero total should say. */
     empty?: string
+    /** The slices are steps of a scale, shown in the order given. */
+    keepOrder?: boolean
   }
 
-  const { slices, empty = 'Nothing recorded yet.' }: Props = $props()
+  const { slices, empty = 'Nothing recorded yet.', keepOrder = false }: Props = $props()
 
-  const rows = $derived(slices.filter((s) => s.value > 0).sort((a, b) => b.value - a.value))
+  const rows = $derived.by(() => {
+    const some = slices.filter((s) => s.value > 0)
+    return keepOrder ? some : some.sort((a, b) => b.value - a.value)
+  })
   const total = $derived(rows.reduce((sum, s) => sum + s.value, 0))
 
   /**

@@ -194,11 +194,14 @@
   }
 
   /* A phone: two to a row, so a label is not cut across two lines, and an odd
-     last one takes the row. */
+     last one takes the row, its figure and its words on one line. */
   :global([data-phone]) .band {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   :global([data-phone]) .tile:last-child:nth-child(odd) {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 2px var(--sp-2);
     grid-column: span 2;
   }
 </style>

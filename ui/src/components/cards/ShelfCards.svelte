@@ -82,7 +82,7 @@
   <button class="shelf-row shelf-lead" onclick={() => void openItem(lead.id)}>
     <span class="lead-cover">
       <!-- `drawn` is the longer side: 84 wide at two by three. -->
-      <Cover blob={lead.cover} title={lead.title} color={tint} drawn={126} />
+      <Cover blob={lead.cover} title={lead.title} symbol={shelf?.icon} color={tint} drawn={126} />
     </span>
     <span class="lead-text">
       <span class="lead-title">{lead.title}</span>
@@ -107,7 +107,13 @@
         <li>
           <button class="shelf-row" onclick={() => void openItem(item.id)}>
             <span class="shelf-cover">
-              <Cover blob={item.cover} title={item.title} color={tint} drawn={52} />
+              <Cover
+                blob={item.cover}
+                title={item.title}
+                symbol={shelf?.icon}
+                color={tint}
+                drawn={52}
+              />
             </span>
             <span class="shelf-text">
               <span class="nname">{item.title}</span>

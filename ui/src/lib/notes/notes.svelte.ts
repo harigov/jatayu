@@ -19,7 +19,7 @@ import { api, newRequestId } from '../api'
 import { Autosave } from '../store/autosave'
 import { guestsWithAddress } from '../calendar/guests'
 import { registerApply, type ChangeWithIds } from '../live-apply'
-import { noteOrigin, sameTag, sortNotes } from './note-list'
+import { noteOrigin, sameTag, sortNotes, sortedAt } from './note-list'
 import { noteMail, noteSubject } from './note-mail'
 import { proposals, recordAs } from '../assistant/proposals.svelte'
 import { purpose as purposeStore } from '../goals/purpose.svelte'
@@ -462,7 +462,29 @@ class NotesState {
     if (this.origin && this.origin !== origin) this.origin = null
   }
 
+  /** Notes asked for and not yet here, so `openNewest` never replaces one. */
+  #opening = 0
+
+  /** Open the note last written in, where nothing is open or on its way. */
+  async openNewest() {
+    if (this.selected || this.open || this.selectedProposal || this.#opening) return
+    const [first, ...rest] = this.visible
+    if (!first) return
+    const later = (a: NoteSummary, b: NoteSummary) =>
+      sortedAt(a, this.sort) >= sortedAt(b, this.sort) ? a : b
+    await this.openNote(rest.reduce(later, first).id)
+  }
+
   async openNote(id: NoteId) {
+    this.#opening++
+    try {
+      await this.#openNote(id)
+    } finally {
+      this.#opening--
+    }
+  }
+
+  async #openNote(id: NoteId) {
     // Write what is in the editor before the editor is handed a different
     // document, or a save taken inside the autosave window lands against the
     // note that has just been closed.

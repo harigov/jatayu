@@ -38,6 +38,8 @@
   import { formatSize, kindIcon, previewOf } from '../../lib/files/files'
   import { files as store } from '../../lib/files/files.svelte'
   import { focusOnMount, trapFocus } from '../../lib/ui/focus'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { renderMarkdown } from '../../lib/editor/markdown'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import { player } from '../../lib/player/player.svelte'
@@ -306,6 +308,38 @@
     if (to >= files.length - 3 && store.hasMore) void store.loadMore()
   }
 
+  // ── A phone's ⋯ ────────────────────────────────────────────────────
+
+  /** What the dock keeps behind its ⋯: seven icons without a word in a row
+   *  were more than anybody could tell apart. */
+  const rest = $derived<MenuItem[]>(
+    tidyMenu([
+      readable && { label: 'Read', icon: 'book', run: read },
+      queueable && {
+        label: queued ? 'Remove from Up Next' : 'Add to Up Next',
+        icon: 'queue-add',
+        run: toggleQueued,
+      },
+      store.canPickNatively &&
+        !!current && {
+          label: 'Open in another program',
+          icon: 'share',
+          run: () => void store.openExternally(current.id),
+        },
+      !mobileShell &&
+        !!current && {
+          label: 'Export',
+          icon: 'download',
+          run: () => void store.exportFiles([current.id]),
+        },
+    ]),
+  )
+
+  function raiseRest(e: MouseEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    menu.showAt(box.right, box.top - 4, rest)
+  }
+
   // ── Information ────────────────────────────────────────────────────
 
   let info = $state(false)
@@ -402,7 +436,8 @@
 <!-- What the viewer's file can be given: stepping to the next and the one
      before, reading, Up Next, a favourite, its information, saving it. A
      desktop has them along the top, and a phone in a dock along the bottom,
-     under the thumb. -->
+     under the thumb, where all but the steps, the star and the information
+     are behind the ⋯. -->
 {#snippet controls()}
   {#if files.length > 1}
     <IconButton
@@ -421,7 +456,7 @@
       onclick={() => go(1)}
     />
   {/if}
-  {#if readable}
+  {#if readable && !phone.on}
     <button
       class="tool labelled"
       aria-label="Read"
@@ -433,7 +468,7 @@
       <span class="lbl">Read</span>
     </button>
   {/if}
-  {#if queueable}
+  {#if queueable && !phone.on}
     <IconButton
       icon="queue-add"
       label={queued ? 'Remove from Up Next' : 'Add to Up Next'}
@@ -457,7 +492,7 @@
     on={info}
     onclick={() => (info = !info)}
   />
-  {#if store.canPickNatively && current}
+  {#if store.canPickNatively && current && !phone.on}
     <IconButton
       icon="share"
       label="Open in another program"
@@ -465,7 +500,7 @@
     />
   {/if}
   <!-- Saving a copy is a computer's: the phone shell has nowhere to put one. -->
-  {#if current && !mobileShell}
+  {#if current && !mobileShell && !phone.on}
     <button
       class="tool labelled"
       aria-label="Export"
@@ -474,6 +509,9 @@
       <Icon name="download" size={16} />
       <span class="lbl">Export</span>
     </button>
+  {/if}
+  {#if phone.on && rest.length > 0}
+    <IconButton icon="more" label="More" menu onclick={raiseRest} />
   {/if}
 {/snippet}
 

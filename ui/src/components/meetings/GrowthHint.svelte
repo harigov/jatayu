@@ -9,7 +9,7 @@
   import { aboutLabel } from '../../lib/assistant/growth-format'
   import type { GrowthNote } from '../../lib/types'
   import IconButton from '../ui/IconButton.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   // `labelled` off when the line sits under a "For you" heading of its own,
   // as on a meeting's note, so the words are not said twice.

@@ -120,12 +120,7 @@
   out:fade|global={{ duration: 260 }}
   onoutrostart={(e: Event) => (e.currentTarget as HTMLElement).classList.add('going')}
 >
-  <form
-    class="card"
-    class:shake
-    aria-label="Jatayu is locked"
-    onsubmit={forgot ? reset : submit}
-  >
+  <form class="card" class:shake aria-label="Jatayu is locked" onsubmit={forgot ? reset : submit}>
     <div class="mark"><Logo size={60} tile /></div>
     <h1>{forgot ? 'Choose a new password' : `${greetingAt(hour)}.`}</h1>
     {#if forgot}

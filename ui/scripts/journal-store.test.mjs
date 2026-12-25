@@ -35,6 +35,7 @@ const {
 } = await load(['/src/lib/state.svelte.ts', '/src/lib/api.ts'], { svelte: true })
 const { app } = stateModule
 const { api } = apiModule
+const todayIso = () => new Date().toLocaleDateString('en-CA')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -66,7 +67,7 @@ assert.equal(app.screen, 'main', 'the mock vault should open unlocked')
 assert.equal(app.section, 'journal', 'nothing stored: the journal is the app shown')
 assert.ok(app.entriesLoaded, 'the journal on screen has its list read at the unlock')
 assert.ok(app.entries.length > 3, 'the mock vault should come with entries')
-assert.equal(app.entry?.id, app.entries[0].id, 'and the newest entry open')
+assert.equal(app.entry?.localDate, todayIso(), 'and today’s page open')
 
 // ── Moving through the list writes nothing that was not typed ──────────
 
@@ -140,11 +141,11 @@ app.queueListRefresh()
 await sleep(50)
 assert.equal(calls.entries, 0, 'a live change does not read a list nobody has shown')
 
-// Shown: read once, and the newest opened, however many ask.
+// Shown: read once, and today’s page opened, however many ask.
 await Promise.all([app.ensureEntries(), app.ensureEntries()])
 assert.equal(calls.entries, 1, `the journal shown read its list ${calls.entries} times`)
 assert.ok(app.entriesLoaded)
-assert.equal(app.entry?.id, app.entries[0].id)
+assert.equal(app.entry?.localDate, todayIso())
 await app.ensureEntries()
 assert.equal(calls.entries, 1, 'and not again')
 
@@ -170,7 +171,7 @@ assert.equal(app.entry, null, 'and opens nothing')
 await app.unlock('jatayu')
 await app.ensureEntries()
 assert.ok(app.entriesLoaded, 'the next unlock reads it afresh')
-assert.equal(app.entry?.id, app.entries[0].id)
+assert.equal(app.entry?.localDate, todayIso())
 
 // ── ...and otherwise once the window is idle ───────────────────────────
 

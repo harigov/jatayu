@@ -150,9 +150,12 @@
          and stays in reach while somebody moves between apps. Its buttons are
          not drag regions -- only an element carrying the attribute itself is
          one, and the pill and its children do not. The player for episodes,
-         recordings and films stands beside it for the same reason. -->
-    <PlayerBar />
-    <ListenPlayer />
+         recordings and films stands beside it for the same reason. A phone's
+         are at the foot of its screen (`PhoneStrip`). -->
+    {#if !phone.on}
+      <PlayerBar />
+      <ListenPlayer />
+    {/if}
     <!-- The counts take what the column has left and keep to its right end,
          beside the window's own buttons. -->
     <GlanceStrip />

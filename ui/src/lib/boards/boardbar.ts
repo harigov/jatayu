@@ -17,6 +17,8 @@ export function boardActions(board: Board, add: () => void): (TopBarAction & { i
       id: 'arrange',
       label: board.editing ? 'Done arranging' : 'Arrange this page',
       icon: board.editing ? 'check' : 'grip',
+      // A tick alone is what "Log" wears too.
+      word: board.editing ? 'Done' : undefined,
       on: board.editing || undefined,
       tucked: !board.editing,
       run: () => (board.editing = !board.editing),

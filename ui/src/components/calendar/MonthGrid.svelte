@@ -29,6 +29,7 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import CalendarAgenda from './CalendarAgenda.svelte'
   import Icon from '../ui/Icon.svelte'
+  import Symbol from '../ui/Symbol.svelte'
   import type { MenuItem } from '../../lib/ui/menu'
 
   let { days }: { days: string[] } = $props()
@@ -179,6 +180,14 @@
     calendar.picked = null
   })
 
+  /** At most three dots under a day, one shape in the calendars' colours; all
+   *  that is due is one grey one. The list below says what each is. */
+  function dots(rows: Row[]): string[] {
+    const timed = rows.filter((r) => r.kind !== 'task')
+    const due = timed.length < rows.length
+    return [...timed.slice(0, due ? 2 : 3).map((r) => r.color), ...(due ? ['var(--fg-faint)'] : [])]
+  }
+
   /** "Thursday, November 26" for the dots' own label. */
   function dateOf(iso: string): string {
     return dateFormat({ weekday: 'long', month: 'long', day: 'numeric' }).format(
@@ -232,9 +241,8 @@
           >
             <span class="pnum">{Number(iso.slice(8, 10))}</span>
             <span class="pdots" aria-hidden="true">
-              {#each rows.slice(0, 4) as row (row.key)}
-                <span class="pdot {row.kind}" class:ghost={row.ghost} style="--c: {row.color}"
-                ></span>
+              {#each dots(rows) as color, i (i)}
+                <span class="pdot" style="--c: {color}"></span>
               {/each}
             </span>
           </button>
@@ -256,8 +264,8 @@
               {Number(iso.slice(8, 10))}
             </button>
             {#if calendar.hasEntry(iso)}
-              <span class="wrote" role="img" aria-label="Journal entry on this day">
-                <Icon name="quote" size={10} weight={2} />
+              <span class="wrote" role="img" aria-label="Journal entry">
+                <Symbol name="notebook" size={13} />
               </span>
             {/if}
           </div>
@@ -400,7 +408,7 @@
     color: var(--fg-on-accent);
   }
   .wrote {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     display: flex;
   }
 
@@ -539,9 +547,7 @@
     border-left: none;
   }
 
-  /* A day: its number, and under it a dot for each of the first four things
-     on it, in what the dots mean on the desktop -- filled for your own time,
-     ringed for somebody else's, square for a task. */
+  /* A day: its number, and under it its dots. */
   .pday {
     width: 100%;
     height: 100%;
@@ -583,27 +589,10 @@
     gap: 3px;
   }
   .pdot {
-    width: 6px;
-    height: 6px;
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
-    border: 1.5px solid var(--c);
-  }
-  .pdot.block {
     background: var(--c);
-  }
-  .pdot.event {
-    background: color-mix(in oklab, var(--c) 35%, transparent);
-  }
-  .pdot.task {
-    border-radius: 1.5px;
-  }
-  .pdot.reading {
-    border-color: transparent;
-    background: var(--c);
-  }
-  .pdot.ghost {
-    background: none;
-    border-width: 1px;
   }
 
   .plist {

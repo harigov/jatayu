@@ -103,6 +103,20 @@
     return px(next - at(tl, item.end))
   }
 
+  /** Clear space before a bar, back to the one before it in its lane. None
+   *  where that one may have its own name standing in the gap. */
+  function before(item: TimelineItem): number {
+    if (!tl) return 0
+    let prev: TimelineItem | null = null
+    for (const other of tl.items) {
+      if (other === item || laneOf(other) !== laneOf(item)) continue
+      if (at(tl, other.start) > at(tl, item.start)) continue
+      if (!prev || other.end > prev.end) prev = other
+    }
+    if (prev && px(at(tl, prev.end) - at(tl, prev.start)) < wide(prev.title)) return 0
+    return px(at(tl, item.start) - (prev ? at(tl, prev.end) : 0))
+  }
+
   function span(item: { start: number; end: number }): string {
     return `${timeOfDay(new Date(item.start))} – ${timeOfDay(new Date(item.end))}`
   }
@@ -212,8 +226,10 @@
           {@const room = px(w)}
           {@const inside = room - (item.clash ? 16 : 0)}
           {@const clear = inside < wide(item.title) ? after(item) : 0}
+          {@const lead = inside < wide(item.title) && clear < wide(item.title) ? before(item) : 0}
+          {@const ahead = lead >= wide(item.title)}
           {@const beside =
-            clear > wide(item.title) || (inside < (compact ? 56 : 46) && clear > 72)}
+            ahead || clear > wide(item.title) || (inside < (compact ? 56 : 46) && clear > 72)}
           <div
             class="item {item.kind}"
             class:clash={item.clash}
@@ -233,10 +249,13 @@
             {/if}
           </div>
           {#if beside}
-            <!-- A short thing says its name beside it, not three letters of it inside. -->
+            <!-- A short thing says its name beside it, not three letters of it inside:
+               after it, or before it where only there is it read whole. -->
             <span
               class="name beside"
-              style="left: {left + w}%; max-width: {clear}px; top: {laneOf(item) * (bar + gap)}px"
+              style="{ahead
+                ? `right: ${100 - left}%; max-width: ${lead}px`
+                : `left: ${left + w}%; max-width: ${clear}px`}; top: {laneOf(item) * (bar + gap)}px"
               >{item.title}</span
             >
           {/if}

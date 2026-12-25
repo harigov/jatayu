@@ -101,19 +101,24 @@
   min-width: 0;
 }
 /* Text, not a flex row, so that an (i) stays with a label's last word when the
-   label takes two lines: the words keep room at their end, and the mark is
-   pulled back into it. */
+   label takes two lines: every line keeps room at its end, and the mark takes
+   none of its own -- it stands where the words stop. */
 .set-name {
+  position: relative;
   font-size: var(--text-base);
   font-weight: 500;
   line-height: var(--leading-snug);
   color: var(--fg);
 }
-.set-name > :has(+ .info) {
-  padding-right: 32px;
+.set-name:has(> .info) {
+  padding-right: 30px;
 }
-.set-name > .info {
-  margin-left: -32px;
+.set-name > .info.info {
+  position: absolute;
+  margin-left: 4px;
+}
+[data-phone] .set-name > .info.info {
+  margin-top: -2px;
 }
 .set-name > .end {
   float: right;

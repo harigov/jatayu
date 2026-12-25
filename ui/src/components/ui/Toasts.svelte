@@ -214,7 +214,7 @@
     width: auto;
   }
   :global(:root[data-phone]:has([data-bottom-bar])) .stack {
-    bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--sp-3));
+    bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--strip, 0px) + var(--sp-3));
   }
   :global(:root[data-phone][data-keyboard]) .stack {
     bottom: var(--sp-3);

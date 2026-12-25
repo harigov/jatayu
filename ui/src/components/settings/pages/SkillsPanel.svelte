@@ -36,6 +36,9 @@
   import SettingsSection from '../SettingsSection.svelte'
   import SwitchRow from '../SwitchRow.svelte'
   import TextRow from '../TextRow.svelte'
+  import ThingRow from '../ThingRow.svelte'
+  import { SvelteSet } from 'svelte/reactivity'
+  import { SEP, tidyMenu, type MenuItem } from '../../../lib/ui/menu'
 
   let skills = $state<Skill[]>([])
   let loading = $state(true)
@@ -118,6 +121,35 @@
     } catch (e) {
       notify.error(e instanceof Error ? e.message : String(e))
     }
+  }
+
+  /** The ready-made ones whose shipped words are on show under their row. */
+  const originals = new SvelteSet<SkillId>()
+
+  function rowMenu(skill: Skill): MenuItem[] {
+    const shipped = shippedAs(skill.id)
+    const differs = shipped && !shipped.unchanged
+    return tidyMenu([
+      { label: 'Edit', icon: 'pencil', run: () => edit(skill) },
+      differs && {
+        label: originals.has(skill.id) ? 'Hide original' : 'Show original',
+        run: () => {
+          if (!originals.delete(skill.id)) originals.add(skill.id)
+        },
+      },
+      differs && {
+        label: 'Restore original…',
+        disabled: restoring,
+        run: () => (pendingRestore = shipped),
+      },
+      SEP,
+      !shipped && {
+        label: 'Delete…',
+        icon: 'trash',
+        danger: true,
+        run: () => (pendingDelete = { id: skill.id, name: skill.name }),
+      },
+    ])
   }
 
   async function restore() {
@@ -219,7 +251,6 @@
         <SettingsSection
           title="Your skills"
           info="Write how a kind of task should be done once. Jatayu follows it every time."
-          plain
         >
           {#snippet aside()}
             <button class="btn btn-sm btn-outline" onclick={() => void draft()}>New skill</button>
@@ -234,15 +265,15 @@
                 {#if ready.length > 0}The ones below come ready-made.{/if}
               {/snippet}
               {#snippet action()}
-                <button class="btn btn-primary" onclick={() => void draft()}>Write a skill</button>
+                <button class="btn btn-outline" onclick={() => void draft()}>Write a skill</button>
               {/snippet}
             </EmptyState>
           {:else}
-            <div class="cards">
+            <ul class="set-list">
               {#each own as skill (skill.id)}
-                {@render card(skill)}
+                {@render row(skill)}
               {/each}
-            </div>
+            </ul>
           {/if}
         </SettingsSection>
         {@render readyMade()}
@@ -251,15 +282,18 @@
   </div>
 </div>
 
-{#snippet card(skill: Skill)}
+{#snippet row(skill: Skill)}
   {@const shipped = shippedAs(skill.id)}
   {@const differs = shipped && !shipped.unchanged}
-  <article class="card" class:off={!skill.enabled}>
-    <header class="cardhead">
-      <span class="name">{skill.name}</span>
-      {#if !skill.enabled}<span class="tag">Off</span>{/if}
-      {#if differs}<span class="tag">Edited by you</span>{/if}
-      <span class="spacer"></span>
+  <ThingRow
+    name={skill.name}
+    hint={skill.description}
+    meta={differs ? 'Edited by you' : null}
+    off={!skill.enabled}
+    onopen={() => edit(skill)}
+    items={() => rowMenu(skill)}
+  >
+    {#snippet control()}
       <input
         class="switch"
         type="checkbox"
@@ -272,35 +306,11 @@
           box.checked = skills.find((s) => s.id === skill.id)?.enabled ?? box.checked
         }}
       />
-    </header>
-    {#if skill.description}<p class="said">{skill.description}</p>{/if}
-    <footer class="cardfoot">
-      <button class="btn btn-sm btn-outline" onclick={() => edit(skill)}>Edit</button>
-      <span class="spacer"></span>
-      {#if !shipped}
-        <button
-          class="btn btn-sm btn-ghost-danger"
-          onclick={() => (pendingDelete = { id: skill.id, name: skill.name })}
-        >
-          Delete
-        </button>
-      {:else if differs}
-        <button
-          class="btn btn-sm btn-outline"
-          disabled={restoring}
-          onclick={() => (pendingRestore = shipped)}
-        >
-          Restore original
-        </button>
-      {/if}
-    </footer>
-    {#if differs}
-      <details class="preview">
-        <summary>Show original</summary>
-        <pre>{shipped.instructions}</pre>
-      </details>
+    {/snippet}
+    {#if differs && originals.has(skill.id)}
+      <pre class="original">{shipped.instructions}</pre>
     {/if}
-  </article>
+  </ThingRow>
 {/snippet}
 
 {#snippet readyMade()}
@@ -309,25 +319,20 @@
     <SettingsSection
       title="Ready-made skills"
       note="These come with Jatayu, already on. Edit one to make it your own."
-      plain
     >
-      <div class="cards">
+      <ul class="set-list">
         {#each ready as skill (skill.id)}
-          {@render card(skill)}
+          {@render row(skill)}
         {/each}
         {#each aside as entry (entry.slug)}
-          <article class="card off">
-            <header class="cardhead">
-              <span class="name">{entry.name}</span>
-              <span class="tag">Name in use</span>
-            </header>
-            <p class="said">{entry.description}</p>
-            <p class="hint">
-              Your skill with this name is used instead. Rename yours to have both.
-            </p>
-          </article>
+          <ThingRow
+            name={entry.name}
+            hint="Your skill with this name is used instead. Rename yours to have both."
+            meta="Name in use"
+            off
+          />
         {/each}
-      </div>
+      </ul>
     </SettingsSection>
   {/if}
 {/snippet}
@@ -374,50 +379,7 @@
     min-width: 0;
   }
 
-  .card {
-    display: grid;
-    gap: var(--sp-2);
-    padding: var(--sp-4);
-    border: 1px solid var(--card-line);
-    border-radius: var(--radius-lg);
-    background: var(--bg-raised);
-    box-shadow: var(--card-edge);
-  }
-
-  .card.off .name,
-  .card.off .said {
-    color: var(--fg-muted);
-  }
-
-  .cardhead,
-  .cardfoot {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-
-  .name {
-    font-weight: 600;
-  }
-
-  .said {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    line-height: 1.55;
-  }
-
-  .cards {
-    display: grid;
-    gap: var(--sp-3);
-  }
-
-  .preview summary {
-    cursor: pointer;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-
-  .preview pre {
+  .original {
     margin-top: var(--sp-2);
     max-height: 14rem;
     overflow: auto;
@@ -425,12 +387,7 @@
     font: inherit;
     font-size: var(--text-sm);
     line-height: 1.5;
-  }
-
-  .hint {
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    line-height: 1.5;
+    color: var(--fg-muted);
   }
 
   .editorfoot {
@@ -438,9 +395,5 @@
     align-items: center;
     gap: var(--sp-3);
     margin-top: var(--sp-4);
-  }
-
-  :global([data-phone]) .cardfoot .btn {
-    min-height: 44px;
   }
 </style>

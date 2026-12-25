@@ -157,7 +157,8 @@ export function barActions(spec: ListBarSpec): TopBarAction[] {
  *  filters in force said under it. */
 export function toTopBar(spec: ListBarSpec): TopBarSpec {
   const views = spec.views && spec.views.length > 1 ? spec.views : null
-  const active = spec.active?.map((a) => a.label) ?? []
+  // A filter the title already says (Favorites) is not said again.
+  const active = spec.active?.map((a) => a.label).filter((label) => label !== spec.title) ?? []
   const today = spec.step?.today
   return {
     title: spec.title,

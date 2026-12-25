@@ -73,6 +73,7 @@
   import { app } from '../../lib/state.svelte'
   import { growth } from '../../lib/assistant/growth.svelte'
   import { toLocalInputValue } from '../../lib/format'
+  import { actionPanes } from '../../lib/ui/action-pane.svelte'
   import type {
     AccountView,
     DeclineReason,
@@ -84,6 +85,7 @@
     ImproveMode,
     MailAddress,
   } from '../../lib/types'
+  import DateTimeField from '../ui/DateTimeField.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import GrowthHint from '../meetings/GrowthHint.svelte'
@@ -257,6 +259,12 @@
   /** Within the send-later popover: the fixed presets, or the date/time
    *  field behind "Pick date & time…". Reset to the presets every time the
    *  popover reopens, so it never comes back stuck on the picker. */
+  // Writing is a phone's whole screen, with its own tools along the bottom:
+  // the bar of apps steps aside for them, as it does for an open thread.
+  $effect(() => {
+    if (phone.on) return actionPanes.out()
+  })
+
   let pickingDateTime = $state(false)
   let sendAt = $state(toLocalInputValue(new Date(Date.now() + 3_600_000)))
 
@@ -1940,10 +1948,11 @@
             use:dismissable={{ onaway: () => (sendingLater = false), within: '.later-wrap' }}
           >
             {#if pickingDateTime}
-              <input
-                type="datetime-local"
+              <DateTimeField
                 bind:value={sendAt}
                 min={toLocalInputValue(new Date())}
+                label="Send at"
+                required
               />
               <button class="btn btn-primary btn-sm" onclick={() => void sendLater()}>
                 Schedule
@@ -2061,10 +2070,6 @@
     margin: 0 calc(-1 * var(--sp-4));
     padding: 0 var(--sp-4);
     border-bottom: 1px solid var(--border);
-  }
-  /* Past the floating assistant button, which sits on this corner. */
-  .pane-compose > .foot {
-    padding-right: var(--fab-clear);
   }
   /* A file held over the sheet: somewhere to let go of it. */
   .dropping {
@@ -2347,13 +2352,6 @@
     background: var(--bg-active);
     color: var(--accent);
   }
-  .foot input[type='datetime-local'] {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 4px var(--sp-2);
-    background: var(--bg-raised);
-    color: var(--fg);
-  }
 
   /* Why the last send did not go out -- the server's own words. */
   .unsent {
@@ -2473,10 +2471,6 @@
   .later-pop .btn {
     margin-top: var(--sp-1);
   }
-  .later-pop input[type='datetime-local'] {
-    margin-bottom: var(--sp-1);
-  }
-
   /* ── On a phone ─────────────────────────────────────────────────────
      Writing is a screen of its own, whether a new message or a reply: a bar
      across the top with the way out and Send, the fields, the words taking
@@ -2553,14 +2547,11 @@
     height: 40px;
   }
 
-  /* The tools, along the bottom, edge to edge, and clear of the app
-     selector that floats there (nothing while the keyboard is up). The
-     assistant's floating button has stepped aside (below), so nothing is
-     under them. */
+  /* The tools, along the bottom, edge to edge, over the gesture bar. */
   :global([data-phone]) .pane-compose > .foot,
   :global([data-phone]) .thread-compose > .foot {
     gap: 0;
-    padding: var(--sp-1) var(--sp-2) calc(var(--sp-1) + var(--bar-clear));
+    padding: var(--sp-1) var(--sp-2) calc(var(--sp-1) + var(--safe-bottom));
     border-top: 1px solid var(--border);
   }
   :global([data-phone]) .foot .tool {
@@ -2576,17 +2567,5 @@
   }
   :global([data-phone]) .later-pop button[role='menuitem'] {
     min-height: 44px;
-  }
-  :global([data-phone]) .later-pop input[type='datetime-local'] {
-    min-height: 44px;
-    font-size: var(--text-md);
-  }
-
-  /* The assistant's floating button would sit on the editor and the tools of
-     a screen that has all of the window: while one is up, the top bar's own
-     button is the way to the assistant. Not this file's element, so the rule
-     reaches it from outside, and only while a sheet is open. */
-  :global([data-phone] body:has([data-mail-compose]) .float) {
-    display: none;
   }
 </style>

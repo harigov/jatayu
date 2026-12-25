@@ -57,6 +57,11 @@
     return rows
   })
 
+  /** As many as a kind shows before the rest are asked for: past a handful,
+   *  names run together into a paragraph nobody reads. */
+  const SHOWN = 4
+  let opened = $state<Record<string, boolean>>({})
+
   async function openProject(id: string) {
     if (!(await app.goTo('todo'))) return
     await todo.setScope({ kind: 'project', id })
@@ -69,11 +74,17 @@
 {:else}
   <dl class="going">
     {#each goingRows as row, i (i)}
+      {@const all = opened[row.label] === true}
       <dt>{row.label}</dt>
-      <dd>
-        {#each row.things as thing, j (j)}
+      <dd class:all>
+        {#each all ? row.things : row.things.slice(0, SHOWN) as thing (thing.id)}
           <button class="thing" onclick={thing.open}>{thing.name}</button>
         {/each}
+        {#if row.things.length > SHOWN}
+          <button class="thing rest" aria-expanded={all} onclick={() => (opened[row.label] = !all)}>
+            {all ? 'Show fewer' : `+${row.things.length - SHOWN} more`}
+          </button>
+        {/if}
       </dd>
     {/each}
   </dl>
@@ -118,6 +129,15 @@
   .thing:hover {
     background: var(--bg-hover);
   }
+  .rest {
+    color: var(--fg-subtle);
+  }
+  /* The whole list, asked for: one name to a line, in two columns. */
+  .going dd.all {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: start;
+  }
 
   .dim {
     margin: 0;
@@ -134,5 +154,8 @@
   }
   :global([data-phone]) .going {
     gap: var(--sp-1) var(--sp-3);
+  }
+  :global([data-phone]) .going dd.all {
+    grid-template-columns: minmax(0, 1fr);
   }
 </style>

@@ -304,96 +304,94 @@
   </p>
 {:else}
   {@const d = draft.destination}
-  <SettingsSection title="Last backup">
-    {#if !savedDestination || !status}
-      <SettingRow
-        label="None yet"
-        hint="Choose a place under Where and save, then press Back up now."
-      >
-        <button type="button" class="btn btn-outline" disabled>Back up now</button>
-      </SettingRow>
-    {:else}
-      <FactRow label="To">
-        <span class="mono">{status.destination ?? placeName(savedDestination)}</span>
-      </FactRow>
-      <FactRow label="Made">
-        {#if status.lastSuccess}
-          <span title={whenLabel(status.lastSuccess)}>{relativeTime(status.lastSuccess)}</span>
-        {:else}
-          Not yet
-        {/if}
-      </FactRow>
-      {#if report}
-        <FactRow label="Uploaded" value="{reportSummary(report)} · {reportDetail(report)}" />
-      {/if}
-      <FactRow label="Next">
-        {#if running}
-          Now
-        {:else if view.nextDue}
-          <span title={whenLabel(view.nextDue)}>{nextDueLabel(view.nextDue)}</span>
-        {:else}
-          Only when you choose. Automatic backup is off.
-        {/if}
-      </FactRow>
-
-      {#if report && report.skipped.length > 0}
-        <p class="set-pad">
-          {plural(report.skipped.length, 'file')} changed during the backup and {report.skipped
-            .length === 1
-            ? 'is'
-            : 'are'} not in it.
-        </p>
-      {/if}
-
-      {#if status.lastError}
-        <div class="set-pad">
-          <div class="error failing" role="alert">
-            <b>
-              {status.failingSince
-                ? `Failing since ${whenLabel(status.failingSince)}`
-                : 'The last backup failed'}
-            </b>
-            <span>{sentence(status.lastError)}</span>
-          </div>
-        </div>
-      {/if}
-
-      {#if running}
-        <div class="set-pad progress">
-          <Meter
-            label={running.manual
-              ? phaseLabel(running.phase)
-              : `${phaseLabel(running.phase)} · on schedule`}
-            value={progressValue(running)}
-            note={progressNote(running)}
-          />
-          <button type="button" class="btn btn-outline" onclick={() => void stop()}>Stop</button>
-        </div>
-        <p class="set-pad">If you stop, the next backup continues where this one left off.</p>
-      {:else}
-        <div class="set-pad set-buttons">
-          <button
-            type="button"
-            class="btn btn-outline"
-            disabled={starting}
-            onclick={() => void runNow()}
-          >
-            {starting ? 'Starting…' : 'Back up now'}
-          </button>
-          {#if dirty}
-            <span>Uses your saved settings, not unsaved changes.</span>
-          {/if}
-        </div>
-      {/if}
-    {/if}
-    {#if statusNotice}<p class="set-pad set-problem">{statusNotice}</p>{/if}
-  </SettingsSection>
-
-  <div class="strip">
-    <SubTabs {tabs} bind:value={picked} label="Backup" />
-  </div>
+  <SubTabs {tabs} bind:value={picked} label="Backup" />
 
   {#if sub === 'where'}
+    <SettingsSection title="Last backup">
+      {#if !savedDestination || !status}
+        <SettingRow
+          label="None yet"
+          hint="Choose a place under Where and save, then press Back up now."
+        >
+          <button type="button" class="btn btn-outline" disabled>Back up now</button>
+        </SettingRow>
+      {:else}
+        <FactRow label="To">
+          <span class="mono">{status.destination ?? placeName(savedDestination)}</span>
+        </FactRow>
+        <FactRow label="Made">
+          {#if status.lastSuccess}
+            <span title={whenLabel(status.lastSuccess)}>{relativeTime(status.lastSuccess)}</span>
+          {:else}
+            Not yet
+          {/if}
+        </FactRow>
+        {#if report}
+          <FactRow label="Uploaded" value="{reportSummary(report)} · {reportDetail(report)}" />
+        {/if}
+        <FactRow label="Next">
+          {#if running}
+            Now
+          {:else if view.nextDue}
+            <span title={whenLabel(view.nextDue)}>{nextDueLabel(view.nextDue)}</span>
+          {:else}
+            Only when you choose. Automatic backup is off.
+          {/if}
+        </FactRow>
+
+        {#if report && report.skipped.length > 0}
+          <p class="set-pad">
+            {plural(report.skipped.length, 'file')} changed during the backup and {report.skipped
+              .length === 1
+              ? 'is'
+              : 'are'} not in it.
+          </p>
+        {/if}
+
+        {#if status.lastError}
+          <div class="set-pad">
+            <div class="error failing" role="alert">
+              <b>
+                {status.failingSince
+                  ? `Failing since ${whenLabel(status.failingSince)}`
+                  : 'The last backup failed'}
+              </b>
+              <span>{sentence(status.lastError)}</span>
+            </div>
+          </div>
+        {/if}
+
+        {#if running}
+          <div class="set-pad progress">
+            <Meter
+              label={running.manual
+                ? phaseLabel(running.phase)
+                : `${phaseLabel(running.phase)} · on schedule`}
+              value={progressValue(running)}
+              note={progressNote(running)}
+            />
+            <button type="button" class="btn btn-outline" onclick={() => void stop()}>Stop</button>
+          </div>
+          <p class="set-pad">If you stop, the next backup continues where this one left off.</p>
+        {:else}
+          <div class="set-pad set-buttons">
+            <button
+              type="button"
+              class="btn btn-outline"
+              disabled={starting}
+              onclick={() => void runNow()}
+            >
+              {starting ? 'Starting…' : 'Back up now'}
+            </button>
+            {#if dirty}
+              <span>Uses your saved settings, not unsaved changes.</span>
+            {/if}
+          </div>
+        {/if}
+      {/if}
+      {#if statusNotice}<p class="set-pad set-problem">{statusNotice}</p>{/if}
+    </SettingsSection>
+
     <SettingsSection
       title="Where"
       note="Encrypted copies that open with this vault’s password."
@@ -622,10 +620,6 @@
 {/if}
 
 <style>
-  .strip {
-    margin-top: var(--sp-8);
-    min-width: 0;
-  }
   .mono {
     font-family: var(--font-mono);
   }

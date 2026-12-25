@@ -101,7 +101,7 @@
 </script>
 
 <div class="cats scroll">
-  <div class="page">
+  <div class="page page-column narrow">
     <p class="lead">
       Each app or site has one category. Charts stack them in this order, first at the bottom.
     </p>
@@ -219,15 +219,6 @@
     min-height: 0;
     overflow-y: auto;
   }
-  .page {
-    max-width: 640px;
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-  }
-
   .lead {
     margin: 0;
     font-size: var(--text-sm);
@@ -281,7 +272,7 @@
     top: calc(100% + 6px);
     left: -6px;
     display: grid;
-    grid-template-columns: repeat(6, 22px);
+    grid-template-columns: repeat(8, 22px);
     gap: 6px;
     padding: var(--sp-2);
     border: 1px solid var(--border);
@@ -410,7 +401,7 @@
     right: auto;
     left: 50%;
     translate: -50% 0;
-    grid-template-columns: repeat(6, 40px);
+    grid-template-columns: repeat(4, 40px);
     gap: var(--sp-2);
     padding: var(--sp-3);
   }

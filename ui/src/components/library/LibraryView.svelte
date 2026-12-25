@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The library app's main pane: the list bar, the capture line, and the
-  // shelf itself as covers or as a list.
+  // The library app's main pane: the list bar, the panel to add by that its
+  // + opens, and the shelf itself as covers or as a list.
   //
   // Covers by default, and that is the editorial point of the app. A shelf
   // people recognise at a glance is one they browse; a table of titles is one
@@ -20,13 +20,16 @@
   import { itemMenu } from '../../lib/shell/menus'
   import { isContactShelf, lateness } from '../../lib/library/keepintouch'
   import { looksThingsUp } from '../../lib/library/websearch'
-  import type { Item, ItemSort } from '../../lib/types'
+  import type { Item, ItemSort, KindInfo } from '../../lib/types'
   import AddItem from './AddItem.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import Cover from './Cover.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
+  import FilePicker from '../files/FilePicker.svelte'
   import ListBar from '../ui/ListBar.svelte'
+  import Popover from '../ui/Popover.svelte'
+  import Sheet from '../ui/Sheet.svelte'
   import ItemCard from './ItemCard.svelte'
   import { rovingFocus } from '../../lib/ui/roving'
   import {
@@ -46,7 +49,8 @@
   import { proposals } from '../../lib/assistant/proposals.svelte'
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
   import ItemDetail from './ItemDetail.svelte'
-  import Rating from '../ui/Rating.svelte'
+  import { ratingLabel, ratingTitle } from '../../lib/ui/rating'
+  import type { FileEntry } from '../../lib/types'
 
   // Loaded when the view appears rather than when the store is imported, so
   // a vault whose owner never opens this app never reads a shelf. Coming back
@@ -152,9 +156,10 @@
   /**
    * How many are shown, and of how many when something narrows them.
    *
-   * "0 of 1 items, to hear" says where the empty list went; the bare count
-   * of the filtered list read as the size of the shelf. The total is the
-   * open shelf's own count, or the whole library in the everything view.
+   * "0 of 1 item" says something is being left out; the bare count of the
+   * filtered list read as the size of the shelf. Which filter it is, the bar
+   * says itself. The total is the open shelf's own count, or the whole
+   * library in the everything view.
    */
   const countLine = $derived.by(() => {
     const shown = library.items.length
@@ -163,11 +168,20 @@
       : shelf
         ? shelf.items
         : (library.stats?.items ?? null)
-    const how = library.filter !== 'all' ? filterLabel(library.filter).toLowerCase() : ''
     if (total !== null && total > shown) {
-      return `${shown} of ${plural(total, 'item')}${how ? `, ${how}` : ''}`
+      return `${shown} of ${plural(total, 'item')}`
     }
-    return `${plural(shown, 'item')}${how ? `, ${how}` : ''}`
+    // The sidebar's number beside a shelf is what is not finished, so the
+    // page says it too: two counts with nothing to tell them apart read as
+    // one of them being wrong.
+    const open =
+      library.filter !== 'all' || library.favouritesOnly
+        ? 0
+        : shelf
+          ? openOn(shelf.id)
+          : (library.stats?.byKind.reduce((sum, c) => sum + c.open, 0) ?? 0)
+    const ahead = open > 0 && open < shown ? ` · ${open} to go` : ''
+    return `${plural(shown, 'item')}${ahead}`
   })
 
   /**
@@ -186,15 +200,49 @@
 
   const heading = $derived(library.favouritesOnly ? 'Favorites' : (shelf?.name ?? 'Everything'))
 
+  // ── Adding a thing ───────────────────────────────────────────────────
+  //
+  // The + opens the line to add by: a panel under it beside a pointer, a
+  // sheet on a phone. It stays open after an add, so a run of titles is a
+  // run of Enters.
+
+  let adding = $state(false)
+  let adder = $state<{ focus: () => void } | null>(null)
+  /** The shelf menu is out from the line: a press in it is not one away. */
+  let choosing = $state(false)
+  /** The shelf a file is being picked for. */
+  let picking = $state<KindInfo | null>(null)
+
+  // Where "add one of these" from anywhere else lands (the sidebar, the
+  // command bar, the shortcut).
+  $effect(() => {
+    library.bindCapture(() => {
+      untrack(() => {
+        adding = true
+        adder?.focus()
+      })
+    })
+    return () => library.bindCapture(null)
+  })
+
+  async function addFromFile(picked: FileEntry[]) {
+    const kind = picking
+    picking = null
+    const file = picked[0]
+    // The store opens what it makes, so that what the file said about itself
+    // can be seen and put right.
+    if (file && kind) await library.createFromFile(file.id, kind.id)
+  }
+
+  const addLabel = $derived(
+    target ? `Add ${article(target.singular)} ${target.singular.toLowerCase()}` : '',
+  )
+
   // ── The list bar ─────────────────────────────────────────────────────
   //
   // One spec for what is over the shelf: beside a pointer it is drawn by
   // `ListBar`, on a phone it is the top bar. The shelf is the title and the
-  // shelves are its views; the line to add by stays under the bar as page
-  // content, tucked away on a phone until + brings it out.
-
-  /** The capture line holds something (or offers something), so a phone keeps it out. */
-  let capturing = $state(false)
+  // shelves are its views.
 
   const filterMenu = (): MenuItem[] => [
     {
@@ -277,7 +325,7 @@
     main: target
       ? {
           id: 'add',
-          label: `Add ${article(target.singular)} ${target.singular.toLowerCase()}`,
+          label: addLabel,
           icon: 'plus',
           run: () => library.focusCapture(),
         }
@@ -477,13 +525,32 @@
 </script>
 
 <div class="library" class:layered style="--tint: {library.accent}">
-  <div class="main" bind:this={mainEl}>
+  <div class="main" class:column-page={library.view === 'list'} bind:this={mainEl}>
     <!-- A phone has this as its top bar: `inTopBar`, above. -->
     <ListBar spec={listSpec} />
 
-    {#if target}
-      <div class="addline tucked" class:out={capturing}>
-        <div class="capture"><AddItem kind={target} bind:holding={capturing} /></div>
+    {#if target && !phone.on}
+      <div class="adder">
+        <Popover
+          open={adding}
+          onclose={() => {
+            if (!choosing) adding = false
+          }}
+          within="[data-action='add']"
+          role="dialog"
+          aria-label={addLabel}
+        >
+          <AddItem
+            bind:this={adder}
+            kind={target}
+            bind:choosing
+            onclose={() => (adding = false)}
+            onfromfile={() => {
+              adding = false
+              picking = target
+            }}
+          />
+        </Popover>
       </div>
     {/if}
 
@@ -505,143 +572,159 @@
       data-key-list
       use:rovingFocus={roving}
     >
-      {#each catchUps as p (p.id)}
-        <div class="ghosts"><ProposalGhost proposal={p} /></div>
-      {/each}
-      {#if library.items.length === 0 && !library.loading}
-        {#if library.query.trim()}
-          <EmptyState lead={`Nothing matches “${library.query.trim()}”.`}>
-            {#snippet note()}Try fewer words, or show <b>All</b>.{/snippet}
-            {#snippet action()}
-              <button class="btn btn-outline btn-sm" onclick={() => library.clearFilters()}>
-                Clear the filters
-              </button>
-            {/snippet}
-          </EmptyState>
-        {:else if library.favouritesOnly}
-          <EmptyState lead="No favorites yet.">
-            {#snippet note()}Star anything to keep it here.{/snippet}
-          </EmptyState>
-        {:else if library.filter !== 'all'}
-          <EmptyState
-            lead={`Nothing marked “${filterLabel(library.filter)}” on ${shelf ? 'this' : 'any'} shelf.`}
+      <div class={['content', library.view === 'list' && 'page-column']}>
+        {#each catchUps as p (p.id)}
+          <div class="ghosts"><ProposalGhost proposal={p} /></div>
+        {/each}
+        {#if library.items.length === 0 && !library.loading}
+          {#if library.query.trim()}
+            <EmptyState lead={`Nothing matches “${library.query.trim()}”.`}>
+              {#snippet note()}Try fewer words, or show <b>All</b>.{/snippet}
+              {#snippet action()}
+                <button class="btn btn-outline btn-sm" onclick={() => library.clearFilters()}>
+                  Clear the filters
+                </button>
+              {/snippet}
+            </EmptyState>
+          {:else if library.favouritesOnly}
+            <EmptyState lead="No favorites yet.">
+              {#snippet note()}Star anything to keep it here.{/snippet}
+            </EmptyState>
+          {:else if library.filter !== 'all'}
+            <EmptyState
+              lead={`Nothing marked “${filterLabel(library.filter)}” on ${shelf ? 'this' : 'any'} shelf.`}
+            >
+              {#snippet action()}
+                <button class="btn btn-outline btn-sm" onclick={() => library.setFilter('all')}>
+                  Show everything
+                </button>
+              {/snippet}
+            </EmptyState>
+          {:else if target}
+            <EmptyState
+              lead={shelf ? `Nothing on this shelf yet.` : 'Nothing in your Library yet.'}
+            >
+              {#snippet note()}
+                {#if looksThingsUp(target)}
+                  Add one by its title. Jatayu can look up the cover and details.
+                {:else}
+                  Add one by name.
+                {/if}
+              {/snippet}
+              {#snippet action()}
+                <button class="btn btn-outline" onclick={() => library.focusCapture()}>
+                  Add {article(target.singular)}
+                  {target.singular.toLowerCase()}
+                </button>
+              {/snippet}
+            </EmptyState>
+          {:else}
+            <EmptyState lead="No shelves yet.">
+              {#snippet note()}
+                Add one in the sidebar for books, movies, places or any list you keep.
+              {/snippet}
+            </EmptyState>
+          {/if}
+        {:else if library.view === 'grid'}
+          <div
+            class="grid"
+            bind:this={shelfEl}
+            style:grid-template-columns="repeat({columns.cols}, minmax(0, 1fr))"
+            style:padding-top="{before}px"
+            style:padding-bottom="{after}px"
           >
-            {#snippet action()}
-              <button class="btn btn-outline btn-sm" onclick={() => library.setFilter('all')}>
-                Show everything
-              </button>
-            {/snippet}
-          </EmptyState>
-        {:else if target}
-          <EmptyState lead={shelf ? `Nothing on this shelf yet.` : 'Nothing in your Library yet.'}>
-            {#snippet note()}
-              {#if looksThingsUp(target)}
-                Type a title above and press Enter. Jatayu can look up the cover and details.
+            {#each shown as row (row?.id ?? '')}
+              {#if row}
+                <ItemCard
+                  item={row}
+                  cell={columns.cell}
+                  kind={library.kindOf(row)}
+                  {ratio}
+                  {drawn}
+                  selected={library.selected === row.id}
+                  onopen={() => void library.open(row.id)}
+                  onmenu={(e: MouseEvent) => menu.show(e, rowMenu(row))}
+                />
               {:else}
-                Type a name above and press Enter.
+                <div class="skip" style:height="{skip}px"></div>
               {/if}
-            {/snippet}
-            {#snippet action()}
-              <button class="btn btn-outline" onclick={() => library.focusCapture()}>
-                Add {article(target.singular)}
-                {target.singular.toLowerCase()}
-              </button>
-            {/snippet}
-          </EmptyState>
+            {/each}
+          </div>
         {:else}
-          <EmptyState lead="No shelves yet.">
-            {#snippet note()}
-              Add one in the sidebar for books, movies, places or any list you keep.
-            {/snippet}
-          </EmptyState>
-        {/if}
-      {:else if library.view === 'grid'}
-        <div
-          class="grid"
-          bind:this={shelfEl}
-          style:grid-template-columns="repeat({columns.cols}, minmax(0, 1fr))"
-          style:padding-top="{before}px"
-          style:padding-bottom="{after}px"
-        >
-          {#each shown as row (row?.id ?? '')}
-            {#if row}
-              <ItemCard
-                item={row}
-                kind={library.kindOf(row)}
-                {ratio}
-                {drawn}
-                selected={library.selected === row.id}
-                onopen={() => void library.open(row.id)}
-                onmenu={(e: MouseEvent) => menu.show(e, rowMenu(row))}
-              />
-            {:else}
-              <div class="skip" style:height="{skip}px"></div>
-            {/if}
-          {/each}
-        </div>
-      {:else}
-        <div
-          class="rows"
-          bind:this={shelfEl}
-          style:padding-top="{before}px"
-          style:padding-bottom="{after}px"
-        >
-          {#each shown as row (row?.id ?? '')}
-            {#if row}
-              {@const kind = library.kindOf(row)}
-              {@const due = library.dueOf(row.id)}
-              <button
-                class="row list-row"
-                class:sel={library.selected === row.id}
-                data-row={row.id}
-                onclick={() => void library.open(row.id)}
-                oncontextmenu={(e) => menu.show(e, rowMenu(row))}
-              >
-                <span class="thumb">
-                  <!-- A jacket taller than wide fills the square by its width,
+          <div class="heads" class:one={shelf !== null} aria-hidden="true">
+            <span class="thumb"></span>
+            <span class="name">Name</span>
+            {#if !shelf}<span class="shelf">Shelf</span>{/if}
+            <span class="state">Status</span>
+            <span class="year">Year</span>
+            <span class="score">Rating</span>
+          </div>
+          <div
+            class="rows"
+            bind:this={shelfEl}
+            style:padding-top="{before}px"
+            style:padding-bottom="{after}px"
+          >
+            {#each shown as row (row?.id ?? '')}
+              {#if row}
+                {@const kind = library.kindOf(row)}
+                {@const due = library.dueOf(row.id)}
+                <button
+                  class="row list-row"
+                  class:sel={library.selected === row.id}
+                  data-row={row.id}
+                  onclick={() => void library.open(row.id)}
+                  oncontextmenu={(e) => menu.show(e, rowMenu(row))}
+                >
+                  <span class="thumb" class:round={isContactShelf(kind)}>
+                    <!-- A jacket taller than wide fills the square by its width,
                        so its longer side is drawn half as long again. -->
-                  <Cover
-                    blob={row.cover}
-                    title={row.title}
-                    color={kind?.color ?? 'var(--accent)'}
-                    ratio="1 / 1"
-                    drawn={(phone.on ? 40 : 34) * 1.5}
-                  />
-                </span>
-                <span class="cell name">
-                  <span class="t">
-                    {row.title}
-                    {#if row.files.length > 0}
-                      <!-- A file to read: Read opens it from the panel. -->
-                      <span class="filed" title="Has a file to read">
-                        <Icon name="file" size={12} />
-                      </span>
-                    {/if}
+                    <Cover
+                      blob={row.cover}
+                      title={row.title}
+                      symbol={kind?.icon}
+                      color={kind?.color ?? 'var(--accent)'}
+                      ratio="1 / 1"
+                      drawn={(phone.on ? 40 : 34) * 1.5}
+                    />
                   </span>
-                  {#if due && due.daysOver >= -7}
-                    <span class="c">{lateness(due)}</span>
-                  {:else if row.creator}<span class="c">{row.creator}</span>
-                  {:else if kind}<span class="c phone-only">{kind.name}</span>{/if}
-                </span>
-                <span class="cell shelf">{kind?.name ?? ''}</span>
-                <!-- Side by side as columns; on a phone the state over the
+                  <span class="cell name">
+                    <span class="t">
+                      {row.title}
+                      {#if row.files.length > 0}
+                        <!-- A file to read: Read opens it from the panel. -->
+                        <span class="filed" title="Has a file to read">
+                          <Icon name="file" size={12} />
+                        </span>
+                      {/if}
+                    </span>
+                    {#if due && due.daysOver >= -7}
+                      <span class="c">{lateness(due)}</span>
+                    {:else if row.creator}<span class="c">{row.creator}</span>
+                    {:else if kind}<span class="c phone-only">{kind.name}</span>{/if}
+                  </span>
+                  {#if !shelf}<span class="cell shelf">{kind?.name ?? ''}</span>{/if}
+                  <!-- Side by side as columns; on a phone the state over the
                      stars, in the one column there is room for. -->
-                <span class="aside">
-                  <span class="cell state">{library.label(kind, row.status)}</span>
-                  <span class="cell year">{row.year ?? ''}</span>
-                  <span class="cell score">
-                    {#if row.rating !== null && row.rating !== undefined}
-                      <Rating value={row.rating} size={12} readonly />
-                    {/if}
+                  <span class="aside">
+                    <span class="cell state">{library.label(kind, row.status)}</span>
+                    <span class="cell year">{row.year ?? ''}</span>
+                    <span class="cell score">
+                      {#if row.rating !== null && row.rating !== undefined}
+                        <span role="img" aria-label={ratingTitle(row.rating)}>
+                          <Icon name="star" size={12} filled />{ratingLabel(row.rating)}
+                        </span>
+                      {/if}
+                    </span>
                   </span>
-                </span>
-              </button>
-            {:else}
-              <div class="skip" style:height="{skip}px"></div>
-            {/if}
-          {/each}
-        </div>
-      {/if}
+                </button>
+              {:else}
+                <div class="skip" style:height="{skip}px"></div>
+              {/if}
+            {/each}
+          </div>
+        {/if}
+      </div>
     </div>
   </div>
 
@@ -649,6 +732,30 @@
     <ItemDetail {item} kind={library.kindOf(item)} />
   {/if}
 </div>
+
+{#if adding && target && phone.on}
+  <Sheet title={addLabel} onclose={() => (adding = false)}>
+    <AddItem
+      bind:this={adder}
+      kind={target}
+      bind:choosing
+      onclose={() => (adding = false)}
+      onfromfile={() => {
+        adding = false
+        picking = target
+      }}
+    />
+  </Sheet>
+{/if}
+
+{#if picking}
+  <FilePicker
+    title="Add from a file"
+    note="Pick a document from Files. It goes on the {picking.name} shelf, with its title and author filled in."
+    onchoose={addFromFile}
+    onclose={() => (picking = null)}
+  />
+{/if}
 
 {#if pendingDelete}
   <ConfirmDialog
@@ -688,18 +795,19 @@
     display: contents;
   }
 
-  /* The line to add by, under the list bar, on the covers' left edge. */
-  .addline {
-    display: flex;
-    flex: none;
-    padding: 0 var(--sp-4) var(--sp-2);
+  /* The panel to add by hangs under the +, at the bar's right. */
+  .adder {
+    position: relative;
+    z-index: 40;
+    height: 0;
   }
-
-  .capture {
-    flex: 1;
-    /* Lets the field shrink below its own content instead of overflowing. */
-    min-width: 0;
-    max-width: 380px;
+  .adder :global(.pop) {
+    top: 0;
+    right: var(--page-pad);
+    left: auto;
+    width: min(380px, calc(100% - 2 * var(--sp-4)));
+    padding: var(--sp-3);
+    transform-origin: calc(100% - 20px) 0;
   }
 
   .note {
@@ -714,6 +822,19 @@
     flex-direction: column;
     /* The tail clears the floating assistant button. */
     padding: var(--sp-1) var(--sp-4) var(--fab-clear);
+  }
+  .content {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  /* The list is read down a column, on the title's edges, and the column
+     brings its own margins. */
+  .column-page .body {
+    padding: 0;
+  }
+  .column-page .content {
+    gap: 0;
   }
 
   .ghosts {
@@ -739,20 +860,47 @@
   }
 
   /* Pulled out by exactly the inset `.list-row` gives each card (see
-     app.css's "Lists"), so a card's edge lines up with the covers' in the
-     grid view and the text inside it stays where it always was. */
-  .rows {
+     app.css's "Lists"), so the text stands on the title's edge. */
+  .rows,
+  .heads {
     display: flex;
     flex: none;
+    margin-inline: calc(var(--sp-2) * -1);
+  }
+  .rows {
     flex-direction: column;
-    /* Capped so the year and stars stay near the title on a wide window,
-       instead of a column a metre from the name it belongs to. */
-    max-width: var(--page-w-wide);
-    margin-inline: calc(var(--sp-2) * -1) auto;
-    /* Said, because the auto margin stops the column stretching it: with
+    /* Said, because a margin of its own stops the column stretching it: with
        nothing drawn yet it was no width at all, and a shelf no width at all
        draws nothing. */
     width: calc(100% + 2 * var(--sp-2));
+  }
+  /* The column heads, in the rows' own widths so they line up. */
+  .heads {
+    align-items: center;
+    gap: var(--sp-3);
+    height: 30px;
+    padding: 0 var(--sp-2);
+    border-bottom: 1px solid var(--border);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--fg-subtle);
+  }
+  .heads .name {
+    display: block;
+  }
+  .score span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .score :global(svg) {
+    color: var(--star);
+  }
+  .thumb.round {
+    overflow: hidden;
+    border-radius: 50%;
   }
   .row {
     display: flex;
@@ -833,7 +981,7 @@
     font-variant-numeric: tabular-nums;
   }
   .score {
-    width: 82px;
+    width: 56px;
     flex: none;
   }
 
@@ -849,19 +997,18 @@
     visibility: hidden;
   }
 
-  /* The capture line, across the screen, once + has brought it out. */
-  :global([data-phone]) .addline {
-    padding: var(--sp-2) var(--sp-3);
-  }
-  :global([data-phone]) .capture {
-    max-width: none;
-  }
   :global([data-phone]) .note {
     margin: 0 var(--sp-3) var(--sp-2);
   }
 
   :global([data-phone]) .body {
     padding: var(--sp-2) var(--sp-3) var(--fab-clear);
+  }
+  :global([data-phone]) .column-page .body {
+    padding: 0;
+  }
+  :global([data-phone]) .heads {
+    display: none;
   }
   /* Two covers across every phone held upright (the least a column can be is
      140 px, `CARD_MIN_PHONE`), more on its side: a third across a portrait
@@ -906,8 +1053,7 @@
   }
 
   /* A phone on its side has a couple of hundred pixels of screen between its
-     two bars: the heading, the line to add a thing and the tabs are part of
-     what scrolls there, and the covers get the whole of it once they are
+     two bars: the heading and the tabs are part of what scrolls there, and the covers get the whole of it once they are
      scrolled past. */
   @media (max-height: 500px) {
     :global([data-phone]) .main {

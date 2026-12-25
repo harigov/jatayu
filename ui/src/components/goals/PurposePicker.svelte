@@ -100,7 +100,7 @@
       aria-selected={!value}
       onclick={() => choose(null)}
     >
-      <span class="swatch none"></span>
+      <span class="mark"></span>
       <span class="name">No goal or area</span>
       {#if !value}<Icon name="check" size={13} />{/if}
     </button>
@@ -115,8 +115,11 @@
           aria-selected={chosen}
           onclick={() => choose({ type: 'area', id: area.id })}
         >
-          <span class="swatch" style="background: {area.color}"></span>
-          <span class="glyph">{area.icon}</span>
+          <!-- One mark an area: its symbol, or its colour where it has none. -->
+          <span class="mark">
+            {#if area.icon}{area.icon}{:else}<span class="swatch" style="background: {area.color}"
+              ></span>{/if}
+          </span>
           <span class="name">{area.name}</span>
           {#if chosen}<Icon name="check" size={13} />{/if}
         </button>
@@ -133,8 +136,7 @@
               aria-selected={picked}
               onclick={() => choose({ type: 'goal', id: goal.id })}
             >
-              <span class="rail" style="background: {area.color}"></span>
-              <Icon name="target" size={13} />
+              <span class="mark"><Icon name="target" size={13} /></span>
               <span class="name" class:paused={goal.status === 'paused'}>{goal.title}</span>
               {#if picked}<Icon name="check" size={13} />{/if}
             </button>
@@ -158,6 +160,7 @@
          the sheet is for. -->
     <!-- svelte-ignore a11y_autofocus -->
     <input
+      class="field"
       autofocus={!phone.on}
       bind:value={draft}
       {onkeydown}
@@ -168,11 +171,23 @@
       <!-- Which area the typed goal lands under. Shown only when there is a
            choice to make: with one area the answer is not interesting. -->
       {#if areas.length > 1}
-        <select bind:value={under} aria-label="Under which area">
-          {#each areas as area (area.id)}
-            <option value={area.id} selected={area.id === target}>{area.name}</option>
-          {/each}
-        </select>
+        <span class="under">
+          <span
+            class="swatch"
+            style="background: {areas.find((a) => a.id === target)?.color}"
+            aria-hidden="true"
+          ></span>
+          <select
+            class="field"
+            value={target}
+            onchange={(e) => (under = e.currentTarget.value)}
+            aria-label="Under which area"
+          >
+            {#each areas as area (area.id)}
+              <option value={area.id}>{area.name}</option>
+            {/each}
+          </select>
+        </span>
       {/if}
       <IconButton
         icon="plus"
@@ -195,8 +210,8 @@
   .picker {
     display: flex;
     flex-direction: column;
-    min-width: 260px;
-    max-width: 320px;
+    min-width: 300px;
+    max-width: 340px;
   }
 
   .rows {
@@ -236,7 +251,7 @@
   }
 
   .row.goal {
-    padding-left: var(--sp-3);
+    padding-left: var(--sp-5);
     color: var(--fg-muted);
   }
 
@@ -257,32 +272,21 @@
     color: var(--fg-subtle);
   }
 
-  .swatch {
+  /* The column of marks, so that every name starts on one line. */
+  .mark {
+    display: grid;
     flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-  }
-
-  .swatch.none {
-    border: 1px solid var(--border);
-    background: none;
-  }
-
-  /* The goal rows carry a small, quiet dot in their area's colour, so a
-     column of six goals does not read as six separate things. */
-  .rail {
-    flex: none;
-    width: 6px;
-    height: 6px;
-    margin-inline: 1px;
-    border-radius: 50%;
-  }
-
-  .glyph {
-    flex: none;
+    place-items: center;
+    width: 16px;
     font-size: var(--text-sm);
     line-height: 1;
+  }
+
+  .swatch {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
 
   .new {
@@ -296,26 +300,17 @@
   .new input {
     flex: 1 1 auto;
     min-width: 0;
-    height: 28px;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-sm);
   }
 
-  .new select {
+  /* The area a typed goal goes under, its colour beside its name. */
+  .under {
+    display: flex;
     flex: none;
-    max-width: 96px;
-    height: 28px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg-muted);
-    font: inherit;
-    font-size: var(--text-xs);
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .under select {
+    width: 112px;
   }
 
   .blank-note {
@@ -340,12 +335,7 @@
     min-height: 44px;
     font-size: var(--text-base);
   }
-  :global([data-phone]) .new input {
+  :global([data-phone]) .new .field {
     height: 40px;
-  }
-  :global([data-phone]) .new select {
-    height: 40px;
-    max-width: 120px;
-    font-size: var(--text-sm);
   }
 </style>

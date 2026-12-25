@@ -563,7 +563,7 @@
               <span class="body">
                 <span class="title">{o.name}</span>
                 <span class="meta">
-                  {o.daysOver === 1 ? '1 day' : `${o.daysOver} days`} overdue{o.lastContact
+                  {o.daysOver === 1 ? '1 day' : `${o.daysOver} days`} late{o.lastContact
                     ? ` · last spoke ${shortDate(o.lastContact)}`
                     : ''}
                 </span>

@@ -280,8 +280,7 @@
   .body {
     flex: 1;
     /* The cards' outer edge stands on the title's left edge (`ListBar`). */
-    padding: var(--sp-2) calc(var(--page-pad) - var(--scrollbar-w)) var(--fab-clear)
-      var(--page-pad);
+    padding: var(--sp-2) calc(var(--page-pad) - var(--scrollbar-w)) var(--fab-clear) var(--page-pad);
     scrollbar-gutter: stable;
   }
 

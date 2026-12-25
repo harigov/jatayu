@@ -18,7 +18,7 @@
   let { spec, label }: { spec: ActionPaneSpec; label: string } = $props()
 
   let width = $state(untrack(() => (phone.on ? window.innerWidth - 16 : 600)))
-  const fitted = $derived(fitPane(spec, width))
+  const fitted = $derived(fitPane(spec, width, !phone.on))
   /** Room for the word: a side panel dragged to its narrowest has none. */
   const word = $derived(spec.main && width >= 250 ? wordOf(spec.main) : null)
 
@@ -108,12 +108,17 @@
           {#if spec.detail}<div class="pane-sub">{spec.detail}</div>{/if}
         </div>
       {/if}
+      {#if !spec.title && spec.selected === undefined && !spec.main && !phone.on}
+        <!-- Nothing to say and nothing to do first: the rest still stands at
+             the right. -->
+        <span class="names"></span>
+      {/if}
       {#if spec.selected !== undefined && !phone.on}
         <span class="count" role="status">{spec.selected.toLocaleString()} selected</span>
       {/if}
       {#if spec.listen}{@render slot(spec.listen, '')}{/if}
       {#if spec.main}
-        <span class="main" class:worded={!!word}>
+        <span class="main" class:worded={!!word} class:plain={spec.plain}>
           {@render slot(spec.main, 'primary')}
           {#if spec.variants}
             <button
@@ -153,7 +158,7 @@
     display: grid;
     align-items: center;
     height: var(--header-h);
-    padding: 0 var(--page-pad);
+    padding: 0 var(--page-end, var(--page-pad)) 0 var(--page-pad);
   }
   /* A phone's floats in the place of the app selector, the same height and
      shape, the whole width of the screen: `.floatbar`, app.css. */
@@ -275,6 +280,13 @@
     margin-left: var(--sp-1);
     background: var(--accent);
     color: var(--fg-on-accent);
+  }
+  .foot .main.plain {
+    background: var(--bg-active);
+    color: var(--fg);
+  }
+  .main :global(.slot.on svg) {
+    color: var(--star);
   }
   .count {
     padding: 0 var(--sp-2);

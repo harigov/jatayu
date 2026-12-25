@@ -39,7 +39,7 @@
               <span class="why">{lastLine(p, friendlyDate)}</span>
             {/if}
           </span>
-          <span class="late">{lateness(p)}</span>
+          <span class="late" class:past={p.daysOver > 0}>{lateness(p)}</span>
         </button>
       </li>
     {/each}
@@ -103,6 +103,9 @@
   }
   .late {
     flex: none;
+  }
+  .late.past {
+    color: var(--danger);
   }
 
   /* A phone: what a card lists is a thing to press, and a pointer's target is

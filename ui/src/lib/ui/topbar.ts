@@ -56,6 +56,9 @@ export interface TopBarAction {
   /** The one thing somebody comes here to do -- write, add, save. At most
    *  one, and first in the list. */
   primary?: boolean
+  /** The page has a filled button of its own, for what is waiting on it: this
+   *  one is drawn neutral, so that there is one. */
+  quiet?: boolean
 }
 
 /** What a main button says beside its icon, if anything short enough does. */
@@ -251,7 +254,7 @@ export function startsNew(action: TopBarAction): boolean {
  *  writing a message; anything else that leads a bar -- mark all read, log a
  *  habit -- is drawn neutral, so the eye is not sent to it first. */
 export function isFilled(action: TopBarAction): boolean {
-  return startsNew(action) || (!!action.primary && action.id === 'compose')
+  return !action.quiet && (startsNew(action) || (!!action.primary && action.id === 'compose'))
 }
 
 /** The row of the shortcut table for what `action` does in `section`: its own

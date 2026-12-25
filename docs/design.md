@@ -56,8 +56,8 @@ the right side of the trade.
 
 ## Fourteen apps, one vault
 
-A bar down the left edge switches between **Home**, **Notes**, **Tasks**,
-**Calendar**, **Library**, **Mail**, **Feed**, **Money**, **Screen time**,
+A bar down the left edge switches between **Home**, **Mail**, **Calendar**,
+**Tasks**, **Notes**, **Library**, **Feed**, **Money**, **Screen time**,
 **Files**, **Health**, **Practice**, **Assistant** and **Journal** (`Ctrl/Cmd
 J` cycles); right-clicking one of them offers what that app can start from a
 standing stop — the same actions the tray offers, from the same registration.
@@ -66,11 +66,13 @@ that two of them are views over what the others already store. The calendar
 draws the journal's and the Tasks app's records on one grid, and Home says
 what all four amounted to. That is the whole point of both.
 
-The order is the order of a day rather than the order they were built in. The
-Home is first because it is the page you arrive at and it is now made of
-whatever cards its owner put on it; the journal is last because it is the one
-app you go to on purpose, with something already in mind to write. The ones in
-between are the ones you dip into all day.
+The order is the order of a day rather than the order they were built in, in two
+groups with a short line between them. The first five are what a day is run
+from, and are five so that they can be learnt: Home, the page you arrive at and
+made of whatever cards its owner put on it, then mail, the calendar, tasks and
+notes. The rest are the ones you go to with something in mind; the journal is
+last because it is the one you go to on purpose, to write. `BAR_ORDER` in
+`lib/apps.ts` is the list, and `Ctrl/Cmd 1`–`9` count along it.
 
 The bar sits outside the sidebar because it is not any one app's navigation:
 everything to the right of it changes completely when one is pressed, and it
@@ -91,7 +93,9 @@ remembered: folding the mail app's folders says nothing about the notes app's
 list of notes. A folded sidebar is one gesture away — rest the pointer on the
 window's left edge, beside the app bar, or on the fold button, and it is drawn
 over the app for a quick choice and goes again when the pointer leaves. Over
-rather than beside, so the list you were reading does not move under you.
+rather than beside, so the list you were reading does not move under you. In a
+window under 1040 pixels wide it is folded without being asked, and one unfolded
+there is only so until the window is wide again.
 
 Settings is a page drawn where an app would be, with its own list of pages
 down the side in groups: the app itself, You, AI, Apps, and Security & data. A
@@ -109,9 +113,11 @@ The **Assistant** app is the conversation: the whole window, one long thread
 that carries on from wherever it was left, with the earlier ones down the
 sidebar. See [Talking to it](#talking-to-it).
 
-The same conversation follows you into every other app as a round button in
-the bottom right-hand corner, because that is what it acts on there: the task
-you can see, the entry you are writing. It opens a rail beside that app rather
+The same conversation follows you into every other app as **Ask**, at the end of
+the bar at the top, because that is what it acts on there: the task you can see,
+the entry you are writing. It was a round button in the bottom right-hand corner,
+where it lay on the last row of every list and on the footers of forms; a phone,
+whose lists run under a floating bar anyway, still has it there. It opens a rail beside that app rather
 than replacing it, and the rail can be dragged wider — a table or a fenced
 block of configuration in a 340px column is a column of wrapped fragments. It
 is the same thread as the page, not a second assistant, so a question started
@@ -262,19 +268,26 @@ A block looks the same before and after it happens, the way an event does in
 every other calendar; there is no plan/record toggle. See "Where the time
 went" for how a block becomes time spent.
 
-Scheduling is dragging. Open tasks with nothing booked against them sit in a
-rail on the right; drag one onto Tuesday afternoon and it becomes a planned
-block pointing at that task, as long as its estimate — and drops off the rail,
+Where several things share an hour they overlap a little rather than each
+taking a thin column: the longer one is behind, and the shorter one stands on
+it, set in, with its own name still readable (`week-layout.ts`).
+
+Scheduling is dragging. **To schedule**, in the title row, says how many open
+tasks have nothing booked against them and opens them as a list on the right;
+it starts closed, since a week is mostly read. Drag one onto Tuesday afternoon
+and it becomes a planned
+block pointing at that task, as long as its estimate — and drops off the list,
 because a plan you have already made is not a thing to be nagged about. Drag
 blocks to move them, drag their bottom edge to resize, drag on empty grid to
 make an event out of nothing; in the month, drag a block onto another day.
 Everything snaps to a quarter hour. (Dragging
-is the better gesture, so Enter on a task in the rail finds it the first free
+is the better gesture, so Enter on a task in the list finds it the first free
 slot instead — a feature only a mouse can reach is one half the people using
 it do not have.)
 
-**Where the day actually went.** The rail's top strip answers "what am I
-doing right now": it offers whatever you planned for this minute, or the
+**Where the day actually went.** The list's top strip answers "what am I
+doing right now", and once something is running, so does the line under the
+page's title: it offers whatever you planned for this minute, or the
 meeting that is on, or a line you type, and starting it writes an *actual*
 block that grows while you work. Stopping puts an end on it. Two writes for a
 two-hour session — between them the length is read off the wall clock rather
@@ -709,6 +722,11 @@ was typed is not how anybody finds it again. Everything else it shares with an
 entry: the same rich text, the same tags, the same optional purpose, the same
 photographs dropped onto the page.
 
+The app opens on the note changed last, as the journal opens on today's page.
+Today's page is not saved until something is written on it, so opening the
+journal leaves nothing behind. A call still being written up, or one that
+failed, is a row over the list until it is a note.
+
 Sharing the *editor* is the part that mattered. `RichText` is one component —
 the toolbar, the ProseMirror document, the media pipeline, and both of the
 effects carrying the scar tissue about carets — and the journal and the notes
@@ -740,6 +758,9 @@ vault rather than a variant in the source.
 
 It stores metadata and nothing else: not the book, the fact that you want to
 read it, that you started it in March, and what you thought when you finished.
+
+On a cover the star is a favorite and nothing else; what you thought of it is a
+number out of five, and only what is under way has a word on it ("Reading").
 
 ### A kind is data
 
@@ -1025,7 +1046,10 @@ assistant on the right. It opens where you left off. A library item can own
 its files — a book's EPUB, an article's PDF — and **Read** on the item opens
 it; **Add to library** on a file makes the item, filled from what the file
 says about itself (an EPUB's title, authors and its own cover; the DOI on a
-paper's first page, looked up with Crossref).
+paper's first page, looked up with Crossref). The page number and the zoom are
+in a line under the document; what is over it is its name and what can be done
+with it. On a phone the page is in the title's second line, going to another is
+in the ⋯, and a PDF's zoom is a small pill over its foot.
 
 Ask about what you are reading, by typing or by voice. The assistant is told
 which document is open, which pages are in view and what you selected — by
@@ -1201,7 +1225,9 @@ unsnoozing from there returns it at once.
 ### Finding your way around
 
 Mail is three panes — folders, conversations, the open one — and both edges
-between them drag; the widths are remembered. Conversations are grouped under
+between them drag; the widths are remembered. With nothing open the third is
+the Overview, where there is room for it beside the list; in a narrower window
+and on a phone it is in the list's own menu. Conversations are grouped under
 Today, Yesterday, Earlier this week, Last week, Earlier this month, Last
 month, and then by month. Reply, Reply all and Forward open the draft right
 under the conversation it answers, not in a box over it; only a new message
@@ -1571,7 +1597,11 @@ downloaded, never a favourite, a saved story or anything in Up Next.
 
 **One player for everything.** The same player plays every episode, every
 recording and film in Files, and stays playing while you move between apps:
-a bar in the top strip, a panel with the picture, the speed and Up Next.
+a bar in the top strip (on a phone, a strip over the bar at the foot of the
+screen, so that the page keeps its name at the top), a panel with the picture,
+the speed and Up Next. The strip is away while the page on the screen is of the
+thing that plays, which has its own play and pause; **Now playing** in that
+page's menu opens the player.
 Where you stopped is remembered for each thing, and what of it you heard.
 
 **Up Next** is what plays without picking: episodes, articles (read aloud
@@ -1654,7 +1684,8 @@ line, so two hosts are a setting away, and every line can name the story it is
 about, which is what a video version would show.
 
 **Ask about what is playing.** The player and Listen have an **Ask** button
-that pauses them and opens voice mode; every message says what is playing and
+that pauses them and opens voice mode (the player's asks whether **By voice**
+or **By typing**); every message says what is playing and
 where, and the assistant reads the transcript around that moment
 (`what_was_said`) to answer "what did she just say about that?" — and can act
 on it: a note, a task, the next episode in Up Next. When the conversation
@@ -1689,13 +1720,18 @@ yen, fils — never a float, and money out is negative. A transaction has two
 halves: what the bank says, which every sync may rewrite, and what you said
 — its category, a note, your name for the payee, whether it counts — which
 nothing but you ever changes. A pending charge that posts under a new id
-takes your half with it. Categories come first from you, then from your
+takes your half with it. A bank's line is written for a bank ("SQ *BLUE
+BOTTLE 0423 OAKLAND CA"), so the lists show the name inside it, and the open
+transaction shows the line itself beside it. Search still looks in the line.
+Categories come first from you, then from your
 rules ("anything from this payee is Groceries"), then from the bank's own
 label mapped onto a starter set, so a newly linked bank arrives mostly
 sorted.
 
 **Budgets** are a monthly amount per spending category. The month view
-says what each has used; Reports draws cash flow over a year, spending by
+says what each has used, in words as well as in a bar once one is over; the
+transactions stand under the day they went through, and are selected several at
+a time (on a phone from the ⋯). Reports draws cash flow over a year, spending by
 category, and net worth from the daily balances sync records — as bars and
 a line, never a pie. What repeats — rent, a paycheck, the
 subscriptions you forgot — is found from the transactions themselves.
@@ -4328,7 +4364,7 @@ the open page is already open, `Enter` puts the caret in it and `Esc` takes it
 out again, which is what makes the letters work on the way through.
 
 What is left is each app's own. Calendar: `D`, `W`, `M` for the three views
-and `Ctrl/Cmd Shift B` for its side panel. Tasks: `F` for finished work.
+and `Ctrl/Cmd Shift B` for its list of tasks to schedule. Tasks: `F` for finished work.
 Money: `X` to select, `L` to categorise, `R` to ask the banks. Mail: `X` to
 select, `U`/`I` to mark unread or read, `!` for priority, `L` to label, `V` to
 move, `Y` to summarise, `P` to listen, `R`/`W`/`F` to reply, reply all or

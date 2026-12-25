@@ -449,7 +449,10 @@
                 {@const role = roleOf(i)}
                 <th scope="col" class:mapped={!!role}>
                   <span class="col-name">{columnName(i)}</span>
-                  {#if role}<span class="role">{role}</span>{/if}
+                  <!-- Not where the file's own heading already says it. -->
+                  {#if role && role.toLowerCase() !== columnName(i).trim().toLowerCase()}
+                    <span class="role">{role}</span>
+                  {/if}
                 </th>
               {/each}
             </tr>

@@ -20,6 +20,7 @@
   // unseen and has nothing to press it offers "Got it": the person saying
   // they have seen it.
 
+  import Fold from '../Fold.svelte'
   import { agent } from '../../../lib/assistant/agent.svelte'
   import Icon from '../../ui/Icon.svelte'
   import {
@@ -226,10 +227,9 @@
   {#if outcome}<p class="outcome" role="status">{outcome}</p>{/if}
 
   {#if notice.detail}
-    <details class="more" open={focused || undefined}>
-      <summary>More</summary>
+    <Fold label="More" open={focused}>
       <p class="detail">{notice.detail}</p>
-    </details>
+    </Fold>
   {/if}
 
   {#if recent}
@@ -353,11 +353,6 @@
     text-decoration: underline;
   }
 
-  .more > summary {
-    cursor: pointer;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
   /* A source's own words, kept as written: line breaks and all, and never
      wider than the card. */
   .detail {

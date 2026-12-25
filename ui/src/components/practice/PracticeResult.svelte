@@ -91,10 +91,20 @@
               type="button"
             />
           {:else}
-            <p class="verdict {entry.shown}">
-              <Icon name={ICONS[entry.shown]} size={14} />
-              {SHOWN_LABELS[entry.shown]}
-            </p>
+            <div class="judged">
+              <p class="verdict {entry.shown}">
+                <Icon name={ICONS[entry.shown]} size={14} />
+                {SHOWN_LABELS[entry.shown]}
+              </p>
+              <button
+                type="button"
+                class="btn btn-sm disagree"
+                disabled={changing !== null}
+                onclick={() => mark(at, { struck: !entry.struck })}
+              >
+                {entry.struck ? 'Undo' : 'I disagree'}
+              </button>
+            </div>
             {#if entry.quote}
               <p class="label">You said</p>
               <blockquote>{entry.quote}</blockquote>
@@ -106,16 +116,6 @@
             {#if entry.struck}
               <p class="hint" role="status">You disagree, so this won’t be noted as a weak spot.</p>
             {/if}
-            <div>
-              <button
-                type="button"
-                class="btn btn-sm btn-outline"
-                disabled={changing !== null}
-                onclick={() => mark(at, { struck: !entry.struck })}
-              >
-                {entry.struck ? 'Undo' : 'I disagree'}
-              </button>
-            </div>
           {/if}
           {#if failed === at && practice.problem}
             <p class="error" role="alert">{practice.problem}</p>
@@ -284,6 +284,17 @@
     gap: var(--sp-2);
     font-size: var(--text-sm);
     font-weight: 500;
+  }
+  .judged {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+  /* Words only: it answers a mark, and is not to be louder than one. */
+  .disagree {
+    color: var(--fg-subtle);
   }
   .verdict.shown :global(svg) {
     color: var(--success);

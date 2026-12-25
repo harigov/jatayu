@@ -645,6 +645,21 @@ textarea.field-quiet {
 .list-row.sel {
   background: var(--bg-selected);
 }
+/* A list of them in a page's column hangs the rows' padding outside it, so
+   their words stand under the title. No further out than the least margin a
+   page has: past that, the page would scroll sideways. */
+.hung-rows {
+  /* Less on the side the scrollbar is on, which has part of the margin. */
+  --hang: min(var(--sp-3), calc(var(--sp-4) - var(--scrollbar-w)));
+  margin: 0 calc(-1 * var(--hang)) 0 calc(-1 * var(--sp-3));
+  padding: 0;
+  list-style: none;
+}
+.hung-rows.hung-rows > .list-row {
+  width: 100%;
+  margin-inline: 0;
+  padding-right: var(--hang);
+}
 
 /* ── Downloadable models ───────────────────────────────────────────────
    One row per model that runs on this computer -- the speech and decision
@@ -1272,26 +1287,28 @@ kbd {
 .column-page {
   --page-pad: max(var(--sp-4), calc((100% - var(--page-w)) / 2));
 }
+/* Over a narrow column the title row ends where the column does, so that its
+   buttons stand over what they are for. */
+.column-page:has(.page-column.narrow) {
+  --page-end: max(var(--page-pad), calc(100% - var(--page-pad) - var(--page-narrow)));
+}
 
 /* The column itself: its cards one under another. Put `page-column` beside the
    screen's own class, straight inside its `.scroll`, somewhere in a
    `.column-page`. A screen that wants the cards closer says `gap` in its own
    rule; `narrow` is for a form, settings and lists of names and values. */
 .scroll:has(> .page-column) {
+  overflow-x: hidden;
   scrollbar-gutter: stable;
 }
 .page-column {
-  --page-side: max(
-    var(--sp-4),
-    calc((100% + var(--scrollbar-w) - var(--page-w)) / 2)
-  );
-  padding: var(--sp-2) calc(var(--page-side) - var(--scrollbar-w)) var(--fab-clear)
-    var(--page-side);
+  --page-side: max(var(--sp-4), calc((100% + var(--scrollbar-w) - var(--page-w)) / 2));
+  padding: var(--sp-2) calc(var(--page-side) - var(--scrollbar-w)) var(--fab-clear) var(--page-side);
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
 }
-.page-column.narrow > * {
+.page-column.narrow > :not(.sr-only) {
   width: 100%;
   max-width: var(--page-narrow);
 }
@@ -1627,8 +1644,16 @@ kbd {
   --bar-clear: 0px;
 }
 :root[data-phone] {
-  --bar-clear: calc(var(--bottombar-h) + var(--safe-bottom) + var(--floatbar-in));
+  /* Something playing is a strip over the bar (`PhoneStrip`), and all that
+     stands clear of the bar stands clear of it too. */
+  --strip: 0px;
+  --strip-h: 52px;
+  --strip-gap: 6px;
+  --bar-clear: calc(var(--bottombar-h) + var(--safe-bottom) + var(--floatbar-in) + var(--strip));
   --fab-clear: calc(var(--bar-clear) + var(--sp-3));
+}
+:root[data-phone][data-player]:not([data-keyboard]) {
+  --strip: calc(var(--strip-h) + var(--strip-gap));
 }
 :root[data-phone][data-keyboard] {
   --bar-clear: 0px;

@@ -27,7 +27,7 @@
     hint?: string | null
     info?: string | null
     value: string
-    type?: 'text' | 'email' | 'url' | 'date' | 'time'
+    type?: 'text' | 'email' | 'url'
     /** More than one is a box of that many lines. */
     lines?: number
     placeholder?: string
@@ -38,7 +38,7 @@
     enterkeyhint?: HTMLInputAttributes['enterkeyhint']
     disabled?: boolean
     child?: boolean
-    /** Beside its name rather than under it: a date, a time, a short word. */
+    /** Beside its name rather than under it: a short word. */
     inline?: boolean
     onchange?: (value: string) => unknown
     oninput?: (value: string) => unknown
@@ -48,16 +48,7 @@
   const describedby = $derived(hint ? `${id}-hint` : undefined)
 </script>
 
-<SettingRow
-  {label}
-  {hint}
-  {info}
-  for={id}
-  hintId="{id}-hint"
-  {disabled}
-  {child}
-  stack={!inline && type !== 'date' && type !== 'time'}
->
+<SettingRow {label} {hint} {info} for={id} hintId="{id}-hint" {disabled} {child} stack={!inline}>
   {#if lines > 1}
     <textarea
       {id}

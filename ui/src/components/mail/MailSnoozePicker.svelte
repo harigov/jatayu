@@ -7,7 +7,9 @@
 
   import { focusOnMount } from '../../lib/ui/focus'
   import { isTyping } from '../../lib/ui/keys'
+  import DateField from '../ui/DateField.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import { mail } from '../../lib/mail/mail.svelte'
   import { customSnoozeInstant, earliestSnoozeDate, weekdayAndTime } from '../../lib/mail/mail'
 
@@ -62,12 +64,12 @@
     <!-- Never today: today's 8am may already be behind `now`, which would
          release the thread almost immediately -- `snoozeChoices`'s own
          "Later today" is what picking "later, today" means instead. -->
-    <input type="date" bind:value={customDate} min={earliestSnoozeDate()} aria-label="Date" />
-    <input type="time" bind:value={customTime} aria-label="Time" />
+    <DateField bind:value={customDate} min={earliestSnoozeDate()} label="Date" />
+    <TimeField bind:value={customTime} label="Time" required />
   </div>
+  <p class="only">Only in Jatayu. Other mail apps still show it.</p>
 
   {#snippet footer()}
-    <span class="hint">Only in Jatayu. Other mail apps still show it.</span>
     <span class="spacer"></span>
     <button class="btn" onclick={oncancel}>Cancel</button>
     <button class="btn btn-primary" disabled={!customDate} onclick={pickCustom}>Snooze</button>
@@ -117,39 +119,26 @@
     padding-top: var(--sp-3);
     border-top: 1px solid var(--border);
   }
-  .custom input {
+  /* The time asks for the whole row unless it is told how wide it is, and
+     the date is left an empty sliver. */
+  .custom > :global(:first-child) {
     flex: 1;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px var(--sp-2);
-    background: var(--bg-raised);
-    color: var(--fg);
+    min-width: 0;
   }
-  .custom input[type='time'] {
+  .custom > :global(:last-child) {
     flex: none;
-    width: 6.5em;
+    width: 8.5rem;
+  }
+  .only {
+    margin: var(--sp-3) 0 0;
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
 
   /* ── On a phone ─────────────────────────────────────────────────────
-     Rows to tap, and the date on a line of its own above the time: side by
-     side they were wider than the sheet. */
+     Rows to tap. */
   :global([data-phone]) .choice {
     min-height: 48px;
     padding: 0 var(--sp-3);
-  }
-  :global([data-phone]) .custom {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .custom input {
-    min-height: 44px;
-    min-width: 0;
-    font-size: var(--text-md);
-  }
-  :global([data-phone]) .custom input[type='date'] {
-    flex: 1 1 100%;
-  }
-  :global([data-phone]) .custom input[type='time'] {
-    flex: 1;
-    width: auto;
   }
 </style>

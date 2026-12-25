@@ -17,10 +17,10 @@
   import { onDestroy } from 'svelte'
   import { health } from '../../lib/health/health.svelte'
   import { renderMarkdown } from '../../lib/editor/markdown'
-  import { focusOnMount } from '../../lib/ui/focus'
   import { longDate } from '../../lib/format'
   import { addMonths, todayIso } from '../../lib/time'
   import type { ConditionId, VisitBrief } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
   interface Props {
@@ -159,14 +159,7 @@
   >
     <div class="ask-field">
       <label class="field-label" for="brief-since">Since</label>
-      <input
-        id="brief-since"
-        class="field"
-        type="date"
-        max={todayIso()}
-        bind:value={since}
-        use:focusOnMount
-      />
+      <DateField id="brief-since" max={todayIso()} required bind:value={since} />
     </div>
     <button class="btn btn-primary" type="submit" disabled={busy || !since}>
       {busy ? 'Writing…' : brief ? 'Write it again' : 'Write the summary'}

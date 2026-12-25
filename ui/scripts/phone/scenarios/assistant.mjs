@@ -60,7 +60,7 @@ const open = (title) => async (ctx) => {
 /**
  * One of the assistant's tabs, drawn beside the conversations in the app
  * itself: the row opens it over the list (on a phone) or in place of the
- * thread (on a desktop), and the tabs along its top reach the others.
+ * thread (on a desktop). The title (on a phone) or the sidebar reaches the others.
  */
 const pane =
   (from, tab) =>
@@ -69,7 +69,7 @@ const pane =
     await press(row(page, from))
     await settle(600)
     if (tab) {
-      await barView(page, tab, () => press(page.getByRole('tab', { name: tab }).first()))
+      await barView(page, tab, () => press(row(page, tab)))
       await settle(600)
     }
   }
@@ -87,8 +87,13 @@ async function say(ctx, text) {
  * not.
  */
 const panel = async ({ page, settle }) => {
-  const open = page.locator('button[aria-label="Open the assistant"]')
-  if ((await open.count()) > 0) await tap(page, 'button[aria-label="Open the assistant"]')
+  // A phone's round button; a window's Ask, at the end of its command field.
+  // Neither is drawn once the assistant is open.
+  const open = page.locator('[data-shortcut="assistant:open"]')
+  const out = page.locator('aside.panel')
+  if ((await open.count()) > 0 && !(await out.isVisible())) {
+    await tap(page, '[data-shortcut="assistant:open"]')
+  }
   await settle(800)
   await drawn(page)
 }

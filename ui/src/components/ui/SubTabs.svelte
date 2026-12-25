@@ -37,7 +37,8 @@
     if (!on) return
     const box = list.getBoundingClientRect()
     const at = on.getBoundingClientRect()
-    if (at.left < box.left || at.right > box.right) {
+    // Clear of the fade at either edge too.
+    if (at.left < box.left + 28 || at.right > box.right - 28) {
       list.scrollLeft += at.left - box.left - (box.width - at.width) / 2
     }
   })

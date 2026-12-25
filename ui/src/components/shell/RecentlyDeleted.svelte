@@ -18,6 +18,7 @@
   import { plural } from '../../lib/format'
   import { RELOAD, RELOADS } from '../../lib/live.svelte'
   import { notify } from '../../lib/ui/notify.svelte'
+  import type { MenuItem } from '../../lib/ui/menu'
   import {
     KIND_LABELS,
     deletedAgo,
@@ -29,11 +30,13 @@
   import EmptyState from '../ui/EmptyState.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import SettingsSection from '../settings/SettingsSection.svelte'
+  import ThingRow from '../settings/ThingRow.svelte'
 
   interface Props {
     /** Only these kinds; everything when absent. */
     kinds?: readonly TrashKind[]
-    /** The heading over the list. */
+    /** The heading of the sheet. */
     title?: string
     /** Drawn as a dialog over the app rather than filling a page. */
     sheet?: boolean
@@ -53,12 +56,12 @@
       .catch(() => {})
   })
 
-  const kept = $derived(
+  const hint = $derived(
     keptDays === null
-      ? ''
+      ? undefined
       : keptDays === 0
-        ? ' Items stay here until you delete them.'
-        : ` Anything left here is deleted after ${plural(keptDays, 'day')}.`,
+        ? 'Items stay here until you delete them.'
+        : `Anything left here is deleted after ${plural(keptDays, 'day')}.`,
   )
 
   /** Emptying is the whole list's, so only the Settings page, which shows it all, offers it. */
@@ -78,6 +81,30 @@
     const target = changed ? RELOADS[changed] : null
     if (target) void Promise.resolve(RELOAD[target]()).catch(() => {})
   }
+
+  /** A row's second line: what it was, what went with it, when, and how long is left. */
+  function facts(t: TrashSummary): string {
+    const gone = goesForGood(t.purgeAt)
+    return [
+      KIND_LABELS[t.kind],
+      // "with 5 tasks" reads as a fact without its joining words.
+      t.detail?.replace(/^(with its|and its|with) /, ''),
+      deletedAgo(t.deletedAt).replace(/^D/, 'd'),
+      gone?.replace(/^deleted forever/, 'gone'),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  const rowMenu = (t: TrashSummary): MenuItem[] => [
+    {
+      label: 'Delete forever…',
+      icon: 'trash',
+      danger: true,
+      disabled: busy.has(t.id),
+      run: () => (pendingDelete = t),
+    },
+  ]
 
   let pendingDelete = $state<TrashSummary | null>(null)
   let pendingEmpty = $state(false)
@@ -109,77 +136,53 @@
   }
 </script>
 
-{#snippet body()}
-  <div class="panel" class:in-sheet={sheet}>
-    <header class="head">
-      <div class="pane-titles">
-        <!-- Settings draws the page's own title above this. -->
-        {#if kinds && !sheet}<h2 class="pane-title">{title}</h2>{/if}
-        <span class="pane-sub">
-          {#if store.loaded}
-            {shown.length === 0 ? 'Nothing deleted' : plural(shown.length, 'item')}
-          {:else}
-            &nbsp;
-          {/if}
-        </span>
-      </div>
-      {#if canEmpty && shown.length > 0}
-        <button class="btn btn-ghost-danger btn-outline" onclick={() => (pendingEmpty = true)}>
-          Empty
-        </button>
-      {/if}
-    </header>
-    <p class="hint">Restore puts an item back as it was.{kept}</p>
+{#snippet list()}
+  {#if !store.loaded}
+    <Loading />
+  {:else if shown.length === 0}
+    <EmptyState lead="Anything you delete waits here, in case you want it back." centred={false} />
+  {:else}
+    <ul class="set-card set-list">
+      {#each shown as t (t.id)}
+        <ThingRow name={t.title || KIND_LABELS[t.kind]} hint={facts(t)} items={() => rowMenu(t)}>
+          {#snippet control()}
+            <button
+              class="btn btn-outline btn-sm"
+              disabled={busy.has(t.id)}
+              onclick={() => void restore(t)}
+            >
+              Restore
+            </button>
+          {/snippet}
+        </ThingRow>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
 
-    {#if !store.loaded}
-      <Loading />
-    {:else if shown.length === 0}
-      <EmptyState
-        lead="Anything you delete waits here, in case you want it back."
-        centred={false}
-      />
-    {:else}
-      <ul class="set-card set-list rows">
-        {#each shown as t (t.id)}
-          {@const gone = goesForGood(t.purgeAt)}
-          <li class="row">
-            <div class="what">
-              <span class="name">{t.title || KIND_LABELS[t.kind]}</span>
-              <span class="kind">{KIND_LABELS[t.kind]}</span>
-              {#if t.detail}<span class="detail">{t.detail}</span>{/if}
-              <span class="when">
-                {deletedAgo(t.deletedAt)}{#if gone}&ensp;·&ensp;{gone}{/if}
-              </span>
-            </div>
-            <div class="acts">
-              <button
-                class="btn btn-outline btn-sm"
-                disabled={busy.has(t.id)}
-                onclick={() => void restore(t)}
-              >
-                Restore
-              </button>
-              <button
-                class="btn btn-sm"
-                disabled={busy.has(t.id)}
-                onclick={() => (pendingDelete = t)}
-              >
-                Delete forever
-              </button>
-            </div>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  </div>
+{#snippet emptyButton()}
+  <button class="btn btn-outline btn-ghost-danger btn-sm" onclick={() => (pendingEmpty = true)}>
+    Empty…
+  </button>
 {/snippet}
 
 {#if sheet}
   <Sheet {title} size="medium" onclose={() => onclose?.()}>
-    {@render body()}
+    <div class="in-sheet">
+      {#if hint}<p class="set-note">{hint}</p>{/if}
+      {@render list()}
+    </div>
   </Sheet>
 {:else}
-  {@render body()}
+  <!-- Settings draws the page's own title and what it is for above this. -->
+  <SettingsSection
+    title="Deleted items"
+    note={hint}
+    aside={canEmpty && shown.length > 0 ? emptyButton : undefined}
+    plain
+  >
+    {@render list()}
+  </SettingsSection>
 {/if}
 
 {#if pendingDelete}
@@ -203,68 +206,8 @@
 {/if}
 
 <style>
-  .panel {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-
-  /* In a dialog: a row's buttons go under what it names, where both do not
-     fit beside. */
-  .in-sheet .rows > .row {
-    flex-wrap: wrap;
-  }
-  .in-sheet .acts {
-    margin-left: auto;
-  }
-
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: var(--sp-4);
-  }
-
-  .row {
-    gap: var(--sp-4);
-  }
-
-  .what {
-    display: grid;
-    flex: 1;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .name {
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .kind,
-  .detail,
-  .when {
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-  }
-
-  .when {
-    color: var(--fg-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .acts {
-    display: flex;
-    gap: var(--sp-2);
-    flex-shrink: 0;
-  }
-
-  :global([data-phone]) .rows > .row {
-    flex-direction: column;
-    align-items: stretch;
+  /* The note sits above the card here, with no heading to pull up to. */
+  .in-sheet > .set-note {
+    margin-top: 0;
   }
 </style>

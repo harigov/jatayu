@@ -26,7 +26,7 @@
   import type { Memory, Proposal, ProposalKind } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import OutboxAlert from '../mail/OutboxAlert.svelte'
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
 
@@ -73,9 +73,7 @@
   /** One list. Folded, each kind gives its first before any gives its second,
    *  so three rows are three different things; unfolded, a kind is together. */
   const rows = $derived.by(() => {
-    const kinds: Row[][] = groups.map((g) =>
-      g.rows.map((proposal) => ({ kind: g.kind, proposal })),
-    )
+    const kinds: Row[][] = groups.map((g) => g.rows.map((proposal) => ({ kind: g.kind, proposal })))
     kinds.push(noticed.map((memory) => ({ kind: 'noticed', memory })))
     if (!folded) return kinds.flat()
     const picked: Row[] = []
@@ -150,11 +148,11 @@
   <section class="attention" aria-label="Needs you">
     <header>
       <h2>Needs you</h2>
+      <span class="count">{count}</span>
       <InfoTip
         label="Needs you"
         text="What Jatayu suggests or wants to check with you. Suggestions wait until you accept them."
       />
-      <span class="count">{count}</span>
       <span class="spacer"></span>
       <button class="link answered" onclick={() => panels.openSettings('proposals')}>
         Handled
@@ -197,13 +195,14 @@
                   </button>
                 </span>
               </div>
-            {:else}
+            {:else if 'proposal' in r}
+              {@const proposal = r.proposal}
               <ProposalGhost
-                proposal={r.proposal}
+                {proposal}
                 kind={KIND[r.kind]}
                 confirm={r.kind === 'memory'}
                 color="var(--accent)"
-                onopen={() => open(r.proposal)}
+                onopen={() => open(proposal)}
               />
             {/if}
           </li>
@@ -211,7 +210,7 @@
       </ul>
       {#if folded || all}
         <button class="link more" onclick={() => (all = !all)}>
-          {all ? 'Show fewer' : `Show all ${count}`}
+          {all ? 'Show fewer' : 'Show all'}
         </button>
       {/if}
     {/if}

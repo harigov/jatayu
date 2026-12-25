@@ -50,8 +50,9 @@
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
   import MeasuredTrackers from '../trackers/MeasuredTrackers.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import DateField from '../ui/DateField.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
   let { journal, onclose }: { journal: Journal; onclose: () => void } = $props()
@@ -675,14 +676,13 @@
                         })}
                     />
                     weeks, counting from the week of
-                    <input
-                      class="text date"
-                      type="date"
-                      aria-label="Counting from"
+                    <DateField
+                      class="field date"
+                      label="Counting from"
+                      required
                       value={w.from}
-                      onchange={(e) =>
-                        e.currentTarget.value &&
-                        setRule(i, { ...rule, when: { ...w, from: e.currentTarget.value } })}
+                      onchange={(from: string) =>
+                        from && setRule(i, { ...rule, when: { ...w, from } })}
                     />
                   </div>
                   {@render dayPicker(w.days, true, (days) =>
@@ -1299,6 +1299,12 @@
     min-width: 0;
   }
 
+  /* A phone's three buttons stay on the list's row: it takes what they leave,
+     or the last of them wraps to a line of its own. */
+  :global([data-phone]) .use > select.text {
+    flex: 1 1 0;
+  }
+
   .when > .params {
     flex: 1 1 16rem;
   }
@@ -1313,7 +1319,7 @@
     width: 4.5rem;
   }
 
-  .text.date {
+  .params :global(.date) {
     width: auto;
   }
 

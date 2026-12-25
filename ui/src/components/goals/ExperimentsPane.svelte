@@ -66,59 +66,56 @@
   }
 </script>
 
-<div class="pane">
-  <PaneHeader
-    heading
-    icon="chart"
-    title="Experiments"
-    sub={plural(now.length, 'under way', 'under way')}
-  />
+<div class="pane column-page">
+  <PaneHeader heading title="Experiments" sub={plural(now.length, 'under way', 'under way')} />
 
   <div class="scroll list">
-    {#if loading}
-      <Loading />
-    {:else if rows.length === 0}
-      <EmptyState lead="Nothing tried yet">
-        {#snippet note()}
-          Try a change for a few weeks, like magnesium for sleep, and see whether it helps. Open a
-          goal and choose Experiments.
-        {/snippet}
-      </EmptyState>
-    {:else}
-      {#if now.length > 0}
-        <section class="shelf">
-          <h2>Under way</h2>
-          <ul class="plain">
-            {#each now as r (r.experiment.id)}
-              <li>
-                <button class="rowbtn" onclick={() => void openGoalPage(r.goalId, 'experiments')}>
-                  <span class="q">{r.experiment.question}</span>
-                  <span class="goal">{r.goalTitle}{decidedBy(r)}</span>
-                  <span class="pill">{experimentStatusLabel(r.experiment.status)}</span>
-                  <span class="by">Look again {friendlyDate(r.experiment.checkBy)}</span>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        </section>
+    <div class="page-column shelves">
+      {#if loading}
+        <Loading />
+      {:else if rows.length === 0}
+        <EmptyState lead="Nothing tried yet">
+          {#snippet note()}
+            Try a change for a few weeks, like magnesium for sleep, and see whether it helps. Open a
+            goal and choose Experiments.
+          {/snippet}
+        </EmptyState>
+      {:else}
+        {#if now.length > 0}
+          <section class="shelf">
+            <h2>Under way</h2>
+            <ul class="plain">
+              {#each now as r (r.experiment.id)}
+                <li>
+                  <button class="rowbtn" onclick={() => void openGoalPage(r.goalId, 'experiments')}>
+                    <span class="q">{r.experiment.question}</span>
+                    <span class="goal">{r.goalTitle}{decidedBy(r)}</span>
+                    <span class="pill">{experimentStatusLabel(r.experiment.status)}</span>
+                    <span class="by">Look again {friendlyDate(r.experiment.checkBy)}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+        {#if before.length > 0}
+          <section class="shelf">
+            <h2>Finished</h2>
+            <ul class="plain">
+              {#each before as r (r.experiment.id)}
+                <li>
+                  <button class="rowbtn" onclick={() => void openGoalPage(r.goalId, 'experiments')}>
+                    <span class="q">{r.experiment.question}</span>
+                    <span class="goal">{r.goalTitle}</span>
+                    <span class="by">{found(r)}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
       {/if}
-      {#if before.length > 0}
-        <section class="shelf">
-          <h2>Finished</h2>
-          <ul class="plain">
-            {#each before as r (r.experiment.id)}
-              <li>
-                <button class="rowbtn" onclick={() => void openGoalPage(r.goalId, 'experiments')}>
-                  <span class="q">{r.experiment.question}</span>
-                  <span class="goal">{r.goalTitle}</span>
-                  <span class="by">{found(r)}</span>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/if}
-    {/if}
+    </div>
   </div>
 </div>
 
@@ -132,11 +129,9 @@
   .list {
     flex: 1;
     min-width: 0;
-    padding: var(--sp-4);
   }
-  .shelf {
-    max-width: var(--page-w);
-    margin-bottom: var(--sp-8);
+  .page-column.shelves {
+    gap: var(--sp-8);
   }
   h2 {
     margin: 0 0 var(--sp-2);
@@ -185,9 +180,6 @@
     font-weight: 500;
   }
 
-  :global([data-phone]) .list {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-  }
   :global([data-phone]) .rowbtn {
     min-height: 48px;
   }

@@ -3,6 +3,7 @@
   // holds one person's vault; a server of several is the `jatayu` program,
   // run beside it, so this is the exact commands for this vault. Nothing
   // changes until they are run.
+  import Fold from '../Fold.svelte'
   import { app } from '../../../lib/state.svelte'
   import { notify } from '../../../lib/ui/notify.svelte'
   import { householdCommands } from '../../onboarding/setup-helpers'
@@ -34,8 +35,7 @@
   title="Share with your household"
   note="A Jatayu for each person, on one computer that stays on. Everybody’s is locked with their own password."
 >
-  <details class="set-pad">
-    <summary>Set up a server</summary>
+  <Fold label="Set up a server" class="set-pad">
     <div class="guide">
       <p class="hint">
         Run these in a terminal on the computer that will be the server. They need the
@@ -72,13 +72,10 @@
         computer joins the same way.
       </p>
     </div>
-  </details>
+  </Fold>
 </SettingsSection>
 
 <style>
-  summary {
-    cursor: pointer;
-  }
   .guide {
     margin-top: var(--sp-4);
     display: flex;

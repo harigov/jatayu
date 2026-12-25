@@ -17,12 +17,15 @@
 // which this application could offer and all of which people expect from a
 // right-click on a word.
 
-import type { MenuItem } from './menu'
+import type { Box, MenuItem } from './menu'
 
 class MenuState {
   items = $state<MenuItem[]>([])
   /** Where it was raised, in client coordinates. `null` when closed. */
   at = $state<Point | null>(null)
+  /** The button it hangs under, when one was pressed for it: `null` for a
+   *  right-click, whose menu opens at the pointer. */
+  under = $state<Box | null>(null)
   /**
    * Who raised it, when a trigger has to know the open menu is its own: one
    * Decline button among a dozen on screen answers `aria-expanded` for its
@@ -56,6 +59,7 @@ class MenuState {
     event.stopPropagation()
     this.items = items
     this.at = pointOf(event)
+    this.under = buttonOf(event)
     this.owner = owner
     this.#opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   }
@@ -71,6 +75,7 @@ class MenuState {
     if (items.length === 0) return
     this.items = items
     this.at = { x, y }
+    this.under = null
     this.owner = owner
     this.#opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   }
@@ -79,6 +84,7 @@ class MenuState {
   close(restoreFocus = true) {
     if (!this.at) return
     this.at = null
+    this.under = null
     this.items = []
     this.owner = null
     const opener = this.#opener
@@ -115,6 +121,14 @@ function pointOf(event: MouseEvent): Point {
     return { x: box.left + 12, y: box.bottom - 4 }
   }
   return { x: event.clientX, y: event.clientY }
+}
+
+/** The box of the button that was pressed for the menu, if one was. */
+function buttonOf(event: MouseEvent): Box | null {
+  const button = event.type === 'click' ? event.currentTarget : null
+  if (!(button instanceof HTMLButtonElement)) return null
+  const { left, right, top, bottom } = button.getBoundingClientRect()
+  return { left, right, top, bottom }
 }
 
 export const menu = new MenuState()

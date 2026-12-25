@@ -7,7 +7,7 @@
 // height of the whole page first (`tall`), which puts every card, tile and
 // figure in front of it.
 
-import { barAction, press } from '../helpers.mjs'
+import { barAction, listAction, press } from '../helpers.mjs'
 
 /** Make the window as tall as the page's scroller, so all of it is checked. */
 async function tall(page, selector = '.overview .body') {
@@ -47,11 +47,11 @@ const options = async ({ page, settle }) => {
 
 /** The Add button: in the top bar on a phone. */
 const add = ({ page }) =>
-  barAction(page, 'add', 'Add a card', () => press(page.locator('[data-action="add"]')))
+  barAction(page, 'add', 'Add a card', () => listAction(page, 'add', 'Add a card'))
 
 const arrange = async (ctx) => {
   await barAction(ctx.page, 'arrange', 'Arrange this page', () =>
-    press(ctx.page.locator('[data-action="arrange"]')),
+    listAction(ctx.page, 'arrange', 'Arrange this page'),
   )
   await ctx.settle()
 }

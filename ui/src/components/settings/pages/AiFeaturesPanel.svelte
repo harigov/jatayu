@@ -26,7 +26,7 @@
   import type { AccountView, FilingSettings, MailAi, QuickAskRow } from '../../../lib/types'
   import { plural } from '../../../lib/format'
   import SubTabs from '../../ui/SubTabs.svelte'
-  import Advanced from '../Advanced.svelte'
+  import Fold from '../Fold.svelte'
   import LinkRow from '../LinkRow.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import SwitchRow from '../SwitchRow.svelte'
@@ -243,34 +243,38 @@
             onchange={(on: boolean) => setMailAi(sw.key, on)}
           />
           {#if st.mixed || held}
-            <p class="set-pad follow">
-              {st.onCount === 0
+            {@const count =
+              st.onCount === 0
                 ? 'Off for every account.'
                 : `On for ${plural(st.onCount, 'account')}, off for ${st.offCount}.`}
-              {st.mixed ? 'Turn it on to apply to all accounts.' : ''}
-            </p>
-          {/if}
-          {#if held}
-            <Advanced label="Which accounts, and why">
-              {#if st.paused.length > 0}
-                <p class="set-pad">
-                  Paused for {st.paused.map((a) => a.address).join(', ')} until you check {st.paused
-                    .length === 1
-                    ? 'its'
-                    : 'their'} “I understand” box again. Turning this off turns it off there too.
-                </p>
+            {@const said = `${count}${st.mixed ? ' Turn it on to apply to all accounts.' : ''}`}
+            <!-- The switch's own last line, so no rule between them. -->
+            <div class="set-pad follow">
+              {#if held}
+                <Fold label={said}>
+                  {#if st.paused.length > 0}
+                    <p>
+                      Paused for {st.paused.map((a) => a.address).join(', ')} until you check {st
+                        .paused.length === 1
+                        ? 'its'
+                        : 'their'} “I understand” box again. Turning this off turns it off there too.
+                    </p>
+                  {/if}
+                  {#if st.waiting.length > 0}
+                    <p>
+                      Off for {st.waiting.map((a) => a.address).join(', ')}. Check {st.waiting
+                        .length === 1
+                        ? 'its'
+                        : 'their'} “I understand” box to include {st.waiting.length === 1
+                        ? 'it'
+                        : 'them'}.
+                    </p>
+                  {/if}
+                </Fold>
+              {:else}
+                {said}
               {/if}
-              {#if st.waiting.length > 0}
-                <p class="set-pad">
-                  Off for {st.waiting.map((a) => a.address).join(', ')}. Check {st.waiting
-                    .length === 1
-                    ? 'its'
-                    : 'their'} “I understand” box to include {st.waiting.length === 1
-                    ? 'it'
-                    : 'them'}.
-                </p>
-              {/if}
-            </Advanced>
+            </div>
           {/if}
         {/each}
         <LinkRow
@@ -360,6 +364,10 @@
   :global(.set-card) > .follow {
     border-top: 0;
     padding-top: 0;
+    margin-top: calc(-1 * var(--sp-2));
+  }
+  .follow p {
+    margin-top: var(--sp-2);
   }
   .groups {
     display: flex;

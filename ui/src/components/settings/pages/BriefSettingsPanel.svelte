@@ -24,6 +24,7 @@
   // narrator is the spec's own and is carried through a save as it is. See
   // `docs/plans/briefs.md` and `docs/plans/podcasts.md`.
 
+  import TimeField from '../../ui/TimeField.svelte'
   import { untrack } from 'svelte'
   import { agent } from '../../../lib/assistant/agent.svelte'
   import { api } from '../../../lib/api'
@@ -467,7 +468,9 @@
           )} late, for example while asleep, it’s skipped."
         >
           {#if schedule}
-            <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
+            <SettingRow label="Time" for="brief-time">
+              <TimeField id="brief-time" required value={schedule.at} onchange={setTime} />
+            </SettingRow>
             <SettingRow label="Days">
               <DayPicker
                 week={LETTERED_WEEK}

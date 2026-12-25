@@ -170,6 +170,19 @@
     menu.showAt(box.left, box.bottom + 4, windowItems())
   }
 
+  function widthItems(): MenuItem[] {
+    return WIDGET_SIZES.filter((s) => spec.sizes.includes(s)).map((size) => ({
+      label: SIZE_LABELS[size],
+      checked: widget.size === size,
+      run: () => board.resize(widget.id, size),
+    }))
+  }
+
+  function pickWidth(e: MouseEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    menu.showAt(box.left, box.bottom + 4, widthItems())
+  }
+
   function cardMenu(): MenuItem[] {
     return tidyMenu([
       {
@@ -189,11 +202,7 @@
         spec.sizes.length > 1 && {
           label: 'Width',
           icon: 'grid',
-          items: WIDGET_SIZES.filter((s) => spec.sizes.includes(s)).map((size) => ({
-            label: SIZE_LABELS[size],
-            checked: widget.size === size,
-            run: () => board.resize(widget.id, size),
-          })),
+          items: widthItems(),
         },
       spec.subject === 'tracker' && {
         label: 'Which tracker',
@@ -328,7 +337,15 @@
             disabled={index === count - 1}
             onclick={() => move(widget.id, 1)}
           />
-          {#if spec.sizes.length > 1}
+          {#if spec.sizes.length > 1 && widget.size === 'small'}
+            <!-- A narrow card has no room for three words beside its name. -->
+            <button
+              class="handle on desktop-only"
+              title="Width"
+              aria-haspopup="menu"
+              onclick={pickWidth}>{SIZE_LABELS[widget.size]}</button
+            >
+          {:else if spec.sizes.length > 1}
             <div class="sizes desktop-only" role="group" aria-label="Width">
               {#each WIDGET_SIZES.filter((s) => spec.sizes.includes(s)) as size (size)}
                 <button
@@ -457,13 +474,17 @@
        be picked up rather than as the finished page. */
     border-color: var(--border-strong);
   }
-  /* The handles take a line of their own before the name is cut to a few
-     letters for them. */
+  /* The handles take a line of their own before the name is cut for them:
+     the line breaks by the name's whole length. */
   .card.editing header {
     flex-wrap: wrap;
   }
   .card.editing h2 {
-    flex: 1 1 8rem;
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+  .card.editing .handles {
+    margin-left: auto;
   }
   .card.editing .spacer {
     display: none;

@@ -13,7 +13,7 @@
 
   import { monthGrid, startOfDay, todayIso } from '../../lib/time'
   import { monthYear, weekdayNarrow } from '../../lib/format'
-  import Icon from '../ui/Icon.svelte'
+  import Icon from './Icon.svelte'
 
   let {
     anchor,

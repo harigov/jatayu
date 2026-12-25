@@ -36,7 +36,12 @@
         menu
         data-menu-trigger
         onclick={(e: MouseEvent) =>
-          menu.at ? menu.close() : menu.show(e, actions.map((a) => asMenuItem(a)))}
+          menu.at
+            ? menu.close()
+            : menu.show(
+                e,
+                actions.map((a) => asMenuItem(a)),
+              )}
       />
     {/if}
   </div>

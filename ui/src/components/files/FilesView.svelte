@@ -370,10 +370,12 @@
         {/if}
       {:else}
         {#if inside.length > 0}{@render found()}{/if}
-        {#if view === 'browse' && list.length === 0 && !searching && !phone.on}
-          <!-- Folders and nothing else: say that a file can be dropped here,
-               as the empty folder does. -->
-          <p class="hint folder-hint">Drag files in, or press +.</p>
+        {#if view === 'missing'}
+          <p class="hint view-hint">
+            These are not found in the folder. Their tags and captions are kept.
+          </p>
+        {:else if view === 'unused'}
+          <p class="hint view-hint">Not attached to any entry, note or message.</p>
         {/if}
         {#if files.layout === 'list'}
           <FilesList />
@@ -396,7 +398,7 @@
             <p class="several-count">{plural(files.selection.length, 'file')} selected</p>
             {#if chosenBytes > 0}<p class="several-size">{formatSize(chosenBytes)}</p>{/if}
             <p class="several-hint">
-              Use the buttons above to favorite, tag, move, export or delete them.
+              Use the buttons at the top to favorite, tag, move, export or delete them.
             </p>
             <button class="btn btn-outline" onclick={() => files.clearSelection()}>
               Clear the selection
@@ -449,12 +451,12 @@
     width: var(--detail-w);
     min-height: 0;
   }
-  .folder-hint {
+  .view-hint {
     flex: none;
     margin: 0;
     padding: var(--sp-1) var(--sp-4) var(--sp-2);
   }
-  :global([data-phone]) .folder-hint {
+  :global([data-phone]) .view-hint {
     padding-inline: 10px;
   }
   .several {

@@ -95,7 +95,10 @@ export default {
       name: 'assistant',
       section: 'todo',
       run: async ({ page, settle }) => {
-        await tap(page, 'button[aria-label="Open the assistant"]')
+        await tap(
+          page,
+          '[data-shortcut="assistant:open"]:visible, button[aria-label="Open the assistant"]:visible',
+        )
         await settle(800)
       },
     },

@@ -65,14 +65,18 @@
   import ListBar from '../ui/ListBar.svelte'
   import Loading from '../ui/Loading.svelte'
   import PaneResizer from '../ui/PaneResizer.svelte'
-  import PhoneHomeRow from '../ui/PhoneHomeRow.svelte'
   import SourceIcon from './SourceIcon.svelte'
   import StoryRow from './StoryRow.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
 
   /** A phone shows a story, or the Feed's home (`onhome`), over the list,
-   *  which stays as it was beneath it. */
-  let { under = false, onhome }: { under?: boolean; onhome: () => void } = $props()
+   *  which stays as it was beneath it. `alone` is a window too narrow to
+   *  keep the home beside it, where the list has the width. */
+  let {
+    under = false,
+    alone = false,
+    onhome,
+  }: { under?: boolean; alone?: boolean; onhome: () => void } = $props()
 
   const rows = $derived(feed.visible)
   /** Newest first (and not the progress list's own order): the only order a run of date headings fits. */
@@ -412,18 +416,39 @@
     },
     // Pulling the list down refreshes it too; the line under the title says
     // so while it goes.
-    more: () => [
-      { label: 'Refresh', icon: 'refresh', hint: 'R', run: () => void refreshScope() },
-      { label: 'Follow something', icon: 'plus', run: () => feed.openAdd() },
-    ],
+    more: () =>
+      tidyMenu([
+        alone && { label: 'Overview', icon: 'grid', run: onhome },
+        { label: 'Refresh', icon: 'refresh', hint: 'R', run: () => void refreshScope() },
+        { label: 'Follow something', icon: 'plus', run: () => feed.openAdd() },
+      ]),
   })
 
-  inTopBar(() => toTopBar(listSpec))
+  /** A phone's views are behind its title, so the title says which one is
+   *  open unless it is the usual one, Unread. The overview is a row of the
+   *  same menu. */
+  inTopBar(() => {
+    const narrowed = feed.filter !== 'unread'
+    const named = feed.filter === 'all' ? 'All stories' : FILTER_LABELS[feed.filter]
+    const bar = toTopBar(
+      narrowed
+        ? {
+            ...listSpec,
+            title: named,
+            detail: feed.refreshing ? 'Refreshing…' : title === 'All' ? 'Every source' : title,
+          }
+        : listSpec,
+    )
+    const views = bar.views
+    return {
+      ...bar,
+      views: () => [{ label: 'Overview', icon: 'grid', run: onhome }, SEP, ...(views?.() ?? [])],
+    }
+  })
 </script>
 
-<section class="list" class:under style:--tint={feed.accent}>
+<section class="list" class:under class:alone style:--tint={feed.accent}>
   <ListBar spec={listSpec} />
-  <PhoneHomeRow onopen={onhome} />
 
   {#if feed.loading && feed.stories.length === 0}
     <Loading label="Loading stories" centred />
@@ -533,7 +558,7 @@
     <p class="note" role="status">{feed.note}</p>
   {/if}
 
-  {#if !phone.on}
+  {#if !phone.on && !alone}
     <PaneResizer
       cssVar="--feed-list-w"
       storageKey="pane-w:feed-list"
@@ -696,6 +721,10 @@
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--border);
+  }
+  .list.alone {
+    flex: 1;
+    border-right: 0;
   }
   .note {
     flex: none;

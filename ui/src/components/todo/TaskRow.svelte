@@ -93,14 +93,24 @@
   /** The project badge is noise inside a project and orientation outside it. */
   const showProject = $derived(project !== null && todo.scope.kind !== 'project')
 
-  /** When it is due, as a phone says it: nothing the section's heading has
-   *  already said, so a task due today with no time in Today has no date. */
+  /** When it is due, as a row says it: nothing the section's heading has
+   *  already said, so a task due today with no time in Today has no date. A
+   *  late one says only how late, once; the date is in its name. */
   const dueText = $derived.by(() => {
     if (!task.dueDate) return ''
+    if (late > 0) return lateLabel(late)
     const time = task.dueTime ? formatClock(task.dueTime) : ''
     if (section === 'today' && task.dueDate === todayIso()) return time
     return `${friendlyDate(task.dueDate)}${time ? ` ${time}` : ''}`
   })
+  /** Under "Overdue" a row keeps to what helps choose what to do first. */
+  const pressing = $derived(section === 'overdue')
+  /** The first tag, and how many more there are. */
+  const tagText = $derived(
+    task.tags.length === 0
+      ? ''
+      : `#${task.tags[0]}${task.tags.length > 1 ? ` +${task.tags.length - 1}` : ''}`,
+  )
   /** The same, said in full to a screen reader and on hover. */
   const dueName = $derived(
     task.dueDate
@@ -379,7 +389,9 @@
                     class:urgent={tone === 'danger'}
                     title={dueName}
                   >
-                    {dueText}<span class="sr-only">{late > 0 ? `, ${lateLabel(late)}` : ''}</span>
+                    {dueText}<span class="sr-only"
+                      >{late > 0 && task.dueDate ? `, due ${friendlyDate(task.dueDate)}` : ''}</span
+                    >
                   </span>
                 {/if}
                 {#if showProject && project}
@@ -425,13 +437,11 @@
                     {session.test ? 'Test · ' : ''}{sessionText}
                   </span>
                 {/if}
-                {#if repeatText}
+                {#if repeatText && !pressing}
                   <span class="part cut" title="Repeats">{repeatText}</span>
                 {/if}
-                {#if task.tags.length > 0}
-                  <span class="part tags cut">
-                    #{task.tags[0]}{task.tags.length > 1 ? ` +${task.tags.length - 1}` : ''}
-                  </span>
+                {#if tagText}
+                  <span class="part tags cut">{tagText}</span>
                 {/if}
               </span>
             {/if}
@@ -445,12 +455,13 @@
                   class:late={overdue}
                   class:warn={tone === 'warning'}
                   class:urgent={tone === 'danger'}
-                  title={fixed ? deadlineTitle(task) : undefined}
+                  title={fixed ? deadlineTitle(task) : dueName}
                 >
                   {#if fixed}<Icon name="hourglass" size={11} weight={1.7} />{/if}
-                  {friendlyDate(task.dueDate)}{task.dueTime
-                    ? ` ${formatClock(task.dueTime)}`
-                    : ''}{late > 0 ? ` · ${lateLabel(late)}` : ''}
+                  {late > 0
+                    ? lateLabel(late)
+                    : `${friendlyDate(task.dueDate)}${task.dueTime ? ` ${formatClock(task.dueTime)}` : ''}`}
+                  {#if late > 0}<span class="sr-only">, due {friendlyDate(task.dueDate)}</span>{/if}
                 </span>
               {/if}
               {#if showProject && project}
@@ -487,24 +498,24 @@
                   <span class="sumtext">{sessionText}</span>
                 </span>
               {/if}
-              {#if repeatText}
+              {#if repeatText && !pressing}
                 <span class="chip" title="Repeats">{repeatText}</span>
               {/if}
-              {#if reminder && task.remindAt}
+              {#if reminder && task.remindAt && !pressing}
                 <span class="chip" title={assistants ? 'When Jatayu starts' : 'Reminder'}>
                   <Icon name="bell" size={11} weight={1.7} />
                   {reminderLabel(task.remindAt)}
                 </span>
               {/if}
-              {#if pinned}
+              {#if pinned && !pressing}
                 <span class="chip" title="You set this, so Jatayu won’t move it"> Locked </span>
               {/if}
-              {#if assistants}
+              {#if assistants && !pressing}
                 <span class="chip" title="Jatayu does this one">
                   <span class="spark"><Icon name="sparkle" size={11} weight={1.7} /></span>Jatayu
                 </span>
               {/if}
-              {#if raiseWith.length > 0}
+              {#if raiseWith.length > 0 && !pressing}
                 <span
                   class="chip raise"
                   title="To raise with {raiseWith
@@ -515,7 +526,9 @@
                   {raiseWith[0]!.name}{raiseWith.length > 1 ? ` +${raiseWith.length - 1}` : ''}
                 </span>
               {/if}
-              {#each task.tags.slice(0, 3) as tag (tag)}<span class="chip">#{tag}</span>{/each}
+              {#if tagText}
+                <span class="chip" title={task.tags.map((t) => `#${t}`).join(' ')}>{tagText}</span>
+              {/if}
             </span>
           {/if}
         </button>
@@ -576,22 +589,6 @@
           <Icon name="chevron" size={13} weight={1.8} />
         </button>
       {/if}
-
-      {#if deleteProposal}
-        <!-- A dream wants this gone. Shown as a chip rather than folded into
-           the row's own menu, because "somebody proposed deleting this" is
-           not a thing you want to notice only after opening a menu. Last in
-           the row, after the hover actions and the disclosure, so it lands
-           flush with the right edge the way that other right-hand meta
-           does -- earlier it sat between the title and the actions, which
-           left it stranded wherever the invisible, hover-only action icons
-           happened to end. -->
-        <div class="delete-chip">
-          <ProposalGhost proposal={deleteProposal} compact color="var(--danger)">
-            Suggested: delete
-          </ProposalGhost>
-        </div>
-      {/if}
     </div>
   </SwipeRow>
 
@@ -605,6 +602,14 @@
         color={project?.color}
         onopen={() => todo.openProposal(replaceProposal)}
       />
+    </div>
+  {/if}
+
+  {#if deleteProposal}
+    <!-- A suggestion to delete it, as a row of its own under the task: said
+         in words, with the reason and the two answers. -->
+    <div class="replace-ghost">
+      <ProposalGhost proposal={deleteProposal}>Delete this task?</ProposalGhost>
     </div>
   {/if}
 
@@ -911,7 +916,7 @@
   }
   /* What is in a session, cut short rather than wrapping the row. */
   .chip.session {
-    max-width: 22rem;
+    max-width: min(22rem, 100%);
     min-width: 0;
   }
   .chip.session .sumtext {
@@ -973,8 +978,8 @@
 
   /* The row's buttons appear on hover: useful, and not worth a permanent
      column of icons down the list. They take no room of their own, so the
-     facts reach the row's edge, and stand over the end of the line while they
-     show. Kept while the row's own menu is open, so the button that opened it
+     facts reach the row's edge; while they show, the title is cut shorter and
+     the facts beside it move in, so nothing is under a button. Kept while the row's own menu is open, so the button that opened it
      does not vanish from under it. */
   .actions {
     display: flex;
@@ -994,26 +999,37 @@
   .row.lifted .actions {
     opacity: 0;
   }
-  .row:hover .body.desk,
-  .row:focus-within .body.desk,
-  .row:has(.actions.held) .body.desk {
-    mask-image: linear-gradient(to left, transparent 80px, #000 108px);
+  /* Room for the three buttons; a subtask has two. */
+  .wrap {
+    --acts: 88px;
+  }
+  .wrap.sub {
+    --acts: 60px;
+  }
+  .row:hover .body.desk .titletext,
+  .row:focus-within .body.desk .titletext,
+  .row:has(.actions.held) .body.desk .titletext {
+    max-width: calc(100% - var(--acts));
+  }
+  /* Where the facts stand on the title's line they move in by the same room.
+     What one gives the other takes, so the line breaks where it did and the
+     row keeps its height. */
+  @container taskrow (min-width: 720px) {
+    .row:hover .body.desk .title,
+    .row:focus-within .body.desk .title,
+    .row:has(.actions.held) .body.desk .title {
+      min-width: 0;
+      margin-right: calc(-1 * var(--acts));
+    }
+    .row:hover .body.desk .meta,
+    .row:focus-within .body.desk .meta,
+    .row:has(.actions.held) .body.desk .meta {
+      margin-right: var(--acts);
+    }
   }
   /* No taller than the row's one line. */
   .actions :global(.act) {
     margin-block: -3px;
-  }
-
-  /* Always shown, not just on hover -- a proposed deletion is not the kind
-     of thing a row should hide until you happen to point at it. */
-  .delete-chip {
-    flex: none;
-    margin-top: 1px;
-  }
-  .delete-chip :global(.ghost.compact) {
-    border-color: transparent;
-    background: none;
-    color: var(--danger);
   }
 
   .replace-ghost {

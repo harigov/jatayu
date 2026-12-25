@@ -49,6 +49,11 @@ export const ICONS = {
   // ── Blocks ─────────────────────────────────────────────────────────────
   heading: '<path d="M6 12h12"/><path d="M6 20V4"/><path d="M18 20V4"/>',
 
+  // A large A beside a small a: how big the words are, and how they read.
+  'text-size':
+    '<path d="m2 17 5-12 5 12"/><path d="M3.7 13h6.6"/>' +
+    '<circle cx="18" cy="14" r="3"/><path d="M21 11v6"/>',
+
   // A full-height rule with the text indented beside it: what a blockquote
   // looks like on the page, rather than a pair of quotation marks, whose
   // shape and weight would be whatever the font decided.
@@ -398,6 +403,7 @@ export const ICONS = {
   // Send. Up rather than right, which is what every composer with a box
   // above it now uses -- the message goes up into the conversation.
   'arrow-up': '<path d="M12 20V4"/><path d="m5 11 7-7 7 7"/>',
+  'arrow-down': '<path d="M12 4v16"/><path d="m19 13-7 7-7-7"/>',
 
   // Two sheets, one behind the other. Copy, on an assistant's reply.
   copy:

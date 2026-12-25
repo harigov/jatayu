@@ -26,6 +26,7 @@
   import { timeOfDay, toLocalTimeValue } from '../../lib/format'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import TrackerIcon from './TrackerIcon.svelte'
   import LogReading from './LogReading.svelte'
   import Popover from '../ui/Popover.svelte'
@@ -73,7 +74,7 @@
     return at ? timeOfDay(new Date(at)) : ''
   }
 
-  /** `HH:MM` for a time input, from an instant or from the clock. */
+  /** `HH:MM` for a time field, from an instant or from the clock. */
   function clockValue(at: string | null | undefined): string {
     return toLocalTimeValue(at ? new Date(at) : new Date())
   }
@@ -103,7 +104,11 @@
     // Open towards whichever side has room. A panel that runs off the right
     // of a narrow editor is a panel with its buttons outside the window.
     const bounds = strip?.getBoundingClientRect()
-    flip = !!bounds && chip.left - bounds.left > bounds.width - 280
+    // A scale in one line is wider than the other panels.
+    const wide =
+      tracker.kind === 'scale' ? Math.max(280, Math.min(tracker.scaleMax + 1, 11) * 32 + 40) : 280
+    flip =
+      !!bounds && chip.left - bounds.left > bounds.width - wide && chip.right - bounds.left >= wide
     draft = String(tracker.defaultValue)
     open = tracker.id
   }
@@ -249,9 +254,14 @@
           scrim="quiet"
           back={false}
           role="dialog"
-          class={['panel', flip && 'flip', up && 'up']}
+          class={['panel', flip && 'flip', up && 'up', tracker.kind === 'scale' && 'rating']}
           aria-label={tracker.name}
-          style="--c: {tracker.color}"
+          style="--c: {tracker.color}; {tracker.kind === 'scale'
+            ? `--notches: ${Math.min(tracker.scaleMax + 1, 11)}; --fives: ${Math.min(
+                tracker.scaleMax,
+                5,
+              )}`
+            : ''}"
           onmount={fitVertically}
         >
           <!-- Today in the *local* calendar, not in UTC. `toISOString()`
@@ -317,16 +327,19 @@
               {#each readings as r (r.id)}
                 <li>
                   {#if r.at}
-                    <input
-                      class="time"
-                      type="time"
-                      value={clockValue(r.at)}
-                      aria-label="Time logged"
-                      onchange={(e) => {
-                        const at = instantAt(e.currentTarget.value)
-                        if (at) void tracking.save({ ...r, at })
-                      }}
-                    />
+                    <span class="time">
+                      <TimeField
+                        class="field-quiet"
+                        label="Time logged"
+                        step={15}
+                        required
+                        value={clockValue(r.at)}
+                        onchange={(hhmm: string) => {
+                          const at = instantAt(hhmm)
+                          if (at) void tracking.save({ ...r, at })
+                        }}
+                      />
+                    </span>
                   {:else}
                     <button
                       class="time untimed"
@@ -359,12 +372,13 @@
     <div class="slot">
       <button
         class="add"
+        class:alone={trackers.length === 0}
         aria-haspopup="dialog"
         aria-expanded={logging}
-        aria-label="Log something else"
+        aria-label={trackers.length === 0 ? undefined : 'Log something else'}
         onclick={() => (logging = !logging)}
       >
-        <Icon name="plus" size={15} />
+        <Icon name="plus" size={15} />{#if trackers.length === 0}Log{/if}
       </button>
 
       <Popover
@@ -398,6 +412,17 @@
     border-radius: var(--radius-pill);
     background: var(--bg-hover);
     color: var(--fg-muted);
+  }
+
+  /* With no chips beside it a bare plus says nothing about what it adds. */
+  .add.alone {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: auto;
+    padding: 0 var(--sp-3) 0 10px;
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
 
   .add:hover {
@@ -525,8 +550,12 @@
      bad" is answered by aiming at a shade rather than by reading a number. */
   .scale {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(var(--notches), minmax(0, 1fr));
     gap: 4px;
+  }
+  /* Wide enough that the whole scale reads along one line. */
+  .slot :global(.panel.rating) {
+    width: max(264px, calc(var(--notches) * 32px + 2 * var(--sp-3)));
   }
 
   .notch {
@@ -635,21 +664,17 @@
   }
 
   .time {
-    width: 74px;
-    padding: 2px 4px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: none;
-    font: inherit;
-    font-variant-numeric: tabular-nums;
-    color: var(--fg-subtle);
+    width: 7em;
     text-align: left;
   }
-  .time:hover {
-    border-color: var(--border-strong);
-  }
   .time.untimed {
+    padding: 2px var(--sp-2);
+    border-radius: var(--radius-sm);
+    color: var(--fg-subtle);
     font-style: italic;
+  }
+  .time.untimed:hover {
+    background: var(--bg-hover);
   }
 
   .amt {
@@ -669,8 +694,11 @@
     height: 40px;
   }
   :global([data-phone]) .strip > .slot > .add {
-    width: 40px;
     height: 40px;
+  }
+  /* The one with a word on it keeps the word's width. */
+  :global([data-phone]) .strip > .slot > .add:not(.alone) {
+    width: 40px;
   }
   :global([data-phone]) .slot :global(.panel),
   :global([data-phone]) .slot :global(.panel.flip),
@@ -695,6 +723,13 @@
     min-width: 0;
     max-width: none;
   }
+  /* Nought on a line of its own, then fives. */
+  :global([data-phone]) .scale {
+    grid-template-columns: repeat(var(--fives), minmax(0, 1fr));
+  }
+  :global([data-phone]) .notch:first-child {
+    grid-column: 1 / -1;
+  }
   :global([data-phone]) .notch {
     height: 44px;
   }
@@ -716,9 +751,10 @@
     font-size: var(--text-sm);
   }
   :global([data-phone]) .time {
-    width: auto;
     min-width: 9em;
-    min-height: 40px;
+  }
+  :global([data-phone]) .time.untimed {
+    min-height: 44px;
   }
   :global([data-phone]) .log li {
     min-height: 44px;

@@ -4,7 +4,7 @@
   // else goes in a `.set-pad`. See docs/plans/settings.md.
 
   import type { Snippet } from 'svelte'
-  import InfoTip from './InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   let {
     title,

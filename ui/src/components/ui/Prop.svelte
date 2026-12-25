@@ -4,7 +4,7 @@
   // `styles/controls.css`, "Properties".
 
   import type { Snippet } from 'svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from './InfoTip.svelte'
 
   let {
     label,

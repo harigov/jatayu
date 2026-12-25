@@ -97,7 +97,7 @@
 
 <!-- How much of the first row this one is. -->
 {#snippet bar(share: number)}
-  <span class="back viz-back" style="width: {share * 100}%" aria-hidden="true"></span>
+  <span class="viz-rank" style="width: {share * 100}%" aria-hidden="true"></span>
 {/snippet}
 
 {#if !data}
@@ -311,9 +311,10 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
   }
   .row {
+    --c: var(--app-feed);
     position: relative;
     display: flex;
     align-items: center;
@@ -321,35 +322,21 @@
     gap: var(--sp-3);
     width: 100%;
     min-height: 36px;
-    padding: var(--sp-1) var(--sp-3);
+    padding: 6px 0 9px;
     border: 0;
-    border-radius: var(--radius);
     background: none;
     color: inherit;
     font: inherit;
     text-align: left;
   }
-  .back {
-    --c: var(--app-feed);
-    position: absolute;
-    inset: 0 auto 0 0;
-    min-width: var(--sp-2);
-    border-radius: var(--radius);
-  }
   .row.pressable {
     cursor: pointer;
-  }
-  .row.pressable:hover,
-  .row.pressable:focus-visible {
-    background: var(--bg-hover);
   }
   .row.pressable:hover .title,
   .row.pressable:focus-visible .title {
     text-decoration: underline;
   }
-  /* The words are positioned so they are painted over the bar. */
   .name {
-    position: relative;
     display: flex;
     flex: 1 1 0;
     flex-direction: column;
