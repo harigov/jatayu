@@ -292,6 +292,24 @@ only providers which do not collect user data".
    Settings → Models has "Use OpenRouter for everything", which sets all
    tiers.
 
+**When the sign-in does not work (2026-12-24).** On an iPhone, OpenRouter's
+bot check can refuse the sign-in sheet ("we couldn't verify your browser"),
+and Jatayu cannot make it pass. So once sign-in has been pressed, setup and
+Settings → Models offer two other ways (`models/OpenRouterSignIn.svelte`).
+Choosing either stops the wait first, so nothing connects twice.
+
+- **Sign in with your own browser.** `openrouter_connect_begin` with no
+  `callback` leaves `callback_url` out of the address. OpenRouter then shows a
+  one-time code (10 minutes, no `state`), which the person pastes;
+  `openrouter_connect_finish` takes it with the `state` from begin, and reads
+  the code out of a pasted address. A refused code keeps the sign-in, so
+  another can be pasted.
+- **Use an API key instead.** A key from `https://openrouter.ai/keys`.
+
+Closing the iPhone's sheet now ends the wait at once, as cancelled
+(`authSessionOpen`'s `onClosed` channel). An Android Custom Tab cannot say it
+was closed.
+
 **The account.** `openrouter_account()` reads `GET /api/v1/key`, and
 `/api/v1/credits` when the key is allowed to read it. The page shows what is
 left and an "Add credit" link to `https://openrouter.ai/settings/credits`.

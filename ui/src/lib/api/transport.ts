@@ -645,6 +645,12 @@ const PHONE_SHELL_COMMANDS = new Set([
   // The phone keeps its own vault, and picks a folder for backups.
   'create_vault',
   'open_vault',
+  'look_at_backup',
+  'restore_backup',
+  'restore_progress',
+  'cancel_restore',
+  'switch_vault',
+  'other_vaults',
   'phone_pick_folder',
   'device_speech',
   'set_device_speech',
@@ -693,6 +699,10 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_health_reset',
   'phone_pick_apps',
   'phone_set_device',
+  // The calendars already on an iPhone. See docs/plans/iphone-calendars.md.
+  'phone_calendars',
+  'phone_calendars_allow',
+  'phone_calendars_choose',
   // The camera, reading the code another computer shows to pair with.
   'phone_scan_code',
   'keyboard_status',

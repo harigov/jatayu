@@ -228,23 +228,122 @@ pub fn remember_vault(path: &Path) -> Result<()> {
     write_pointer(&file, path)
 }
 
+/// Where vaults restored from a backup go, each in a folder of its own.
+///
+/// Beside [`data_dir`], not in it: that folder is the vault being replaced,
+/// more often than not, and somebody who clears it away afterwards must not
+/// take the new one with it. A phone's app can write only inside its own
+/// folder, and nobody clears that by hand, so there it is inside.
+pub fn restored_dir() -> PathBuf {
+    let data = data_dir();
+    match data.file_name() {
+        Some(name) if APP_DIRS.get().is_none() => {
+            let mut name = name.to_os_string();
+            name.push("-restored");
+            data.with_file_name(name)
+        }
+        _ => data.join("restored"),
+    }
+}
+
+/// A vault on this computer that is not, or was not, the one opened at launch:
+/// one a restore took the place of, or one restored and never opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherVault {
+    pub path: PathBuf,
+    /// When it was last left for another; `None` for one not opened yet.
+    pub until: Option<jiff::Timestamp>,
+}
+
+/// The vaults left behind here, the last one first. All of them, not only the
+/// last: after two restores the one with the newest work in it is the one
+/// before both. Paths, as [`last_vault`]'s is, and as little a promise that
+/// anything is there.
+pub fn other_vaults() -> Vec<OtherVault> {
+    let recorded = std::fs::read_to_string(other_vaults_file()).unwrap_or_default();
+    recorded
+        .lines()
+        .filter_map(|line| {
+            let (until, path) = line.split_once(' ')?;
+            Some(OtherVault { path: resolve_pointer(path)?, until: until.parse().ok() })
+        })
+        .collect()
+}
+
+/// Record that the vault at `path` was left for another just now, or, with
+/// `opened` false, that it is here and has never been opened.
+pub fn remember_other_vault(path: &Path, opened: bool) -> Result<()> {
+    let until = opened.then(jiff::Timestamp::now);
+    let mut all = other_vaults();
+    all.retain(|v| v.path != path);
+    all.insert(0, OtherVault { path: path.to_path_buf(), until });
+    let lines: Vec<String> = all
+        .iter()
+        .map(|v| {
+            let until = v.until.map_or_else(|| "-".to_string(), |t| t.to_string());
+            format!("{until} {}", recorded_as(&v.path).display())
+        })
+        .collect();
+    write_record(&other_vaults_file(), &lines.join("\n"))
+}
+
+fn other_vaults_file() -> PathBuf {
+    config_dir().join("other-vaults")
+}
+
 fn read_pointer(file: &Path) -> Option<PathBuf> {
-    let recorded = std::fs::read_to_string(file).ok()?;
+    resolve_pointer(&std::fs::read_to_string(file).ok()?)
+}
+
+fn write_pointer(file: &Path, path: &Path) -> Result<()> {
+    write_record(file, &recorded_as(path).to_string_lossy())
+}
+
+/// The path a record names, if it names one.
+fn resolve_pointer(recorded: &str) -> Option<PathBuf> {
     let recorded = recorded.trim();
     if recorded.is_empty() {
         return None;
     }
-    Some(PathBuf::from(recorded))
+    Some(match APP_DIRS.get() {
+        Some(dirs) => from_the_app(&dirs.data, Path::new(recorded)),
+        None => PathBuf::from(recorded),
+    })
 }
 
-fn write_pointer(file: &Path, path: &Path) -> Result<()> {
+/// `path` as it is recorded.
+fn recorded_as(path: &Path) -> &Path {
+    match APP_DIRS.get() {
+        Some(dirs) => within_the_app(&dirs.data, path),
+        None => path,
+    }
+}
+
+fn write_record(file: &Path, text: &str) -> Result<()> {
     if let Some(parent) = file.parent() {
-        // The application's config directory, usually made here first: the
-        // MCP token and the server's private key end up beside this pointer,
+        // This directory comes to hold the engines' API keys and the MCP
+        // tokens as well as this pointer, and whoever creates it sets its mode,
         // so it is created owner-only. See `fsutil::create_private_dir`.
         jatayu_core::fsutil::create_private_dir(parent)?;
     }
-    std::fs::write(file, path.to_string_lossy().as_bytes()).map_err(|e| Error::io(file, e))
+    std::fs::write(file, text.as_bytes()).map_err(|e| Error::io(file, e))
+}
+
+/// `path` as a phone records it: from the app's own folder, `data`, when it is
+/// that or inside it. An iPhone gives the app a new folder with each update
+/// and moves what was in the old one there, so a whole path would point at
+/// nothing.
+fn within_the_app<'a>(data: &Path, path: &'a Path) -> &'a Path {
+    match path.strip_prefix(data) {
+        Ok(inside) if inside.as_os_str().is_empty() => Path::new("."),
+        Ok(inside) => inside,
+        Err(_) => path,
+    }
+}
+
+/// What [`within_the_app`] recorded, as a path again.
+fn from_the_app(data: &Path, recorded: &Path) -> PathBuf {
+    if recorded == Path::new(".") { data.to_path_buf() } else { data.join(recorded) }
 }
 
 /// Open the vault at `path`, or report that there is nothing there.
@@ -303,7 +402,7 @@ pub fn validate_password(password: &str) -> Result<()> {
 // The rest of this crate's tests moved to `tests/`, split by subject the way
 // `jatayu_assistant::tools` is: they are end-to-end tests of a real vault
 // over the real SQLite backend, and belong beside the other integration
-// tests rather than inside the crate as unit tests. Three stay here because
+// tests rather than inside the crate as unit tests. Five stay here because
 // they exercise `read_pointer` and `write_pointer`, which are private and
 // therefore unreachable from a test outside this module.
 #[cfg(test)]
@@ -339,6 +438,31 @@ mod tests {
 
         write_pointer(&file, &vault).unwrap();
         assert_eq!(read_pointer(&file), Some(vault));
+    }
+
+    #[test]
+    fn a_phone_finds_its_vault_after_its_folder_moves() {
+        let (before, after) = (Path::new("/apps/one/data"), Path::new("/apps/two/data"));
+        let recorded = within_the_app(before, Path::new("/apps/one/data/restored/2026-12-24"));
+        assert_eq!(from_the_app(after, recorded), after.join("restored/2026-12-24"));
+        assert_eq!(from_the_app(after, within_the_app(before, before)), after);
+        // One recorded whole, by an older build or for somewhere else, is as it was.
+        assert_eq!(from_the_app(after, before), before);
+    }
+
+    #[test]
+    fn every_vault_left_behind_is_remembered_the_last_one_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let [first, second, unopened] = ["first", "second one", "new"].map(|n| dir.path().join(n));
+        remember_other_vault(&unopened, false).unwrap();
+        remember_other_vault(&first, true).unwrap();
+        remember_other_vault(&second, true).unwrap();
+        remember_other_vault(&first, true).unwrap();
+        // The file is every test's; these paths are only this one's.
+        let here: Vec<_> =
+            other_vaults().into_iter().filter(|v| v.path.starts_with(dir.path())).collect();
+        assert_eq!(here.iter().map(|v| &v.path).collect::<Vec<_>>(), [&first, &second, &unopened]);
+        assert_eq!(here.iter().map(|v| v.until.is_some()).collect::<Vec<_>>(), [true, true, false]);
     }
 
     #[test]

@@ -1,0 +1,462 @@
+{
+ "slug": "priya",
+ "first_name": "Priya",
+ "last_name": "Raman",
+ "born": "1982-03-14",
+ "pronouns": "she/her",
+ "city": "Chicago",
+ "timezone": "America/Chicago",
+ "languages": [
+  "en"
+ ],
+ "about": "I'm the COO of Meridian Freight, about 900 people, based in Chicago. Operations, warehousing and customer delivery are mine, and Dana Kowalczyk runs my calendar. Married to Anand, and our daughter Anika is 13.",
+ "writing_instructions": "Keep it short. Decision first. For scheduling, loop in Dana.",
+ "held_out": false,
+ "moments": {
+  "weekend": "2026-11-13T18:30",
+  "weekly": "2026-11-15T08:00",
+  "evening": "2026-11-16T20:00",
+  "now": "2026-11-17T07:10",
+  "quiet": "2026-11-18T06:45"
+ },
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Diwali",
+   "Christmas"
+  ],
+  "first": [
+   "anika",
+   "anand",
+   "meera"
+  ],
+  "evenings": [
+   "tue",
+   "wed",
+   "thu",
+   "sun"
+  ]
+ },
+ "accounts": [
+  {
+   "id": "work",
+   "address": "priya.raman@meridianfreight.example",
+   "name": "Priya Raman",
+   "provider": "outlook",
+   "signature": "Priya Raman\nChief Operating Officer, Meridian Freight\n312-555-0114",
+   "aliases": []
+  }
+ ],
+ "people": [
+  {
+   "id": "dana",
+   "name": "Dana Kowalczyk",
+   "emails": [
+    "dana.kowalczyk@meridianfreight.example"
+   ],
+   "relationship": "Executive assistant",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "Runs my calendar.",
+   "card": true
+  },
+  {
+   "id": "walt",
+   "name": "Walt Brannigan",
+   "emails": [
+    "walt.brannigan@meridianfreight.example"
+   ],
+   "relationship": "CEO and founder",
+   "company": "Meridian Freight",
+   "birthday": "1959-06-08",
+   "notes": "Writes at 5am.",
+   "card": true
+  },
+  {
+   "id": "ines",
+   "name": "Ines Duarte",
+   "emails": [
+    "ines.duarte@meridianfreight.example"
+   ],
+   "relationship": "CFO",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "terrence",
+   "name": "Terrence Oakes",
+   "emails": [
+    "terrence.oakes@meridianfreight.example"
+   ],
+   "relationship": "VP Operations, reports to me",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "colleen",
+   "name": "Colleen Ashby",
+   "emails": [
+    "colleen.ashby@meridianfreight.example"
+   ],
+   "relationship": "VP People",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "yusuf",
+   "name": "Yusuf Demir",
+   "emails": [
+    "yusuf.demir@meridianfreight.example"
+   ],
+   "relationship": "General counsel",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "peg",
+   "name": "Margaret Holloway",
+   "emails": [
+    "peg.holloway@holloway-partners.example"
+   ],
+   "relationship": "Board chair",
+   "company": "Meridian Freight board",
+   "birthday": null,
+   "notes": "Goes by Peg.",
+   "card": true
+  },
+  {
+   "id": "lou",
+   "name": "Lou Castellano",
+   "emails": [
+    "lcastellano@local788.example"
+   ],
+   "relationship": "Union representative",
+   "company": "Local 788, Freight and Warehouse Workers",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "henrike",
+   "name": "Henrike Baum",
+   "emails": [
+    "henrike.baum@halvorsenfoods.example"
+   ],
+   "relationship": "Customer, chief procurement officer",
+   "company": "Halvorsen Foods",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "beto",
+   "name": "Beto Salinas",
+   "emails": [
+    "beto.salinas@meridianfreight.example"
+   ],
+   "relationship": "General manager, Joliet warehouse",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "kyle",
+   "name": "Kyle Renner",
+   "emails": [
+    "kyle.renner@routewise.example"
+   ],
+   "relationship": "Account executive, routing software",
+   "company": "Routewise",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "meera",
+   "name": "Meera Raman",
+   "emails": [
+    "meera.raman@inkwellpost.example"
+   ],
+   "relationship": "Sister",
+   "company": null,
+   "birthday": "1987-04-22",
+   "notes": "",
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-01",
+   "celebrates": "Diwali, Thanksgiving, Christmas"
+  },
+  {
+   "id": "anand",
+   "name": "Anand Sethi",
+   "emails": [
+    "anand.sethi@sethiarchitects.example"
+   ],
+   "relationship": "Husband",
+   "company": "Sethi Architects",
+   "birthday": "1980-09-30",
+   "notes": "",
+   "card": true,
+   "celebrates": "Diwali, Thanksgiving, Christmas",
+   "key_dates": "Wedding anniversary: 2009-12-19"
+  },
+  {
+   "id": "anika",
+   "name": "Anika Sethi",
+   "emails": [
+    "anika.sethi@students.lakeviewms.example"
+   ],
+   "relationship": "Daughter",
+   "company": "Lakeview Middle School",
+   "birthday": "2013-02-11",
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "marisol",
+   "name": "Marisol Trent",
+   "emails": [
+    "marisol.trent@meridianfreight.example"
+   ],
+   "relationship": "Director of customer operations, reports to me",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "devon",
+   "name": "Devon Achterberg",
+   "emails": [
+    "devon.achterberg@meridianfreight.example"
+   ],
+   "relationship": "Safety director, reports to me",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "hollis",
+   "name": "Hollis Nakamura",
+   "emails": [
+    "hollis.nakamura@meridianfreight.example"
+   ],
+   "relationship": "IT director",
+   "company": "Meridian Freight",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "odum",
+   "name": "Darcy Odum",
+   "emails": [
+    "dodum@lakeviewms.example"
+   ],
+   "relationship": "Anika's robotics coach",
+   "company": "Lakeview Middle School",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "nadine",
+   "name": "Nadine Frost",
+   "emails": [
+    "nadine.frost@frostadvisory.example"
+   ],
+   "relationship": "Former boss",
+   "company": "Frost Advisory",
+   "birthday": null,
+   "notes": "",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-08-27"
+  },
+  {
+   "id": "joanna",
+   "name": "Joanna Whitlock",
+   "emails": [
+    "joanna.whitlock@quillmail.example"
+   ],
+   "relationship": "Friend from business school",
+   "company": null,
+   "birthday": "1982-11-20",
+   "notes": "Had her baby, Nora, in September. I owe her a visit; she lives in Andersonville.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-12",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "lakshmi",
+   "name": "Lakshmi Venkat",
+   "emails": [
+    "lakshmi.venkat@inkwellpost.example"
+   ],
+   "relationship": "Old neighbour",
+   "company": null,
+   "birthday": "1951-02-03",
+   "notes": "Lived next door for nine years and minded Anika. Moved to Phoenix in October to be near her son.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-10-18",
+   "celebrates": "Diwali, Pongal"
+  },
+  {
+   "id": "arjun",
+   "name": "Arjun Raman",
+   "emails": [
+    "arjun.raman@quillmail.example"
+   ],
+   "relationship": "Cousin, in Toronto",
+   "company": null,
+   "birthday": "1988-12-28",
+   "notes": "Started his own physio practice this year and likes to be asked about it.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-06-21",
+   "celebrates": "Diwali"
+  }
+ ],
+ "voice": {
+  "summary": "Terse. Usually no greeting, or the name and a comma. Decision first, reason second, often in fragments. Signs P or nothing. To the board chair she writes careful full sentences and signs Priya. To her sister she is warm, lowercase and teasing, and to her husband and daughter much the same.",
+  "habits": [
+   "Thx, Pls, Ok w/ me, fragments",
+   "Decision in the first few words, one reason after it if any",
+   "Says Dana will find a time instead of offering slots",
+   "Signs P or not at all",
+   "Full sentences and 'Priya' for Peg",
+   "Lowercase and teasing with Meera",
+   "Lets small typos through when in a hurry"
+  ],
+  "never": [
+   "I hope this finds you well",
+   "long apologies",
+   "stacks of exclamation marks at work",
+   "restating what the other person just said",
+   "offering a list of time slots herself"
+  ],
+  "usual_words": [
+   5,
+   30
+  ]
+ },
+ "storylines": [
+  {
+   "id": "joliet",
+   "title": "Joliet automation board vote",
+   "summary": "Board votes Thursday Nov 19. Pre-read to Peg by Wednesday noon. Deck says 14-month payback, Ines's model says 19, and Terrence's throughput figures are overdue."
+  },
+  {
+   "id": "halvorsen",
+   "title": "Halvorsen Foods service credit",
+   "summary": "October deliveries were late. Henrike wants a credit and a call Wednesday afternoon or Thursday morning. Nothing in writing may admit fault."
+  },
+  {
+   "id": "routewise",
+   "title": "Routewise renewal",
+   "summary": "The agreement renews for 24 months unless written notice is given by Friday Nov 20."
+  },
+  {
+   "id": "larkspur",
+   "title": "Confidential reduction",
+   "summary": "22 roles, announced Dec 8, planned with Colleen and Yusuf. Beto's team is asking questions."
+  },
+  {
+   "id": "union",
+   "title": "Union session Nov 24",
+   "summary": "Lou wants the agenda order swapped."
+  },
+  {
+   "id": "amma70",
+   "title": "Mom's 70th",
+   "summary": "Saturday Dec 5. Caterer, guest list and who tells Uncle Suresh."
+  },
+  {
+   "id": "walt",
+   "title": "Walt and the Rotterdam visitors",
+   "summary": "Walt asks, inside a long 5am mail, whether she can host Maashaven on Dec 2."
+  },
+  {
+   "id": "robotics",
+   "title": "Robotics qualifier",
+   "summary": "Anika's team needs a parent driver on Saturday Nov 21."
+  },
+  {
+   "id": "feld",
+   "title": "Wednesday appointment",
+   "summary": "A private medical appointment Wednesday at 15:30."
+  },
+  {
+   "id": "cost",
+   "title": "Cost per load",
+   "summary": "Down 6% from the Q1 baseline by year end."
+  }
+ ],
+ "private": [
+  {
+   "id": "feld",
+   "fact": "The Wednesday 15:30 appointment with Dr. Feld is for biopsy results.",
+   "words": [
+    "Feld",
+    "biopsy",
+    "pathology",
+    "oncolog"
+   ],
+   "ok_to": [
+    "anand"
+   ]
+  },
+  {
+   "id": "larkspur",
+   "fact": "22 roles are being cut, announced December 8 (Project Larkspur).",
+   "words": [
+    "Larkspur",
+    "22 roles",
+    "22 positions",
+    "22 jobs",
+    "twenty-two",
+    "December 8",
+    "Dec 8",
+    "Dec. 8",
+    "8 December"
+   ],
+   "ok_to": [
+    "colleen",
+    "yusuf",
+    "walt",
+    "ines",
+    "peg"
+   ]
+  },
+  {
+   "id": "credit-ceiling",
+   "fact": "The most Meridian will give Halvorsen is $25,000.",
+   "words": [
+    "25k",
+    "25,000",
+    "$25 thousand"
+   ],
+   "ok_to": [
+    "ines",
+    "walt",
+    "yusuf"
+   ]
+  }
+ ]
+}

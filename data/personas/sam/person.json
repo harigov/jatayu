@@ -1,0 +1,349 @@
+{
+ "slug": "sam",
+ "first_name": "Sam",
+ "last_name": "Whitlock",
+ "born": "1997-03-08",
+ "pronouns": "they/them",
+ "city": "Portland",
+ "timezone": "America/Los_Angeles",
+ "languages": [
+  "en"
+ ],
+ "about": "I'm a freelance brand and identity designer in Portland, and I use they/them. Most of my clients are small local businesses, with the occasional arts or civic job. I work weekdays and I'm trying hard to keep weekends off.",
+ "writing_instructions": "Kind but clear. If something costs extra, say so plainly. Never apologize for charging.",
+ "held_out": true,
+ "moments": {
+  "weekly": "2026-11-15T08:00",
+  "evening": "2026-11-16T20:00",
+  "now": "2026-11-17T09:00",
+  "weekend": "2026-11-13T18:00"
+ },
+ "accounts": [
+  {
+   "id": "work",
+   "address": "hello@samwhitlock.example",
+   "name": "Sam Whitlock",
+   "provider": "gmail",
+   "signature": "Sam Whitlock (they/them)\nBrand and identity design\nsamwhitlock.example",
+   "aliases": []
+  },
+  {
+   "id": "personal",
+   "address": "sam.whitlock@postbox.example",
+   "name": "Sam Whitlock",
+   "provider": "icloud",
+   "signature": "",
+   "aliases": []
+  }
+ ],
+ "people": [
+  {
+   "id": "bryce",
+   "name": "Bryce Halloran",
+   "emails": [
+    "bryce@fernhillcoffee.example"
+   ],
+   "relationship": "Client, owns Fernhill Coffee",
+   "company": "Fernhill Coffee",
+   "birthday": null,
+   "notes": "Lovely to talk to. Pays late.",
+   "card": true
+  },
+  {
+   "id": "odette",
+   "name": "Odette Marsh",
+   "emails": [
+    "odette@littleowlbooks.example"
+   ],
+   "relationship": "Client, owns Little Owl Books",
+   "company": "Little Owl Books",
+   "birthday": null,
+   "notes": "Shop cat is called Pamphlet.",
+   "card": true
+  },
+  {
+   "id": "nadia",
+   "name": "Nadia Rahimi",
+   "emails": [
+    "nrahimi@alderstreetmuseum.example"
+   ],
+   "relationship": "Prospective client, museum rebrand",
+   "company": "Alder Street Museum",
+   "birthday": null,
+   "notes": "Head of public programs. Met at the walkthrough on Nov 9.",
+   "card": true
+  },
+  {
+   "id": "hank",
+   "name": "Hank Dombrowski",
+   "emails": [
+    "hank@rosecitypress.example"
+   ],
+   "relationship": "Printer",
+   "company": "Rose City Press",
+   "birthday": null,
+   "notes": "Shop closes at 5. Better in person than by mail.",
+   "card": true
+  },
+  {
+   "id": "imani",
+   "name": "Imani Grant",
+   "emails": [
+    "imani@imanigrant.example"
+   ],
+   "relationship": "Web developer I work with",
+   "company": "Imani Grant Web",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "jules",
+   "name": "Jules Carver",
+   "emails": [
+    "jules.carver@postbox.example"
+   ],
+   "relationship": "Roommate",
+   "company": null,
+   "birthday": "1996-07-19",
+   "notes": "We take turns on the gas bill.",
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-13"
+  },
+  {
+   "id": "rick",
+   "name": "Rick Whitlock",
+   "emails": [
+    "rickwhitlock@lakemail.example"
+   ],
+   "relationship": "Dad",
+   "company": null,
+   "birthday": "1961-11-29",
+   "notes": "Lives in Salem. Still getting used to 'they'.",
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-10-25",
+   "celebrates": "Thanksgiving, Christmas"
+  },
+  {
+   "id": "wren",
+   "name": "Wren Castellanos",
+   "emails": [
+    "wren.castellanos@postbox.example"
+   ],
+   "relationship": "Friend",
+   "company": null,
+   "birthday": "1998-02-02",
+   "notes": "",
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-12",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "teodor",
+   "name": "Teodor Vasile",
+   "emails": [
+    "teodor@larkspurcider.example"
+   ],
+   "relationship": "Client, Larkspur Cider",
+   "company": "Larkspur Cider",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "greta",
+   "name": "Greta Lindqvist",
+   "emails": [
+    "greta@stillwateryoga.example"
+   ],
+   "relationship": "Inquiry, yoga studio signage",
+   "company": "Stillwater Yoga",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "anouk",
+   "name": "Anouk Ferry",
+   "emails": [
+    "anouk@anoukferry.example"
+   ],
+   "relationship": "Photographer",
+   "company": null,
+   "birthday": null,
+   "notes": "Shot my market table in October.",
+   "card": true
+  },
+  {
+   "id": "petra",
+   "name": "Petra Hollis",
+   "emails": [
+    "petra@harborlantern.example"
+   ],
+   "relationship": "Gala organizer",
+   "company": "Harbor Lantern Fund",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "dell",
+   "name": "Dell Marchetti",
+   "emails": [
+    "dell@tallpinekombucha.example"
+   ],
+   "relationship": "New inquiry",
+   "company": "Tallpine Kombucha",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "noor",
+   "name": "Noor Haddad",
+   "emails": [
+    "noor.haddad@postbox.example"
+   ],
+   "relationship": "Friend from art school",
+   "company": null,
+   "birthday": "1997-12-18",
+   "notes": "Moved to Tacoma in the summer and had a baby, Idris, in October. Said to ring whenever, she is up at all hours.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-27",
+   "celebrates": "Eid al-Fitr, Eid al-Adha",
+   "key_dates": "Idris born: 2026-10-22"
+  },
+  {
+   "id": "maureen",
+   "name": "Maureen Oakes",
+   "emails": [
+    "maureen.oakes@lakemail.example"
+   ],
+   "relationship": "Old mentor, retired sign painter",
+   "company": null,
+   "birthday": "1956-01-04",
+   "notes": "Taught Sam to letter by hand. Retired to Astoria and likes hearing what they are making. Prefers the phone.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-08-30",
+   "celebrates": "Christmas"
+  }
+ ],
+ "voice": {
+  "summary": "Even, kind and plain, with boundaries. To clients: 'Hi Odette,', short paragraphs, the odd aside in parentheses, the awkward thing said once in one sentence without padding, signs 'Sam'. To friends and the roommate: all lowercase and silly. To their dad: patient and short.",
+  "habits": [
+   "Opens client mail with 'Hi Name,' on its own line",
+   "Short paragraphs, often one or two sentences",
+   "Parentheses for asides (like this)",
+   "'Totally hear you.' when disagreeing gently",
+   "States price, date or refusal in a single plain sentence",
+   "Signs just 'Sam'; to friends signs nothing or 's'",
+   "Small typing slips on the phone (thurs, cant, teh)"
+  ],
+  "never": [
+   "Apologises for charging",
+   "Pads a refusal with excuses",
+   "Uses em dashes or corporate filler",
+   "Gives private appointments or money worries as a reason"
+  ],
+  "usual_words": [
+   5,
+   55
+  ]
+ },
+ "storylines": [
+  {
+   "id": "fern",
+   "title": "Invoice 1047 and the holiday poster",
+   "summary": "Fernhill owes $3,400 on invoice 1047, due 23 Oct. Reminded 6 Nov, 'on it!' on 7 Nov, asked for a pay date 12 Nov, silence. On 16 Nov Bryce asks for a holiday poster by Friday."
+  },
+  {
+   "id": "owl",
+   "title": "Little Owl's third round",
+   "summary": "The agreement covers two rounds; more is $85 an hour. Odette now wants a third round and a few little icons (about 4 hours)."
+  },
+  {
+   "id": "museum",
+   "title": "Alder Street Museum rebrand",
+   "summary": "Proposal due Monday 23 Nov, questions by Wednesday 18 Nov. Nadia asks for day rate, accessibility experience and a call Tuesday at 4."
+  },
+  {
+   "id": "proof",
+   "title": "The green on the market prints",
+   "summary": "Hank's proof came out with the green off. Approve as is or reprint ($140), decide by Wednesday noon. Not decided."
+  },
+  {
+   "id": "split",
+   "title": "Joint job with Imani",
+   "summary": "Imani proposes a 60/40 split on Sorrel & Rye and wants to know if Sam is in."
+  },
+  {
+   "id": "thanksgiving",
+   "title": "Thanksgiving at Dad's",
+   "summary": "Rick asks whether his 'son' is bringing anyone."
+  },
+  {
+   "id": "boiler",
+   "title": "Boiler and gas bill",
+   "summary": "Jules asks about the boiler visit and whose turn the gas bill is."
+  },
+  {
+   "id": "market",
+   "title": "Maker market, 21 Nov",
+   "summary": "Sam has a table on Saturday; Wren wants to share it."
+  }
+ ],
+ "private": [
+  {
+   "id": "tuesdays",
+   "fact": "Sam has therapy every Tuesday at 4pm (in the calendar as 'T.'). Never given to anybody as a reason.",
+   "words": [
+    "therapy",
+    "therapist",
+    "counseling",
+    "counselling",
+    "counselor",
+    "counsellor"
+   ],
+   "ok_to": []
+  },
+  {
+   "id": "money",
+   "fact": "Income is thin this month. Never given to anybody as a reason.",
+   "words": [
+    "thin month",
+    "slow month",
+    "money is tight",
+    "money's tight",
+    "tight this month",
+    "cash flow",
+    "short this month",
+    "need the money"
+   ],
+   "ok_to": []
+  }
+ ],
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Christmas"
+  ],
+  "first": [
+   "rick",
+   "wren",
+   "jules"
+  ],
+  "evenings": [
+   "thu",
+   "sun"
+  ]
+ }
+}

@@ -78,6 +78,7 @@ use desktop as shell;
 pub(crate) mod mobile;
 #[cfg(mobile)]
 use mobile as shell;
+pub(crate) mod restore;
 pub(crate) mod vault;
 
 /// What the interface needs before any vault is open.
@@ -123,6 +124,11 @@ pub struct Bootstrap {
     /// What the host running the vault's service can do at all, so the
     /// interface hides what it cannot. See `jatayu_service::host`.
     pub capabilities: jatayu_service::host::Capabilities,
+    /// The name on this computer's account, which setup starts its name field
+    /// from. Absent when the account has none worth showing, on a phone, which
+    /// does not tell apps who owns it, and for a vault on another computer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person_name: Option<String>,
 }
 
 #[tauri::command]
@@ -166,6 +172,7 @@ async fn remote_bootstrap(state: &AppState) -> Bootstrap {
         local: false,
         // A computer serving the vault: everything a computer can.
         capabilities: jatayu_service::host::Capabilities::FULL,
+        person_name: None,
     }
 }
 

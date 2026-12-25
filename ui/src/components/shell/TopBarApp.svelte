@@ -5,7 +5,7 @@
 
   import { tick } from 'svelte'
   import { app } from '../../lib/state.svelte'
-  import { isFilled, shortcutOf } from '../../lib/ui/topbar'
+  import { isFilled, shortcutOf, startsNew } from '../../lib/ui/topbar'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { help } from '../../lib/help/help.svelte'
@@ -45,10 +45,13 @@
 
   const fitted = $derived(fit(spec, compact ? 0 : width))
 
-  /** The one filled button is last, at the edge a thumb reaches, on every
-   *  screen; the others keep the app's order before the ⋯. A page that is only
-   *  closed has its cross there. */
-  const last = $derived(fitted.shown.find(isFilled) ?? fitted.shown.find((a) => a.id === 'close'))
+  /** What makes something new is last, at the edge a thumb reaches, on every
+   *  screen, filled or not; the others keep the app's order before the ⋯. A
+   *  page that is only closed has its cross there. */
+  const last = $derived(
+    fitted.shown.find((a) => startsNew(a) || isFilled(a)) ??
+      fitted.shown.find((a) => a.id === 'close'),
+  )
   const others = $derived(fitted.shown.filter((a) => a !== last))
   /** Some filter or switch behind the ⋯ is in force: it says so. */
   const hiddenOn = $derived(fitted.rest.some((a) => a.on))
@@ -324,8 +327,8 @@
     height: 44px;
     padding: 0 var(--sp-1);
     border-radius: var(--radius);
-    color: var(--accent);
-    font-weight: 600;
+    color: var(--fg);
+    font-weight: 500;
   }
   .backlabel {
     white-space: nowrap;

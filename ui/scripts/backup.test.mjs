@@ -130,7 +130,7 @@ assert.ok(!b.usesStoredKey(saved.destination))
 assert.ok(!b.usesStoredKey({ type: 'folder', path: '/x' }))
 assert.ok(!b.usesStoredKey(null))
 
-// ── the restore command ──────────────────────────────────────────────
+// ── naming a place ──────────────────────────────────────────────────
 
 assert.equal(b.destinationUrl({ type: 'folder', path: '/mnt/backups' }), '/mnt/backups')
 assert.equal(b.destinationUrl(saved.destination), 's3://my-backups/jatayu')
@@ -143,44 +143,6 @@ assert.equal(
   b.destinationUrl({ ...saved.destination, endpoint: 'https://minio.local:9000' }),
   's3://my-backups/jatayu',
   'not the label: the endpoint is a flag of its own on the command line',
-)
-
-assert.equal(b.shellWord('/mnt/backups'), '/mnt/backups')
-assert.equal(b.shellWord('/media/you/Backup Disk'), "'/media/you/Backup Disk'")
-assert.equal(b.shellWord("it's"), "'it'\\''s'")
-
-assert.equal(
-  b.restoreCommand({ type: 'folder', path: '/media/you/Backup Disk/Jatayu' }),
-  "jatayu restore '/media/you/Backup Disk/Jatayu' ~/jatayu-restored",
-)
-assert.equal(
-  b.restoreCommand(
-    {
-      ...saved.destination,
-      region: 'eu-west-1',
-      endpoint: 'https://acct.r2.cloudflarestorage.com',
-      profile: 'work',
-    },
-    { snapshot: '2026-11-14T030512Z', config: true },
-  ),
-  'jatayu restore s3://my-backups/jatayu ~/jatayu-restored --region eu-west-1 ' +
-    '--endpoint https://acct.r2.cloudflarestorage.com --profile work ' +
-    '--snapshot 2026-11-14T030512Z --config',
-)
-assert.ok(
-  !b
-    .restoreCommand({ ...saved.destination, profile: 'work', credentials: 'stored' })
-    .includes('--profile'),
-  'a profile means nothing to a pasted key',
-)
-assert.equal(
-  b.restoreCommand({
-    type: 'gcs',
-    bucket: 'b',
-    prefix: 'kv',
-    credentialsFile: '/home/you/key file.json',
-  }),
-  "jatayu restore gs://b/kv ~/jatayu-restored --credentials-file '/home/you/key file.json'",
 )
 
 // ── the vault's messages, as sentences ───────────────────────────────

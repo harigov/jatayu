@@ -40,6 +40,7 @@ const {
     mockMail,
     { VaultError },
     { listTarget, waitingOnYou },
+    { phone },
   ],
   close,
 } = await load(
@@ -52,6 +53,7 @@ const {
     '/src/lib/mock/mock-mail.ts',
     '/src/lib/types.ts',
     '/src/lib/mail/mail.ts',
+    '/src/lib/phone/phone.svelte.ts',
   ],
   { svelte: true },
 )
@@ -1140,7 +1142,11 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 900))
     [ids[1], ids[2], ids[3]],
     'Shift+click takes the run from the last click',
   )
-  assert.equal(mail.showing.open.length, 0, 'no single open thread while several are picked')
+  const onScreen = () => mail.showing.open.some((o) => o.id === ids[0])
+  assert.ok(onScreen(), 'beside a pointer the open thread stays on screen while several are picked')
+  phone.on = true
+  assert.equal(mail.showing.open.length, 0, 'a phone picks in the list, with no thread over it')
+  phone.on = false
 
   await mail.moveSelection(1)
   assert.equal(mail.checked.size, 3, 'j only moves the cursor while threads are picked')

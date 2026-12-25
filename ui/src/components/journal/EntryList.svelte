@@ -22,6 +22,7 @@
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { purposeItems } from '../../lib/shell/menus'
   import { pieces, toRows, type EntryRow } from '../../lib/journal/entry-rows'
+  import { rowExcerpt } from '../../lib/notes/note-list'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -327,7 +328,9 @@
               ><Icon name="star" size={12} filled /></span
             >{/if}
         </div>
-        {#if row.excerpt}<div class="excerpt">{row.excerpt}</div>{/if}
+        {#if rowExcerpt(row.title, row.excerpt)}
+          <div class="excerpt">{rowExcerpt(row.title, row.excerpt)}</div>
+        {/if}
         {#if row.tags.length || row.place || row.plan}
           <div class="chips">
             {#if row.plan}

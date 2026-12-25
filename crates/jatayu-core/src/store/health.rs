@@ -99,8 +99,13 @@ pub trait HealthStore: Send + Sync {
 
     // ---- settings -------------------------------------------------------
 
+    /// `None` when never saved, so the vault can answer with the units of the
+    /// person's own region instead of metric ones.
+    fn saved_health_settings(&self) -> Result<Option<HealthSettings>>;
     /// [`HealthSettings::default`] when never saved.
-    fn health_settings(&self) -> Result<HealthSettings>;
+    fn health_settings(&self) -> Result<HealthSettings> {
+        Ok(self.saved_health_settings()?.unwrap_or_default())
+    }
     fn put_health_settings(&self, settings: &HealthSettings) -> Result<()>;
 
     // ---- sources --------------------------------------------------------

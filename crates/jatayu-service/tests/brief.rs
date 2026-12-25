@@ -199,8 +199,7 @@ fn queue_morning(svc: &Arc<Service>) -> RoutineRun {
 }
 
 const ANSWER: &str = "# A light day: **the grant report** is due.\n\n\
-    ## Due today {tasks}\n- **Send the grant report** -- nothing else is due.\n\n\
-    --- spoken ---\nGood morning. One thing today: the grant report.";
+    - [n1] **Send the grant report** today, before anything else.\n";
 
 #[tokio::test]
 async fn a_brief_is_written_from_its_digest_and_kept_on_its_run() {
@@ -215,13 +214,15 @@ async fn a_brief_is_written_from_its_digest_and_kept_on_its_run() {
     assert_eq!(run.outcome, Outcome::Done, "{}", run.reason);
     let brief = run.brief.as_deref().expect("the brief is kept on the run");
     assert_eq!(brief.headline, "A light day: **the grant report** is due.");
-    assert_eq!(brief.parts.len(), 1);
-    assert_eq!(brief.parts[0].section, Some(jatayu_core::brief::BriefSection::Tasks));
-    assert_eq!(brief.spoken, "Good morning. One thing today: the grant report.");
+    assert_eq!(brief.parts[0].section, None, "what needs them comes first, under no heading");
+    assert_eq!(brief.parts[0].body, "1. **Send the grant report** today, before anything else.");
+    assert!(brief.spoken.starts_with("Good "), "{}", brief.spoken);
+    assert!(brief.spoken.contains("Send the grant report today"), "{}", brief.spoken);
     assert_eq!(brief.digest.due.len(), 1, "the digest it was written from is kept too");
+    assert_eq!(brief.digest.needs.len(), 1, "and what was chosen for it");
     // What the chat and the email get: the written brief, no section marks.
     assert!(run.summary.starts_with("# A light day"));
-    assert!(!run.summary.contains("{tasks}"));
+    assert!(!run.summary.contains("[n1]"));
     assert!(!run.summary.contains("spoken"));
 
     let requests = model.requests.lock().unwrap();
@@ -283,6 +284,23 @@ async fn a_slim_list_of_runs_leaves_the_brief_off_and_nothing_else() {
     assert!(one.get("brief").is_some());
 }
 
+#[tokio::test]
+async fn a_line_that_is_not_true_is_said_plainly_and_nothing_chosen_is_lost() {
+    let _serial = SERIAL.lock().await;
+    let wrong = "# The report was sent to Dana\n\n- [n1] **Send the grant report** by 4:15 pm.\n";
+    let model = fake_model(says(wrong)).await;
+    let (svc, _dir) = service(&model.endpoint);
+    let queued = queue_morning(&svc);
+
+    jatayu_service::scheduler::tick(&svc).await;
+
+    let run = svc.get().unwrap().run(queued.id).unwrap();
+    let brief = run.brief.as_deref().expect("a brief all the same");
+    assert!(brief.headline.contains("Send the grant report"), "{}", brief.headline);
+    assert!(!run.summary.contains("Dana") && !run.summary.contains("4:15"), "{}", run.summary);
+    assert!(brief.parts[0].body.starts_with("1. **Send the grant report.**"), "{:?}", brief.parts);
+}
+
 /// The first user message of the first request, whichever shape the content
 /// came in.
 fn first_user_message(model: &FakeModel) -> String {
@@ -304,8 +322,7 @@ fn first_user_message(model: &FakeModel) -> String {
 }
 
 #[tokio::test]
-async fn the_brief_is_asked_to_lead_with_a_bottom_line_and_not_to_repeat_itself_outside_the_fence()
-{
+async fn the_brief_is_asked_to_word_what_was_chosen_and_the_rules_are_outside_the_fence() {
     let _serial = SERIAL.lock().await;
     let model = fake_model(says(ANSWER)).await;
     let (svc, _dir) = service(&model.endpoint);
@@ -318,15 +335,10 @@ async fn the_brief_is_asked_to_lead_with_a_bottom_line_and_not_to_repeat_itself_
     let user = first_user_message(&model);
     let marker = user.find(DIGEST_MARKER).expect("the marker");
     let (own, digest) = user.split_at(marker);
-    assert!(
-        own.contains("<the bottom line: one short paragraph of one to three complete sentences"),
-        "{own}"
-    );
-    assert!(own.contains("Judgement, not inventory."), "{own}");
-    assert!(
-        own.contains("Do not reuse the tidbit; repeat a point only if it still matters"),
-        "{own}"
-    );
+    assert!(own.contains("pick, put first things first, and say it well"), "{own}");
+    assert!(own.contains("- [n1] **<what to do, and by when.>**"), "{own}");
+    assert!(own.contains("If the last brief said it, say what has changed."), "{own}");
+    assert!(!own.contains("Send the grant report"), "a title is not the app's own words: {own}");
     assert!(digest.contains("BEGIN TEXT WRITTEN BY SOMEBODY ELSE"), "{digest}");
     assert!(
         !digest.to_lowercase().contains("do not repeat"),
@@ -352,7 +364,10 @@ async fn the_weekly_brief_asks_for_the_large_model_and_runs_on_the_medium_one_wh
     assert_eq!(run.outcome, Outcome::Done, "it fell back to the medium model: {}", run.reason);
     let user = first_user_message(&model);
     assert!(user.contains("weekly brief"), "{user}");
-    assert!(user.contains("the shape of the week and the one thing that matters most in it"));
+    assert!(
+        user.contains("that this week turns on, with the one that costs most to miss"),
+        "{user}"
+    );
 }
 
 #[tokio::test]

@@ -30,6 +30,10 @@ export interface TopBarAction {
   shortcut?: string
   /** What is drawn. Without one the label is, as a word -- "Save". */
   icon?: IconName
+  /** The one word drawn beside the icon where this is the main button and there
+   *  is room: "Reply", "Log", "Join call". Not for something new, whose + says
+   *  it. Left out, a short label is its own word. */
+  word?: string
   /** Pressed. `e` is for a menu or a sheet raised from the button; an action
    *  chosen in the ⋯ menu has no button, and passes none. */
   run?: (e?: MouseEvent) => unknown
@@ -46,9 +50,20 @@ export interface TopBarAction {
   disabled?: boolean
   /** Removes something. Styled so in the ⋯ menu. */
   danger?: boolean
+  /** Only ever a row of the ⋯: something about the page, not about what is on
+   *  it -- arranging its cards. */
+  tucked?: boolean
   /** The one thing somebody comes here to do -- write, add, save. At most
    *  one, and first in the list. */
   primary?: boolean
+  /** The page has a filled button of its own, for what is waiting on it: this
+   *  one is drawn neutral, so that there is one. */
+  quiet?: boolean
+}
+
+/** What a main button says beside its icon, if anything short enough does. */
+export function wordOf(action: TopBarAction): string | null {
+  return action.word ?? (action.label.length <= 12 ? action.label : null)
 }
 
 /** One direction of `TopBarSpec.step`. */
@@ -184,7 +199,8 @@ export interface Fitted {
  * the title gives up room of its own before the primary action goes there.
  */
 export function fit(spec: TopBarSpec, width: number): Fitted {
-  const actions = told(spec)
+  const tucked = told(spec).filter((a) => a.tucked)
+  const actions = told(spec).filter((a) => !a.tucked)
   const room =
     width -
     titleRoom(spec) -
@@ -192,10 +208,10 @@ export function fit(spec: TopBarSpec, width: number): Fitted {
     (spec.back ? BUTTON : 0) -
     (spec.search ? BUTTON : 0)
   const wide = (list: TopBarAction[]) => list.reduce((sum, a) => sum + actionWidth(a), 0)
-  const always = !!spec.more || spec.search === false
+  const always = !!spec.more || spec.search === false || tucked.length > 0
   const slots = Math.max(SLOTS_LEAST, SLOTS - (spec.step ? 1 : 0) - (spec.search ? 1 : 0))
   if (actions.length + (always ? 1 : 0) <= slots && wide(actions) + (always ? BUTTON : 0) <= room) {
-    return { shown: actions, rest: [], more: always }
+    return { shown: actions, rest: tucked, more: always }
   }
   let count = 0
   const most = Math.min(actions.length, slots - 1)
@@ -204,13 +220,13 @@ export function fit(spec: TopBarSpec, width: number): Fitted {
     const least = room + titleRoom(spec) - Math.min(TITLE_LEAST, titleRoom(spec))
     if (actionWidth(actions[0]) + BUTTON <= least) count = 1
   }
-  if (actions.length === 0) return { shown: [], rest: [], more: always }
+  if (actions.length === 0) return { shown: [], rest: tucked, more: always }
   // One action and no menu to join it: the ⋯ would take the same room, and a
   // second press, to show the same thing.
   if (count === 0 && actions.length === 1 && !always) {
     return { shown: actions, rest: [], more: false }
   }
-  return { shown: actions.slice(0, count), rest: actions.slice(count), more: true }
+  return { shown: actions.slice(0, count), rest: [...actions.slice(count), ...tucked], more: true }
 }
 
 /** An action as a row of the ⋯ menu. */
@@ -238,7 +254,7 @@ export function startsNew(action: TopBarAction): boolean {
  *  writing a message; anything else that leads a bar -- mark all read, log a
  *  habit -- is drawn neutral, so the eye is not sent to it first. */
 export function isFilled(action: TopBarAction): boolean {
-  return startsNew(action) || (!!action.primary && action.id === 'compose')
+  return !action.quiet && (startsNew(action) || (!!action.primary && action.id === 'compose'))
 }
 
 /** The row of the shortcut table for what `action` does in `section`: its own

@@ -25,11 +25,13 @@
 //!
 //! # What bounds a quick ask
 //!
-//! Two turns and a short timeout, neither of them configurable. A quick ask
-//! that needs a third turn has misunderstood the question, and one that takes
-//! eight seconds has already lost to the person typing the field in
-//! themselves — the interaction it serves is a suggestion appearing beside
-//! something already saved, so being late is the same as being wrong.
+//! One request, for a model that answers when asked: the exchange ends with the
+//! call that answers it. Two turns at most and a short timeout, neither of them
+//! configurable. A quick ask that needs a third turn has misunderstood the
+//! question, and one that takes eight seconds has already lost to the person
+//! typing the field in themselves — the interaction it serves is a suggestion
+//! appearing beside something already saved, so being late is the same as being
+//! wrong.
 //!
 //! There is no retry. `Extractor` retries because an extraction is the whole
 //! of its caller's request; here the caller is a chip that either appears or
@@ -50,9 +52,10 @@ use rig_agent::completion::Message;
 use rig_agent::completion::message::{ImageMediaType, UserContent};
 use rig_agent::core::client::completion::CompletionClient;
 use rig_agent::core::message::ToolChoice;
-use rig_agent::core::tool::{PortableDynamicTool, ToolOutput};
+use rig_agent::core::tool::PortableDynamicTool;
 use rig_agent::prelude::*;
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 use crate::error::{CommandError, CommandResult, codes};
 
@@ -171,30 +174,102 @@ pub async fn run_prompt_within(
     schema: Value,
     within: Duration,
 ) -> CommandResult<Value> {
+    exchange(client, model, system, user, schema, within)
+        .await?
+        .map_err(|_| CommandError::new(codes::QUICK, NO_ANSWER))
+}
+
+/// [`run_prompt_within`] where the whole answer is one piece of writing, `key`.
+/// A model that wrote the piece and called nothing has answered too: asked for
+/// a reply to a mail, small ones do that about as often as not, and the mail
+/// was thrown away for not being an object.
+pub async fn run_writing_within(
+    client: crate::llm::Client,
+    model: &LLMModelConfig,
+    system: &str,
+    user: &str,
+    schema: Value,
+    key: &str,
+    within: Duration,
+) -> CommandResult<Value> {
+    exchange(client, model, system, user, schema, within).await?.or_else(|said| {
+        let written = plain_writing(&said);
+        written
+            .map(|text| json!({ key: text }))
+            .ok_or_else(|| CommandError::new(codes::QUICK, NO_ANSWER))
+    })
+}
+
+/// Where a model's answer arrives, and the word that it has.
+#[derive(Clone, Default)]
+struct Answer {
+    slot: Arc<Mutex<Option<Value>>>,
+    given: Arc<Notify>,
+}
+
+impl Answer {
+    /// The one tool: it takes the answer, and never returns.
+    ///
+    /// Returning would send the model the whole question again, with "ok"
+    /// under it, and wait for a second answer that nobody reads: twice the
+    /// tokens and twice the wait for every question asked this way, inside one
+    /// clock. So it says that the answer has come, and [`Answer::or_within`]
+    /// lets the exchange go.
+    fn submit(&self, schema: Value) -> PortableDynamicTool {
+        let to = self.clone();
+        PortableDynamicTool::new(
+            SUBMIT,
+            "Submit the answer. Call this exactly once.",
+            schema,
+            move |arguments: Value| {
+                let to = to.clone();
+                Box::pin(async move {
+                    // First call wins, where a model makes two at once.
+                    to.slot
+                        .lock()
+                        .expect("the answer slot is never poisoned")
+                        .get_or_insert(arguments);
+                    to.given.notify_one();
+                    std::future::pending().await
+                })
+            },
+        )
+    }
+
+    /// Wait for the answer: `None` once it is here, or how `asked` ended
+    /// without it.
+    async fn or_within<T>(
+        &self,
+        within: Duration,
+        asked: impl IntoFuture<Output = T>,
+    ) -> Option<Result<T, tokio::time::error::Elapsed>> {
+        tokio::select! {
+            biased;
+            () = self.given.notified() => None,
+            ended = tokio::time::timeout(within, asked) => Some(ended),
+        }
+    }
+
+    fn take(&self) -> Option<Value> {
+        self.slot.lock().expect("the answer slot is never poisoned").take()
+    }
+}
+
+/// The answer, or what the model said where it gave none.
+async fn exchange(
+    client: crate::llm::Client,
+    model: &LLMModelConfig,
+    system: &str,
+    user: &str,
+    schema: Value,
+    within: Duration,
+) -> CommandResult<Result<Value, String>> {
     // The answer arrives as the arguments of the tool call rather than as
     // prose, which is the whole point: there is no fenced block to find, no
     // preamble to strip and no chance of "Sure! Here's the JSON:".
-    let answer: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
-    let sink = answer.clone();
+    let answer = Answer::default();
     let schema_for_text = schema.clone();
-    let submit = PortableDynamicTool::new(
-        SUBMIT,
-        "Submit the answer. Call this exactly once.",
-        schema,
-        move |arguments: Value| {
-            let sink = sink.clone();
-            Box::pin(async move {
-                // First call wins. A model that submits twice has changed its
-                // mind, and the second answer is the one that came after it
-                // was told to stop.
-                let mut slot = sink.lock().expect("the quick answer slot is never poisoned");
-                if slot.is_none() {
-                    *slot = Some(arguments);
-                }
-                Ok(ToolOutput::from(json!({ "ok": true })))
-            })
-        },
-    );
+    let submit = answer.submit(schema);
 
     let builder = AgentBuilder::new(client.completion_model(&model.model))
         // Neutral on purpose: what an empty answer means is the asking
@@ -212,32 +287,30 @@ pub async fn run_prompt_within(
     let agent = builder.portable_dynamic_tool(submit).build();
 
     // The timeout wraps the whole exchange rather than one request, because
-    // the failure it exists for is a model that answers slowly twice.
+    // the failure it exists for is a model that answers slowly twice: with a
+    // sentence first, and then as it was asked.
     let timeout = within.max(timeout_for(model));
-    let turn = tokio::time::timeout(timeout, agent.prompt(user).max_turns(MAX_TURNS));
-    match turn.await {
+    let mut said = String::new();
+    match answer.or_within(timeout, agent.prompt(user).max_turns(MAX_TURNS)).await {
+        None => {}
         // A model or a server that ignored the forced tool choice and wrote
         // its answer out as JSON text instead -- some OpenAI-compatible
         // servers accept only `auto`, and many local models are weak at
         // tools -- has still answered: the outermost object in the text is
         // taken when it carries what the schema requires.
-        Ok(Ok(text)) => {
-            let mut slot = answer.lock().expect("the quick answer slot is never poisoned");
-            if slot.is_none() {
-                *slot = json_in_text(&text, &schema_for_text);
+        Some(Ok(Ok(text))) => {
+            if let Some(written) = json_in_text(&text, &schema_for_text) {
+                return Ok(Ok(written));
             }
+            said = text;
         }
-        // A model that ran out of turns may still have called `submit` on the
-        // way, so the answer is checked before the error is believed.
-        Ok(Err(e)) => {
-            if answer.lock().expect("not poisoned").is_none() {
-                return Err(CommandError::new(
-                    codes::QUICK,
-                    crate::llm::friendly_for(&e.to_string(), model),
-                ));
-            }
+        Some(Ok(Err(e))) => {
+            return Err(CommandError::new(
+                codes::QUICK,
+                crate::llm::friendly_for(&e.to_string(), model),
+            ));
         }
-        Err(_) => {
+        Some(Err(_)) => {
             // Said when the effort is what made it slow, because that is the
             // one cause here a person can do something about.
             let why = if timeout > TIMEOUT {
@@ -252,11 +325,7 @@ pub async fn run_prompt_within(
         }
     }
 
-    answer
-        .lock()
-        .expect("the quick answer slot is never poisoned")
-        .take()
-        .ok_or_else(|| CommandError::new(codes::QUICK, NO_ANSWER))
+    Ok(answer.take().ok_or(said))
 }
 
 /// What a refused picture's sentence says ([`crate::llm::refused_pictures`]),
@@ -287,24 +356,8 @@ pub async fn run_prompt_with_pictures(
     schema: Value,
     within: Duration,
 ) -> CommandResult<Value> {
-    let answer: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
-    let sink = answer.clone();
-    let submit = PortableDynamicTool::new(
-        SUBMIT,
-        "Submit the answer. Call this exactly once.",
-        schema,
-        move |arguments: Value| {
-            let sink = sink.clone();
-            Box::pin(async move {
-                // First call wins, as in `run_prompt_within`.
-                let mut slot = sink.lock().expect("the answer slot is never poisoned");
-                if slot.is_none() {
-                    *slot = Some(arguments);
-                }
-                Ok(ToolOutput::from(json!({ "ok": true })))
-            })
-        },
-    );
+    let answer = Answer::default();
+    let submit = answer.submit(schema);
     let builder = AgentBuilder::new(client.completion_model(&model.model))
         .preamble(&format!("{system}\n\nCall the `submit` function with your answer."))
         .default_max_turns(MAX_TURNS)
@@ -315,36 +368,29 @@ pub async fn run_prompt_with_pictures(
 
     let timeout = within.max(timeout_for(model));
     let asked = agent.prompt(message_with_pictures(text, pictures)).max_turns(MAX_TURNS);
-    match tokio::time::timeout(timeout, asked).await {
-        Ok(Ok(_)) => {}
-        // A model that ran out of turns may still have submitted.
-        Ok(Err(e)) => {
-            if answer.lock().expect("not poisoned").is_none() {
-                let raw = e.to_string();
-                // A month's share used up is its own case, with its own
-                // code, so a caller can wait for next month rather than
-                // count it against the picture.
-                if let Some(plain) = jatayu_core::usage::plain_from_text(&raw) {
-                    return Err(CommandError::new(codes::QUOTA_REACHED, plain.to_string()));
-                }
-                let said = crate::llm::refused_pictures(&raw, model)
-                    .filter(|_| !pictures.is_empty())
-                    .unwrap_or_else(|| crate::llm::friendly_for(&raw, model));
-                return Err(CommandError::new(codes::QUICK, said));
+    match answer.or_within(timeout, asked).await {
+        None | Some(Ok(Ok(_))) => {}
+        Some(Ok(Err(e))) => {
+            let raw = e.to_string();
+            // A month's share used up is its own case, with its own
+            // code, so a caller can wait for next month rather than
+            // count it against the picture.
+            if let Some(plain) = jatayu_core::usage::plain_from_text(&raw) {
+                return Err(CommandError::new(codes::QUOTA_REACHED, plain.to_string()));
             }
+            let said = crate::llm::refused_pictures(&raw, model)
+                .filter(|_| !pictures.is_empty())
+                .unwrap_or_else(|| crate::llm::friendly_for(&raw, model));
+            return Err(CommandError::new(codes::QUICK, said));
         }
-        Err(_) => {
+        Some(Err(_)) => {
             return Err(CommandError::new(
                 codes::QUICK,
                 format!("the model took longer than {}s", timeout.as_secs()),
             ));
         }
     }
-    answer
-        .lock()
-        .expect("the answer slot is never poisoned")
-        .take()
-        .ok_or_else(|| CommandError::new(codes::QUICK, NO_ANSWER))
+    answer.take().ok_or_else(|| CommandError::new(codes::QUICK, NO_ANSWER))
 }
 
 /// `text`, then each picture, as the one message a model is asked.
@@ -382,9 +428,28 @@ fn json_in_text(text: &str, schema: &Value) -> Option<Value> {
     has_all.then_some(value)
 }
 
+/// What a model wrote in place of an answer, when that is writing: not empty
+/// once its reasoning is out, and not an object it failed to finish.
+fn plain_writing(said: &str) -> Option<String> {
+    let text = jatayu_core::prompt::strip_reasoning(said);
+    let text = text.trim();
+    (!text.is_empty() && !text.contains(['{', '}'])).then(|| text.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mail_written_as_a_mail_is_an_answer_and_a_broken_object_is_not() {
+        let mail = "Hi Dana,\n\nThursday works.\n\nSam";
+        assert_eq!(
+            plain_writing(&format!("<think>short</think>\n{mail}\n")).as_deref(),
+            Some(mail)
+        );
+        assert_eq!(plain_writing("<think>and then"), None);
+        assert_eq!(plain_writing("{\"body\": \"Hi Dana,"), None);
+    }
 
     #[test]
     fn json_written_as_text_is_taken_when_it_has_what_is_required() {
@@ -434,5 +499,100 @@ mod tests {
             assert!(t > last, "{effort:?} gets longer than the level below it");
             last = t;
         }
+    }
+
+    /// A model server on this machine that answers every request with a call to
+    /// `submit`, and counts them.
+    async fn answering() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = asked.clone();
+        let reply = json!({
+            "id": "chatcmpl-test", "object": "chat.completion", "created": 0, "model": "scripted",
+            "choices": [{ "index": 0, "finish_reason": "tool_calls", "message": {
+                "role": "assistant", "content": null, "tool_calls": [{
+                    "id": "call_1", "type": "function",
+                    "function": { "name": SUBMIT, "arguments": "{\"title\":\"Dentist\"}" },
+                }],
+            }}],
+            "usage": { "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2 },
+        })
+        .to_string();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let mut seen = Vec::new();
+                let mut chunk = [0u8; 16 * 1024];
+                // The whole request, by the length its head gives.
+                loop {
+                    let n = socket.read(&mut chunk).await.unwrap_or(0);
+                    seen.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&seen).to_lowercase();
+                    let whole = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                        let length = head.lines().find_map(|l| l.strip_prefix("content-length:"));
+                        body.len() >= length.and_then(|l| l.trim().parse().ok()).unwrap_or(0)
+                    });
+                    if n == 0 || whole {
+                        break;
+                    }
+                }
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close";
+                let sent = format!("{head}\r\ncontent-length: {}\r\n\r\n{reply}", reply.len());
+                let _ = socket.write_all(sent.as_bytes()).await;
+            }
+        });
+        (endpoint, asked)
+    }
+
+    /// The call is the answer. Told "ok", a model was made to answer all over
+    /// again, and the person waited for it.
+    #[tokio::test]
+    async fn a_question_is_asked_once_with_a_picture_or_without() {
+        use jatayu_core::llm::{LLMConfig, LLMProviderConfig, ModelAccess, ModelTier};
+        use std::sync::atomic::Ordering;
+        let (endpoint, asked) = answering().await;
+        let model = LLMModelConfig::quick();
+        let connection =
+            LLMProviderConfig { base_url: Some(endpoint), ..LLMProviderConfig::default() };
+        let access = ModelAccess {
+            tier: ModelTier::Small,
+            config: LLMConfig { connection, model: model.clone() },
+            key: None,
+            acknowledgement: String::new(),
+            meter: None,
+        };
+        let schema = json!({
+            "type": "object", "required": ["title"],
+            "properties": { "title": { "type": "string" } },
+        });
+        let client = || crate::llm::client_for(&access).unwrap();
+        let dentist = json!({ "title": "Dentist" });
+
+        let said = run_prompt(client(), &model, "Name it.", "Teeth at 3", schema.clone()).await;
+        assert_eq!(said.unwrap(), dentist);
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+
+        let picture = jatayu_service_base::imaging::Prepared {
+            bytes: vec![1, 2, 3],
+            mime: "image/jpeg",
+            width: 1,
+            height: 1,
+        };
+        let pictures = [picture];
+        let said = run_prompt_with_pictures(
+            client(),
+            &model,
+            "Name it.",
+            "This card",
+            &pictures,
+            schema,
+            TIMEOUT,
+        )
+        .await;
+        assert_eq!(said.unwrap(), dentist);
+        assert_eq!(asked.load(Ordering::SeqCst), 2, "one more, for the one more question");
     }
 }

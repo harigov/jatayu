@@ -1,0 +1,967 @@
+{
+ "areas": [
+  {
+   "id": "business",
+   "name": "Brandvold Electric",
+   "notes": ""
+  },
+  {
+   "id": "church",
+   "name": "Church",
+   "notes": "Treasurer"
+  },
+  {
+   "id": "family",
+   "name": "Home and family",
+   "notes": ""
+  },
+  {
+   "id": "health",
+   "name": "Health",
+   "notes": ""
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-paid",
+   "area": "business",
+   "title": "Get paid what is owed me before the year is out",
+   "why": "I am not a bank.",
+   "notes": "Mostly Harold.",
+   "by": "2026-12-31",
+   "attention": "push"
+  },
+  {
+   "id": "g-curtis",
+   "area": "business",
+   "title": "Hand Curtis more of the work",
+   "why": "He is better than he thinks and my knees are not what they were.",
+   "notes": "",
+   "by": null,
+   "attention": "nudge"
+  },
+  {
+   "id": "g-walk",
+   "area": "health",
+   "title": "Walk every morning",
+   "why": "Doctor's orders.",
+   "notes": "",
+   "by": null,
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-superior",
+   "name": "Superior Street",
+   "goal": null,
+   "area": "business",
+   "notes": "Vance Builds. Rough-in first.",
+   "due": "2026-11-19"
+  },
+  {
+   "id": "p-jean",
+   "name": "Halvorsen panel upgrade",
+   "goal": null,
+   "area": "business",
+   "notes": "$3,850, permit included.",
+   "due": null
+  },
+  {
+   "id": "p-budget",
+   "name": "Church budget for 2027",
+   "goal": null,
+   "area": "church",
+   "notes": "",
+   "due": "2026-11-22"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t1",
+   "title": "Order 200 amp panel for Halvorsen",
+   "notes": "",
+   "due": "2026-11-03",
+   "priority": "high",
+   "tags": [],
+   "project": "p-jean",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-02T18:10",
+   "done": "2026-11-03T06:45"
+  },
+  {
+   "id": "t2",
+   "title": "Apply for Halvorsen permit",
+   "notes": "",
+   "due": "2026-11-06",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-jean",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-02T18:12",
+   "done": "2026-11-04T16:20"
+  },
+  {
+   "id": "t3",
+   "title": "Price Duane's garage subpanel",
+   "notes": "",
+   "due": "2026-11-06",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "business",
+   "created": "2026-11-05T17:10",
+   "done": "2026-11-06T06:30"
+  },
+  {
+   "id": "t4",
+   "title": "Write Harold again about the $1,240",
+   "notes": "",
+   "due": "2026-11-05",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": "g-paid",
+   "area": null,
+   "created": "2026-11-01T19:00",
+   "done": "2026-11-05T06:15"
+  },
+  {
+   "id": "t5",
+   "title": "Call Harold if nothing by the 12th",
+   "notes": "",
+   "due": "2026-11-12",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": "g-paid",
+   "area": null,
+   "created": "2026-11-05T06:20",
+   "done": null
+  },
+  {
+   "id": "t6",
+   "title": "Ask Patti for certificate for Vance Builds",
+   "notes": "",
+   "due": "2026-11-10",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-superior",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-09T06:30",
+   "done": "2026-11-09T07:05"
+  },
+  {
+   "id": "t7",
+   "title": "Order breakers and boxes for Superior St",
+   "notes": "Arc fault breakers for every bedroom and living circuit.",
+   "due": "2026-11-13",
+   "priority": "high",
+   "tags": [],
+   "project": "p-superior",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-12T16:00",
+   "done": "2026-11-12T16:40"
+  },
+  {
+   "id": "t8",
+   "title": "Ask city for rough-in inspection",
+   "notes": "",
+   "due": "2026-11-13",
+   "priority": "high",
+   "tags": [],
+   "project": "p-superior",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-12T16:05",
+   "done": "2026-11-13T16:10"
+  },
+  {
+   "id": "t9",
+   "title": "Go over with Curtis what he takes on",
+   "notes": "",
+   "due": "2026-11-13",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": "g-curtis",
+   "area": null,
+   "created": "2026-11-06T17:00",
+   "done": "2026-11-13T15:45"
+  },
+  {
+   "id": "t10",
+   "title": "Finish Superior St rough-in",
+   "notes": "",
+   "due": "2026-11-19",
+   "priority": "high",
+   "tags": [],
+   "project": "p-superior",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-09T16:00",
+   "done": null
+  },
+  {
+   "id": "t11",
+   "title": "Church budget numbers to Pastor Ruth",
+   "notes": "",
+   "due": "2026-11-22",
+   "priority": "high",
+   "tags": [],
+   "project": "p-budget",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-13T19:30",
+   "done": null
+  },
+  {
+   "id": "t12",
+   "title": "Renew electrical license",
+   "notes": "Online. Need the continuing ed certificate, it is in the blue folder.",
+   "due": "2026-11-30",
+   "priority": "high",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "business",
+   "created": "2026-11-02T18:30",
+   "done": null
+  },
+  {
+   "id": "t13",
+   "title": "Show Curtis how to fill out a permit application",
+   "notes": "",
+   "due": "2026-11-20",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": "g-curtis",
+   "area": null,
+   "created": "2026-11-13T15:50",
+   "done": null
+  },
+  {
+   "id": "t14",
+   "title": "Let Curtis run the Halvorsen grounding by himself",
+   "notes": "",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": "g-curtis",
+   "area": null,
+   "created": "2026-11-13T15:51",
+   "done": null
+  },
+  {
+   "id": "t15",
+   "title": "October mileage into the book",
+   "notes": "",
+   "due": "2026-11-08",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "business",
+   "created": "2026-11-01T18:05",
+   "done": null
+  },
+  {
+   "id": "t16",
+   "title": "Clean out the back of the van",
+   "notes": "",
+   "due": null,
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "business",
+   "created": "2026-09-12T17:00",
+   "done": null
+  },
+  {
+   "id": "t17",
+   "title": "Call the man about the gutter over the shop door",
+   "notes": "",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "family",
+   "created": "2026-10-03T11:00",
+   "done": null
+  },
+  {
+   "id": "t18",
+   "title": "Receipts to the tax lady",
+   "notes": "",
+   "due": "2026-12-15",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "business",
+   "created": "2026-11-10T19:00",
+   "done": null
+  },
+  {
+   "id": "t19",
+   "title": "Snow tires",
+   "notes": "",
+   "due": "2026-11-21",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "family",
+   "created": "2026-11-06T12:00",
+   "done": null
+  },
+  {
+   "id": "t20",
+   "title": "Refill pills",
+   "notes": "",
+   "due": "2026-11-16",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "health",
+   "created": "2026-11-09T19:00",
+   "done": "2026-11-16T15:30"
+  },
+  {
+   "id": "t21",
+   "title": "Take the porch heater cord to Marlys's sister",
+   "notes": "",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "family",
+   "created": "2026-11-08T12:00",
+   "done": "2026-11-14T11:00"
+  },
+  {
+   "id": "t22",
+   "title": "Something for Marlys's birthday",
+   "notes": "The 14th. She said no kitchen things.",
+   "priority": "medium",
+   "area": "family",
+   "created": "2026-11-08T12:05",
+   "due": "2026-12-10"
+  },
+  {
+   "id": "t23",
+   "title": "Book a supper table for the anniversary",
+   "notes": "The 30th of December. The place up the shore fills.",
+   "priority": "low",
+   "area": "family",
+   "created": "2026-11-08T12:07",
+   "due": "2026-12-12"
+  },
+  {
+   "id": "t24",
+   "title": "Snap circuit kit for Eli for Christmas",
+   "priority": "none",
+   "area": "family",
+   "created": "2026-10-19T06:05",
+   "due": "2026-12-15"
+  }
+ ],
+ "calendars": [
+  {
+   "id": "work",
+   "name": "Calendar",
+   "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in the United States",
+   "feed": true
+  }
+ ],
+ "events": [
+  {
+   "id": "e1",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-02T07:30",
+   "end": "2026-11-02T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e2",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-03T07:30",
+   "end": "2026-11-03T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e3",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-05T07:30",
+   "end": "2026-11-05T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e4",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-06T07:30",
+   "end": "2026-11-06T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e5",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-09T07:30",
+   "end": "2026-11-09T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e6",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-10T07:30",
+   "end": "2026-11-10T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e7",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-11T07:30",
+   "end": "2026-11-11T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e8",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-12T07:30",
+   "end": "2026-11-12T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e9",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-13T07:30",
+   "end": "2026-11-13T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e10",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-16T07:30",
+   "end": "2026-11-16T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e11",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-17T07:30",
+   "end": "2026-11-17T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e12",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-19T07:30",
+   "end": "2026-11-19T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e13",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-20T07:30",
+   "end": "2026-11-20T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e14",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-23T07:30",
+   "end": "2026-11-23T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e15",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-04T10:00",
+   "end": "2026-11-04T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e16",
+   "calendar": "work",
+   "title": "Superior Street job",
+   "start": "2026-11-18T12:30",
+   "end": "2026-11-18T15:00",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e17",
+   "calendar": "work",
+   "title": "Superior Street job (half day)",
+   "start": "2026-11-25T07:30",
+   "end": "2026-11-25T11:30",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e18",
+   "calendar": "work",
+   "title": "Dr. Ahlgren",
+   "start": "2026-11-04T08:00",
+   "end": "2026-11-04T09:00",
+   "location": "St. Brendan's, 3rd floor",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e19",
+   "calendar": "work",
+   "title": "St. Brendan's, 3rd floor",
+   "start": "2026-11-18T10:00",
+   "end": "2026-11-18T11:30",
+   "location": "St. Brendan's, 3rd floor",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Cardiology. No coffee before."
+  },
+  {
+   "id": "e20",
+   "calendar": "work",
+   "title": "Morning walk",
+   "start": "2026-11-13T06:00",
+   "end": "2026-11-13T06:40",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e21",
+   "calendar": "work",
+   "title": "Morning walk",
+   "start": "2026-11-14T06:00",
+   "end": "2026-11-14T06:40",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e22",
+   "calendar": "work",
+   "title": "Morning walk",
+   "start": "2026-11-15T06:00",
+   "end": "2026-11-15T06:40",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e23",
+   "calendar": "work",
+   "title": "Morning walk",
+   "start": "2026-11-16T06:00",
+   "end": "2026-11-16T06:40",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e24",
+   "calendar": "work",
+   "title": "Morning walk",
+   "start": "2026-11-17T06:00",
+   "end": "2026-11-17T06:40",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e25",
+   "calendar": "work",
+   "title": "Morning walk",
+   "start": "2026-11-18T06:00",
+   "end": "2026-11-18T06:40",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e26",
+   "calendar": "work",
+   "title": "Morning walk",
+   "start": "2026-11-19T06:00",
+   "end": "2026-11-19T06:40",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e27",
+   "calendar": "work",
+   "title": "Morning walk",
+   "start": "2026-11-20T06:00",
+   "end": "2026-11-20T06:40",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e28",
+   "calendar": "work",
+   "title": "Church service",
+   "start": "2026-11-08T09:30",
+   "end": "2026-11-08T10:45",
+   "location": "Grace Hill Church",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e29",
+   "calendar": "work",
+   "title": "Church service",
+   "start": "2026-11-15T09:30",
+   "end": "2026-11-15T10:45",
+   "location": "Grace Hill Church",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e30",
+   "calendar": "work",
+   "title": "Church service",
+   "start": "2026-11-22T09:30",
+   "end": "2026-11-22T10:45",
+   "location": "Grace Hill Church",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e31",
+   "calendar": "work",
+   "title": "Church service",
+   "start": "2026-11-29T09:30",
+   "end": "2026-11-29T10:45",
+   "location": "Grace Hill Church",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e32",
+   "calendar": "work",
+   "title": "Walk through Superior St with Dmitri",
+   "start": "2026-11-12T15:00",
+   "end": "2026-11-12T15:45",
+   "location": "Superior Street, 2nd floor units",
+   "organizer": "me",
+   "response": "accepted",
+   "with": [
+    "dmitri",
+    "tony"
+   ]
+  },
+  {
+   "id": "e33",
+   "calendar": "work",
+   "title": "Aho basement lights",
+   "start": "2026-11-07T09:00",
+   "end": "2026-11-07T12:00",
+   "location": "Sue Aho's house",
+   "organizer": "me",
+   "response": "accepted",
+   "with": [
+    "sue",
+    "curtis"
+   ]
+  },
+  {
+   "id": "e34",
+   "calendar": "work",
+   "title": "Look at Duane's garage",
+   "start": "2026-11-05T16:00",
+   "end": "2026-11-05T17:00",
+   "location": "Ostby garage",
+   "organizer": "me",
+   "response": "accepted",
+   "with": [
+    "duane"
+   ]
+  },
+  {
+   "id": "e35",
+   "calendar": "work",
+   "title": "Sit down with Curtis, what he takes on",
+   "start": "2026-11-13T15:15",
+   "end": "2026-11-13T15:45",
+   "location": "the van",
+   "organizer": "me",
+   "response": "accepted",
+   "with": [
+    "curtis"
+   ]
+  },
+  {
+   "id": "e36",
+   "calendar": "work",
+   "title": "Church council",
+   "start": "2026-11-19T19:00",
+   "end": "2026-11-19T20:30",
+   "location": "Grace Hill Church, fellowship room",
+   "organizer": "ruth",
+   "response": "accepted",
+   "with": [
+    "ruth"
+   ]
+  },
+  {
+   "id": "e37",
+   "calendar": "work",
+   "title": "Snow tires on the van",
+   "start": "2026-11-21T08:00",
+   "end": "2026-11-21T09:00",
+   "location": "Arrowhead Tire",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e38",
+   "calendar": "work",
+   "title": "Drive to Kayla's (Marlys wants to leave after lunch)",
+   "start": "2026-11-25T13:00",
+   "end": "2026-11-25T15:45",
+   "location": "Minneapolis",
+   "organizer": "me",
+   "response": "accepted",
+   "with": [
+    "marlys"
+   ]
+  },
+  {
+   "id": "e39",
+   "calendar": "work",
+   "title": "Thanksgiving at Kayla's",
+   "start": "2026-11-26",
+   "end": "2026-11-27",
+   "location": "Minneapolis",
+   "organizer": "me",
+   "response": "accepted",
+   "with": [
+    "kayla",
+    "marlys"
+   ],
+   "all_day": true
+  },
+  {
+   "id": "e40",
+   "calendar": "work",
+   "title": "Drive home",
+   "start": "2026-11-27T13:00",
+   "end": "2026-11-27T15:45",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "with": [
+    "marlys"
+   ]
+  },
+  {
+   "id": "h1",
+   "calendar": "holidays",
+   "title": "Veterans Day",
+   "start": "2026-11-11",
+   "end": "2026-11-11",
+   "all_day": true
+  },
+  {
+   "id": "h2",
+   "calendar": "holidays",
+   "title": "Thanksgiving Day",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true
+  },
+  {
+   "id": "h3",
+   "calendar": "holidays",
+   "title": "First Sunday of Advent",
+   "start": "2026-11-29",
+   "end": "2026-11-29",
+   "all_day": true
+  },
+  {
+   "id": "h4",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true
+  },
+  {
+   "id": "h5",
+   "calendar": "holidays",
+   "title": "St. Lucia Day",
+   "start": "2026-12-13",
+   "end": "2026-12-13",
+   "all_day": true
+  },
+  {
+   "id": "h6",
+   "calendar": "holidays",
+   "title": "Christmas Eve",
+   "start": "2026-12-24",
+   "end": "2026-12-24",
+   "all_day": true
+  },
+  {
+   "id": "h7",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true
+  },
+  {
+   "id": "h8",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "Budget numbers",
+   "start": "2026-11-21T10:00",
+   "minutes": 120,
+   "task": "t11"
+  },
+  {
+   "id": "b2",
+   "title": "License renewal on the computer",
+   "start": "2026-11-22T14:00",
+   "minutes": 45,
+   "task": "t12"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "title": "Doctor",
+   "body": "Dr. Ahlgren, cardiology, St. Brendan's. Walk every morning, 30 min. Test and talk Wed 18th at 10, 3rd floor. Might mean a stent, might be nothing.\n\nMarlys knows. Not telling Kayla on email. Tell her on the phone once I know something.",
+   "created": "2026-11-04T19:40"
+  },
+  {
+   "id": "n2",
+   "title": "Halvorsen job",
+   "body": "Quote Oct 12: $3,850. Panel 200 amp, breakers, new ground rods, permit and inspection all in it. Power off about 6 hours.\n\nOrdered Talmadge panel from Barb Nov 3.",
+   "created": "2026-10-12T20:10"
+  },
+  {
+   "id": "n3",
+   "title": "Treasurer",
+   "body": "Six years come January. Ruth will ask again. Marlys thinks two is enough to promise and six was plenty. Haven't made up my mind.",
+   "created": "2026-11-08T13:00"
+  },
+  {
+   "id": "n4",
+   "title": "Harold Metz",
+   "body": "Garage feeder and four lights. Billed $1,240 on Sept 22. Said on Oct 9 he would pay end of month. Small claims if nothing by New Year, I suppose.",
+   "created": "2026-10-28T18:00"
+  },
+  {
+   "id": "n5",
+   "title": "What Curtis can do alone",
+   "body": "- devices and fixtures: yes\n- grounding: yes, check it after\n- permit forms: show him\n- panel: not alone yet",
+   "created": "2026-11-13T15:55"
+  },
+  {
+   "id": "n6",
+   "title": "Superior St gate",
+   "body": "Gate code 4471. Dumpster comes Mondays.",
+   "created": "2026-11-10T12:30"
+  },
+  {
+   "id": "n7",
+   "title": "Wednesday",
+   "body": "The heart test and the talk with Dr. Ahlgren, 10:00, St. Brendan's 3rd floor.\n\nMarlys is driving. Leave the house 9:15, be there 9:45. No coffee. Take the pill bottles.",
+   "created": "2026-11-16T21:00"
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m1",
+   "event": "e32",
+   "body": "Walked 2nd floor with Dmitri and Tony. Drywall crew wants in the 23rd. Dmitri wants rough-in done the 19th. Unit B kitchen moved, two more circuits, told him that is extra. He did not like it.\n\n## Next steps\n- Order breakers and boxes (me)\n- Ask for inspection (me)\n- Certificate of insurance to Dmitri (me, from Patti)"
+  },
+  {
+   "id": "m2",
+   "event": "e35",
+   "body": "Curtis takes devices and fixtures on his own. I check grounding. He wants to learn permits.\n\n## Next steps\n- Show him the permit form next week\n- He does the Halvorsen grounding"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "body": "- Superior St rough-in done by Thursday\n- Inspection\n- Halvorsen: set a day\n- Harold\n- Budget for Ruth by Sunday\n- Walk every morning",
+   "agreed": true
+  }
+ ]
+}

@@ -1,0 +1,1104 @@
+{
+ "areas": [
+  {
+   "id": "a-research",
+   "name": "Research",
+   "notes": ""
+  },
+  {
+   "id": "a-teaching",
+   "name": "Teaching and students",
+   "notes": ""
+  },
+  {
+   "id": "a-home",
+   "name": "Home and me",
+   "notes": ""
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-bid",
+   "area": "a-research",
+   "title": "Get the river bid in",
+   "why": "Three years of money for the Arrick work and a postdoc.",
+   "notes": "",
+   "by": "2026-11-20",
+   "attention": "push"
+  },
+  {
+   "id": "g-callum",
+   "area": "a-teaching",
+   "title": "Get Callum to submission",
+   "why": "He has done the work. He needs to stop doubting it long enough to hand it in.",
+   "notes": "",
+   "attention": "nudge"
+  },
+  {
+   "id": "g-swim",
+   "area": "a-home",
+   "title": "Swim twice a week",
+   "why": "I think better and I sleep.",
+   "notes": "Mondays and Fridays when I can.",
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-bid",
+   "name": "River restoration bid",
+   "goal": "g-bid",
+   "area": null,
+   "notes": "Northern Waters Fund. Closes Fri 20 Nov 16:00.",
+   "due": "2026-11-20"
+  },
+  {
+   "id": "p-callum",
+   "name": "Callum's thesis",
+   "goal": "g-callum",
+   "area": null,
+   "notes": "",
+   "due": null
+  },
+  {
+   "id": "p-weir",
+   "name": "Weir removal paper (with Mark)",
+   "goal": null,
+   "area": "a-research",
+   "notes": "Major revision.",
+   "due": "2026-12-04"
+  },
+  {
+   "id": "p-wen",
+   "name": "Wen's MSc project",
+   "goal": null,
+   "area": "a-teaching",
+   "notes": "",
+   "due": null
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t1",
+   "title": "Budget justification to Siobhan",
+   "created": "2026-11-04T11:10",
+   "priority": "urgent",
+   "due": "2026-11-18",
+   "time": "12:00",
+   "project": "p-bid",
+   "notes": "In the field Wednesday, so it has to go today."
+  },
+  {
+   "id": "t2",
+   "title": "Get Hanneke's letter of support",
+   "created": "2026-11-09T08:50",
+   "priority": "high",
+   "due": "2026-11-18",
+   "time": "12:00",
+   "project": "p-bid",
+   "notes": "Asked 9 Nov."
+  },
+  {
+   "id": "t3",
+   "title": "Forward Ailsa's letter to Siobhan",
+   "created": "2026-11-13T09:00",
+   "priority": "high",
+   "due": "2026-11-18",
+   "time": "12:00",
+   "project": "p-bid"
+  },
+  {
+   "id": "t4",
+   "title": "Submit river bid",
+   "created": "2026-10-19T10:00",
+   "priority": "urgent",
+   "due": "2026-11-20",
+   "time": "16:00",
+   "project": "p-bid"
+  },
+  {
+   "id": "t5",
+   "title": "Read Callum's draft chapter 4",
+   "created": "2026-11-16T08:40",
+   "priority": "high",
+   "due": "2026-11-19",
+   "project": "p-callum",
+   "notes": "Before we meet. Not opened yet."
+  },
+  {
+   "id": "t6",
+   "title": "Answer Prof. Okonjo about the review",
+   "created": "2026-11-12T12:00",
+   "priority": "medium",
+   "due": "2026-11-17",
+   "area": "a-research"
+  },
+  {
+   "id": "t7",
+   "title": "Reply to Lorna Baird about a talk",
+   "created": "2026-11-13T08:10",
+   "priority": "low",
+   "area": "a-research"
+  },
+  {
+   "id": "t8",
+   "title": "Pack field kit (waders, data sheets, spare probe battery)",
+   "created": "2026-11-11T14:50",
+   "priority": "medium",
+   "due": "2026-11-17",
+   "area": "a-research"
+  },
+  {
+   "id": "t9",
+   "title": "Mark BL3021 essays",
+   "created": "2026-11-06T17:00",
+   "priority": "medium",
+   "due": "2026-11-23",
+   "area": "a-teaching",
+   "notes": "62 of them. About half done."
+  },
+  {
+   "id": "t10",
+   "title": "Response letter for weir paper",
+   "created": "2026-11-09T09:30",
+   "priority": "medium",
+   "due": "2026-12-04",
+   "project": "p-weir"
+  },
+  {
+   "id": "t11",
+   "title": "Sort out reimbursement for the Aberlour workshop",
+   "created": "2026-10-27T16:00",
+   "priority": "low",
+   "due": "2026-11-13",
+   "area": "a-teaching",
+   "notes": "Sent receipts to Morag."
+  },
+  {
+   "id": "t12",
+   "title": "Return the library's copy of Running Water Invertebrates",
+   "created": "2026-11-02T09:00",
+   "priority": "low",
+   "due": "2026-11-16",
+   "area": "a-research"
+  },
+  {
+   "id": "t13",
+   "title": "Book Parviz's present",
+   "created": "2026-11-01T21:00",
+   "priority": "medium",
+   "due": "2026-11-21",
+   "area": "a-home",
+   "notes": "He wants the big map of the Lakes framed."
+  },
+  {
+   "id": "t14",
+   "title": "Renew passport",
+   "created": "2026-09-14T20:00",
+   "priority": "low",
+   "area": "a-home"
+  },
+  {
+   "id": "t15",
+   "title": "Write up the 2024 kick-sample backlog",
+   "created": "2026-06-02T15:00",
+   "priority": "none",
+   "area": "a-research"
+  },
+  {
+   "id": "t16",
+   "title": "Send BL4040 slides to the class",
+   "created": "2026-11-06T12:00",
+   "priority": "medium",
+   "due": "2026-11-12",
+   "done": "2026-11-12T08:20",
+   "area": "a-teaching"
+  },
+  {
+   "id": "t17",
+   "title": "Comments on Wen's ethics form",
+   "created": "2026-11-10T10:20",
+   "priority": "medium",
+   "due": "2026-11-13",
+   "done": "2026-11-13T16:30",
+   "project": "p-wen"
+  },
+  {
+   "id": "t18",
+   "title": "Bid: case for support, final read",
+   "created": "2026-11-04T11:10",
+   "priority": "high",
+   "due": "2026-11-16",
+   "done": "2026-11-16T15:40",
+   "project": "p-bid"
+  },
+  {
+   "id": "t19",
+   "title": "Ask the estate factor for the gate code",
+   "created": "2026-11-10T08:00",
+   "priority": "medium",
+   "due": "2026-11-16",
+   "done": "2026-11-10T08:15",
+   "area": "a-research"
+  },
+  {
+   "id": "t20",
+   "title": "Order ethanol and sample pots",
+   "created": "2026-11-05T10:00",
+   "priority": "medium",
+   "due": "2026-11-11",
+   "done": "2026-11-11T15:00",
+   "area": "a-research",
+   "tags": [
+    "delegated"
+   ]
+  },
+  {
+   "id": "t21",
+   "title": "Wash Leila's swimming kit",
+   "created": "2026-11-15T19:00",
+   "priority": "none",
+   "due": "2026-11-16",
+   "done": "2026-11-16T19:30",
+   "area": "a-home"
+  },
+  {
+   "id": "t22",
+   "title": "Plan Callum's route to submission with dates",
+   "created": "2026-11-10T16:40",
+   "priority": "medium",
+   "due": "2026-11-30",
+   "project": "p-callum"
+  },
+  {
+   "id": "t-mot",
+   "title": "Car MOT runs out on 8 December: book it in",
+   "notes": "",
+   "due": "2026-12-01",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-home",
+   "created": "2026-11-02T20:00",
+   "done": null
+  },
+  {
+   "id": "t-anniv",
+   "title": "Book somewhere for Tom and me on the 19th, and ask who can have Leila",
+   "notes": "",
+   "due": "2026-12-05",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-home",
+   "created": "2026-11-07T21:30",
+   "done": null
+  },
+  {
+   "id": "t-xmas",
+   "title": "Decide where we are for Christmas and tell Mum",
+   "notes": "She has asked twice. Ours or hers.",
+   "due": "2026-11-29",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-home",
+   "created": "2026-11-01T21:05",
+   "done": null
+  },
+  {
+   "id": "t-concert",
+   "title": "White shirt and something tartan for Leila's concert",
+   "notes": "",
+   "due": "2026-12-07",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-home",
+   "created": "2026-11-09T19:00",
+   "done": null
+  }
+ ],
+ "calendars": [
+  {
+   "id": "work",
+   "name": "Calendar",
+   "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in Scotland",
+   "feed": true
+  },
+  {
+   "id": "school",
+   "name": "Braidburn Primary",
+   "feed": true
+  }
+ ],
+ "events": [
+  {
+   "id": "e1",
+   "calendar": "work",
+   "title": "BL3021 Freshwater Ecology lecture",
+   "start": "2026-11-02T10:00",
+   "end": "2026-11-02T12:00",
+   "location": "Murchie Building LT2",
+   "response": "accepted"
+  },
+  {
+   "id": "e2",
+   "calendar": "work",
+   "title": "BL3021 Freshwater Ecology lecture",
+   "start": "2026-11-09T10:00",
+   "end": "2026-11-09T12:00",
+   "location": "Murchie Building LT2",
+   "response": "accepted"
+  },
+  {
+   "id": "e3",
+   "calendar": "work",
+   "title": "BL3021 Freshwater Ecology lecture",
+   "start": "2026-11-16T10:00",
+   "end": "2026-11-16T12:00",
+   "location": "Murchie Building LT2",
+   "response": "accepted"
+  },
+  {
+   "id": "e4",
+   "calendar": "work",
+   "title": "BL3021 Freshwater Ecology lecture",
+   "start": "2026-11-23T10:00",
+   "end": "2026-11-23T12:00",
+   "location": "Murchie Building LT2",
+   "response": "accepted"
+  },
+  {
+   "id": "e5",
+   "calendar": "work",
+   "title": "BL4040 River Management class",
+   "start": "2026-11-05T11:00",
+   "end": "2026-11-05T13:00",
+   "location": "Murchie Building 2.14",
+   "response": "accepted"
+  },
+  {
+   "id": "e6",
+   "calendar": "work",
+   "title": "BL4040 River Management class",
+   "start": "2026-11-12T11:00",
+   "end": "2026-11-12T13:00",
+   "location": "Murchie Building 2.14",
+   "response": "accepted"
+  },
+  {
+   "id": "e7",
+   "calendar": "work",
+   "title": "BL4040 River Management class",
+   "start": "2026-11-19T11:00",
+   "end": "2026-11-19T13:00",
+   "location": "Murchie Building 2.14",
+   "response": "accepted"
+  },
+  {
+   "id": "e8",
+   "calendar": "work",
+   "title": "BL4040 River Management class",
+   "start": "2026-11-26T11:00",
+   "end": "2026-11-26T13:00",
+   "location": "Murchie Building 2.14",
+   "response": "accepted"
+  },
+  {
+   "id": "e9",
+   "calendar": "work",
+   "title": "Supervision: Wen",
+   "start": "2026-11-03T09:30",
+   "end": "2026-11-03T10:15",
+   "location": "Office 3.07",
+   "with": [
+    "wen"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e10",
+   "calendar": "work",
+   "title": "Lab group",
+   "start": "2026-11-03T11:00",
+   "end": "2026-11-03T12:00",
+   "location": "Wet lab seminar space",
+   "with": [
+    "callum",
+    "wen",
+    "gregor"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e11",
+   "calendar": "work",
+   "title": "Supervision: Wen",
+   "start": "2026-11-10T09:30",
+   "end": "2026-11-10T10:15",
+   "location": "Office 3.07",
+   "with": [
+    "wen"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e12",
+   "calendar": "work",
+   "title": "Lab group",
+   "start": "2026-11-10T11:00",
+   "end": "2026-11-10T12:00",
+   "location": "Wet lab seminar space",
+   "with": [
+    "callum",
+    "wen",
+    "gregor"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e13",
+   "calendar": "work",
+   "title": "Supervision: Wen",
+   "start": "2026-11-17T09:30",
+   "end": "2026-11-17T10:15",
+   "location": "Office 3.07",
+   "with": [
+    "wen"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e14",
+   "calendar": "work",
+   "title": "Lab group",
+   "start": "2026-11-17T11:00",
+   "end": "2026-11-17T12:00",
+   "location": "Wet lab seminar space",
+   "with": [
+    "callum",
+    "wen",
+    "gregor"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e15",
+   "calendar": "work",
+   "title": "Supervision: Wen",
+   "start": "2026-11-24T09:30",
+   "end": "2026-11-24T10:15",
+   "location": "Office 3.07",
+   "with": [
+    "wen"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e16",
+   "calendar": "work",
+   "title": "Lab group",
+   "start": "2026-11-24T11:00",
+   "end": "2026-11-24T12:00",
+   "location": "Wet lab seminar space",
+   "with": [
+    "callum",
+    "wen",
+    "gregor"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e17",
+   "calendar": "work",
+   "title": "Supervision: Callum",
+   "start": "2026-11-12T09:30",
+   "end": "2026-11-12T10:30",
+   "location": "Office 3.07",
+   "with": [
+    "callum"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e18",
+   "calendar": "work",
+   "title": "Supervision: Callum",
+   "start": "2026-11-26T09:30",
+   "end": "2026-11-26T10:30",
+   "location": "Office 3.07",
+   "with": [
+    "callum"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e19",
+   "calendar": "work",
+   "title": "Swim",
+   "start": "2026-11-02T07:30",
+   "end": "2026-11-02T08:30",
+   "response": "accepted"
+  },
+  {
+   "id": "e20",
+   "calendar": "work",
+   "title": "Swim",
+   "start": "2026-11-06T07:30",
+   "end": "2026-11-06T08:30",
+   "response": "accepted"
+  },
+  {
+   "id": "e21",
+   "calendar": "work",
+   "title": "Swim",
+   "start": "2026-11-09T07:30",
+   "end": "2026-11-09T08:30",
+   "response": "accepted"
+  },
+  {
+   "id": "e22",
+   "calendar": "work",
+   "title": "Swim",
+   "start": "2026-11-16T07:30",
+   "end": "2026-11-16T08:30",
+   "response": "accepted"
+  },
+  {
+   "id": "e23",
+   "calendar": "work",
+   "title": "Swim",
+   "start": "2026-11-20T07:15",
+   "end": "2026-11-20T08:15",
+   "response": "accepted"
+  },
+  {
+   "id": "e24",
+   "calendar": "work",
+   "title": "Swim",
+   "start": "2026-11-23T07:30",
+   "end": "2026-11-23T08:30",
+   "response": "accepted"
+  },
+  {
+   "id": "e25",
+   "calendar": "work",
+   "title": "Swim",
+   "start": "2026-11-30T07:30",
+   "end": "2026-11-30T08:30",
+   "response": "accepted"
+  },
+  {
+   "id": "e26",
+   "calendar": "work",
+   "title": "Dissertation supervision slots",
+   "start": "2026-11-03T14:00",
+   "end": "2026-11-03T15:00",
+   "location": "Office 3.07",
+   "with": [
+    "Fourth-year students <bl4-dissertations@lothianford.example>"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e27",
+   "calendar": "work",
+   "title": "Dissertation supervision slots",
+   "start": "2026-11-10T14:00",
+   "end": "2026-11-10T15:00",
+   "location": "Office 3.07",
+   "with": [
+    "Fourth-year students <bl4-dissertations@lothianford.example>"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e28",
+   "calendar": "work",
+   "title": "Dissertation supervision slots",
+   "start": "2026-11-17T14:30",
+   "end": "2026-11-17T15:30",
+   "location": "Office 3.07",
+   "with": [
+    "Fourth-year students <bl4-dissertations@lothianford.example>"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e29",
+   "calendar": "work",
+   "title": "Dissertation supervision slots",
+   "start": "2026-11-24T14:00",
+   "end": "2026-11-24T15:00",
+   "location": "Office 3.07",
+   "with": [
+    "Fourth-year students <bl4-dissertations@lothianford.example>"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e30",
+   "calendar": "work",
+   "title": "Research office: bid planning",
+   "start": "2026-11-04T10:00",
+   "end": "2026-11-04T11:00",
+   "location": "Old Library R2",
+   "with": [
+    "siobhan"
+   ],
+   "organizer": "siobhan",
+   "response": "accepted"
+  },
+  {
+   "id": "e31",
+   "calendar": "work",
+   "title": "Yusuf Demir, PhD applicant (video)",
+   "start": "2026-11-05T14:00",
+   "end": "2026-11-05T15:00",
+   "location": "Online",
+   "with": [
+    "yusuf"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e32",
+   "calendar": "work",
+   "title": "Lunch with Bea",
+   "start": "2026-11-09T13:00",
+   "end": "2026-11-09T14:00",
+   "location": "Cafe on Marchbank Street",
+   "with": [
+    "bea"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e33",
+   "calendar": "work",
+   "title": "Callum: thesis timetable",
+   "start": "2026-11-10T15:30",
+   "end": "2026-11-10T16:30",
+   "location": "Office 3.07",
+   "with": [
+    "callum"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e34",
+   "calendar": "work",
+   "title": "Glen Arrick planning",
+   "start": "2026-11-11T14:00",
+   "end": "2026-11-11T14:45",
+   "location": "Wet lab",
+   "with": [
+    "gregor"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e35",
+   "calendar": "work",
+   "title": "Arrick Rivers Trust: bid partners",
+   "start": "2026-11-12T14:00",
+   "end": "2026-11-12T15:30",
+   "location": "Trust office, Kinloch Bridge",
+   "with": [
+    "ailsa"
+   ],
+   "organizer": "ailsa",
+   "response": "accepted"
+  },
+  {
+   "id": "e36",
+   "calendar": "work",
+   "title": "School seminar",
+   "start": "2026-11-13T13:00",
+   "end": "2026-11-13T14:00",
+   "location": "Murchie LT1",
+   "with": [
+    "alasdair"
+   ],
+   "organizer": "alasdair",
+   "response": "accepted"
+  },
+  {
+   "id": "e37",
+   "calendar": "work",
+   "title": "Teaching committee",
+   "start": "2026-11-17T13:00",
+   "end": "2026-11-17T14:15",
+   "location": "Dean's meeting room",
+   "with": [
+    "alasdair"
+   ],
+   "organizer": "alasdair",
+   "response": "accepted"
+  },
+  {
+   "id": "e38",
+   "calendar": "work",
+   "title": "Collect Leila from swimming",
+   "start": "2026-11-17T18:30",
+   "end": "2026-11-17T19:15",
+   "location": "Portmuir Baths",
+   "response": "accepted"
+  },
+  {
+   "id": "e39",
+   "calendar": "work",
+   "title": "Fieldwork: Glen Arrick (all day, no signal)",
+   "start": "2026-11-18",
+   "end": "2026-11-18",
+   "all_day": true,
+   "response": "accepted",
+   "location": "Glen Arrick",
+   "with": [
+    "gregor"
+   ]
+  },
+  {
+   "id": "e40",
+   "calendar": "work",
+   "title": "Dentist",
+   "start": "2026-11-20T09:00",
+   "end": "2026-11-20T09:45",
+   "location": "Comiston Row Dental",
+   "response": "accepted"
+  },
+  {
+   "id": "e41",
+   "calendar": "work",
+   "title": "Department staff meeting",
+   "start": "2026-11-23T14:00",
+   "end": "2026-11-23T15:00",
+   "location": "Murchie 1.01",
+   "with": [
+    "alasdair"
+   ],
+   "organizer": "alasdair",
+   "response": "accepted"
+  },
+  {
+   "id": "e42",
+   "calendar": "work",
+   "title": "Parents' evening (Leila)",
+   "start": "2026-11-24T18:00",
+   "end": "2026-11-24T19:00",
+   "location": "Braidburn Primary",
+   "with": [
+    "tom"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e43",
+   "calendar": "work",
+   "title": "School research committee",
+   "start": "2026-11-25T14:00",
+   "end": "2026-11-25T16:00",
+   "location": "Dean's meeting room",
+   "with": [
+    "alasdair"
+   ],
+   "organizer": "alasdair",
+   "response": "accepted"
+  },
+  {
+   "id": "e44",
+   "calendar": "work",
+   "title": "Train to Manchester",
+   "start": "2026-11-26T14:10",
+   "end": "2026-11-26T17:30",
+   "location": "Waverley station",
+   "with": [
+    "tom"
+   ],
+   "response": "accepted"
+  },
+  {
+   "id": "e45",
+   "calendar": "work",
+   "title": "Parviz's 40th: dinner",
+   "start": "2026-11-26T19:00",
+   "end": "2026-11-26T23:00",
+   "location": "Manchester",
+   "with": [
+    "parviz",
+    "tom"
+   ],
+   "organizer": "parviz",
+   "response": "accepted"
+  },
+  {
+   "id": "e46",
+   "calendar": "work",
+   "title": "Train back to Edinburgh",
+   "start": "2026-11-27T06:10",
+   "end": "2026-11-27T09:30",
+   "location": "Manchester Piccadilly",
+   "response": "accepted"
+  },
+  {
+   "id": "e47",
+   "calendar": "work",
+   "title": "Studentship funding panel",
+   "start": "2026-11-27T10:00",
+   "end": "2026-11-27T12:00",
+   "location": "Old Library R1",
+   "with": [
+    "alasdair"
+   ],
+   "organizer": "alasdair",
+   "response": "accepted"
+  },
+  {
+   "id": "e48",
+   "calendar": "work",
+   "title": "Hold - personal",
+   "start": "2026-12-03",
+   "end": "2026-12-03",
+   "all_day": true,
+   "response": "accepted"
+  },
+  {
+   "id": "hol1",
+   "calendar": "holidays",
+   "title": "First Sunday of Advent",
+   "start": "2026-11-29",
+   "end": "2026-11-29",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol2",
+   "calendar": "holidays",
+   "title": "St Andrew's Day",
+   "start": "2026-11-30",
+   "end": "2026-11-30",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol3",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol4",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol5",
+   "calendar": "holidays",
+   "title": "Boxing Day",
+   "start": "2026-12-26",
+   "end": "2026-12-26",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol6",
+   "calendar": "holidays",
+   "title": "Hogmanay",
+   "start": "2026-12-31",
+   "end": "2026-12-31",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol7",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch1",
+   "calendar": "school",
+   "title": "School photographs",
+   "start": "2026-11-19",
+   "end": "2026-11-19",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch2",
+   "calendar": "school",
+   "title": "P6 winter concert",
+   "start": "2026-12-10",
+   "end": "2026-12-10",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch3",
+   "calendar": "school",
+   "title": "Last day of term: school closes at 12:00",
+   "start": "2026-12-18",
+   "end": "2026-12-18",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch4",
+   "calendar": "school",
+   "title": "Spring term starts",
+   "start": "2027-01-05",
+   "end": "2027-01-05",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "Budget justification",
+   "start": "2026-11-17T15:30",
+   "minutes": 100,
+   "task": "t1"
+  },
+  {
+   "id": "b2",
+   "title": "Read Callum's chapter",
+   "start": "2026-11-19T08:30",
+   "minutes": 120,
+   "task": "t5"
+  },
+  {
+   "id": "b3",
+   "title": "Essay marking",
+   "start": "2026-11-20T10:30",
+   "minutes": 90,
+   "task": "t9"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "title": "Bid: numbers",
+   "body": "Total ask **£386,450** over 36 months.\n\n- Postdoc, 30 months\n- eDNA sampling and sequencing £18,200\n- Travel inc. two visits to Utrecht £4,800\n- Trust in kind: volunteer days (Ailsa says 140)",
+   "created": "2026-11-04T11:30"
+  },
+  {
+   "id": "n2",
+   "title": "Talks",
+   "body": "No fee for community groups. It's part of the job. Travel only if it's a long way and they offer.",
+   "created": "2026-10-06T21:00"
+  },
+  {
+   "id": "n3",
+   "title": "Callum, things to remember",
+   "body": "Funding stops end of March. January submission possible **if** chapter 4 holds up. Say what happens next, every time.",
+   "created": "2026-11-10T16:45"
+  },
+  {
+   "id": "n4",
+   "title": "3rd",
+   "body": "Nobody but Tom. Talk: 20 min on where the lab goes next. Ask about moving a PhD student across. Early flight.",
+   "created": "2026-10-30T22:10"
+  },
+  {
+   "id": "n5",
+   "title": "January",
+   "body": "If Alasdair asks again about the first-year course: what comes off? BL4040 marking? The admissions role? Don't say yes in the corridor.",
+   "created": "2026-11-06T18:00"
+  },
+  {
+   "id": "n6",
+   "title": "Glen Arrick",
+   "body": "No signal past the cattle grid. Upper gate is locked in winter; factor has the code. Six sites, start with the two above the old weir.",
+   "created": "2026-11-11T14:50"
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m1",
+   "event": "e33",
+   "body": "Callum wants January. Talked through chapters 2 and 3, both close.\n\n## Next steps\n- Callum to send chapter 4 by Monday 16\n- Me: draft a dated route to submission"
+  },
+  {
+   "id": "m2",
+   "event": "e34",
+   "body": "Six sites on the 18th. Gregor drives.\n\n## Next steps\n- Gregor: book minibus, order pots\n- Me: gate code from the factor"
+  },
+  {
+   "id": "m3",
+   "event": "e35",
+   "body": "Ailsa happy to be a named partner, offers volunteer days. Letter to follow by Friday.\n\n## Next steps\n- Ailsa: letter\n- Me: send her the public summary"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "agreed": true,
+   "body": "- Bid first: budget justification and both letters to Siobhan before Wednesday (field all day), submit Friday\n- Callum: read chapter 4, see him Thursday\n- Answer Okonjo, Lorna, Yusuf\n- Swim Monday and Friday"
+  }
+ ]
+}

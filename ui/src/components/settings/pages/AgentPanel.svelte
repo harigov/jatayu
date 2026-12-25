@@ -30,7 +30,7 @@
   import SubTabs from '../../ui/SubTabs.svelte'
   import Advanced from '../Advanced.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
-  import InfoTip from '../InfoTip.svelte'
+  import InfoTip from '../../ui/InfoTip.svelte'
   import LinkRow from '../LinkRow.svelte'
   import NumberRow from '../NumberRow.svelte'
   import SettingsSection from '../SettingsSection.svelte'
@@ -154,32 +154,32 @@
 {:else if !settings}
   <Loading centred />
 {:else}
-  <div class="set-card top">
-    <!-- The one switch that sends what was written to a computer its owner
-         does not run, so where it goes is said beside it. -->
-    <SwitchRow
-      label="Use Assistant"
-      hint={local
-        ? 'Your models run on this computer, so they send nothing out.'
-        : 'What you ask, and what Jatayu reads to answer, goes to your AI provider.'}
-      checked={settings.enabled}
-      onchange={(enabled: boolean) => change({ enabled })}
-    />
-    <LinkRow
-      label="Model"
-      hint={!models.settings || models.usable('medium')
-        ? 'The Everyday model. Change it in Models.'
-        : 'Add an API key to start.'}
-      value={models.settings
-        ? `${models.settings.medium.model} at ${providerLabel(models.settings.medium.baseUrl)}`
-        : null}
-      tab="models"
-    />
-  </div>
-
   <SubTabs {tabs} bind:value={() => sub, (v: string) => (picked = v)} label="Assistant sections" />
 
   {#if sub === 'who'}
+    <div class="set-card top">
+      <!-- The one switch that sends what was written to a computer its owner
+           does not run, so where it goes is said beside it. -->
+      <SwitchRow
+        label="Use Assistant"
+        hint={local
+          ? 'Your models run on this computer, so they send nothing out.'
+          : 'What you ask, and what Jatayu reads to answer, goes to your AI provider.'}
+        checked={settings.enabled}
+        onchange={(enabled: boolean) => change({ enabled })}
+      />
+      <LinkRow
+        label="Model"
+        hint={!models.settings || models.usable('medium')
+          ? 'The Everyday model. Change it in Models.'
+          : 'Add an API key to start.'}
+        value={models.settings
+          ? `${models.settings.medium.model} at ${providerLabel(models.settings.medium.baseUrl)}`
+          : null}
+        tab="models"
+      />
+    </div>
+
     <SettingsSection
       title="Personality"
       note="How you want Jatayu to talk and behave. Sent with every message."

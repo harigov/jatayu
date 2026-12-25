@@ -1,7 +1,12 @@
-//! The sync: what the phone has seen, sent to the computer it is paired with,
-//! and the computer's limits handed to the guard.
+//! The sync: what the phone has seen, sent to the vault it uses, and that
+//! vault's limits handed to the guard.
 //!
-//! Three steps, in this order, each only when the person turned it on here:
+//! The vault is on the computer this phone is paired with, or on the phone
+//! itself (`docs/plans/phone-own-vault.md`); [`Holder`] is which, and every
+//! step asks it the same things the same way. Where the rest of this module
+//! says "the computer", a phone with a vault of its own is both ends.
+//!
+//! Four steps, in this order, each only when the person turned it on here:
 //!
 //! 1. **Usage.** The runs of apps in front since the cursor (a week back the
 //!    first time) are read, cut into heartbeats ([`super::beats`]) and sent
@@ -24,6 +29,8 @@
 //!    a batch the computer did not take is read again. A sync that found
 //!    nothing new sends an empty batch every few hours, so the computer does
 //!    not take a phone that syncs for one that has gone quiet.
+//! 4. **Calendars** (iPhone). Those the person ticked, each read whole and
+//!    sent when something on it changed ([`super::calendars_shell`]).
 //!
 //! A failure is kept per feature in `phone.json` for the settings page, as a
 //! sentence, and never raised: the sync runs on a timer with nobody to raise
@@ -47,6 +54,7 @@ use jatayu_server::client::RemoteClient;
 use jatayu_service::Ctx;
 use jatayu_service::domains::health::PAUSED_PHONE_SOURCE;
 use jatayu_service::error::{CommandError, CommandResult, codes};
+use jatayu_service::service::Service;
 use jiff::Timestamp;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -55,8 +63,7 @@ use super::beats::{self, Run};
 use super::config::{FILE, Feature, PhoneConfig, UsageSent};
 use super::native::{NATIVE_LIMIT, ask, native_error};
 use super::platform;
-use super::status::said;
-use crate::remote::Session;
+use super::status;
 use crate::state::{AppState, SessionHandle};
 
 /// How long after start the first sync waits: past the reconnection to the
@@ -97,6 +104,82 @@ const ORIGIN: &str = "phone-sync";
 
 fn ctx() -> Ctx {
     Ctx::window(ORIGIN)
+}
+
+/// Who holds the vault this phone sends to. Not [`crate::remote::Session`],
+/// whose remote half is a session with its event stream: a background pass
+/// resumes a pairing as a bare client.
+#[derive(Clone)]
+pub(super) enum Holder {
+    /// This phone, which keeps a vault of its own.
+    Here(Arc<Service>),
+    /// The computer it is paired with.
+    Computer(Arc<RemoteClient>),
+}
+
+impl Holder {
+    fn of(session: &SessionHandle) -> Self {
+        match session {
+            SessionHandle::Local(service) => Holder::Here(service.clone()),
+            SessionHandle::Remote(remote) => Holder::Computer(remote.client.clone()),
+        }
+    }
+
+    /// What the cursors in `phone.json` belong to (`PhoneConfig::server`): a
+    /// pairing's id, or this phone's own vault by the id in its header -- not
+    /// by its folder, whose path changes when iOS updates the app. None on
+    /// the setup screen, where there is no vault yet.
+    pub(super) fn id(&self) -> Option<String> {
+        match self {
+            Holder::Here(service) => {
+                let vault = service.get()?;
+                Some(match vault.vault_id() {
+                    Some(id) => format!("here:{id}"),
+                    None => "here".to_string(),
+                })
+            }
+            Holder::Computer(client) => Some(client.connection().id.clone()),
+        }
+    }
+
+    pub(super) fn here(&self) -> bool {
+        matches!(self, Holder::Here(_))
+    }
+
+    /// Which copy of this phone's own vault it is (`PhoneConfig::copy`): its
+    /// folder's name, which unlike the path stays when iOS updates the app.
+    /// Empty for a computer's, which does not say.
+    fn copy(&self) -> String {
+        let Holder::Here(service) = self else { return String::new() };
+        let vault = service.get();
+        let folder = vault.as_ref().and_then(|vault| vault.path().file_name());
+        folder.map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
+    pub(super) async fn call(&self, name: &str, args: Value) -> CommandResult<Value> {
+        match self {
+            Holder::Here(service) => service.call(ctx(), name, args).await,
+            Holder::Computer(client) => client.call(&ctx(), name, args).await,
+        }
+    }
+
+    /// A failure, as the settings page says it.
+    pub(super) fn said(&self, error: &CommandError) -> String {
+        if self.here() { status::said_here(error) } else { status::said(error) }
+    }
+}
+
+/// Who holds the vault the app is looking at.
+pub(super) fn holder(app: &AppHandle) -> Holder {
+    Holder::of(&app.state::<AppState>().session())
+}
+
+/// What to say to somebody turning something on with no vault to send it to.
+pub(super) fn no_vault() -> CommandError {
+    CommandError::new(
+        codes::NO_VAULT,
+        "Set Jatayu up on this phone first, or connect it to your computer",
+    )
 }
 
 /// The phone's own half, held in the app's state for the life of the process.
@@ -143,6 +226,16 @@ impl Shell {
     /// The notifications' gate, held: see the field.
     pub(super) async fn hold_notify(&self) -> tokio::sync::MutexGuard<'_, ()> {
         self.notify_gate.lock().await
+    }
+
+    /// The sync lock, held: see the field.
+    pub(super) async fn hold_sync(&self) -> tokio::sync::MutexGuard<'_, u64> {
+        self.finished.lock().await
+    }
+
+    /// The same, or nothing when a sync is running.
+    pub(super) fn try_hold_sync(&self) -> Option<tokio::sync::MutexGuard<'_, u64>> {
+        self.finished.try_lock().ok()
     }
 
     /// The guard's switch, held: see the field.
@@ -249,13 +342,18 @@ pub(super) async fn sync(app: &AppHandle) {
 }
 
 async fn run(app: &AppHandle, shell: &Shell) {
+    let holder = holder(app);
     // On the setup screen, paired with nothing: there is nowhere to send
     // anything, and the guard keeps whatever it was last given.
-    let SessionHandle::Remote(remote) = app.state::<AppState>().session() else { return };
-    let server = remote.client.connection().id.clone();
-    adopt(app, shell, &server).await;
-    let client = remote.client.clone();
-    let session = Session::Remote(remote);
+    let Some(server) = holder.id() else { return };
+    // This phone's own vault, waiting for its password: nothing to say on a
+    // settings page nobody can open until it is typed.
+    if let Holder::Here(service) = &holder
+        && !service.get().is_some_and(|vault| vault.is_unlocked())
+    {
+        return;
+    }
+    adopt(app, shell, &holder, &server).await;
     let config = shell.snapshot();
     // Asked once for the whole sync, to say "not allowed" in a sentence of
     // ours rather than as whatever the read would fail with. Unknown when
@@ -270,11 +368,11 @@ async fn run(app: &AppHandle, shell: &Shell) {
     };
 
     if config.usage {
-        let result = usage(app, shell, &session, native.as_ref()).await;
+        let result = usage(app, shell, &holder, native.as_ref()).await;
         note(shell, Feature::Usage, result);
     }
     if config.guard {
-        let result = guard(app, shell, &session).await;
+        let result = guard(app, shell, &holder).await;
         note(shell, Feature::Guard, result);
     } else {
         // Told every time, not only when it seems to be running: the native
@@ -298,7 +396,7 @@ async fn run(app: &AppHandle, shell: &Shell) {
         }
     }
     if config.health {
-        let result = health(app, shell, &client, native.as_ref(), None, false).await;
+        let result = health(app, shell, &holder, native.as_ref(), None, false).await;
         // Turned off by hand while this ran -- which paused the source on the
         // computer and cleared the last error -- how it ended is nothing to
         // show any more, least of all a batch refused because the source had
@@ -313,6 +411,7 @@ async fn run(app: &AppHandle, shell: &Shell) {
             }
         }
     }
+    super::calendars_shell::step(app, shell, &holder, None).await;
 }
 
 /// Keep what became of `feature`'s step for the settings page, and say a
@@ -331,9 +430,11 @@ fn note_err(shell: &Shell, feature: Feature, error: String) {
 }
 
 /// Record a background Health failure on the settings page, when there is a
-/// Shell to hold it.
+/// Shell to hold it and Health is on.
 pub(super) fn note_health_failure(app: &AppHandle, error: String) {
-    if let Some(shell) = app.try_state::<Shell>() {
+    if let Some(shell) = app.try_state::<Shell>()
+        && shell.snapshot().health
+    {
         note_err(shell.inner(), Feature::Health, error);
     }
 }
@@ -359,9 +460,16 @@ pub(crate) fn note_forgotten(app: &AppHandle, id: &str) {
 /// Make the settings' cursors belong to the computer this phone is connected
 /// to now, starting them over when they belonged to another pairing -- the
 /// native side's health reading too, since the source it will send to has
-/// none of what was read for the old one.
-async fn adopt(app: &AppHandle, shell: &Shell, server: &str) {
-    if shell.change_quietly(|c| c.adopt_server(server)) {
+/// none of what was read for the old one. A backup of this phone's own vault
+/// brought back starts them over too ([`PhoneConfig::adopt_copy`]).
+pub(super) async fn adopt(app: &AppHandle, shell: &Shell, holder: &Holder, server: &str) {
+    let copy = holder.copy();
+    let (paired, restored) =
+        shell.change_quietly(|c| (c.adopt_server(server), c.adopt_copy(&copy)));
+    if restored {
+        tracing::info!("phone: another copy of the vault; everything is sent again");
+    }
+    if paired {
         tracing::info!("phone: a new pairing; usage and health start over");
         if let Err(e) = reset_health(app).await {
             tracing::warn!(error = %e, "phone: health reading could not be started over");
@@ -373,7 +481,7 @@ async fn adopt(app: &AppHandle, shell: &Shell, server: &str) {
 async fn usage(
     app: &AppHandle,
     shell: &Shell,
-    session: &Session,
+    holder: &Holder,
     native: Option<&NativeStatus>,
 ) -> Result<(), String> {
     if let Some(native) = native {
@@ -401,7 +509,7 @@ async fn usage(
     let beats = beats::heartbeats(runs, read.now_ms);
     for batch in beats::batches(&beats) {
         let args = json!({ "device": device, "collector": platform::NAME, "beats": batch });
-        session.call(ctx(), "record_screen_time", args).await.map_err(|e| said(&e))?;
+        holder.call("record_screen_time", args).await.map_err(|e| holder.said(&e))?;
     }
     let sent = UsageSent {
         server: &config.server,
@@ -418,9 +526,9 @@ async fn usage(
 }
 
 /// Step 2: the computer's limits, handed to the guard.
-async fn guard(app: &AppHandle, shell: &Shell, session: &Session) -> Result<(), String> {
+async fn guard(app: &AppHandle, shell: &Shell, holder: &Holder) -> Result<(), String> {
     let answer =
-        session.call(ctx(), "screen_time_collector", json!({})).await.map_err(|e| said(&e))?;
+        holder.call("screen_time_collector", json!({})).await.map_err(|e| holder.said(&e))?;
     // Passed through as the vault keeps them: the native side reads what it
     // enforces, and a field added to a limit later reaches it untouched.
     // A computer on a build from before limits answers without the key at
@@ -470,7 +578,7 @@ fn phone_err(error: PhoneError, background: bool) -> HealthError {
 async fn health(
     app: &AppHandle,
     shell: &Shell,
-    client: &RemoteClient,
+    holder: &Holder,
     native: Option<&NativeStatus>,
     deadline: Option<tokio::time::Instant>,
     background: bool,
@@ -492,7 +600,7 @@ async fn health(
     // itself counts as somebody at the vault there, and a phone asking every
     // ten minutes would keep the vault from ever locking itself.
     if config.health_paused {
-        return Err(HealthError::Sentence(platform::HEALTH_PAUSED.to_string()));
+        return Err(HealthError::Sentence(paused_words(holder)));
     }
     let source = match config.health_source {
         Some(source) => source,
@@ -502,11 +610,11 @@ async fn health(
         // reading has started over for it.
         None => {
             let bound =
-                connect(shell, client).await.map_err(|e| HealthError::Sentence(said(&e)))?;
+                connect(shell, holder).await.map_err(|e| HealthError::Sentence(holder.said(&e)))?;
             reset_health(app).await.map_err(|e| phone_err(e, background))?;
             keep_source(shell, &config.server, &bound.id);
             if bound.paused {
-                return Err(HealthError::Sentence(paused(shell)));
+                return Err(HealthError::Sentence(paused(shell, holder)));
             }
             bound.id
         }
@@ -534,7 +642,7 @@ async fn health(
         for call in super::health::chunks(read.batch, super::health::CHUNK) {
             let has_doses =
                 call.get("doses").and_then(Value::as_array).is_some_and(|d| !d.is_empty());
-            let n = send(app, shell, client, &source, call, background).await?;
+            let n = send(app, shell, holder, &source, call, background).await?;
             if has_doses {
                 unmatched += n;
                 shell.change_quietly(|c| c.health_unmatched_doses = unmatched);
@@ -564,7 +672,7 @@ async fn health(
         && !deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline)
         && super::health::heartbeat_due(shell.snapshot().health_heard_at, Timestamp::now())
     {
-        send(app, shell, client, &source, super::health::empty(platform::NAME), background).await?;
+        send(app, shell, holder, &source, super::health::empty(platform::NAME), background).await?;
     }
     Ok(())
 }
@@ -574,34 +682,39 @@ async fn health(
 async fn send(
     app: &AppHandle,
     shell: &Shell,
-    client: &RemoteClient,
+    holder: &Holder,
     source: &str,
     batch: Value,
     background: bool,
 ) -> Result<u64, HealthError> {
     let args = json!({ "sourceId": source, "batch": batch });
-    match client.call(&ctx(), "record_phone_health", args).await {
+    match holder.call("record_phone_health", args).await {
         Ok(report) => {
             shell.change_quietly(|c| c.health_heard_at = Some(Timestamp::now()));
             Ok(report.get("dosesUnmatched").and_then(Value::as_u64).unwrap_or(0))
         }
         Err(e) if e.code == codes::NOT_FOUND || e.code == codes::FORBIDDEN => {
-            Err(HealthError::Sentence(gone(app, shell, source).await))
+            Err(HealthError::Sentence(gone(app, shell, holder, source).await))
         }
         Err(e) if e.code == codes::INVALID && e.message == PAUSED_PHONE_SOURCE => {
-            Err(HealthError::Sentence(paused(shell)))
+            Err(HealthError::Sentence(paused(shell, holder)))
         }
         Err(e) if e.code == codes::LOCKED && background => Err(HealthError::Quiet),
-        Err(e) => Err(HealthError::Sentence(said(&e))),
+        Err(e) => Err(HealthError::Sentence(holder.said(&e))),
     }
 }
 
 /// The computer refused a batch because this phone's source is paused there:
 /// remembered, so the timer's syncs stop reading batches only to have them
 /// refused. Answers what the settings page says.
-fn paused(shell: &Shell) -> String {
+fn paused(shell: &Shell, holder: &Holder) -> String {
     shell.change_quietly(|c| c.health_paused = true);
-    platform::HEALTH_PAUSED.to_string()
+    paused_words(holder)
+}
+
+fn paused_words(holder: &Holder) -> String {
+    let words = if holder.here() { platform::HEALTH_PAUSED_HERE } else { platform::HEALTH_PAUSED };
+    words.to_string()
 }
 
 /// The source this phone sent to was deleted on the computer, or bound to
@@ -610,7 +723,7 @@ fn paused(shell: &Shell) -> String {
 /// rather than quietly binding a new source the person just deleted. Turning
 /// Health on again binds a new one, and reads everything from the start.
 /// Answers what the settings page says.
-async fn gone(app: &AppHandle, shell: &Shell, source: &str) -> String {
+async fn gone(app: &AppHandle, shell: &Shell, holder: &Holder, source: &str) -> String {
     tracing::info!("phone: health source gone; Health is off");
     shell.change_quietly(|c| {
         if c.health_source.as_deref() == Some(source) {
@@ -624,13 +737,18 @@ async fn gone(app: &AppHandle, shell: &Shell, source: &str) -> String {
     if let Err(e) = reset_health(app).await {
         tracing::warn!(error = %e, "phone: health reading could not be started over");
     }
-    platform::HEALTH_SOURCE_GONE.to_string()
+    let words = if holder.here() {
+        platform::HEALTH_SOURCE_GONE_HERE
+    } else {
+        platform::HEALTH_SOURCE_GONE
+    };
+    words.to_string()
 }
 
 /// The source `id` as the computer holds it now (a `HealthSource`, as JSON),
 /// or none when it holds no such source.
-async fn held_source(client: &RemoteClient, id: &str) -> CommandResult<Option<Value>> {
-    let sources = client.call(&ctx(), "list_health_sources", json!({})).await?;
+async fn held_source(holder: &Holder, id: &str) -> CommandResult<Option<Value>> {
+    let sources = holder.call("list_health_sources", json!({})).await?;
     let held = sources
         .as_array()
         .into_iter()
@@ -652,10 +770,10 @@ struct Bound {
 /// Bind a Health source to this phone on the computer it is connected to --
 /// the one already bound to it, or a new one. Not kept here: see
 /// [`keep_source`].
-async fn connect(shell: &Shell, client: &RemoteClient) -> CommandResult<Bound> {
+async fn connect(shell: &Shell, holder: &Holder) -> CommandResult<Bound> {
     let name = shell.device(&shell.snapshot());
     let args = json!({ "connector": platform::CONNECTOR, "name": name });
-    let answer = client.call(&ctx(), "connect_phone_health", args).await?;
+    let answer = holder.call("connect_phone_health", args).await?;
     let id = answer
         .get("id")
         .and_then(Value::as_str)
@@ -706,9 +824,10 @@ pub(super) async fn reset_health_kind(app: &AppHandle, kind: &str) -> CommandRes
     Ok(())
 }
 
-/// Turning Health on: bind a source on the computer this phone is connected
-/// to, now, so the person learns at once that it cannot be done (the vault
-/// locked, nothing paired) rather than from the sync's last error later.
+/// Turning Health on: bind a source in the vault this phone uses -- its own,
+/// or the one on the computer it is connected to -- now, so the person learns
+/// at once that it cannot be done (the vault locked, nothing paired) rather
+/// than from the sync's last error later.
 /// The computer resumes the source if it was paused, as turning Health off
 /// left it.
 ///
@@ -716,18 +835,13 @@ pub(super) async fn reset_health_kind(app: &AppHandle, kind: &str) -> CommandRes
 /// read made for the old source after this started the reading over for the
 /// new one, and the new source would never get the data before it.
 pub(super) async fn connect_now(app: &AppHandle) -> CommandResult<()> {
-    let SessionHandle::Remote(remote) = app.state::<AppState>().session() else {
-        return Err(CommandError::new(
-            codes::NO_VAULT,
-            "This phone isn’t connected to a computer yet",
-        ));
-    };
+    let holder = holder(app);
+    let Some(server) = holder.id() else { return Err(no_vault()) };
     let shell = app.state::<Shell>();
-    let _not_beside_a_sync = shell.finished.lock().await;
-    let server = remote.client.connection().id.clone();
-    adopt(app, &shell, &server).await;
+    let _not_beside_a_sync = shell.hold_sync().await;
+    adopt(app, &shell, &holder, &server).await;
     let config = shell.snapshot();
-    let bound = connect(&shell, &remote.client).await?;
+    let bound = connect(&shell, &holder).await?;
     if config.health_source.as_deref() != Some(bound.id.as_str()) {
         reset_health(app).await.map_err(native_error)?;
         keep_source(&shell, &config.server, &bound.id);
@@ -742,8 +856,8 @@ pub(super) async fn connect_now(app: &AppHandle) -> CommandResult<()> {
 /// the phone whether or not this worked, and a source left unpaused costs
 /// the person a notice, not their data.
 pub(super) async fn pause_source(app: &AppHandle, id: &str) {
-    let SessionHandle::Remote(remote) = app.state::<AppState>().session() else { return };
-    match tokio::time::timeout(PAUSE_LIMIT, pause(&remote.client, id)).await {
+    let holder = holder(app);
+    match tokio::time::timeout(PAUSE_LIMIT, pause(&holder, id)).await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => tracing::info!(code = %e.code, "phone: the health source was not paused"),
         Err(_) => tracing::info!("phone: the computer did not pause the health source in time"),
@@ -752,77 +866,84 @@ pub(super) async fn pause_source(app: &AppHandle, id: &str) {
 
 /// `id` paused on the computer, as its card there pauses it. A source the
 /// computer no longer holds has nothing to pause.
-async fn pause(client: &RemoteClient, id: &str) -> CommandResult<()> {
-    let Some(mut held) = held_source(client, id).await? else { return Ok(()) };
+async fn pause(holder: &Holder, id: &str) -> CommandResult<()> {
+    let Some(mut held) = held_source(holder, id).await? else { return Ok(()) };
     if is_paused(&held) {
         return Ok(());
     }
     if let Some(fields) = held.as_object_mut() {
         fields.insert("paused".to_string(), Value::Bool(true));
     }
-    client.call(&ctx(), "save_health_source", json!({ "source": held })).await?;
+    holder.call("save_health_source", json!({ "source": held })).await?;
     Ok(())
 }
 
-/// Sync Health only, headlessly, for one background wake: uses a `RemoteClient`
-/// resumed for this pass, never `state.connect` or a device-key unlock. Holds
-/// the sync lock with `try_lock` only so it never interleaves a foreground
-/// sync's cursor, and leaves the foreground counters alone.
-pub(super) async fn sync_health_headless(
+/// Sync the calendars and Health only, headlessly, for one background wake:
+/// into this phone's own vault, or over a `RemoteClient` resumed for this
+/// pass, never `state.connect` or a device-key unlock. The calendars first:
+/// they are read in a moment and seldom sent, and Health takes whatever time
+/// there is. Holds the sync lock with `try_lock` only so it never interleaves
+/// a foreground sync's cursor, and leaves the foreground counters alone.
+pub(super) async fn sync_headless(
     app: &AppHandle,
-    client: Arc<RemoteClient>,
+    holder: Holder,
     deadline: tokio::time::Instant,
 ) -> bool {
     let Some(shell) = app.try_state::<Shell>() else { return false };
     let shell = shell.inner();
     let Ok(_not_beside_a_sync) = shell.finished.try_lock() else {
-        tracing::debug!("phone: background health pass skipped beside a sync");
+        tracing::debug!("phone: background sync skipped beside another");
         return true;
     };
     let config = shell.snapshot();
-    if !config.health
-        || config.health_paused
-        || config.disconnected
-        || config.health_source.is_none()
+    let health_on = config.health && !config.health_paused && config.health_source.is_some();
+    if (config.disconnected && !holder.here()) || (!health_on && config.calendars.chosen.is_empty())
     {
         return true;
     }
     // `status` is idle-exempt and tells us whether the computer's vault is
-    // open before reading Health (or resetting the idle lock timer).
-    match client.call(&ctx(), "status", json!({})).await {
+    // open before reading anything (or resetting the idle lock timer).
+    match holder.call("status", json!({})).await {
         Ok(status) => {
             if status.get("unlocked").and_then(Value::as_bool) != Some(true) {
-                tracing::debug!("phone: background health pass skipped while the vault is locked");
+                tracing::debug!("phone: background sync skipped while the vault is locked");
                 return true;
             }
         }
         Err(e) if crate::phone::plan::quiet_error(&e.code) => return true,
         Err(e) => {
-            note_err(shell, Feature::Health, said(&e));
+            if health_on {
+                note_err(shell, Feature::Health, holder.said(&e));
+            }
             return false;
         }
     }
-    let server = client.connection().id.clone();
-    adopt(app, shell, &server).await;
+    let Some(server) = holder.id() else { return true };
+    adopt(app, shell, &holder, &server).await;
+    let calendars = super::calendars_shell::step(app, shell, &holder, Some(deadline)).await;
+    // Turned off by a new pairing just now, too.
+    if !health_on || !shell.snapshot().health {
+        return calendars;
+    }
     let status =
         ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().status().await }).await;
     let native = match status {
         Ok(native) => Some(native),
-        Err(PhoneError::Locked(_)) => return true,
+        Err(PhoneError::Locked(_)) => return calendars,
         Err(e) => {
             note_err(shell, Feature::Health, e.to_string());
             return false;
         }
     };
-    match health(app, shell, &client, native.as_ref(), Some(deadline), true).await {
+    match health(app, shell, &holder, native.as_ref(), Some(deadline), true).await {
         Ok(()) => {
             let now = shell.snapshot();
             if now.health || now.health_source.is_none() {
                 note(shell, Feature::Health, Ok(()));
             }
-            true
+            calendars
         }
-        Err(HealthError::Quiet) => true,
+        Err(HealthError::Quiet) => calendars,
         Err(HealthError::Sentence(error)) => {
             let now = shell.snapshot();
             if now.health || now.health_source.is_none() {

@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
   import { api } from '../../lib/api'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import { sentence } from '../../lib/settings/backup'
   import { meetings } from '../../lib/meetings/meetings.svelte'
   import {

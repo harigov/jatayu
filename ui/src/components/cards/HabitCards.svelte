@@ -12,7 +12,7 @@
   import type { Widget } from '../../lib/boards/dashboard'
   import type { Tracker } from '../../lib/types'
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   const { widget }: { widget: Widget } = $props()
 

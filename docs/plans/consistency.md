@@ -64,6 +64,19 @@ The same meaning has the same icon and the same words everywhere:
 | Narrow             | `filter`  | Filter                             |
 | Order              | `sort`    | Sort                               |
 
+## Fields
+
+- **A date** is `DateField`, **a time** `TimeField`, the two together
+  `DateTimeField` (`components/ui/`). They hold what the browser's own did:
+  `YYYY-MM-DD`, `HH:MM`, or both with a `T`. `field` beside other fields,
+  `field-quiet` in a row of facts. Never `<input type="date">`:
+  `scripts/consistency.test.mjs` refuses it, and the week, the month and the
+  time with it.
+- **A list to choose from, a tick, a number, a search, a long text** is the bare
+  element, which `styles/controls.css` draws. No chevron, spinner or grip of a
+  component's own.
+- **A fact of an open thing** is a `Prop` in a `.props`.
+
 ## A few choices
 
 `<Segmented value={…} options={…} onchange={…} label="…" />`,
@@ -112,6 +125,14 @@ the end of the row is in that menu, and the same menu answers a right-click.
 - `components/ui/SearchList.svelte` is a field that narrows the list under it,
   with the arrows, Enter and Escape. The two category pickers are its rows in a
   `Popover`. Not for suggestions under a field that keeps what is typed.
+- What is opened from inside a popover or a dialog, and drawn outside it, says
+  whose it is (`ownedBy`, `lib/ui/dismiss.ts`), so a press in it does not close
+  what it came from. `lib/ui/floating.ts` places it, and keeps it on the screen.
+- **A button's menu** hangs under the button (`menu.show(event, items)` finds the
+  button that was pressed); the menu of a right-click opens at the pointer.
+- **A menu on a phone** never opens a second one beside itself: a submenu takes
+  the first one's place, with the way back on top, and a menu of more than seven
+  rows comes up from the foot of the screen (`MenuPanel`).
 
 ## Dialogs
 
@@ -128,6 +149,8 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
   Ctrl/Cmd Enter presses it, from any field.
 - **On a phone** a medium or large sheet is as wide as the screen and its footer
   stands above the keyboard.
+- **From a sidebar** a sheet is drawn over the window by itself (`outOfSidebar`,
+  `lib/ui/portal.ts`): a sidebar slides, and would take it along.
 - **Not losing work**: a long form somebody fills in over minutes passes
   `scrimCloses={false}`, so a press beside it does not throw it away. While
   something is under way that must not be cut short (signing in, importing), a
@@ -163,11 +186,15 @@ Escape, the scrim, the close button and a phone's back all do the same thing.
   `lib/ui/chart-scale.ts`.
 - Nothing to show is `EmptyState`: one sentence for what is not here, one for what
   to do about it, at most one button. Loading is `Loading`, never a blank pane.
-- A page of cards in one column takes `page-column` (`app.css`); a screen that
-  wants them closer sets `gap` itself. Words only a screen reader hears are
-  `.sr-only`.
-- A section label is `.eyebrow`. A page's column is `--page-w` or `--page-w-wide`,
-  a rail beside a list `--detail-w`, a list beside a page `--list-w`.
+- The element that holds a page's title row and its content is a `column-page`,
+  and the content a `page-column` (`app.css`), with `narrow` for forms, settings
+  and names with values. The two have the same edges at any width; no component
+  says a page's width itself. A screen that wants its cards closer sets `gap`.
+  Words only a screen reader hears are `.sr-only`.
+- **An opened thing has one row over it.** Its action pane says `title` and
+  `detail` where the page does not, and the page's `ListBar` is not drawn over it.
+- A section label is `.eyebrow`. A rail beside a list is `--detail-w`, a list
+  beside a page `--list-w`, Mail's `--mail-list-w`.
 - How things look -- which weight, which grey, where the accent goes, what gets a
   box -- is [design-language.md](design-language.md).
 - Sizes and colours come from the tokens in `theme.css`. No pixel font sizes, no

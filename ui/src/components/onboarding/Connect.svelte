@@ -514,6 +514,35 @@
     min-width: 0;
   }
 
+  /* The card is Settings' own, so the computers in it are rows told apart by
+     a line, not boxes, and what is typed to join one is under its own. */
+  .connect.in-settings .nearby,
+  .connect.in-settings .known {
+    gap: 0;
+  }
+  .connect.in-settings .known li + li,
+  .connect.in-settings .nearby .row + .row {
+    border-top: 1px solid var(--border);
+  }
+  .connect.in-settings .row {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding-inline: 0;
+  }
+  .connect.in-settings .row:hover:not(:disabled) {
+    border-radius: var(--radius-sm);
+    background: var(--bg-hover);
+    box-shadow: 0 0 0 6px var(--bg-hover);
+  }
+  .connect.in-settings .row.picked .name {
+    color: var(--accent);
+  }
+  .connect.in-settings :is(.way, form) {
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
+  }
+
   .lead,
   .caveat {
     margin: 0;

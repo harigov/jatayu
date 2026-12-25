@@ -17,7 +17,6 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { taskMenu } from '../../lib/shell/menus'
-  import { lateLabel } from '../../lib/todo/tasklist'
   import { proposals, recordAs } from '../../lib/assistant/proposals.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -56,7 +55,12 @@
   // is the tab that is lit, and a tab is also how to get to another.
 
   let strip = $state<HTMLElement | null>(null)
+  let tabs = $state<HTMLElement | null>(null)
   let showing = $state(0)
+
+  $effect(() => {
+    tabs?.children[showing]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
 
   function onStrip() {
     if (strip) showing = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth))
@@ -142,7 +146,7 @@
 </script>
 
 {#if phone.on}
-  <div class="colbar" role="tablist" aria-label="Columns">
+  <div class="colbar" role="tablist" aria-label="Columns" bind:this={tabs}>
     {#each todo.columns as status, i (status)}
       <button
         class="coltab"
@@ -157,6 +161,20 @@
     {/each}
   </div>
 {/if}
+
+<!-- Where a new card is typed: under the column's heading, or on a phone,
+     which has no heading, where its "Add to …" row is. -->
+{#snippet adder(status: TaskStatus)}
+  <div class="adder">
+    <QuickAdd
+      {status}
+      placeholder="Add to {LABELS[status]}"
+      autofocus
+      compact
+      onclose={() => (adding = null)}
+    />
+  </div>
+{/snippet}
 
 <div class="scroll board" bind:this={strip} data-key-list onscroll={phone.on ? onStrip : undefined}>
   {#each todo.columns as status (status)}
@@ -185,16 +203,8 @@
         />
       </header>
 
-      {#if adding === status}
-        <div class="adder">
-          <QuickAdd
-            {status}
-            placeholder="Add to {LABELS[status]}"
-            autofocus
-            compact
-            onclose={() => (adding = null)}
-          />
-        </div>
+      {#if adding === status && !phone.on}
+        {@render adder(status)}
       {/if}
 
       <div class="cards">
@@ -221,16 +231,8 @@
               onclick={() => todo.open(todo.selectedTask === task.id ? null : task.id)}
             >
               <span class="title">{task.title}</span>
-              {#if task.dueDate || task.estimateMinutes || task.tags.length || progress(task)[1] > 0 || task.priority !== 'none' || (todo.scope.kind !== 'project' && todo.projectOf(task.projectId))}
+              {#if task.dueDate || (task.priority !== 'none' && task.priority !== 'low')}
                 <span class="meta">
-                  {#if task.priority !== 'none' && task.priority !== 'low'}
-                    <span
-                      class="chip p-{task.priority}"
-                      title="{PRIORITY_LABELS[task.priority]} priority"
-                    >
-                      {PRIORITY_LABELS[task.priority]}
-                    </span>
-                  {/if}
                   {#if task.dueDate}
                     {@const fixed = todo.isFixed(task)}
                     {@const tone = deadlineTone(task)}
@@ -242,11 +244,21 @@
                       title={fixed ? deadlineTitle(task) : undefined}
                     >
                       {#if fixed}<Icon name="hourglass" size={11} weight={1.7} />{/if}
-                      {friendlyDate(task.dueDate)}{todo.daysLate(task) > 0
-                        ? ` · ${lateLabel(todo.daysLate(task))}`
-                        : ''}
+                      {friendlyDate(task.dueDate)}
                     </span>
                   {/if}
+                  {#if task.priority !== 'none' && task.priority !== 'low'}
+                    <span
+                      class="chip p-{task.priority}"
+                      title="{PRIORITY_LABELS[task.priority]} priority"
+                    >
+                      {PRIORITY_LABELS[task.priority]}
+                    </span>
+                  {/if}
+                </span>
+              {/if}
+              {#if task.estimateMinutes || task.tags.length || progress(task)[1] > 0 || (todo.scope.kind !== 'project' && todo.projectOf(task.projectId))}
+                <span class="meta rest">
                   {#if todo.scope.kind !== 'project' && todo.projectOf(task.projectId)}
                     {@const home = todo.projectOf(task.projectId)}
                     <span class="chip project" style="--dot: {home?.color}">
@@ -256,10 +268,10 @@
                   {#if task.estimateMinutes}
                     <span class="chip">{formatMinutes(task.estimateMinutes)}</span>
                   {/if}
-                  {#each task.tags.slice(0, 2) as tag (tag)}<span class="chip">#{tag}</span>{/each}
                   {#if progress(task)[1] > 0}
                     <span class="chip">{progress(task)[0]} of {progress(task)[1]}</span>
                   {/if}
+                  {#each task.tags.slice(0, 2) as tag (tag)}<span class="chip">#{tag}</span>{/each}
                 </span>
               {/if}
             </button>
@@ -269,9 +281,12 @@
           <div class="slot"></div>
         {/if}
 
-        {#if cards.length === 0 && adding !== status}
+        {#if adding === status && phone.on}
+          {@render adder(status)}
+        {:else if (cards.length === 0 || phone.on) && adding !== status}
           <button class="empty" onclick={() => (adding = status)}>
-            <Icon name="plus" size={13} /> Add
+            <Icon name="plus" size={13} />
+            {phone.on ? `Add to ${LABELS[status]}` : 'Add'}
           </button>
         {/if}
 
@@ -375,7 +390,8 @@
   .card {
     border-radius: var(--radius);
     background: var(--bg-raised);
-    border: 1px solid var(--border);
+    box-shadow: var(--card-edge);
+    border: 1px solid var(--card-line);
     cursor: grab;
     /* No resting shadow: a Done column can hold hundreds of cards, and a
        blurred shadow each is what made long lists slow to scroll. The border
@@ -416,26 +432,32 @@
     color: var(--fg);
   }
 
-  /* The facts as plain text: only what is late or waiting is coloured. */
+  /* The facts as plain text: only what is late or waiting is coloured. When
+     it is due and how much it presses on one line, the rest on the next, and
+     neither wraps. */
   .meta {
     display: flex;
-    flex-wrap: wrap;
+    gap: 6px;
     margin-top: var(--sp-1);
+    overflow: hidden;
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;
   }
+  .meta.rest {
+    margin-top: 1px;
+  }
   .chip {
     display: inline-flex;
+    flex: none;
     align-items: center;
     gap: 4px;
     white-space: nowrap;
   }
-  /* After a fact and not before the next, so a line that wraps does not
-     begin with a dot. */
-  .chip:not(:last-child)::after {
+  .chip + .chip::before {
     content: '·';
-    margin-inline: 2px 6px;
+    margin-right: 2px;
+    color: var(--fg-subtle);
   }
   .chip.due.late,
   .chip.due.urgent {
@@ -491,8 +513,7 @@
   .colbar {
     display: flex;
     flex: none;
-    gap: var(--sp-1);
-    padding: 0 var(--sp-3) var(--sp-2);
+    padding: 0 var(--sp-2) var(--sp-2);
     overflow-x: auto;
     scrollbar-width: none;
     overscroll-behavior-x: contain;
@@ -504,9 +525,9 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
     min-height: 40px;
-    padding: 0 var(--sp-3);
+    padding: 0 10px;
     border-radius: var(--radius-pill);
     color: var(--fg-subtle);
     font-size: var(--text-sm);
@@ -547,19 +568,10 @@
     flex: none;
     overflow: visible;
   }
-  /* The lit tab above already says the column's name and count. */
+  /* The lit tab above already says the column's name and count, and adding
+     is the row under its last card. */
   :global([data-phone]) .colhead {
-    justify-content: flex-end;
-    padding: 0;
-  }
-  :global([data-phone]) .colhead .eyebrow,
-  :global([data-phone]) .colhead .n {
     display: none;
-  }
-  :global([data-phone]) .colhead :global(.icon-button) {
-    width: 44px;
-    height: 44px;
-    margin-block: -8px;
   }
   :global([data-phone]) .card {
     cursor: default;
@@ -575,6 +587,7 @@
     padding: var(--sp-3);
   }
   :global([data-phone]) .empty {
-    height: 48px;
+    flex: none;
+    height: 44px;
   }
 </style>

@@ -38,3 +38,7 @@ pub const HEALTH_SOURCE_GONE: &str = "This phone’s Health source was deleted o
 /// is read or sent until it is resumed there.
 pub const HEALTH_PAUSED: &str =
     "Paused on the computer: resume it in Health → Sources to send again";
+/// The same two, on a phone that keeps its own vault.
+pub const HEALTH_SOURCE_GONE_HERE: &str = "This phone’s Health source was deleted, so \
+     Jatayu stopped reading. Connect it again to start over";
+pub const HEALTH_PAUSED_HERE: &str = "Paused: resume it in Health → Sources to read again";

@@ -335,16 +335,23 @@
     {#each shownGoalRows as { goal, area } (goal.id)}
       {@const measure = targets.headline(goal.id)}
       {@const words = measure ? describeProgress(measure.tracker, measure.progress) : null}
-      <!-- The area's colour is set on the whole row rather than on its dot,
-           because the meter in place of the dot is drawn in it too. -->
+      <!-- The area's colour is set on the whole row, for the ring that says
+           how far the goal has got. -->
       <SideRow
         label={goal.title}
+        class="goal"
         selected={goalSelected(goal.id)}
         also={{ paused: goal.status === 'paused' }}
         style="--dot: {area.color};"
         onclick={() => openGoal(goal.id)}
         oncontextmenu={(e: MouseEvent) => menu.show(e, goalMenu(goal))}
-        title="{area.name} · {goal.title}"
+        title={[
+          `${area.name} · ${goal.title}`,
+          words && `Done so far against the target: ${words.line}`,
+          words?.status,
+        ]
+          .filter(Boolean)
+          .join('. ')}
       >
         {#snippet leading()}
           <span class="side-icon">
@@ -352,24 +359,24 @@
           </span>
         {/snippet}
         {#if words}
-          <!-- Its first target, this period: a fill in the area's colour and
-               the numbers beside it, so the bar is never the only reading.
-               Past a limit is the one state drawn in the danger colour, and
-               it says so in the tooltip as well. -->
-          <span
-            class="gmeter"
-            class:over={words.over}
-            title="Done so far against the target: {words.line}{words.status
-              ? `. ${words.status}`
-              : ''}"
-          >
-            <span class="gtrack"
-              ><span class="gfill" style="width: {Math.min(1, words.ratio) * 100}%"></span></span
-            >
-            <span class="side-count">{words.short}</span>
-          </span>
-        {:else}
-          <span class="side-dot" aria-hidden="true"></span>
+          <!-- Its first target, this period, as a small ring where the other
+               rows have a count. Past a limit is the one state drawn in the
+               danger colour, and the words for it are read out and in the
+               tooltip. -->
+          <svg class="gring" class:over={words.over} viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" />
+            {#if words.ratio > 0}
+              <circle
+                class="so-far"
+                cx="8"
+                cy="8"
+                r="6"
+                pathLength="100"
+                stroke-dasharray="{Math.min(1, words.ratio) * 100} 100"
+              />
+            {/if}
+          </svg>
+          <span class="sr-only">{words.line}{words.status ? `. ${words.status}` : ''}</span>
         {/if}
       </SideRow>
     {/each}
@@ -405,7 +412,6 @@
         {#snippet leading()}
           <span class="side-icon">{p.icon}</span>
         {/snippet}
-        <span class="side-dot" style:--dot={p.color} aria-hidden="true"></span>
       </SideRow>
     {/if}
   {/each}
@@ -492,7 +498,7 @@
      sidebar's -- see "Sidebars" in app.css. Deliberately: every app shares
      the one sidebar, and a row that changed height when you switched would
      read as two applications rather than one. What is the todo app's own:
-     the sun's colour, an overdue count, a goal's meter, a paused row and
+     the sun's colour, an overdue count, a goal's progress ring, a paused row and
      the time tally at the foot. */
 
   .side-icon.today {
@@ -520,33 +526,20 @@
     rotate: 0deg;
   }
 
-  .gmeter {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+  .gring {
     flex: none;
-  }
-  /* The track is a lighter step of the fill's own hue, as in `Meter`, so the
-     state reads across the whole bar. */
-  .gtrack {
-    position: relative;
     width: 16px;
-    height: 4px;
-    border-radius: 2px;
-    background: color-mix(in oklab, var(--dot) 22%, transparent);
-    overflow: hidden;
+    height: 16px;
+    fill: none;
+    stroke: color-mix(in oklab, var(--fg) 14%, transparent);
+    stroke-width: 2.5;
+    rotate: -90deg;
   }
-  .gfill {
-    display: block;
-    height: 100%;
-    border-radius: 2px;
-    background: var(--dot);
+  .gring .so-far {
+    stroke: var(--dot);
   }
-  .gmeter.over .gfill {
-    background: var(--danger);
-  }
-  .gmeter.over .gtrack {
-    background: color-mix(in oklab, var(--danger) 22%, transparent);
+  .gring.over .so-far {
+    stroke: var(--danger);
   }
 
   /* Set in by the rows' own padding, so the lines start where the rows'

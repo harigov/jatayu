@@ -54,6 +54,8 @@
     Nutrients,
   } from '../../lib/types'
   import FileCard from '../files/FileCard.svelte'
+  import DateField from '../ui/DateField.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import HealthFoodSearch from './HealthFoodSearch.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -508,11 +510,11 @@
     </div>
     <div>
       <label class="field-label" for="meal-date">Day</label>
-      <input id="meal-date" class="field" type="date" bind:value={date} />
+      <DateField id="meal-date" label="Day" required bind:value={date} />
     </div>
     <div>
       <label class="field-label" for="meal-time">Time</label>
-      <input id="meal-time" class="field" type="time" bind:value={time} />
+      <TimeField id="meal-time" label="Time" step={15} required bind:value={time} />
     </div>
   </div>
 
@@ -582,7 +584,7 @@
       {:else}
         <p class="photo">
           <Icon name="image" size={13} /> A photo is kept with this meal.
-          <button class="link" onclick={removePhoto}>Remove it</button>
+          <button class="btn btn-sm" onclick={removePhoto}>Remove it</button>
         </p>
       {/if}
     {/if}
@@ -658,21 +660,22 @@
                 <span>Worth a look: {item.doubt}</span>
               </p>
             {/if}
-            {#if item.reference}
-              <p class="reference">
-                <span>Vitamins and minerals from “{item.reference.name}” (USDA)</span>
-                <button class="link" onclick={() => openPicker(i)}>Change</button>
-                <button class="link" onclick={() => removeReference(i)}>Remove</button>
-              </p>
-            {:else if item.grams != null && !item.foodId}
-              <!-- A saved food carries its own label's vitamins; the core
-                   never matches one to the table, and a new amount rebuilds
-                   the item from the food. -->
-              <div class="reference">
-                <button class="link" onclick={() => openPicker(i)}
-                  >Find vitamins and minerals</button
-                >
-              </div>
+            <!-- A saved food carries its own label's vitamins; the core
+                 never matches one to the table, and a new amount rebuilds
+                 the item from the food. -->
+            {#if item.reference || (item.grams != null && !item.foodId)}
+              <button
+                class="reference"
+                aria-expanded={pickerFor === i}
+                onclick={() => (pickerFor === i ? closePicker() : openPicker(i))}
+              >
+                <span>
+                  {item.reference
+                    ? `Vitamins and minerals from “${item.reference.name}” (USDA)`
+                    : 'Find vitamins and minerals'}
+                </span>
+                <Icon name="chevron" size={12} />
+              </button>
             {/if}
             {#if pickerFor === i}
               <div class="picker">
@@ -708,14 +711,19 @@
                   </ul>
                 {/if}
                 <div class="picker-foot">
-                  <button class="link" onclick={closePicker}>Cancel</button>
+                  {#if item.reference}
+                    <button class="btn btn-sm btn-outline" onclick={() => removeReference(i)}>
+                      No match
+                    </button>
+                  {/if}
+                  <button class="btn btn-sm" onclick={closePicker}>Cancel</button>
                 </div>
               </div>
             {/if}
             {#if !food}
               <div class="nums">
                 <label>
-                  <span>{health.displayUnit('dietary_energy') || 'kcal'}</span>
+                  <span>{health.displayUnit('dietary_energy')}</span>
                   <input
                     class="field small"
                     inputmode="decimal"
@@ -866,15 +874,6 @@
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
-  .link {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-
   .items {
     margin: 0;
     padding: 0;
@@ -972,14 +971,28 @@
     color: var(--fg-subtle);
   }
 
+  /* One row to press: where the figures come from, and the way to choose
+     again. Its fill hangs outside the words, which stay under the food. */
   .reference {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px var(--sp-2);
-    margin: 0;
+    align-self: flex-start;
+    align-items: center;
+    gap: var(--sp-1);
+    max-width: calc(100% + var(--sp-4));
+    min-height: var(--ctl-sm);
+    margin-inline: calc(-1 * var(--sp-2));
+    padding: 2px var(--sp-2);
+    border-radius: var(--radius-sm);
     font-size: var(--text-xs);
-    color: var(--fg-subtle);
+    color: var(--fg-muted);
+    text-align: left;
+  }
+  .reference:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .reference :global(svg) {
+    flex: none;
   }
   .picker {
     display: flex;
@@ -1032,6 +1045,7 @@
   .picker-foot {
     display: flex;
     justify-content: flex-end;
+    gap: var(--sp-2);
   }
   .supp-chips {
     display: flex;
@@ -1122,10 +1136,8 @@
     height: 34px;
     padding: 0 var(--sp-3);
   }
-  :global([data-phone]) .link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
+  :global([data-phone]) .reference {
+    min-height: 44px;
   }
   :global([data-phone]) .supp-chip {
     height: 40px;

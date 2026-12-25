@@ -24,6 +24,7 @@
   import { stocks } from '../../lib/money/stocks.svelte'
   import { todayIso } from '../../lib/time'
   import type { Stock, StockInput, SymbolMatch } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import Segmented from '../ui/Segmented.svelte'
 
@@ -310,10 +311,15 @@
             <input class="field" bind:value={typedCurrency} maxlength="3" autocomplete="off" />
           </label>
         {/if}
-        <label>
-          <span class="field-label">Held since</span>
-          <input class="field" type="date" bind:value={heldSince} max={todayIso()} />
-        </label>
+        <div>
+          <label class="field-label" for="stock-held">Held since</label>
+          <DateField
+            id="stock-held"
+            value={heldSince}
+            onchange={(day: string) => (heldSince = day)}
+            max={todayIso()}
+          />
+        </div>
         <label>
           <span class="field-label">Already counted in</span>
           <select class="field" bind:value={heldIn}>

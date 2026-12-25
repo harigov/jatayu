@@ -333,7 +333,12 @@ export default {
     { name: 'medications-bottom', run: steps(medications, scrollEnd) },
     {
       name: 'medications-other-time',
-      run: steps(medications, tapButton('At another time')),
+      // A row of a due dose's ⋯.
+      run: steps(medications, async ({ page, settle }) => {
+        await press(page.getByRole('button', { name: /^Other answers for / }).first())
+        await menuRow(page, 'At another time…')
+        await settle()
+      }),
     },
     { name: 'medication-new', run: addMedication },
     { name: 'medication-new-bottom', run: steps(addMedication, scrollEnd) },
@@ -507,7 +512,8 @@ export default {
         connectAndroid,
         phoneOnly(async ({ page, settle }) => {
           const card = page.locator('li.set-card', { hasText: 'This phone' }).first()
-          await press(card.getByRole('button', { name: 'Pause', exact: true }))
+          await press(card.getByRole('button', { name: /^More, for/ }))
+          await press(page.getByRole('menuitem', { name: 'Pause' }))
           await settle()
         }, toCard('This phone')),
       ),
@@ -518,7 +524,8 @@ export default {
         connectAndroid,
         phoneOnly(async ({ page, settle }) => {
           const card = page.locator('li.set-card', { hasText: 'This phone' }).first()
-          await press(card.getByRole('button', { name: 'Delete…' }))
+          await press(card.getByRole('button', { name: /^More, for/ }))
+          await press(page.getByRole('menuitem', { name: 'Delete…' }))
           await settle()
         }),
       ),

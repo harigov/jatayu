@@ -36,9 +36,10 @@
   import HealthAgp from './HealthAgp.svelte'
   import HealthGlucoseDay from './HealthGlucoseDay.svelte'
   import HealthLine from './HealthLine.svelte'
+  import DateField from '../ui/DateField.svelte'
   import DetailShell from '../ui/DetailShell.svelte'
   import HealthVisitBrief from './HealthVisitBrief.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import Meter from '../ui/Meter.svelte'
@@ -173,6 +174,14 @@
     notMet: 'Not met',
     unknown: 'No data yet',
   }
+
+  // What is not met leads, then what has nothing to say yet.
+  const STATE_ORDER: Record<string, number> = { notMet: 0, unknown: 1, met: 2 }
+  const standings = $derived(
+    [...(report?.targets ?? [])].sort(
+      (a, b) => (STATE_ORDER[a.state] ?? 1) - (STATE_ORDER[b.state] ?? 1),
+    ),
+  )
 
   // ── Tests due ───────────────────────────────────────────────────────────
 
@@ -312,20 +321,38 @@
     ].filter((p): p is { name: string; plotted: Plotted } => p.plotted !== null),
   )
 
+  const about = $derived(
+    condition
+      ? `${statusName(condition.status)}${
+          condition.diagnosed ? ` · diagnosed ${niceDate(condition.diagnosed)}` : ''
+        }`
+      : '',
+  )
+
   // What can be done with the condition is in the action pane: straight above
   // the page beside a pointer, floating at a phone's foot. Editing is a form
-  // in the page, which keeps its own Cancel and Save: no pane while it is up.
+  // in the page, which keeps its own Cancel and Save; beside a pointer the
+  // pane stays, as the page's title row.
   const spec = $derived<ActionPaneSpec>({
     back: phone.on ? undefined : { label: 'All conditions', run: () => health.openCondition(null) },
+    title: condition?.name,
+    detail: about,
     main: {
       id: 'visit',
+      word: 'Visit summary',
       label: 'Prepare for a visit',
       icon: 'calendar',
       run: () => (briefOpen = true),
     },
     voice: askByVoice(),
     actions: [
-      { id: 'edit', label: 'Edit this condition', icon: 'pencil', run: startEdit },
+      {
+        id: 'edit',
+        label: 'Edit this condition',
+        icon: 'pencil',
+        disabled: editing,
+        run: startEdit,
+      },
       {
         id: 'delete',
         label: 'Delete this condition',
@@ -361,16 +388,16 @@
   )
 </script>
 
-<DetailShell spec={condition && !editing && spec} label="Actions for this condition">
+<DetailShell spec={condition && !(phone.on && editing) && spec} label="Actions for this condition">
   <div class="conditions scroll">
     <div class="page page-column">
       {#if !condition}
         <Loading centred />
       {:else}
         <div class="dash">
-          <!-- The condition -->
-          <section class="card page-card head" aria-labelledby="cd-name">
-            {#if editing}
+          <!-- The condition: beside a pointer its name is the pane's title. -->
+          {#if editing}
+            <section class="card page-card" aria-label="Edit this condition">
               <form
                 class="edit"
                 onsubmit={(e) => {
@@ -392,13 +419,7 @@
                   </div>
                   <div>
                     <label class="field-label" for="cd-edit-diagnosed">Diagnosed</label>
-                    <input
-                      id="cd-edit-diagnosed"
-                      class="field"
-                      type="date"
-                      max={todayIso()}
-                      bind:value={diagnosed}
-                    />
+                    <DateField id="cd-edit-diagnosed" max={todayIso()} bind:value={diagnosed} />
                   </div>
                   <div class="span2">
                     <label class="field-label" for="cd-edit-notes">Notes</label>
@@ -417,20 +438,16 @@
                   </div>
                 {/if}
               </form>
-            {:else}
-              <div class="title-row">
-                <div class="titles">
-                  <h2 class="cond-name" id="cd-name">{condition.name}</h2>
-                  <p class="cond-sub">
-                    {statusName(condition.status)}{condition.diagnosed
-                      ? ` · diagnosed ${niceDate(condition.diagnosed)}`
-                      : ''}
-                  </p>
-                </div>
+            </section>
+          {:else}
+            {#if phone.on}
+              <div class="head">
+                <h2 class="cond-name">{condition.name}</h2>
+                <p class="cond-sub">{about}</p>
               </div>
-              {#if condition.notes}<p class="cond-notes">{condition.notes}</p>{/if}
             {/if}
-          </section>
+            {#if condition.notes}<p class="cond-notes">{condition.notes}</p>{/if}
+          {/if}
 
           <!-- Targets -->
           <section class="card page-card" aria-labelledby="cd-targets">
@@ -441,8 +458,14 @@
               <p class="quiet">No targets are set for this condition. Set them with your doctor.</p>
             {:else}
               <ul class="targets">
-                {#each report.targets as s, i (i)}
+                {#each standings as s, i (i)}
                   <li class="target">
+                    <span class="t-main">
+                      <span class="t-label">{s.target.label}</span>
+                      <span class="t-sub">
+                        {standingText(s)} · target {targetText(s.target)}
+                      </span>
+                    </span>
                     <span class="state {s.state}">
                       <Icon
                         name={s.state === 'met' ? 'tick' : s.state === 'notMet' ? 'alert' : 'info'}
@@ -450,19 +473,187 @@
                       />
                       {STATE_WORDS[s.state] ?? s.state}
                     </span>
-                    <span class="t-main">
-                      <span class="t-label">{s.target.label}</span>
-                      <span class="t-sub">
-                        {standingText(s)} · target {targetText(s.target)}
-                      </span>
-                      {#if s.target.note}<span class="t-note">{s.target.note}</span>{/if}
-                    </span>
                   </li>
                 {/each}
               </ul>
-              <p class="foot">Set targets with your doctor. Not medical advice.</p>
+              <details class="about">
+                <summary>About these targets</summary>
+                <ul>
+                  {#each standings.filter((s) => s.target.note) as s, i (i)}
+                    <li><strong>{s.target.label}.</strong> {s.target.note}</li>
+                  {/each}
+                </ul>
+                <p>Set targets with your doctor. Not medical advice.</p>
+              </details>
             {/if}
           </section>
+
+          <!-- Glucose -->
+          {#if isDiabetes}
+            <section class="card page-card" aria-labelledby="cd-glucose">
+              <h2 class="eyebrow" id="cd-glucose">
+                Glucose{g?.from && g?.to ? `, ${niceDay(g.from)} to ${niceDay(g.to)}` : ''}
+              </h2>
+              {#if !g || g.readings === 0}
+                <p class="quiet">
+                  No glucose readings in this period yet. Connect a sensor in Health settings, or
+                  add one under Vitals.
+                </p>
+              {:else}
+                <div class="figures">
+                  <div class="tiles">
+                    <StatTile
+                      units
+                      aligned
+                      label="Time in range"
+                      value="{Math.round(g.inRange * 100)} %"
+                      note="{rangeText('70 to 180')} {glucoseUnit}"
+                    />
+                    {#if g.gmi != null}
+                      <StatTile
+                        units
+                        aligned
+                        label="Estimated A1c"
+                        value="{g.gmi.toFixed(1)} %"
+                        note="From your average glucose. A lab test may differ."
+                      />
+                    {/if}
+                    {#if g.mean != null}
+                      <StatTile
+                        units
+                        aligned
+                        label="Average"
+                        value={health.display('blood_glucose', g.mean)}
+                        note="Across {g.readings.toLocaleString()} readings"
+                      />
+                    {/if}
+                    {#if g.cv != null}
+                      <StatTile
+                        units
+                        aligned
+                        label="Swings"
+                        value="{Math.round(g.cv)} %"
+                        note="How far it moves from average. Lower is steadier."
+                      />
+                    {/if}
+                  </div>
+                </div>
+
+                <!-- Time in range: one bar, low to high, and its key -->
+                <div class="tir" role="img" aria-label={tirText}>
+                  {#each tirOrder as b (b.key)}
+                    {#if g[b.key] > 0}
+                      <span
+                        class="seg"
+                        style="flex: {g[b.key]}; background: {GLUCOSE_COLORS[b.band]}"
+                        title="{b.name} ({rangeText(b.range)} {glucoseUnit}): {Math.round(
+                          g[b.key] * 100,
+                        )}%"
+                      ></span>
+                    {/if}
+                  {/each}
+                </div>
+                <ul class="tir-key">
+                  {#each BANDS as b (b.key)}
+                    <li>
+                      <span class="swatch" style="background: {GLUCOSE_COLORS[b.band]}"></span>
+                      <span class="tir-name">{b.name}</span>
+                      <span class="tir-range">{rangeText(b.range)} {glucoseUnit}</span>
+                      <span class="tir-pct">{Math.round(g[b.key] * 100)}%</span>
+                      <span class="tir-time">{durationText(g[b.key] * 1440)} a day</span>
+                    </li>
+                  {/each}
+                </ul>
+                <p class="foot" class:rough={provisional}>
+                  Sensor worn {Math.round(g.coverage * 100)}% of this period.{provisional
+                    ? ' Less than 70% recorded, so treat these as rough.'
+                    : ''}
+                </p>
+              {/if}
+            </section>
+
+            {#if g && g.readings > 0}
+              <section class="card page-card" aria-labelledby="cd-agp">
+                <div class="named">
+                  <h2 class="eyebrow" id="cd-agp">A typical day</h2>
+                  <InfoTip
+                    label="A typical day"
+                    text="Every day in this period laid over each other. The line is the middle value at each time of day."
+                  />
+                </div>
+                <HealthAgp report={g} />
+              </section>
+
+              {#if events.length > 0}
+                <section class="card page-card" aria-labelledby="cd-events">
+                  <h2 class="eyebrow" id="cd-events">Lows and highs</h2>
+                  <ul class="events">
+                    {#each shownEvents as e (e.start)}
+                      <li>
+                        <span class="ev-kind">{EVENT_NAMES[e.kind] ?? e.kind}</span>
+                        <span class="ev-value">{health.display('blood_glucose', e.extreme)}</span>
+                        <span class="ev-when">
+                          {niceDay(e.start.slice(0, 10))}, {formatInstantTime(e.start)}
+                        </span>
+                        <span class="ev-for"
+                          >for {formatMinutes(minutesBetween(e.start, e.end))}</span
+                        >
+                      </li>
+                    {/each}
+                  </ul>
+                  {#if events.length > 8}
+                    <button class="btn btn-sm toggle" onclick={() => (allEvents = !allEvents)}>
+                      {allEvents ? 'Show fewer' : `Show all ${events.length}`}
+                    </button>
+                  {/if}
+                </section>
+              {/if}
+            {/if}
+
+            <section class="card page-card" aria-labelledby="cd-day">
+              <h2 class="eyebrow" id="cd-day">One day in detail</h2>
+              <HealthGlucoseDay />
+            </section>
+          {/if}
+
+          <!-- Thyroid -->
+          {#if isThyroid}
+            <section class="card page-card" aria-labelledby="cd-thyroid">
+              <h2 class="eyebrow" id="cd-thyroid">Thyroid tests over time</h2>
+              {#if thyroidPlots.length === 0}
+                <p class="quiet">No thyroid results yet. Add a lab report under Records.</p>
+              {:else}
+                {#each thyroidPlots as p (p.name)}
+                  <div class="plot">
+                    <p class="plot-head">
+                      <span class="plot-name">{p.name}</span>
+                      {#if p.plotted.last && p.plotted.last.value != null}
+                        <span class="plot-last">
+                          {p.plotted.last.value}
+                          {p.plotted.trend.unit} on {niceDate(p.plotted.last.collected)}
+                        </span>
+                      {/if}
+                    </p>
+                    <HealthLine
+                      series={p.plotted.series}
+                      band={p.plotted.band}
+                      unit={p.plotted.trend.unit}
+                      color={accent}
+                      height={150}
+                      dots
+                      markers={doseMarks}
+                      from={p.plotted.from}
+                      to={p.plotted.to}
+                    />
+                  </div>
+                {/each}
+                <p class="foot">
+                  Shaded: the normal range on the latest report.
+                  {#if doseMarks.length > 0}Vertical lines mark dose changes.{/if}
+                </p>
+              {/if}
+            </section>
+          {/if}
 
           <!-- Tests -->
           {#if report && labsDue.length > 0}
@@ -555,176 +746,6 @@
               </section>
             {/if}
           {/if}
-
-          <!-- Glucose -->
-          {#if isDiabetes}
-            <section class="card page-card" aria-labelledby="cd-glucose">
-              <h2 class="eyebrow" id="cd-glucose">
-                Glucose{g?.from && g?.to ? `, ${niceDay(g.from)} to ${niceDay(g.to)}` : ''}
-              </h2>
-              {#if !g || g.readings === 0}
-                <p class="quiet">
-                  No glucose readings in this period yet. Connect a sensor in Health settings, or
-                  add one under Vitals.
-                </p>
-              {:else}
-                <div class="tiles">
-                  <StatTile
-                    units
-                    aligned
-                    label="Time in range"
-                    value="{Math.round(g.inRange * 100)} %"
-                    note="{rangeText('70 to 180')} {glucoseUnit}"
-                  />
-                  {#if g.gmi != null}
-                    <StatTile
-                      units
-                      aligned
-                      label="Estimated A1c"
-                      value="{g.gmi.toFixed(1)} %"
-                      note="From your average glucose. A lab test may differ."
-                    />
-                  {/if}
-                  {#if g.mean != null}
-                    <StatTile
-                      units
-                      aligned
-                      label="Average"
-                      value={health.display('blood_glucose', g.mean)}
-                      note="Across {g.readings.toLocaleString()} readings"
-                    />
-                  {/if}
-                  {#if g.cv != null}
-                    <StatTile
-                      units
-                      aligned
-                      label="Swings"
-                      value="{Math.round(g.cv)} %"
-                      note="How far it moves from average. Lower is steadier."
-                    />
-                  {/if}
-                  <StatTile
-                    units
-                    aligned
-                    label="Sensor worn"
-                    value="{Math.round(g.coverage * 100)} %"
-                    note={provisional
-                      ? 'Less than 70% recorded, so treat these as rough.'
-                      : 'Share of this period with readings'}
-                    warn={provisional}
-                  />
-                </div>
-
-                <!-- Time in range: one bar, low to high, and its key -->
-                <div class="tir" role="img" aria-label={tirText}>
-                  {#each tirOrder as b (b.key)}
-                    {#if g[b.key] > 0}
-                      <span
-                        class="seg"
-                        style="flex: {g[b.key]}; background: {GLUCOSE_COLORS[b.band]}"
-                        title="{b.name} ({rangeText(b.range)} {glucoseUnit}): {Math.round(
-                          g[b.key] * 100,
-                        )}%"
-                      ></span>
-                    {/if}
-                  {/each}
-                </div>
-                <ul class="tir-key">
-                  {#each BANDS as b (b.key)}
-                    <li>
-                      <span class="swatch" style="background: {GLUCOSE_COLORS[b.band]}"></span>
-                      <span class="tir-name">{b.name}</span>
-                      <span class="tir-range">{rangeText(b.range)} {glucoseUnit}</span>
-                      <span class="tir-pct">{Math.round(g[b.key] * 100)}%</span>
-                      <span class="tir-time">{durationText(g[b.key] * 1440)} a day</span>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </section>
-
-            {#if g && g.readings > 0}
-              <section class="card page-card" aria-labelledby="cd-agp">
-                <div class="named">
-                  <h2 class="eyebrow" id="cd-agp">A typical day</h2>
-                  <InfoTip
-                    label="A typical day"
-                    text="Every day in this period laid over each other. The line is the middle value at each time of day."
-                  />
-                </div>
-                <HealthAgp report={g} />
-              </section>
-
-              {#if events.length > 0}
-                <section class="card page-card" aria-labelledby="cd-events">
-                  <h2 class="eyebrow" id="cd-events">Lows and highs</h2>
-                  <ul class="events">
-                    {#each shownEvents as e (e.start)}
-                      <li>
-                        <span class="ev-kind">{EVENT_NAMES[e.kind] ?? e.kind}</span>
-                        <span class="ev-value">{health.display('blood_glucose', e.extreme)}</span>
-                        <span class="ev-when">
-                          {niceDay(e.start.slice(0, 10))}, {formatInstantTime(e.start)}
-                        </span>
-                        <span class="ev-for"
-                          >for {formatMinutes(minutesBetween(e.start, e.end))}</span
-                        >
-                      </li>
-                    {/each}
-                  </ul>
-                  {#if events.length > 8}
-                    <button class="link" onclick={() => (allEvents = !allEvents)}>
-                      {allEvents ? 'Show fewer' : `Show all ${events.length}`}
-                    </button>
-                  {/if}
-                </section>
-              {/if}
-            {/if}
-
-            <section class="card page-card" aria-labelledby="cd-day">
-              <h2 class="eyebrow" id="cd-day">One day in detail</h2>
-              <HealthGlucoseDay />
-            </section>
-          {/if}
-
-          <!-- Thyroid -->
-          {#if isThyroid}
-            <section class="card page-card" aria-labelledby="cd-thyroid">
-              <h2 class="eyebrow" id="cd-thyroid">Thyroid tests over time</h2>
-              {#if thyroidPlots.length === 0}
-                <p class="quiet">No thyroid results yet. Add a lab report under Records.</p>
-              {:else}
-                {#each thyroidPlots as p (p.name)}
-                  <div class="plot">
-                    <p class="plot-head">
-                      <span class="plot-name">{p.name}</span>
-                      {#if p.plotted.last && p.plotted.last.value != null}
-                        <span class="plot-last">
-                          {p.plotted.last.value}
-                          {p.plotted.trend.unit} on {niceDate(p.plotted.last.collected)}
-                        </span>
-                      {/if}
-                    </p>
-                    <HealthLine
-                      series={p.plotted.series}
-                      band={p.plotted.band}
-                      unit={p.plotted.trend.unit}
-                      color={accent}
-                      height={150}
-                      dots
-                      markers={doseMarks}
-                      from={p.plotted.from}
-                      to={p.plotted.to}
-                    />
-                  </div>
-                {/each}
-                <p class="foot">
-                  Shaded: the normal range on the latest report.
-                  {#if doseMarks.length > 0}Vertical lines mark dose changes.{/if}
-                </p>
-              {/if}
-            </section>
-          {/if}
         </div>
       {/if}
     </div>
@@ -756,6 +777,10 @@
     gap: var(--sp-4);
     min-width: 0;
   }
+  /* The tiles' own measure: four in a row, or two. */
+  .figures {
+    container-type: inline-size;
+  }
   .quiet,
   .foot {
     margin: 0;
@@ -767,14 +792,9 @@
     font-size: var(--text-xs);
     color: var(--fg-subtle);
   }
-  .link {
+  .toggle {
     align-self: flex-start;
-    color: var(--accent);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-  .link:hover {
-    text-decoration: underline;
+    margin-left: calc(-1 * var(--sp-3));
   }
 
   .card {
@@ -784,16 +804,9 @@
     min-width: 0;
   }
 
-  /* The condition */
-  .title-row {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--sp-3);
-  }
-  .titles {
-    min-width: 0;
+  /* The condition, on a phone: its name on the page, in no card. */
+  .head {
+    padding-inline: var(--sp-2);
   }
   .cond-name {
     font-size: var(--text-lg);
@@ -830,9 +843,6 @@
   }
   .field-label {
     margin-bottom: var(--sp-1);
-  }
-  textarea.field {
-    resize: vertical;
   }
   .row {
     display: flex;
@@ -895,10 +905,32 @@
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
   }
-  .t-note {
+  .about {
     font-size: var(--text-sm);
-    line-height: var(--leading-snug);
+    line-height: var(--leading-normal);
     color: var(--fg-subtle);
+  }
+  .about summary {
+    cursor: pointer;
+  }
+  .about ul {
+    margin: var(--sp-2) 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+  .about strong {
+    font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .about p {
+    margin: 0;
+  }
+  .foot.rough {
+    color: var(--fg);
+    font-weight: 500;
   }
 
   /* A state is a word and a mark; the colour only agrees with them. */
@@ -907,7 +939,6 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    width: 8.5em;
     padding-top: 2px;
     font-size: var(--text-sm);
     font-weight: 500;
@@ -967,7 +998,7 @@
      labels, which are narrower than capitals. */
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--sp-4) var(--sp-5);
     padding: var(--sp-1) 0;
   }
@@ -993,7 +1024,7 @@
   }
   .tir-key li {
     display: grid;
-    grid-template-columns: auto 5.5em 1fr auto 7.5em;
+    grid-template-columns: auto 5.5em 1fr auto 9em;
     align-items: baseline;
     gap: var(--sp-2);
     font-size: var(--text-sm);
@@ -1019,6 +1050,7 @@
   }
   .tir-time {
     text-align: right;
+    white-space: nowrap;
   }
 
   .events li {
@@ -1087,14 +1119,6 @@
   :global([data-phone]) .row .grow {
     display: none;
   }
-  :global([data-phone]) .target {
-    flex-direction: column;
-    gap: var(--sp-1);
-  }
-  :global([data-phone]) .state {
-    width: auto;
-    padding-top: 0;
-  }
   :global([data-phone]) .test,
   :global([data-phone]) .med {
     flex-wrap: wrap;
@@ -1132,16 +1156,16 @@
     grid-column: 2 / -1;
     grid-row: 2;
   }
-  :global([data-phone]) .link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-  }
   :global([data-phone]) .plot-head {
     flex-wrap: wrap;
     gap: 0 var(--sp-3);
   }
 
+  @container (max-width: 40rem) {
+    .tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   :global([data-phone]) .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-3) var(--sp-4);

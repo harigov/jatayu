@@ -54,6 +54,7 @@
   import { app } from '../../lib/state.svelte'
   import type { Job, JobKind } from '../../lib/types'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import Fold from '../settings/Fold.svelte'
 
   let {
     job,
@@ -336,8 +337,7 @@
       {#if sentToText(last)}<p class="sent">{sentToText(last)}</p>{/if}
     </div>
     {#if earlier.length > 0}
-      <details class="earlier">
-        <summary>{plural(earlier.length, 'earlier update')}</summary>
+      <Fold label={plural(earlier.length, 'earlier update')}>
         <ol class="log">
           {#each earlier as update, i (i)}
             <li>
@@ -348,21 +348,12 @@
             </li>
           {/each}
         </ol>
-      </details>
+      </Fold>
     {/if}
   {/if}
 
   {#if hasActions}
     <footer class="acts">
-      {#if active}
-        <button
-          class="btn btn-sm btn-outline btn-ghost-danger"
-          disabled={pending}
-          onclick={() => (stepped ? void run(() => jobs.cancel(job.id)) : (asking = 'cancel'))}
-        >
-          {follows ? 'Stop following' : watch ? 'Stop watching' : 'Cancel'}
-        </button>
-      {/if}
       {#if owed}
         <button
           class="btn btn-sm btn-outline"
@@ -386,6 +377,15 @@
           onclick={() => void openTranscript()}
         >
           See what it did
+        </button>
+      {/if}
+      {#if active}
+        <button
+          class="btn btn-sm"
+          disabled={pending}
+          onclick={() => (stepped ? void run(() => jobs.cancel(job.id)) : (asking = 'cancel'))}
+        >
+          {follows ? 'Stop following' : watch ? 'Stop watching' : 'Cancel'}
         </button>
       {/if}
       {#if onremove && !active}
@@ -429,9 +429,10 @@
     gap: var(--sp-2);
     min-width: 0;
     padding: var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
   }
   /* A result not looked at yet has the dot of something unread. */
   .job.unseen .head::before {
@@ -475,6 +476,11 @@
     line-clamp: 3;
     overflow: hidden;
     font-size: var(--text-base);
+  }
+  /* A narrow screen fits half as many words to a line, and has the height. */
+  :global([data-phone]) .compact .about {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
   }
 
   .status {
@@ -552,15 +558,6 @@
     margin: 0;
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-  }
-  .earlier summary {
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    cursor: pointer;
-    user-select: none;
-  }
-  .earlier summary:hover {
-    color: var(--fg-muted);
   }
   .log {
     display: grid;

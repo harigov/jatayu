@@ -12,6 +12,8 @@
   import { relativeTime } from '../../lib/format'
   import type { AccountId, OutboxItem } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
 
   /** One account's Outbox, or every account's (`null`). */
   let { accountId }: { accountId: AccountId | null } = $props()
@@ -50,6 +52,18 @@
     const tries = item.attempts === 1 ? 'Tried once' : `Tried ${item.attempts} times`
     return `${tries} · trying again ${relativeTime(item.nextAttempt)}`
   }
+
+  function more(e: MouseEvent, item: OutboxItem) {
+    if (menu.at) return menu.close()
+    menu.show(e, [
+      {
+        label: 'Discard',
+        icon: 'trash',
+        danger: true,
+        run: () => void mail.discardOutbox(item),
+      },
+    ])
+  }
 </script>
 
 {#if items.length === 0}
@@ -84,18 +98,21 @@
               <!-- Never tried, so there is nothing to stop and its undo window
                    is long gone: what helps is waking its account, whose next
                    round sends what is due. -->
-              <button class="link" onclick={() => void mail.syncNow(item.draft.accountId)}>
+              <button
+                class="btn btn-sm btn-outline"
+                onclick={() => void mail.syncNow(item.draft.accountId)}
+              >
                 Try now
               </button>
             {:else}
-              <button class="link" onclick={() => void mail.editOutbox(item)}>Edit</button>
-              <button class="link" onclick={() => void mail.retryOutbox(item)}>
+              <button class="btn btn-sm btn-outline" onclick={() => void mail.editOutbox(item)}>
+                Edit
+              </button>
+              <button class="btn btn-sm btn-outline" onclick={() => void mail.retryOutbox(item)}>
                 {item.nextAttempt ? 'Try now' : 'Send again'}
               </button>
             {/if}
-            <button class="link danger" onclick={() => void mail.discardOutbox(item)}>
-              Discard
-            </button>
+            <IconButton icon="more" label="More" menu onclick={(e: MouseEvent) => more(e, item)} />
           </div>
         </div>
       </div>
@@ -168,16 +185,10 @@
   }
   .actions {
     display: flex;
-    gap: var(--sp-3);
-    margin-top: 2px;
-  }
-  .link {
-    font-size: var(--text-sm);
-    color: var(--accent);
-    font-weight: 500;
-  }
-  .link.danger {
-    color: var(--danger);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-top: var(--sp-1);
   }
 
   /* ── On a phone ─────────────────────────────────────────────────────
@@ -195,14 +206,10 @@
     font-size: var(--text-sm);
   }
   :global([data-phone]) .actions {
-    flex-wrap: wrap;
-    gap: 0 var(--sp-1);
-    margin: var(--sp-1) calc(-1 * var(--sp-2)) 0;
+    margin-bottom: var(--sp-2);
   }
-  :global([data-phone]) .link {
+  :global([data-phone]) .actions .btn {
     min-height: 44px;
-    padding: 0 var(--sp-2);
-    font-size: var(--text-sm);
   }
   :global([data-phone]) .outbox-rows {
     padding-bottom: var(--fab-clear);

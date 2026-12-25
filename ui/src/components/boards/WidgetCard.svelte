@@ -17,9 +17,12 @@
   // makes this reachable without a pointer at all.
 
   import { APPS } from '../../lib/apps'
+  import { KIND_INFO } from '../../lib/brief/brief'
+  import { briefs } from '../../lib/brief/brief.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { Board } from '../../lib/boards/board.svelte'
+  import { cardName, customCards } from '../../lib/boards/custom-cards.svelte'
   import { sceneNow, skyOf } from '../../lib/boards/sky.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import { app } from '../../lib/state.svelte'
@@ -43,6 +46,8 @@
     /** Move earlier (-1) or later (1) among the cards drawn: the page's own
      *  `move` unless the grid hides some of its cards. */
     move?: (id: string, by: number) => void
+    /** Open the editor for the custom card this one shows. */
+    onedit?: () => void
     children: import('svelte').Snippet
     /** Drawn in the header, to the left of the handles. A picker, a count. */
     tools?: import('svelte').Snippet
@@ -55,11 +60,32 @@
     count,
     dragOver = false,
     move = (id: string, by: number) => board.move(id, by),
+    onedit,
     children,
     tools,
   }: Props = $props()
 
   const spec = $derived(specOf(widget.type))
+  /** The brief is called what it is: this morning's, or the week's. */
+  const brief = $derived(widget.type === 'brief' ? briefs.latest?.brief : null)
+  const name = $derived(brief ? KIND_INFO[brief.kind].name : cardName(widget))
+
+  // A card of somebody's own: it runs to the edges, under a heading only when
+  // it was given one. While the page is being arranged it has one all the same,
+  // for the handles.
+  const custom = $derived(widget.type === 'custom')
+  $effect(() => {
+    if (custom) void customCards.ensure()
+  })
+  const own = $derived(custom ? customCards.get(widget.subject) : null)
+  /** What it showed was deleted, here or on a device that has since said so. */
+  const gone = $derived(custom && customCards.gone(widget.subject))
+  $effect(() => {
+    // Missing, and not yet known to be gone: it may be newer than the list.
+    if (custom && customCards.ready && !own && !gone && widget.subject)
+      void customCards.look(widget.subject)
+  })
+  const headed = $derived(!custom || board.editing || (own ? own.card.heading : gone))
 
   /** What the card is painted as, for the few that are. */
   const scene = $derived(sceneNow(widget.type))
@@ -144,6 +170,19 @@
     menu.showAt(box.left, box.bottom + 4, windowItems())
   }
 
+  function widthItems(): MenuItem[] {
+    return WIDGET_SIZES.filter((s) => spec.sizes.includes(s)).map((size) => ({
+      label: SIZE_LABELS[size],
+      checked: widget.size === size,
+      run: () => board.resize(widget.id, size),
+    }))
+  }
+
+  function pickWidth(e: MouseEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    menu.showAt(box.left, box.bottom + 4, widthItems())
+  }
+
   function cardMenu(): MenuItem[] {
     return tidyMenu([
       {
@@ -163,11 +202,7 @@
         spec.sizes.length > 1 && {
           label: 'Width',
           icon: 'grid',
-          items: WIDGET_SIZES.filter((s) => spec.sizes.includes(s)).map((size) => ({
-            label: SIZE_LABELS[size],
-            checked: widget.size === size,
-            run: () => board.resize(widget.id, size),
-          })),
+          items: widthItems(),
         },
       spec.subject === 'tracker' && {
         label: 'Which tracker',
@@ -179,6 +214,12 @@
         icon: 'chart',
         items: stockItems(),
       },
+      own &&
+        onedit && {
+          label: 'Edit card…',
+          icon: 'pencil',
+          run: onedit,
+        },
       spec.windows && {
         label: 'Time range',
         icon: 'calendar',
@@ -204,121 +245,154 @@
   class="card"
   class:editing={board.editing}
   class:over={dragOver}
+  class:custom
+  class:headed
   data-widget={widget.id}
   data-app={spec.app}
   data-scene={scene}
   data-sky={sky}
-  aria-label={spec.label}
+  aria-label={name}
   style="--tint: var(--app-{spec.app}); --app: var(--app-{spec.app})"
   oncontextmenu={(e) => menu.show(e, cardMenu())}
 >
   {#if scene}<SceneArt {scene} {sky} />{/if}
-  <header>
-    {#if board.editing}
-      <!-- The grip is the drag handle and says so. `draggable` is set on the
+  {#if headed}
+    <header>
+      {#if board.editing}
+        <!-- The grip is the drag handle and says so. `draggable` is set on the
            card itself by the grid, because a drag started from a button
            inside a text field would otherwise select text instead. -->
-      <span class="grip desktop-only" title="Drag to move"><Icon name="grip" size={14} /></span>
-    {/if}
-    <!-- The card's own mark, in the colour of the app it draws from -- the
+        <span class="grip desktop-only" title="Drag to move"><Icon name="grip" size={14} /></span>
+      {/if}
+      <!-- The card's own mark, in the colour of the app it draws from -- the
          app bar's colour for that app, so a glance at the page says which
          card is mail and which is the calendar before a word is read. -->
-    <span class="mark" aria-hidden="true"><Icon name={spec.icon} size={15} weight={1.8} /></span>
-    <h2>
-      {#if opens && !board.editing}
-        <!-- The title is the way into the app the card is about. Inert while
+      <span class="mark" aria-hidden="true"><Icon name={spec.icon} size={15} weight={1.8} /></span>
+      <h2>
+        {#if opens && !board.editing}
+          <!-- The title is the way into the app the card is about. Inert while
              arranging, where a press on the card is the start of a drag. -->
-        <button
-          class="title-link"
-          title="Open {APPS[opens].label}"
-          onclick={() => void app.goTo(opens)}
-        >
-          {spec.label}
-        </button>
-      {:else}
-        {spec.label}
-      {/if}
-    </h2>
-    <span class="spacer"></span>
-    {#if tools}<div class="tools">{@render tools()}</div>{/if}
-    {#if tracker}
-      <!-- Which tracker, said in the header and changeable from it: the same
-           choices as the card menu's "Which tracker". -->
-      <button
-        class="window which"
-        title="Change the tracker"
-        aria-haspopup="menu"
-        onclick={pickTracker}
-      >
-        <span class="swatch" style="background: {tracker.color}"></span>
-        <span class="which-name">{tracker.name}</span>
-        <span class="down"><Icon name="chevron" size={10} /></span>
-      </button>
-    {/if}
-    {#if stock}
-      <button
-        class="window which"
-        title="Change the stock"
-        aria-haspopup="menu"
-        onclick={pickStock}
-      >
-        <span class="swatch" style="background: {colorFor(stock.id, stockRows)}"></span>
-        <span class="which-name">{stock.symbol}</span>
-        <span class="down"><Icon name="chevron" size={10} /></span>
-      </button>
-    {/if}
-    {#if spec.windows && widget.days !== null}
-      <!-- The window on show, always: "who sends you the most" means
-           nothing without "over what". The same choices as the card menu. -->
-      <button class="window" title="Change time range" aria-haspopup="menu" onclick={pickWindow}>
-        {windowLabel(widget.days)}
-        <span class="down"><Icon name="chevron" size={10} /></span>
-      </button>
-    {/if}
-    {#if board.editing}
-      <div class="handles">
-        <IconButton
-          class="back"
-          size="small"
-          icon="chevron"
-          label="Move earlier"
-          disabled={index === 0}
-          onclick={() => move(widget.id, -1)}
-        />
-        <IconButton
-          class="fwd"
-          size="small"
-          icon="chevron"
-          label="Move later"
-          disabled={index === count - 1}
-          onclick={() => move(widget.id, 1)}
-        />
-        {#if spec.sizes.length > 1}
-          <div class="sizes desktop-only" role="group" aria-label="Width">
-            {#each WIDGET_SIZES.filter((s) => spec.sizes.includes(s)) as size (size)}
-              <button
-                class="handle"
-                class:on={widget.size === size}
-                aria-pressed={widget.size === size}
-                onclick={() => board.resize(widget.id, size)}
-              >
-                {SIZE_LABELS[size]}
-              </button>
-            {/each}
-          </div>
+          <button
+            class="title-link"
+            title="Open {APPS[opens].label}"
+            onclick={() => void app.goTo(opens)}
+          >
+            {name}
+          </button>
+        {:else}
+          {name}
         {/if}
-        <IconButton
-          size="small"
-          icon="close"
-          label="Remove {spec.label} from this page"
-          danger
-          onclick={() => board.remove(widget.id)}
-        />
-      </div>
-    {/if}
-  </header>
+      </h2>
+      <span class="spacer"></span>
+      {#if tools}<div class="tools">{@render tools()}</div>{/if}
+      {#if tracker}
+        <!-- Which tracker, said in the header and changeable from it: the same
+           choices as the card menu's "Which tracker". -->
+        <button
+          class="window which"
+          title="Change the tracker"
+          aria-haspopup="menu"
+          onclick={pickTracker}
+        >
+          <span class="swatch" style="background: {tracker.color}"></span>
+          <span class="which-name">{tracker.name}</span>
+          <span class="down"><Icon name="chevron" size={10} /></span>
+        </button>
+      {/if}
+      {#if stock}
+        <button
+          class="window which"
+          title="Change the stock"
+          aria-haspopup="menu"
+          onclick={pickStock}
+        >
+          <span class="swatch" style="background: {colorFor(stock.id, stockRows)}"></span>
+          <span class="which-name">{stock.symbol}</span>
+          <span class="down"><Icon name="chevron" size={10} /></span>
+        </button>
+      {/if}
+      {#if spec.windows && widget.days !== null}
+        <!-- The window on show, always: "who sends you the most" means
+           nothing without "over what". The same choices as the card menu. -->
+        <button class="window" title="Change time range" aria-haspopup="menu" onclick={pickWindow}>
+          {windowLabel(widget.days)}
+          <span class="down"><Icon name="chevron" size={10} /></span>
+        </button>
+      {/if}
+      {#if board.editing}
+        <div class="handles">
+          <IconButton
+            class="back"
+            size="small"
+            icon="chevron"
+            label="Move earlier"
+            disabled={index === 0}
+            onclick={() => move(widget.id, -1)}
+          />
+          <IconButton
+            class="fwd"
+            size="small"
+            icon="chevron"
+            label="Move later"
+            disabled={index === count - 1}
+            onclick={() => move(widget.id, 1)}
+          />
+          {#if spec.sizes.length > 1 && widget.size === 'small'}
+            <!-- A narrow card has no room for three words beside its name. -->
+            <button
+              class="handle on desktop-only"
+              title="Width"
+              aria-haspopup="menu"
+              onclick={pickWidth}>{SIZE_LABELS[widget.size]}</button
+            >
+          {:else if spec.sizes.length > 1}
+            <div class="sizes desktop-only" role="group" aria-label="Width">
+              {#each WIDGET_SIZES.filter((s) => spec.sizes.includes(s)) as size (size)}
+                <button
+                  class="handle"
+                  class:on={widget.size === size}
+                  aria-pressed={widget.size === size}
+                  onclick={() => board.resize(widget.id, size)}
+                >
+                  {SIZE_LABELS[size]}
+                </button>
+              {/each}
+            </div>
+          {/if}
+          {#if own && onedit}
+            <IconButton size="small" icon="pencil" label="Edit {name}" onclick={onedit} />
+          {/if}
+          <IconButton
+            size="small"
+            icon="close"
+            label="Remove {name} from this page"
+            danger
+            onclick={() => board.remove(widget.id)}
+          />
+        </div>
+      {/if}
+    </header>
+  {/if}
 
-  <div class="body">{@render children()}</div>
+  <div class="body">
+    {#if gone}
+      <p class="lost">
+        This card was deleted.
+        <button class="btn btn-sm btn-outline" onclick={() => board.remove(widget.id)}>
+          Remove it from this page
+        </button>
+      </p>
+    {:else if custom && customCards.failed}
+      <p class="lost">
+        Can’t load this card.
+        <button class="btn btn-sm btn-outline" onclick={() => void customCards.reload()}>
+          Try again
+        </button>
+      </p>
+    {:else}
+      {@render children()}
+    {/if}
+  </div>
 </section>
 
 <style>
@@ -327,6 +401,8 @@
        out to them (`.viz-bleed`) asks. */
     --card-x: var(--sp-5);
     --card-b: var(--sp-5);
+    /* From the heading to what is under it. */
+    --card-gap: var(--sp-4);
     /* Never a layer of its own (`isolation`, a `z-index`, a transform): the
        dialogs and lists opened from a card are drawn in it, and would be
        under the cards that come after. */
@@ -338,7 +414,7 @@
     flex: 1;
     min-width: 0;
     padding: var(--sp-4) var(--card-x) var(--card-b);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     /* Raised off the page and nothing more, but for the few cards that are
        painted: `--scene` is theirs (`scenes.css`). Every card once wore a wash
@@ -353,7 +429,7 @@
        theme. Inset and unblurred on purpose: a blurred shadow on each of a
        page of cards is redrawn for every frame of a scroll in WebKitGTK
        (see `ItemCard`'s covers). */
-    box-shadow: var(--edge);
+    box-shadow: var(--card-edge);
   }
 
   .card[data-scene] {
@@ -364,18 +440,51 @@
     position: relative;
   }
 
+  /* A card of somebody's own draws to the edges, so the padding is the
+     heading's. Rounded on the frame itself, where nothing is over it. */
+  .card.custom {
+    --card-x: 0px;
+    --card-b: 0px;
+    padding: 0;
+  }
+  .card.custom header {
+    margin-bottom: var(--sp-3);
+    padding: var(--sp-4) var(--sp-5) 0;
+  }
+  .card.custom .body > :global([data-fill]) {
+    border-radius: calc(var(--radius-lg) - 1px);
+  }
+  .card.custom.headed .body > :global([data-fill]) {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  .lost {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+    margin: 0;
+    padding: var(--sp-2) var(--sp-5) var(--sp-5);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
   .card.editing {
     /* A firmer outline while arranging, so the cards read as things that can
        be picked up rather than as the finished page. */
     border-color: var(--border-strong);
   }
-  /* The handles take a line of their own before the name is cut to a few
-     letters for them. */
+  /* The handles take a line of their own before the name is cut for them:
+     the line breaks by the name's whole length. */
   .card.editing header {
     flex-wrap: wrap;
   }
   .card.editing h2 {
-    flex: 1 1 8rem;
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+  .card.editing .handles {
+    margin-left: auto;
   }
   .card.editing .spacer {
     display: none;
@@ -386,7 +495,7 @@
   .card.over {
     box-shadow:
       inset 0 0 0 2px var(--accent),
-      var(--edge);
+      var(--card-edge);
   }
 
   header {
@@ -394,7 +503,7 @@
     align-items: center;
     gap: var(--sp-2);
     min-height: 28px;
-    margin-bottom: var(--sp-4);
+    margin-bottom: var(--card-gap);
   }
 
   /* The card's mark: its icon in its app's colour, bare. */
@@ -554,10 +663,8 @@
   :global([data-phone]) .card {
     --card-x: var(--sp-4);
     --card-b: var(--sp-4);
+    --card-gap: var(--sp-3);
     padding-top: var(--sp-4);
-  }
-  :global([data-phone]) header {
-    margin-bottom: var(--sp-3);
   }
   :global([data-phone]) .window {
     height: 32px;

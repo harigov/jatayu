@@ -71,6 +71,7 @@ import {
   type MailOnly,
 } from './mail'
 import { plural } from '../format'
+import { phone } from '../phone/phone.svelte'
 import { pref } from '../prefs'
 import { seen, type Showing } from '../shell/onscreen'
 import { sorting } from './sorting.svelte'
@@ -3529,9 +3530,10 @@ class MailState {
         ? sorting.sorting?.categories.find((c) => c.id === this.category)
         : undefined
     const detail = this.openThread
-    // Several threads picked replace the open one in the reading pane.
-    const shown =
-      detail && detail.thread.id === this.selectedThread && this.checked.size === 0 ? detail : null
+    // A phone's picked threads are picked in the list, with the open one not
+    // over it; beside a pointer it stays on screen.
+    const hidden = phone.on && this.checked.size > 0
+    const shown = detail && detail.thread.id === this.selectedThread && !hidden ? detail : null
     const expanded = shown?.messages.filter((m) => this.expanded.has(m.id)).at(-1)
     const latest = shown?.messages.at(-1)
     // An "All accounts" row is a view too, and the one pseudo-mailbox with

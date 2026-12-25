@@ -17,22 +17,32 @@
   // before it deletes.
 
   import { money } from '../../lib/money/money.svelte'
-  import { bankCategoryWords, shownPayee } from '../../lib/money/money'
-  import { longDate } from '../../lib/format'
+  import { bankCategoryWords, payeeName, readablePayee } from '../../lib/money/money'
+  import { dateFormat, longDate } from '../../lib/format'
   import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { MoneyCategoryId, Txn } from '../../lib/types'
   import DetailShell from '../ui/DetailShell.svelte'
+  import Prop from '../ui/Prop.svelte'
   import MoneyAmount from './MoneyAmount.svelte'
   import MoneyCategoryPicker from './MoneyCategoryPicker.svelte'
 
   const { txn }: { txn: Txn } = $props()
 
+  /** Short enough for the rail to say on one line. */
+  const shortDay = dateFormat({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+
   const account = $derived(money.accountById(txn.accountId))
   const category = $derived(money.categoryById(txn.category))
-  const payee = $derived(shownPayee(txn))
+  const payee = $derived(payeeName(txn))
+  const bankName = $derived(txn.origin === 'manual' ? txn.payee : readablePayee(txn.payee))
+  /** The bank's line as it came, where the name above is not it. */
+  const raw = $derived.by(() => {
+    const line = txn.description || txn.payee
+    return line && line !== payee ? line : ''
+  })
 
   /** Who chose the category, in words. */
   const decidedBy = $derived.by(() => {
@@ -114,62 +124,74 @@
     <div class="body scroll">
       <div class="hero" class:excluded={txn.excluded}>
         <MoneyAmount amount={txn.amount} currency={txn.currency} size="xl" struck={txn.excluded} />
-        <span class="payee">{payee || 'No payee'}</span>
-        <span class="meta">
-          <!-- A phone's top bar says the date. -->
-          {#if !phone.on}<span>{longDate(txn.date)}</span>{/if}
-          {#if txn.pending}<span class="pending">Pending</span>{/if}
-          {#if account}
-            <span class="acct">{account.name}{account.mask ? ` ··${account.mask}` : ''}</span>
-          {/if}
-        </span>
+        <span class="payee">{payee}</span>
+        {#if txn.pending}<span class="pending">Pending</span>{/if}
       </div>
 
       {#key txn.id}
-        <section>
-          <span class="field-label">Category</span>
-          <MoneyCategoryPicker
-            value={txn.category}
-            onchange={(id: MoneyCategoryId | null) => money.categorize([txn.id], id)}
-            label="Category"
-          />
-          {#if decidedBy}
-            <p
-              class="hint decided"
-              title={txn.categorizedBy.by === 'bank' ? txn.bankCategory : undefined}
+        <div class="props">
+          <!-- A phone's top bar says the date. -->
+          {#if !phone.on}
+            <Prop label="Date"
+              ><span>{shortDay.format(new Date(`${txn.date}T00:00:00`))}</span></Prop
             >
-              {decidedBy}
-            </p>
           {/if}
-          {#if category && payee}
-            <button class="link" onclick={makeRule}>Always put {payee} in {category.name}</button>
-            <p class="hint">Creates a rule for this and future transactions.</p>
+          {#if account}
+            <Prop label="Account">
+              <span>{account.name}{account.mask ? ` ··${account.mask}` : ''}</span>
+            </Prop>
           {/if}
-        </section>
+          <Prop label="Category">
+            <MoneyCategoryPicker
+              quiet
+              value={txn.category}
+              onchange={(id: MoneyCategoryId | null) => money.categorize([txn.id], id)}
+              label="Category"
+            />
+          </Prop>
+          <Prop
+            label="Payee"
+            for="txn-payee"
+            tip="Your name for it. Leave empty to use the bank’s."
+          >
+            <input
+              id="txn-payee"
+              class="field-quiet payee-field"
+              value={txn.payeeOverride}
+              placeholder={bankName || 'No name from the bank'}
+              autocomplete="off"
+              spellcheck="false"
+              onchange={(e) => savePayee(e.currentTarget.value)}
+              onkeydown={commitOnEnter}
+            />
+          </Prop>
+          <Prop label="Source"><span>{origin}</span></Prop>
+        </div>
 
-        <section>
-          <label class="field-label" for="txn-payee">Payee</label>
-          <input
-            id="txn-payee"
-            class="field small"
-            value={txn.payeeOverride}
-            placeholder={txn.payee || 'No name from the bank'}
-            autocomplete="off"
-            spellcheck="false"
-            onchange={(e) => savePayee(e.currentTarget.value)}
-            onkeydown={commitOnEnter}
-          />
-          {#if txn.payeeOverride && txn.payee}
-            <p class="hint">
-              The bank calls it {txn.payee}.
-              <button class="link inline" onclick={() => void money.setPayee(txn.id, '')}>
-                Use that
-              </button>
-            </p>
-          {:else if txn.payee}
-            <p class="hint">Your name for it. Leave empty to use the bank’s: {txn.payee}.</p>
-          {/if}
-        </section>
+        {#if decidedBy || (category && payee) || (txn.payeeOverride && txn.payee)}
+          <section>
+            {#if decidedBy}
+              <p
+                class="hint"
+                title={txn.categorizedBy.by === 'bank' ? txn.bankCategory : undefined}
+              >
+                {decidedBy}
+              </p>
+            {/if}
+            {#if category && payee}
+              <button class="link" onclick={makeRule}>Always put {payee} in {category.name}</button>
+              <p class="hint">Creates a rule for this and future transactions.</p>
+            {/if}
+            {#if txn.payeeOverride && txn.payee}
+              <p class="hint">
+                The bank calls it {bankName}.
+                <button class="link inline" onclick={() => void money.setPayee(txn.id, '')}>
+                  Use that
+                </button>
+              </p>
+            {/if}
+          </section>
+        {/if}
 
         <section>
           <label class="field-label" for="txn-note">Note</label>
@@ -200,16 +222,12 @@
         </section>
       {/key}
 
-      {#if txn.description && txn.description !== txn.payee}
+      {#if raw}
         <section>
           <span class="field-label">Bank’s description</span>
-          <p class="raw">{txn.description}</p>
+          <p class="raw">{raw}</p>
         </section>
       {/if}
-
-      <section class="foot">
-        <p class="hint">{origin}</p>
-      </section>
     </div>
   </DetailShell>
 </aside>
@@ -250,17 +268,15 @@
     overflow-wrap: anywhere;
     user-select: text;
   }
-  .meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-    margin-top: 2px;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
+  .field-label {
+    margin-bottom: 2px;
+  }
+  .payee-field {
+    width: 100%;
   }
 
   .pending {
+    font-size: var(--text-sm);
     font-weight: 500;
     color: var(--fg-muted);
   }
@@ -271,16 +287,8 @@
     gap: var(--sp-1);
     min-width: 0;
   }
-  .field-label {
-    margin-bottom: 2px;
-  }
-  .field.small {
-    height: var(--ctl);
-    font-size: var(--text-sm);
-  }
   .note {
     font-size: var(--text-sm);
-    resize: vertical;
   }
   .hint {
     margin: 2px 0 0;
@@ -288,9 +296,6 @@
     overflow-wrap: anywhere;
   }
 
-  .decided {
-    overflow-wrap: anywhere;
-  }
   .link {
     align-self: flex-start;
     margin-top: var(--sp-1);
@@ -317,7 +322,6 @@
   .toggle input {
     flex: none;
     margin-top: 3px;
-    accent-color: var(--accent);
   }
   .toggle span {
     display: flex;
@@ -350,11 +354,6 @@
     user-select: text;
   }
 
-  .foot {
-    gap: var(--sp-2);
-    align-items: flex-start;
-  }
-
   /* ── A phone ──────────────────────────────────────────────────────────
      A page of its own, the whole width, with fields and links a finger can
      aim at. */
@@ -368,9 +367,6 @@
   :global([data-phone]) .hint,
   :global([data-phone]) .toggle small {
     font-size: var(--text-sm);
-  }
-  :global([data-phone]) .field.small {
-    height: 44px;
   }
   :global([data-phone]) .link {
     display: inline-flex;

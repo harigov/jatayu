@@ -257,7 +257,6 @@
 <main class="files" class:detailing style:--tint={files.accent} inert={viewing >= 0 || undefined}>
   {#if !files.supported}
     <EmptyState lead="This vault can’t keep files.">
-      {#snippet icon()}<Icon name="folder" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         Files isn’t available for this vault. Update Jatayu or open another vault.
       {/snippet}
@@ -266,7 +265,6 @@
     <Loading label="Looking at your files…" centred />
   {:else if !files.status}
     <EmptyState lead="Couldn’t load your files.">
-      {#snippet icon()}<Icon name="alert" size={30} weight={1.3} />{/snippet}
       {#snippet note()}{files.error}{/snippet}
       {#snippet action()}
         <button class="btn" onclick={() => void files.reload()}>Try again</button>
@@ -274,7 +272,6 @@
     </EmptyState>
   {:else if folder?.state === 'notSetUp'}
     <EmptyState lead="Choose where your files live.">
-      {#snippet icon()}<Icon name="folder" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         Your files stay in a normal folder that other apps can open. Encrypted files are the
         exception: they stay in your vault.
@@ -305,7 +302,6 @@
     </EmptyState>
   {:else if folder?.state === 'unavailable'}
     <EmptyState lead="Can’t reach your files folder.">
-      {#snippet icon()}<Icon name="alert" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         {folder.reason}
         <br />
@@ -364,13 +360,6 @@
           </EmptyState>
         {:else}
           <EmptyState lead={words.lead}>
-            {#snippet icon()}
-              <Icon
-                name={view === 'trash' ? 'trash' : view === 'missing' ? 'alert' : 'folder'}
-                size={30}
-                weight={1.3}
-              />
-            {/snippet}
             {#snippet note()}{phone.on ? (words.phoneNote ?? words.note) : words.note}{/snippet}
             {#snippet action()}
               {#if view === 'browse' || view === 'recent' || view === 'encrypted'}
@@ -381,10 +370,12 @@
         {/if}
       {:else}
         {#if inside.length > 0}{@render found()}{/if}
-        {#if view === 'browse' && list.length === 0 && !searching && !phone.on}
-          <!-- Folders and nothing else: say that a file can be dropped here,
-               as the empty folder does. -->
-          <p class="hint folder-hint">Drag files in, or press +.</p>
+        {#if view === 'missing'}
+          <p class="hint view-hint">
+            These are not found in the folder. Their tags and captions are kept.
+          </p>
+        {:else if view === 'unused'}
+          <p class="hint view-hint">Not attached to any entry, note or message.</p>
         {/if}
         {#if files.layout === 'list'}
           <FilesList />
@@ -407,7 +398,7 @@
             <p class="several-count">{plural(files.selection.length, 'file')} selected</p>
             {#if chosenBytes > 0}<p class="several-size">{formatSize(chosenBytes)}</p>{/if}
             <p class="several-hint">
-              Use the buttons above to favorite, tag, move, export or delete them.
+              Use the buttons at the top to favorite, tag, move, export or delete them.
             </p>
             <button class="btn btn-outline" onclick={() => files.clearSelection()}>
               Clear the selection
@@ -460,12 +451,12 @@
     width: var(--detail-w);
     min-height: 0;
   }
-  .folder-hint {
+  .view-hint {
     flex: none;
     margin: 0;
     padding: var(--sp-1) var(--sp-4) var(--sp-2);
   }
-  :global([data-phone]) .folder-hint {
+  :global([data-phone]) .view-hint {
     padding-inline: 10px;
   }
   .several {

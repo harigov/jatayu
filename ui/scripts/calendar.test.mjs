@@ -21,6 +21,8 @@ import { load, makeCheck } from './harness.mjs'
 const { module: time, close } = await load('/src/lib/time.ts')
 const { addDays, addMonths, daysFrom, monthGrid, nextWeekday, packLanes, snap, startOfWeek } = time
 
+const { module: week, close: closeWeek } = await load('/src/lib/calendar/week-layout.ts')
+
 const { check, finish } = makeCheck()
 
 // ── Days and weeks ───────────────────────────────────────────────────────
@@ -177,6 +179,56 @@ check(
 
 check('nothing to pack is not an error', packLanes([]), [])
 
+// ── A week column ────────────────────────────────────────────────────────
+//
+// Starts within half an hour stand side by side, two at most; a later start
+// is laid over the earlier one, inset.
+
+const cascaded = (items) => {
+  const { placed, hidden } = week.cascade(items)
+  return {
+    placed: placed.map(({ item, depth, lane, lanes }) => [item.id, depth, lane, lanes]),
+    hidden: hidden.map((i) => i.id),
+  }
+}
+
+check(
+  'three that start together: two side by side and one counted',
+  cascaded([
+    { id: 'a', start: 540, end: 660 },
+    { id: 'b', start: 540, end: 600 },
+    { id: 'c', start: 570, end: 600 },
+  ]),
+  {
+    placed: [
+      ['a', 0, 0, 2],
+      ['b', 0, 1, 2],
+    ],
+    hidden: ['c'],
+  },
+)
+
+check(
+  'later starts are laid over, never more than two insets deep',
+  cascaded([
+    { id: 'a', start: 540, end: 800 },
+    { id: 'b', start: 600, end: 800 },
+    { id: 'c', start: 660, end: 800 },
+    { id: 'd', start: 720, end: 800 },
+    { id: 'after', start: 840, end: 900 },
+  ]),
+  {
+    placed: [
+      ['a', 0, 0, 1],
+      ['b', 1, 0, 1],
+      ['c', 2, 0, 1],
+      ['d', 2, 0, 1],
+      ['after', 0, 0, 1],
+    ],
+    hidden: [],
+  },
+)
+
 // `nextWeekday` is what the Todo menu's "Next Saturday" and "Next Monday"
 // are made of. 2026-12-02 is a Wednesday.
 check('the coming Saturday from a Wednesday', nextWeekday('2026-12-02', 6), '2026-12-05')
@@ -189,4 +241,5 @@ check('rolls over a year', nextWeekday('2026-12-31', 1), '2027-01-04')
 check('the Monday after a Saturday in a leap February', nextWeekday('2028-02-26', 1), '2028-02-28')
 
 await close()
+await closeWeek()
 finish('calendar')

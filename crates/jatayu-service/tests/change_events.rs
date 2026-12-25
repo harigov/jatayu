@@ -738,6 +738,11 @@ async fn every_write() {
     run(&svc, &h, "save_keep_in_touch_settings", json!({ "settings": touch })).await;
     run(&svc, &h, "run_keep_in_touch", json!({})).await;
 
+    let rules = json!({ "daysOff": ["sat"], "festivals": ["Diwali"], "first": [], "evenings": [] });
+    run(&svc, &h, "save_house_rules", json!({ "rules": rules })).await;
+    let tap = json!({ "what": "inHand", "key": "festival:diwali:2026", "on": true });
+    run(&svc, &h, "tap_brief", json!({ "tap": tap })).await;
+
     run(
         &svc,
         &h,
@@ -976,6 +981,14 @@ async fn every_write() {
     let card = json!({ "id": "mailCounts:1", "type": "mailCounts", "size": "small", "subject": null, "days": null });
     run(&svc, &h, "save_board", json!({ "board": "mail", "cards": [card] })).await;
     run(&svc, &h, "reset_board", json!({ "board": "mail" })).await;
+    let own = run(
+        &svc,
+        &h,
+        "save_custom_card",
+        json!({ "name": "Quote", "html": "<p>Be here.</p>", "heading": false }),
+    )
+    .await;
+    run(&svc, &h, "delete_custom_card", json!({ "id": own["card"]["id"] })).await;
     let writing = call(&svc, &h, "mail_writing", json!({})).await;
     run(&svc, &h, "save_mail_writing", json!({ "writing": writing })).await;
     run(&svc, &h, "save_voice_learning", json!({ "notes": "- Says yes in one line." })).await;
@@ -1350,7 +1363,7 @@ async fn every_write() {
     run_as(
         &svc,
         &h,
-        the_phone,
+        the_phone.clone(),
         "record_phone_health",
         json!({
             "sourceId": own["id"],
@@ -1365,6 +1378,16 @@ async fn every_write() {
         }),
     )
     .await;
+    run_as(
+        &svc,
+        &h,
+        the_phone.clone(),
+        "choose_phone_calendars",
+        json!({ "calendars": [{ "remoteId": "EK-1", "name": "Family", "account": "iCloud" }] }),
+    )
+    .await;
+    run_as(&svc, &h, the_phone, "record_phone_events", json!({ "remoteId": "EK-1", "events": [] }))
+        .await;
     run(
         &svc,
         &h,

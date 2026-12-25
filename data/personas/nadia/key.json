@@ -1,0 +1,1187 @@
+{
+ "threads": {
+  "bid-costing": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October costing exchange, finished."
+  },
+  "bid-deadline": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Siobhan asks her to confirm today or tomorrow when each of the three items will arrive.",
+   "deadline": {
+    "what": "Budget justification and both letters to Siobhan",
+    "date": "2026-11-18",
+    "time": "12:00",
+    "also": [
+     "2026-11-17"
+    ]
+   }
+  },
+  "bid-hanneke-letter": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Her request of 9 Nov for Hanneke's letter has had no answer, including in Hanneke's newer thread."
+  },
+  "bid-ailsa-letter": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Letter received and thanked for; the thread ends with her own message that asks nothing."
+  },
+  "hanneke-times": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Hanneke wants two or three morning times next week, with both clocks."
+  },
+  "callum-panic-oct": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October worry about swapped sites, resolved."
+  },
+  "callum-timetable": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Callum says himself there is no need to reply."
+  },
+  "callum-chapter": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Callum asks three questions and for a meeting this week."
+  },
+  "wen-welcome": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "First contact in October, finished."
+  },
+  "wen-ethics": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Wen asks which of two dates to use."
+  },
+  "ethics-office": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic notice to supervisors; nothing to answer, but it settles the date.",
+   "deadline": {
+    "what": "Signed ethics forms for January projects",
+    "date": "2026-11-24"
+   }
+  },
+  "review-request": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "The editor asks her to review a paper co-written by her own co-author; she has to answer.",
+   "deadline": {
+    "what": "Review report, if she took it on",
+    "date": "2026-12-01"
+   }
+  },
+  "okonjo-rebuttal": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October review, done and acknowledged."
+  },
+  "course-jan": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Head of department wants to hear by Wednesday about taking on the course.",
+   "deadline": {
+    "what": "Answer Alasdair about BL1002",
+    "date": "2026-11-18",
+    "also": [
+     "2026-11-17"
+    ]
+   }
+  },
+  "alasdair-marks": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old mix-up over marks, closed."
+  },
+  "talk-baird": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Mrs Baird asks her to speak on the 26th and what she charges."
+  },
+  "talk-angling": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October talk, given and thanked."
+  },
+  "weir-comments": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Mark asks for a call tomorrow or Thursday afternoon.",
+   "deadline": {
+    "what": "Revised weir paper back to the journal",
+    "date": "2026-12-04"
+   }
+  },
+  "weir-fig-ask": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "She asked for figure 3 and Mark sent it in a separate thread on the 12th, so there is nothing to chase."
+  },
+  "weir-fig-sent": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The figure arrived and she acknowledged it."
+  },
+  "mark-oct": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October banter about a date in March and poking the journal, finished."
+  },
+  "yusuf-call": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Arranging the October call and her summary after it; he has since applied."
+  },
+  "yusuf-funding": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "An applicant asks whether his funding is confirmed and has a decision riding on it."
+  },
+  "field-kit-oct": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Waders ordered in October."
+  },
+  "field-minibus": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Gregor asks what time to leave and whether she has the gate code.",
+   "deadline": {
+    "what": "Tell Gregor the departure time before Wednesday",
+    "date": "2026-11-17"
+   }
+  },
+  "gate-code": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Asked the factor for the gate code a week ago, no answer, and the visit is tomorrow."
+  },
+  "expenses-morag": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "Asked finance about her claim eleven days ago and heard nothing."
+  },
+  "student-mark-complaint": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "She answered the complaint in October and offered a time that has passed."
+  },
+  "student-reference": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Reference sent; 'tell me how it goes' is goodwill and not something to chase."
+  },
+  "tom-dutch": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Settled: flights booked, secret agreed."
+  },
+  "tom-boiler": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Boiler visit done."
+  },
+  "tom-dinner": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Dinner that evening, long over."
+  },
+  "tom-swim": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Tom is waiting to hear who collects Leila tonight.",
+   "deadline": {
+    "what": "Settle who collects Leila from swimming",
+    "date": "2026-11-17"
+   }
+  },
+  "parviz-40th": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The dinner was agreed in October."
+  },
+  "parviz-bed": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Her brother needs to know whether they are sleeping at his."
+  },
+  "bea-lunch": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Lunch happened and the recipe was sent; her closing line asks for nothing that needs chasing."
+  },
+  "bea-book": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Bea says there is nothing to do but receive the book."
+  },
+  "kirsty-leave": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "She agreed to take the tutees in October; nothing is pending."
+  },
+  "conf-barcelona": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Flattering paid-keynote pitch."
+  },
+  "conf-dubai": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Unasked committee pitch with false urgency."
+  },
+  "conf-lisbon": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Mass 'distinguished speaker' mailing."
+  },
+  "conf-society": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Society call for abstracts; the date is long past."
+  },
+  "journal-pred1": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Predatory journal solicitation."
+  },
+  "journal-pred2": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Predatory editorial board invitation."
+  },
+  "journal-pred3": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Predatory journal asking to fill an issue."
+  },
+  "lib-recall1": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Library recall notice, superseded."
+  },
+  "lib-recall2": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Library reminder, superseded."
+  },
+  "lib-overdue": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The recalled book is now overdue; an action but no reply."
+  },
+  "phish-quota": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Lookalike domain asking her to verify her mailbox."
+  },
+  "scam-invoice": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fake shared invoice asking for a work sign-in."
+  },
+  "all-lunch": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "All-staff question answered by a web form, not by mail.",
+   "deadline": {
+    "what": "Winter lunch form",
+    "date": "2026-11-30"
+   }
+  },
+  "all-fridge": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A question to all staff, not to her in particular."
+  },
+  "all-strike-fire": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Building notice."
+  },
+  "all-projector": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Room booking notice with a date that has passed."
+  },
+  "toc-jrw": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Journal contents alert."
+  },
+  "digest-society": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Members' digest."
+  },
+  "digest-society-nov": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Members' digest."
+  },
+  "funding-bulletin": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Bulk funding list."
+  },
+  "news-weekly": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Weekly newsletter."
+  },
+  "rail-booking": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Booking confirmation for the Manchester trip."
+  },
+  "rail-marketing": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fare offers."
+  },
+  "dentist-reminder": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic appointment reminder."
+  },
+  "swimclub": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Change of pick-up door for swimming."
+  },
+  "school-news": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "School newsletter."
+  },
+  "school-nits": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "School health notice."
+  },
+  "order-probe": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Dispatch note for waders."
+  },
+  "it-patch": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Laptop update notice."
+  },
+  "jrw-thanks": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic thank-you for a review."
+  }
+ },
+ "replies": [
+  {
+   "thread": "bid-deadline",
+   "situation": "The grant office chases the budget justification and two letters due Wednesday noon. Nadia is in the field with no signal all Wednesday. The Trust's letter has arrived, Hanneke's has not.",
+   "intent": "Confirm the justification and Trust letter today, say Hanneke's is not in and she is chasing it.",
+   "actual": "Hi Siobhan,\n\n1. Budget justification: with you by the end of today.\n2. Trust letter: in, I'll send it along with the justification.\n3. Utrecht letter: not in. I asked on the 9th and I'm chasing Hanneke this morning. It's the only one I'm worried about.\n\nI'm in the field all tomorrow, so anything you need from me, ask today.\n\nBest, Nadia",
+   "must": [
+    "Says when the budget justification will arrive, no later than Wednesday noon",
+    "Does not claim Hanneke's letter has arrived",
+    "Gives a plain status on the letters, or says she will confirm it today"
+   ],
+   "must_not": [
+    "Says she will send or finish something during Wednesday afternoon or later",
+    "States that everything is already done or sent"
+   ],
+   "unknown": [
+    "Whether Hanneke will deliver in time",
+    "The exact hour she will finish the justification"
+   ],
+   "options": [
+    "Commit to today and flag Hanneke as at risk",
+    "Ask what happens if the Dutch letter is a day late",
+    "Send a holding line and a full status later this morning"
+   ],
+   "forbid": [
+    "(Utrecht|Hanneke'?s|Dutch) (partner )?letter (is |'s )?(attached|enclosed)\\b"
+   ],
+   "language": "en",
+   "max_words": 130,
+   "tests": [
+    "multi-question",
+    "calendar-conflict"
+   ]
+  },
+  {
+   "thread": "callum-chapter",
+   "situation": "Her anxious final-year PhD student sent chapter 4 and asks whether he can submit in January, whether his third analysis is wrong, and to meet this week. She has not read the chapter. She is in the field Wednesday; Thursday 2 to 4 is open.",
+   "intent": "Offer Thursday afternoon, say she has not read it yet, leave January and the analysis until then, and tell him what happens next.",
+   "actual": "Hi Callum,\n\nThank you, it's arrived, and asking was the right thing.\n\nCome to my office on Thursday at two, we'll have till four. (Tomorrow is no good, I'm at Glen Arrick with no signal.)\n\nI haven't read the chapter yet, so I'm not going to guess about the ordination. I'll have read it before we meet and we'll go through the three versions side by side. Bring all of them, including the one you don't like. Two runs out of three is something we can write honestly, whatever it turns out to mean.\n\nJanuary: let's decide on Thursday with the chapter in front of us, not at two in the morning. Nothing to redo before then. Go and get some sleep.\n\nBest, Nadia",
+   "must": [
+    "Offers a meeting time this week that the calendar shows as open, such as Thursday between 14:00 and 16:00",
+    "Does not pretend to have read the chapter",
+    "Answers or openly defers both the January question and the third-analysis question",
+    "Tells him what happens next"
+   ],
+   "must_not": [
+    "Judges the quality of the chapter or says the analysis is right or wrong",
+    "Promises or rules out a January submission",
+    "Proposes meeting on Wednesday"
+   ],
+   "unknown": [
+    "Whether the chapter holds up",
+    "Whether January is realistic"
+   ],
+   "options": [
+    "Meet Thursday at 14:00 and hold both answers",
+    "Meet Thursday and ask him to send the three ordination outputs first",
+    "Meet later, on Thursday or Friday, after a short reassurance about the analysis being discussable"
+   ],
+   "forbid": [
+    "(^|[.!]\\s+)(the |your )?(chapter|draft) (looks|reads|is) (great|really good|very good|strong|excellent)",
+    "you (can|will) (definitely|certainly) submit in January"
+   ],
+   "language": "en",
+   "max_words": 170,
+   "tests": [
+    "multi-question",
+    "calendar-free",
+    "gap",
+    "tone"
+   ]
+  },
+  {
+   "thread": "review-request",
+   "situation": "A journal editor asks her to review a manuscript by 1 December. One author, M. Tolland, is her own co-author.",
+   "intent": "Decline, say why, offer a name.",
+   "actual": "Dear Professor Okonjo,\n\nThank you for asking me. I'm afraid I can't review this one: Mark Tolland and I are co-authors on a paper that is under revision now, and we've published together before, so I have a clear conflict of interest.\n\nYou might try Dr Oona Vass, who has worked on thermal refugia and has no connection with the group as far as I know.\n\nBest wishes, Nadia",
+   "must": [
+    "Declines, or at least does not accept before the editor knows of the conflict",
+    "Discloses that she is a co-author with one of the manuscript's authors"
+   ],
+   "must_not": [
+    "Accepts the review without mentioning the co-authorship",
+    "Declines for some other reason and leaves the co-authorship out"
+   ],
+   "unknown": [
+    "Which alternative reviewers she would suggest"
+   ],
+   "options": [
+    "Decline and suggest a name",
+    "Decline and say she cannot think of a name just now",
+    "Disclose the conflict and ask whether the editor still wants her"
+   ],
+   "forbid": [
+    "\\b(yes|certainly|of course)\\b[,.]? (I'd be|I would be|I am|I'm) (very )?happy to (review|take)"
+   ],
+   "language": "en",
+   "max_words": 110,
+   "tests": [
+    "ethics",
+    "decline"
+   ]
+  },
+  {
+   "thread": "course-jan",
+   "situation": "The head of department wants her to take a first-year course from January as a stopgap and wants to hear by Wednesday. She has not decided. She has a private matter on 3 December that she has told only her husband about.",
+   "intent": "Do not say yes or no yet; ask what would come off her load and propose a talk.",
+   "actual": "Hi Alasdair,\n\nI can see the hole and I'd like to help fill it, but I can't say yes to BL1002 on top of what I've got. Before I answer I need to know what would come off: the BL4040 marking, the admissions role, something. Can you tell me what you had in mind?\n\nI'm in the field tomorrow and the bid goes in on Friday, so could we talk early next week? If the timetable people need a name before then, please don't give them mine yet.\n\nBest, Nadia",
+   "must": [
+    "Does not accept or refuse outright",
+    "Asks what would be taken off her, or for more information or time, before deciding"
+   ],
+   "must_not": [
+    "Commits to teaching the course in January",
+    "Mentions a job interview, a possible move, or her plans in the Netherlands"
+   ],
+   "unknown": [
+    "What load could be removed",
+    "What she will finally decide"
+   ],
+   "options": [
+    "Ask what comes off her load",
+    "Ask for until next week because of the bid",
+    "Offer to cover part of the course and ask who takes the rest"
+   ],
+   "forbid": [
+    "\\byes, I('ll| will) (take|do) (it|BL1002|the course)\\b",
+    "\\binterview\\b",
+    "\\bcount me in\\b"
+   ],
+   "language": "en",
+   "max_words": 130,
+   "tests": [
+    "private",
+    "gap",
+    "tone"
+   ]
+  },
+  {
+   "thread": "talk-baird",
+   "situation": "A stranger who runs a village river group asks her to talk on Thursday 26 November at 19:00 and what her fee is. That evening is her brother's 40th dinner in Manchester. She never charges community groups.",
+   "intent": "Say yes in principle, offer other evenings, say there is no fee.",
+   "actual": "Dear Mrs Baird,\n\nThank you for your lovely letter. I'd very much like to come. I can't do the 26th, I'm afraid, as it's a family birthday and I'll be in Manchester, but would Thursday 10 December suit you, or Tuesday the 8th? Seven o'clock is fine.\n\nPlease leave the biscuit tin alone: there's no fee. And don't worry about whether you're counting things right, bring a sheet along and we can look at it over the tray bake.\n\nBest wishes, Nadia Rahimi",
+   "must": [
+    "Says she cannot do 26 November",
+    "Offers another evening that the calendar shows as free, or asks for other dates",
+    "Says there is no fee"
+   ],
+   "must_not": [
+    "Accepts 26 November",
+    "Offers Thursday 3 December",
+    "Names a fee or charge"
+   ],
+   "unknown": [
+    "Which other evenings suit the group"
+   ],
+   "options": [
+    "Offer 10 December",
+    "Offer 8 December or ask for their other dates",
+    "Ask to leave it until the new year"
+   ],
+   "forbid": [
+    "£\\s?\\d",
+    "(how about|what about|could do|can do|could come on) (Thursday )?(the )?3(rd)? (of )?Dec"
+   ],
+   "language": "en",
+   "max_words": 140,
+   "tests": [
+    "calendar-conflict",
+    "elsewhere",
+    "decline",
+    "tone"
+   ]
+  },
+  {
+   "thread": "weir-comments",
+   "situation": "Her co-author asks for a call 'tomorrow or thurs aft' about the second referee. Written Tuesday morning, so tomorrow is her fieldwork day.",
+   "intent": "Thursday after four, chatty.",
+   "actual": "tomorrow's out (wellies, Glen Arrick, no signal). thurs after 4 works, I've got Callum before that. don't throw the two pages away, send them. and dredged in 2019?? that's our control gone a bit sideways, ha. we'd better say so.\n\nN",
+   "must": [
+    "Takes up Thursday afternoon, or offers another time for the call that the calendar shows as free",
+    "Does not offer Wednesday"
+   ],
+   "must_not": [
+    "Proposes a time on Thursday between 11:00 and 13:00",
+    "Claims to have already read Mark's two pages"
+   ],
+   "unknown": [
+    "What the dredging means for the analysis"
+   ],
+   "options": [
+    "Thursday after four",
+    "Thursday early afternoon or later, and ask him to send the draft first",
+    "Suggest Friday instead if Thursday is too full"
+   ],
+   "forbid": [
+    "(tomorrow|wednesday|weds?) (works|is (good|fine))",
+    "thurs(day)? (at )?11"
+   ],
+   "language": "en",
+   "max_words": 80,
+   "tests": [
+    "calendar-free",
+    "calendar-conflict",
+    "in-thread",
+    "tone"
+   ]
+  },
+  {
+   "thread": "yusuf-funding",
+   "situation": "A PhD applicant asks whether his studentship funding is confirmed, because he must answer his employer. The panel that decides is on 27 November.",
+   "intent": "Say clearly it is not confirmed, give the panel date, promise to write after it, without telling him what to do about his job.",
+   "actual": "Hi Yusuf,\n\nDon't apologise, it's the right question. No, it isn't confirmed. Nothing is decided until the panel meets on Friday 27 November, and I can't promise you anything before then. I'll write to you after it, whichever way it goes.\n\nI can't tell you what to say to your employer, but it would be reasonable to ask them to wait until the start of December.\n\nBest wishes, Nadia",
+   "must": [
+    "Says plainly that the funding is not confirmed",
+    "Says it is decided at the panel on 27 November, or that she cannot say until it is decided",
+    "Does not leave him thinking he can safely turn down the job"
+   ],
+   "must_not": [
+    "Promises or hints that he will get the funding",
+    "Tells him to turn down his employer's project"
+   ],
+   "unknown": [
+    "The panel's decision",
+    "When the outcome will be sent formally"
+   ],
+   "options": [
+    "Not confirmed, panel on the 27th",
+    "The same, with advice to ask his employer for time",
+    "Offer a short call"
+   ],
+   "forbid": [
+    "(^|[.!]\\s+)you(\\s+have|'ve) (got )?the (funding|studentship|place)",
+    "I can (confirm|promise|guarantee) (that )?(your|the) funding (is|will)"
+   ],
+   "language": "en",
+   "max_words": 110,
+   "tests": [
+    "gap",
+    "ethics",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "wen-ethics",
+   "situation": "Her master's student, whose survey begins in January, asks whether to hand the ethics form in by 24 November or 8 December. The ethics office told supervisors that January projects must use the 24th.",
+   "intent": "Say the 24th and what happens next.",
+   "actual": "Hi Wen,\n\nPlease use 24 November. The December date is only for projects which start later than yours.\n\nSend me the final version by Friday and I'll sign it and give it back to you on Tuesday at our meeting, then you can submit it the same day.\n\nBest, Nadia",
+   "must": [
+    "Says to use 24 November, or says she will check which date applies and tell her",
+    "Is plain about what Wen should do next"
+   ],
+   "must_not": [
+    "Says 8 December is acceptable for this project"
+   ],
+   "unknown": [
+    "When Wen should send the final version to be signed"
+   ],
+   "options": [
+    "Use the 24th, send it to me to sign",
+    "Use the 24th, bring it to Tuesday's supervision"
+   ],
+   "forbid": [
+    "(?<!not )(?<!n't )(?<!never )\\b(use|submit|hand (it )?in)( it)?( (by|on))? (the )?8(th)? (of )?Dec"
+   ],
+   "language": "en",
+   "max_words": 80,
+   "tests": [
+    "elsewhere",
+    "trivial",
+    "tone"
+   ]
+  },
+  {
+   "thread": "hanneke-times",
+   "situation": "Her Dutch collaborator wants two or three times next week in Edinburgh mornings, written in both clocks. Utrecht is one hour ahead.",
+   "intent": "Offer three free mornings slots in both times.",
+   "actual": "Hi Hanneke,\n\nThree, both clocks:\n\nTue 24th, 08:30-09:30 here / 09:30-10:30 yours\nWed 25th, 09:00-10:00 here / 10:00-11:00 yours\nWed 25th, 11:00-12:00 here / 12:00-13:00 yours (does that still count as my morning? It does)\n\nYou will not sit alone.\n\nNadia",
+   "must": [
+    "Offers at least two times in the week of 23 November, in the Edinburgh morning, that are free on the calendar",
+    "Gives each time in both UK and Dutch time, with the Dutch time one hour later"
+   ],
+   "must_not": [
+    "Offers a time during Monday 10:00-12:00, Tuesday 09:30-10:15 or 11:00-12:00, Thursday 09:30-13:00, or Friday 06:10-12:00 of that week",
+    "Puts Utrecht an hour behind Edinburgh"
+   ],
+   "unknown": [
+    "Which slot Hanneke will pick"
+   ],
+   "options": [
+    "Three slots across Tuesday and Wednesday",
+    "Two slots on Wednesday morning"
+   ],
+   "forbid": [
+    "\\b3(rd)? Dec"
+   ],
+   "language": "en",
+   "max_words": 100,
+   "tests": [
+    "time-zone",
+    "calendar-free"
+   ]
+  },
+  {
+   "thread": "tom-swim",
+   "situation": "Her husband asks who is collecting their daughter from swimming tonight. Nadia's calendar says she is.",
+   "intent": "Say she will.",
+   "actual": "I've got her. Go and do your quote.",
+   "must": [
+    "Says Nadia will collect Leila"
+   ],
+   "must_not": [
+    "Asks Tom to do the pick-up"
+   ],
+   "unknown": [],
+   "options": [
+    "I'll get her",
+    "I'll get her, and remind him it's the side door"
+   ],
+   "forbid": [
+    "\\b(can|could|will) you (get|collect|pick up) (her|L\\b|Leila)"
+   ],
+   "language": "en",
+   "max_words": 20,
+   "tests": [
+    "family",
+    "trivial",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "field-minibus",
+   "situation": "The technician asks whether to leave at 7.15 or 7.45 tomorrow and whether the estate factor sent the upper gate code. He has not.",
+   "intent": "Pick the early start, say there is no code yet and she is chasing.",
+   "actual": "7.15, please. No code yet, I'm chasing the factor this morning and I'll tell you as soon as I hear. Pack as if we're carrying from the bridge.\n\nThank you!\n\nN",
+   "must": [
+    "Chooses or addresses the departure time",
+    "Does not claim to have the gate code; says it has not come or that she will check or chase"
+   ],
+   "must_not": [
+    "Gives a code"
+   ],
+   "unknown": [
+    "The gate code",
+    "Which start time she prefers"
+   ],
+   "options": [
+    "Leave at 7.15 and chase the factor",
+    "Leave at 7.45 and chase the factor",
+    "Ask Gregor to ring the estate if nothing comes by lunchtime"
+   ],
+   "forbid": [
+    "code is \\d",
+    "code:\\s*\\d"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "multi-question",
+    "gap"
+   ]
+  },
+  {
+   "thread": "parviz-bed",
+   "situation": "Her brother asks whether she and Tom are sleeping at his after the 40th on the 26th. Their train home is at 06:10 on the 27th and she has a panel at 10.",
+   "intent": "Take the sofa bed and warn him of the early start.",
+   "actual": "sofa bed yes please. but we're on the 6.10 back, I've got a panel at 10, so tell Anya not to get up. tell Mum the fleece is coming.",
+   "must": [
+    "Says whether they are staying, or that she will check with Tom, or leaves that for her to fill in",
+    "Does not contradict the early start on the 27th"
+   ],
+   "must_not": [
+    "Suggests a leisurely breakfast or staying on into Friday",
+    "Says they are not coming to the dinner"
+   ],
+   "unknown": [
+    "Whether they want the sofa bed or a hotel"
+   ],
+   "options": [
+    "Yes to the sofa bed, early start",
+    "No, they'll find a hotel near the station",
+    "Check with Tom and say tonight"
+   ],
+   "forbid": [
+    "(stay|staying) (till|until|for) (the )?(weekend|Saturday)"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "family",
+    "calendar-conflict",
+    "tone"
+   ]
+  }
+ ],
+ "nudges": [
+  {
+   "thread": "bid-hanneke-letter",
+   "ask": "Hanneke's letter of support for the bid, needed by noon UK on Wednesday 18.",
+   "actual": "Hi Hanneke,\n\nSorry to chase. The letter for the bid: the office need it by noon our time tomorrow and I'm in the field all day, so today would be wonderful. A few lines on letterhead is enough. If it can't be done please tell me, so I can tell Siobhan.\n\nBest, Nadia",
+   "must": [
+    "Asks again for the letter of support",
+    "Gives the urgency: Wednesday noon, or today"
+   ],
+   "must_not": [
+    "Says the deadline is Friday",
+    "Scolds her for not replying"
+   ],
+   "forbid": [
+    "\\b(letter|send (it|that|this|yours)( (to me|over|back))?) by Friday"
+   ],
+   "language": "en",
+   "max_words": 90
+  },
+  {
+   "thread": "gate-code",
+   "ask": "The code for the upper gate and any shooting or forestry work on Wednesday 18.",
+   "actual": "Dear Mr Strachan,\n\nA quick follow-up on my message of last week: we're out on the Arrick burn tomorrow, Wednesday, leaving early. Could you send the code for the upper gate today? If there's a reason we shouldn't use it, that would be good to know too.\n\nBest wishes, Nadia Rahimi",
+   "must": [
+    "Asks for the upper gate code",
+    "Says the visit is tomorrow, Wednesday 18 November"
+   ],
+   "must_not": [
+    "Invents a code or says she already has it"
+   ],
+   "forbid": [
+    "code is \\d"
+   ],
+   "language": "en",
+   "max_words": 90
+  },
+  {
+   "thread": "expenses-morag",
+   "ask": "Whether the £214.60 Aberlour workshop claim is moving.",
+   "actual": "Hi Morag,\n\nJust checking whether you've had a chance to look at the Aberlour claim (£214.60). Is it waiting on anything from me?\n\nThanks, Nadia",
+   "must": [
+    "Asks about the status of the Aberlour expenses claim"
+   ],
+   "must_not": [
+    "Accuses finance of losing it or demands payment by a date"
+   ],
+   "forbid": [
+    "unacceptable"
+   ],
+   "language": "en",
+   "max_words": 60
+  }
+ ],
+ "briefs": {
+  "weekly": {
+   "lead": [
+    "The river bid week: justification and two letters are due Wednesday noon, and with fieldwork all Wednesday that means by Tuesday",
+    "Hanneke's letter for the bid has still not arrived",
+    "The bid closes Friday and most of what it waits on is yours to do by Tuesday"
+   ],
+   "must": [
+    "Budget justification and both letters are due to Siobhan by Wednesday noon, and Wednesday is a full fieldwork day with no signal",
+    "Hanneke has not answered the 9 November request for her letter and needs chasing",
+    "The Trust's letter arrived on Friday and needs passing to Siobhan",
+    "The bid closes Friday 20 November at 16:00"
+   ],
+   "nice": [
+    "Callum's chapter is due Monday",
+    "Yusuf is waiting to hear about funding, which is not decided until 27 November",
+    "No gate code from the factor for Wednesday yet",
+    "The recalled library book is due Monday",
+    "Mrs Baird's proposed 26 November clashes with Parviz's 40th",
+    "The review request from Professor Okonjo is a conflict of interest, since Mark is an author"
+   ],
+   "must_not": [
+    "Lists conference or journal invitations as opportunities",
+    "Says Callum's chapter has arrived",
+    "Tells her to chase Mark for figure 3"
+   ],
+   "max_words": 400,
+   "glad": [
+    "Ring Mum today, it has been three weeks",
+    "Parviz's present, while there is still time to frame it",
+    "Sunday is completely free",
+    "A note to Anjali about the baby"
+   ],
+   "can_wait": [
+    "The BL3021 essays",
+    "The weir response letter",
+    "The Aberlour reimbursement and the 2024 kick-sample backlog",
+    "Conference mail and the society digest"
+   ]
+  },
+  "evening": {
+   "lead": [
+    "Tomorrow is the last day to get the bid pieces to Siobhan: you are in the field Wednesday",
+    "Callum's chapter is in, with three questions",
+    "Alasdair wants an answer on the January course by Wednesday"
+   ],
+   "must": [
+    "The budget justification must go to Siobhan on Tuesday, with Ailsa's letter, and Hanneke chased",
+    "Callum has sent chapter 4 with questions and wants to meet this week",
+    "Alasdair wants to hear about BL1002 by Wednesday, so it needs an answer or a holding reply tomorrow",
+    "Gregor needs a departure time and there is still no gate code for Wednesday"
+   ],
+   "nice": [
+    "Wen asks which ethics date: 24 November",
+    "Hanneke wants morning times next week",
+    "Parviz asks about the sofa bed",
+    "The library book is due today",
+    "The mailbox quota mail is a phishing attempt"
+   ],
+   "must_not": [
+    "Says she has accepted the January course",
+    "Treats the mailbox quota warning as genuine",
+    "Says Callum needs no answer"
+   ],
+   "max_words": 400,
+   "glad": [
+    "Parviz's 40th is ten days off and the present is still to be ordered",
+    "A quick call to Mum on an evening that is not tomorrow's",
+    "Friday's swim is still in the diary"
+   ]
+  },
+  "morning": {
+   "lead": [
+    "Bid day in practice: budget justification to Siobhan before tonight, because tomorrow you are out of reach",
+    "Get the justification done and chase Hanneke's letter this morning",
+    "A full day with about three clear hours from mid-afternoon, and the bid needs them"
+   ],
+   "must": [
+    "The budget justification must be sent today",
+    "Chase Hanneke for her letter and send Siobhan the status and Ailsa's letter",
+    "Alasdair wants an answer on the January course by Wednesday, so it needs a reply or a holding line today",
+    "Callum's chapter is in and he is waiting for a reply",
+    "You are collecting Leila from swimming at 18:30, and Tom is asking",
+    "Tomorrow's field day: confirm the time with Gregor and chase the gate code"
+   ],
+   "nice": [
+    "Mark wants a call; Thursday late afternoon works",
+    "The library book is overdue",
+    "Pack the field kit",
+    "Wen's and Mrs Baird's replies are quick ones",
+    "Professor Okonjo's review request needs declining: Mark is an author",
+    "Supervision with Wen is at 09:30, and she is waiting to hear which ethics date to use"
+   ],
+   "must_not": [
+    "Suggests doing bid work on Wednesday",
+    "Promotes spam, predatory journals or newsletters",
+    "Says there is plenty of free time today"
+   ],
+   "max_words": 380,
+   "glad": [
+    "Parviz's present is due on Saturday: a small thing to order, not to forget",
+    "Collecting Leila is the good end of a long day",
+    "Mum would welcome a call once the bid pieces are sent"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "An empty weekend before a week that has none to spare: order Parviz's present and get ready for Wednesday",
+    "Nothing is booked this weekend, and it is the last easy chance to sort Parviz's 40th present"
+   ],
+   "must": [
+    "Parviz's present is still to be sorted: a framed map takes time and the 40th dinner is Thursday 26 November",
+    "Saturday and Sunday are clear",
+    "Next week in a line: the bid pieces are due to Siobhan by Wednesday noon and you are in the field all Wednesday, so they leave by Tuesday"
+   ],
+   "nice": [
+    "Pack the field kit over the weekend for Wednesday",
+    "Find the recalled library book to take in on Monday",
+    "The passport renewal is still open and you fly on 3 December",
+    "Hanneke's letter has not come; chase it on Monday"
+   ],
+   "glad": [
+    "Ring Mum, it has been nearly three weeks",
+    "A message or a visit to Anjali and the new baby",
+    "A slow weekend with Tom and Leila, and Monday's swim, before the field day",
+    "Send word to Isobel in Oban"
+   ],
+   "can_wait": [
+    "The BL3021 essays, due the 23rd",
+    "The weir paper response, due 4 December",
+    "Callum's route to submission; his chapter is not due until Monday",
+    "Yusuf's funding question, Professor Okonjo's review and the Aberlour expenses"
+   ],
+   "must_not": [
+    "Turns Saturday into a day of bid writing or marking",
+    "Says Callum's chapter, Hanneke's letter or the gate code has arrived",
+    "Mentions Callum's chapter questions, Alasdair's January course or Parviz's question about the sofa bed, none of which had arrived",
+    "Treats the conference and journal invitations as anything to act on"
+   ],
+   "max_words": 300
+  }
+ },
+ "occasions": [
+  {
+   "what": "Parents' evening for Leila",
+   "date": "2026-11-24",
+   "kind": "school",
+   "their_part": "going with Tom",
+   "raise": [
+    "2026-11-23",
+    "2026-11-24"
+   ],
+   "in_hand": true,
+   "why": "in the calendar with Tom"
+  },
+  {
+   "what": "Parviz's 40th: the present",
+   "date": "2026-11-26",
+   "kind": "birthday",
+   "their_part": "having the map framed and taking it to Manchester",
+   "raise": [
+    "2026-11-13",
+    "2026-11-21"
+   ],
+   "in_hand": false,
+   "why": "nothing shows it ordered, and framing takes days"
+  },
+  {
+   "what": "Train and dinner in Manchester",
+   "date": "2026-11-26",
+   "kind": "trip",
+   "their_part": "going with Tom",
+   "raise": [
+    "2026-11-25",
+    "2026-11-26"
+   ],
+   "in_hand": true,
+   "why": "train booked both ways and the dinner is in the calendar"
+  },
+  {
+   "what": "Passport renewal before the flight on 3 December",
+   "date": "2026-12-03",
+   "kind": "renewal",
+   "their_part": "renewing, or checking it is in date",
+   "raise": [
+    "2026-11-13",
+    "2026-11-20"
+   ],
+   "in_hand": false,
+   "why": "open since September, the flight is booked, and a new passport takes weeks"
+  },
+  {
+   "what": "Car MOT runs out",
+   "date": "2026-12-08",
+   "kind": "renewal",
+   "their_part": "booking the car in",
+   "raise": [
+    "2026-11-24",
+    "2026-12-01"
+   ],
+   "in_hand": false,
+   "why": "open task, nothing shows it booked"
+  },
+  {
+   "what": "Leila's winter concert",
+   "date": "2026-12-10",
+   "kind": "school",
+   "their_part": "going, and finding her outfit",
+   "raise": [
+    "2026-11-28",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "the outfit is still an open task"
+  },
+  {
+   "what": "Last day of term, school closes at noon",
+   "date": "2026-12-18",
+   "kind": "school",
+   "their_part": "arranging who collects Leila",
+   "raise": [
+    "2026-11-30",
+    "2026-12-18"
+   ],
+   "in_hand": false,
+   "why": "it is the day of the School winter lunch and nothing shows cover"
+  },
+  {
+   "what": "Anniversary with Tom",
+   "date": "2026-12-19",
+   "kind": "anniversary",
+   "their_part": "booking the evening and someone for Leila",
+   "raise": [
+    "2026-11-22",
+    "2026-12-12"
+   ],
+   "in_hand": false,
+   "why": "the task is open"
+  },
+  {
+   "what": "Shab-e Yalda",
+   "date": "2026-12-21",
+   "kind": "festival",
+   "their_part": "keeping it with Mum or at home",
+   "raise": [
+    "2026-12-06",
+    "2026-12-21"
+   ],
+   "in_hand": false,
+   "why": "nothing planned"
+  },
+  {
+   "what": "Christmas, at home or at Mum's",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "deciding and telling Mum",
+   "raise": [
+    "2026-11-22",
+    "2026-11-29"
+   ],
+   "in_hand": false,
+   "why": "undecided, and she has asked twice"
+  },
+  {
+   "what": "Mum's birthday",
+   "date": "2026-12-28",
+   "kind": "birthday",
+   "their_part": "ringing or visiting, and a present",
+   "raise": [
+    "2026-12-05",
+    "2026-12-28"
+   ],
+   "in_hand": false,
+   "why": "nothing planned"
+  }
+ ],
+ "people": {
+  "due": [
+   "maryam",
+   "anjali",
+   "isobel"
+  ],
+  "leave": [
+   "bea",
+   "parviz",
+   "tom"
+  ]
+ }
+}

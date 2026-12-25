@@ -79,10 +79,20 @@ pub async fn open_vault(
     state: State<'_, AppState>,
     path: PathBuf,
 ) -> CommandResult<VaultStatus> {
+    open_at(&app, &state, path).await
+}
+
+/// Close the vault held here, open the one at `path` in its place, locked if
+/// it has a password, and open that one from now on.
+pub(super) async fn open_at(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    path: PathBuf,
+) -> CommandResult<VaultStatus> {
     let service = state.service();
     // Windows of apps first: they hold what was typed in them for the vault
     // being left.
-    close_app_windows(&app).await;
+    close_app_windows(app).await;
     // Until the vault is the service's: see `shell::opening`. Let go before
     // `vault_opened`, which on a phone unlocks under the same lock.
     let opening = shell::opening().await;
@@ -100,6 +110,6 @@ pub async fn open_vault(
     let vault = service.set(opened);
     drop(opening);
     service.start_refreshers();
-    shell::vault_opened(&app, &vault).await;
+    shell::vault_opened(app, &vault).await;
     Ok(vault.status())
 }

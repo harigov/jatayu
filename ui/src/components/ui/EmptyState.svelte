@@ -10,15 +10,21 @@
   // The shape here is the one that reads best in every pane the application
   // has: centred across the pane, held a little above the true middle --
   // optical centre, because a block of text centred by arithmetic looks like
-  // it has slipped -- with an optional mark above the lead, a quieter second
-  // line below it, and room for one action under that.
+  // it has slipped -- with the app's own symbol above the lead, a quieter
+  // second line below it, and room for one action under that. The symbol
+  // comes by itself, so an empty page in one app looks like an empty page in
+  // the next; an empty list inside a page or a rail has none.
 
   import type { Snippet } from 'svelte'
+  import { APPS } from '../../lib/apps'
+  import { app } from '../../lib/state.svelte'
+  import type { SymbolName } from '../../lib/symbols'
+  import Symbol from './Symbol.svelte'
 
   let {
     lead,
     note,
-    icon,
+    symbol,
     action,
     /** Pass `false` in a rail or a dropdown, where there is no height to centre in. */
     centred = true,
@@ -27,18 +33,21 @@
     lead: string
     /** What to do about it, or why it is empty. Optional and usually worth it. */
     note?: Snippet
-    /** A mark above the lead. Optional: a list of one line does not need one. */
-    icon?: Snippet
+    /** The mark above the lead: the open app's, unless told another. `null`
+     *  where something else is already the picture. */
+    symbol?: SymbolName | null
     /** A button under the note. At most one -- this is a suggestion, not a form. */
     action?: Snippet
     centred?: boolean
   } = $props()
+
+  const mark = $derived(!centred ? null : symbol === undefined ? APPS[app.section].symbol : symbol)
 </script>
 
 <div class="empty" class:centred>
   <div class="inner">
-    {#if icon}
-      <div class="mark" aria-hidden="true">{@render icon()}</div>
+    {#if mark}
+      <div class="mark" aria-hidden="true"><Symbol name={mark} size={40} /></div>
     {/if}
     <p class="blank-lead">{lead}</p>
     {#if note}
@@ -78,8 +87,8 @@
 
   .mark {
     display: flex;
-    margin-bottom: var(--sp-2);
-    color: var(--fg-faint);
+    margin-bottom: var(--sp-3);
+    color: var(--app, var(--fg-faint));
   }
 
   .act {

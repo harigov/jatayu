@@ -8,8 +8,8 @@
   //                 two magnitudes compared month by month, from one baseline
   //   by category   a ranked table with a bar per row (`RankTable`), because
   //                 every row is a name worth reading and carries two figures
-  //   net worth     a line, because it is a level that exists on every day in
-  //                 between, unlike the counts `ColumnChart` draws
+  //   net worth     the app's line chart, as on the Overview, because it is a
+  //                 level that exists on every day in between
   //
   // The colours follow `MoneyAmount`: money in is the theme's green, money out
   // the neutral text colour. Neutral rather than a second hue on purpose --
@@ -28,6 +28,7 @@
   import type { MoneyCategoryId } from '../../lib/types'
   import { phone } from '../../lib/phone/phone.svelte'
   import { shownColor } from '../../lib/ui/shown-color'
+  import LineChart from '../ui/charts/LineChart.svelte'
   import RankTable from '../ui/RankTable.svelte'
 
   const currency = $derived(money.mainCurrency)
@@ -113,53 +114,11 @@
       liabilities: Math.abs(p.liabilities),
     })),
   )
-  const worthRange = $derived.by(() => {
-    if (worth.length === 0) return { lo: 0, hi: 1 }
-    let lo = Math.min(...worth.map((p) => p.value))
-    let hi = Math.max(...worth.map((p) => p.value))
-    if (hi === lo) {
-      hi += Math.max(1, Math.abs(hi) * 0.05)
-      lo -= Math.max(1, Math.abs(lo) * 0.05)
-    }
-    const pad = (hi - lo) * 0.08
-    return { lo: lo - pad, hi: hi + pad }
-  })
-
-  function x(i: number): number {
-    return worth.length > 1 ? (i / (worth.length - 1)) * 100 : 50
-  }
-  function y(v: number): number {
-    const { lo, hi } = worthRange
-    return 100 - ((v - lo) / (hi - lo)) * 100
-  }
-
-  const linePoints = $derived(worth.map((p, i) => `${x(i)},${y(p.value)}`).join(' '))
-  const zeroY = $derived(worthRange.lo < 0 && worthRange.hi > 0 ? y(0) : null)
-  const worthFirst = $derived(worth[0])
   const worthLast = $derived(worth[worth.length - 1])
-  const worthHigh = $derived(
-    worth.reduce<(typeof worth)[number] | null>(
-      (best, p) => (!best || p.value > best.value ? p : best),
-      null,
-    ),
-  )
-
   const dayFormat = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' })
   function dayLabel(iso: string): string {
     return dayFormat.format(new Date(`${iso}T00:00:00`))
   }
-
-  /** The point under the pointer, for the crosshair. */
-  let hover = $state<number | null>(null)
-
-  function track(e: PointerEvent & { currentTarget: HTMLElement }) {
-    if (worth.length === 0) return
-    const box = e.currentTarget.getBoundingClientRect()
-    const at = Math.min(1, Math.max(0, (e.clientX - box.left) / Math.max(1, box.width)))
-    hover = Math.round(at * (worth.length - 1))
-  }
-
-  const hovered = $derived(hover !== null ? (worth[hover] ?? null) : null)
 </script>
 
 <div class="reports scroll">
@@ -264,52 +223,13 @@
 
     <!-- Net worth -->
     <section class="card page-card" aria-labelledby="rep-worth">
-      <div class="card-head">
-        <h2 class="eyebrow" id="rep-worth">Net worth</h2>
-        {#if worthLast}
-          <span class="card-figure">{fmt(worthLast.value)}</span>
-        {/if}
-      </div>
+      <h2 class="eyebrow" id="rep-worth">Net worth</h2>
 
       {#if worth.length === 0}
         <p class="none">Net worth appears once an account has a balance, and grows day by day.</p>
       {:else}
-        <div
-          class="worth"
-          role="img"
-          aria-label="Net worth from {dayLabel(worthFirst?.day ?? '')} to {dayLabel(
-            worthLast?.day ?? '',
-          )}, now {fmt(worthLast?.value ?? 0)}; the table below has the figures"
-          onpointermove={track}
-          onpointerleave={() => (hover = null)}
-        >
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            {#if zeroY !== null}
-              <line class="zero" x1="0" x2="100" y1={zeroY} y2={zeroY} />
-            {/if}
-            {#if worth.length > 1}
-              <polyline class="line" points={linePoints} />
-            {/if}
-          </svg>
-          {#if worth.length === 1}
-            <span class="lone" style:left="50%" style:top="{y(worth[0]?.value ?? 0)}%"></span>
-          {/if}
-          {#if hover !== null && hovered}
-            <span class="rule" style:left="{x(hover)}%"></span>
-            <span class="marker" style:left="{x(hover)}%" style:top="{y(hovered.value)}%"></span>
-            <span class="tip" class:flip={x(hover) > 60} style:left="{x(hover)}%">
-              <b>{fmt(hovered.value)}</b>
-              <span>{dayLabel(hovered.day)}</span>
-            </span>
-          {/if}
-        </div>
-        <div class="axis split">
-          <span>{worthFirst ? dayLabel(worthFirst.day) : ''}</span>
-          {#if worthHigh && worthHigh !== worthLast}
-            <span>Highest {fmt(worthHigh.value)}, {dayLabel(worthHigh.day)}</span>
-          {/if}
-          <span>{worthLast ? dayLabel(worthLast.day) : ''}</span>
-        </div>
+        <!-- The chart names its last point, so the heading says no figure. -->
+        <LineChart points={worth} height={180} format={fmt} label="Net worth" />
         {#if worthLast}
           <p class="sub">
             {fmt(worthLast.assets)} you have, minus {fmt(worthLast.liabilities)} you owe.
@@ -471,85 +391,9 @@
   .axis {
     display: flex;
     justify-content: flex-end;
-    gap: var(--sp-2);
     color: var(--fg-subtle);
     font-size: var(--text-2xs);
     font-weight: 500;
-    font-variant-numeric: tabular-nums;
-  }
-  .axis.split {
-    justify-content: space-between;
-  }
-
-  /* ── Net worth ─────────────────────────────────────────────────── */
-
-  .worth {
-    position: relative;
-    height: 180px;
-    border-bottom: 1px solid var(--border);
-    cursor: crosshair;
-  }
-  .worth svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  .line {
-    fill: none;
-    stroke: var(--app-money);
-    stroke-width: 2px;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    vector-effect: non-scaling-stroke;
-  }
-  /* A solid hairline at zero, only when the line crosses it. */
-  .zero {
-    stroke: var(--border-strong);
-    stroke-width: 1px;
-    vector-effect: non-scaling-stroke;
-  }
-  .lone,
-  .marker {
-    position: absolute;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    translate: -50% -50%;
-    background: var(--app-money);
-    box-shadow: 0 0 0 2px var(--card);
-    pointer-events: none;
-  }
-  .rule {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 1px;
-    background: var(--border-strong);
-    pointer-events: none;
-  }
-  .tip {
-    position: absolute;
-    top: 0;
-    margin-left: var(--sp-2);
-    display: flex;
-    flex-direction: column;
-    padding: 4px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    box-shadow: var(--shadow-sm);
-    font-size: var(--text-xs);
-    color: var(--fg-muted);
-    white-space: nowrap;
-    pointer-events: none;
-  }
-  .tip.flip {
-    translate: calc(-100% - var(--sp-4)) 0;
-  }
-  .tip b {
-    color: var(--fg);
-    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
@@ -587,10 +431,6 @@
      The cards are the page's width; the cash-flow chart gives its twelve
      columns room by naming every other month; the tables under the charts
      scroll inside their own box rather than the page's. */
-  :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-    gap: var(--sp-4);
-  }
   :global([data-phone]) .card {
     padding: var(--sp-4);
   }
@@ -608,10 +448,6 @@
   }
   :global([data-phone]) .bars {
     height: 140px;
-  }
-  :global([data-phone]) .axis.split {
-    flex-wrap: wrap;
-    gap: 0 var(--sp-3);
   }
   :global([data-phone]) .twin {
     overflow-x: auto;

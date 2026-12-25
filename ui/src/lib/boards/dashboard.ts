@@ -268,10 +268,11 @@ export const SELF_LOADING: ReadonlySet<Need> = new Set<Need>([
 ])
 
 /** Which picker, if the widget is about one particular thing. */
-export type Subject = 'tracker' | 'stock'
+export type Subject = 'tracker' | 'stock' | 'customCard'
 
 /** The headings the catalogue is filed under, in the order it draws them. */
 export const GROUPS = [
+  'Your own',
   'Today',
   'Your time',
   'Goals',
@@ -318,6 +319,8 @@ export interface WidgetSpec {
    * on Health's dashboard, which has every one of its panels).
    */
   overviewOnly?: boolean
+  /** Offered on every page, an app's own among them: a card of no app's. */
+  everyPage?: boolean
 }
 
 /**
@@ -331,6 +334,25 @@ export interface WidgetSpec {
  * `components/cards/registry.ts`, which does not compile without it.
  */
 export const WIDGETS = {
+  // ── Your own ───────────────────────────────────────────────────────
+  //
+  // A card of somebody's own HTML and CSS, which its `subject` names: one
+  // entry for all of them, however many there are. The one card here that
+  // answers no question. What it shows is `CustomCard`'s, and each is called
+  // by its own name wherever a card is named (`cardName`). See
+  // docs/plans/custom-cards.md.
+  custom: {
+    label: 'Custom card',
+    note: 'A quote, a picture or anything else you make with HTML and CSS.',
+    group: 'Your own',
+    app: 'overview',
+    icon: 'image',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: [],
+    subject: 'customCard',
+    everyPage: true,
+  },
   // ── Today ──────────────────────────────────────────────────────────
   //
   // The brief first: it is the one card that is already a reading of the
@@ -1484,11 +1506,11 @@ export type BoardApp = (typeof BOARD_APPS)[number]
 
 /**
  * Whether a page offers this card: the Overview (`null`) offers every card,
- * an app's page the cards of that app.
+ * an app's page the cards of that app and the few that are for every page.
  */
 export function offeredOn(type: WidgetType, section: Section | null): boolean {
   const spec = specOf(type)
-  return section === null || (spec.app === section && !spec.overviewOnly)
+  return section === null || spec.everyPage === true || (spec.app === section && !spec.overviewOnly)
 }
 
 /**
@@ -1556,8 +1578,8 @@ export function defaultBoard(app: BoardApp): Widget[] {
     mail: ['mailCounts', 'mailArrivals', 'mailNoisy', 'mailSuggestions', 'mailWorthALook'],
     feed: ['feedGlance', 'feedActivity', 'feedTopSources', 'feedBacklog'],
     money: [
-      'moneyGlance',
       'moneyNetWorth',
+      'moneyGlance',
       'moneyPace',
       'moneyCategories',
       'moneyFlow',

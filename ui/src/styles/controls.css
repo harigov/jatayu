@@ -1,0 +1,310 @@
+/* ── Controls ──────────────────────────────────────────────────────────────
+ *
+ * Every control a form is made of, drawn by us and not by the browser: its
+ * arrow, its spinner, its resize grip and its search cross are each platform's
+ * own, in greys and sizes that are nobody's here, and one of them in a card is
+ * what makes the whole card look like a web form. A date and a time are
+ * components (`DateField`, `TimeField`); the switch is in `settings.css`.
+ *
+ * On the bare elements, so a control is right the moment it is written. What
+ * a component says of its own control still wins, but for the arrow of a list
+ * to choose from, which a `background` would have wiped away.
+ */
+
+/* ── A list to choose from ─────────────────────────────────────────────── */
+
+/* A middle grey, since a picture in a stylesheet cannot take the theme's ink:
+   it clears 3:1 on every theme's field. */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23858590' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 16px 16px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select:disabled {
+  cursor: default;
+}
+/* A value in a pane of properties is words with a fill when it is pointed at:
+   an arrow on each of eight rows is eight arrows. A phone, where nothing is
+   pointed at, keeps them. */
+:root:not([data-phone]) select.field-quiet:not([multiple]):not([size]) {
+  padding-right: var(--sp-2);
+  background-image: none;
+}
+
+/* ── Numbers, searches, long text ──────────────────────────────────────── */
+
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+input[type='search'] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: var(--fg-subtle);
+  -webkit-mask: var(--mark-cross) center / 14px no-repeat;
+  mask: var(--mark-cross) center / 14px no-repeat;
+  cursor: pointer;
+}
+
+/* It grows with what is written in it, so there is nothing to pull. Where the
+   engine cannot do that yet it can still be pulled, without the grip. */
+textarea {
+  field-sizing: content;
+}
+@supports (field-sizing: content) {
+  textarea {
+    resize: none;
+  }
+  /* A form's box starts as tall as its `rows` say. `:where`, so that a box
+     with a height of its own keeps it. */
+  textarea:where(.field[rows]) {
+    min-height: calc(var(--rows, 1) * 1lh + 2 * var(--sp-2));
+  }
+  textarea:where([rows='2']) {
+    --rows: 2;
+  }
+  textarea:where([rows='3']) {
+    --rows: 3;
+  }
+  textarea:where([rows='4']) {
+    --rows: 4;
+  }
+  textarea:where([rows='5']) {
+    --rows: 5;
+  }
+  textarea:where([rows='6']) {
+    --rows: 6;
+  }
+  textarea:where([rows='7']) {
+    --rows: 7;
+  }
+  textarea:where([rows='8']) {
+    --rows: 8;
+  }
+  textarea:where([rows='9']) {
+    --rows: 9;
+  }
+  textarea:where([rows='10']) {
+    --rows: 10;
+  }
+  textarea:where([rows='12']) {
+    --rows: 12;
+  }
+  textarea:where([rows='14']) {
+    --rows: 14;
+  }
+}
+textarea::-webkit-resizer {
+  display: none;
+}
+
+/* ── Ticks ─────────────────────────────────────────────────────────────── */
+
+:root {
+  --mark-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.8 8.4 2.8 2.8 5.6-6'/%3E%3C/svg%3E");
+  --mark-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='m4 4 8 8M12 4l-8 8'/%3E%3C/svg%3E");
+}
+:where(input[type='checkbox']:not(.switch), input[type='radio']) {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid color-mix(in oklab, var(--fg) 34%, transparent);
+  border-radius: 5px;
+  background: transparent;
+  vertical-align: -3px;
+  cursor: pointer;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+:where(input[type='radio']) {
+  border-radius: 50%;
+}
+:where(input[type='checkbox']:not(.switch), input[type='radio']):hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--fg) 55%, transparent);
+}
+:where(input[type='checkbox']:not(.switch), input[type='radio'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--fg-on-accent);
+  opacity: 0;
+}
+:where(input[type='checkbox']:not(.switch))::after {
+  -webkit-mask: var(--mark-tick) center / 14px no-repeat;
+  mask: var(--mark-tick) center / 14px no-repeat;
+}
+:where(input[type='radio'])::after {
+  inset: 3.5px;
+  border-radius: 50%;
+}
+:where(input[type='checkbox']:not(.switch), input[type='radio']):is(:checked, :indeterminate) {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+:where(input[type='checkbox']:not(.switch), input[type='radio']):is(
+    :checked,
+    :indeterminate
+  )::after {
+  opacity: 1;
+}
+/* Some of them. */
+:where(input[type='checkbox']:not(.switch)):indeterminate::after {
+  inset: 5.5px 3px;
+  border-radius: 1px;
+  -webkit-mask: none;
+  mask: none;
+}
+:where(input[type='checkbox']:not(.switch), input[type='radio']):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+[data-phone] :where(input[type='checkbox']:not(.switch), input[type='radio']) {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+[data-phone] :where(input[type='radio']) {
+  border-radius: 50%;
+}
+[data-phone] :where(input[type='checkbox']:not(.switch))::after {
+  -webkit-mask-size: 17px;
+  mask-size: 17px;
+}
+[data-phone] :where(input[type='radio'])::after {
+  inset: 4.5px;
+}
+
+/* ── Properties ────────────────────────────────────────────────────────────
+ *
+ * The facts of an open thing -- a task's date, a book's author, an event's
+ * calendar -- as rows of a name and a value, never as a form of boxes.
+ * `components/ui/Prop.svelte` draws a row; its control wears `field-quiet`,
+ * which is words until it is pointed at.
+ *
+ *   <div class="props">
+ *     <Prop label="Due" for="d-due"><DateField class="field-quiet" …/></Prop>
+ *   </div>
+ *
+ * On a phone they are one inset card with a line between the rows, the value
+ * at the right.
+ */
+.props {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.prop {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--sp-1);
+  min-height: var(--ctl);
+}
+.prop-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  color: var(--fg-subtle);
+  font-size: var(--text-sm);
+}
+.prop-value {
+  min-width: 0;
+  color: var(--fg);
+  font-size: var(--text-base);
+}
+/* Plain words stand where a control's would. */
+.prop-value > :where(span, a, p) {
+  padding-inline: calc(var(--sp-2) + 1px);
+}
+.prop.tall {
+  align-items: start;
+}
+.prop.tall > .prop-name {
+  min-height: var(--ctl);
+}
+
+[data-phone] .props {
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+[data-phone] .prop {
+  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+  column-gap: var(--sp-3);
+  min-height: 48px;
+  padding-inline: var(--sp-4);
+}
+[data-phone] .prop + .prop {
+  position: relative;
+}
+[data-phone] .prop + .prop::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--sp-4);
+  height: 1px;
+  background: var(--border);
+}
+[data-phone] .prop-name {
+  color: var(--fg);
+  font-size: var(--text-base);
+}
+[data-phone] .prop-value {
+  color: var(--fg-muted);
+  text-align: right;
+}
+[data-phone] .prop-value > :where(span, a, p) {
+  padding-inline: 0;
+}
+[data-phone] .prop-value .field-quiet {
+  min-height: 46px;
+  padding-inline: 0;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  text-align: right;
+}
+/* A field with suggestions is given an arrow of the browser's own, which held
+   its value short of the edge the other rows end on. Typing still suggests. */
+[data-phone] .prop-value input[list]::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+[data-phone] .prop-value select.field-quiet {
+  padding-right: 22px;
+  background-position: right -2px center;
+  text-align-last: right;
+}
+[data-phone] .prop.tall {
+  padding-block: var(--sp-2);
+}

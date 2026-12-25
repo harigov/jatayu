@@ -15,7 +15,7 @@
 //! too far from it; every other date is fixed and named in the call, rather
 //! than leaning on the `TODAY` the other tool tests pretend it is.
 
-use super::support::{call, call_err, ctx, vault};
+use super::support::{call, call_err, ctx};
 use jatayu_assistant::onscreen::{App, OnScreen, Shown, describe};
 use jatayu_assistant::tools::{self, Domain, Effect};
 use jatayu_core::health::{
@@ -336,6 +336,15 @@ fn rows<'a>(answer: &'a Value, key: &str) -> &'a Vec<Value> {
 
 fn number(value: &Value) -> f64 {
     value.as_f64().unwrap_or_else(|| panic!("not a number: {value}"))
+}
+
+/// A test vault that has chosen metric units. Without a choice the units
+/// follow the zone of the machine the test runs on, and what these tests
+/// expect would change with it.
+fn vault(dir: &std::path::Path) -> jatayu_core::Vault {
+    let vault = super::support::vault(dir);
+    vault.save_health_settings(&jatayu_core::health::HealthSettings::default()).unwrap();
+    vault
 }
 
 // ---- the catalogue --------------------------------------------------------

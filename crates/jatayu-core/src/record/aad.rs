@@ -365,3 +365,13 @@ pub mod practice {
         format!("jatayu.practice_item.v1:{id}").into_bytes()
     }
 }
+
+pub mod boards {
+    use crate::id::CustomCardId;
+
+    /// The label a custom card is sealed under. The pages it is placed on are
+    /// one record of their own: see `crate::board::boards_aad`.
+    pub fn custom_card_aad(id: CustomCardId) -> Vec<u8> {
+        format!("jatayu.custom_card.v1:{id}").into_bytes()
+    }
+}

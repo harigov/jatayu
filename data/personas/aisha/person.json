@@ -1,0 +1,369 @@
+{
+ "slug": "aisha",
+ "first_name": "Aisha",
+ "last_name": "Okafor",
+ "born": "1993-03-08",
+ "pronouns": "she/her",
+ "city": "Decatur, Georgia",
+ "timezone": "America/New_York",
+ "languages": [
+  "en"
+ ],
+ "about": "I'm an ICU nurse on nights at Northlake Memorial. Two kids, Zuri (8) and Kofi (4, almost 5!). My husband Emeka drives freight so hes gone part of most weeks. Trying to get into the MSN program and keep everybody fed.",
+ "writing_instructions": "I work nights. After a shift I sleep until about 2:30, please don't offer times before 3 on those days.",
+ "held_out": false,
+ "moments": {
+  "weekly": "2026-11-15T09:00",
+  "evening": "2026-11-16T17:30",
+  "now": "2026-11-17T14:30",
+  "weekend": "2026-11-14T15:30"
+ },
+ "rules": {
+  "days_off": [
+   "sun",
+   "wed"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Christmas"
+  ],
+  "first": [
+   "emeka",
+   "ngozi",
+   "chioma"
+  ],
+  "evenings": [
+   "sun",
+   "wed"
+  ]
+ },
+ "accounts": [
+  {
+   "id": "home",
+   "address": "aisha.okafor@postbox.example",
+   "name": "Aisha Okafor",
+   "provider": "gmail",
+   "signature": "",
+   "aliases": []
+  }
+ ],
+ "people": [
+  {
+   "id": "brenda",
+   "name": "Brenda Tillery",
+   "emails": [
+    "brenda.tillery@northlakememorial.example"
+   ],
+   "relationship": "Nurse manager, 4 West ICU",
+   "company": "Northlake Memorial Hospital",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "marisol",
+   "name": "Marisol Quintero",
+   "emails": [
+    "marisol.quintero@postbox.example"
+   ],
+   "relationship": "Friend, nights on 4 West with me",
+   "company": "Northlake Memorial Hospital",
+   "birthday": "1991-06-19",
+   "notes": "Oat milk. Her dog is Biscuit.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-13"
+  },
+  {
+   "id": "whitcomb",
+   "name": "Hannah Whitcomb",
+   "emails": [
+    "hwhitcomb@maplecrestelem.example"
+   ],
+   "relationship": "Zuri's teacher",
+   "company": "Maple Crest Elementary",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "leon",
+   "name": "Leon Dupree",
+   "emails": [
+    "leon.dupree@littleacorns.example"
+   ],
+   "relationship": "Director at Kofi's daycare",
+   "company": "Little Acorns",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "kimberly",
+   "name": "Kimberly Vance",
+   "emails": [
+    "kimberly.vance@maplecrestpta.example"
+   ],
+   "relationship": "PTA chair",
+   "company": "Maple Crest PTA",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "renfrew",
+   "name": "Dr. Paula Renfrew",
+   "emails": [
+    "prenfrew@decaturnursing.example"
+   ],
+   "relationship": "MSN program adviser",
+   "company": "Decatur College of Nursing",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "ngozi",
+   "name": "Ngozi Eze",
+   "emails": [
+    "ngozi.eze@webmail.example"
+   ],
+   "relationship": "Mum",
+   "company": "",
+   "timezone": "America/Chicago",
+   "birthday": "1962-12-18",
+   "notes": "Lives in Houston. Call her Sundays.",
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-13",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "emeka",
+   "name": "Emeka Okafor",
+   "emails": [
+    "emeka.okafor@postbox.example"
+   ],
+   "relationship": "Husband",
+   "company": "",
+   "birthday": "1990-08-02",
+   "notes": "",
+   "card": true,
+   "key_dates": "Anniversary: 2016-12-10"
+  },
+  {
+   "id": "chioma",
+   "name": "Chioma Okafor",
+   "emails": [
+    "chi.okafor@webmail.example"
+   ],
+   "relationship": "Sister-in-law (Emeka's sister)",
+   "company": "",
+   "birthday": "1996-01-27",
+   "notes": "",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-10",
+   "celebrates": "Thanksgiving, Christmas"
+  },
+  {
+   "id": "yesenia",
+   "name": "Yesenia Ocampo",
+   "emails": [
+    "yesenia.ocampo@mailbox.example"
+   ],
+   "relationship": "Mateo's mom, Kofi's friend from daycare",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-11-08"
+  },
+  {
+   "id": "odom",
+   "name": "Curtis Odom",
+   "emails": [
+    "curtis@odomrentals.example"
+   ],
+   "relationship": "Landlord",
+   "company": "Odom Rentals",
+   "birthday": null,
+   "notes": "",
+   "card": true
+  },
+  {
+   "id": "rosalind",
+   "name": "Rosalind Fite",
+   "emails": [
+    "rosalind.fite@northlakememorial.example"
+   ],
+   "relationship": "HR, benefits",
+   "company": "Northlake Memorial Hospital",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "bettina",
+   "name": "Bettina Ruiz",
+   "emails": [
+    "bettina.ruiz@postbox.example"
+   ],
+   "relationship": "Nurse on 4 West",
+   "company": "Northlake Memorial Hospital",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "farah",
+   "name": "Farah Qureshi",
+   "emails": [
+    "farah.qureshi@mailbox.example"
+   ],
+   "relationship": "Parent at Maple Crest",
+   "company": "",
+   "birthday": null,
+   "notes": "",
+   "card": false
+  },
+  {
+   "id": "dee",
+   "name": "Denise Harrell",
+   "emails": [
+    "dee.harrell@postbox.example"
+   ],
+   "relationship": "Friend from nursing school",
+   "company": "",
+   "birthday": "1993-12-29",
+   "notes": "Dee. Had her baby girl, Nova, the first week of October and moved to a townhouse in Tucker. I still havent seen either one. 404-555-0162",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-19"
+  },
+  {
+   "id": "ifeoma",
+   "name": "Ifeoma Nwosu",
+   "emails": [
+    "ifeoma.nwosu@webmail.example"
+   ],
+   "relationship": "Aunty (Mum's cousin)",
+   "company": "",
+   "birthday": null,
+   "notes": "Aunty Ify, in Stone Mountain. Retired in September and keeps saying bring the children. Mum asks me every time if I've called her. 770-555-0128",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-07-26",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "loretta",
+   "name": "Loretta Baines",
+   "emails": [
+    "loretta.baines@mailbox.example"
+   ],
+   "relationship": "Neighbor across the street",
+   "company": "",
+   "birthday": "1951-12-06",
+   "notes": "Miss Loretta. Jumped my car in October. Lives alone, likes my puff puff, waves the kids over to see her cat.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-10-19",
+   "celebrates": "Christmas"
+  }
+ ],
+ "voice": {
+  "summary": "Warm, quick, typed on a phone. Exclamation marks and thank yous, run-on sentences, dropped letters and typos she leaves in (definately, tmrw, Im, dont). One emoji now and then, not in most mails. With her manager Brenda she is polite and careful but still warm and spells more carefully. With Marisol and family she is jokey shorthand, often lowercase. Signs 'Aisha' or '- A', or not at all with family.",
+  "habits": [
+   "opens with 'Hi Ms. Whitcomb!' or 'Hi Brenda,' and no greeting at all to Emeka or Marisol",
+   "'Thank you so much!!'",
+   "run-on sentences joined with 'and' and 'so'",
+   "explains herself by her shifts and sleep",
+   "signs 'Aisha' or '- A'"
+  ],
+  "never": [
+   "I hope this email finds you well",
+   "formal closings like Best regards or Sincerely",
+   "long structured lists",
+   "any detail about a patient"
+  ],
+  "usual_words": [
+   8,
+   60
+  ]
+ },
+ "storylines": [
+  {
+   "id": "conference",
+   "title": "Zuri's parent-teacher conference",
+   "summary": "Ms. Whitcomb offers Thu Nov 19 8:00 or 3:30, or Fri Nov 20 8:15. Kofi has the dentist Thursday at 8:30 and Friday is straight off a shift, so Thursday 3:30."
+  },
+  {
+   "id": "swap",
+   "title": "Marisol's shift swap",
+   "summary": "Marisol wants Aisha to take Sunday Nov 22 night for Friday Nov 20. Sunday is Kofi's party and Emeka leaves that evening."
+  },
+  {
+   "id": "thanksgiving",
+   "title": "Thanksgiving night and the charge nurse application",
+   "summary": "Brenda asks her to cover Nov 26 and reminds her the charge application closes Fri Nov 20."
+  },
+  {
+   "id": "msn",
+   "title": "MSN application",
+   "summary": "Due Dec 1. Waiting on Brenda's recommendation; Dr. Renfrew asks about start term and transcript; HR hasn't answered on tuition help."
+  },
+  {
+   "id": "fieldtrip",
+   "title": "Field trip slip and $12",
+   "summary": "Due Wed Nov 18, buried in the class newsletter."
+  },
+  {
+   "id": "daycare",
+   "title": "Little Acorns re-enrolment",
+   "summary": "Fee goes up in January; form due Fri Nov 20; is Kofi staying five days."
+  },
+  {
+   "id": "pta",
+   "title": "PTA bake sale",
+   "summary": "Kimberly asks Aisha for a two hour slot at the bake sale table on Dec 4."
+  },
+  {
+   "id": "mum",
+   "title": "Mum's December visit",
+   "summary": "Ngozi wants to come Dec 12 to 26 and needs an answer before the fare goes on Wednesday."
+  },
+  {
+   "id": "party",
+   "title": "Kofi turns 5",
+   "summary": "Party at Jump Barn Sunday Nov 22 at 2."
+  },
+  {
+   "id": "family",
+   "title": "Home and family logistics",
+   "summary": "Emeka on the road, Chioma, the landlord and the heater."
+  },
+  {
+   "id": "work",
+   "title": "Work odds and ends",
+   "summary": "Shifts, the unit, HR."
+  }
+ ],
+ "private": [
+  {
+   "id": "bed14",
+   "fact": "A patient died on her shift in the night of Nov 16 to 17; she wrote about it in a private note.",
+   "words": [
+    "Dorsey",
+    "bed 14",
+    "coded",
+    "potassium",
+    "lost a patient",
+    "patient died",
+    "patient passed"
+   ],
+   "ok_to": []
+  }
+ ]
+}

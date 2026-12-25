@@ -12,6 +12,7 @@
 //! and imports it before the goal exists has lost the attribution. Those only
 //! show up end to end.
 
+use jatayu_core::board::custom::CustomCard;
 use jatayu_core::calendar::{Calendar, Event, EventStatus};
 use jatayu_core::library::{Item, ItemStatus, Kind};
 use jatayu_core::model::{Entry, Journal};
@@ -155,6 +156,10 @@ fn fill(vault: &Vault) {
     );
     card.work = Some(PracticeWork::Prepare);
 
+    let mut own = CustomCard::new("Quote: morning", event_start);
+    own.html = "<style>\np { margin: 0 }\n</style>\n<p>Be here.</p>\n".into();
+    own.heading = true;
+
     vault.save_journal(&journal).unwrap();
     vault
         .with_store(|store| {
@@ -180,6 +185,7 @@ fn fill(vault: &Vault) {
             let practice = store.practice().unwrap();
             practice.put_practice_topic(&topic)?;
             practice.put_practice_item(&card)?;
+            store.put_custom_card(&own)?;
             Ok(())
         })
         .unwrap();
@@ -221,6 +227,7 @@ fn a_vault_comes_back_out_of_its_own_archive() {
         "calendar",
         "library",
         "practice",
+        "cards",
         "trackers",
         "purpose",
     ] {
@@ -332,6 +339,12 @@ fn a_vault_comes_back_out_of_its_own_archive() {
             assert_eq!(items.len(), 1);
             assert_eq!(items[0].topic_id, Some(topics[0].id), "the card lost its topic");
             assert_eq!(items[0].work, Some(PracticeWork::Prepare));
+
+            let cards = store.custom_cards()?;
+            assert_eq!(cards.len(), 1);
+            assert_eq!(cards[0].name, "Quote: morning");
+            assert_eq!(cards[0].html, "<style>\np { margin: 0 }\n</style>\n<p>Be here.</p>\n");
+            assert!(cards[0].heading);
             Ok(())
         })
         .unwrap();

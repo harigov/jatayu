@@ -13,6 +13,7 @@
 //! said about it.
 
 use crate::Result;
+use crate::brief::BriefBook;
 use crate::id::{RoutineId, RoutineRunId};
 pub use crate::record::aad::routines::{routine_aad, run_aad};
 use crate::routine::{Outcome, Routine, RoutineRun};
@@ -107,6 +108,16 @@ pub trait RoutineStore: Send + Sync {
 
     /// Mark runs as looked at. Empty means all of them.
     fn mark_runs_seen(&self, ids: &[RoutineRunId]) -> Result<()>;
+
+    /// The one [`BriefBook`] record. The default when nothing was ever saved.
+    fn brief_book(&self) -> Result<BriefBook>;
+
+    fn put_brief_book(&self, book: &BriefBook) -> Result<()>;
+}
+
+/// Additional authenticated data for the sealed [`BriefBook`] record.
+pub fn brief_book_aad() -> Vec<u8> {
+    b"jatayu.brief_book.v1".to_vec()
 }
 
 #[cfg(test)]

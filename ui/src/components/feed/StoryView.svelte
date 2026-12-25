@@ -76,6 +76,7 @@
   import type { TopBarAction } from '../../lib/ui/topbar'
   import ActionPane from '../ui/ActionPane.svelte'
   import { listening } from '../../lib/player/listen.svelte'
+  import { onScreen } from '../player/on-screen.svelte'
   import Icon from '../ui/Icon.svelte'
   import ReadingSettings from './ReadingSettings.svelte'
   import SourceIcon from './SourceIcon.svelte'
@@ -447,6 +448,14 @@
   const downloading = $derived(download?.state === 'downloading' || download?.state === 'waiting')
   const downloadFailed = $derived(download?.state === 'failed')
 
+  // A phone's bar has play and pause for this, so the strip over it steps
+  // aside while this is what plays (`PhoneStrip`).
+  $effect(() => {
+    if (!phone.on || !(story.media ? downloaded : hasAudio)) return
+    onScreen.what = ref
+    return () => (onScreen.what = null)
+  })
+
   function toggleQueued() {
     if (queued) void upnext.removeFor(ref)
     else void upnext.add(ref)
@@ -580,6 +589,14 @@
               icon: 'volume',
               run: () => void upnext.renderAudio(story.id),
             }),
+      // The strip opens the player, and is away while this plays.
+      phone.on &&
+        current &&
+        (story.media ? downloaded : hasAudio) && {
+          label: 'Now playing',
+          icon: 'volume',
+          run: () => (player.expanded = true),
+        },
       !!story.media &&
         downloaded && {
           label: 'Remove download',
@@ -589,7 +606,7 @@
       restyles && SEP,
       restyles && {
         label: 'Reading settings',
-        icon: 'heading',
+        icon: 'text-size',
         run: () => (readingOpen = true),
       },
       !!source && SEP,
@@ -616,6 +633,8 @@
     back: phone.on ? undefined : { label: 'Back to the list', run: () => feed.close() },
     listen: listenAction,
     main: story.media ? queueAction : saveAction,
+    // Kept or queued with one press and taken back with another.
+    plain: true,
     voice: askByVoice(),
     actions: [
       story.media ? saveAction : readAction,
@@ -675,7 +694,7 @@
         <header class="subject-block">
           <div class="head">
             {#if media}
-              <span class="art">
+              <span class="art" class:pictured={artwork && !artBroken}>
                 {#if artwork && !artBroken}
                   <img
                     src={artwork}
@@ -857,6 +876,9 @@
     height: 88px;
     overflow: hidden;
     border-radius: var(--radius-lg);
+  }
+  /* A source's round mark in a square hairline was a circle in a box. */
+  .art.pictured {
     box-shadow: inset 0 0 0 1px var(--border);
   }
   .art img {

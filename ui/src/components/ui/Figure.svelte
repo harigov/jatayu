@@ -1,8 +1,8 @@
 <script lang="ts">
   // A figure with its units drawn small beside the digits: "6 h 06 min",
   // "138 kcal". Inline, so it takes the size of the text round it; how small
-  // the units go is `--unit-size`, about half by default and larger where the
-  // text round it is already small.
+  // the units go is `--unit-size`, about half by default, and never so small
+  // that they cannot be read.
   //
   // A unit is kept whole. A figure of several runs may break between them in
   // a very narrow place, and never inside a word.
@@ -38,7 +38,7 @@
   .unit {
     margin-left: 0.2em;
     color: var(--fg-muted);
-    font-size: var(--unit-size, 0.48em);
+    font-size: max(var(--unit-size, 0.5em), var(--text-2xs));
     font-weight: 500;
   }
 </style>

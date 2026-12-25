@@ -458,6 +458,7 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
         rows.push(("karma_book", "singleton".into(), value(&book)));
     }
     rows.push(("keep_in_touch", "singleton".into(), value(&vault.keep_in_touch().unwrap())));
+    rows.push(("brief_book", "singleton".into(), value(&vault.brief_book().unwrap())));
     rows.push(("notice_settings", "singleton".into(), value(&vault.notice_settings().unwrap())));
     rows.push(("notice_log", "singleton".into(), value(&vault.notice_log().unwrap())));
     if let Some(progress) = vault.setup_progress().unwrap() {

@@ -65,7 +65,7 @@
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
   import Icon from '../../ui/Icon.svelte'
   import IconButton from '../../ui/IconButton.svelte'
-  import InfoTip from '../InfoTip.svelte'
+  import InfoTip from '../../ui/InfoTip.svelte'
   import Loading from '../../ui/Loading.svelte'
   import MailPictures from '../../mail/MailPictures.svelte'
   import SubTabs from '../../ui/SubTabs.svelte'
@@ -1048,14 +1048,15 @@
     justify-content: space-between;
     gap: var(--sp-2);
   }
-  textarea {
-    resize: vertical;
+  .category textarea {
+    max-height: 12rem;
   }
   .category-settings {
     border-top: 1px solid var(--border);
   }
   .actions {
     display: flex;
+    align-items: center;
     gap: var(--sp-1);
   }
   /* The chevron points right; the pair is turned to up and down. */

@@ -63,6 +63,8 @@
 
   const type = $derived(widget.type)
   const onPage = $derived(board.section === 'screentime')
+  /** The same hours or days are drawn with a scale by their own card. */
+  const chartedBelow = $derived(board.widgets.some((w) => w.type === 'screenWhen'))
   const report = $derived(onPage ? screentime.report : (screentimeHome.data?.report ?? null))
   const range = $derived<RangeKind>(
     onPage ? screentime.range : (screentimeHome.data?.range ?? screentime.range),
@@ -189,6 +191,11 @@
   const top = $derived(items.slice(0, TOP))
   const topCeiling = $derived(Math.max(1, ...top.map((i) => i.secs)))
 
+  /** Names two rows share, which only what they are recorded as tells apart. */
+  const shared = $derived(
+    new Set(top.map(itemName).filter((name, i, all) => all.indexOf(name) !== i)),
+  )
+
   function hint(item: ScreenItem): string {
     if (item.browserRest) return 'Browser, site unknown'
     return keyText(item.key)
@@ -256,7 +263,7 @@
           />
         {/if}
       </div>
-      {#if report.totalSecs > 0}
+      {#if report.totalSecs > 0 && !chartedBelow}
         <div class="along">
           <BackColumns
             columns={shape}
@@ -296,17 +303,15 @@
             <li>
               <span class="entry" style:--c={screentime.colorOf(item.category)}>
                 <!-- Decorative: the same figure ends the row. -->
-                <span
-                  class="back viz-back"
-                  style:width="{(item.secs / topCeiling) * 100}%"
-                  aria-hidden="true"
-                ></span>
+                <span class="back" style:--share={item.secs / topCeiling} aria-hidden="true"></span>
                 <span class="glyph" aria-hidden="true">
                   <Icon name={item.kind === 'site' ? 'globe' : 'monitor'} size={16} />
                 </span>
                 <span class="line">
-                  <span class="name" title={name}>{name}</span>
-                  {#if hint(item) !== name}
+                  <span class="name" title={hint(item) === name ? name : `${name} (${hint(item)})`}
+                    >{name}</span
+                  >
+                  {#if hint(item) !== name && shared.has(name)}
                     <span class="key" title={hint(item)}>{hint(item)}</span>
                   {/if}
                 </span>
@@ -438,21 +443,23 @@
   /* The name and its icon, on the bar for their time. */
   .entry {
     position: relative;
-    isolation: isolate;
     display: flex;
     flex: 1;
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
     min-height: 38px;
-    padding: 0 var(--sp-3);
   }
+  /* The time as a line under the row, so it never cuts through the name. */
   .back {
     position: absolute;
-    inset: 0 auto 0 0;
-    z-index: -1;
+    bottom: 0;
+    left: 0;
+    width: calc(100% * var(--share));
+    height: 3px;
     min-width: 4px;
-    border-radius: var(--radius);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--c) 55%, transparent);
   }
   .glyph {
     flex: none;
@@ -492,7 +499,7 @@
      catch the picker's sheet and popover inside it. */
   .picker {
     flex: none;
-    width: clamp(7rem, 28%, 9rem);
+    width: 10rem;
     min-width: 0;
   }
   .secs {
@@ -531,7 +538,7 @@
     justify-self: start;
     width: auto;
     max-width: 100%;
-    padding-left: calc(var(--sp-3) + 16px + var(--sp-2));
+    padding-left: calc(16px + var(--sp-2));
   }
   :global([data-phone]) .key {
     font-size: var(--text-sm);

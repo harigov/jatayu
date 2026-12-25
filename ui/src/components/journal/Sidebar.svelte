@@ -136,6 +136,7 @@
 <aside
   bind:this={aside}
   class="sidebar shell-card"
+  data-sidebar
   class:folded
   class:frost={folded}
   class:peeking
@@ -247,10 +248,14 @@
                 oncontextmenu={(e: MouseEvent) => menu.show(e, journalMenu(j))}
                 title={j.description || j.name}
               >
+                <!-- One mark a journal: its symbol, or its colour where it
+                     has none. -->
                 {#snippet leading()}
-                  <span class="side-icon">{j.icon}</span>
+                  <span class="side-icon">
+                    {#if j.icon}{j.icon}{:else}<span class="side-dot" style:--dot={j.color}
+                      ></span>{/if}
+                  </span>
                 {/snippet}
-                <span class="side-dot" style:--dot={j.color} aria-hidden="true"></span>
               </SideRow>
               <button class="cog" aria-label="{j.name} settings" onclick={() => (settingsFor = j)}>
                 <Icon name="settings" size={13} />
@@ -431,8 +436,7 @@
 
   /* The settings button rides on top of the row rather than inside it: a
      row is a button, and a button inside a button is not a thing HTML has.
-     Round and the size of the heading's add button, and centred exactly
-     where the row's dot is, which it covers while the row is hovered. */
+     Round and the size of the heading's add button, at the row's end. */
   .slot {
     position: relative;
   }

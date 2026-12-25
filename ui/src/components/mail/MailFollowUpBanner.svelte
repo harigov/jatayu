@@ -18,15 +18,19 @@
   import * as mailApi from '../../lib/mail/mail-api'
   import { mail } from '../../lib/mail/mail.svelte'
   import { joinQuoted, splitQuoted, withOwnWords } from '../../lib/mail/mailwrite'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { handle } from '../../lib/state.svelte'
   import type { ThreadDetail } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
 
   let { detail }: { detail: ThreadDetail } = $props()
 
-  /** What `draft_with_ai` is asked to write. */
+  /** What `draft_with_ai` is asked to write. It says what was asked again
+   *  because "have you had a chance to look at this" is the line a machine
+   *  always writes, and leaves them to go and find what "this" was.
+   *  `crates/jatayu-service/tests/evals.rs` asks for the same, word for word. */
   const NUDGE_INSTRUCTION =
-    'A short, friendly follow-up nudging them about my last email and asking whether they have had a chance to look at it. One or two sentences; do not repeat the email.'
+    'A short, friendly follow-up to my last email, which they have not answered yet. Begin with the thing itself, not with "following up" or "just bumping this". Say again in a few words what I asked them for, so they can answer without scrolling back, and by when if I gave a day that is still to come; if that day has passed, ask when I can have it. One or two sentences. Do not ask whether they saw it or have had a chance to look at it, and do not apologise for writing.'
 
   const followUp = $derived(detail.thread.followUp ?? null)
 
@@ -101,9 +105,12 @@
         {drafting ? 'Writing a follow-up…' : 'Write a follow-up'}
       </button>
     {/if}
-    <button class="link quiet" onclick={() => void mail.dismissFollowUp(detail.thread.id)}>
-      Remove from follow-ups
-    </button>
+    <!-- A phone has it in the thread's ⋯, so the line stays one line. -->
+    {#if !phone.on}
+      <button class="link quiet" onclick={() => void mail.dismissFollowUp(detail.thread.id)}>
+        Remove from follow-ups
+      </button>
+    {/if}
   </span>
 {/if}
 

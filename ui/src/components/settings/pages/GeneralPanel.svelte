@@ -4,7 +4,7 @@
   // are.
 
   import { agent } from '../../../lib/assistant/agent.svelte'
-  import { APP_ORDER, APPS } from '../../../lib/apps'
+  import { APP_ORDER, APPS, BAR_ORDER, type Section } from '../../../lib/apps'
   import { humanBytes, plural } from '../../../lib/format'
   import { mobileShell } from '../../../lib/api'
   import { onboarding } from '../../../lib/onboarding/onboarding.svelte'
@@ -38,13 +38,26 @@
     return [...new Set([localZone, ...all])].sort()
   })()
 
+  /** The apps as the app bar has them, then what is not in the bar. */
+  const listed: Section[] = [
+    ...BAR_ORDER,
+    ...APP_ORDER.filter((s) => !(BAR_ORDER as readonly Section[]).includes(s)),
+  ]
+
   // A zone stored by another machine may be one this list does not name, and
   // the menu must still say what is chosen.
   const zoneOptions = $derived.by(() => {
     const stored = settings?.timezone
     const zones = stored && !ZONES.includes(stored) ? [stored, ...ZONES] : ZONES
     return [
-      { value: '', label: `This ${mobileShell ? 'phone' : 'computer'}’s (${localZone})` },
+      // Left empty, the zone is that of the computer keeping the vault, which
+      // from a window on another one is not this one's and is not known here.
+      {
+        value: '',
+        label: app.remote
+          ? 'Your computer’s'
+          : `This ${mobileShell ? 'phone' : 'computer'}’s (${localZone})`,
+      },
       ...zones.map((zone) => ({ value: zone, label: zone })),
     ]
   })
@@ -64,9 +77,11 @@
   note="An app that is off is hidden everywhere. Nothing in it is deleted."
   info="An app you turn off leaves the sidebar, search, Home and notifications. Turn it on again any time."
 >
-  {#each APP_ORDER.filter((s) => APPS[s].supported(app)) as s (s)}
+  {#each listed.filter((s) => APPS[s].supported(app)) as s (s)}
     <SwitchRow
       label={APPS[s].label}
+      symbol={APPS[s].symbol}
+      tint="var(--app-{s})"
       hint={s === 'journal' ? `${APPS[s].about} Always on.` : APPS[s].about}
       checked={!onboarding.isAppOff(s)}
       disabled={s === 'journal' || onboarding.busy}

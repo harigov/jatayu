@@ -138,13 +138,13 @@ function dayPhrase(day: string, today: string): string {
   return word === 'Today' || word === 'Tomorrow' ? word.toLowerCase() : `on ${word}`
 }
 
-/** When a deadline falls, for a sentence: "today at 5:00 PM", "3 days overdue", "Fri". */
+/** When a deadline falls, for a sentence: "today at 5:00 PM", "3 days late", "Fri". */
 function dueWord(dueDate: string, dueTime: string | undefined, today: string): string {
   const apart = daysApart(today, dueDate)
   const at = dueTime ? ` at ${formatClock(dueTime)}` : ''
   if (apart === 0) return `today${at}`
   if (apart === -1) return 'yesterday'
-  if (apart < 0) return `${-apart} days overdue`
+  if (apart < 0) return `${-apart} days late`
   if (apart === 1) return `tomorrow${at}`
   return `${dayWord(dueDate, today)}${at}`
 }

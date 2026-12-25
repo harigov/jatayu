@@ -369,6 +369,7 @@ export function taskMenu(task: Task, hooks: TaskMenuHooks): MenuItem[] {
     reorder &&
       todo.canMoveBy(task.id, 'down') && {
         label: 'Move down',
+        icon: 'arrow-down',
         run: () => todo.moveBy(task.id, 'down'),
       },
     reorder &&

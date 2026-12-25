@@ -119,6 +119,13 @@
       .sort((a, b) => b.recentSecs - a.recentSecs || rowName(a).localeCompare(rowName(b))),
   )
 
+  /** Under the name: what it is recorded as, where that differs, and when. */
+  function about(row: ScreenAppRow, name: string): string {
+    const key = keyText(row.key)
+    const seen = row.lastSeen ? `seen ${relativeTime(row.lastSeen)}` : ''
+    return [key === name ? '' : key, seen].filter(Boolean).join(' · ')
+  }
+
   function rename(row: ScreenAppRow, input: HTMLInputElement) {
     const next = input.value.trim()
     const now = row.label?.name ?? ''
@@ -168,7 +175,6 @@
         label: 'Reset name and category',
         icon: 'refresh',
         disabled: !row.label,
-        hint: row.label ? undefined : 'Nothing to reset',
         run: () => void screentime.clearLabel(row.key),
       },
       {
@@ -187,100 +193,100 @@
   {/if}
 
   <div class="list scroll">
-    {#if screentime.apps.length === 0}
-      <EmptyState lead="No apps or sites seen yet." centred={false}>
-        {#snippet note()}Apps and sites appear here as you use them.{/snippet}
-      </EmptyState>
-    {:else if rows.length === 0}
-      <EmptyState
-        lead={needle ? `Nothing matches “${screentime.appsQuery.trim()}”.` : 'Nothing here.'}
-        centred={false}
-      />
-    {:else}
-      <ul>
-        {#each rows as row (row.key)}
-          {@const cat = categoryOf(row)}
-          {@const name = rowName(row)}
-          {@const ignored = !!row.label?.ignored}
-          <li>
-            <!-- The menu is also the ⋯ button's, so the keyboard reaches it. -->
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="list-row" class:ignored oncontextmenu={(e) => menu.show(e, rowMenu(row))}>
-              <span class="glyph" aria-hidden="true">
-                <Icon name={row.kind === 'site' ? 'globe' : 'monitor'} size={16} />
-              </span>
-
-              <div class="who">
-                <input
-                  bind:this={names[row.key]}
-                  class="name"
-                  value={name}
-                  aria-label="Name of {keyText(row.key)}"
-                  title="Rename"
-                  spellcheck="false"
-                  autocomplete="off"
-                  onblur={(e) => rename(row, e.currentTarget)}
-                  onkeydown={(e) => nameKeys(row, e)}
-                />
-                <span class="key">
-                  {#if keyText(row.key) !== name}{keyText(row.key)}{#if row.lastSeen}&nbsp;·
-                    {/if}{/if}{#if row.lastSeen}seen {relativeTime(row.lastSeen)}{/if}
+    <div class="page-column">
+      {#if screentime.apps.length === 0}
+        <EmptyState lead="No apps or sites seen yet." centred={false}>
+          {#snippet note()}Apps and sites appear here as you use them.{/snippet}
+        </EmptyState>
+      {:else if rows.length === 0}
+        <EmptyState
+          lead={needle ? `Nothing matches “${screentime.appsQuery.trim()}”.` : 'Nothing here.'}
+          centred={false}
+        />
+      {:else}
+        <ul class="hung-rows">
+          {#each rows as row (row.key)}
+            {@const cat = categoryOf(row)}
+            {@const name = rowName(row)}
+            {@const ignored = !!row.label?.ignored}
+            <li>
+              <!-- The menu is also the ⋯ button's, so the keyboard reaches it. -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div class="list-row" class:ignored oncontextmenu={(e) => menu.show(e, rowMenu(row))}>
+                <span class="glyph" aria-hidden="true">
+                  <Icon name={row.kind === 'site' ? 'globe' : 'monitor'} size={16} />
                 </span>
-                {#if row.kind === 'site' && row.hosts.length > 1}
-                  <label class="split">
-                    <input
-                      type="checkbox"
-                      checked={!!row.label?.split}
-                      onchange={(e) =>
-                        void screentime.saveLabel(row.key, row.kind, {
-                          split: e.currentTarget.checked,
-                        })}
-                    />
-                    <span>Count subdomains separately</span>
-                    <span class="hosts" title={row.hosts.join(', ')}>{row.hosts.join(', ')}</span>
-                  </label>
-                {/if}
-              </div>
 
-              <span class="secs" title="The last 30 days">
-                {row.recentSecs > 0 ? formatDuration(row.recentSecs) : '—'}
-              </span>
+                <div class="who">
+                  <input
+                    bind:this={names[row.key]}
+                    class="name"
+                    value={name}
+                    aria-label="Name of {keyText(row.key)}"
+                    title="Rename"
+                    spellcheck="false"
+                    autocomplete="off"
+                    onblur={(e) => rename(row, e.currentTarget)}
+                    onkeydown={(e) => nameKeys(row, e)}
+                  />
+                  <span class="key">{about(row, name)}</span>
+                  {#if row.kind === 'site' && row.hosts.length > 1}
+                    <label class="split">
+                      <input
+                        type="checkbox"
+                        checked={!!row.label?.split}
+                        onchange={(e) =>
+                          void screentime.saveLabel(row.key, row.kind, {
+                            split: e.currentTarget.checked,
+                          })}
+                      />
+                      <span>Count subdomains separately</span>
+                      <span class="hosts" title={row.hosts.join(', ')}>{row.hosts.join(', ')}</span>
+                    </label>
+                  {/if}
+                </div>
 
-              <div class="cat">
-                <ScreenTimeCategoryPicker
-                  value={cat.id}
-                  suggested={cat.suggested}
-                  suggestion={row.suggested}
-                  itemName={name}
-                  align="right"
-                  disabled={ignored}
-                  onchange={(patch: LabelPatch) => screentime.saveLabel(row.key, row.kind, patch)}
+                <span class="secs" title="The last 30 days">
+                  {row.recentSecs > 0 ? formatDuration(row.recentSecs) : '—'}
+                </span>
+
+                <div class="cat">
+                  <ScreenTimeCategoryPicker
+                    value={cat.id}
+                    suggested={cat.suggested}
+                    suggestion={row.suggested}
+                    itemName={name}
+                    align="right"
+                    disabled={ignored}
+                    onchange={(patch: LabelPatch) => screentime.saveLabel(row.key, row.kind, patch)}
+                  />
+                </div>
+
+                <IconButton
+                  icon={ignored ? 'hidden' : 'eye'}
+                  label={ignored
+                    ? `Count ${name} again`
+                    : `Ignore ${name}: leave it out of every total`}
+                  size="small"
+                  on={ignored}
+                  class="ignore"
+                  onclick={() =>
+                    void screentime.saveLabel(row.key, row.kind, { ignored: !ignored })}
+                />
+                <IconButton
+                  icon="more"
+                  label="More for {name}"
+                  size="small"
+                  menu
+                  class="row-more"
+                  onclick={(e: MouseEvent) => menu.show(e, rowMenu(row))}
                 />
               </div>
-
-              <IconButton
-                icon={ignored ? 'hidden' : 'eye'}
-                label={ignored
-                  ? `Count ${name} again`
-                  : `Ignore ${name}: leave it out of every total`}
-                size="small"
-                on={ignored}
-                class="ignore"
-                onclick={() => void screentime.saveLabel(row.key, row.kind, { ignored: !ignored })}
-              />
-              <IconButton
-                icon="more"
-                label="More for {name}"
-                size="small"
-                menu
-                class="row-more"
-                onclick={(e: MouseEvent) => menu.show(e, rowMenu(row))}
-              />
-            </div>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
   </div>
 </div>
 
@@ -295,15 +301,7 @@
   .list {
     flex: 1;
     min-height: 0;
-    padding-bottom: var(--fab-clear);
   }
-  ul {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: 0;
-    list-style: none;
-  }
-
   li + li {
     border-top: 1px solid var(--border);
   }
@@ -381,7 +379,6 @@
   .split input {
     flex: none;
     margin: 0;
-    accent-color: var(--accent);
   }
   .split > span:not(.hosts) {
     flex: none;
@@ -405,7 +402,7 @@
   }
   .cat {
     flex: none;
-    width: 9.5em;
+    width: 11.5em;
     display: flex;
     justify-content: flex-end;
   }

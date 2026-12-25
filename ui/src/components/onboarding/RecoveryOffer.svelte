@@ -16,48 +16,53 @@
 
 {#if show}
   <section class="offer" aria-label="Recovery code">
-    <div>
-      <h2>Save a recovery code</h2>
-      <p>If you forget your password, it’s the only other way in. You don’t have one yet.</p>
-    </div>
+    <p>
+      <strong>Save a recovery code</strong>
+      <span>Without it, a lost password locks you out.</span>
+    </p>
     <div class="ways">
       <button type="button" class="btn btn-sm" onclick={() => void onboarding.tookUp('recovery')}
-        >No thanks</button
+        >Not now</button
       >
       <button
         type="button"
         class="btn btn-outline btn-sm"
-        onclick={() => panels.openSettings('vault')}>Make one</button
+        onclick={() => panels.openSettings('vault')}>Save a code</button
       >
     </div>
   </section>
 {/if}
 
 <style>
+  /* One line, and the last thing said before the cards: worth doing once, and
+     not worth a card of its own every day until then. */
   .offer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-3);
-    margin-bottom: var(--sp-4);
-    padding: var(--sp-4) var(--sp-5);
-    border: 1px solid var(--border);
+    gap: var(--sp-1) var(--sp-3);
+    padding: var(--sp-2) var(--sp-5);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
-    background: var(--card);
-  }
-  h2 {
-    margin: 0;
-    font-size: var(--text-base);
-    font-weight: 600;
+    background: var(--bg-raised);
+    box-shadow: var(--card-edge);
   }
   p {
-    margin: 2px 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--sp-3);
+    margin: 0;
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
+  strong {
+    color: var(--fg);
+    font-weight: 500;
+  }
   .ways {
     display: flex;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
+    margin-left: auto;
   }
 </style>

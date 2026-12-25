@@ -181,17 +181,37 @@
       : date
   }
 
+  /** What a heading adds: how near the day is, and the month where the days
+   *  run into another, which the bar's title alone would not say. */
+  function aside(iso: string): string {
+    const near = friendlyDate(iso)
+    const crosses = days.some((d) => d.slice(0, 7) !== days[0]!.slice(0, 7))
+    return [
+      near === 'Today' || near === 'Tomorrow' || near === 'Yesterday' ? near : '',
+      crosses ? dateFormat({ month: 'short' }).format(new Date(iso + 'T00:00')) : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
   // Open on today rather than on the first day of a week that began on
   // Sunday: keyed on the window, so a refresh does not yank the list back.
   let box = $state<HTMLDivElement | null>(null)
-  let scrolledFor = $state('')
+  let scrolledFor = ''
+  let todaySeen = calendar.todayCount
   $effect(() => {
     const key = `${days[0]}:${days.length}`
-    if (!box || !scrollToToday || scrolledFor === key) return
+    const asked = calendar.todayCount
+    if (!box || !scrollToToday) return
+    const again = asked !== todaySeen
+    if (scrolledFor === key && !again) return
     scrolledFor = key
+    todaySeen = asked
     const at = box.querySelector<HTMLElement>('[data-today]')
     // `box` is positioned, so a day's offset is from the top of the list.
-    if (at) box.scrollTop = at.offsetTop
+    if (!at) return
+    const smooth = again && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    box.scrollTo({ top: at.offsetTop, behavior: smooth ? 'smooth' : 'auto' })
   })
 </script>
 
@@ -216,10 +236,10 @@
           aria-label="Open {dayName(iso)}, {dayNote(iso)}"
           onclick={() => openDay(iso)}
         >
-          <span class="num">{Number(iso.slice(8, 10))}</span>
           <span class="name">
             <span class="weekday">{dayName(iso)}</span>
-            <span class="note">{dayNote(iso)}</span>
+            <span class="num">{Number(iso.slice(8, 10))}</span>
+            {#if aside(iso)}<span class="note">{aside(iso)}</span>{/if}
           </span>
           {#if booked > 0}<span class="tally">{formatMinutes(booked)}</span>{/if}
           <span class="go"><Icon name="chevron" size={14} /></span>
@@ -282,28 +302,26 @@
     background: var(--stage);
     text-align: left;
   }
-  .num {
-    width: 32px;
-    flex: none;
-    font-size: var(--text-lg);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    height: 32px;
-    line-height: 32px;
-    border-radius: 50%;
-    text-align: center;
-    color: var(--fg);
-  }
   .name {
     flex: 1;
     min-width: 0;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-2);
   }
-  .weekday {
-    font-size: var(--text-base);
+  .weekday,
+  .num {
+    font-size: var(--text-md);
     font-weight: 600;
     color: var(--fg);
+  }
+  .num {
+    min-width: 28px;
+    height: 28px;
+    line-height: 28px;
+    border-radius: 50%;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
   .note {
     font-size: var(--text-sm);

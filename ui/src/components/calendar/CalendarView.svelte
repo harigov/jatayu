@@ -4,7 +4,7 @@
   // The header is the shared list bar: which days (‹ today ›) and how many
   // (day / week / month), the same two every calendar has.
 
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { calendar, type View } from '../../lib/calendar/calendar.svelte'
   import { dateFormat, dayHeading, formatMinutes, monthYear } from '../../lib/format'
   import { closesOnBack, details, phone } from '../../lib/phone/phone.svelte'
@@ -26,10 +26,8 @@
   // to the calendar is the moment this store can learn about them. `start`
   // only runs once in a session; this runs every time the app is shown.
   onMount(() => {
-    calendar.setRailViewMounted(true)
     void calendar.refreshReadings()
     void calendar.reloadCalendars()
-    return () => calendar.setRailViewMounted(false)
   })
 
   // Every pending block proposal in the window on screen -- the week grid's
@@ -136,14 +134,12 @@
 
   /** The desktop rail wrapper, for a drag to set its width on. */
   let side = $state<HTMLElement | null>(null)
-  // Something opened in a folded rail opens it: the rail is where an event,
-  // a draft or a proposal is read and changed, so selecting one while the
-  // rail is away brings it back rather than leaving the click with nowhere
-  // to show its answer. Reception is deferred while a pointer is held so
-  // selecting a block at the start of a drag does not reflow the grid under
-  // the pointer, and a drag that moves does not open it at all. Remounting
-  // the view (an app switch) starts from the current count, so an already
-  // open selection does not unfold a rail somebody folded.
+  // What is opened on the grid is read and changed in the pane beside it, so
+  // the pane comes out for it whether or not the list is out. It waits while a
+  // pointer is held, so that selecting a block at the start of a drag does not
+  // reflow the grid under the pointer, and a drag that moves does not bring it
+  // out at all.
+  let unfolded = $state(untrack(() => opened))
   let lastOpenCount = calendar.openCount
   let wasDesktop = !phone.on
   let pointer: { x: number; y: number; moved: boolean } | null = null
@@ -151,17 +147,21 @@
   $effect(() => {
     const desktop = !phone.on
     const count = calendar.openCount
-    const shouldReveal =
-      desktop && calendar.railFolded && (count !== lastOpenCount || (!wasDesktop && opened))
+    const asked = count !== lastOpenCount || !wasDesktop
     lastOpenCount = count
     wasDesktop = desktop
-    if (!shouldReveal) return
-    if (pointer) {
-      revealPending = true
+    if (!desktop || !opened) {
+      unfolded = false
       return
     }
-    calendar.setRailFolded(false)
+    if (!asked) return
+    if (pointer) revealPending = true
+    else unfolded = true
   })
+  const sideShown = $derived(phone.on || !calendar.railFolded || (opened && unfolded))
+  /** The height of what stands over the grid, for a pane laid over it. */
+  let barHeight = $state(0)
+  let paneWidth = $state(0)
   $effect(() => {
     if (typeof window === 'undefined') return
     const down = (e: PointerEvent) => {
@@ -182,11 +182,11 @@
       pointer = null
       if (!revealPending) return
       revealPending = false
-      if (dragged || phone.on || !calendar.railFolded) return
+      if (dragged || phone.on) return
       // After the gesture handler has run, so the drop is worked out in the
-      // layout it began in and the rail reflows the grid only once it is over.
+      // layout it began in and the pane reflows the grid only once it is over.
       setTimeout(() => {
-        if (!phone.on && calendar.railFolded) calendar.setRailFolded(false)
+        if (!phone.on && opened) unfolded = true
       }, 0)
     }
     const cancel = () => {
@@ -220,8 +220,13 @@
   // scheduled, as one spec: the list bar beside a pointer, the top bar on a
   // phone. The pages laid over the grid say their own bar.
   const listSpec = $derived<ListBarSpec>({
-    // Where this is comes first, as in every app; the steps follow it.
-    title: heading,
+    // Where this is comes first, as in every app; the steps follow it. With
+    // something open beside the grid, or in a narrow pane, the long form of a
+    // day is cut before it has said the date.
+    title:
+      (!phone.on && opened && sideShown) || (paneWidth > 0 && paneWidth < 880)
+        ? shortHeading
+        : heading,
     // What the last save or sync said takes the totals' place on a phone; beside
     // a pointer it has a line of its own under the bar, read whole.
     detail: (phone.on && calendar.syncNote) || summary,
@@ -239,25 +244,22 @@
       today: { label: 'Today', disabled: !awayFromToday, run: () => calendar.goToday() },
     },
     main: { id: 'new', label: 'New event', icon: 'plus', run: startEvent },
-    // Beside a pointer the list is the rail's own, shown whenever nothing
-    // else is open in it.
     actions: [
-      !phone.on && {
-        id: 'rail',
-        label: calendar.railFolded ? 'Show the side panel' : 'Hide the side panel',
-        icon: 'sidebarRight',
-        on: !calendar.railFolded,
-        run: () => calendar.toggleRail(),
-      },
-      phone.on && {
+      {
         id: 'unscheduled',
         label: 'To schedule',
+        word: 'To schedule',
         icon: 'clock',
         count: calendar.unscheduled.length,
-        run: () => details.open('calendar'),
+        shortcut: 'calendar:rail',
+        on: (!phone.on && !calendar.railFolded && !opened) || undefined,
+        disabled: calendar.draft !== null || calendar.editing !== null,
+        run: () => (phone.on ? details.open('calendar') : calendar.toggleRail()),
       },
     ],
   })
+  /** While the list is closed, what is being timed stands under the title. */
+  const timing = $derived(!phone.on && !sideShown && calendar.timer !== null)
 
   inTopBar(() => (layered ? null : { ...toTopBar(listSpec), title: shortHeading }))
 
@@ -323,15 +325,19 @@
   // them; see that file for what having one table buys.
 </script>
 
-<main class="cal" class:layered>
-  <div class="pane">
+{#snippet tracking()}<TrackNow place="title" />{/snippet}
+
+<main class="cal" class:layered style="--cal-bar: {barHeight}px">
+  <div class="pane" bind:clientWidth={paneWidth}>
     {#if phone.on}
       <!-- Only while one runs: starting one is on the page of what is not
            scheduled, and an idle timer is not worth a strip of the screen. -->
-      {#if calendar.timer}<TrackNow />{/if}
+      <TrackNow place="title" />
     {:else}
-      <ListBar spec={listSpec} />
-      {#if calendar.syncNote}<p class="note" role="status">{calendar.syncNote}</p>{/if}
+      <div class="over" bind:clientHeight={barHeight}>
+        <ListBar spec={listSpec} under={timing ? tracking : undefined} />
+        {#if calendar.syncNote}<p class="note" role="status">{calendar.syncNote}</p>{/if}
+      </div>
     {/if}
 
     {#if calendar.view === 'month'}
@@ -347,15 +353,15 @@
 
   <div
     class="side"
-    class:folded={!phone.on && calendar.railFolded}
-    inert={!phone.on && calendar.railFolded}
-    aria-hidden={!phone.on && calendar.railFolded ? 'true' : undefined}
+    class:over={!phone.on && opened && unfolded}
+    class:folded={!sideShown}
+    inert={!sideShown}
+    aria-hidden={!sideShown ? 'true' : undefined}
     bind:this={side}
   >
-    <!-- On a phone the timer is under the heading of the page of what is not
-         scheduled, where it is started (`EventDetail`). -->
-    {#if !phone.on}<TrackNow />{/if}
     <EventDetail />
+    <!-- One line under what is open; the list says it at its head. -->
+    {#if !phone.on && opened}<TrackNow place="foot" />{/if}
     {#if !phone.on}
       <PaneResizer
         edge="left"
@@ -402,12 +408,36 @@
   .side.folded {
     display: none;
   }
-  /* The rail is one column: the timer sits above the panel, and the panel
-     scrolls under it rather than pushing it off screen. */
+  /* The rail is one column: the panel scrolls, and the running timer's line
+     stays under it. */
   .side :global(.rail) {
     flex: 1;
     min-height: 0;
     border-top: none;
+  }
+
+  .over {
+    flex: none;
+  }
+  /* A narrow window has no room for both: what is opened lies over the grid,
+     under the title row, and the grid stays as it was. The list of what is
+     not scheduled stays beside it: its tasks are dragged onto days, and a
+     day under the pane could not be reached. `over` waits for the pointer as
+     `unfolded` does, so the grid does not move under a drag. */
+  @media (max-width: 1279px) {
+    :global(:root:not([data-phone])) .cal {
+      position: relative;
+    }
+    :global(:root:not([data-phone])) .side.over {
+      position: absolute;
+      top: var(--cal-bar, var(--header-h));
+      right: 0;
+      bottom: 0;
+      z-index: 6;
+      max-width: calc(100% - var(--sp-8));
+      background: var(--bg-panel);
+      box-shadow: var(--shadow-lg);
+    }
   }
 
   .note {

@@ -5,6 +5,7 @@
   // copy of it, so the row behind updates as you type and there is never a
   // moment where the two disagree about what the task says.
 
+  import { tick, untrack } from 'svelte'
   import { todo } from '../../lib/todo/todo.svelte'
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
@@ -44,7 +45,12 @@
   import { purpose } from '../../lib/goals/purpose.svelte'
   import { ask, quick, slot } from '../../lib/assistant/quick.svelte'
   import Suggestions from '../ui/Suggestions.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import Prop from '../ui/Prop.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
+  import DateField from '../ui/DateField.svelte'
+  import TimeField from '../ui/TimeField.svelte'
+  import DateTimeField from '../ui/DateTimeField.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
 
   const task = $derived(todo.detail)
   const project = $derived(todo.projectOf(task?.projectId))
@@ -85,25 +91,94 @@
   let tagDraft = $state('')
   let raiseDraft = $state('')
 
-  // The fields most tasks never use -- when it starts, who does it, a
-  // reminder, what it is for, who to bring it up with -- wait behind "More"
-  // and open themselves on a task that has any of them set, so nothing set is
-  // ever hidden.
-  let moreOpen = $state(false)
-  const moreSet = $derived(
-    !!task &&
-      (!!task.startDate ||
-        task.assignee === 'assistant' ||
-        !!task.remindAt ||
-        !!task.purpose ||
-        !!task.repeat ||
-        (task.raiseWith?.length ?? 0) > 0),
-  )
-  const showMore = $derived(moreOpen || moreSet)
+  // The facts most tasks never have wait behind one "Add…" menu that names
+  // them. One that is set is always shown, so nothing is ever hidden, and one
+  // that was shown stays until another task is opened: a row that left as its
+  // value was cleared would take the field from under the hand.
+  const EXTRAS = [
+    'estimate',
+    'assignee',
+    'remind',
+    'start',
+    'repeat',
+    'purpose',
+    'tags',
+    'raise',
+  ] as const
+  type Extra = (typeof EXTRAS)[number]
+
+  function isSet(field: Extra): boolean {
+    const t = task
+    if (!t) return false
+    switch (field) {
+      case 'estimate':
+        return t.estimateMinutes != null
+      case 'assignee':
+        return t.assignee === 'assistant'
+      case 'remind':
+        return !!t.remindAt || t.assignee === 'assistant'
+      case 'start':
+        return !!t.startDate
+      case 'repeat':
+        return !!t.repeat
+      case 'purpose':
+        return !!t.purpose
+      case 'tags':
+        return t.tags.length > 0
+      case 'raise':
+        return (t.raiseWith?.length ?? 0) > 0
+    }
+  }
+
+  const openId = $derived(task?.id)
+  let added = $state<Extra[]>([])
   $effect(() => {
-    void task?.id
-    moreOpen = false
+    void openId
+    added = []
   })
+  $effect(() => {
+    const set = EXTRAS.filter(isSet)
+    untrack(() => {
+      const fresh = set.filter((f) => !added.includes(f))
+      if (fresh.length > 0) added = [...added, ...fresh]
+    })
+  })
+
+  const shows = (field: Extra) =>
+    // A session comes round by its plan, not by a rule of its own.
+    !(field === 'repeat' && task?.session) && (added.includes(field) || isSet(field))
+
+  const extraName = (field: Extra): string =>
+    ({
+      estimate: 'Estimate',
+      assignee: 'Done by',
+      remind: assistants ? 'Do at' : 'Reminder',
+      start: 'Start date',
+      repeat: 'Repeat',
+      purpose: 'Goal or area',
+      tags: 'Tags',
+      raise: 'Raise with',
+    })[field]
+
+  const missing = $derived(EXTRAS.filter((f) => !shows(f) && !(f === 'repeat' && task?.session)))
+
+  /** Show a fact's row and put the keyboard in it. */
+  async function addField(field: Extra) {
+    added = [...added, field]
+    await tick()
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(`[data-field="${field}"] :is(input, select, button)`)
+        ?.focus(),
+    )
+  }
+
+  function addMenu(e: MouseEvent) {
+    menu.show(
+      e,
+      missing.map((f) => ({ label: extraName(f), run: () => void addField(f) })),
+    )
+  }
 
   // ── a deadline nobody can move ───────────────────────────────────────
   //
@@ -120,18 +195,12 @@
     unlocking = false
   })
 
-  function editDue(el: HTMLInputElement, which: 'date' | 'time') {
+  function editDue(which: 'date' | 'time', value: string) {
     const target = task
     if (!target || locked) return
-    const dueDate = which === 'date' ? el.value || null : (target.dueDate ?? null)
+    const dueDate = which === 'date' ? value || null : (target.dueDate ?? null)
     const dueTime =
-      which === 'date'
-        ? el.value
-          ? (target.dueTime ?? null)
-          : null
-        : el.value
-          ? `${el.value}:00`
-          : null
+      which === 'date' ? (value ? (target.dueTime ?? null) : null) : value ? `${value}:00` : null
     const changes: Partial<Task> = { dueDate, dueTime }
     if (!target.timeSensitive) {
       todo.patch(target.id, changes)
@@ -313,6 +382,8 @@
   // What can be done with the task, in the action pane. Its row menu is the
   // rest, less the rows the pane already has.
   const IN_PANE = new Set(['Mark as done', 'Mark as not done', 'Open details', 'Close details'])
+  // The pane has its own delete, with its key beside it.
+  IN_PANE.add('Delete task…')
   const spec = $derived.by<ActionPaneSpec | null>(() => {
     const t = task
     if (!t) return null
@@ -466,233 +537,320 @@
           </div>
         {/if}
 
-        <div class="grid">
-          <label class="lab" for="d-status">Status</label>
-          <select
-            id="d-status"
-            class="pick field-quiet"
-            value={task.status}
-            onchange={(e) => todo.setStatus(task.id, e.currentTarget.value as TaskStatus)}
-          >
-            {#each TASK_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
-          </select>
+        <div class="props">
+          <Prop label="Status" for="d-status">
+            <select
+              id="d-status"
+              class="field-quiet"
+              value={task.status}
+              onchange={(e) => todo.setStatus(task.id, e.currentTarget.value as TaskStatus)}
+            >
+              {#each TASK_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
+            </select>
+          </Prop>
 
-          <label class="lab" for="d-priority">Priority</label>
-          <select
-            id="d-priority"
-            class="pick field-quiet"
-            value={task.priority}
-            onchange={(e) => todo.patch(task.id, { priority: e.currentTarget.value as Priority })}
-          >
-            {#each PRIORITIES as p (p)}
-              <option value={p}>{PRIORITY_LABELS[p]}</option>
-            {/each}
-          </select>
+          <Prop label="Priority" for="d-priority">
+            <select
+              id="d-priority"
+              class="field-quiet"
+              value={task.priority}
+              onchange={(e) => todo.patch(task.id, { priority: e.currentTarget.value as Priority })}
+            >
+              {#each PRIORITIES as p (p)}
+                <option value={p}>{PRIORITY_LABELS[p]}</option>
+              {/each}
+            </select>
+          </Prop>
 
           {#if !task.session}
-            <label class="lab" for="d-project">Project</label>
-            <select
-              id="d-project"
-              class="pick field-quiet"
-              value={task.projectId ?? ''}
-              onchange={(e) => todo.setProject(task.id, e.currentTarget.value || null)}
-            >
-              <option value="">Inbox</option>
-              {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-            </select>
+            <Prop label="Project" for="d-project">
+              <select
+                id="d-project"
+                class="field-quiet"
+                value={task.projectId ?? ''}
+                onchange={(e) => todo.setProject(task.id, e.currentTarget.value || null)}
+              >
+                <option value="">Inbox</option>
+                {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+              </select>
+            </Prop>
           {/if}
 
-          <label class="lab" for="d-due">Due</label>
-          <div class="pair">
-            <input
-              id="d-due"
-              class="pick field-quiet"
-              type="date"
-              disabled={locked}
-              value={task.dueDate ?? ''}
-              // A time with no date would be an hour attached to nothing, so
-              // clearing one clears the other.
-              onchange={(e) => editDue(e.currentTarget, 'date')}
-            />
-            <input
-              class="pick time field-quiet"
-              type="time"
-              aria-label="Due time"
-              disabled={!task.dueDate || locked}
-              value={task.dueTime?.slice(0, 5) ?? ''}
-              onchange={(e) => editDue(e.currentTarget, 'time')}
-            />
-            {#if locked}
-              <button class="lock" aria-label="Change deadline…" onclick={() => (unlocking = true)}>
-                <Icon name="lock" size={13} weight={1.7} />
-              </button>
-            {/if}
-          </div>
-
-          {#if (task.deferrals ?? 0) > 0}
-            <!-- Said plainly and once: how often it has been moved on, not a
-               verdict on why. Past one, the assistant may ask about it. -->
-            <span></span>
-            <p class="hint">
-              Put off {task.deferrals === 1 ? 'once' : `${task.deferrals} times`}
-            </p>
-          {/if}
-
-          <!-- A session is never time-sensitive: the core refuses it, since the
-             plan moves sessions and a deadline nobody can move is not one. -->
-          {#if !task.session}
-            <span></span>
-            <div class="tsrow">
-              <label class="check-row ts" class:disabled={!task.dueDate && !task.timeSensitive}>
-                <input
-                  type="checkbox"
-                  checked={!!task.timeSensitive}
-                  disabled={!task.dueDate && !task.timeSensitive}
-                  onchange={(e) => todo.setTimeSensitive(task.id, e.currentTarget.checked)}
-                />
-                <span>
-                  <b>{TIME_SENSITIVE.label}</b>
-                  {#if !task.dueDate && !task.timeSensitive}
-                    <small>{TIME_SENSITIVE.needsDate}</small>
-                  {/if}
-                </span>
-              </label>
-              <InfoTip label="Time-sensitive" text={TIME_SENSITIVE.hint} />
-            </div>
-          {/if}
-
-          <label class="lab" for="d-estimate">Estimate</label>
-          <div class="pair">
-            <input
-              id="d-estimate"
-              class="pick field-quiet"
-              type="number"
-              min="0"
-              step="15"
-              placeholder="Minutes"
-              value={task.estimateMinutes ?? ''}
-              onchange={(e) =>
-                todo.patch(task.id, {
-                  estimateMinutes: minutesFrom(e.currentTarget.value),
-                })}
-            />
-            {#if task.estimateMinutes}
-              <span class="unit">{formatMinutes(task.estimateMinutes)}</span>
-            {/if}
-            {#if quick.enabled('todo.estimate') && task.estimateMinutes == null}
-              <IconButton
-                size="small"
-                icon="sparkle"
-                label="Suggest an estimate"
-                onclick={() => void suggestEstimate()}
-              />
-            {/if}
-          </div>
-          {#if estimate != null && task.estimateMinutes == null}
-            <span></span>
-            <Suggestions
-              scope={task.id}
-              items={[{ key: 'e', label: formatMinutes(estimate) }]}
-              onaccept={() => {
-                todo.patch(task.id, { estimateMinutes: estimate })
-                estimate = null
-              }}
-              ondismiss={() => (estimate = null)}
-            />
-          {/if}
-
-          {#if !showMore}
-            <span></span>
-            <button class="mini more" aria-expanded="false" onclick={() => (moreOpen = true)}>
-              <Icon name="plus" size={12} weight={2} /> More
-            </button>
-          {:else}
-            <span class="lab">
-              <label for="d-assignee">Done by</label>
-              <InfoTip
-                label="Done by"
-                text="Choose Jatayu to have the task done at the time you set, with a note of what happened."
-              />
-            </span>
-            <select
-              id="d-assignee"
-              class="pick field-quiet"
-              value={task.assignee ?? 'owner'}
-              onchange={(e) => {
-                const assignee = e.currentTarget.value as Assignee
-                // Handed over: whatever went out for it as yours is not the
-                // assistant having done it, so its start is due afresh.
-                todo.patch(
-                  task.id,
-                  assignee === 'assistant' ? { assignee, remindedAt: null } : { assignee },
-                )
-              }}
-            >
-              <option value="owner">Me</option>
-              <option value="assistant">Jatayu</option>
-            </select>
-
-            <label class="lab" for="d-remind">{assistants ? 'Do at' : 'Remind'}</label>
+          <Prop label="Due" for="d-due">
             <div class="pair">
-              <input
-                id="d-remind"
-                class="pick field-quiet"
-                type="datetime-local"
-                value={task.remindAt ? toLocalInputValue(new Date(task.remindAt)) : ''}
-                onchange={(e) =>
-                  todo.patch(task.id, {
-                    // Read as local time, which is what the field shows.
-                    remindAt: e.currentTarget.value
-                      ? new Date(e.currentTarget.value).toISOString()
-                      : null,
-                  })}
+              <DateField
+                id="d-due"
+                class="field-quiet"
+                label="Due date"
+                disabled={locked}
+                value={task.dueDate ?? ''}
+                onchange={(iso: string) => editDue('date', iso)}
               />
-              {#if sent}<span class="unit">Sent</span>{/if}
+              <!-- A time with no date would be an hour attached to nothing. -->
+              {#if task.dueDate}
+                <div class="time">
+                  <TimeField
+                    class="field-quiet"
+                    label="Due time"
+                    disabled={locked}
+                    value={task.dueTime?.slice(0, 5) ?? ''}
+                    onchange={(hhmm: string) => editDue('time', hhmm)}
+                  />
+                </div>
+              {/if}
+              {#if locked}
+                <button
+                  class="lock"
+                  aria-label="Change deadline…"
+                  onclick={() => (unlocking = true)}
+                >
+                  <Icon name="lock" size={13} weight={1.7} />
+                </button>
+              {/if}
             </div>
-            {#if assistants}
-              <span></span>
+            {#if (task.deferrals ?? 0) > 0}
+              <!-- Said plainly and once: how often it has been moved on, not a
+                 verdict on why. Past one, the assistant may ask about it. -->
               <p class="hint">
-                {#if task.status === 'doing'}
-                  Jatayu is working on it and will tell you when it’s done.
-                {:else if ran}
-                  Jatayu has done this. Set a new time to run it again.
-                {:else if task.remindAt}
-                  Jatayu does it then and tells you what it did.
-                {:else}
-                  Jatayu starts within a minute and tells you what it did. Set a time to start
-                  later.
-                {/if}
+                Put off {task.deferrals === 1 ? 'once' : `${task.deferrals} times`}
               </p>
             {/if}
+          </Prop>
 
-            <label class="lab" for="d-start">Start</label>
-            <input
-              id="d-start"
-              class="pick field-quiet"
-              type="date"
-              value={task.startDate ?? ''}
-              onchange={(e) => todo.patch(task.id, { startDate: e.currentTarget.value || null })}
-            />
+          <!-- A session is never time-sensitive: the core refuses it, since the
+             plan moves sessions and a deadline nobody can move is not one. A
+             date is needed first, so the row comes with one. -->
+          {#if !task.session && (task.dueDate || task.timeSensitive)}
+            <Prop label={TIME_SENSITIVE.label} for="d-sensitive">
+              <span class="sensitive">
+                <input
+                  id="d-sensitive"
+                  type="checkbox"
+                  checked={!!task.timeSensitive}
+                  onchange={(e) => todo.setTimeSensitive(task.id, e.currentTarget.checked)}
+                />
+                <InfoTip label={TIME_SENSITIVE.label} text={TIME_SENSITIVE.hint} />
+              </span>
+            </Prop>
+          {/if}
 
-            {#if !task.session}
-              <label class="lab" for="d-repeat">Repeat</label>
-              <TaskRepeat {task} />
-            {/if}
+          {#if shows('estimate')}
+            <Prop label="Estimate" for="d-estimate">
+              <div class="pair" data-field="estimate">
+                <input
+                  id="d-estimate"
+                  class="field-quiet minutes"
+                  type="number"
+                  min="0"
+                  step="15"
+                  placeholder="Minutes"
+                  value={task.estimateMinutes ?? ''}
+                  onchange={(e) =>
+                    todo.patch(task.id, {
+                      estimateMinutes: minutesFrom(e.currentTarget.value),
+                    })}
+                />
+                {#if task.estimateMinutes}
+                  <span class="unit"
+                    >{task.estimateMinutes < 60 ? 'min' : formatMinutes(task.estimateMinutes)}</span
+                  >
+                {/if}
+                {#if quick.enabled('todo.estimate') && task.estimateMinutes == null}
+                  <IconButton
+                    size="small"
+                    icon="sparkle"
+                    label="Suggest an estimate"
+                    onclick={() => void suggestEstimate()}
+                  />
+                {/if}
+              </div>
+              {#if estimate != null && task.estimateMinutes == null}
+                <Suggestions
+                  scope={task.id}
+                  items={[{ key: 'e', label: formatMinutes(estimate) }]}
+                  onaccept={() => {
+                    todo.patch(task.id, { estimateMinutes: estimate })
+                    estimate = null
+                  }}
+                  ondismiss={() => (estimate = null)}
+                />
+              {/if}
+            </Prop>
+          {/if}
 
-            <label class="lab" for="d-purpose" title="The goal or area this is for"
-              >Goal or area</label
+          {#if shows('assignee')}
+            <Prop
+              label="Done by"
+              for="d-assignee"
+              tip="Choose Jatayu to have the task done at the time you set, with a note of what happened."
             >
-            <div id="d-purpose">
+              <div data-field="assignee">
+                <select
+                  id="d-assignee"
+                  class="field-quiet"
+                  value={task.assignee ?? 'owner'}
+                  onchange={(e) => {
+                    const assignee = e.currentTarget.value as Assignee
+                    // Handed over: whatever went out for it as yours is not the
+                    // assistant having done it, so its start is due afresh.
+                    todo.patch(
+                      task.id,
+                      assignee === 'assistant' ? { assignee, remindedAt: null } : { assignee },
+                    )
+                  }}
+                >
+                  <option value="owner">Me</option>
+                  <option value="assistant">Jatayu</option>
+                </select>
+              </div>
+            </Prop>
+          {/if}
+
+          {#if shows('remind')}
+            <Prop label={assistants ? 'Do at' : 'Remind'} for="d-remind">
+              <div data-field="remind">
+                <DateTimeField
+                  id="d-remind"
+                  class="field-quiet"
+                  label={assistants ? 'Do at' : 'Remind'}
+                  value={task.remindAt ? toLocalInputValue(new Date(task.remindAt)) : ''}
+                  onchange={(local: string) =>
+                    todo.patch(task.id, {
+                      // Read as local time, which is what the field shows.
+                      remindAt: local ? new Date(local).toISOString() : null,
+                    })}
+                />
+              </div>
+              {#if sent}<p class="hint">Sent</p>{/if}
+              {#if assistants}
+                <p class="hint">
+                  {#if task.status === 'doing'}
+                    Jatayu is working on it and will tell you when it’s done.
+                  {:else if ran}
+                    Jatayu has done this. Set a new time to run it again.
+                  {:else if task.remindAt}
+                    Jatayu does it then and tells you what it did.
+                  {:else}
+                    Jatayu starts within a minute and tells you what it did. Set a time to start
+                    later.
+                  {/if}
+                </p>
+              {/if}
+            </Prop>
+          {/if}
+
+          {#if shows('start')}
+            <Prop label="Start" for="d-start">
+              <div data-field="start">
+                <DateField
+                  id="d-start"
+                  class="field-quiet"
+                  label="Start date"
+                  value={task.startDate ?? ''}
+                  onchange={(iso: string) => todo.patch(task.id, { startDate: iso || null })}
+                />
+              </div>
+            </Prop>
+          {/if}
+
+          {#if shows('repeat')}
+            <Prop label="Repeat" for="d-repeat" tall>
+              <div data-field="repeat"><TaskRepeat {task} /></div>
+            </Prop>
+          {/if}
+
+          {#if shows('purpose')}
+            <Prop label="Goal or area">
               <!-- Left blank on nearly every task, and that is the expected
-               shape: a task under a filed project is already attributed. -->
-              <PurposeField
-                value={task.purpose}
-                onchange={(purpose: Purpose | null) => todo.patch(task.id, { purpose })}
-                placeholder={project?.purpose ? 'Same as the project' : 'No goal or area'}
-              />
-            </div>
+                 shape: a task under a filed project is already attributed. -->
+              <div data-field="purpose">
+                <PurposeField
+                  value={task.purpose}
+                  onchange={(purpose: Purpose | null) => todo.patch(task.id, { purpose })}
+                  placeholder={project?.purpose ? 'Same as the project' : 'No goal or area'}
+                />
+              </div>
+            </Prop>
+          {/if}
+
+          {#if shows('tags')}
+            <Prop label="Tags" tall>
+              <div class="tags" data-field="tags">
+                {#each task.tags as tag (tag)}
+                  <span class="tag">
+                    #{tag}
+                    <button
+                      class="x"
+                      aria-label="Remove {tag}"
+                      onclick={() =>
+                        todo.patch(task.id, { tags: task.tags.filter((t) => t !== tag) })}
+                    >
+                      <Icon name="close" size={10} weight={2} />
+                    </button>
+                  </span>
+                {/each}
+                <input
+                  class="tagin"
+                  placeholder="Add tag"
+                  aria-label="Add tag"
+                  bind:value={tagDraft}
+                  onblur={addTag}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addTag()
+                    }
+                    if (e.key === 'Escape') tagDraft = ''
+                  }}
+                  list="known-tags"
+                />
+                <datalist id="known-tags">
+                  {#each todo.tags as t (t.tag)}<option value={t.tag}></option>{/each}
+                </datalist>
+              </div>
+            </Prop>
+          {/if}
+
+          {#if shows('raise')}
+            <Prop label="Raise with" tall>
+              <div class="tags" data-field="raise">
+                {#each task.raiseWith ?? [] as person, i (i)}
+                  <span class="tag" title={person.email}>
+                    {person.name}
+                    <button
+                      class="x"
+                      aria-label="Remove {person.name}"
+                      onclick={() => removeRaiseWith(i)}
+                    >
+                      <Icon name="close" size={10} weight={2} />
+                    </button>
+                  </span>
+                {/each}
+                <input
+                  class="tagin who"
+                  placeholder="Add a person"
+                  aria-label="Raise with"
+                  bind:value={raiseDraft}
+                  onblur={addRaiseWith}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      addRaiseWith()
+                    }
+                    if (e.key === 'Escape') raiseDraft = ''
+                  }}
+                />
+              </div>
+              <p class="hint">Shows in the brief before your next meeting with them.</p>
+            </Prop>
           {/if}
         </div>
+
+        {#if missing.length > 0}
+          <button class="btn btn-sm add-field" data-menu-trigger onclick={addMenu}>
+            <Icon name="plus" size={12} weight={2} /> Add…
+          </button>
+        {/if}
 
         {#if pinnedTime || pinnedContent}
           <!-- Set by hand, so the assistant leaves it where it is. One tap hands
@@ -729,72 +887,6 @@
         {/if}
 
         {#if task.session}<TaskSession {task} />{/if}
-
-        <div class="head"><span class="eyebrow">Tags</span></div>
-        <div class="tags">
-          {#each task.tags as tag (tag)}
-            <span class="tag">
-              #{tag}
-              <button
-                class="x"
-                aria-label="Remove {tag}"
-                onclick={() => todo.patch(task.id, { tags: task.tags.filter((t) => t !== tag) })}
-              >
-                <Icon name="close" size={10} weight={2} />
-              </button>
-            </span>
-          {/each}
-          <input
-            class="tagin"
-            placeholder="Add tag"
-            bind:value={tagDraft}
-            onblur={addTag}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                addTag()
-              }
-              if (e.key === 'Escape') tagDraft = ''
-            }}
-            list="known-tags"
-          />
-          <datalist id="known-tags">
-            {#each todo.tags as t (t.tag)}<option value={t.tag}></option>{/each}
-          </datalist>
-        </div>
-
-        {#if showMore}
-          <div class="head"><span class="eyebrow">Raise with</span></div>
-          <div class="tags">
-            {#each task.raiseWith ?? [] as person, i (i)}
-              <span class="tag" title={person.email}>
-                {person.name}
-                <button
-                  class="x"
-                  aria-label="Remove {person.name}"
-                  onclick={() => removeRaiseWith(i)}
-                >
-                  <Icon name="close" size={10} weight={2} />
-                </button>
-              </span>
-            {/each}
-            <input
-              class="tagin who"
-              placeholder="Add a person"
-              aria-label="Raise with"
-              bind:value={raiseDraft}
-              onblur={addRaiseWith}
-              onkeydown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  addRaiseWith()
-                }
-                if (e.key === 'Escape') raiseDraft = ''
-              }}
-            />
-          </div>
-          <p class="hint raise">Shows in the brief before your next meeting with them.</p>
-        {/if}
 
         <div class="head"><span class="eyebrow">Notes</span></div>
         <textarea
@@ -840,15 +932,12 @@
 
         {#if booking}
           <div class="booker" use:reveal>
-            <input
-              class="pick field-quiet"
-              type="datetime-local"
-              aria-label="Start"
-              bind:value={bookStart}
-            />
-            <div class="pair">
+            <DateTimeField label="Start" required bind:value={bookStart} />
+            <!-- Named, so it does not read as a stray box under the start. -->
+            <label class="length">
+              Length
               <input
-                class="pick field-quiet"
+                class="field minutes"
                 type="number"
                 min="5"
                 step="15"
@@ -856,7 +945,7 @@
                 bind:value={bookMinutes}
               />
               <span class="unit">min</span>
-            </div>
+            </label>
             <div class="bookrow">
               <button class="btn btn-sm" onclick={() => (booking = false)}>Cancel</button>
               <button class="btn btn-sm btn-primary" onclick={book}>Book time</button>
@@ -972,49 +1061,45 @@
     outline: none;
   }
 
-  .grid {
-    display: grid;
-    grid-template-columns: 88px 1fr;
-    align-items: center;
-    gap: var(--sp-2) var(--sp-2);
+  .props {
     margin-top: var(--sp-4);
   }
-  .lab {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-
-  .pick {
+  .props select,
+  .props :global(.datefield) {
+    width: 100%;
     min-width: 0;
-    height: var(--ctl-sm);
-    font-size: var(--text-sm);
   }
-  .pick:disabled {
-    opacity: 0.45;
-  }
-
   .pair {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: var(--sp-1);
     min-width: 0;
   }
+  .pair > :global(.datefield) {
+    flex: 1 1 0;
+  }
+  .time {
+    flex: 0 0 5rem;
+  }
+  .time :global(input.field-quiet) {
+    width: 100%;
+    min-width: 0;
+  }
+  .minutes {
+    width: 6.5rem;
+    flex: none;
+  }
+  .sensitive {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
   .hint {
     margin: 0;
+    padding-inline: calc(var(--sp-2) + 1px);
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     line-height: 1.4;
-  }
-  /* A date and a time side by side, or one under the other when the rail is
-     too narrow to show both whole. */
-  .pair input[type='number'] {
-    flex: 0 1 6.5rem;
-  }
-  .pair input[type='date'] {
-    flex: 1 1 140px;
-  }
-  .pair .time {
-    flex: 0 0 112px;
   }
   .lock {
     display: flex;
@@ -1026,21 +1111,8 @@
   .lock:hover {
     background: var(--bg-hover);
   }
-  /* The switch sits under the due date, in the field column. */
-  .tsrow {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .check-row.ts {
-    gap: var(--sp-2);
-  }
-  .check-row.ts b {
-    font-size: var(--text-sm);
-  }
-  .check-row.ts small {
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
+  .add-field {
+    margin-top: var(--sp-2);
   }
 
   /* Where it came from and what filing did: quiet lines above the fields. */
@@ -1086,20 +1158,6 @@
     justify-content: space-between;
     padding: var(--sp-5) 0 var(--sp-2);
   }
-  .mini {
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-  .mini:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
 
   .tags {
     display: flex;
@@ -1136,14 +1194,12 @@
   .tagin.who {
     width: 116px;
   }
-  .hint.raise {
-    margin-top: var(--sp-1);
-  }
   .tags.pins {
     margin-top: var(--sp-4);
   }
   .hint.pinhint {
     margin-top: var(--sp-1);
+    padding-inline: 0;
   }
 
   /* Its words start under the heading; the field reaches past them. */
@@ -1171,9 +1227,12 @@
     gap: var(--sp-1);
     margin-bottom: var(--sp-3);
   }
-  /* A field being filled in shows its edges. */
-  .booker .pick {
-    border-color: var(--border);
+  .booker .length {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
   }
   .bookrow {
     display: flex;
@@ -1219,10 +1278,6 @@
     color: var(--fg-subtle);
   }
 
-  /* The row that opens the rarely used fields, under the ones everybody uses. */
-  .more {
-    justify-self: start;
-  }
   .stamp {
     margin-top: var(--sp-4);
     font-size: var(--text-xs);
@@ -1248,38 +1303,30 @@
   :global([data-phone]) .body {
     padding: var(--sp-2) var(--sp-4) var(--fab-clear);
   }
-  /* The fields, one to a row of a size a finger can hit; the labels wider,
-     since they are no longer squeezed beside a rail. */
-  :global([data-phone]) .grid {
-    grid-template-columns: 96px 1fr;
-    gap: var(--sp-3) var(--sp-2);
-  }
-  :global([data-phone]) .lab {
-    font-size: var(--text-base);
-  }
-  :global([data-phone]) .pick {
-    height: 40px;
-    font-size: var(--text-md);
-  }
-  :global([data-phone]) .pair .time {
-    flex: 0 0 140px;
-  }
   :global([data-phone]) .hint,
-  :global([data-phone]) .check-row.ts small,
   :global([data-phone]) .note-line,
   :global([data-phone]) .stamp,
   :global([data-phone]) .unit {
     font-size: var(--text-sm);
   }
+  /* A phone's values stand at the right of their rows. */
+  :global([data-phone]) .pair {
+    justify-content: flex-end;
+  }
+  :global([data-phone]) .pair > :global(.datefield) {
+    flex: 0 1 auto;
+    width: auto;
+  }
+  :global([data-phone]) .time {
+    flex: none;
+  }
   :global([data-phone]) .bannerrow .btn {
     height: 40px;
     font-size: var(--text-base);
   }
-  :global([data-phone]) .mini {
-    height: auto;
-    min-height: 40px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
+  :global([data-phone]) .add-field {
+    height: 44px;
+    align-self: flex-start;
   }
   :global([data-phone]) .tag {
     height: 34px;

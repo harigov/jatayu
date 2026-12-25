@@ -1,0 +1,1099 @@
+{
+ "areas": [
+  {
+   "id": "work",
+   "name": "Norrvik",
+   "notes": "EMEA sales"
+  },
+  {
+   "id": "family",
+   "name": "Familjen",
+   "notes": "Magnus, Elsa, Karin, mamma"
+  },
+  {
+   "id": "home",
+   "name": "Hemma",
+   "notes": ""
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-rhein",
+   "area": "work",
+   "title": "Få Rheinwerk i hamn före årsskiftet",
+   "why": "Det är årets största affär och utan den når vi inte siffran.",
+   "notes": "",
+   "by": "2026-12-18",
+   "attention": "push"
+  },
+  {
+   "id": "g-11m",
+   "area": "work",
+   "title": "11 miljoner euro i orderingång i EMEA",
+   "why": "Det jag lovat Johan och styrelsen för 2026.",
+   "notes": "8,4 M€ t.o.m. oktober.",
+   "by": "2026-12-31",
+   "attention": "push"
+  },
+  {
+   "id": "g-mamma",
+   "area": "family",
+   "title": "Hälsa på mamma varje vecka",
+   "why": "Hon minns mindre. Jag vill inte ångra det sen.",
+   "notes": "Oftast söndagar kl 14.",
+   "by": null,
+   "attention": "nudge"
+  },
+  {
+   "id": "g-pilates",
+   "area": "home",
+   "title": "Komma iväg på pilates på tisdagarna",
+   "why": "Ryggen.",
+   "notes": "",
+   "by": null,
+   "attention": "quiet"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-rheinwerk",
+   "name": "Rheinwerk kylvattenpumpar",
+   "goal": "g-rhein",
+   "area": null,
+   "notes": "Offert NQ-26-0418",
+   "due": "2026-11-20"
+  },
+  {
+   "id": "p-garrick",
+   "name": "Garrick: försenade reservdelar",
+   "goal": null,
+   "area": "work",
+   "notes": "Order GFS-2291",
+   "due": "2026-11-19"
+  },
+  {
+   "id": "p-dubai",
+   "name": "Dubai 22–25 november",
+   "goal": "g-11m",
+   "area": null,
+   "notes": "Pelle följer med.",
+   "due": "2026-11-22"
+  },
+  {
+   "id": "p-forecast",
+   "name": "Prognos Q4",
+   "goal": "g-11m",
+   "area": null,
+   "notes": "",
+   "due": "2026-11-20"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t01",
+   "title": "Q4-prognos till Johan",
+   "notes": "",
+   "due": "2026-11-20",
+   "priority": "high",
+   "tags": [],
+   "project": "p-forecast",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-11T16:10",
+   "done": null
+  },
+  {
+   "id": "t02",
+   "title": "Rheinwerk: få ett besked från Kolb",
+   "notes": "",
+   "due": "2026-11-17",
+   "priority": "high",
+   "tags": [],
+   "project": "p-rheinwerk",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-11T09:20",
+   "done": null
+  },
+  {
+   "id": "t03",
+   "title": "Ge Fiona ett leveransdatum",
+   "notes": "",
+   "due": "2026-11-16",
+   "priority": "high",
+   "tags": [],
+   "project": "p-garrick",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-12T13:50",
+   "done": null
+  },
+  {
+   "id": "t04",
+   "title": "Be Pelle om passuppgifter till Samir",
+   "notes": "",
+   "due": "2026-11-18",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-dubai",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-16T14:05",
+   "done": null
+  },
+  {
+   "id": "t05",
+   "title": "Dubai-presentationen, gå igenom Pelles bilder",
+   "notes": "",
+   "due": "2026-11-20",
+   "priority": "medium",
+   "tags": [],
+   "project": "p-dubai",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-10T15:05",
+   "done": null
+  },
+  {
+   "id": "t06",
+   "title": "Attestera teamets utlägg för oktober",
+   "notes": "",
+   "due": "2026-11-20",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-11-02T08:40",
+   "done": null
+  },
+  {
+   "id": "t07",
+   "title": "Min egen utläggsrapport, oktober",
+   "notes": "",
+   "due": "2026-11-06",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-11-01T17:00",
+   "done": null
+  },
+  {
+   "id": "t08",
+   "title": "Byta lösenord innan Dubai",
+   "notes": "",
+   "due": "2026-11-20",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-11-10T08:30",
+   "done": null
+  },
+  {
+   "id": "t09",
+   "title": "Säljbudget 2027, första utkast",
+   "notes": "",
+   "due": "2026-11-30",
+   "priority": "medium",
+   "tags": [],
+   "project": null,
+   "goal": "g-11m",
+   "area": null,
+   "created": "2026-11-02T10:10",
+   "done": null
+  },
+  {
+   "id": "t10",
+   "title": "Förbereda Pelles utvecklingssamtal",
+   "notes": "",
+   "due": "2026-12-03",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-10-26T09:00",
+   "done": null
+  },
+  {
+   "id": "t11",
+   "title": "Reviderad offert till Rheinwerk",
+   "notes": "",
+   "due": "2026-11-11",
+   "priority": "urgent",
+   "tags": [],
+   "project": "p-rheinwerk",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-05T08:15",
+   "done": "2026-11-11T09:05"
+  },
+  {
+   "id": "t12",
+   "title": "Boka flyg och hotell Dubai",
+   "notes": "",
+   "due": "2026-11-10",
+   "priority": "none",
+   "tags": [],
+   "project": "p-dubai",
+   "goal": null,
+   "area": null,
+   "created": "2026-10-27T11:00",
+   "done": "2026-11-10T10:40"
+  },
+  {
+   "id": "t13",
+   "title": "Skicka resdatum till Samir",
+   "notes": "",
+   "due": "2026-11-10",
+   "priority": "none",
+   "tags": [],
+   "project": "p-dubai",
+   "goal": null,
+   "area": null,
+   "created": "2026-11-10T15:05",
+   "done": "2026-11-10T16:20"
+  },
+  {
+   "id": "t14",
+   "title": "Kommentarer på prislistan 2027",
+   "notes": "",
+   "due": "2026-11-16",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "work",
+   "created": "2026-11-02T10:00",
+   "done": "2026-11-16T11:45"
+  },
+  {
+   "id": "t15",
+   "title": "Posta Elsas gröna jacka",
+   "notes": "",
+   "due": "2026-11-14",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "home",
+   "created": "2026-11-12T17:00",
+   "done": "2026-11-14T11:30"
+  },
+  {
+   "id": "t16",
+   "title": "Hälsa på mamma",
+   "notes": "",
+   "due": "2026-11-15",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": "g-mamma",
+   "area": null,
+   "created": "2026-11-09T08:00",
+   "done": "2026-11-15T16:15"
+  },
+  {
+   "id": "t17",
+   "title": "Städa förrådet",
+   "notes": "",
+   "due": "2026-10-24",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "home",
+   "created": "2026-09-06T11:00",
+   "done": null
+  },
+  {
+   "id": "t18",
+   "title": "Kolla när passet går ut",
+   "notes": "",
+   "due": null,
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "home",
+   "created": "2026-08-30T20:10",
+   "done": null
+  },
+  {
+   "id": "t19",
+   "title": "Ta tag i julklapparna",
+   "notes": "",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "family",
+   "created": "2026-10-18T21:00",
+   "done": null
+  },
+  {
+   "id": "t20",
+   "title": "Handla till första advent (glögg, lussebullar)",
+   "notes": "",
+   "due": "2026-11-27",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "home",
+   "created": "2026-11-08T19:30",
+   "done": null
+  },
+  {
+   "id": "t21",
+   "title": "Ringa försäkringsbolaget om källarfönstret",
+   "notes": "",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "home",
+   "created": "2026-09-14T12:00",
+   "done": null
+  },
+  {
+   "id": "t22",
+   "title": "Besikta bilen",
+   "notes": "MLQ 482. Senast sista november, annars körförbud.",
+   "due": "2026-11-30",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "home",
+   "created": "2026-10-05T20:00",
+   "done": null
+  },
+  {
+   "id": "t23",
+   "title": "Present till Magnus",
+   "notes": "Han fyller den 3:e. Inte en till termos.",
+   "due": "2026-12-02",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "family",
+   "created": "2026-11-01T17:10",
+   "done": null
+  },
+  {
+   "id": "t24",
+   "title": "Hälsa på Åsa i Uppsala",
+   "notes": "Se nya lägenheten. Ta med något till köket.",
+   "due": null,
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "family",
+   "created": "2026-09-20T19:00",
+   "done": null
+  }
+ ],
+ "calendars": [
+  {
+   "id": "cal",
+   "name": "Kalender",
+   "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in Sweden",
+   "feed": true
+  }
+ ],
+ "events": [
+  {
+   "id": "e01",
+   "calendar": "cal",
+   "title": "Säljmöte EMEA",
+   "start": "2026-11-02T09:00",
+   "end": "2026-11-02T10:00",
+   "location": "Sal Vänern",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "pelle",
+    "kristina"
+   ]
+  },
+  {
+   "id": "e02",
+   "calendar": "cal",
+   "title": "Säljmöte EMEA",
+   "start": "2026-11-09T09:00",
+   "end": "2026-11-09T10:00",
+   "location": "Sal Vänern",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "pelle",
+    "kristina"
+   ]
+  },
+  {
+   "id": "e03",
+   "calendar": "cal",
+   "title": "Säljmöte EMEA",
+   "start": "2026-11-16T09:00",
+   "end": "2026-11-16T10:00",
+   "location": "Sal Vänern",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "pelle",
+    "kristina"
+   ]
+  },
+  {
+   "id": "e04",
+   "calendar": "cal",
+   "title": "Tandläkare",
+   "start": "2026-11-03T08:00",
+   "end": "2026-11-03T08:45",
+   "location": "Tandvården Hornstull",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e05",
+   "calendar": "cal",
+   "title": "Rheinwerk, Dr. Kolb (teknik)",
+   "start": "2026-11-03T10:00",
+   "end": "2026-11-03T11:00",
+   "location": "Teams",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "kolb",
+    "pelle"
+   ]
+  },
+  {
+   "id": "e06",
+   "calendar": "cal",
+   "title": "Pilates",
+   "start": "2026-11-03T18:00",
+   "end": "2026-11-03T19:00",
+   "location": "Studio Ankaret",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e07",
+   "calendar": "cal",
+   "title": "Prognosgenomgång",
+   "start": "2026-11-04T15:00",
+   "end": "2026-11-04T16:00",
+   "location": "Sal Vänern",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan",
+    "pelle"
+   ]
+  },
+  {
+   "id": "e08",
+   "calendar": "cal",
+   "title": "Servicestatus",
+   "start": "2026-11-05T13:00",
+   "end": "2026-11-05T14:00",
+   "location": "Sal Siljan",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "kristina"
+   ]
+  },
+  {
+   "id": "e09",
+   "calendar": "cal",
+   "title": "1:1 Johan",
+   "start": "2026-11-06T13:00",
+   "end": "2026-11-06T13:45",
+   "location": "Johans rum",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan"
+   ]
+  },
+  {
+   "id": "e10",
+   "calendar": "cal",
+   "title": "Städa förråd",
+   "start": "2026-11-07T10:00",
+   "end": "2026-11-07T12:00",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e11",
+   "calendar": "cal",
+   "title": "Besök mamma",
+   "start": "2026-11-08T14:00",
+   "end": "2026-11-08T16:00",
+   "location": "Solgläntan",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e12",
+   "calendar": "cal",
+   "title": "Dubai, genomgång",
+   "start": "2026-11-10T14:00",
+   "end": "2026-11-10T15:00",
+   "location": "Sal Siljan",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "pelle"
+   ]
+  },
+  {
+   "id": "e13",
+   "calendar": "cal",
+   "title": "Pilates",
+   "start": "2026-11-10T18:00",
+   "end": "2026-11-10T19:00",
+   "location": "Studio Ankaret",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e14",
+   "calendar": "cal",
+   "title": "Frisör",
+   "start": "2026-11-11T08:00",
+   "end": "2026-11-11T08:45",
+   "location": "Salong Kajen",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e15",
+   "calendar": "cal",
+   "title": "Prognosgenomgång",
+   "start": "2026-11-11T15:00",
+   "end": "2026-11-11T16:00",
+   "location": "Sal Vänern",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan",
+    "pelle"
+   ]
+  },
+  {
+   "id": "e16",
+   "calendar": "cal",
+   "title": "Waterlink, kvartalsmöte",
+   "start": "2026-11-12T10:00",
+   "end": "2026-11-12T11:00",
+   "location": "Teams",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "joost"
+   ]
+  },
+  {
+   "id": "e17",
+   "calendar": "cal",
+   "title": "Garrick, delstatus",
+   "start": "2026-11-12T13:00",
+   "end": "2026-11-12T13:45",
+   "location": "Sal Siljan",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "kristina"
+   ]
+  },
+  {
+   "id": "e18",
+   "calendar": "cal",
+   "title": "1:1 Johan",
+   "start": "2026-11-13T13:00",
+   "end": "2026-11-13T13:45",
+   "location": "Johans rum",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan"
+   ]
+  },
+  {
+   "id": "e19",
+   "calendar": "cal",
+   "title": "Besök mamma",
+   "start": "2026-11-15T14:00",
+   "end": "2026-11-15T16:00",
+   "location": "Solgläntan",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e20",
+   "calendar": "cal",
+   "title": "Budget 2027",
+   "start": "2026-11-16T13:00",
+   "end": "2026-11-16T14:00",
+   "location": "Sal Vänern",
+   "organizer": "henrik",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "henrik",
+    "johan"
+   ]
+  },
+  {
+   "id": "e21",
+   "calendar": "cal",
+   "title": "Produktråd",
+   "start": "2026-11-17T09:30",
+   "end": "2026-11-17T10:30",
+   "location": "Sal Vättern",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "kristina"
+   ]
+  },
+  {
+   "id": "e22",
+   "calendar": "cal",
+   "title": "Offertgenomgång Vesterhavn",
+   "start": "2026-11-17T11:00",
+   "end": "2026-11-17T11:45",
+   "location": "Sal Siljan",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "pelle"
+   ]
+  },
+  {
+   "id": "e23",
+   "calendar": "cal",
+   "title": "Pilates",
+   "start": "2026-11-17T18:00",
+   "end": "2026-11-17T19:00",
+   "location": "Studio Ankaret",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e24",
+   "calendar": "cal",
+   "title": "Reklamationsmöte",
+   "start": "2026-11-18T09:00",
+   "end": "2026-11-18T10:00",
+   "location": "Sal Siljan",
+   "organizer": "kristina",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "kristina"
+   ]
+  },
+  {
+   "id": "e25",
+   "calendar": "cal",
+   "title": "Samtal Grundel HR",
+   "start": "2026-11-18T12:00",
+   "end": "2026-11-18T12:45",
+   "location": "telefon",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e26",
+   "calendar": "cal",
+   "title": "Prognosgenomgång",
+   "start": "2026-11-18T15:00",
+   "end": "2026-11-18T16:00",
+   "location": "Sal Vänern",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan",
+    "pelle"
+   ]
+  },
+  {
+   "id": "e27",
+   "calendar": "cal",
+   "title": "Marknadsplan 2027",
+   "start": "2026-11-19T14:30",
+   "end": "2026-11-19T15:30",
+   "location": "Sal Vänern",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan"
+   ]
+  },
+  {
+   "id": "e28",
+   "calendar": "cal",
+   "title": "Kundsamtal Vesterhavn Energi",
+   "start": "2026-11-20T09:00",
+   "end": "2026-11-20T10:00",
+   "location": "Teams",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "mette"
+   ]
+  },
+  {
+   "id": "e29",
+   "calendar": "cal",
+   "title": "1:1 Johan",
+   "start": "2026-11-20T13:00",
+   "end": "2026-11-20T13:45",
+   "location": "Johans rum",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan"
+   ]
+  },
+  {
+   "id": "e30",
+   "calendar": "cal",
+   "title": "Städa förråd",
+   "start": "2026-11-21T10:00",
+   "end": "2026-11-21T13:00",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "e31",
+   "calendar": "cal",
+   "title": "Dubai med Pelle",
+   "start": "2026-11-22",
+   "end": "2026-11-25",
+   "location": "Dubai",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "pelle"
+   ],
+   "all_day": true
+  },
+  {
+   "id": "e32",
+   "calendar": "cal",
+   "title": "Flyg ARN–DXB, NR 417",
+   "start": "2026-11-22T14:20",
+   "end": "2026-11-22T20:50",
+   "location": "Arlanda T5",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Bokningsreferens K7QM2D. Landar 23:50 lokal tid.",
+   "with": [
+    "pelle"
+   ]
+  },
+  {
+   "id": "e33",
+   "calendar": "cal",
+   "title": "Säljmöte EMEA",
+   "start": "2026-11-23T09:00",
+   "end": "2026-11-23T10:00",
+   "location": "Sal Vänern",
+   "organizer": "me",
+   "response": "declined",
+   "description": "",
+   "with": [
+    "pelle",
+    "kristina"
+   ]
+  },
+  {
+   "id": "e34",
+   "calendar": "cal",
+   "title": "Al Noor Trading, agentmöte",
+   "start": "2026-11-23T11:00",
+   "end": "2026-11-23T12:30",
+   "location": "Deira, Dubai",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Svensk tid. 14.00 i Dubai.",
+   "with": [
+    "pelle"
+   ]
+  },
+  {
+   "id": "e35",
+   "calendar": "cal",
+   "title": "Flyg DXB–ARN, NR 418",
+   "start": "2026-11-25T05:45",
+   "end": "2026-11-25T12:35",
+   "location": "Dubai International",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "pelle"
+   ]
+  },
+  {
+   "id": "e36",
+   "calendar": "cal",
+   "title": "Månadsmöte försäljning",
+   "start": "2026-11-26T09:00",
+   "end": "2026-11-26T12:00",
+   "location": "Sal Vänern",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan",
+    "pelle",
+    "kristina"
+   ]
+  },
+  {
+   "id": "e37",
+   "calendar": "cal",
+   "title": "1:1 Johan",
+   "start": "2026-11-27T13:00",
+   "end": "2026-11-27T13:45",
+   "location": "Johans rum",
+   "organizer": "johan",
+   "response": "accepted",
+   "description": "",
+   "with": [
+    "johan"
+   ]
+  },
+  {
+   "id": "e38",
+   "calendar": "cal",
+   "title": "Första advent",
+   "start": "2026-11-29",
+   "end": "2026-11-29",
+   "location": "",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": [],
+   "all_day": true
+  },
+  {
+   "id": "e39",
+   "calendar": "cal",
+   "title": "Besök mamma",
+   "start": "2026-11-29T14:00",
+   "end": "2026-11-29T16:00",
+   "location": "Solgläntan",
+   "organizer": "me",
+   "response": "accepted",
+   "description": "",
+   "with": []
+  },
+  {
+   "id": "h-nobel",
+   "calendar": "holidays",
+   "title": "Nobeldagen",
+   "start": "2026-12-10",
+   "end": "2026-12-10",
+   "all_day": true
+  },
+  {
+   "id": "h-lucia",
+   "calendar": "holidays",
+   "title": "Lucia",
+   "start": "2026-12-13",
+   "end": "2026-12-13",
+   "all_day": true
+  },
+  {
+   "id": "h-julafton",
+   "calendar": "holidays",
+   "title": "Julafton",
+   "start": "2026-12-24",
+   "end": "2026-12-24",
+   "all_day": true
+  },
+  {
+   "id": "h-juldagen",
+   "calendar": "holidays",
+   "title": "Juldagen",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true
+  },
+  {
+   "id": "h-annandag",
+   "calendar": "holidays",
+   "title": "Annandag jul",
+   "start": "2026-12-26",
+   "end": "2026-12-26",
+   "all_day": true
+  },
+  {
+   "id": "h-nyarsafton",
+   "calendar": "holidays",
+   "title": "Nyårsafton",
+   "start": "2026-12-31",
+   "end": "2026-12-31",
+   "all_day": true
+  },
+  {
+   "id": "h-nyarsdagen",
+   "calendar": "holidays",
+   "title": "Nyårsdagen",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true
+  },
+  {
+   "id": "h-trettondag",
+   "calendar": "holidays",
+   "title": "Trettondedag jul",
+   "start": "2027-01-06",
+   "end": "2027-01-06",
+   "all_day": true
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "Mejl innan produktrådet",
+   "start": "2026-11-17T08:30",
+   "minutes": 45,
+   "task": null
+  },
+  {
+   "id": "b2",
+   "title": "Prognosen, skriva",
+   "start": "2026-11-19T15:45",
+   "minutes": 90,
+   "task": "t01"
+  },
+  {
+   "id": "b3",
+   "title": "Dubai-bilderna",
+   "start": "2026-11-20T10:15",
+   "minutes": 90,
+   "task": "t05"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "title": "Rheinwerk, siffrorna",
+   "created": "2026-11-06T07:25",
+   "body": "- Första offerten 16/10: 1,92 M€\n- Reviderad 11/11: 1,84 M€, giltig t.o.m. fredag 20 november\n- Johan: max 7 % på första offerten, alltså runt 1,79. **Säg inte till Kolb att det finns ett tak.**\n- Om han vill ha mer: längre garanti eller reservdelspaket före pris."
+  },
+  {
+   "id": "n2",
+   "title": "Onsdag 12.00",
+   "created": "2026-11-14T21:40",
+   "body": "Samtal med HR på Grundel. Ta det från bilen eller gå ut, inte från rummet.\n\nFråga om:\n- vilka länder rollen har\n- resdagar\n- konkurrensklausulen, mitt avtal säger 6 månader\n- när de vill ha besked\n\nInget till någon på Norrvik förrän jag vet."
+  },
+  {
+   "id": "n3",
+   "title": "Mamma, frågor om medicinen",
+   "created": "2026-11-16T15:30",
+   "body": "- Varför bytte de blodtrycksmedicinen\n- Sover hon utan tabletten\n- Yrseln i oktober, är den borta\n- Karin vill veta allt, ring henne efter"
+  },
+  {
+   "id": "n4",
+   "title": "Dubai, att fixa",
+   "created": "2026-11-10T15:10",
+   "body": "- Pelle följer med\n- Passuppgifter för gate pass, inte insamlade än\n- Kristinas servicerapport om pump 2, train B\n- Presenter till Samir (inte alkohol)"
+  },
+  {
+   "id": "n5",
+   "title": "Jul",
+   "created": "2026-10-18T21:05",
+   "body": "Julafton hos oss eller hos Karin. Mamma: orkar hon en hel dag. Fråga Solgläntan om hon kan sova borta."
+  },
+  {
+   "id": "n6",
+   "title": "Garrick GFS-2291",
+   "created": "2026-11-12T13:50",
+   "body": "Tätningssatser och två pumphjul till NPK-65. Lovade vecka 44. Pumphjulen sena från gjuteriet. Fiona skrev att mejerikunden stannar 9/11.\n\nKristina ska bekräfta datum."
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m1",
+   "event": "e15",
+   "body": "Orderingång EMEA t.o.m. oktober: 8,4 M€ mot 11 för året.\n\nReviderad offert till Rheinwerk gick i morse, 1,84 M€. Johan vill ha den kvar i Q4 tills Kolb säger nej. Vesterhavn kan glida till Q1.\n\n## Next steps\n- Ingrid: Q4-prognos till Johan senast fredag 20/11\n- Henrik: orderingång per land\n- Pelle: Dubai-materialet"
+  },
+  {
+   "id": "m2",
+   "event": "e17",
+   "body": "Tätningssatserna ligger klara på lagret. Pumphjulen väntar på gjuteriet. Kristina vill inte delleverera utan att Fiona säger ja.\n\n## Next steps\n- Kristina: bekräfta skeppningsdatum\n- Ingrid: meddela Fiona"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "agreed": true,
+   "body": "- Rheinwerk: jaga svar, offerten går ut på fredag\n- Garrick: Fiona ska ha ett datum\n- Prognosen till Johan på fredag\n- Dubai: passuppgifter och bilderna\n- Mamma: söndagen går bort, försök lördag"
+  }
+ ]
+}

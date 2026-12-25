@@ -18,8 +18,8 @@
   // first; moving one saves the whole order.
   //
   // On the phone app the phone itself is a way in too: its own health store,
-  // read by this app and sent to a source the phone shell connects on the
-  // computer (docs/plans/phone.md). Connecting asks the phone for access,
+  // read by this app and sent to a source the phone shell connects in the
+  // vault, on the computer or on the phone itself (docs/plans/phone.md). Connecting asks the phone for access,
   // makes the source and syncs; that source's card is marked as this phone's
   // and has the phone's own last sync, "Sync now" and "Stop sending". Paused
   // on the computer, the phone reads and sends nothing, and the card says so
@@ -38,6 +38,8 @@
   import { connectorDescribe, connectorIcon, isPhoneApp } from '../../lib/health/health'
   import { focusOnMount } from '../../lib/ui/focus'
   import { relativeTime } from '../../lib/format'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { phoneSync } from '../../lib/phone/phonesync.svelte'
   import type { HealthSource, HealthSourceId, PhoneStatus } from '../../lib/types'
   import HealthConnectorSignIn from './HealthConnectorSignIn.svelte'
@@ -224,6 +226,18 @@
     if (saved && resuming && ownSending) await syncPhone()
   }
 
+  /** What a source's ⋯ holds, delete last. */
+  const sourceMenu = (s: HealthSource): MenuItem[] =>
+    tidyMenu([
+      {
+        label: s.paused ? 'Resume' : 'Pause',
+        icon: s.paused ? 'play' : 'pause',
+        run: () => void togglePaused(s),
+      },
+      SEP,
+      { label: 'Delete…', icon: 'trash', danger: true, run: () => deleteSource(s) },
+    ])
+
   // ── which device counts first ────────────────────────────────────────
 
   const devices = $derived([...new Set(health.sources.flatMap((s) => s.status.devices))])
@@ -301,7 +315,7 @@
       >
         {#if !h.permitted || askAgain}
           <button
-            class="btn btn-primary btn-sm"
+            class="btn btn-outline btn-sm"
             disabled={phoneSync.busy}
             onclick={() => void allowPhone()}
           >
@@ -348,7 +362,7 @@
       </SettingRow>
     {/if}
     {#if paused}
-      <p class="set-pad">Paused on your computer. Press Resume to start again.</p>
+      <p class="set-pad">Paused. Choose Resume in the ⋯ menu to start again.</p>
     {:else if h.lastError}
       <p class="set-pad bad" role="status">The last sync failed: {h.lastError}</p>
     {/if}
@@ -387,7 +401,7 @@
             info="Steps, sleep, heart rate, workouts and more, as this phone and the apps on it record them."
           >
             <button
-              class="btn btn-primary btn-sm"
+              class="btn btn-outline btn-sm"
               disabled={phoneSync.busy}
               onclick={() => void connectPhone()}
             >
@@ -487,24 +501,22 @@
                   {#if here}
                     <span class="tag">This phone</span>
                   {/if}
+                  {#if s.paused}
+                    <span class="tag">Paused</span>
+                  {/if}
                 </span>
               {/if}
               <span class="set-hint">
-                {under(s.name, connectorDescribe(health.connectors, s.connector))}{#if s.paused}
-                  · Paused{/if}
+                {under(s.name, connectorDescribe(health.connectors, s.connector))}
               </span>
             </div>
-            <div class="actions">
-              <button class="btn btn-outline btn-sm" onclick={() => void togglePaused(s)}>
-                {s.paused ? 'Resume' : 'Pause'}
-              </button>
-              <button
-                class="btn btn-outline btn-ghost-danger btn-sm"
-                onclick={() => deleteSource(s)}
-              >
-                Delete…
-              </button>
-            </div>
+            <IconButton
+              icon="more"
+              label="More, for {s.name}"
+              size="small"
+              menu
+              onclick={(e: MouseEvent) => menu.show(e, sourceMenu(s))}
+            />
           </div>
 
           <div class="set-pad">
@@ -574,7 +586,7 @@
                        longer followed) can arrive as a plain error. -->
                   {#if info?.signIn}
                     <button
-                      class="btn btn-sm {s.status.needsSignIn ? 'btn-primary' : 'btn-outline'}"
+                      class="btn btn-sm btn-outline"
                       onclick={() => (signingIn = { connector: s.connector, source: s.id })}
                     >
                       Sign in again…
@@ -710,12 +722,6 @@
   .rename {
     font-weight: 600;
   }
-  .actions {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
   .facts {
     display: flex;
     flex-wrap: wrap;
@@ -776,20 +782,8 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     A card's name gets the width beside its mark, with its buttons on a
-     line of their own under it; the little round buttons are a finger
-     wide; the order of devices is moved by its arrows, not by a drag a
-     finger cannot start. */
-  :global([data-phone]) .card-head {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .titles {
-    flex: 1 1 calc(100% - 32px - var(--sp-3));
-  }
-  :global([data-phone]) .actions {
-    flex: 1 1 100%;
-    justify-content: flex-end;
-  }
+     The order of devices is moved by its arrows, not by a drag a finger
+     cannot start. */
   :global([data-phone]) .rename {
     min-height: 44px;
   }

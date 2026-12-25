@@ -371,6 +371,13 @@ class BoardsState {
     this.#send(board, { cards, introduced: kept })
   }
 
+  /** The first page with this custom card on it. */
+  showing(id: string): BoardId | null {
+    const has = (board: BoardId) =>
+      this.pages[board]?.cards.some((c) => c.type === 'custom' && c.subject === id)
+    return BOARD_IDS.find(has) ?? null
+  }
+
   /** Put a board back to the catalogue's default, which the vault stores as no page at all. */
   reset(board: BoardId) {
     if (!this.ready) return

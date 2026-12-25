@@ -180,9 +180,10 @@
     flex-direction: column;
     gap: var(--sp-1);
     padding: var(--sp-3);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
     min-width: 0;
   }
   .contact-head {

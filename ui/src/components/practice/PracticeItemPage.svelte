@@ -127,6 +127,8 @@
   const pane = $derived<ActionPaneSpec>({
     // A phone's way back is in its top bar.
     back: phone.on ? undefined : { label: 'Back', run: () => practice.back() },
+    title: item ? title : undefined,
+    detail: item ? detail : undefined,
     main: phase === 'done' ? again : null,
     actions: [phase === 'done' ? null : again, another, ...rest],
   })
@@ -182,7 +184,8 @@
     <ActionPane spec={pane} label="Actions for this {round ? 'round' : 'case'}" />
   {/if}
   <div class="scroll body">
-    <div class="column" class:two={scene?.mode === 'decide' && phase !== 'done'}>
+    <!-- A decision under way has the situation beside its questions. -->
+    <div class="page-column" class:narrow={!(scene?.mode === 'decide' && phase !== 'done')}>
       {#if practice.gone}
         <EmptyState lead="This was deleted.">
           {#snippet action()}
@@ -199,16 +202,8 @@
       {:else if !item}
         <Loading centred />
       {:else}
-        {#if !phone.on}
-          <header class="pane-titles">
-            <h1 class="pane-title">{title}</h1>
-            {#if detail}
-              <span class="pane-sub">{detail}</span>
-            {/if}
-          </header>
-          {#if failed && practice.problem && !gaveUp(item)}
-            <p class="error" role="alert">{practice.problem}</p>
-          {/if}
+        {#if !phone.on && failed && practice.problem && !gaveUp(item)}
+          <p class="error" role="alert">{practice.problem}</p>
         {/if}
 
         {#key item.id}
@@ -288,20 +283,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: var(--sp-5) var(--sp-5) var(--fab-clear);
   }
-  .column {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-    max-width: var(--page-w);
-    margin-inline: auto;
-  }
-  /* A decision under way has the situation beside its questions. */
-  .column.two {
-    max-width: var(--page-w-wide);
-  }
-  h1,
   p {
     margin: 0;
   }
@@ -327,8 +309,5 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
     margin-top: var(--sp-2);
-  }
-  :global([data-phone]) .body {
-    padding: var(--sp-4) var(--sp-3) var(--fab-clear);
   }
 </style>

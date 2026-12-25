@@ -43,6 +43,7 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import FileThumb from './FileThumb.svelte'
   import Icon from '../ui/Icon.svelte'
+  import Symbol from '../ui/Symbol.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
 
   /** The narrowest a tile is drawn, and what separates two. A phone's are
@@ -357,7 +358,7 @@
                 dropInto(e, folder.path)
               }}
             >
-              <span class="folder-icon"><Icon name="folder" size={20} /></span>
+              <span class="folder-icon"><Symbol name="folder" size={22} /></span>
               <span class="folder-text">
                 {#if renaming === cell.key}
                   <input
@@ -396,7 +397,7 @@
             >
               <div class="art">
                 <FileThumb {file} />
-                {#if phone.on}
+                {#if phone.on && picked.size > 0}
                   <button
                     class="tick"
                     class:on={picked.has(file.id)}
@@ -408,14 +409,19 @@
                   </button>
                 {/if}
                 <span class="marks">
-                  {#if file.favourite}
+                  <!-- One mark for both: the rating, its star gold on a
+                       favorite, or a gold star alone. In Favorites every
+                       file is one, so none says it. -->
+                  {#if file.rating}
+                    <span
+                      class="mark"
+                      class:fave={file.favourite && files.view !== 'favourites'}
+                      title="{file.rating} of 5{file.favourite ? ', favorite' : ''}"
+                      ><Icon name="star" size={11} filled /> {file.rating}</span
+                    >
+                  {:else if file.favourite && files.view !== 'favourites'}
                     <span class="mark star" title="Favorite"
                       ><Icon name="star" size={11} filled /></span
-                    >
-                  {/if}
-                  {#if file.rating}
-                    <span class="mark" title="{file.rating} of 5"
-                      ><Icon name="star" size={11} filled /> {file.rating}</span
                     >
                   {/if}
                 </span>
@@ -553,7 +559,8 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
-  .mark.star {
+  .mark.star,
+  .mark.fave :global(svg) {
     color: var(--star);
   }
   .mark.time,
@@ -642,9 +649,9 @@
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────
-     A tap opens a file, so picking is its own control: a ring in the
-     picture's corner, filled once picked, with a finger's room around it.
-     The favourite and the rating make way for it. */
+     A tap opens a file, so picking starts with a long press. Once one is
+     picked, each has a ring in its picture's corner, filled once picked,
+     with a finger's room around it, and the rating makes way for it. */
   .tick {
     position: absolute;
     z-index: 2;
@@ -670,10 +677,11 @@
     background: var(--accent);
     color: var(--fg-on-accent);
   }
-  :global([data-phone]) .marks:not(.end) {
+  :global([data-phone]) .tick ~ .marks:not(.end) {
     left: 38px;
   }
   :global([data-phone]) .grid {
+    padding-top: var(--sp-2);
     padding-bottom: var(--fab-clear);
   }
   :global([data-phone]) .folder {

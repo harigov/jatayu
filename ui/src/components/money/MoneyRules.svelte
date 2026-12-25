@@ -207,6 +207,7 @@
       <label for="rule-text">When the payee</label>
       <div class="inline">
         <select
+          class="field small how"
           value={exact ? 'exact' : 'contains'}
           aria-label="How it matches"
           onchange={(e) => (exact = e.currentTarget.value === 'exact')}
@@ -301,7 +302,7 @@
       {/snippet}
     </EmptyState>
   {:else}
-    <div class="page">
+    <div class="page page-column">
       <div class="intro">
         <p class="hint">
           The first matching rule categorizes each new transaction. A category you choose yourself
@@ -352,7 +353,7 @@
                 {#if cat}
                   put it in
                   <span class="chip">
-                    <span class="dot" style:background={cat.color || 'var(--fg-faint)'}></span>
+                    {#if cat.color}<span class="dot" style:background={cat.color}></span>{/if}
                     {cat.name}
                   </span>
                 {/if}
@@ -429,10 +430,7 @@
     flex-direction: column;
   }
   .page {
-    width: 100%;
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
+    gap: 0;
   }
 
   .intro {
@@ -543,15 +541,9 @@
     gap: var(--sp-2);
     min-width: 0;
   }
-  .inline select {
+  .how {
     flex: none;
-    height: var(--ctl);
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font-size: var(--text-sm);
+    width: auto;
   }
   .field.small {
     height: var(--ctl);
@@ -573,9 +565,6 @@
     color: var(--fg-muted);
     cursor: pointer;
   }
-  .check input {
-    accent-color: var(--accent);
-  }
   .editor-row {
     display: flex;
     align-items: center;
@@ -589,9 +578,6 @@
      The intro is a line of words, then the two buttons side by side under
      it; a rule is its sentence, with the order and the actions in a row of
      finger-sized buttons under that, always shown; the form is a column. */
-  :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-  }
   :global([data-phone]) .rule .actions {
     margin-right: calc(var(--sp-3) * -1);
     opacity: 1;
@@ -609,8 +595,7 @@
   :global([data-phone]) .lab {
     margin-top: var(--sp-2);
   }
-  :global([data-phone]) .field.small,
-  :global([data-phone]) .inline select {
+  :global([data-phone]) .field.small {
     height: 44px;
   }
   :global([data-phone]) .editor-row .btn {

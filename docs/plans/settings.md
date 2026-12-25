@@ -71,6 +71,9 @@ words below: those are for whoever writes the change, and whoever reviews it.
 | Do it now                                           | `ActionRow`; `danger` asks first with `ConfirmDialog`               |
 | Elsewhere                                           | `LinkRow`                                                           |
 | To read                                             | `FactRow`                                                           |
+| A day or a time                                     | `DateField` or `TimeField`, never the browser's own                 |
+| A thing you made (a template, a skill)              | `ThingRow`: press it to edit, the rest in its ⋯                     |
+| Words most people skip                              | `Fold`: a line with a chevron, open in place                        |
 | Rarely needed                                       | `Advanced`, last in its card                                        |
 | Anything else                                       | `SettingRow` round it, or a `.set-pad`                              |
 
@@ -90,7 +93,8 @@ A row that depends on another is `child`, and is not drawn while the other is of
 ## Saving
 
 A choice, a switch and a number save as they are changed; words save on leaving
-the box. A Save (`SaveBar`, pinned) is only for fields that must be right
+the box. A Save (`SaveBar`, pinned, and drawn only while there is something to
+save or to say) is only for fields that must be right
 together: Models, Backup's destination, mail categories, Feed, Meetings, Mail
 writing, a brief, a template, a routine, an account. A page does not mix the two,
 except for a form inside a card with its own button.

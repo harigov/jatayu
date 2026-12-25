@@ -25,7 +25,6 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { PracticeRow, PracticeTopicSummary } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import Loading from '../ui/Loading.svelte'
   import PracticeCardSheet from './PracticeCardSheet.svelte'
@@ -98,7 +97,14 @@
 
   const listSpec = $derived<ListBarSpec>({
     title: 'Practice',
-    main: { id: 'new', label: 'New', icon: 'plus', menu: addMenu },
+    // Neutral while cards are due: Start is what the page is for then.
+    main: {
+      id: 'new',
+      label: 'New',
+      icon: 'plus',
+      menu: addMenu,
+      quiet: !!underWay || (home?.session.cards ?? 0) > 0,
+    },
     more: () => [{ label: 'Refresh', icon: 'refresh', run: () => void practice.reload() }],
   })
 
@@ -155,7 +161,7 @@
   }
 </script>
 
-<div class="practice card-page" style:--tint="var(--app-practice)">
+<div class="practice card-page column-page" style:--tint="var(--app-practice)">
   {#if practice.place.at === 'home'}
     {#if !phone.on}
       <ListBar spec={listSpec} />
@@ -167,7 +173,7 @@
       use:pullToRefresh={{ refresh: () => practice.reload() }}
       oncontextmenu={(e) => menu.show(e, addMenu())}
     >
-      <div class="column">
+      <div class="page-column narrow">
         {#if practice.problem && !practice.sheet}
           <p class="error" role="alert">{practice.problem}</p>
         {/if}
@@ -184,7 +190,6 @@
           {/if}
         {:else if nothing}
           <EmptyState lead="Nothing to practice yet" centred={false}>
-            {#snippet icon()}<Icon name="target" size={28} />{/snippet}
             {#snippet note()}
               Remember what you learn and rehearse hard talks before they count. Pick a topic below,
               or press New.
@@ -366,14 +371,6 @@
   .body {
     flex: 1;
     min-height: 0;
-    padding: var(--sp-4) var(--sp-5) var(--fab-clear);
-  }
-  .column {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-    max-width: var(--page-w);
-    margin-inline: auto;
   }
 
   ul {
@@ -384,9 +381,6 @@
   /* What is under way: rows of one card. */
   .stack {
     padding: var(--sp-2);
-  }
-  .stack li + li {
-    border-top: 1px solid var(--border);
   }
   .stack .entry {
     justify-content: center;
@@ -494,6 +488,10 @@
   .section-head h2 {
     margin: 0;
   }
+  /* The word ends where the card under it does, not its unseen padding. */
+  .section-head .btn {
+    margin-right: calc(-1 * var(--sp-3));
+  }
   .topics {
     padding: var(--sp-2);
   }
@@ -530,9 +528,6 @@
     resize: vertical;
   }
 
-  :global([data-phone]) .body {
-    padding: var(--sp-3) var(--sp-3) var(--fab-clear);
-  }
   :global([data-phone]) .topic {
     font-size: var(--text-sm);
   }

@@ -43,12 +43,33 @@ export interface DismissOptions {
    *
    * A menu and the button that opens it are one thing to a reader, so a press
    * on the button must not both close the menu and reopen it. A selector is
-   * enough for every case here and avoids threading element references
-   * through three components.
+   * enough for nearly every case and avoids threading element references
+   * through three components; a panel handed its button takes the element.
    */
-  within?: string
+  within?: string | HTMLElement
   /** Set false to stop listening without removing the action. */
   enabled?: boolean
+}
+
+/** Panels drawn out in the window, and the control each hangs from. */
+const owners = new Map<HTMLElement, HTMLElement>()
+
+/**
+ * `panel` stands in the page's body but belongs to `trigger`: a press in it is
+ * a press inside whatever the control is in, so a popover holding a date field
+ * does not close when a day is picked. Gives back what ends it.
+ */
+export function ownedBy(panel: HTMLElement, trigger: HTMLElement): () => void {
+  owners.set(panel, trigger)
+  return () => void owners.delete(panel)
+}
+
+/** Whether `target` is in `node`, or in a panel that hangs from something in it. */
+function holds(node: HTMLElement, target: Node): boolean {
+  if (node.contains(target)) return true
+  for (const [panel, trigger] of owners)
+    if (panel !== node && panel.contains(target)) return holds(node, trigger)
+  return false
 }
 
 /**
@@ -70,8 +91,11 @@ export function dismissable(node: HTMLElement, options: DismissOptions) {
     if (current.enabled === false) return
     const target = event.target
     if (!(target instanceof Node)) return
-    if (node.contains(target)) return
-    if (current.within && target instanceof Element && target.closest(current.within)) return
+    if (holds(node, target)) return
+    const within = current.within
+    if (typeof within === 'string') {
+      if (within && target instanceof Element && target.closest(within)) return
+    } else if (within && holds(within, target)) return
     current.onaway()
   }
 

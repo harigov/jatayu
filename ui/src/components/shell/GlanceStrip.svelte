@@ -181,7 +181,8 @@
     height: 26px;
     padding: 0 var(--sp-2);
     border-radius: var(--radius-sm);
-    color: var(--fg-muted);
+    /* A glance, not a call: as quiet as the window's own buttons beside it. */
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     white-space: nowrap;
     min-width: 0;
@@ -196,6 +197,9 @@
   .value {
     font-variant-numeric: tabular-nums;
     font-weight: 500;
+    color: var(--fg-muted);
+  }
+  .pill:hover .value {
     color: var(--fg);
   }
   .caption {

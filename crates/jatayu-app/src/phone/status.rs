@@ -83,7 +83,7 @@ pub(crate) struct GuardStatus<P> {
     pub picked: BTreeMap<String, String>,
 }
 
-/// Health: a feature, and the source on the computer it sends to.
+/// Health: a feature, and the source in the vault it sends to.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HealthStatus {
@@ -115,16 +115,27 @@ pub(crate) fn said(error: &CommandError) -> String {
     match error.code.as_str() {
         codes::LOCKED => "The vault on the computer is locked".to_string(),
         codes::NO_VAULT => "The computer has no vault open".to_string(),
-        _ => capitalised(error.message.trim()),
+        _ => capitalised(error.message.trim())
+            .unwrap_or_else(|| "The computer didn’t say what went wrong".to_string()),
     }
 }
 
-fn capitalised(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => "The computer didn’t say what went wrong".to_string(),
+/// [`said`], for a vault this phone keeps itself: there is no computer to
+/// speak of.
+pub(crate) fn said_here(error: &CommandError) -> String {
+    match error.code.as_str() {
+        codes::LOCKED => "The vault is locked".to_string(),
+        codes::NO_VAULT => "No vault is open on this phone".to_string(),
+        _ => capitalised(error.message.trim())
+            .unwrap_or_else(|| "Something went wrong, and nothing said what".to_string()),
     }
+}
+
+/// `text` with its first letter capital; none when there is no text.
+fn capitalised(text: &str) -> Option<String> {
+    let mut chars = text.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
 }
 
 #[cfg(test)]
@@ -232,5 +243,19 @@ mod tests {
             said(&CommandError::new(codes::INTERNAL, "  ")),
             "The computer didn’t say what went wrong"
         );
+    }
+
+    #[test]
+    fn a_phone_with_its_own_vault_never_blames_a_computer() {
+        for (code, message) in [
+            (codes::LOCKED, "the vault is locked"),
+            (codes::NO_VAULT, "no vault is open"),
+            (codes::INTERNAL, "  "),
+            (codes::IO, "the disk is full"),
+        ] {
+            let sentence = said_here(&CommandError::new(code, message));
+            assert!(!sentence.contains("computer"), "{sentence}");
+            assert!(sentence.starts_with(char::is_uppercase), "{sentence}");
+        }
     }
 }

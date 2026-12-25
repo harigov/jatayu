@@ -7,6 +7,7 @@
   // sentence that does not get said. So this is not part of the profile's
   // draft, and About you gives it a tab with no Save.
 
+  import DateField from '../../ui/DateField.svelte'
   import { assistantDay } from '../../../lib/assistant/assistant-day.svelte'
   import Loading from '../../ui/Loading.svelte'
   import SettingRow from '../SettingRow.svelte'
@@ -172,8 +173,14 @@
     {/if}
 
     <div class="set-pad add" role="group" aria-label="Add days off">
-      <label>From <input class="field" type="date" bind:value={from} /></label>
-      <label>To (inclusive) <input class="field" type="date" bind:value={to} min={from} /></label>
+      <div class="day">
+        <label for="off-from">From</label>
+        <DateField id="off-from" bind:value={from} />
+      </div>
+      <div class="day">
+        <label for="off-to">To (inclusive)</label>
+        <DateField id="off-to" bind:value={to} min={from} />
+      </div>
       <label class="why">
         Why
         <input
@@ -212,7 +219,8 @@
     align-items: flex-end;
     gap: var(--sp-3);
   }
-  .add label {
+  .add label.why,
+  .day {
     display: flex;
     flex: 1 1 9rem;
     flex-direction: column;

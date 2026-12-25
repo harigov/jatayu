@@ -32,7 +32,7 @@
   import type { ExerciseLog, Muscle, Workout, WorkSet } from '../../lib/types'
   import DetailShell from '../ui/DetailShell.svelte'
   import HealthLine from './HealthLine.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -48,11 +48,27 @@
   const w = $derived(detail?.workout ?? null)
   const title = $derived(w ? w.name || activityName(w.activity) : '')
 
+  const when = $derived(
+    w
+      ? `${dateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(w.start))} · ${formatInstantTime(w.start)} – ${formatInstantTime(w.end)}`
+      : '',
+  )
+  const where = $derived(
+    w
+      ? [w.source, w.indoor ? 'Indoors' : w.indoor === false ? 'Outdoors' : '']
+          .filter(Boolean)
+          .join(' · ')
+      : '',
+  )
+
   // What can be done with the workout is in the action pane: straight above
-  // it beside a pointer, floating at a phone's foot. Its name and note are
-  // fields on the page, with their own Save.
+  // it beside a pointer, floating at a phone's foot. Beside a pointer that
+  // row is its heading too. Its name and note are fields on the page, with
+  // their own Save.
   const spec = $derived<ActionPaneSpec>({
     back: phone.on ? undefined : { label: 'Back to activity', run: () => health.openWorkout(null) },
+    title,
+    detail: [when, where].filter(Boolean).join(' · '),
     voice: askByVoice(),
     actions: [
       w && {
@@ -241,19 +257,6 @@
 
   // ── what it was ────────────────────────────────────────────────────────
 
-  const when = $derived(
-    w
-      ? `${dateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(w.start))} · ${formatInstantTime(w.start)} – ${formatInstantTime(w.end)}`
-      : '',
-  )
-  const where = $derived(
-    w
-      ? [w.source, w.indoor ? 'Indoors' : w.indoor === false ? 'Outdoors' : '']
-          .filter(Boolean)
-          .join(' · ')
-      : '',
-  )
-
   /** Minutes per kilometre or mile, for the ways of going somewhere on foot. */
   const pace = $derived.by((): string | undefined => {
     if (!w || !w.distanceM || w.distanceM <= 0) return undefined
@@ -431,11 +434,13 @@
       {#if !w}
         <Loading />
       {:else}
-        <header class="head">
-          <h2 class="title">{title}</h2>
-          <p class="meta">{when}</p>
-          {#if where}<p class="meta">{where}</p>{/if}
-        </header>
+        {#if phone.on}
+          <header class="head">
+            <h2 class="title">{title}</h2>
+            <p class="meta">{when}</p>
+            {#if where}<p class="meta">{where}</p>{/if}
+          </header>
+        {/if}
 
         <div class="tiles">
           {#each tiles as t (t.key)}
@@ -466,7 +471,11 @@
               />
             </div>
             <p class="meta">Based on a maximum of {Math.round(zones.maxHr)} bpm</p>
-            <ShareBar slices={zoneSlices} empty="No heart rate recorded for this workout." />
+            <ShareBar
+              slices={zoneSlices}
+              keepOrder
+              empty="No heart rate recorded for this workout."
+            />
           </section>
         {/if}
 
@@ -726,6 +735,7 @@
   /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
      labels, which are narrower than capitals. */
   .tiles {
+    --unit-size: 0.6em;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
     gap: var(--sp-4) var(--sp-5);
@@ -924,13 +934,11 @@
     align-self: flex-start;
   }
 
-  /* Three to a row on a phone, so the first chart is not a screen away. */
+  /* Two to a row on a phone: in three, the figures were too small to read
+     and the longer names wrapped. */
   :global([data-phone]) .tiles {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--sp-3);
-  }
-  :global([data-phone]) .tiles :global(.value) {
-    font-size: var(--text-md);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3) var(--sp-4);
   }
   :global([data-phone]) .set-head {
     display: none;

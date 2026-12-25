@@ -20,6 +20,8 @@
   import { untrack } from 'svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
+  import { asMenuItem, type TopBarAction } from '../../lib/ui/topbar'
+  import { SEP, tidyMenu } from '../../lib/ui/menu'
   import { api } from '../../lib/api'
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { app } from '../../lib/state.svelte'
@@ -60,6 +62,8 @@
   import ChoiceDialog from '../ui/ChoiceDialog.svelte'
   import EventEditor from './EventEditor.svelte'
   import Icon from '../ui/Icon.svelte'
+  import Prop from '../ui/Prop.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import MeetingBriefView from '../meetings/MeetingBriefView.svelte'
   import TrackNow from './TrackNow.svelte'
@@ -135,7 +139,7 @@
    *
    * Whether it repeats is asked of its server first -- the stored copy is
    * one occurrence and does not say -- and while that is in flight the
-   * button says so. If the server will not answer, the question falls back
+   * event's page says so. If the server will not answer, the question falls back
    * to the one that is always safe: this occurrence alone.
    */
   async function askDeleteEvent(ev: CalendarEvent) {
@@ -331,9 +335,11 @@
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'
   }
 
-  /** Move a block by editing its clock time in the panel. */
-  function setClock(field: 'start' | 'end', value: string) {
-    if (!block) return
+  /** Move a block by editing its clock time in the panel. `id` is the block
+   *  the field was drawn for: a time still being typed when another block is
+   *  opened is not that one's. */
+  function setClock(id: string, field: 'start' | 'end', value: string) {
+    if (!block || block.id !== id) return
     const [h, m] = value.split(':').map(Number)
     if (h === undefined || m === undefined) return
     const minutes = h * 60 + m
@@ -389,6 +395,7 @@
   const EVENT_IN_PANE = new Set([
     'Show details',
     'Edit…',
+    'Make a task',
     'Email everyone…',
     'Set this time aside',
     'Track time on this',
@@ -415,53 +422,119 @@
     }
   })
 
-  /** An event: change it, email its guests, join it, delete it, then the rest. */
+  /** An event: the call or its notes by name, changing it, and the rest in the
+   *  ⋯ by name. */
   const eventSpec = $derived.by<ActionPaneSpec | null>(() => {
     const now = event
     if (!now) return null
     const writable = eventCal?.access === 'writable'
     const join = joinLink(now)
     const notes = meetings.canRecord && !meetings.capture && takeNotesWindow(now)
+    const edit: TopBarAction | null = writable
+      ? {
+          id: 'edit',
+          label: 'Edit',
+          icon: 'pencil',
+          disabled:
+            eventEdit?.status === 'loading' ||
+            (eventEdit?.status === 'ready' && !eventEdit.event.own) ||
+            now.own === false ||
+            calendar.moves.has(now.id),
+          run: () => calendar.editEvent(now.id),
+        }
+      : null
+    const takeNotesAction: TopBarAction | null = notes
+      ? {
+          id: 'notes',
+          label: needsSetup
+            ? 'Set up meeting notes'
+            : meetings.starting
+              ? 'Starting…'
+              : 'Take notes',
+          word: needsSetup || meetings.starting ? undefined : 'Take notes',
+          icon: 'file',
+          disabled: meetings.starting,
+          run: () => void takeNotes(now),
+        }
+      : null
+    const joinAction: TopBarAction | null = join
+      ? {
+          id: 'open',
+          label: 'Join the call',
+          word: 'Join call',
+          icon: 'link',
+          run: () => void openExternal(joinHref(join)),
+        }
+      : null
+    // What the event is opened to do, else changing it.
+    const main = joinAction ?? takeNotesAction ?? edit
+    const rows: (TopBarAction | false | null)[] = [
+      main !== takeNotesAction && takeNotesAction,
+      notes &&
+        !!join &&
+        !needsSetup && {
+          id: 'join-notes',
+          label: 'Join & take notes',
+          icon: 'globe',
+          disabled: meetings.starting,
+          run: () => void takeNotes(now, join),
+        },
+      !join &&
+        !!now.url &&
+        isWebUrl(now.url) && {
+          id: 'open',
+          label: 'Open the link',
+          icon: 'link',
+          run: () => void openExternal(now.url),
+        },
+      writeTo.length > 0 &&
+        canSendByMail() && {
+          id: 'email',
+          label: 'Email everyone…',
+          icon: 'mail',
+          run: () => void emailEveryone(now),
+        },
+      !!briefKey && {
+        id: 'brief',
+        label: brief ? 'Refresh brief' : 'Prepare brief',
+        icon: 'sparkle',
+        disabled: briefBusy,
+        run: () => void prepareBrief(now),
+      },
+      {
+        id: 'schedule',
+        label: 'Set this time aside',
+        icon: 'clock',
+        run: () =>
+          calendar.book({
+            subject: { type: 'adhoc' },
+            day: now.localDate,
+            startMinutes: offsetInDay(now.start, now.localDate),
+            minutes: minutesBetween(now.start, now.end),
+            title: now.title,
+          }),
+      },
+      {
+        id: 'timer',
+        label: 'Track time on this',
+        icon: 'hourglass',
+        run: () => calendar.startTimer({ type: 'adhoc' }, now.title),
+      },
+      app.canShow('todo') && {
+        id: 'task',
+        label: 'Make a task',
+        icon: 'check',
+        run: () => void makeTask(now),
+      },
+    ]
     return {
       // A phone's way back is in its top bar.
       back: phone.on ? undefined : { label: 'Close', run: () => (calendar.selection = null) },
       // A read-only calendar's event is not the person's to change.
-      main: writable
-        ? {
-            id: 'edit',
-            label: 'Edit',
-            icon: 'pencil',
-            disabled:
-              eventEdit?.status === 'loading' ||
-              (eventEdit?.status === 'ready' && !eventEdit.event.own) ||
-              now.own === false ||
-              calendar.moves.has(now.id),
-            run: () => calendar.editEvent(now.id),
-          }
-        : null,
+      main,
       voice: askByVoice(),
       actions: [
-        writeTo.length > 0 &&
-          canSendByMail() && {
-            id: 'email',
-            label: 'Email everyone…',
-            icon: 'mail',
-            run: () => void emailEveryone(now),
-          },
-        join
-          ? {
-              id: 'open',
-              label: 'Join the call',
-              icon: 'link',
-              run: () => void openExternal(joinHref(join)),
-            }
-          : !!now.url &&
-            isWebUrl(now.url) && {
-              id: 'open',
-              label: 'Open the link',
-              icon: 'link',
-              run: () => void openExternal(now.url),
-            },
+        main !== edit && edit,
         writable && {
           id: 'delete',
           label: checking ? 'Checking…' : 'Delete',
@@ -470,61 +543,13 @@
           disabled: checking,
           run: () => void askDeleteEvent(now),
         },
-        {
-          id: 'schedule',
-          label: 'Set this time aside',
-          icon: 'clock',
-          run: () =>
-            calendar.book({
-              subject: { type: 'adhoc' },
-              day: now.localDate,
-              startMinutes: offsetInDay(now.start, now.localDate),
-              minutes: minutesBetween(now.start, now.end),
-              title: now.title,
-            }),
-        },
-        !!briefKey && {
-          id: 'brief',
-          label: brief ? 'Refresh brief' : 'Prepare brief',
-          icon: 'sparkle',
-          busy: briefBusy,
-          disabled: briefBusy,
-          run: () => void prepareBrief(now),
-        },
-        notes && {
-          id: 'notes',
-          label: needsSetup
-            ? 'Set up meeting notes'
-            : meetings.starting
-              ? 'Starting…'
-              : 'Take notes',
-          icon: 'file',
-          disabled: meetings.starting,
-          run: () => void takeNotes(now),
-        },
-        notes &&
-          !!join &&
-          !needsSetup && {
-            id: 'join-notes',
-            label: 'Join & take notes',
-            icon: 'globe',
-            disabled: meetings.starting,
-            run: () => void takeNotes(now, join),
-          },
-        {
-          id: 'timer',
-          label: 'Track time on this',
-          icon: 'hourglass',
-          run: () => calendar.startTimer({ type: 'adhoc' }, now.title),
-        },
-        app.canShow('todo') && {
-          id: 'task',
-          label: 'Make a task',
-          icon: 'check',
-          run: () => void makeTask(now),
-        },
       ],
-      more: () => eventMenu(now).filter((row) => row.kind || !EVENT_IN_PANE.has(row.label)),
+      more: () =>
+        tidyMenu([
+          ...rows.filter((a) => !!a).map((a) => asMenuItem(a, app.section)),
+          SEP,
+          ...eventMenu(now).filter((row) => row.kind || !EVENT_IN_PANE.has(row.label)),
+        ]),
     }
   })
 </script>
@@ -556,112 +581,113 @@
         style="--c: {colour}"
         oncontextmenu={(e) => menu.show(e, blockMenu(block))}
       >
-        <header class="phead">
-          <span class="kind">
-            <span class="cdot" aria-hidden="true"></span>
-            Jatayu
-          </span>
-        </header>
-
         <input
           class="titlefield"
+          class:named={block.subject.type !== 'adhoc'}
+          aria-label="Title"
           placeholder={calendar.titleOfBlock(block)}
           value={block.title}
           oninput={(e) => calendar.patch(block.id, { title: e.currentTarget.value })}
         />
 
-        <p class="when">
-          {dayHeading(new Date(block.start))}
-          <span class="dot">·</span>
-          {formatMinutes(minutesBetween(block.start, block.end))}
-        </p>
+        <div class="props">
+          <Prop label="Date">
+            <span
+              >{dayHeading(new Date(block.start))} · {formatMinutes(
+                minutesBetween(block.start, block.end),
+              )}</span
+            >
+          </Prop>
+          <!-- Fields of their own for each block, so that what is half typed
+               in one is never carried to the next. -->
+          {#each [block.id] as drawn (drawn)}
+            <Prop label="From" for="from-{drawn}">
+              <TimeField
+                id="from-{drawn}"
+                class="field-quiet"
+                step={15}
+                required
+                value={clockValue(block.start)}
+                onchange={(v: string) => setClock(drawn, 'start', v)}
+              />
+            </Prop>
+            <Prop label="To" for="to-{drawn}">
+              <TimeField
+                id="to-{drawn}"
+                class="field-quiet"
+                step={15}
+                required
+                value={clockValue(block.end)}
+                onchange={(v: string) => setClock(drawn, 'end', v)}
+              />
+            </Prop>
+          {/each}
 
-        <div class="times">
-          <label class="timefield">
-            <span class="lbl">From</span>
-            <input
-              class="field"
-              type="time"
-              step="900"
-              value={clockValue(block.start)}
-              onchange={(e) => setClock('start', e.currentTarget.value)}
-            />
-          </label>
-          <label class="timefield">
-            <span class="lbl">To</span>
-            <input
-              class="field"
-              type="time"
-              step="900"
-              value={clockValue(block.end)}
-              onchange={(e) => setClock('end', e.currentTarget.value)}
-            />
-          </label>
-        </div>
-
-        {#if block.subject.type === 'adhoc' && anyAccountCalendar}
           <!-- Where it lives. On the Jatayu calendar, until an account calendar is
-             picked -- which opens it as a draft bound there, to be saved
-             (with guests, if it wants them) or cancelled. -->
-          <div class="setting">
-            <span class="lbl">Calendar</span>
-            <button
-              class="field pick choose"
-              title="Move to an account calendar"
-              onclick={(e) => chooseCalendarFor(e, block)}
-            >
-              <span class="pdot" aria-hidden="true"></span>
-              <span class="pname">Jatayu</span>
-              <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
-            </button>
-          </div>
-        {/if}
-
-        <div class="setting">
-          <label class="lbl" for="repeat-{block.id}">Repeat</label>
-          {#key block.id}
-            <RepeatField
-              id="repeat-{block.id}"
-              value={block.series?.rule ?? null}
-              start={block.start}
-              tz={block.tz}
-              confirm
-              onchange={(rule: Recurrence | null) => calendar.repeatBlock(block.id, rule)}
-            />
-          {/key}
-          {#if block.series}
-            <p class="series">
-              <Icon name="refresh" size={12} />
-              <span>{describeRecurrence(block.series.rule, block.start, block.tz)}</span>
-            </p>
-            <!-- Each block of a series is its own record, so an edit here
-                 stays here until it is carried forward on purpose. -->
-            <button
-              class="btn btn-outline btn-sm small"
-              title="Change later blocks to match this one"
-              onclick={() => calendar.applyToFollowing(block.id)}
-            >
-              Update later blocks
-            </button>
-          {/if}
-        </div>
-
-        {#if block.subject.type === 'task'}
-          {@const task = calendar.taskOf(block.subject.id)}
-          <div class="subject">
-            <Icon name="check" size={14} weight={1.6} />
-            <span class="stitle">{task?.title ?? 'A task'}</span>
-            {#if task?.estimateMinutes}
-              <span class="est">about {formatMinutes(task.estimateMinutes)}</span>
+               picked -- which opens it as a draft bound there, to be saved
+               (with guests, if it wants them) or cancelled. -->
+          <Prop label="Calendar">
+            {#if block.subject.type === 'adhoc' && anyAccountCalendar}
+              <button
+                class="field-quiet choose"
+                title="Move to an account calendar"
+                onclick={(e) => chooseCalendarFor(e, block)}
+              >
+                <span class="pdot" aria-hidden="true"></span>
+                <span class="pname">Jatayu</span>
+              </button>
+            {:else}
+              <span>Jatayu</span>
             {/if}
-          </div>
-        {:else if block.subject.type === 'project'}
-          {@const project = calendar.projectOf(block.subject.id)}
-          <div class="subject">
-            <span class="pmark">{project?.icon ?? '•'}</span>
-            <span class="stitle">{project?.name ?? 'A project'}</span>
-          </div>
-        {/if}
+          </Prop>
+
+          {#if block.subject.type === 'task'}
+            {@const task = calendar.taskOf(block.subject.id)}
+            <Prop label="Task">
+              <span
+                >{task?.title ?? 'A task'}{#if task?.estimateMinutes}<span class="est">
+                    · about {formatMinutes(task.estimateMinutes)}</span
+                  >{/if}</span
+              >
+            </Prop>
+          {:else if block.subject.type === 'project'}
+            {@const project = calendar.projectOf(block.subject.id)}
+            <Prop label="Project">
+              <span>{project?.icon ?? ''} {project?.name ?? 'A project'}</span>
+            </Prop>
+          {/if}
+
+          <Prop label="Repeat" for="repeat-{block.id}" tall>
+            <div class="setting">
+              {#key block.id}
+                <RepeatField
+                  id="repeat-{block.id}"
+                  value={block.series?.rule ?? null}
+                  start={block.start}
+                  tz={block.tz}
+                  confirm
+                  quiet
+                  onchange={(rule: Recurrence | null) => calendar.repeatBlock(block.id, rule)}
+                />
+              {/key}
+              {#if block.series}
+                <p class="series">
+                  <Icon name="refresh" size={12} />
+                  <span>{describeRecurrence(block.series.rule, block.start, block.tz)}</span>
+                </p>
+                <!-- Each block of a series is its own record, so an edit here
+                     stays here until it is carried forward on purpose. -->
+                <button
+                  class="btn btn-outline btn-sm small"
+                  title="Change later blocks to match this one"
+                  onclick={() => calendar.applyToFollowing(block.id)}
+                >
+                  Update later blocks
+                </button>
+              {/if}
+            </div>
+          </Prop>
+        </div>
 
         <textarea
           class="field notes"
@@ -694,58 +720,67 @@
           style="--c: {cal?.color ?? 'var(--fg-subtle)'}"
           oncontextmenu={(e) => menu.show(e, eventMenu(event))}
         >
-          <header class="phead">
-            <span class="kind event">
-              <span class="cdot" aria-hidden="true"></span>
-              {cal?.name ?? 'Subscribed calendar'}
-            </span>
-          </header>
-
           <h2 class="etitle" class:cancelled={event.status === 'cancelled'}>{event.title}</h2>
-          <p class="when">
-            {dayHeading(new Date(event.start))}
-            <span class="dot">·</span>
-            {span(event.start, event.end, event.allDay)}
-          </p>
 
-          {#if event.status !== 'confirmed'}
-            <p class="badge">{event.status === 'cancelled' ? 'Canceled' : 'Tentative'}</p>
-          {/if}
-
-          {#if event.location}
-            <p class="meta"><Icon name="place" size={14} /><span>{event.location}</span></p>
-          {/if}
-          {#if event.organizer}
-            <p class="meta"><Icon name="inbox" size={14} /><span>{event.organizer}</span></p>
-          {/if}
-          {#if event.attendees?.length}
-            <!-- Who is coming, as the calendar gave them: a name where it had
-               one, the address where it did not. The editor has them by
-               address, with their answers, once it is opened. -->
-            <div class="meta">
-              <Icon name="people" size={14} />
-              <div class="guests">
+          <div class="props">
+            <Prop label="When" tall>
+              <span class="when"
+                >{dayHeading(new Date(event.start))}<br />{span(
+                  event.start,
+                  event.end,
+                  event.allDay,
+                )}</span
+              >
+            </Prop>
+            <Prop label="Calendar">
+              <span
+                ><span class="cdot" aria-hidden="true"></span>
+                {cal?.name ?? 'Subscribed calendar'}</span
+              >
+            </Prop>
+            {#if event.status !== 'confirmed'}
+              <Prop label="Status">
+                <span>{event.status === 'cancelled' ? 'Canceled' : 'Tentative'}</span>
+              </Prop>
+            {/if}
+            {#if event.location}
+              <Prop label="Location" tall><span class="long">{event.location}</span></Prop>
+            {/if}
+            {#if event.organizer}
+              <Prop label="Organizer" tall><span class="long">{event.organizer}</span></Prop>
+            {/if}
+            {#if event.attendees?.length}
+              <!-- Who is coming, as the calendar gave them: a name where it had
+                   one, the address where it did not. The editor has them by
+                   address, with their answers, once it is opened. -->
+              <Prop label="Guests" tall>
                 <ul class="guestlist" aria-label="Guests">
                   {#each event.attendees as raw, i (i)}
                     {@const who = person(raw)}
                     <li title={who.email}>{who.name}</li>
                   {/each}
                 </ul>
-              </div>
-            </div>
-          {/if}
-          {#if event.url}
-            {@const link = event.url}
-            <p class="meta">
-              <Icon name="link" size={14} />{#if isWebUrl(link)}<a
-                  href={link}
-                  rel="noreferrer"
-                  onclick={(e) => openEventLink(e, link)}>{link}</a
-                >{:else}<span>{link}</span>{/if}
-            </p>
-          {/if}
+              </Prop>
+            {/if}
+            {#if event.url}
+              {@const link = event.url}
+              <Prop label="Link" tall>
+                {#if isWebUrl(link)}<a
+                    class="long"
+                    href={link}
+                    rel="noreferrer"
+                    onclick={(e) => openEventLink(e, link)}>{link}</a
+                  >{:else}<span class="long">{link}</span>{/if}
+              </Prop>
+            {/if}
+          </div>
           {#if event.description}
             <p class="desc">{event.description}</p>
+          {/if}
+
+          {#if checking}
+            <!-- Delete is in the ⋯, which is shut by now. -->
+            <p class="hint" role="status">Checking whether it repeats…</p>
           {/if}
 
           {#if edit?.status === 'loading'}
@@ -817,13 +852,13 @@
       <div class="phead desktop-only">
         <span class="eyebrow">To schedule</span>
       </div>
-      {#if phone.on}
-        <!-- The timer: what is running, or the way to start one. -->
-        <div class="timer"><TrackNow /></div>
-        <p class="blurb">Tap a task to book the next free time.</p>
-      {:else}
-        <p class="blurb">Drag a task onto the calendar to set time aside for it.</p>
-      {/if}
+      <!-- The timer: what is running, or the way to start one. -->
+      <TrackNow />
+      <p class="blurb">
+        {phone.on
+          ? 'Tap a task to book the next free time.'
+          : 'Drag a task onto the calendar to set time aside for it.'}
+      </p>
 
       {#each calendar.unscheduled as task (task.id)}
         {@const project = calendar.projectOf(task.projectId)}
@@ -921,15 +956,8 @@
     gap: var(--sp-2);
   }
 
-  .kind {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--fg-muted);
-  }
   .cdot {
+    display: inline-block;
     width: 8px;
     height: 8px;
     border-radius: 50%;
@@ -953,6 +981,18 @@
   .titlefield:focus {
     outline: none;
   }
+  /* The task's or project's name, shown until another is typed: it is the
+     title, not a prompt. */
+  .titlefield.named::placeholder {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  :global([data-phone]) input.titlefield {
+    font-size: var(--text-lg);
+  }
+  :global([data-phone]) input.titlefield:placeholder-shown:not(.named) {
+    border-bottom: 1px solid var(--border-strong);
+  }
 
   .etitle {
     font-size: var(--text-lg);
@@ -964,84 +1004,30 @@
     color: var(--fg-subtle);
   }
 
-  .when {
-    font-size: var(--text-base);
-    color: var(--fg);
+  /* Plain values that are not one short word: two lines of a date, an address
+     longer than the pane. */
+  .when,
+  .long {
+    display: block;
+    padding-block: var(--sp-1);
+    overflow-wrap: anywhere;
+    user-select: text;
   }
-  .when .dot {
-    color: var(--fg-subtle);
-    margin: 0 3px;
+  /* Level with the other values, both of its lines. */
+  .when,
+  .long {
+    padding-inline: calc(var(--sp-2) + 1px);
   }
-
-  .badge {
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--fg-muted);
-  }
-
-  .times {
-    display: flex;
-    gap: var(--sp-2);
-  }
-  .timefield {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .lbl {
-    font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--fg-subtle);
-  }
-  .timefield input {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .subject {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-base);
-    color: var(--fg);
-    min-width: 0;
-  }
-  .pmark {
-    font-size: var(--text-sm);
-    line-height: 1;
-  }
-  .stitle {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  :global([data-phone]) .when,
+  :global([data-phone]) .long {
+    padding-inline: 0;
   }
   .est {
-    font-size: var(--text-xs);
     color: var(--fg-subtle);
-    flex: none;
   }
 
   .notes {
     line-height: var(--leading-normal);
-    resize: vertical;
-  }
-
-  .meta {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-    word-break: break-word;
-  }
-  .meta :global(a) {
-    user-select: text;
-  }
-  .meta :global(svg) {
-    flex: none;
-    margin-top: 2px;
-    color: var(--fg-subtle);
   }
 
   .desc {
@@ -1068,7 +1054,7 @@
   .setting {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--sp-1);
     min-width: 0;
   }
   .choose {
@@ -1077,9 +1063,6 @@
     gap: var(--sp-2);
     min-width: 0;
     text-align: left;
-  }
-  .choose:hover {
-    border-color: var(--border-strong);
   }
   .pdot {
     flex: none;
@@ -1094,11 +1077,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .chev {
-    display: flex;
-    rotate: 90deg;
-    color: var(--fg-subtle);
   }
   .series {
     display: flex;
@@ -1120,7 +1098,7 @@
     gap: 2px;
     min-width: 0;
     margin: 0;
-    padding: 0;
+    padding: var(--sp-1) calc(var(--sp-2) + 1px);
     list-style: none;
     user-select: text;
   }
@@ -1129,11 +1107,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .guests {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    min-width: 0;
+  :global([data-phone]) .guestlist {
+    padding-inline: 0;
   }
   .textlink {
     color: var(--accent);
@@ -1289,11 +1264,6 @@
   :global([data-phone]) .titlefield {
     min-height: 44px;
   }
-  :global([data-phone]) .timefield input,
-  :global([data-phone]) .pick {
-    height: 44px;
-    font-size: var(--text-md);
-  }
   :global([data-phone]) .notes {
     font-size: var(--text-md);
   }
@@ -1304,19 +1274,17 @@
     min-height: 32px;
   }
 
-  .timer {
-    margin: 0 calc(-1 * var(--sp-4));
-  }
-
   /* A task to be given a time is a row, tall enough to tap. */
   :global([data-phone]) .todo {
     min-height: 56px;
     padding-right: var(--sp-2);
     cursor: default;
   }
-  :global([data-phone]) .tmeta,
-  :global([data-phone]) .badge,
-  :global([data-phone]) .est {
+  /* Seven weekdays need the card's whole width, not the value's half. */
+  :global([data-phone] .prop:has(.custom)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :global([data-phone]) .tmeta {
     font-size: var(--text-sm);
   }
 </style>

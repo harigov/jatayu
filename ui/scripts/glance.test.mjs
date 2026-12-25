@@ -231,7 +231,7 @@ check('further off is calm', read('timeSensitive', ts('2026-12-04')).tone, null)
 const overdueTs = read('timeSensitive', ts('2026-11-26'))
 ok(
   'it names the soonest and says how late',
-  overdueTs.title.includes('File taxes') && overdueTs.title.includes('2 days overdue'),
+  overdueTs.title.includes('File taxes') && overdueTs.title.includes('2 days late'),
 )
 check('count and caption', [overdueTs.value, overdueTs.caption], ['2', 'time-sensitive'])
 ok(

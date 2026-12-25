@@ -30,7 +30,8 @@
   import type { GoalTarget, Period, Target, Tracker } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
+  import Segmented from '../ui/Segmented.svelte'
 
   type Shape = Pick<Tracker, 'kind' | 'unit' | 'source'>
 
@@ -216,11 +217,11 @@
     isDayReading(m) ? PERIODS.filter((p) => p === 'day' || p === t.per) : PERIODS
 
   const PERIOD_WORDS: Record<Period, string> = {
-    day: 'a day',
-    week: 'a week',
-    month: 'a month',
-    quarter: 'a quarter',
-    year: 'a year',
+    day: 'Day',
+    week: 'Week',
+    month: 'Month',
+    quarter: 'Quarter',
+    year: 'Year',
   }
 </script>
 
@@ -233,39 +234,36 @@
     {@const valueWord = valueWordOf(m)}
     <div class="target">
       {#if isUnknownSource(m)}
-        <div class="line">
-          <span class="word">{tracking.tracker(row.metric)?.name ?? 'A tracker'}</span>
-          <IconButton
-            class="drop"
-            size="small"
-            icon="close"
-            label="Remove this target"
-            onclick={() => remove(i)}
-          />
-        </div>
+        <span class="first word">{tracking.tracker(row.metric)?.name ?? 'A tracker'}</span>
+        <IconButton
+          class="drop"
+          size="small"
+          icon="close"
+          label="Remove this target"
+          onclick={() => remove(i)}
+        />
         <p class="reads">{UNKNOWN_SOURCE_WORDS}.</p>
       {:else}
         {#if !shape}
-          <div class="line">
-            <select
-              class="metric"
-              aria-label="What it counts"
-              value={row.metric}
-              onchange={(e) => setMetric(i, e.currentTarget.value)}
-            >
-              {#if !offered.some((x) => x.id === row.metric)}
-                <option value={row.metric} disabled={row.metric !== ''}>
-                  {row.metric === ''
-                    ? 'Pick what to count'
-                    : (tracking.tracker(row.metric)?.name ?? 'A deleted tracker')}
-                </option>
-              {/if}
-              {#each offered as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
-            </select>
-          </div>
-        {/if}
-        <div class="line">
           <select
+            class="field first"
+            aria-label="What it counts"
+            value={row.metric}
+            onchange={(e) => setMetric(i, e.currentTarget.value)}
+          >
+            {#if !offered.some((x) => x.id === row.metric)}
+              <option value={row.metric} disabled={row.metric !== ''}>
+                {row.metric === ''
+                  ? 'Pick what to count'
+                  : (tracking.tracker(row.metric)?.name ?? 'A deleted tracker')}
+              </option>
+            {/if}
+            {#each offered as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+          </select>
+        {/if}
+        <div class="amount" class:first={shape} class:range={bound === 'range'}>
+          <select
+            class="field"
             aria-label="Bound"
             value={bound}
             onchange={(e) => setBound(i, e.currentTarget.value as Bound)}
@@ -276,7 +274,7 @@
           </select>
           {#if bound !== 'max'}
             <input
-              class="num"
+              class="field num"
               type="number"
               min="0"
               step="any"
@@ -288,10 +286,10 @@
               }}
             />
           {/if}
-          {#if bound === 'range'}<span class="and">and</span>{/if}
+          {#if bound === 'range'}<span class="word">and</span>{/if}
           {#if bound !== 'min'}
             <input
-              class="num"
+              class="field num"
               type="number"
               min="0"
               step="any"
@@ -307,6 +305,7 @@
             <span class="word">{fixedTally === 'days' ? 'days' : valueWord}</span>
           {:else}
             <select
+              class="field"
               aria-label="Counted in"
               value={t.tally}
               onchange={(e) => update(i, { tally: e.currentTarget.value as Target['tally'] })}
@@ -315,39 +314,39 @@
               <option value="days">days</option>
             </select>
           {/if}
-          <select
-            aria-label="Period"
-            value={t.per}
-            onchange={(e) => update(i, { per: e.currentTarget.value as Period })}
-          >
-            {#each periodsFor(m, t) as p (p)}<option value={p}>{PERIOD_WORDS[p]}</option>{/each}
-          </select>
-          <IconButton
-            class="drop"
-            size="small"
-            icon="close"
-            label="Remove this target"
-            onclick={() => remove(i)}
-          />
         </div>
+        <IconButton
+          class="drop"
+          size="small"
+          icon="close"
+          label="Remove this target"
+          onclick={() => remove(i)}
+        />
+        <Segmented
+          label="Period"
+          type="button"
+          keys
+          value={t.per}
+          options={periodsFor(m, t).map((p) => ({ value: p, label: PERIOD_WORDS[p] }))}
+          onchange={(per: Period) => update(i, { per })}
+          class="period"
+        />
         {#if canTiny(m, t)}
-          <div class="line tiny">
-            <label>
-              <span class="word">Tiny version</span>
-              <input
-                class="num"
-                type="number"
-                min="0"
-                step="any"
-                aria-label="Tiny version"
-                aria-describedby="tiny-hint-{i}"
-                aria-invalid={tinyProblem[i] ? 'true' : undefined}
-                value={t.tiny ?? ''}
-                onchange={(e) => setTiny(i, e.currentTarget.value)}
-              />
-            </label>
+          <label class="tiny">
+            <span class="word">Tiny version</span>
+            <input
+              class="field num"
+              type="number"
+              min="0"
+              step="any"
+              aria-label="Tiny version"
+              aria-describedby="tiny-hint-{i}"
+              aria-invalid={tinyProblem[i] ? 'true' : undefined}
+              value={t.tiny ?? ''}
+              onchange={(e) => setTiny(i, e.currentTarget.value)}
+            />
             <span class="word">{m.unit}</span>
-          </div>
+          </label>
           <p class="reads" id="tiny-hint-{i}">
             {tinyProblem[i] ??
               'Counts as kept on a hard day: 5 minutes of a 30-minute walk. Optional.'}
@@ -356,23 +355,22 @@
         <!-- What a day of it is worth. A habit being built earns on a day it is
            kept; one being broken -- a drink, a cigarette -- costs on a day it
            happens, or with a daily limit, a day over it. -->
-        <div class="line karma">
-          <label>
-            <span class="word">Karma</span>
-            <select
-              aria-label="Karma"
-              value={row.karma == null ? '' : String(row.karma)}
-              onchange={(e) => {
-                const v = e.currentTarget.value
-                updateRow(i, { karma: v === '' ? null : Number(v) })
-              }}
-            >
-              <option value="">Usual ({karmaChoice(karmaDefault(row))})</option>
-              {#each karmaChoices(row.karma) as k (k)}
-                <option value={String(k)}>{karmaChoice(k)}</option>
-              {/each}
-            </select>
-          </label>
+        <div class="karma">
+          <span class="word">Karma</span>
+          <select
+            class="field"
+            aria-label="Karma"
+            value={row.karma == null ? '' : String(row.karma)}
+            onchange={(e) => {
+              const v = e.currentTarget.value
+              updateRow(i, { karma: v === '' ? null : Number(v) })
+            }}
+          >
+            <option value="">Usual ({karmaChoice(karmaDefault(row))})</option>
+            {#each karmaChoices(row.karma) as k (k)}
+              <option value={String(k)}>{karmaChoice(k)}</option>
+            {/each}
+          </select>
           <InfoTip
             label="Karma for this target"
             text="What a day you keep this earns. A minus number is what a slip costs. Usual uses Jatayu’s default."
@@ -391,7 +389,7 @@
     </div>
   {/each}
   {#if shape || offered.length > 0}
-    <button class="add" onclick={add}>
+    <button class="btn btn-sm add" type="button" onclick={add}>
       <Icon name="plus" size={13} />
       {addLabel}
     </button>
@@ -402,102 +400,101 @@
   .targets {
     display: flex;
     flex-direction: column;
-    gap: var(--sp-2);
+    gap: var(--sp-3);
   }
 
-  .line {
-    display: flex;
-    flex-wrap: wrap;
+  /* One fixed shape whatever is chosen: what is counted, how much, over what
+     time, what it is worth. Remove stands at the right of the first line. */
+  .target {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .target > :global(*) {
+    grid-column: 1 / -1;
+  }
+  .target > .first {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .target :global(.drop) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .target + .target {
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
+  }
+  .target .field {
+    height: var(--ctl);
+    min-width: 0;
+    font-size: var(--text-sm);
+  }
+
+  .amount {
+    display: grid;
+    grid-template-columns: auto minmax(3rem, 1fr) auto;
     align-items: center;
     gap: var(--sp-1);
   }
-
-  select,
-  .num {
-    height: 28px;
-    padding: 0 var(--sp-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font: inherit;
-    font-size: var(--text-sm);
+  .amount.range {
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  }
+  .amount .field {
+    width: 100%;
+    padding-left: var(--sp-2);
   }
   .num {
-    width: 4.5rem;
+    padding-right: var(--sp-2);
     font-variant-numeric: tabular-nums;
   }
-  select:focus,
-  .num:focus {
-    outline: none;
-    border-color: var(--accent);
+  .target :global(.period .seg-opt) {
+    padding: 0 var(--sp-1);
   }
 
-  .metric {
-    max-width: 100%;
-  }
-  .target + .target {
-    padding-top: var(--sp-2);
-    border-top: 1px solid var(--border);
-  }
-
-  .tiny label,
-  .karma label {
-    display: inline-flex;
+  .tiny,
+  .karma {
+    display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-2);
+  }
+  .tiny .field {
+    width: 6rem;
+  }
+  .karma .field {
+    flex: 1;
+    width: auto;
   }
 
-  .and,
   .word {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
   }
 
-  .line :global(.drop) {
-    margin-left: auto;
-  }
-
   .reads {
-    margin: 2px 0 0;
+    margin: 0;
     color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
 
   .add {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
     align-self: flex-start;
-    height: var(--ctl-sm);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  .add:hover {
-    color: var(--fg);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* Fields and buttons a finger can hit. The line already wraps, so what does
-     not fit beside the others goes under them. */
-  :global([data-phone]) .line {
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) select,
-  :global([data-phone]) .num {
+  :global([data-phone]) .target .field {
     height: 44px;
-    padding: 0 var(--sp-2);
     font-size: var(--text-md);
   }
-  :global([data-phone]) .num {
-    width: 5.5rem;
+  :global([data-phone]) .target :global(.seg-opt) {
+    min-height: 40px;
   }
   :global([data-phone]) .add {
     min-height: 44px;
-    font-size: var(--text-base);
   }
-  :global([data-phone]) .and,
   :global([data-phone]) .word,
   :global([data-phone]) .reads {
     font-size: var(--text-sm);

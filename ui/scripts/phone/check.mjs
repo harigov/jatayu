@@ -207,6 +207,8 @@ export function inspect() {
       const ar = a.getBoundingClientRect()
       if (r.right <= ar.left + 1 || r.left >= ar.right - 1) return null
       const scrolls = /(auto|scroll)/.test(s.overflowX)
+      // Wholly inside a box that is itself off the side: not what cuts it.
+      if (!scrolls && r.left >= ar.left - 1 && r.right <= ar.right + 1) continue
       if (scrolls && ar.height < 150) return null
       // A board's columns go off the side by design, however tall it is.
       if (scrolls && a.classList.contains('board')) return null

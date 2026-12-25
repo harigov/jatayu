@@ -36,6 +36,7 @@
   import type { FileEntry, FileSort } from '../../lib/types'
   import FileThumb from './FileThumb.svelte'
   import Icon from '../ui/Icon.svelte'
+  import Symbol from '../ui/Symbol.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
 
   const ROW = 52
@@ -360,7 +361,7 @@
               dropInto(e, folder.path)
             }}
           >
-            <span class="pic folder-icon"><Icon name="folder" size={20} /></span>
+            <span class="pic folder-icon"><Symbol name="folder" size={20} /></span>
             <span class="main">
               {#if renaming === cell.key}
                 <input
@@ -441,12 +442,17 @@
                   ><Icon name="alert" size={14} /></span
                 >
               {/if}
-              {#if file.favourite}
+              <!-- One mark for both, as on a tile: see `FilesGrid`. -->
+              {#if file.rating}
+                <span
+                  class="mark rated"
+                  class:fave={file.favourite && files.view !== 'favourites'}
+                  title="{file.rating} of 5{file.favourite ? ', favorite' : ''}"
+                  ><Icon name="star" size={13} filled />{file.rating}</span
+                >
+              {:else if file.favourite && files.view !== 'favourites'}
                 <span class="mark star" title="Favorite"><Icon name="star" size={13} filled /></span
                 >
-              {/if}
-              {#if file.rating}
-                <span class="mark" title="{file.rating} of 5">{file.rating}★</span>
               {/if}
               {#if file.storage.kind === 'sealed'}
                 <span class="mark" title="Encrypted"><Icon name="lock" size={13} /></span>
@@ -622,7 +628,11 @@
     font-weight: 500;
     color: var(--fg-subtle);
   }
-  .mark.star {
+  .mark.rated {
+    gap: 2px;
+  }
+  .mark.star,
+  .mark.fave :global(svg) {
     color: var(--star);
   }
   .mark.bad {

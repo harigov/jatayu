@@ -3,6 +3,7 @@
 @import './themes.css';
 @import './scenes.css';
 @import './charts.css';
+@import './controls.css';
 @import './settings.css';
 
 /* ── Reset ─────────────────────────────────────────────────────────────── */
@@ -644,6 +645,21 @@ textarea.field-quiet {
 .list-row.sel {
   background: var(--bg-selected);
 }
+/* A list of them in a page's column hangs the rows' padding outside it, so
+   their words stand under the title. No further out than the least margin a
+   page has: past that, the page would scroll sideways. */
+.hung-rows {
+  /* Less on the side the scrollbar is on, which has part of the margin. */
+  --hang: min(var(--sp-3), calc(var(--sp-4) - var(--scrollbar-w)));
+  margin: 0 calc(-1 * var(--hang)) 0 calc(-1 * var(--sp-3));
+  padding: 0;
+  list-style: none;
+}
+.hung-rows.hung-rows > .list-row {
+  width: 100%;
+  margin-inline: 0;
+  padding-right: var(--hang);
+}
 
 /* ── Downloadable models ───────────────────────────────────────────────
    One row per model that runs on this computer -- the speech and decision
@@ -1262,26 +1278,51 @@ kbd {
   background: var(--bg);
 }
 
-/* A page's one column: its cards one under another, centred at the reading
-   width and scrolled clear of the floating button. Put `page-column` beside
-   the screen's own class, inside its `.scroll`. A screen that wants the cards
-   closer says `gap` in its own rule. Not for a page that is wider, a grid, or
-   one that fills the pane's height: those write their own. */
+/* A page that is one column, on the element that holds its title row and its
+   content: both take their sides from `--page-pad`, so the title, the row's
+   buttons and the cards share two edges at any width. A page that fills its
+   pane -- a calendar, a wall of covers, a list beside what is open -- leaves
+   the class off, and its title keeps the pane's own margin. The scrollbar is
+   inside the margin of what scrolls (`--scrollbar-w`), not beside it. */
+.column-page {
+  --page-pad: max(var(--sp-4), calc((100% - var(--page-w)) / 2));
+}
+/* Over a narrow column the title row ends where the column does, so that its
+   buttons stand over what they are for. */
+.column-page:has(.page-column.narrow) {
+  --page-end: max(var(--page-pad), calc(100% - var(--page-pad) - var(--page-narrow)));
+}
+
+/* The column itself: its cards one under another. Put `page-column` beside the
+   screen's own class, straight inside its `.scroll`, somewhere in a
+   `.column-page`. A screen that wants the cards closer says `gap` in its own
+   rule; `narrow` is for a form, settings and lists of names and values. */
+.scroll:has(> .page-column) {
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
 .page-column {
-  max-width: var(--page-w);
-  margin: 0 auto;
-  padding: var(--sp-2) var(--sp-6) var(--fab-clear);
+  --page-side: max(var(--sp-4), calc((100% + var(--scrollbar-w) - var(--page-w)) / 2));
+  padding: var(--sp-2) calc(var(--page-side) - var(--scrollbar-w)) var(--fab-clear) var(--page-side);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
+  gap: var(--sp-4);
+}
+.page-column.narrow > :not(.sr-only) {
+  width: 100%;
+  max-width: var(--page-narrow);
+}
+[data-phone] .page-column {
+  padding-inline: var(--sp-3);
+  gap: var(--sp-3);
 }
 
 .page-card {
   padding: var(--sp-4) var(--sp-5) var(--sp-5);
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-line);
   border-radius: var(--radius-lg);
   background: var(--bg-raised);
-  box-shadow: var(--edge);
+  box-shadow: var(--card-edge);
 }
 /* A card's name as the Overview's read: at body size in the text colour,
    not the faint small capitals of a section label, which left every card's
@@ -1335,6 +1376,40 @@ kbd {
     opacity: 0;
     transform: translateY(4px);
   }
+}
+@keyframes ky-grow-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+/* The page comes up under the sky the lock screen was, its cards one after
+   another. Once, after the password, and never on the way between pages.
+   The move is over before the class goes, so no card is left a layer. */
+@keyframes ky-land {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+[data-landing] .grid > .slot,
+[data-landing] .page-column > * {
+  animation: ky-land 360ms var(--ease) backwards;
+}
+[data-landing] :is(.grid, .page-column) > :nth-child(2) {
+  animation-delay: 35ms;
+}
+[data-landing] :is(.grid, .page-column) > :nth-child(3) {
+  animation-delay: 70ms;
+}
+[data-landing] :is(.grid, .page-column) > :nth-child(4) {
+  animation-delay: 105ms;
+}
+[data-landing] :is(.grid, .page-column) > :nth-child(5) {
+  animation-delay: 140ms;
+}
+[data-landing] :is(.grid, .page-column) > :nth-child(n + 6) {
+  animation-delay: 175ms;
 }
 .scrim {
   animation: ky-fade-in var(--fast) var(--ease);
@@ -1557,8 +1632,7 @@ kbd {
    under it and shows through a little, and the assistant's round button
    stands at its side, as tall as it is.
 
-   What scrolls leaves `--fab-clear` at its end, as it does for the button
-   on a desktop. What is pinned to the foot of a page -- a composer, a Save
+   What scrolls leaves `--fab-clear` at its end. What is pinned to the foot of a page -- a composer, a Save
    -- stands clear of the bar by `--bar-clear`, which is nothing on a desktop
    and nothing while the keyboard is up and the bar is away. */
 :root {
@@ -1570,8 +1644,16 @@ kbd {
   --bar-clear: 0px;
 }
 :root[data-phone] {
-  --bar-clear: calc(var(--bottombar-h) + var(--safe-bottom) + var(--floatbar-in));
+  /* Something playing is a strip over the bar (`PhoneStrip`), and all that
+     stands clear of the bar stands clear of it too. */
+  --strip: 0px;
+  --strip-h: 52px;
+  --strip-gap: 6px;
+  --bar-clear: calc(var(--bottombar-h) + var(--safe-bottom) + var(--floatbar-in) + var(--strip));
   --fab-clear: calc(var(--bar-clear) + var(--sp-3));
+}
+:root[data-phone][data-player]:not([data-keyboard]) {
+  --strip: calc(var(--strip-h) + var(--strip-gap));
 }
 :root[data-phone][data-keyboard] {
   --bar-clear: 0px;
@@ -1600,7 +1682,7 @@ kbd {
   position: fixed;
   inset: auto 0 0;
   z-index: 28;
-  height: calc(var(--bar-clear) + var(--sp-4));
+  height: calc(var(--bar-clear) + 28px);
   /* Two, one on the other: a page of cards is `--bg` over the stage, and in
      most themes that is a wash with nothing solid of its own. */
   background:

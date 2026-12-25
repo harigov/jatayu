@@ -11,6 +11,7 @@
   // own picker ("Choose on this iPhone…"): iOS hands back tokens only that
   // iPhone can read, so the choice stays on it and the list says only how
   // much was chosen. See docs/plans/phone.md.
+  import TimeField from '../../ui/TimeField.svelte'
   import { untrack } from 'svelte'
   import { phoneSync } from '../../../lib/phone/phonesync.svelte'
   import { screentime } from '../../../lib/screentime/screentime.svelte'
@@ -547,21 +548,9 @@
       />
       {#if draft.useWindow}
         <SettingRow label="Hours" child>
-          <input
-            class="field time"
-            type="time"
-            bind:value={draft.windowStart}
-            aria-label="From"
-            required
-          />
+          <TimeField bind:value={draft.windowStart} label="From" required />
           <span class="set-unit">to</span>
-          <input
-            class="field time"
-            type="time"
-            bind:value={draft.windowEnd}
-            aria-label="To"
-            required
-          />
+          <TimeField bind:value={draft.windowEnd} label="To" required />
         </SettingRow>
       {/if}
 
@@ -632,9 +621,6 @@
     overflow-wrap: anywhere;
   }
 
-  .field.time {
-    width: auto;
-  }
   /* The Apps field: what is chosen as chips, the box under them, and what
      the box finds as rows a press adds. */
   .apps {

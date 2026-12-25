@@ -109,6 +109,7 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | invitation: Accept, Maybe, Decline | an event somebody asks you to | |
 | note; entry | in Notes; the journal's page for a day | document, post |
 | area → goal → plan → task | part of life; what you want; how; the next step | purpose, role, pillar |
+| card; custom card | one of the boxes on Home or an app's Overview; one you make yourself, listed under **Your own** | widget, tile, panel |
 | tracker; habit; log | anything you count or measure; one you repeat, yes or no; to add to one | metric, stat, measure; record, track (as verbs) |
 | milestone | a mark reached in Karma or a goal | siddhi, badge |
 | shelf; item | a kind of thing in the Library; one of them | collection |

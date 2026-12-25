@@ -254,7 +254,7 @@ pub async fn estimate(
         context.push_str(&format!("Age: {age}.\n"));
     }
     if let Some(height) = profile.height_cm.filter(|h| h.is_finite() && *h > 0.0) {
-        context.push_str(&format!("Height: {height:.0} cm.\n"));
+        context.push_str(&format!("Height: {}.\n", units::height_text(height, &settings.units)));
     }
     if !latest.is_empty() {
         context.push_str("Recent readings (last 14 days):\n");

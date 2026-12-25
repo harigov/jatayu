@@ -37,6 +37,7 @@
   import { stocks } from '../../lib/money/stocks.svelte'
   import type { Stock, StockRow } from '../../lib/types'
   import LineChart from '../ui/charts/LineChart.svelte'
+  import Prop from '../ui/Prop.svelte'
   import Sparkline from '../ui/charts/Sparkline.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -121,7 +122,7 @@
 </script>
 
 <div class="stocks scroll">
-  <div class="page" class:split={!!open}>
+  <div class="page page-column" class:split={!!open}>
     {#if stocks.error}<p class="error wide" role="alert">{stocks.error}</p>{/if}
 
     {#if stocks.setup && !stocks.setup.configured}
@@ -291,49 +292,47 @@
             {/if}
           {/if}
 
-          <dl>
+          <div class="props">
             {#if open.yearHigh !== null && open.yearLow !== null}
-              <dt>Year high</dt>
-              <dd>{formatPrice(open.yearHigh, s.currency)}</dd>
-              <dt>Year low</dt>
-              <dd>{formatPrice(open.yearLow, s.currency)}</dd>
+              <Prop label="Year high"><span>{formatPrice(open.yearHigh, s.currency)}</span></Prop>
+              <Prop label="Year low"><span>{formatPrice(open.yearLow, s.currency)}</span></Prop>
             {/if}
             {#if s.shares}
-              <dt>You own</dt>
-              <dd>{sharesWords(s.shares)}</dd>
+              <Prop label="You own"><span>{sharesWords(s.shares)}</span></Prop>
               {#if open.value !== null}
-                <dt>Worth</dt>
-                <dd>{formatMoney(open.value, s.currency)}</dd>
+                <Prop label="Worth"><span>{formatMoney(open.value, s.currency)}</span></Prop>
               {/if}
               {#if s.cost != null}
-                <dt>Paid</dt>
-                <dd>{formatMoney(s.cost, s.currency)}</dd>
+                <Prop label="Paid"><span>{formatMoney(s.cost, s.currency)}</span></Prop>
               {/if}
               {#if open.gain !== null}
-                <dt>Gain</dt>
-                <dd>
-                  {@render delta(open.gain, gainWords(open.gain, s.cost ?? null, s.currency))}
-                </dd>
+                <Prop label="Gain">
+                  <span
+                    >{@render delta(
+                      open.gain,
+                      gainWords(open.gain, s.cost ?? null, s.currency),
+                    )}</span
+                  >
+                </Prop>
               {/if}
               {#if s.heldSince}
-                <dt>Held since</dt>
-                <dd>{shortDay(s.heldSince)}</dd>
+                <Prop label="Held since"><span>{shortDay(s.heldSince)}</span></Prop>
               {/if}
               {#if counted}
-                <dt>Counted in</dt>
-                <dd>{counted.name}</dd>
+                <Prop label="Counted in"><span>{counted.name}</span></Prop>
               {/if}
             {/if}
-            <dt>Tell me at</dt>
-            <dd>
-              {[
-                s.alertAbove != null ? `${formatPrice(s.alertAbove, s.currency)} or more` : '',
-                s.alertBelow != null ? `${formatPrice(s.alertBelow, s.currency)} or less` : '',
-              ]
-                .filter(Boolean)
-                .join(', ') || 'Not set'}
-            </dd>
-          </dl>
+            <Prop label="Tell me at">
+              <span>
+                {[
+                  s.alertAbove != null ? `${formatPrice(s.alertAbove, s.currency)} or more` : '',
+                  s.alertBelow != null ? `${formatPrice(s.alertBelow, s.currency)} or less` : '',
+                ]
+                  .filter(Boolean)
+                  .join(', ') || 'Not set'}
+              </span>
+            </Prop>
+          </div>
 
           <label class="check-row">
             <input
@@ -456,10 +455,6 @@
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     align-items: start;
-    gap: var(--sp-4);
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
   }
   .wide {
     grid-column: 1 / -1;
@@ -485,9 +480,7 @@
   }
   h2,
   p,
-  ul,
-  dl,
-  dd {
+  ul {
     margin: 0;
   }
   h2 {
@@ -619,28 +612,18 @@
     justify-content: space-between;
     gap: var(--sp-3);
   }
-  dl {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--sp-1) var(--sp-4);
-    font-size: var(--text-sm);
-  }
-  dt {
-    color: var(--fg-subtle);
-  }
-  dd {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-2);
   }
 
-  :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
+  /* Already in a card: the facts need no second one. */
+  :global([data-phone]) .detail .props {
+    border: 0;
+  }
+  :global([data-phone]) .detail .props :global(.prop) {
+    padding-inline: 0;
   }
   :global([data-phone]) .sub {
     font-size: var(--text-sm);

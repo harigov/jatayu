@@ -390,6 +390,7 @@ impl VoiceProfile {
         if self.samples == 0 {
             return String::new();
         }
+        let habits = self.habits();
         let mut lines: Vec<String> = Vec::new();
 
         match &self.greeting {
@@ -411,10 +412,26 @@ impl VoiceProfile {
             }
             None => lines.push("- Don't add a sign-off.".to_string()),
         }
+        if !habits.is_empty() {
+            lines.push(habits);
+        }
+        lines.join("\n")
+    }
+
+    /// [`Self::style_guide`] without how they open and close, for a message whose
+    /// first and last lines have been worked out for the person it is to
+    /// ([`super::frame`]): an average over everybody they write to says "no
+    /// greeting" of somebody who greets their clients and not their sister.
+    pub fn habits(&self) -> String {
+        if self.samples == 0 {
+            return String::new();
+        }
+        let mut lines: Vec<String> = Vec::new();
         if self.median_words > 0 {
             lines.push(format!(
-                "- Their emails are usually about {} words. That is typical, not a limit: say \
-                 everything the message needs, and never cut a reply so short it reads curt.",
+                "- Their emails are usually about {} words. That is typical, not a limit: stay \
+                 near it unless this one has more to answer, and never cut a reply so short it \
+                 reads curt.",
                 self.median_words
             ));
         }
@@ -1552,8 +1569,8 @@ mod tests {
 - Close with:
   Thanks,
   Sam
-- Their emails are usually about 40 words. That is typical, not a limit: say everything the \
-message needs, and never cut a reply so short it reads curt.
+- Their emails are usually about 40 words. That is typical, not a limit: stay near it unless \
+this one has more to answer, and never cut a reply so short it reads curt.
 - No exclamation marks.
 - No emoji.
 - Never use em dashes (—).

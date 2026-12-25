@@ -24,6 +24,7 @@
 //! refresher would fetch it from inside the person's network on a stranger's
 //! say-so.
 
+use super::discover;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
 use jatayu_core::Vault;
@@ -512,7 +513,9 @@ fn feed_hit(feed: FeedlyFeed) -> Option<FeedHit> {
     // Feedly's id for a feed is `feed/` and its address.
     let id = feed.feed_id?;
     let address = id.trim().strip_prefix("feed/").unwrap_or(id.trim());
-    let feed_url = kept_address(Some(address));
+    // Feedly goes on offering addresses that stopped working years ago; the
+    // ones known to have moved are offered where they are now.
+    let feed_url = kept_address(Some(discover::moved_to(address).unwrap_or(address)));
     if feed_url.is_empty() {
         return None;
     }
@@ -708,6 +711,16 @@ mod tests {
         assert_eq!(hits[1].site_url, "");
         assert_eq!(hits[1].icon, "https://storage.googleapis.com/site-assets/b");
         assert_eq!(hits[1].subscribers, None);
+    }
+
+    #[test]
+    fn a_hit_whose_feed_is_known_to_have_moved_carries_the_new_address() {
+        let found = answer(
+            r#"{"results":[{"feedId":"feed/http://www.forbes.com/healthcare/index.xml",
+                "title":"Forbes Healthcare"}]}"#,
+        );
+        let hits = feedly_hits(&found).unwrap();
+        assert_eq!(hits[0].feed_url, "https://www.forbes.com/healthcare/feed/");
     }
 
     #[test]

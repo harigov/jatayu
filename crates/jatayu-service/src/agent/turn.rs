@@ -914,7 +914,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     } else {
         unattended.is_some().then(|| {
             let mut context = scheduled_context(&reach, read_only, drafting.is_some());
-            if has_own_page(&vault, settings.now().date()) {
+            if has_own_page(&vault, settings.at(service.now()).date()) {
                 context.push_str(OWN_PAGE_TODAY);
             }
             context
@@ -935,7 +935,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     let described = match (&unattended_context, on_screen) {
         (None, Some(screen)) => {
             let zone = zone_name(&settings);
-            let today = settings.now().date();
+            let today = settings.at(service.now()).date();
             let withheld = withheld.clone();
             let acknowledgement = access.acknowledgement.clone();
             let (vault, service) = (vault.clone(), service.clone());
@@ -1023,7 +1023,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // follow-up to one, which are about something else. A chat in the app has
     // it too.
     let glance = (!nobody_watching && follow_up.is_none() && meta.drafting.is_none() && !read_only)
-        .then(|| today_at_a_glance(&vault, &settings.now()))
+        .then(|| today_at_a_glance(&vault, &settings.at(service.now())))
         .flatten();
     // What a turn that can type is told about it: nothing else in the turn
     // says the person is talking from another application's text field. See
@@ -1102,11 +1102,11 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // that ends one; a spoken turn outside a session says its reply is read
     // aloud instead.
     let note = if meta.in_voice_session() {
-        jatayu_assistant::prompt::spoken_turn_note(&settings.now(), &parts)
+        jatayu_assistant::prompt::spoken_turn_note(&settings.at(service.now()), &parts)
     } else if spoken {
-        jatayu_assistant::prompt::voice_message_turn_note(&settings.now(), &parts)
+        jatayu_assistant::prompt::voice_message_turn_note(&settings.at(service.now()), &parts)
     } else {
-        jatayu_assistant::prompt::turn_note(&settings.now(), &parts)
+        jatayu_assistant::prompt::turn_note(&settings.at(service.now()), &parts)
     };
 
     // The decision model's pick, if it made one in time: part of what the tools
@@ -1175,7 +1175,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             Arc::new(crate::documents::ToolDocuments::new(&service, state, vault.clone()))
         }),
         vault: vault.clone(),
-        today: settings.now().date(),
+        today: settings.at(service.now()).date(),
         tz: zone_name(&settings),
         conversation,
         assistant_provider: access.acknowledgement.clone(),

@@ -5,7 +5,7 @@
   // leave `onsave` out and take what is typed from `oninput`.
 
   import { untrack } from 'svelte'
-  import InfoTip from './InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   let {
     label = 'API key',

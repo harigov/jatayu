@@ -38,6 +38,7 @@ line below. When a later note replaces one, say so on both lines.
 | [time-sensitive-filing-glance.md](time-sensitive-filing-glance.md) | Time-sensitive tasks, automatic filing, the counts in the top bar                                   |
 | [panels-library.md](panels-library.md)                             | One catalogue of cards, and app pages made of them                                                  |
 | [layouts-in-vault.md](layouts-in-vault.md)                         | Those pages kept in the vault, and arranged by the assistant                                        |
+| [custom-cards.md](custom-cards.md)                                 | Cards of your own in HTML and CSS, on any of those pages, made by hand or by the assistant          |
 | [first-run-words-help.md](first-run-words-help.md)                 | The first run, the review of every word, and help                                                   |
 | [videos.md](videos.md)                                             | The two-minute videos: which there are, where they are shown, and how one is made                   |
 | [words.md](words.md)                                               | How Jatayu speaks: the voice, and one word for each thing. A rule for every change                  |
@@ -58,9 +59,12 @@ line below. When a later note replaces one, say so on both lines.
 | [jobs.md](jobs.md)                         | Long work in the background                                                                                          |
 | [watches.md](watches.md)                   | Work that sleeps and wakes, projects, and updates on both                                                            |
 | [briefs.md](briefs.md)                     | The morning, evening and weekly briefs                                                                               |
+| [whole-life-briefs.md](whole-life-briefs.md) | How a brief is chosen and worded: one list for work and home, kinds of day, house rules, and lines held to the facts |
 | [notices.md](notices.md)                   | One way for Jatayu to reach a person, on any device                                                                  |
 | [reminders.md](reminders.md)               | Reminders on tasks, and tasks the assistant gives itself                                                             |
 | [prompt-review.md](prompt-review.md)       | The house rules for prompts, and why. Each area's detail is in [prompt-review/](prompt-review/)                      |
+| [evals.md](evals.md)                       | Twelve made-up people with mail, calendars and answer keys; how drafts and briefs are scored; three rounds of fixes  |
+| [replies-ahead.md](replies-ahead.md)       | Suggested replies written when mail comes, with your notes, and on the reader's clock                                |
 | [pictures.md](pictures.md)                 | Pictures sent to the assistant                                                                                       |
 | [making-pictures.md](making-pictures.md)   | Pictures it makes                                                                                                    |
 | [making-documents.md](making-documents.md) | Documents, slides and spreadsheets it makes and changes                                                              |
@@ -160,6 +164,7 @@ line below. When a later note replaces one, say so on both lines.
 | -------------------------------------------------------- | --------------------------------------------------------- |
 | [phone.md](phone.md)                                     | App usage, the focus guard and health data on a phone     |
 | [phone-own-vault.md](phone-own-vault.md)                 | A phone that keeps the vault itself                       |
+| [iphone-calendars.md](iphone-calendars.md)               | The calendars already on an iPhone                        |
 | [phone-notifications.md](phone-notifications.md)         | Notifications in the phone app                            |
 | [phone-web-app.md](phone-web-app.md)                     | The web app on a phone: voice, notifications, calls       |
 | [app-lock.md](app-lock.md)                               | Face ID and fingerprint on a phone                        |
@@ -168,4 +173,5 @@ line below. When a later note replaces one, say so on both lines.
 | [multi-user.md](multi-user.md)                           | Several people on one server                              |
 | [self-hosting-container.md](self-hosting-container.md)   | A household's server in Docker                            |
 | [backup.md](backup.md)                                   | Sealed copies on a schedule                               |
+| [restore-in-app.md](restore-in-app.md)                   | Bringing a backup back, on a new computer or in Settings  |
 | [security-fixes-dec-2026.md](security-fixes-dec-2026.md) | What the December 2026 security review changed            |

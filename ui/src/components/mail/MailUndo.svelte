@@ -97,7 +97,19 @@
 
   /* Above the bar of apps, not behind it. */
   :global([data-phone]) .undo-pills {
-    bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--sp-4));
+    bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--strip, 0px) + var(--sp-4));
+  }
+  /* What went to Trash is at the end of the sentence, so it takes a second
+     line before any of it is cut. */
+  :global([data-phone]) .undo-pill {
+    border-radius: var(--radius-lg);
+  }
+  :global([data-phone]) .what {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
   }
   :global([data-phone]) .link {
     min-height: 44px;

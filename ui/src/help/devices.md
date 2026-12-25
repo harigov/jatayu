@@ -35,7 +35,7 @@ The phone keeps the address it was connected with. If you connected it before tu
 
 ## Starting on a phone alone
 
-**Start on this phone** keeps the vault on the phone. It is then the only copy, it can’t be moved to a computer later, and other devices can’t reach it. Nothing syncs between two vaults. If you use a computer, set up there first and connect the phone to it.
+**Start on this phone** keeps the vault on the phone. It is then the only copy, and other devices can’t reach it. To move it to a computer later, make a backup and [restore it there](help:backup). Nothing syncs between two vaults. If you use a computer, set up there first and connect the phone to it.
 
 A phone with its own vault does less than a computer: no meeting notes, no models running on the device and no browser control. Background work happens when the phone allows it, so it can be hours late. Set up [Backup](help:backup) early.
 

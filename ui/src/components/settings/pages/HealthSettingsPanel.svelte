@@ -35,7 +35,7 @@
   import HealthSettingsYou from '../parts/HealthSettingsYou.svelte'
   import HealthSources from '../../health/HealthSources.svelte'
   import SubTabs from '../../ui/SubTabs.svelte'
-  import InfoTip from '../InfoTip.svelte'
+  import InfoTip from '../../ui/InfoTip.svelte'
 
   // Opened straight from Settings, before the app ever was, nothing here is
   // loaded: ask for it.

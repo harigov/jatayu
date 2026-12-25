@@ -140,7 +140,8 @@ enum HealthTypes {
   /// the correlation type fails. Medication types are deliberately left out:
   /// they use per-object authorization separately, and putting them in this
   /// set would fail the whole request. Workout routes are included so people
-  /// upgrading are prompted for the new kind.
+  /// upgrading are prompted for the new kind. So are birth date and sex, which
+  /// fill in the profile the person would otherwise type (`readProfile`).
   static let readSet: Set<HKObjectType> = {
     var set = Set<HKObjectType>()
     for kind in all {
@@ -148,6 +149,8 @@ enum HealthTypes {
       set.insert(kind.type as HKObjectType)
     }
     set.insert(HKSeriesType.workoutRoute())
+    set.insert(HKCharacteristicType(.dateOfBirth))
+    set.insert(HKCharacteristicType(.biologicalSex))
     return set
   }()
 }
@@ -161,6 +164,10 @@ struct HealthCursor: Codable {
   /// can arrive after the workout that owns them.
   var routeFirstMs: Int64? = nil
   var routeAnchor: String? = nil
+  /// Who the person is has been sent: it is sent once, with the first read
+  /// that finds any of it, and again after the person was asked what the app
+  /// may read.
+  var profileSent: Bool? = nil
 
   /// How far back the first read goes, as Health Connect does on Android.
   static let firstWindow: TimeInterval = 30 * 24 * 60 * 60
@@ -203,6 +210,9 @@ struct HealthCursor: Codable {
     }
     if pending.contains("routes") {
       cursor.routeAnchor = nil
+    }
+    if pending.contains("profile") {
+      cursor.profileSent = nil
     }
     UserDefaults.standard.removeObject(forKey: pendingKey)
     return true
@@ -252,6 +262,15 @@ struct HealthCursor: Codable {
     cursor.routeAnchor = nil
     save(cursor)
     markPending("routes")
+  }
+
+  /// Send who the person is again: they were just asked what the app may
+  /// read, and may have allowed it now.
+  static func clearProfile() {
+    var cursor = current()
+    cursor.profileSent = nil
+    save(cursor)
+    markPending("profile")
   }
 
   /// Clear only "medications" or "routes" (the phone's "send again" actions).
@@ -373,12 +392,22 @@ struct PhoneWorkoutOut: Encodable {
   let externalId: String
 }
 
+/// `PhoneProfile`: what is not set or not allowed is left out.
+struct PhoneProfileOut: Encodable {
+  var sex: String?
+  var birthDate: String?
+  var heightCm: Double?
+
+  var isEmpty: Bool { sex == nil && birthDate == nil && heightCm == nil }
+}
+
 /// `PhoneHealthBatch`.
 struct PhoneHealthBatchOut: Encodable {
   var platform = "ios"
   var records: [PhoneRecordOut] = []
   var workouts: [PhoneWorkoutOut] = []
   var doses: [PhoneDoseOut] = []
+  var profile: PhoneProfileOut? = nil
 }
 
 /// `jatayu_phone::HealthRead`.
@@ -422,6 +451,11 @@ extension PhonePlugin {
     var failures: [String] = []
     var answered = 0
     let medicationsAsked = HealthMedicationsAsked.known
+
+    if cursor.profileSent != true, let profile = await readProfile() {
+      batch.profile = profile
+      cursor.profileSent = true
+    }
 
     for kind in HealthTypes.all {
       if budget <= 0 {
@@ -560,6 +594,43 @@ extension PhonePlugin {
     }
     if allProcessed, let anchor = found.anchor, let text = HealthCursor.encode(anchor) {
       cursor.routeAnchor = text
+    }
+  }
+
+  /// Birth date, sex and height as Apple Health has them; nil when it has
+  /// none of the three, or the person did not allow them, which HealthKit
+  /// answers alike.
+  private func readProfile() async -> PhoneProfileOut? {
+    var out = PhoneProfileOut()
+    if let held = try? healthStore.biologicalSex() {
+      switch held.biologicalSex {
+      case .female: out.sex = "female"
+      case .male: out.sex = "male"
+      default: break
+      }
+    }
+    if let born = try? healthStore.dateOfBirthComponents(),
+      let year = born.year, let month = born.month, let day = born.day
+    {
+      out.birthDate = String(format: "%04d-%02d-%02d", year, month, day)
+    }
+    if let metres = await latestHeight() {
+      out.heightCm = metres * 100
+    }
+    return out.isEmpty ? nil : out
+  }
+
+  /// The newest height in Apple Health, in metres, however old.
+  private func latestHeight() async -> Double? {
+    await withCheckedContinuation { continuation in
+      let newest = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+      let query = HKSampleQuery(
+        sampleType: HKQuantityType(.height), predicate: nil, limit: 1, sortDescriptors: [newest]
+      ) { _, results, _ in
+        let sample = results?.first as? HKQuantitySample
+        continuation.resume(returning: sample?.quantity.doubleValue(for: HKUnit.meter()))
+      }
+      healthStore.execute(query)
     }
   }
 

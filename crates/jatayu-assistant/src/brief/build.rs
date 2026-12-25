@@ -1,5 +1,6 @@
 //! Gathering the digest from the vault.
 
+use super::markdown::rested_from_the_night;
 use super::*;
 use jatayu_core::Result;
 use jatayu_core::id::{
@@ -123,7 +124,7 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
             day = day.checked_add(Span::new().days(1)).map_err(out_of_range)?;
             let events = events_on(vault, day, &own, &zone);
             if wants(BriefSection::Week) {
-                d.week.push(week_day(day, &events));
+                d.week.push(week_day(day, &events, &zone));
             }
             later.extend(events);
         }
@@ -142,8 +143,7 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
     }
     if wants(BriefSection::Tasks) && task_list {
         let last = if kind == BriefKind::Weekly { until } else { ahead };
-        tasks(vault, ahead, last, today, &mut d);
-        d.time_sensitive = time_sensitive(vault, now.timestamp(), now.time_zone(), today);
+        tasks(vault, ahead, last, &mut d);
     }
     if wants(BriefSection::Review) {
         if kind == BriefKind::Weekly {
@@ -156,11 +156,13 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
         if extras.mail_accounts.is_empty() {
             d.gaps.push("mail: no mail account is shared with the assistant".into());
         } else {
-            d.mail = extras.follow_ups.iter().take(MAX_ITEMS).cloned().collect();
-            let (unread, listed) = unread_important(vault, &extras.mail_accounts, &d.mail);
+            d.mail = waiting_mail(&extras.follow_ups);
+            // Against every follow-up, so one that was cut does not come back
+            // as merely unread.
+            let (unread, listed) =
+                unread_important(vault, &extras.mail_accounts, &extras.follow_ups);
             d.unread_important = unread;
-            let room = MAX_ITEMS.saturating_sub(d.mail.len());
-            d.mail.extend(listed.into_iter().take(room));
+            d.mail.extend(listed);
         }
     }
     if wants(BriefSection::Weather) {
@@ -193,6 +195,9 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
     if wants(BriefSection::Growth) {
         d.growth = growth(vault, now, kind);
     }
+    // What the brief is about, and what the model words. The lists above are what the
+    // page draws.
+    super::choosing::choose(vault, spec, now, &extras, &mut d);
     Ok(d)
 }
 
@@ -668,7 +673,7 @@ fn shown(events: Vec<BriefEvent>) -> Vec<BriefEvent> {
 }
 
 /// Whether the person said no to `event`.
-fn declined(event: &jatayu_core::Event, own: &HashSet<String>) -> bool {
+pub(super) fn declined(event: &jatayu_core::Event, own: &HashSet<String>) -> bool {
     event.guests.iter().any(|g| {
         own.contains(&g.key()) && g.response == Some(jatayu_core::mail::AttendeeResponse::Declined)
     })
@@ -707,7 +712,7 @@ fn guest_names(event: &jatayu_core::Event, own: &HashSet<String>) -> Vec<String>
         .collect()
 }
 
-fn blocks_on(vault: &Vault, day: Date) -> Vec<BriefBlock> {
+pub(crate) fn blocks_on(vault: &Vault, day: Date) -> Vec<BriefBlock> {
     let Ok(blocks) =
         vault.blocks(&BlockQuery { from: Some(day), to: Some(day), ..Default::default() })
     else {
@@ -750,6 +755,9 @@ pub fn free_stretches(
         .filter(|e| !e.all_day && e.busy)
         .map(|e| (e.start, e.end))
         .chain(blocks.iter().map(|b| (b.start, b.end)))
+        // The hours after a night through are for sleeping it off, and
+        // calling them free has work planned into them.
+        .chain(rested_from_the_night(events, day, zone))
         .collect();
     busy.sort();
     let mut out = Vec::new();
@@ -928,80 +936,61 @@ fn people(
 
     // A thread from them waiting on a reply.
     for p in &mut people {
-        p.waiting_on_you = extras.follow_ups.iter().any(|t| {
-            t.waiting == MailWaiting::OnYou
-                && (t.with.to_ascii_lowercase().contains(&p.email) && !p.email.is_empty()
-                    || t.with.eq_ignore_ascii_case(&p.name))
-        });
+        p.waiting_on_you =
+            extras.follow_ups.iter().any(|t| t.waiting == MailWaiting::OnYou && is_with(t, p));
     }
     people
 }
 
-/// What is due from `ahead` to `last`, and what was due before today.
-fn tasks(vault: &Vault, ahead: Date, last: Date, today: Date, d: &mut BriefDigest) {
-    let open: Vec<TaskStatus> = TaskStatus::ALL.into_iter().filter(|s| s.is_open()).collect();
-    let mine = |t: &jatayu_core::Task| t.assignee == jatayu_core::task::Assignee::Owner;
-    let due = vault
-        .tasks(&TaskQuery {
-            due_from: Some(ahead),
-            due_to: Some(last),
-            statuses: open.clone(),
-            limit: Some(200),
-            ..Default::default()
-        })
-        .unwrap_or_default();
-    let mut due: Vec<_> = due.into_iter().filter(mine).collect();
-    // By day first -- for one day that changes nothing -- then by weight.
-    due.sort_by_key(|t| (t.due_date, std::cmp::Reverse(t.priority), t.due_time, t.sort_order));
-    d.due = due.iter().take(MAX_ITEMS).map(|t| task(vault, t)).collect();
+/// Whether `thread` is with `person`, by address or by name.
+pub(super) fn is_with(thread: &BriefThread, person: &BriefPerson) -> bool {
+    thread.with.to_ascii_lowercase().contains(&person.email) && !person.email.is_empty()
+        || thread.with.eq_ignore_ascii_case(&person.name)
+}
 
+/// The most tasks due in its week a weekly brief lists. A day's list is cut at
+/// [`MAX_ITEMS`]; cut a week there and its later days are simply not in it.
+const MAX_WEEK_DUE: usize = 24;
+
+/// What is due from `ahead` to `last`, and what was due before.
+fn tasks(vault: &Vault, ahead: Date, last: Date, d: &mut BriefDigest) {
+    let open: Vec<TaskStatus> = TaskStatus::ALL.into_iter().filter(|s| s.is_open()).collect();
+    let between = |from: Option<Date>, to: Date, limit: u32| {
+        let found = vault
+            .tasks(&TaskQuery {
+                due_from: from,
+                due_to: Some(to),
+                statuses: open.clone(),
+                limit: Some(limit),
+                ..Default::default()
+            })
+            .unwrap_or_default();
+        let mut found: Vec<_> = found
+            .into_iter()
+            .filter(|t| t.assignee == jatayu_core::task::Assignee::Owner)
+            .collect();
+        // By day first -- for one day that changes nothing -- then by weight.
+        found
+            .sort_by_key(|t| (t.due_date, std::cmp::Reverse(t.priority), t.due_time, t.sort_order));
+        found
+    };
+    let mut due = between(Some(ahead), last, 200);
+    due.truncate(if d.kind == BriefKind::Weekly { MAX_WEEK_DUE } else { MAX_ITEMS });
     // Before the day the brief looks at: before today in the morning and the
     // weekly brief, and in the evening today's own that are still open too --
     // the one thing that slipped today is the thing to decide tonight.
-    let _ = today;
-    let overdue_before = ahead.checked_sub(Span::new().days(1)).ok();
-    let overdue = match overdue_before {
-        Some(before) => vault
-            .tasks(&TaskQuery {
-                due_to: Some(before),
-                statuses: open,
-                limit: Some(500),
-                ..Default::default()
-            })
-            .unwrap_or_default(),
-        None => Vec::new(),
+    let mut overdue = match ahead.checked_sub(Span::new().days(1)) {
+        Ok(before) => between(None, before, 500),
+        Err(_) => Vec::new(),
     };
-    let mut overdue: Vec<_> = overdue.into_iter().filter(mine).collect();
-    overdue.sort_by_key(|t| (t.due_date, std::cmp::Reverse(t.priority)));
     d.overdue_count = overdue.len() as u32;
-    d.overdue = overdue.iter().take(MAX_ITEMS / 2).map(|t| task(vault, t)).collect();
-}
-
-/// The person's time-sensitive tasks due in the next week, or overdue, as
-/// lines in the wording of their reminders, soonest deadline first.
-fn time_sensitive(
-    vault: &Vault,
-    now: Timestamp,
-    zone: &jiff::tz::TimeZone,
-    today: Date,
-) -> Vec<String> {
-    let Ok(week) = today.checked_add(Span::new().days(7)) else { return Vec::new() };
-    let found = vault
-        .tasks(&TaskQuery { has_due: Some(true), due_to: Some(week), ..TaskQuery::open() })
-        .unwrap_or_default();
-    let mut found: Vec<_> = found
-        .into_iter()
-        .filter(|t| t.time_sensitive && t.assignee == jatayu_core::task::Assignee::Owner)
-        .collect();
-    found.sort_by_key(|t| jatayu_core::deadline::deadline(t, zone));
-    found.truncate(MAX_ITEMS);
-    found
-        .iter()
-        .map(|t| {
-            let title = jatayu_core::hidden::strip_hidden(&t.title);
-            format!("{title}: {}", jatayu_core::deadline::describe(t, now, zone))
-        })
-        .collect()
+    // Which are listed: the weighty and the newly slipped. Oldest first alone
+    // kept what has been ignored for a month and dropped yesterday's.
+    overdue.sort_by_key(|t| (std::cmp::Reverse(t.priority), std::cmp::Reverse(t.due_date)));
+    overdue.truncate(MAX_ITEMS);
+    overdue.sort_by_key(|t| (t.due_date, std::cmp::Reverse(t.priority)));
+    d.due = due.iter().map(|t| task(vault, t)).collect();
+    d.overdue = overdue.iter().map(|t| task(vault, t)).collect();
 }
 
 fn task(vault: &Vault, t: &jatayu_core::Task) -> BriefTask {
@@ -1017,10 +1006,12 @@ fn task(vault: &Vault, t: &jatayu_core::Task) -> BriefTask {
     }
 }
 
-/// One day of the week ahead, from its events.
-fn week_day(day: Date, events: &[BriefEvent]) -> BriefDay {
+/// One day of the week ahead, from its events. An event still running from the
+/// night before is listed, and counted on the day it began and not again.
+fn week_day(day: Date, events: &[BriefEvent], zone: &TimeZone) -> BriefDay {
     let timed: Vec<&BriefEvent> = events.iter().filter(|e| !e.all_day).collect();
-    let busy: Vec<&&BriefEvent> = timed.iter().filter(|e| e.busy).collect();
+    let busy: Vec<&&BriefEvent> =
+        timed.iter().filter(|e| e.busy && e.start.to_zoned(zone.clone()).date() >= day).collect();
     BriefDay {
         date: Some(day),
         meetings: busy.len() as u32,
@@ -1134,7 +1125,8 @@ fn slipped(vault: &Vault, from: Date, to: Date, today: Date) -> Vec<String> {
             if let Some(due) = t.due_date {
                 let late = (today - due).get_days();
                 if late > 0 {
-                    line.push_str(&format!(" -- {late} day(s) late"));
+                    let on = due.strftime("%A %-d %B");
+                    line.push_str(&format!(" -- was due {on}, {late} day(s) late"));
                 }
             }
             line
@@ -1336,7 +1328,7 @@ fn goal_progress(vault: &Vault, today: Date, until: Date, zone: &TimeZone) -> Ve
             if open_in == 0 {
                 notes.push("no open tasks".into());
             } else if !lately {
-                notes.push(format!("nothing done in {STALLED_PROJECT_DAYS} days"));
+                notes.push(format!("no task ticked off in {STALLED_PROJECT_DAYS} days"));
             }
             under.push(if notes.is_empty() {
                 jatayu_core::hidden::strip_hidden(&project.name).into_owned()
@@ -1447,6 +1439,21 @@ fn meeting_notes_today(vault: &Vault, today: Date, now: &Zoned, zone: &TimeZone)
         .collect()
 }
 
+/// The most threads waiting on the person a digest lists, and the most they are
+/// waiting on. Separate, so that nothing they owe is ever dropped to make room
+/// for something they do not.
+const MAX_WAITING_ON_YOU: usize = 16;
+const MAX_WAITING_ON_THEM: usize = 5;
+
+/// The follow-ups a digest keeps, the person's turn first.
+fn waiting_mail(follow_ups: &[BriefThread]) -> Vec<BriefThread> {
+    let (mut yours, theirs): (Vec<_>, Vec<_>) =
+        follow_ups.iter().cloned().partition(|t| t.waiting == MailWaiting::OnYou);
+    yours.truncate(MAX_WAITING_ON_YOU);
+    yours.extend(theirs.into_iter().take(MAX_WAITING_ON_THEM));
+    yours
+}
+
 /// Unread Priority and Important threads in the accounts the assistant may
 /// read: how many, and the newest few not already listed as follow-ups.
 fn unread_important(
@@ -1467,24 +1474,27 @@ fn unread_important(
                 if already.contains(&t.id) {
                     continue;
                 }
-                let from = t
-                    .participants
-                    .first()
-                    .map(|a| if a.name.is_empty() { a.email.clone() } else { a.name.clone() })
-                    .unwrap_or_default();
-                out.push(BriefThread {
-                    thread_id: t.id,
-                    subject: jatayu_core::hidden::strip_hidden(&t.subject).into_owned(),
-                    with: from,
-                    waiting: MailWaiting::Unread,
-                    since: t.last_date,
-                });
+                out.push(unread_thread(t));
             }
         }
     }
     out.sort_by_key(|t| std::cmp::Reverse(t.since));
     out.truncate(MAX_ITEMS / 2);
     (count, out)
+}
+
+/// Mail not yet read, as a brief lists it.
+pub(super) fn unread_thread(t: &jatayu_core::mail::Thread) -> BriefThread {
+    let from = t.participants.first();
+    BriefThread {
+        thread_id: t.id,
+        subject: jatayu_core::hidden::strip_hidden(&t.subject).into_owned(),
+        with: from
+            .map(|a| if a.name.is_empty() { a.email.clone() } else { a.name.clone() })
+            .unwrap_or_default(),
+        waiting: MailWaiting::Unread,
+        since: t.last_date,
+    }
 }
 
 fn active_goals(vault: &Vault) -> Vec<String> {
@@ -1660,7 +1670,10 @@ fn stories(vault: &Vault, now: &Zoned) -> Vec<BriefStory> {
     out
 }
 
-fn purpose_label(vault: &Vault, purpose: Option<jatayu_core::purpose::Purpose>) -> String {
+pub(super) fn purpose_label(
+    vault: &Vault,
+    purpose: Option<jatayu_core::purpose::Purpose>,
+) -> String {
     match purpose {
         None => String::new(),
         Some(jatayu_core::purpose::Purpose::Area { id }) => {
@@ -1711,7 +1724,7 @@ pub fn weather_from(
         sunrise: hm(&day.sunrise),
         sunset: hm(&day.sunset),
         outlook: match kind {
-            BriefKind::Weekly => report
+            BriefKind::Weekly | BriefKind::Evening => report
                 .days
                 .iter()
                 .filter(|d| d.date > wanted)
@@ -1731,17 +1744,17 @@ pub fn weather_from(
 
 #[cfg(test)]
 mod tests {
+    use super::super::markdown::overlaps;
     use super::super::tests::at;
     use super::*;
-    use jatayu_core::id::{CalendarId, TaskId};
-    use jatayu_core::task::Priority;
+    use jatayu_core::id::CalendarId;
     use jiff::civil::date;
 
     #[test]
     fn the_growth_facts_are_in_the_digest_only_when_there_are_some() {
         let mut d = BriefDigest {
             kind: BriefKind::Weekly,
-            sections: vec![BriefSection::Growth],
+            extras: vec![BriefSection::Growth],
             ..Default::default()
         };
         assert!(!d.to_markdown().contains("One thing to try"));
@@ -1780,56 +1793,6 @@ mod tests {
             "{md}"
         );
         assert!(!md.contains("do not repeat"), "no instruction inside the fenced digest: {md}");
-    }
-
-    #[test]
-    fn a_time_sensitive_task_has_its_own_heading_and_is_not_under_due_today() {
-        let digest = BriefDigest {
-            kind: BriefKind::Morning,
-            day: Some(date(2026, 11, 24)),
-            zone: "UTC".into(),
-            sections: vec![BriefSection::Tasks],
-            time_sensitive: vec!["File taxes: Due in 3 days".into()],
-            ..Default::default()
-        };
-        let md = digest.to_markdown();
-        let (own, due) = md.split_once("Tasks due").expect("the due heading");
-        assert!(own.contains("Time-sensitive, due within the week"), "{md}");
-        assert!(own.contains("- File taxes: Due in 3 days"), "{md}");
-        assert!(!due.contains("File taxes"), "not listed under due today: {md}");
-        assert!(due.contains("Nothing due."), "{md}");
-    }
-
-    #[test]
-    fn a_time_sensitive_task_due_today_stays_in_the_digest_but_is_listed_once_in_the_prompt() {
-        let task = |title: &str, time_sensitive| BriefTask {
-            id: TaskId::new(),
-            title: title.into(),
-            due: Some(date(2026, 11, 24)),
-            due_time: None,
-            priority: Priority::None,
-            purpose: String::new(),
-            estimate_minutes: None,
-            time_sensitive,
-        };
-        let digest = BriefDigest {
-            kind: BriefKind::Morning,
-            day: Some(date(2026, 11, 24)),
-            ahead: Some(date(2026, 11, 24)),
-            zone: "UTC".into(),
-            sections: vec![BriefSection::Tasks],
-            time_sensitive: vec!["File taxes: Due today".into()],
-            due: vec![task("File taxes", true), task("Call Sam", false)],
-            overdue: vec![task("Renew passport", true)],
-            overdue_count: 1,
-            ..Default::default()
-        };
-        // The interface still draws it, flagged.
-        assert!(digest.due[0].time_sensitive && digest.overdue_count == 1);
-        let md = digest.to_markdown();
-        assert_eq!(md.matches("File taxes").count(), 1, "{md}");
-        assert!(md.contains("Call Sam"), "{md}");
-        assert!(!md.contains("Renew passport") && !md.contains("Overdue:"), "{md}");
     }
 
     fn goal(title: &str, notes: &str, horizon: Option<Date>) -> jatayu_core::purpose::Goal {
@@ -1880,7 +1843,7 @@ mod tests {
             kind: BriefKind::Weekly,
             day: Some(date(2026, 11, 22)),
             zone: "UTC".into(),
-            sections: vec![BriefSection::Review, BriefSection::Goals],
+            extras: vec![BriefSection::Review, BriefSection::Goals],
             karma_today: Some(14),
             areas_last_week: vec!["Work: 31 h actual (35 h planned)".into(), "Fun: nothing".into()],
             slipped: vec!["Send the contract (for Ship the book) -- 4 day(s) late".into()],
@@ -1901,7 +1864,7 @@ mod tests {
         // Not said in the evening or the morning, which never fill them.
         let evening = BriefDigest {
             kind: BriefKind::Evening,
-            sections: vec![BriefSection::Review],
+            extras: vec![BriefSection::Review],
             meeting_notes: vec!["\"Design sync\" (note note_1)".into()],
             ..Default::default()
         };
@@ -1914,7 +1877,8 @@ mod tests {
 
     #[test]
     fn the_podcast_ranks_stories_by_what_matters_to_them_and_repeats_only_the_main_point() {
-        let one = instructions(&BriefSpec::new(BriefKind::Podcast), "Sam");
+        let sam = BriefDigest { first_name: "Sam".into(), ..Default::default() };
+        let one = instructions(&BriefSpec::new(BriefKind::Podcast), &sam);
         assert!(one.contains("from what matters most to them -- their work, their goals"), "{one}");
         assert!(one.contains("to what matters least, never source by source"));
         assert!(
@@ -1980,42 +1944,40 @@ mod tests {
         assert_eq!(free[0].end, at(day, 20, 0));
     }
 
-    #[test]
-    fn the_week_ahead_reads_a_line_a_day() {
-        let day = date(2026, 11, 23);
-        let digest = BriefDigest {
-            kind: BriefKind::Weekly,
-            day: Some(date(2026, 11, 22)),
-            until: Some(date(2026, 11, 29)),
-            zone: "UTC".into(),
-            sections: vec![BriefSection::Week],
-            week: vec![
-                week_day(day, &[event(day, (10, 0), (11, 0))]),
-                BriefDay { date: Some(date(2026, 11, 24)), ..Default::default() },
-            ],
-            ..Default::default()
-        };
-        let md = digest.to_markdown();
-        assert!(md.contains("- Monday 23 November: 1 meeting(s), 1 hour; 10:00 Meeting"), "{md}");
-        assert!(md.contains("- Tuesday 24 November: nothing on"), "{md}");
+    /// A night shift from `day` at 19:00 to 07:30 the next morning.
+    fn night(day: Date) -> BriefEvent {
+        let mut shift = event(day, (19, 0), (20, 0));
+        shift.title = "Night shift".into();
+        shift.end = at(day.tomorrow().unwrap(), 7, 30);
+        shift
     }
 
     #[test]
-    fn the_digest_lists_only_the_sections_asked_for() {
-        let day = date(2026, 11, 21);
-        let digest = BriefDigest {
-            kind: BriefKind::Morning,
-            day: Some(day),
-            ahead: Some(day),
-            zone: "UTC".into(),
-            sections: vec![BriefSection::Schedule],
-            events: vec![event(day, (9, 0), (10, 0))],
-            ..Default::default()
-        };
-        let md = digest.to_markdown();
-        assert!(md.contains("09:00\u{2013}10:00 Meeting"), "{md}");
-        assert!(!md.contains("## Mail"));
-        assert!(md.contains("In meetings: 1 meeting(s), 1 hour in all."));
+    fn a_night_is_counted_once_and_not_followed_by_free_time() {
+        let (monday, tuesday) = (date(2026, 11, 16), date(2026, 11, 17));
+        let free =
+            free_stretches(&[night(monday)], &[], tuesday, &TimeZone::UTC, at(monday, 17, 0));
+        assert_eq!(free[0].start, at(tuesday, 14, 30), "{free:?}");
+        let line = week_day(tuesday, &[night(monday)], &TimeZone::UTC);
+        assert_eq!((line.meetings, line.minutes), (0, 0));
+    }
+
+    #[test]
+    fn overlapping_events_are_named_in_a_pair() {
+        let day = date(2026, 11, 17);
+        let mut a = event(day, (8, 30), (9, 30));
+        a.title = "Review".into();
+        a.clash = true;
+        let mut b = event(day, (9, 0), (9, 45));
+        b.title = "Staffing".into();
+        b.clash = true;
+        assert_eq!(
+            overlaps(&[a, b], &TimeZone::UTC),
+            vec![
+                "\u{201c}Review\u{201d} and \u{201c}Staffing\u{201d} overlap, 9:00 am to 9:30 am"
+                    .to_string()
+            ]
+        );
     }
 
     // ---- the daily podcast ----------------------------------------------

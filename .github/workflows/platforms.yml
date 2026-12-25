@@ -10,6 +10,8 @@
 # A workflow of its own, rather than more jobs in `check.yml`, so a break on a
 # Mac reads as one at a glance, and so it can be run by itself.
 #
+# A Mac job GitHub had no Mac for is run again by `retry-runners.yml`.
+#
 # Cost: standard runners only, free on public repositories -- see the note at
 # the top of `release.yml`. They are slow, mostly because llama.cpp is compiled
 # from source on macOS and Windows. Only the cargo registry is cached, not
@@ -116,30 +118,22 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked -p jatayu-app --all-targets -- -D warnings
 
-  # What the clippy above cannot say: that the Swift links, and that a Mac says
-  # a sentence and hears it back. Small and quick -- none of the app is in it.
-  apple-speech:
-    name: Apple's recogniser and voices
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Rust toolchain
-        run: |
-          set -euo pipefail
-          rustup toolchain install --profile minimal --no-self-update
-          rustc --version
-          xcodebuild -version
-          sw_vers
-
-      - name: Say a sentence and hear it
+      # What the clippy above cannot say: that the Swift links, and that a Mac
+      # says a sentence and hears it back. Small and quick -- none of the app is
+      # in it -- and here rather than in a job of its own because GitHub is
+      # short of Macs, and each job is one more to wait for.
+      - name: Apple's recogniser and voices say a sentence and hear it
+        if: ${{ !cancelled() && matrix.name == 'macos' }}
         env:
           MACOSX_DEPLOYMENT_TARGET: "12.0"
           # With the dictation recogniser: the newer one does not run on these
           # virtual machines, so it is tried only on somebody's own Mac.
           JATAYU_MUST_HEAR: "1"
-        run: cargo test --locked -p jatayu-apple-speech -- --nocapture
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sw_vers
+          cargo test --locked -p jatayu-apple-speech -- --nocapture
 
   ios:
     name: iOS

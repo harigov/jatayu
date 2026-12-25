@@ -13,10 +13,11 @@
   // Whether a block was a plan or time spent is not drawn: no calendar
   // draws that, and the clock decides it anyway (`Vault::settle_blocks`).
   //
-  // Overlapping things are packed into lanes by `packLanes`, so two clashing
-  // meetings each take half the column and an unrelated one later in the day
-  // is untouched.
+  // Overlapping things are packed into lanes by `packLanes` in a day, so two
+  // clashing meetings each take half the column and an unrelated one later is
+  // untouched. A week column is too narrow for that and uses `cascade`.
 
+  import { untrack } from 'svelte'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { calendar, DEFAULT_BLOCK_MINUTES, type Slot } from '../../lib/calendar/calendar.svelte'
   import { dateFormat, formatMinutes, hourLabel, timeOfDay } from '../../lib/format'
@@ -40,10 +41,12 @@
     snap,
     todayIso,
   } from '../../lib/time'
+  import { cascade } from '../../lib/calendar/week-layout'
   import { dayDropTarget, startDayMove } from '../../lib/calendar/day-move'
   import { phone } from '../../lib/phone/phone.svelte'
   import type { CalendarEvent, Proposal, TimeBlock } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
+  import Symbol from '../ui/Symbol.svelte'
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
   import TrackerIcon from '../trackers/TrackerIcon.svelte'
 
@@ -67,11 +70,10 @@
    */
   const DRAG_SLOP = 4
   /**
-   * How tall a slot must be to stack its start time over its title, and to
+   * How tall a slot must be to put its start time under its title, and to
    * hold one line with the usual padding round it. Below the first -- 30
-   * minutes is 23px -- the stack pushed the title out of the bottom of the
-   * box and left nothing in it but a time; below the second -- 15 minutes is
-   * 11.5px -- even the time was cut in half.
+   * minutes is 23px -- there is room for the title alone; below the second --
+   * 15 minutes is 11.5px -- even that needs the padding gone.
    */
   const TWO_LINES = 34
   const ONE_LINE = 21
@@ -159,15 +161,17 @@
     slot: Slot
     top: number
     height: number
-    left: number
-    width: number
+    /** CSS lengths: a week's inset is pixels of a column of any width. */
+    left: string
+    width: string
+    /** The width while selected, where a later lane stands over its edge. */
+    clear?: string
   }
 
-  /** Most side-by-side lanes a week column draws. A fourth would be a sliver
-   *  with no room for a title, so the rest are folded into a "+N" chip. */
-  const MAX_LANES = 3
+  /** How far a later start is set in over an earlier one, in a week. */
+  const INSET = 12
 
-  /** The chip standing for what a crowded cluster does not show. */
+  /** The chip standing for what a crowded column does not show. */
   interface More {
     key: string
     top: number
@@ -176,45 +180,47 @@
 
   function layout(iso: string): { placed: Placed[]; more: More[] } {
     const slots = calendar.slotsOn(iso).filter((s) => !isDragging(s))
+    const box = (slot: Slot) => ({
+      slot,
+      top: (slot.start / 60) * HOUR,
+      height: Math.max(((slot.end - slot.start) / 60) * HOUR, (MIN_BLOCK_MINUTES / 60) * HOUR),
+    })
     // One day is a wide column, so every lane fits and nothing is folded. A
-    // week folds, and the day view is where the folded ones can be read.
-    const cap = days.length > 1 ? MAX_LANES : Infinity
-    const placed: Placed[] = []
-    const hidden: Slot[] = []
-    for (const { item: slot, lane, lanes } of packLanes(
-      slots.map((s) => ({ ...s, start: s.start, end: s.end })),
-    )) {
-      if (lane >= cap) {
-        hidden.push(slot)
-        continue
-      }
-      const shown = Math.min(lanes, cap)
-      const height = Math.max(
-        ((slot.end - slot.start) / 60) * HOUR,
-        (MIN_BLOCK_MINUTES / 60) * HOUR,
-      )
-      // Lanes overlap slightly rather than tiling exactly: a 4% bleed lets
-      // three clashing meetings still show a sliver of the one behind,
-      // which is how you notice there are three.
-      const width = shown === 1 ? 100 : 100 / shown + 4
-      placed.push({
-        slot,
-        top: (slot.start / 60) * HOUR,
-        height,
-        left: (lane * (100 - width)) / Math.max(1, shown - 1),
-        width,
+    // week cascades, and the day view is where what it folds can be read.
+    if (days.length === 1) {
+      const placed = packLanes(slots).map(({ item, lane, lanes }) => {
+        // Lanes overlap slightly rather than tiling exactly: a 4% bleed lets
+        // three clashing meetings still show a sliver of the one behind.
+        const width = lanes === 1 ? 100 : 100 / lanes + 4
+        const left = (lane * (100 - width)) / Math.max(1, lanes - 1)
+        // Where the next lane starts, for the selected block: raised over it,
+        // it must not cover the start of that one's name.
+        const clear = lane < lanes - 1 ? `${(100 - width) / (lanes - 1)}%` : undefined
+        return { ...box(item), left: `${left}%`, width: `${width}%`, clear }
       })
+      return { placed, more: [] }
     }
+    const { placed, hidden } = cascade(slots)
     // One chip per run of overlapping hidden things, at the run's start.
     const more: More[] = []
     let end = -Infinity
-    for (const slot of hidden.sort((a, b) => a.start - b.start)) {
+    for (const slot of hidden) {
       const last = more[more.length - 1]
       if (last && slot.start < end) last.count++
       else more.push({ key: slot.key, top: (slot.start / 60) * HOUR, count: 1 })
       end = Math.max(end, slot.end, slot.start + MIN_BLOCK_MINUTES)
     }
-    return { placed, more }
+    return {
+      placed: placed.map(({ item, depth, lane, lanes }) => {
+        const inset = `${depth * INSET}px`
+        return {
+          ...box(item),
+          left: `calc(${inset} + (100% - ${inset}) * ${lane} / ${lanes})`,
+          width: `calc((100% - ${inset}) / ${lanes})`,
+        }
+      }),
+      more,
+    }
   }
 
   /** Is this slot the one currently under the pointer? It is drawn as the draft. */
@@ -591,18 +597,30 @@
     return minutesOfDay(new Date())
   })
 
-  // Open on the working day rather than at midnight: eight hours of empty
-  // grid above the first thing on the calendar is eight hours of scrolling.
+  // Open with now a third of the way down, where the day is behind and ahead
+  // of it; a window without today opens on its working day, not at midnight.
   //
   // Keyed on the window rather than on its contents, so booking an hour at
-  // seven in the morning does not yank the view back up to it.
-  let scrolledFor = $state('')
+  // seven in the morning does not yank the view back up to it. Today, pressed,
+  // scrolls there again, smoothly.
+  let scrolledFor = ''
+  let todaySeen = calendar.todayCount
   $effect(() => {
     const key = `${days[0]}:${days.length}`
-    if (!body || scrolledFor === key) return
+    const asked = calendar.todayCount
+    if (!body) return
+    const again = asked !== todaySeen
+    if (scrolledFor === key && !again) return
     scrolledFor = key
-    const first = Math.min(...days.flatMap((d) => calendar.slotsOn(d).map((s) => s.start)), 8 * 60)
-    body.scrollTop = Math.max(0, ((first - 30) / 60) * HOUR)
+    todaySeen = asked
+    const view = body
+    const top = untrack(() => {
+      if (days.includes(todayIso())) return (nowMinutes / 60) * HOUR - view.clientHeight / 3
+      const starts = days.flatMap((d) => calendar.slotsOn(d).map((s) => s.start))
+      return ((Math.min(...starts, 8 * 60) - 30) / 60) * HOUR
+    })
+    const smooth = again && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    view.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' })
   })
 </script>
 
@@ -632,12 +650,12 @@
           >
           <span class="daynum">{Number(iso.slice(8, 10))}</span>
         </button>
+        {#if calendar.hasEntry(iso)}
+          <span class="wrote" role="img" aria-label="Journal entry">
+            <Symbol name="notebook" size={13} />
+          </span>
+        {/if}
         <div class="daymeta">
-          {#if calendar.hasEntry(iso)}
-            <span class="wrote" role="img" aria-label="Journal entry on this day">
-              <Icon name="quote" size={11} weight={2} />
-            </span>
-          {/if}
           {#if booked > 0}
             <span class="tally" title="Time booked" aria-label="{formatMinutes(booked)} booked"
               >{formatMinutes(booked)}</span
@@ -766,7 +784,7 @@
                    still draggable to a new time -- see `onSlotPointerDown`. -->
               <div
                 class="slotwrap"
-                style="top: {p.top}px; height: {p.height}px; left: {p.left}%; width: {p.width}%"
+                style="top: {p.top}px; height: {p.height}px; left: {p.left}; width: {p.width}"
                 onpointerdown={(e) => onSlotPointerDown(e, p, iso)}
                 oncontextmenu={(e) => onSlotContextMenu(e, p.slot)}
               >
@@ -776,11 +794,15 @@
                   color={p.slot.color}
                   onopen={() => calendar.selectProposal(p.slot.proposal!)}
                 >
-                  <span class="slottime">{clockOf(p.slot.start)}</span>
                   <span class="slottitle">{p.slot.title}</span>
+                  <span class="slottime">{clockOf(p.slot.start)}</span>
                 </ProposalGhost>
               </div>
             {:else}
+              {@const picked = p.slot.block
+                ? calendar.selection?.kind === 'block' && calendar.selection.id === p.slot.block.id
+                : calendar.selection?.kind === 'event' &&
+                  calendar.selection.id === p.slot.event?.id}
               <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
               <div
                 class="slot {p.slot.kind}"
@@ -791,13 +813,10 @@
                 class:movable={p.slot.movable}
                 class:saving={p.slot.saving}
                 class:tight={p.height < ONE_LINE}
-                class:sel={p.slot.block
-                  ? calendar.selection?.kind === 'block' &&
-                    calendar.selection.id === p.slot.block.id
-                  : calendar.selection?.kind === 'event' &&
-                    calendar.selection.id === p.slot.event?.id}
-                style="top: {p.top}px; height: {p.height}px; left: {p.left}%; width: {p.width}%; --c: {p
-                  .slot.color}"
+                class:sel={picked}
+                style="top: {p.top}px; height: {p.height}px; left: {p.left}; width: {(picked &&
+                  p.clear) ||
+                  p.width}; --c: {p.slot.color}"
                 title={p.slot.saving
                   ? `Moving it on ${calendar.calendarOf(p.slot.event!.calendarId)?.name ?? 'its calendar'}…`
                   : `${p.slot.title} · ${clockOf(p.slot.start)}`}
@@ -821,16 +840,14 @@
                     <span class="slottitle">{p.slot.title} · {p.slot.subtitle}</span>
                   </span>
                 {:else if p.height < TWO_LINES}
-                  <!-- Too short to stack, so one line, title first: where
-                       the box sits on the grid already says when, and the
-                       time is the half the ellipsis can afford to take. -->
+                  <!-- Too short for two lines, so the title alone: where the
+                       box sits on the grid already says when. -->
                   <span class="oneline">
                     <span class="slottitle">{p.slot.title}</span>
-                    <span class="slottime">{clockOf(p.slot.start)}</span>
                   </span>
                 {:else}
-                  <span class="slottime">{clockOf(p.slot.start)}</span>
                   <span class="slottitle">{p.slot.title}</span>
+                  <span class="slottime">{clockOf(p.slot.start)}</span>
                   {#if p.height > 42 && p.slot.subtitle}
                     <span class="slotsub">{p.slot.subtitle}</span>
                   {/if}
@@ -892,11 +909,10 @@
               {#if pending.height < TWO_LINES}
                 <span class="oneline">
                   <span class="slottitle">{pending.title}</span>
-                  <span class="slottime">{clockOf(pending.start)}</span>
                 </span>
               {:else}
-                <span class="slottime">{pending.time}</span>
                 <span class="slottitle">{pending.title}</span>
+                <span class="slottime">{pending.time}</span>
               {/if}
               <span class="handle"></span>
             </div>
@@ -944,11 +960,12 @@
     flex: none;
   }
 
-  /* One grid for every day: the weekday and the booked hours on the first
-     line, the date under them, in the same place in all seven. */
+  /* One grid for every day: the date under its weekday, the journal's mark
+     beside the date, the booked hours at the right edge of the first line. */
   .dayhead {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-rows: 16px auto;
     align-content: start;
     column-gap: var(--sp-1);
     padding: var(--sp-2) var(--sp-1) var(--sp-1);
@@ -999,16 +1016,18 @@
 
   .daymeta {
     display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-    grid-column: 2;
+    justify-content: flex-end;
+    grid-column: 3;
     grid-row: 1;
     height: 16px;
     min-width: 0;
   }
   .wrote {
-    color: var(--fg-faint);
     display: flex;
+    align-self: center;
+    grid-column: 2;
+    grid-row: 2;
+    color: var(--fg-subtle);
   }
   .tally {
     white-space: nowrap;
@@ -1020,8 +1039,9 @@
      there is no room beside the weekday, so the hours go under the date. */
   @container (max-width: 84px) {
     .daymeta {
-      grid-column: 1;
+      grid-column: 1 / -1;
       grid-row: 3;
+      justify-content: flex-start;
       padding-left: var(--sp-1);
     }
   }
@@ -1201,9 +1221,6 @@
     outline: 1px solid var(--stage);
     cursor: pointer;
   }
-  .slot:hover {
-    z-index: 3;
-  }
   .slot.sel {
     outline: 2px solid var(--c);
     z-index: 4;
@@ -1238,6 +1255,13 @@
     cursor: grab;
     container-type: inline-size;
   }
+  /* A later start is laid over an earlier one, so a suggestion covers what
+     is under it and keeps a line of the page round itself. */
+  .slotwrap {
+    border-radius: var(--radius-sm);
+    background: var(--stage);
+    outline: 1px solid var(--stage);
+  }
   .slotwrap :global(.ghost) {
     height: 100%;
     box-sizing: border-box;
@@ -1256,17 +1280,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* The one-line form: the time trails the title, and drops to a line that is
-     not shown when there is no room for all of it. */
+  /* The one-line form: the title alone. */
   .oneline {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 6px;
     height: 15px;
     overflow: hidden;
   }
   .oneline .slottitle {
-    max-width: 100%;
+    display: block;
   }
   /* A narrow lane says the title only, cut off without an ellipsis, and the
      narrowest is just its bar and fill. The widths are of what is inside the

@@ -524,6 +524,30 @@
       ]
     },
     {
+      "command": "save_house_rules",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "tap_brief",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "apply_metadata",
       "events": [
         {
@@ -995,6 +1019,30 @@
           "idsLen": 0,
           "kind": "board",
           "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_custom_card",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "customCard",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_custom_card",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "customCard",
+          "op": "deleted",
           "origin": "local"
         }
       ]
@@ -1936,6 +1984,30 @@
           "idPresent": false,
           "idsLen": 0,
           "kind": "healthSample",
+          "op": "updated",
+          "origin": "phone-for-the-snapshot"
+        }
+      ]
+    },
+    {
+      "command": "choose_phone_calendars",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "calendar",
+          "op": "updated",
+          "origin": "phone-for-the-snapshot"
+        }
+      ]
+    },
+    {
+      "command": "record_phone_events",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "calendar",
           "op": "updated",
           "origin": "phone-for-the-snapshot"
         }

@@ -299,7 +299,8 @@ it is, so an app never draws a strip of its own:
 - **The order is fixed**: back (a desktop's; a phone's is in the top bar),
   listen, the main action, voice, the rest, ⋯. A slot the item has no use for
   is left out of the spec and drawn dimmed, so nothing after it moves.
-- **Icons alone.** The label is the tooltip and what is read out. An action
+- **One word.** The main action says its `word` ("Reply", "Join call"); the
+  others are icons, and the label is the tooltip and what is read out. An action
   with the same meaning has the same icon and id in every app: `delete` is
   `trash`, `done` is `tick`, `schedule` is `clock`, `edit` is `pencil`,
   `open` is `link`, `share` is `share`.
@@ -307,16 +308,22 @@ it is, so an app never draws a strip of its own:
   ways to do that same thing, under its chevron.
 - **`voice`** is the item's own speaking where it has some (Mail's reply);
   otherwise `askByVoice()`, which opens the assistant on it.
-- **`actions`** go in order of importance. Those that fit are drawn and the
-  rest are in the ⋯ with the rows of `more`, so nothing is lost. The item's
-  right-click menu will do for `more`: repeats are left out.
+- **`title`** and `detail` are what is open, on a desktop, where the page does
+  not say it: the pane is then the only row over it. On a phone the top bar has
+  them.
+- **`actions`** go in order of importance. A few are drawn (`MOST`: five beside a
+  page, three on a phone, listening and voice among them), what deletes never,
+  and the rest are in the ⋯ with the rows of `more`, so nothing is lost. The
+  item's right-click menu will do for `more`: repeats are left out. On a phone
+  the ⋯ also asks the assistant about the item.
 - **Ticked things**: `selected` is how many, `back` clears them.
 - On a phone the item's `inTopBar` then has only `back`, and a title where the
   page does not say its own name.
 - Forms are not items: a Save and a Cancel stay with the form, and in the top
   bar on a phone.
 
-The bar floats, so the page runs under it. What scrolls ends with
+The assistant's round button is only beside the app selector, so an open item's
+bar has the whole width. The bar floats, so the page runs under it. What scrolls ends with
 `--fab-clear` of room; what is pinned to the foot of a page stands
 `--bar-clear` above it. `scripts/action-pane.test.mjs` fails on a toolbar
 drawn anywhere else.
@@ -741,6 +748,13 @@ seconds and never hears the Play of a headset or the lock screen. The shell
 keeps their progress, goes on to the next and minds the sleep timer while the
 page sleeps. See [plans/native-player.md](plans/native-player.md).
 
+What is playing, a podcast or a page being read aloud, stands in a strip over the
+bottom bar (`PhoneStrip.svelte`): its name, play or pause, and closing it once it
+is paused; a tap on it opens the player. It is 52 pixels high, `--bar-clear`
+counts it while it is there, and nothing of it is in the top bar. It is away
+while the page on the screen is of the thing that plays, which has its own play
+and pause (`on-screen.svelte.ts`).
+
 In Jatayu opened in a phone's browser or from its home screen there is no such
 permission to ask for, and an iPhone may still suspend the page. The page says
 it plays and records (`navigator.audioSession`), and a conversation cut off
@@ -896,10 +910,10 @@ of `platforms.yml`, and have not been run. The three Screen Time extensions and
 the entitlements have never been built: their first build on a Mac is the first
 check they get, and Screen Time's parts need a real iPhone besides (below).
 
-## App usage, the focus guard and health data
+## App usage, the focus guard, health data and calendars
 
-Three things only the phone itself can see or do, which the vault on the
-computer then has like everything else:
+Four things only the phone itself can see or do, which the vault then has like
+everything else, whether a computer keeps it or the phone does:
 
 - **App usage** -- which apps were in front, from when to when -- sent to
   Screen time as a device of its own: the phone's maker and model (or "An
@@ -911,17 +925,22 @@ computer then has like everything else:
   (including medications/dose events and workout routes/elevation) -- sent to
   Health as a source of the phone's own (Health → Sources → Connect Health
   Connect / Connect Apple Health).
+- **Calendars** (iPhone only) -- the ones already on it, iCloud, Google or
+  Exchange, chosen in setup or under **Add a calendar**, and read-only in
+  Jatayu. See `docs/plans/iphone-calendars.md`.
 
 `docs/plans/phone.md` is the contract. The plugin `crates/jatayu-phone`
 (Kotlin in `android/`, Swift in `ios/`) reads and applies, and never talks to
 the computer; the shell (`crates/jatayu-app/src/phone`) syncs over the
 connection the app already holds -- 20 seconds after it starts, every ten
-minutes while it runs, and whenever it comes back to the front. On iOS, a
+minutes while it runs, and whenever it comes back to the front. A phone that
+keeps the vault itself hands the same data to its own service, while the
+vault is unlocked. On iOS, a
 phone paired with a computer also requests background passes about hourly
-(and wakes on HealthKit changes), uploading Health while the app is closed
-when the system allows and the phone is unlocked; the pass is bounded and
-resumes a headless connection without unlocking the computer's vault or
-attaching a session. Android keeps about ten days of usage events, Health
+(and wakes on HealthKit changes), uploading calendars and Health while the
+app is closed when the system allows and the phone is unlocked; the pass is
+bounded and resumes a headless connection without unlocking the computer's
+vault or attaching a session. Android keeps about ten days of usage events, Health
 Connect's change tokens last 30 days, and HealthKit's anchors and an
 iPhone's activity data stay on the phone, so a missed wake loses nothing. What was turned on, and
 where usage and health reading had got to, is `phone.json` in the app's
@@ -1072,6 +1091,10 @@ iPhone:
   When a later version reads a kind of data the sheet has not offered yet,
   syncing goes on with the rest, and Health → Sources says there is more to
   choose.
+- **Calendars**: iOS asks once, when somebody chooses to use the calendars on
+  the iPhone. Refused, it never asks again: the page says so and opens the
+  iPhone's Settings. From iOS 17 it is full access that is asked for, since
+  the lesser one can only add events; Jatayu only reads.
 
 ### The iPhone build: entitlements and extensions
 
@@ -1113,7 +1136,7 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 - **iOS 16** at least: `bundle.iOS.minimumSystemVersion` in
   `tauri.conf.json` and `deploymentTarget` in `project.yml`.
 - **`Info.ios.plist`**, merged over the generated Info.plist: the privacy
-  texts (Health's read _and_ write text -- App Store Connect refuses a
+  texts (calendars', and Health's read _and_ write text -- App Store Connect refuses a
   HealthKit app without the second, though nothing is written),
   `ITSAppUsesNonExemptEncryption` (false, so no build asks about export
   compliance), and `UIApplicationSceneManifest`. An app built with the iOS 27
@@ -1166,7 +1189,7 @@ xcrun altool --upload-app -f gen/apple/build/arm64/Jatayu.ipa -t ios \
   --apiKey <key id> --apiIssuer <issuer id>
 ```
 
-Every `1.0.0-alpha.N` is version 1.0.0 to App Store Connect, so each upload
+Every alpha and beta of 1.0.0 is version 1.0.0 to App Store Connect, so each upload
 needs a build number it has not seen. The workflow asks for one
 (`scripts/ios-next-build.mjs`); by hand, set `bundle.iOS.bundleVersion` to
 what that script prints (it reads the same `APPLE_API_*` variables) and

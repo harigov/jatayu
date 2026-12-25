@@ -13,13 +13,16 @@
 
   import type { Snippet } from 'svelte'
   import { untrack } from 'svelte'
+  import type { CustomCardId } from '../../lib/types'
   import type { Board } from '../../lib/boards/board.svelte'
   import { boards } from '../../lib/boards/boards.svelte'
+  import { cardName } from '../../lib/boards/custom-cards.svelte'
   import { fillRows, specOf, SPAN, type Widget, type WidgetType } from '../../lib/boards/dashboard'
   import { menu } from '../../lib/ui/menu.svelte'
   import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import AddWidgetDialog from './AddWidgetDialog.svelte'
+  import CustomCardEditor from './CustomCardEditor.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import PanelBody from './PanelBody.svelte'
@@ -45,9 +48,13 @@
      * the page's menu behind the grid's shorter one.
      */
     menu?: () => MenuItem[]
+    /** What the page says for itself, across it: under the first card where
+     *  that card has the whole width, or else above them all. Home's: the
+     *  day's brief is read first, and then what is waiting for an answer. */
+    aside?: Snippet
   }
 
-  let { board, adding = $bindable(false), visible, empty, menu: ownMenu }: Props = $props()
+  let { board, adding = $bindable(false), visible, empty, menu: ownMenu, aside }: Props = $props()
 
   /** The card being dragged, and the one the pointer is over. */
   let dragging = $state<string | null>(null)
@@ -60,7 +67,10 @@
    * dragged up past everything else -- so the page asks where it goes, and
    * every card on it becomes a place to put it in front of.
    */
-  let placing = $state<WidgetType | null>(null)
+  let placing = $state<{ type: WidgetType; subject: string | null } | null>(null)
+
+  /** The custom card open in the editor; `id` is null for one being made. */
+  let writing = $state<{ id: CustomCardId | null } | null>(null)
 
   // The page's own reads, where it has any: an app's page borrows the
   // Overview store's while it is on screen. Untracked because the call reads
@@ -80,11 +90,14 @@
 
   const trueSizes = $derived(board.editing || placing !== null)
 
-  /** Leaves out the cards with nothing to show, except while arranging or placing. */
+  /**
+   * Leaves out the cards with nothing to show, except while arranging or
+   * placing. A card of somebody's own is not one the page can judge.
+   */
   const cards = $derived(
     board.editing || placing !== null || !visible
       ? board.shownWidgets
-      : board.shownWidgets.filter(visible),
+      : board.shownWidgets.filter((w) => w.type === 'custom' || visible(w)),
   )
 
   // Move earlier and later count over the cards drawn, not over
@@ -98,16 +111,21 @@
     board.reorder(id, (by < 0 ? cards[to] : cards[to + 1])?.id ?? null)
   }
 
-  function pick(type: WidgetType) {
+  function pick(type: WidgetType, subject: string | null = null) {
     adding = false
     // An empty page has only one place, so there is nothing to ask.
-    if (board.widgets.length === 0) board.add(type)
-    else placing = type
+    if (board.widgets.length === 0) board.add(type, subject)
+    else placing = { type, subject }
+  }
+
+  function write(id: CustomCardId | null) {
+    adding = false
+    writing = { id }
   }
 
   /** Put the picked card in front of `before`, or at the end. */
   function place(before: string | null) {
-    if (placing) board.add(placing, null, before)
+    if (placing) board.add(placing.type, placing.subject, before)
     placing = null
   }
 
@@ -151,6 +169,23 @@
   function spanOf(w: Widget): number {
     return trueSizes ? SPAN[w.size] : (filled?.get(w.id) ?? SPAN[w.size])
   }
+
+  const asideUnder = $derived(!!cards[0] && spanOf(cards[0]) >= columns)
+
+  /**
+   * What the grid draws, the aside among the cards: one keyed list, so that
+   * changing its place moves it rather than making it again, which would shut
+   * whatever it had open.
+   */
+  const entries = $derived.by(() => {
+    const list: { key: string; card: Widget | null; i: number }[] = cards.map((card, i) => ({
+      key: card.id,
+      card,
+      i,
+    }))
+    if (aside) list.splice(asideUnder ? 1 : 0, 0, { key: 'aside:', card: null, i: -1 })
+    return list
+  })
 
   /** The page itself, where there is no card under the pointer. */
   function pageMenu(): MenuItem[] {
@@ -202,7 +237,22 @@
     section={board.section}
     widgets={board.widgets}
     onpick={pick}
+    onwrite={write}
     onclose={() => (adding = false)}
+  />
+{/if}
+
+{#if writing}
+  <CustomCardEditor
+    id={writing.id}
+    page={board.section}
+    onsaved={(id: CustomCardId) => {
+      // A new one asks where it goes, as a card picked from the catalogue does.
+      const made = writing?.id === null
+      writing = null
+      if (made) pick('custom', id)
+    }}
+    onclose={() => (writing = null)}
   />
 {/if}
 
@@ -220,13 +270,14 @@
     {#if placing}
       <div class="placing" role="status">
         <span>
-          Where should <b>{specOf(placing).label}</b> go? {phone.on ? 'Tap' : 'Click'} a card to place
-          it before, or choose the end.
+          Where should <b>{cardName(placing)}</b> go? {phone.on ? 'Tap' : 'Click'} a card to place it
+          before, or choose the end.
         </span>
         <button class="btn btn-outline btn-sm" onclick={() => (placing = null)}>Cancel</button>
       </div>
     {/if}
 
+    {#if aside && board.shownWidgets.length === 0}{@render aside()}{/if}
     {#if board.shownWidgets.length === 0 && empty}
       {@render empty()}
     {:else if board.shownWidgets.length === 0}
@@ -248,55 +299,69 @@
         data-board={board.id}
         data-adding={adding}
       >
-        {#each cards as w, i (w.id)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div
-            class="slot"
-            style="--span: {spanOf(w)}"
-            draggable={board.editing && !phone.on}
-            ondragstart={(e) => onDragStart(e, w.id)}
-            ondragend={() => {
-              dragging = null
-              over = null
-            }}
-            ondragover={(e) => onDragOver(e, w.id)}
-            ondragleave={() => {
-              if (over === w.id) over = null
-            }}
-            ondrop={(e) => {
-              e.stopPropagation()
-              onDrop(w.id)
-            }}
-          >
-            <WidgetCard
-              widget={w}
-              {board}
-              move={moveVisible}
-              index={i}
-              count={cards.length}
-              dragOver={over === w.id}
+        {#each entries as { key, card: w, i } (key)}
+          {#if w}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="slot"
+              style="--span: {spanOf(w)}"
+              draggable={board.editing && !phone.on}
+              ondragstart={(e) => onDragStart(e, w.id)}
+              ondragend={() => {
+                dragging = null
+                over = null
+              }}
+              ondragover={(e) => onDragOver(e, w.id)}
+              ondragleave={() => {
+                if (over === w.id) over = null
+              }}
+              ondrop={(e) => {
+                e.stopPropagation()
+                onDrop(w.id)
+              }}
             >
-              <PanelBody widget={w} {board} />
-            </WidgetCard>
-            {#if placing}
-              <!-- Over the card rather than between cards: a gap in a grid is a
-                   sliver nobody can hit, and a card is a target. -->
-              <button
-                class="target"
-                aria-label="Put {specOf(placing).label} before {specOf(w.type).label}"
-                onclick={() => place(w.id)}
+              <WidgetCard
+                widget={w}
+                {board}
+                move={moveVisible}
+                index={i}
+                count={cards.length}
+                dragOver={over === w.id}
+                onedit={() => write(w.subject)}
               >
-                <span><Icon name="plus" size={14} /> Put it here</span>
-              </button>
-            {/if}
-          </div>
+                <PanelBody widget={w} {board} />
+              </WidgetCard>
+              {#if placing}
+                <!-- Over the card rather than between cards: a gap in a grid is a
+                     sliver nobody can hit, and a card is a target. -->
+                <button
+                  class="target"
+                  aria-label="Put {cardName(placing)} before {cardName(w)}"
+                  onclick={() => place(w.id)}
+                >
+                  <span><Icon name="plus" size={14} /> Put it here</span>
+                </button>
+              {/if}
+            </div>
+          {:else if aside}
+            <!-- Not a place to drop a card: kept from the page behind, which
+                 would move it to the end. -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="aside"
+              ondragover={(e) => e.stopPropagation()}
+              ondrop={(e) => e.stopPropagation()}
+            >
+              {@render aside()}
+            </div>
+          {/if}
         {/each}
         {#if placing}
           <!-- The end of the page, drawn at the width the card will arrive at,
                so this is also a preview of what it will take up. -->
           <button
             class="slot ghost"
-            style="--span: {SPAN[specOf(placing).size]}"
+            style="--span: {SPAN[specOf(placing.type).size]}"
             onclick={() => place(null)}
           >
             <Icon name="plus" size={14} /> At the end
@@ -333,6 +398,16 @@
     flex-direction: column;
     grid-column: span min(var(--span), var(--cols, 6));
     min-width: 0;
+  }
+
+  /* Rows of their own, however many of them there are just now: with nothing
+     to say there is no row, and no gap where one would be. */
+  .aside {
+    display: contents;
+  }
+  .aside > :global(*) {
+    grid-column: 1 / -1;
+    margin: 0;
   }
 
   /* Stays in view while the page scrolls under it: the cards it asks about

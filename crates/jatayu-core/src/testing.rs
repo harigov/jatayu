@@ -39,6 +39,7 @@ pub struct MemStore {
     blobs: Mutex<BTreeMap<BlobId, (Vec<u8>, std::time::Instant)>>,
     /// The arranged pages of cards, or `None` before one was saved.
     boards: Mutex<Option<crate::board::Boards>>,
+    custom_cards: Mutex<BTreeMap<crate::id::CustomCardId, crate::board::custom::CustomCard>>,
 }
 
 impl MemStore {
@@ -146,6 +147,20 @@ impl JournalStore for MemStore {
     fn put_boards(&self, boards: &crate::board::Boards) -> Result<()> {
         *self.boards.lock().unwrap() = Some(boards.clone());
         Ok(())
+    }
+    // Ids are minted in time order, so this is oldest first.
+    fn custom_cards(&self) -> Result<Vec<crate::board::custom::CustomCard>> {
+        Ok(self.custom_cards.lock().unwrap().values().cloned().collect())
+    }
+    fn put_custom_card(&self, card: &crate::board::custom::CustomCard) -> Result<()> {
+        self.custom_cards.lock().unwrap().insert(card.id, card.clone());
+        Ok(())
+    }
+    fn delete_custom_card(&self, id: crate::id::CustomCardId) -> Result<()> {
+        match self.custom_cards.lock().unwrap().remove(&id) {
+            Some(_) => Ok(()),
+            None => Err(Error::not_found("custom card", id)),
+        }
     }
     fn stats(&self) -> Result<StoreStats> {
         // Take each lock into its own binding: temporaries inside a
@@ -276,6 +291,15 @@ impl JournalStore for Handle {
     fn put_boards(&self, boards: &crate::board::Boards) -> Result<()> {
         self.0.put_boards(boards)
     }
+    fn custom_cards(&self) -> Result<Vec<crate::board::custom::CustomCard>> {
+        self.0.custom_cards()
+    }
+    fn put_custom_card(&self, card: &crate::board::custom::CustomCard) -> Result<()> {
+        self.0.put_custom_card(card)
+    }
+    fn delete_custom_card(&self, id: crate::id::CustomCardId) -> Result<()> {
+        self.0.delete_custom_card(id)
+    }
     fn stats(&self) -> Result<StoreStats> {
         self.0.stats()
     }
@@ -306,6 +330,7 @@ impl StoreFactory for Arc<MemFactory> {
             entries: Mutex::new(store.entries.lock().unwrap().clone()),
             blobs: Mutex::new(store.blobs.lock().unwrap().clone()),
             boards: Mutex::new(store.boards.lock().unwrap().clone()),
+            custom_cards: Mutex::new(store.custom_cards.lock().unwrap().clone()),
         });
         g.insert(ctx.root, rebound.clone());
         Ok(Box::new(Handle(rebound, self.probe.clone())))

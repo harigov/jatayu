@@ -24,6 +24,7 @@
   // narrator is the spec's own and is carried through a save as it is. See
   // `docs/plans/briefs.md` and `docs/plans/podcasts.md`.
 
+  import TimeField from '../../ui/TimeField.svelte'
   import { untrack } from 'svelte'
   import { agent } from '../../../lib/assistant/agent.svelte'
   import { api } from '../../../lib/api'
@@ -31,7 +32,8 @@
     briefSpec,
     clampMinutes,
     KIND_INFO,
-    LENGTH_INFO,
+    LENGTH_LABELS,
+    minutesToHear,
     moveSection,
     PODCAST_MINUTES,
     podcastChoices,
@@ -60,6 +62,7 @@
     BriefLength,
     BriefSection,
     BriefSpec,
+    HouseRules,
     ModelTier,
     NewsSource,
     NewsSourceId,
@@ -70,6 +73,7 @@
     Weekday,
   } from '../../../lib/types'
   import { LETTERED_WEEK } from '../../../lib/ui/week'
+  import HouseRulesRows from '../../brief/HouseRulesRows.svelte'
   import DayPicker from '../../ui/DayPicker.svelte'
   import Icon from '../../ui/Icon.svelte'
   import IconButton from '../../ui/IconButton.svelte'
@@ -464,7 +468,9 @@
           )} late, for example while asleep, it’s skipped."
         >
           {#if schedule}
-            <TextRow label="Time" type="time" value={schedule.at} oninput={setTime} />
+            <SettingRow label="Time" for="brief-time">
+              <TimeField id="brief-time" required value={schedule.at} onchange={setTime} />
+            </SettingRow>
             <SettingRow label="Days">
               <DayPicker
                 week={LETTERED_WEEK}
@@ -591,11 +597,11 @@
             </ol>
             <ChoiceRow
               label="Length"
-              hint="About {aboutMinutes(
-                LENGTH_INFO[spec.length].minutes,
+              hint="Up to {aboutMinutes(
+                minutesToHear(kind, spec.length),
               )} to hear. Reading it is a little quicker."
               value={spec.length}
-              options={BRIEF_LENGTHS.map((value) => ({ value, label: LENGTH_INFO[value].label }))}
+              options={BRIEF_LENGTHS.map((value) => ({ value, label: LENGTH_LABELS[value] }))}
               onchange={(length: BriefLength) => spec && setSpec({ ...spec, length })}
             />
           </SettingsSection>
@@ -691,6 +697,23 @@
               onchange={setSteps}
             />
           </Advanced>
+        </SettingsSection>
+      {/if}
+
+      <!-- Every brief's, so shown whether or not this one is on. Saved as it
+           changes: the Save above is the one brief's. -->
+      {#if briefs.book}
+        <SettingsSection
+          title="House rules"
+          note="What every brief goes by: your time off and who matters most."
+        >
+          <HouseRulesRows
+            rules={briefs.book.rules}
+            onchange={(patch: Partial<HouseRules>) => void briefs.setRules(patch)}
+          />
+          {#if briefs.bookError}
+            <p class="set-pad set-problem" role="alert">{briefs.bookError}</p>
+          {/if}
         </SettingsSection>
       {/if}
 

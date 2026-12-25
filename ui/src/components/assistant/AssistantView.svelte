@@ -24,6 +24,7 @@
   import { panels } from '../../lib/ui/panels.svelte'
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import { sidebar } from '../../lib/shell/sidebar.svelte'
   import type { MenuItem } from '../../lib/ui/menu'
   import AssistantCompanion from './AssistantCompanion.svelte'
   import AssistantNav from './AssistantNav.svelte'
@@ -43,13 +44,10 @@
   // It does not change which conversation is open.
   void agent.load()
 
-  // The bird floats over the top of the conversation, centred on a pill with
-  // its name, the way it does in the rail -- see `ChatPanel` -- with the
-  // conversation's title to its left and the buttons to its right. Floating
-  // while the settings load, because a bird is the default.
+  // Young Jatayu is a small face before the chat's title once something has
+  // been said; over an empty chat it is in the greeting (`ChatThread`). The
+  // header is a row of its own, so the words scroll under a solid edge.
   const bird = $derived(agent.settings === null || lookOf(agent.settings.companion) !== null)
-  /** How far down the conversation starts: below the bird and its name. */
-  const STAGE_H = 116
 
   // ── On a phone ──────────────────────────────────────────────────────
   //
@@ -75,8 +73,10 @@
    * selected and the way back is one press.
    */
   const pane = $derived(listing ? null : assistant.pane)
-  /** The bird floats over the thread; on a phone it sits in the header's row. */
-  const floats = $derived(bird && !phone.on && pane === null)
+  /** In the title row: not over an empty chat, which has the bird itself. */
+  const marked = $derived(bird && !listing && pane === null && agent.turns.length > 0)
+  /** The strip of tabs is for when the sidebar, which lists them, is folded. */
+  const strip = $derived(!phone.on && sidebar.folded('assistant'))
   /** No model to run on: the fix is under Models, not the Assistant's page. */
   const noModel = $derived(!models.usable('medium'))
 
@@ -140,8 +140,7 @@
   // ── A phone's top bar ────────────────────────────────────────────────
   //
   // The list of conversations, one of them, or one of the standing tabs: each
-  // is the bar's title, with the way back to what it is over. The bird that
-  // floats over the thread on a desktop is a small face before the title.
+  // is the bar's title, with the way back to what it is over.
 
   /** The standing tabs, which the title opens on a phone in place of a strip. */
   const paneViews = (): MenuItem[] =>
@@ -172,7 +171,7 @@
     return {
       back,
       title,
-      mark: bird ? face : undefined,
+      mark: marked ? face : undefined,
       actions: [
         agent.ready && {
           id: 'new',
@@ -185,9 +184,12 @@
           id: 'rename',
           label: 'Rename chat…',
           icon: 'pencil',
+          // Beside + a pencil read as a second "new", and three icons cut
+          // the chat's name short.
+          tucked: true,
           run: () => (renaming = true),
         },
-        settings,
+        { ...settings, tucked: true },
       ],
     }
   })
@@ -195,18 +197,16 @@
 
 {#snippet face()}<AssistantCompanion width={44} height={38} />{/snippet}
 
-{#snippet sparkle()}<Icon name="sparkle" size={34} weight={1.4} />{/snippet}
-
-<main
-  class="main"
-  class:floating={floats}
-  class:listing
-  style="--thread-top: {floats ? STAGE_H : 0}px"
->
+<main class="main" class:listing class:column-page={pane !== null}>
   <!-- A phone has this in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
     <header class="head">
       <div class="side left">
+        {#if marked}
+          <span class="mark" title={agent.displayName}>
+            <AssistantCompanion width={28} height={24} />
+          </span>
+        {/if}
         <div class="pane-titles">
           <h1 class="pane-title" title={listing ? undefined : pane ? PANE_LABELS[pane] : title}>
             {#if listing}
@@ -224,12 +224,6 @@
           </h1>
         </div>
       </div>
-      {#if bird && pane === null}
-        <div class="stage">
-          <AssistantCompanion width={104} height={88} />
-          <span class="pill">{agent.displayName}</span>
-        </div>
-      {/if}
       <div class="side">
         {#if pane !== null}
           <button class="btn btn-sm back" onclick={() => (assistant.pane = null)}>
@@ -265,8 +259,8 @@
   {:else if pane !== null}
     <!-- The same tabs Settings holds, drawn here beside the conversations. -->
     <div class="tab scroll">
-      <div class="tab-body">
-        {#if !phone.on}
+      <div class="page-column narrow">
+        {#if strip}
           <SubTabs
             tabs={paneTabs}
             bind:value={() => pane, (v: Pane) => (assistant.pane = v)}
@@ -286,10 +280,11 @@
          what is missing and where to fix it, rather than presenting a box
          that fails on the first message. -->
     <div class="wait">
-      <!-- No sparkle under a bird: the bird, asleep, is the picture. -->
+      <!-- No mark under a bird: the bird, asleep, is the picture. -->
+      {#if bird}<AssistantCompanion width={76} height={64} />{/if}
       <EmptyState
         lead={noModel ? `Set up ${agent.displayName}` : 'Assistant is off'}
-        icon={bird ? undefined : sparkle}
+        symbol={bird ? null : 'wing'}
       >
         {#snippet note()}
           {#if noModel}
@@ -320,7 +315,7 @@
 
 <style>
   /* No background of its own: the raised surface every app sits on is
-     App.svelte's, and the floating header's fade below is drawn in it. */
+     App.svelte's. */
   .main {
     /* As tall as the stage by a stated height, not stretched: see
        `.shell-stage` in app.css. */
@@ -339,8 +334,11 @@
     gap: var(--sp-2);
     height: var(--header-h);
     flex: none;
-    padding: 0 var(--sp-3) 0 var(--sp-5);
-    border-bottom: 1px solid var(--border);
+    padding: 0 var(--sp-4);
+  }
+  /* Over one of the standing tabs, the title and the column share an edge. */
+  .column-page .head {
+    padding-inline: var(--page-pad) var(--page-end, var(--page-pad));
   }
   .side {
     display: flex;
@@ -351,33 +349,9 @@
   .side.left {
     flex: 1;
   }
-
-  /* Over the conversation: solid in the page's colour, so a reply scrolled
-     up goes under it without showing through, with a short fade at its foot.
-     Clicks fall through to the thread; only the title, the buttons and the
-     bird take them. */
-  .main.floating .head {
-    position: absolute;
-    inset: 0 0 auto;
-    z-index: 3;
-    align-items: flex-start;
-    height: calc(var(--thread-top) + var(--sp-4));
-    border-bottom: 0;
-    background: linear-gradient(var(--stage) calc(100% - 12px), transparent);
-    pointer-events: none;
-  }
-  /* Not scoped: the buttons are `IconButton`'s, so this component's own class
-     is not on them. */
-  .main.floating .head > :global(*) {
-    pointer-events: auto;
-  }
-  .main.floating .side {
-    height: var(--header-h);
-  }
-  /* The title keeps to its half, clear of the bird. */
-  .main.floating .side.left {
-    flex: 0 1 auto;
-    max-width: calc(50% - 90px);
+  .mark {
+    display: flex;
+    flex: none;
   }
   .rename {
     display: inline-flex;
@@ -402,59 +376,27 @@
   .rename:focus-visible :global(svg) {
     opacity: 1;
   }
-  .stage {
-    position: absolute;
-    top: 2px;
-    left: 50%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    transform: translateX(-50%);
-  }
-  /* The name is tucked up under the bird's feet, and behind it, so a laptop
-     or a raised wing comes out in front of it. */
-  .stage :global(.companion) {
-    position: relative;
-    z-index: 1;
-  }
-  .pill {
-    position: relative;
-    max-width: 220px;
-    margin-top: -4px;
-    overflow: hidden;
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
 
   .tab {
     flex: 1;
     min-height: 0;
-    padding: var(--sp-6) var(--sp-8) 0;
   }
-  .tab-body {
-    display: grid;
-    align-content: start;
-    gap: var(--sp-4);
-    width: 100%;
-    max-width: calc(var(--measure) + var(--sp-8) * 2);
-    margin: 0 auto;
-    padding-bottom: var(--sp-8);
-  }
-  :global([data-phone]) .tab {
-    padding: var(--sp-2) var(--sp-4) 0;
-  }
-  :global([data-phone]) .tab-body {
-    padding-bottom: var(--fab-clear);
+  .tab .page-column {
+    padding-top: var(--sp-4);
   }
 
   .wait {
     display: flex;
     flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     min-height: 0;
-    padding-top: var(--thread-top);
+  }
+  /* Under the sleeping bird, not centred in a height of its own. */
+  .wait :global(.empty.centred) {
+    flex: none;
+    padding-top: var(--sp-4);
   }
 
   /* ── A phone ────────────────────────────────────────────────────────

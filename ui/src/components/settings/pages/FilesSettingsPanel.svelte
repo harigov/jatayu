@@ -31,6 +31,7 @@
   // while -- a pass is running and this panel is on screen (it is not drawn
   // when another page of Settings is). See `docs/plans/reading.md`.
 
+  import Fold from '../Fold.svelte'
   import { onDestroy } from 'svelte'
   import { api, isWeb, mobileShell } from '../../../lib/api'
   import { lookupFiles } from '../../../lib/files/file-lookup'
@@ -538,12 +539,11 @@
         </p>
       {/if}
       {#if report?.errors && report.errors.length > 0}
-        <details class="set-pad problems">
-          <summary>Couldn’t read {plural(report.errors.length, 'file')}</summary>
+        <Fold label="Couldn’t read {plural(report.errors.length, 'file')}" class="set-pad problems">
           <ul>
             {#each report.errors.slice(0, 20) as problem, i (i)}<li>{problem}</li>{/each}
           </ul>
-        </details>
+        </Fold>
       {/if}
     {/if}
   </SettingsSection>
@@ -740,14 +740,13 @@
             <p>Last updated {relativeTime(index.lastPass)}.</p>
           {/if}
           {#if index.failed.length > 0}
-            <details class="problems">
-              <summary>Couldn’t read {plural(index.failed.length, 'document')}</summary>
+            <Fold label="Couldn’t read {plural(index.failed.length, 'document')}" class="problems">
               <ul>
                 {#each index.failed.slice(0, 20) as failure (failure.file)}
                   <li>{failedNames[failure.file] ?? 'A document'}: {failure.reason}</li>
                 {/each}
               </ul>
-            </details>
+            </Fold>
           {/if}
         {/if}
       </div>
@@ -848,13 +847,10 @@
     color: var(--danger);
     font-weight: 500;
   }
-  .problems {
+  :global(.fold.problems) {
     color: var(--fg-subtle);
   }
-  .problems summary {
-    cursor: pointer;
-  }
-  .problems ul {
+  :global(.fold.problems) ul {
     margin: var(--sp-2) 0 0;
     padding-left: var(--sp-5);
     font-family: var(--font-mono);

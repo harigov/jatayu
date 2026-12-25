@@ -7,12 +7,13 @@
 //! cannot say: make the routine the first time it is wanted, and list what
 //! the briefs wrote. See `docs/plans/briefs.md`.
 
+use super::Nothing;
 use crate::command;
 use crate::ctx::Ctx;
 use crate::error::CommandResult;
 use crate::service::{Service, blocking};
 use jatayu_core::Error;
-use jatayu_core::brief::{BriefKind, PodcastBrief};
+use jatayu_core::brief::{BriefBook, BriefKind, BriefTap, HouseRules, PodcastBrief};
 use jatayu_core::routine::{Routine, RoutineKind, RoutineRun};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -95,6 +96,42 @@ async fn briefs(svc: Arc<Service>, _ctx: Ctx, args: Briefs) -> CommandResult<Vec
     blocking(move || Ok(vault.briefs(args.kind, limit)?)).await
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveHouseRules {
+    pub rules: HouseRules,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TapBrief {
+    pub tap: BriefTap,
+}
+
+/// The house rules, and what has been tapped on a brief.
+async fn brief_book(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<BriefBook> {
+    svc.on_vault(move |vault| vault.brief_book()).await
+}
+
+async fn save_house_rules(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveHouseRules,
+) -> CommandResult<BriefBook> {
+    svc.on_vault(move |vault| vault.save_house_rules(args.rules)).await
+}
+
+/// Something tapped on a brief, or its undoing: it is in hand, not that person, keep
+/// that day quiet.
+async fn tap_brief(svc: Arc<Service>, _ctx: Ctx, args: TapBrief) -> CommandResult<BriefBook> {
+    let now = svc.now();
+    svc.on_vault(move |vault| {
+        let zone = vault.agent_settings()?.zone();
+        vault.tap_brief(args.tap, now.to_zoned(zone).date())
+    })
+    .await
+}
+
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "set_brief", scope: Agent, effect: Write,
@@ -112,5 +149,24 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: Briefs, returns: "RoutineRun[]",
         signature: &[("kind", "BriefKind | null", false), ("limit", "number | null", false)],
         run: briefs,
+    },
+    command! {
+        name: "brief_book", scope: Agent, effect: Read,
+        args: Nothing, returns: "BriefBook", signature: &[],
+        run: brief_book,
+    },
+    command! {
+        name: "save_house_rules", scope: Agent, effect: Write,
+        change: Settings / Updated,
+        args: SaveHouseRules, returns: "BriefBook",
+        signature: &[("rules", "HouseRules", true)],
+        run: save_house_rules,
+    },
+    command! {
+        name: "tap_brief", scope: Agent, effect: Write,
+        change: Settings / Updated,
+        args: TapBrief, returns: "BriefBook",
+        signature: &[("tap", "BriefTap", true)],
+        run: tap_brief,
     },
 ];

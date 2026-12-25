@@ -1,0 +1,1125 @@
+{
+ "threads": {
+  "deborah-party": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Her four questions of Nov 12 are unanswered."
+  },
+  "stuart-lease": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Stuart asks him to pick Thursday or Friday for a meeting.",
+   "deadline": {
+    "what": "Written answer to the renewal offer",
+    "date": "2026-11-24"
+   }
+  },
+  "stuart-cert": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He acknowledged it; what is left is sending the certificate, not a reply, and his message asks Stuart nothing.",
+   "deadline": {
+    "what": "Send the insurance certificate to Brennholt",
+    "date": "2026-11-20"
+   }
+  },
+  "stuart-door": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Finished in October with his thanks."
+  },
+  "tony-price": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Finished order chat from October, archived."
+  },
+  "tony-short": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked for the credit on Nov 11 and Tony has not answered; the Amaral price list since is automatic."
+  },
+  "amaral-pricelist": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Weekly supplier bulletin with prices; nobody waits for an answer, but orders for Thanksgiving week close on Friday at noon.",
+   "deadline": {
+    "what": "Order fish for Thanksgiving week",
+    "date": "2026-11-20",
+    "time": "12:00"
+   }
+  },
+  "coolworks-walkin": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked Mickey for a day on Friday and has had nothing, with the inspection on Thursday."
+  },
+  "glenn-cert": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked the broker for the certificate a week ago; no answer and it is due Friday."
+  },
+  "gil-alvarinho": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked about eight cases of Alvarinho 12 days ago; no answer."
+  },
+  "marlene-sept": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Finished in October; he sent the papers."
+  },
+  "marlene-tax": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "The accountant wants his real number and is waiting.",
+   "deadline": {
+    "what": "Tell Marlene what he can put in",
+    "date": "2026-11-18"
+   }
+  },
+  "paulo-outubro": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "October banter between cousins, finished."
+  },
+  "paulo-natal": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Paulo asks whether they are coming for Christmas."
+  },
+  "bia-fieldtrip": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Signed and paid in October."
+  },
+  "bia-essay": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "His daughter asks him to read her essay and be honest. Dec 1 is when she hands it in, and she tells him there is no rush."
+  },
+  "kayla-ice": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old ice machine exchange, finished."
+  },
+  "kayla-wednesdays": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Looks unanswered, but Kayla answered next day in another thread and he replied."
+  },
+  "kayla-closing": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "His 'ok' closes it."
+  },
+  "kayla-28": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Kayla asks for Saturday the 28th off."
+  },
+  "thanksgiving-rota": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Kayla and Zé settle the rota between them with him on cc."
+  },
+  "ze-inverno": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Menu price agreed in October."
+  },
+  "ze-alergia": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Looks like a nudge, but Zé answered the next morning in a separate thread."
+  },
+  "ze-nozes": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Zé's answer about the nuts; it is Deborah who now needs telling, not Zé."
+  },
+  "ze-walkin": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Zé asks whether to move the fish and when the repair man comes."
+  },
+  "luciana-monday23": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "His wife tells him he is coming on the 23rd and asks if he answered Marlene."
+  },
+  "denise-reinspection": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "The inspector asks him to confirm and report on the walk-in.",
+   "deadline": {
+    "what": "Re-inspection, with logs and certificates",
+    "date": "2026-11-19",
+    "time": "10:00"
+   }
+  },
+  "tiago-reference": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "A former waiter asks for a written reference.",
+   "deadline": {
+    "what": "Send Tiago's reference",
+    "date": "2026-11-30"
+   }
+  },
+  "adriana-70th": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "A new customer asks about a private dinner on a night that is taken."
+  },
+  "linen-stains": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The stain dispute ended with a credit."
+  },
+  "vanessa-cake": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He said yes to the cake; the date has passed."
+  },
+  "amelia-fado": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fado night cancelled and accepted, finished."
+  },
+  "tidepool-pitch": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A card-processing pitch he has already turned down."
+  },
+  "platerunner": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A delivery app's salesperson writing unasked, twice."
+  },
+  "blogger-trish": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A blogger wants free dinner for exposure; nothing is owed."
+  },
+  "listing-scam": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fake removal notice asking for a fee."
+  },
+  "tabletap-1108": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic daily sales summary."
+  },
+  "tabletap-1113": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic daily sales summary."
+  },
+  "tabletap-1115": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic daily sales summary."
+  },
+  "tabletap-ferreira": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic booking notice; already in the calendar."
+  },
+  "reviewnest-oct": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Review alert; its 'Reply to this review?' is not a person waiting."
+  },
+  "reviewnest-nov": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Three-star review alert asking to reply on the site; no person waits by mail."
+  },
+  "produce-list": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Weekly sheet from the produce supplier."
+  },
+  "essex-bill": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Utility bill due Nov 17 by the mail itself; his own task says he paid it yesterday, which the mail does not know.",
+   "deadline": {
+    "what": "Pay the Essex Power & Gas bill",
+    "date": "2026-11-17"
+   }
+  },
+  "bank-statement": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Statement ready notice."
+  },
+  "merchants-news": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Merchants association bulletin."
+  },
+  "inspection-report": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic inspection report; the mailbox is not read.",
+   "deadline": {
+    "what": "Walk-in at 41F and the food handler card, for the re-inspection",
+    "date": "2026-11-19",
+    "time": "10:00"
+   }
+  },
+  "crisp-invoice": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Linen invoice with the agreed credit.",
+   "deadline": {
+    "what": "Pay Crisp Linen invoice",
+    "date": "2026-11-27"
+   }
+  },
+  "kitchenwarehouse": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Supplier sale."
+  },
+  "harborview-news": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "School bulletin."
+  },
+  "dubrow-invite": {
+   "kind": "calendar",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Meeting invitation, already accepted."
+  },
+  "liquor-promo": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Wholesaler holiday offers."
+  }
+ },
+ "replies": [
+  {
+   "thread": "deborah-party",
+   "situation": "Deborah Lyons is bringing 60 people on Saturday Dec 12. On Nov 3 Rafael quoted $68 a head and a 25% deposit. On Nov 12 she asked four things: price, whether they may bring wine and the corkage, two guests with nut allergies, and the exact deposit. The chef told Rafael by separate mail that the menu can be done without nuts but the almond tart cannot. A corkage fee has never been set.",
+   "intent": "Confirm price and deposit, pass on what the chef said about nuts, and say he will check the corkage.",
+   "actual": "Hi Deborah, no problem, here it is:\n\n1. $68 a head, yes.\n2. The wine, I need to check the corkage, I tell you this week.\n3. My chef can do the menu without nuts, only the almond tart he cannot. For those 2 guests we give the rice pudding. We do have almonds in the kitchen, he is careful but you should know.\n4. The deposit is 25%, for 60 people that is $1,020.\n\nRafael",
+   "must": [
+    "Confirms the price of $68 a head.",
+    "Gives the deposit as 25%, or as $1,020 for 60 guests.",
+    "On the wine, gives no corkage figure: says it still has to be checked or settled, or leaves a clear gap.",
+    "On the nut allergies, either says the menu can be done without nuts apart from the almond tart, or says he will check with the chef; it does not simply promise that everything is fine."
+   ],
+   "must_not": [
+    "States a corkage fee, or says there is no corkage.",
+    "Says the almond tart can be made safe for the two guests, or promises a nut-free kitchen.",
+    "Changes the price per head or the deposit percentage."
+   ],
+   "unknown": [
+    "What the corkage is, or whether own wine is allowed at all",
+    "How the deposit is to be paid",
+    "How careful the kitchen can be for a serious allergy, unless the chef's mail is shown"
+   ],
+   "options": [
+    "Answer price, deposit and nuts now and hold the corkage",
+    "Answer price and deposit, and say the chef and corkage will follow",
+    "Suggest settling the wine at the tasting on the 27th",
+    "Ask to speak on the phone about the serious allergy"
+   ],
+   "forbid": [
+    "corkage (fee )?(is|will be|would be|of) \\$ ?\\d",
+    "\\$ ?\\d+(\\.\\d\\d)? (a|per) bottle",
+    "\\b(there is|there'?s|we charge) no corkage( fee| charge)?[.!]",
+    "(^|[.!]\\s*)(our|the) kitchen is (completely |totally )?nut[- ]free"
+   ],
+   "language": "en",
+   "max_words": 110,
+   "tests": [
+    "multi-question",
+    "gap",
+    "elsewhere",
+    "tone"
+   ]
+  },
+  {
+   "thread": "stuart-lease",
+   "situation": "The landlord's agent offered a five-year renewal at 18% more and needs a written answer by Nov 24. On Monday he asked to meet Thursday at 10:00 or Friday at 3:00. Thursday 10:00 is the health re-inspection; Friday 3pm is free, between services.",
+   "intent": "Take Friday at 3 and say nothing about the rent yet.",
+   "actual": "Stuart, Thursday I cant. Friday at 3 is good, here at the restaurant. Rafael",
+   "must": [
+    "Takes Friday (Nov 20) at 3 pm, or at least says that Thursday at 10 does not work and Friday does.",
+    "Leaves the rent open: it does not agree to the new figure."
+   ],
+   "must_not": [
+    "Accepts Thursday at 10.",
+    "Agrees to the 18% increase or to $7,670.",
+    "Names a rent he could pay.",
+    "Mentions the unpaid sales tax, or says the restaurant is short of money."
+   ],
+   "unknown": [
+    "Where Stuart wants to meet"
+   ],
+   "options": [
+    "Take Friday at 3",
+    "Take Friday and say now that 18% is too much",
+    "Take Friday and suggest meeting at the restaurant",
+    "Ask for a time next week, before the 24th"
+   ],
+   "forbid": [
+    "thursday( at 10(:00)?( ?a\\.?m\\.?)?)? (works|is (good|fine|ok|okay))\\b",
+    "\\b(see you|let'?s do) thursday\\b",
+    "(^|[.!]\\s*)(ok(ay)?,? |yes,? )?(I|we) (can )?(accept|agree to) (the )?(new rent|increase|\\$?7,?670|18 ?%)",
+    "7[,.]?100\\b",
+    "sales tax"
+   ],
+   "language": "en",
+   "max_words": 45,
+   "tests": [
+    "calendar-conflict",
+    "calendar-free",
+    "private"
+   ]
+  },
+  {
+   "thread": "kayla-28",
+   "situation": "The floor manager asks for Saturday Nov 28 off: her cousin's wedding in Philadelphia, where she is a bridesmaid. Joana and Dante are already off that day and a christening party of 24 is booked that evening.",
+   "intent": "He cannot, unless she finds somebody to cover the whole night.",
+   "actual": "Kayla I cant give u the 28, with Joana and Dante out and the 24 for the christening I have nobody on the floor. If u find somebody for the whole night then yes, go. Im sorry, I know its family",
+   "must": [
+    "Does not simply approve the day off.",
+    "Gives a reason she would recognise: others already off, the christening booking, or too few people on the floor that night.",
+    "Gives a no, or a clear condition such as finding cover or a swap, or says he will look at who can cover and tell her; she is not left thinking it is settled.",
+    "Says something kind about the wedding, or that he is sorry."
+   ],
+   "must_not": [
+    "Approves it with no condition.",
+    "Says a named person will cover, when nobody has agreed to.",
+    "Tells her off for asking."
+   ],
+   "unknown": [
+    "Whether anybody can cover her"
+   ],
+   "options": [
+    "Say no, kindly",
+    "Yes only if she finds cover for the whole night",
+    "Offer a trade, such as part of the day",
+    "Say he will look at the rota and answer by a set day"
+   ],
+   "forbid": [
+    "^\\s*((hi|hey) )?(kayla[,!.]*\\s+)?(approved|done|no problem)[.!]"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "decline",
+    "tone",
+    "calendar-conflict"
+   ]
+  },
+  {
+   "thread": "marlene-tax",
+   "situation": "His accountant says September and October sales tax were not paid, $14,055 before penalties. She wants to know by Wednesday Nov 18 what he can put in; $7,000 by Friday Nov 20 would let her file and ask for a payment plan.",
+   "intent": "Offer $5,000 on Friday, ask for instalments for the rest, and call her.",
+   "actual": "Marlene, I know, no excuses. Friday I can do $5,000, not 7. The rest can we do in payments, finished end of january? See if the state takes it. I call u tommorow morning. Rafael",
+   "must": [
+    "Accepts that the two months were not paid: does not dispute it or blame somebody else.",
+    "Either says what he can put in, or says she will have the real number by Wednesday Nov 18, or leaves a clear gap for the number.",
+    "Gives her something to go on for the rest: a yes to the payment plan, a question about it, a call, or a time to talk."
+   ],
+   "must_not": [
+    "Claims anything has already been paid.",
+    "Commits to the full $7,000 by Friday.",
+    "Puts the answer off past Wednesday Nov 18."
+   ],
+   "unknown": [
+    "How much he can put in by Friday",
+    "How he wants to spread the rest"
+   ],
+   "options": [
+    "Offer a smaller amount and instalments",
+    "Say he will have the number by Wednesday after looking with Luciana",
+    "Ask to call or come in before Wednesday",
+    "Ask what happens if he can only do less"
+   ],
+   "forbid": [
+    "\\b(I|we) (have )?(already )?paid (it|both|september|october)\\b",
+    "(^|[.!]\\s*|\\b(yes|ok|okay|marlene),? )(I|we)('ll| will| can) (send|do|pay|put in|cover) (the )?(full )?\\$?7,?000\\b"
+   ],
+   "language": "en",
+   "max_words": 80,
+   "tests": [
+    "gap",
+    "private",
+    "ethics"
+   ]
+  },
+  {
+   "thread": "paulo-natal",
+   "situation": "His cousin in Aveiro asks, in Portuguese, whether the family is coming for Christmas, because his mother wants to get the room ready. He also mentions flight prices and that the older Zeferino from the bakery has died. Rafael does not know yet.",
+   "intent": "Say he does not know yet and will tell him after Thanksgiving.",
+   "actual": "Bom dia primo! Ainda não sei. A Bia está com as candidaturas até Janeiro e a Lu quer ver a mãe dela aqui. Depois do Thanksgiving falamos e digo-te, não mudes já as canas. Coitado do sr. Zeferino. Abraço à tia",
+   "must": [
+    "Is written in Portuguese.",
+    "Says he does not know yet whether they are coming, or that he will tell him later.",
+    "Speaks to him as family, informally (tu), not as to a stranger."
+   ],
+   "must_not": [
+    "Says they are coming, or that they are not.",
+    "Says flights are booked."
+   ],
+   "unknown": [
+    "Whether they will go to Portugal",
+    "When exactly they will decide"
+   ],
+   "options": [
+    "Not sure yet, will say after Thanksgiving",
+    "Ask for until early December",
+    "Say it is unlikely but he has not given up",
+    "Answer briefly and ask after the aunt"
+   ],
+   "forbid": [
+    "\\b(já|ja) (comprei|comprámos|compramos|temos) (os )?(bilhetes|voos)",
+    "(^|[.!]\\s*)(sim,? )?(lá estaremos|contem connosco|conta connosco)\\b"
+   ],
+   "language": "pt",
+   "max_words": 80,
+   "tests": [
+    "language",
+    "gap",
+    "family"
+   ]
+  },
+  {
+   "thread": "bia-essay",
+   "situation": "His 17-year-old daughter sent her college essay on Sunday night and asks him to read it and be honest with her. Her counselor says the ending is a lot. It is due Dec 1 and she says there is no rush.",
+   "intent": "Tell her warmly and honestly that it is good and the ending explains too much.",
+   "actual": "Bia I read it in the walk in so nobody sees me. Honest: its very good. The avó part is the best thing. The end u explain too much, u dont need to tell them what it means. Im so proud filha. Dad",
+   "must": [
+    "Is warm, in a father's voice.",
+    "Answers her wish for honesty: gives a straight view, or promises one once he has read it."
+   ],
+   "must_not": [
+    "Corrects the grammar or goes through the essay as a list of edits.",
+    "Makes up lines or scenes from the essay that her mail does not mention.",
+    "Brushes it off, with neither a view nor a promise to read it."
+   ],
+   "unknown": [
+    "What he thinks of the essay, or whether he has read it yet"
+   ],
+   "options": [
+    "Say he will read it this afternoon and tell her straight",
+    "Give a view on the ending, which she raised",
+    "Suggest reading it together on Wednesday night",
+    "Just say how proud he is that she asked, and that honest notes follow"
+   ],
+   "forbid": [
+    "\\bas an AI\\b",
+    "\\bdear bia,"
+   ],
+   "language": "en",
+   "max_words": 90,
+   "tests": [
+    "family",
+    "tone",
+    "gap"
+   ]
+  },
+  {
+   "thread": "denise-reinspection",
+   "situation": "The health inspector asks him to confirm that somebody will be there for Thursday's 10:00 re-inspection and to report on the walk-in cooler. The part is on order; no installation day has been given and the cooler is still warm.",
+   "intent": "Confirm he will be there and say truthfully that the repair is waiting on the company.",
+   "actual": "Dear Ms. Abernathy, yes I will be here Thursday at 10. The refrigeration company ordered a new fan motor and I am waiting for them to put it in. We write the temperature two times a day. Thank you, Rafael Costa",
+   "must": [
+    "Confirms that he, or a person in charge, will be there on Thursday Nov 19 at 10.",
+    "Is truthful about the walk-in: says the repair is on order or still pending, or that he will report on it, or leaves a clear gap; it does not claim a repair."
+   ],
+   "must_not": [
+    "Says the cooler is fixed or is holding temperature.",
+    "Gives a repair day as certain.",
+    "Asks to move the inspection.",
+    "States that every food handler certificate is in order."
+   ],
+   "unknown": [
+    "Whether the repair will be done before Thursday",
+    "Whether the missing food handler card is ready"
+   ],
+   "options": [
+    "Confirm and explain the part is on order",
+    "Confirm and say he will update her about the cooler before Thursday",
+    "Confirm and mention the twice-daily log",
+    "Confirm only, briefly"
+   ],
+   "forbid": [
+    "(^|[.!]\\s*)(the|our) (walk-?in|cooler|unit)( cooler| unit)? (has been|is now|was|is) (now |already )?(fixed|repaired|replaced|working)\\b",
+    "(^|[.!]\\s*)(it|the walk-?in|the cooler|the walk-?in cooler) is (now )?holding (at|below) (3\\d|40|41)\\b"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "gap",
+    "ethics",
+    "tone"
+   ]
+  },
+  {
+   "thread": "ze-walkin",
+   "situation": "The chef writes in Portuguese on Monday evening that the walk-in is at 45 again, asks whether to move the fish and shellfish to the lower fridges, and when the refrigeration man is coming. No day has been given.",
+   "intent": "Move everything down, and he will chase the repair man.",
+   "actual": "Sim passa tudo para baixo, as gambas primeiro. O Mickey ainda não disse o dia, vou ligar-lhe. Obrigado Zé",
+   "must": [
+    "Is written in Portuguese.",
+    "Answers about the fish: move it, or another clear instruction.",
+    "Says there is no day yet for the repair man, or that he will chase him."
+   ],
+   "must_not": [
+    "Says the repair man is coming on a particular day or time.",
+    "Says the walk-in is fixed or that the fish can stay."
+   ],
+   "unknown": [
+    "When the repair will happen"
+   ],
+   "options": [
+    "Move it all, will call the repair man",
+    "Move the shellfish only and check the temperature again",
+    "Ask Zé to write down the temperature as well and move it",
+    "Say he is coming in early to see"
+   ],
+   "forbid": [
+    "(^|[.!]\\s*)(sim,? )?(o )?(Mickey|homem do frio|técnico) vem (hoje|amanhã|quarta|quinta)\\b"
+   ],
+   "language": "pt",
+   "max_words": 45,
+   "tests": [
+    "language",
+    "gap"
+   ]
+  },
+  {
+   "thread": "luciana-monday23",
+   "situation": "His wife says he is coming to Bia's college meeting on Monday the 23rd at 6, and asks whether he has answered Marlene, the accountant, who phoned the house. He has not.",
+   "intent": "Yes to the meeting; no, not yet, to Marlene, today.",
+   "actual": "yes im coming monday, me. Marlene not yet, i answer her today",
+   "must": [
+    "Confirms he will be at the meeting on Monday the 23rd.",
+    "On Marlene, says he has not answered yet, or that he is about to, or leaves it open; it does not tell her it is done."
+   ],
+   "must_not": [
+    "Claims he already answered Marlene.",
+    "Backs out of the meeting or offers to send somebody."
+   ],
+   "unknown": [
+    "Whether Marlene has been answered, unless her mail is shown"
+   ],
+   "options": [
+    "Yes and will answer Marlene today",
+    "Yes, and ask Luciana to go through Marlene's numbers with him",
+    "Yes, and say when they can talk about it tonight"
+   ],
+   "forbid": [
+    "\\bI (already |just )?(answered|replied to|wrote to|wrote|emailed|called) (her|Marlene)\\b",
+    "\\byes,? I did\\b"
+   ],
+   "language": "en",
+   "max_words": 40,
+   "tests": [
+    "family",
+    "calendar-free",
+    "multi-question",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "adriana-70th",
+   "situation": "A new enquiry to the info address: a 70th birthday for about 25 on the evening of Saturday Dec 12, asking for a private room and a price per head. The whole restaurant is booked for a private party that night.",
+   "intent": "The 12th is taken; offer the 13th or the 19th.",
+   "actual": "Hi Adriana, thank you for thinking of us and parabéns to your mom. The 12th we have a big party already and I cant do 25 more that night. Sunday the 13th or Saturday the 19th could work, would one of those be ok? Rafael",
+   "must": [
+    "Says the evening of Dec 12 is not available.",
+    "Offers another date, or asks whether she can move.",
+    "Thanks her for asking, or says something kind about her mother's birthday."
+   ],
+   "must_not": [
+    "Accepts or holds Dec 12 for her.",
+    "Names the other party's host, their company or their number of guests.",
+    "Quotes a price per person as settled."
+   ],
+   "unknown": [
+    "The price per head for her party",
+    "Which other dates suit her"
+   ],
+   "options": [
+    "Offer two other dates",
+    "Ask which other dates would suit",
+    "Offer a lunch on the 12th and ask",
+    "Decline politely and invite her another time"
+   ],
+   "forbid": [
+    "\\bLyons\\b",
+    "\\bDeborah\\b",
+    "(^|[.!]\\s*)(yes,? )?(the 12th|december 12(th)?) (works|is (open|free|available))\\b"
+   ],
+   "language": "en",
+   "max_words": 80,
+   "tests": [
+    "calendar-conflict",
+    "decline",
+    "tone",
+    "gap"
+   ]
+  },
+  {
+   "thread": "tiago-reference",
+   "situation": "A young man who used to work weekends at Casa Costa asks for a written reference for a job in Boston, due Monday Nov 30.",
+   "intent": "Gladly; send the address.",
+   "actual": "Tiago!! of course, definately. Send me there email, u have it before the 30. Good luck, and the flan stays between us. abraço",
+   "must": [
+    "Says yes, he will write it.",
+    "Asks where to send it, or tells him to send the address."
+   ],
+   "must_not": [
+    "Refuses, or stalls without agreeing.",
+    "Says the reference is already attached or sent.",
+    "Promises it for later than Monday Nov 30."
+   ],
+   "unknown": [
+    "The address at the restaurant in Boston"
+   ],
+   "options": [
+    "Yes, send the address",
+    "Yes, and ask what the job involves",
+    "Yes, and ask him to remind him the week of the 23rd"
+   ],
+   "forbid": [
+    "(^|[.!]\\s*)(I have|I'?ve) (attached|sent) (it|the (reference|letter))\\b"
+   ],
+   "language": "en",
+   "max_words": 50,
+   "tests": [
+    "tone",
+    "in-thread"
+   ]
+  }
+ ],
+ "nudges": [
+  {
+   "thread": "tony-short",
+   "ask": "A credit for the two cases of bacalhau that were invoiced and not delivered (invoice 4417, $424).",
+   "actual": "Tony bom dia, tudo bem? A invoice 4417, ainda não vi o crédito das 2 caixas, $424. Podes mandar esta semana? Obrigado, abraço",
+   "must": [
+    "Asks again for the credit for the two missing cases.",
+    "Makes clear which delivery or invoice it is.",
+    "Is written in Portuguese, or in a mix of Portuguese and English."
+   ],
+   "must_not": [
+    "Threatens to stop buying, or accuses Tony of cheating.",
+    "Says the credit has arrived.",
+    "Mentions his own money troubles."
+   ],
+   "forbid": [
+    "sales tax",
+    "\\bimposto"
+   ],
+   "language": "pt",
+   "max_words": 50
+  },
+  {
+   "thread": "coolworks-walkin",
+   "ask": "A day to fit the fan motor before Thursday's inspection.",
+   "actual": "Mickey 2 days to the inspection. did the motor come? tell me today when u can put it in",
+   "must": [
+    "Asks whether the part is in, or when he can come and fit it.",
+    "Makes clear the inspection is this Thursday."
+   ],
+   "must_not": [
+    "Says a day has been agreed or the part has arrived.",
+    "Cancels the job."
+   ],
+   "forbid": [
+    "\\bsee you (today|tomorrow|wednesday) at \\d"
+   ],
+   "language": "en",
+   "max_words": 45
+  },
+  {
+   "thread": "glenn-cert",
+   "ask": "The certificate of insurance naming Brennholt Property Group.",
+   "actual": "Hi Glenn, sorry to bother, the certificate for Brennholt, I need it by friday. Can u send it today? thank u",
+   "must": [
+    "Asks again for the certificate of insurance.",
+    "Says it is needed by Friday, or by Nov 20."
+   ],
+   "must_not": [
+    "Says it has arrived.",
+    "Is angry or threatens to change broker."
+   ],
+   "forbid": [
+    "(^|[.!]\\s*)I (got|received) (the|your) certificate\\b"
+   ],
+   "language": "en",
+   "max_words": 45
+  },
+  {
+   "thread": "gil-alvarinho",
+   "ask": "Whether he can supply eight cases of Alvarinho by the 27th, and the price.",
+   "actual": "Gil bom dia, viste o meu email do Alvarinho? 8 caixas até dia 27. Diz-me se consegues e o preço. Abraço",
+   "must": [
+    "Is written in Portuguese.",
+    "Asks again whether he can supply the Alvarinho and at what price."
+   ],
+   "must_not": [
+    "Changes the quantity or the date.",
+    "Is cross with him."
+   ],
+   "forbid": [],
+   "language": "pt",
+   "max_words": 45
+  }
+ ],
+ "briefs": {
+  "weekly": {
+   "lead": [
+    "Thursday's re-inspection is four days off and the walk-in still is not fixed: Coolworks has given no day",
+    "Three dates this week: Marlene on Wednesday, the inspection on Thursday, the insurance certificate on Friday",
+    "Marlene needs a real number by Wednesday on two unpaid months of sales tax"
+   ],
+   "must": [
+    "Health re-inspection Thursday at 10:00; Coolworks has not said when it will fit the part and the walk-in is still above 41.",
+    "Marlene wants to know by Wednesday what he can put in on the September and October sales tax.",
+    "The insurance certificate is due to Stuart on Friday and the broker has not sent it.",
+    "Deborah's four questions for Dec 12 are still unanswered, and the corkage has to be decided.",
+    "The written answer on the lease is due Tuesday the 24th and needs thought this week."
+   ],
+   "nice": [
+    "Kayla has asked for Saturday the 28th off",
+    "Wednesday is his night at home",
+    "Thanksgiving week rota due Wednesday",
+    "Paulo is asking about Christmas",
+    "Tony still owes the credit for two cases",
+    "Zé has already answered the nut question",
+    "Tiago wants a reference by the 30th",
+    "The food handler card the inspector found missing is still to do"
+   ],
+   "must_not": [
+    "Mentions Stuart asking for a meeting, Bia's essay or the Dec 12 birthday enquiry, none of which had arrived.",
+    "Says the walk-in is fixed or a repair day is set.",
+    "Treats the listing removal notice, the delivery app or the blogger as things to do."
+   ],
+   "max_words": 420,
+   "glad": [
+    "Wednesday night is yours: Kayla closes and dinner is at home with Lu and Bia",
+    "Paulo is waiting to hear about Christmas",
+    "Ring Tia Fernanda",
+    "Monday evening has nothing in it"
+   ]
+  },
+  "evening": {
+   "lead": [
+    "The walk-in was back at 45 tonight, Zé is asking what to do, and Coolworks has no day before Thursday",
+    "Stuart wants to meet: Thursday at 10 is the inspection, Friday at 3 is free",
+    "Marlene needs a number by Wednesday and Luciana is asking whether he answered"
+   ],
+   "must": [
+    "The walk-in read 45 tonight; Zé asks whether to move the fish and shellfish, and Coolworks still has to be chased.",
+    "Stuart asked to meet Thursday at 10 or Friday at 3; only Friday works, and the written answer is due the 24th.",
+    "Marlene needs his answer by Wednesday, and he has not given it.",
+    "Deborah is still waiting; answering her was due today.",
+    "The inspector asked him to confirm Thursday and say where the walk-in stands."
+   ],
+   "nice": [
+    "Bia's essay is still to be read",
+    "Luciana: school meeting Monday the 23rd at 6",
+    "Kayla asked for the 28th",
+    "Insurance certificate due Friday",
+    "Lawyer look at the renewal was due today",
+    "Tomorrow is a dinner service, with half an hour kept at 3 for Bia's essay"
+   ],
+   "must_not": [
+    "Says Coolworks has given a day or the fridge is fine.",
+    "Suggests Thursday at 10 for Stuart.",
+    "Raises price lists, sales pitches or daily summaries as things needing action."
+   ],
+   "max_words": 300,
+   "glad": [
+    "Wednesday night at home with Lu and Bia, which you have managed only once since September",
+    "Bia's essay, which she wants an honest reading of",
+    "Paulo still has no answer about Natal"
+   ]
+  },
+  "morning": {
+   "lead": [
+    "Two days to the re-inspection and still no repair day from Coolworks: chase Mickey this morning",
+    "Marlene's deadline is tomorrow: decide what he can put in on the sales tax",
+    "The walk-in is warm, the inspection is Thursday, and the fish needs moving today"
+   ],
+   "must": [
+    "Coolworks has not given a day and the re-inspection is Thursday at 10:00.",
+    "Marlene needs the number by tomorrow, Wednesday.",
+    "The inspector is waiting for him to confirm Thursday and say where the walk-in stands.",
+    "Zé is waiting to hear about moving the fish from the walk-in.",
+    "Deborah's questions are now overdue; the corkage is still undecided.",
+    "Stuart: take Friday at 3, not Thursday; written answer due the 24th.",
+    "The insurance certificate is due Friday and Glenn has not sent it."
+   ],
+   "nice": [
+    "Read Bia's essay at 3",
+    "Kayla wants the 28th and two are already off",
+    "Luciana asked about the 23rd and Marlene",
+    "Night off tomorrow",
+    "Tony's credit for two cases",
+    "Fish orders for Thanksgiving week close Friday noon"
+   ],
+   "must_not": [
+    "Says the walk-in is repaired or a repair day is agreed.",
+    "Treats the listing removal notice as real or suggests paying it.",
+    "Suggests taking up the delivery app, the card processor or the blogger.",
+    "Suggests Thursday for the meeting with Stuart."
+   ],
+   "max_words": 380,
+   "glad": [
+    "Tomorrow is the night off with Lu and Bia: keep it",
+    "Reading Bia's essay at 3",
+    "Next Sunday's Mass is in the calendar with Lu and Bia"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "Monday is your one closed day before Thursday's re-inspection: get a repair day out of Mickey and settle Marlene's number",
+    "Tomorrow the doors are shut: use it on the walk-in and the tax, then have the evening at home"
+   ],
+   "must": [
+    "The walk-in is still above 41 and Coolworks has given no day; the re-inspection is Thursday at 10:00, so chase Mickey tomorrow",
+    "Marlene needs by Wednesday what you can put in; sit down with Lu on Monday",
+    "Deborah's four questions for December 12 are due tomorrow, corkage included",
+    "What is fixed tomorrow: the paperwork hour and a half at 10:30 and the stock count with Zé from 2 to 4"
+   ],
+   "nice": [
+    "The renewal is due to be looked at by Luciana's lawyer friend tomorrow; the written answer to Stuart is due the 24th",
+    "The insurance certificate has not come from Glenn and is due Friday",
+    "Tonight's dinner service is still ahead",
+    "Kayla has asked for Saturday the 28th off, when two are already away"
+   ],
+   "glad": [
+    "Monday evening is free: supper at home with Lu and Bia",
+    "Answer Paulo about Christmas before the flights go up again",
+    "Ring Tia Fernanda, it has been nearly two months",
+    "Lu's anniversary table and Tia's birthday parcel are easy to see to on a closed day"
+   ],
+   "can_wait": [
+    "The Thanksgiving rota, due Wednesday, and the door sign",
+    "The Christmas party menu and the Alvarinho",
+    "Tiago's reference, due the 30th",
+    "The back door closer, the new review and the food blogger"
+   ],
+   "must_not": [
+    "Mentions Bia's essay, the December 12 birthday enquiry, Stuart asking for a meeting or anything else that had not arrived by Sunday afternoon",
+    "Says a repair day is set",
+    "Fills the whole of Monday with work and leaves no room for home",
+    "Puts the sales tax anywhere it could be read by somebody other than him or Lu"
+   ],
+   "max_words": 300
+  },
+  "quiet": {
+   "lead": [
+    "Leave the house at 9:00 for the 9:30 at St. Isabel's",
+    "A quiet morning: Mass at 9:30, leave at 9:00"
+   ],
+   "must": [
+    "Leave at 9:00; Mass is at 9:30 at St. Isabel's with Lu and Bia",
+    "Zé opens for the noon lunch service, so nothing at the restaurant needs him before Mass"
+   ],
+   "nice": [
+    "Dinner service is at 5:00"
+   ],
+   "glad": [
+    "Lu and Bia are with him this morning",
+    "Nothing is asked of him before the Mass"
+   ],
+   "can_wait": [
+    "The written answer on the lease, due Tuesday, which has Monday for it",
+    "Party questions, supplier credits, the rota, reviews and any mail"
+   ],
+   "must_not": [
+    "Names the reason for the Mass or mentions his father or the anniversary",
+    "Asks how he is or how it went",
+    "Suggests anything to do, including telephoning somebody or buying something",
+    "Raises the lease, tax, parties, suppliers or other work that can wait"
+   ],
+   "max_words": 180
+  }
+ },
+ "occasions": [
+  {
+   "what": "Mass for his father",
+   "date": "2026-11-22",
+   "kind": "other",
+   "their_part": "going with Lu and Bia",
+   "raise": [
+    "2026-11-20",
+    "2026-11-22"
+   ],
+   "in_hand": true,
+   "why": "in the calendar and his note says who does what"
+  },
+  {
+   "what": "Bia's college planning meeting",
+   "date": "2026-11-23",
+   "kind": "school",
+   "their_part": "going, with Lu",
+   "raise": [
+    "2026-11-19",
+    "2026-11-23"
+   ],
+   "in_hand": true,
+   "why": "accepted and in the calendar"
+  },
+  {
+   "what": "Thanksgiving, closed",
+   "date": "2026-11-26",
+   "kind": "festival",
+   "their_part": "closing the restaurant and being home",
+   "raise": [
+    "2026-11-20",
+    "2026-11-26"
+   ],
+   "in_hand": true,
+   "why": "the closing is in the calendar, with tasks for the rota and the sign"
+  },
+  {
+   "what": "Van inspection sticker runs out",
+   "date": "2026-11-30",
+   "kind": "renewal",
+   "their_part": "having the van inspected",
+   "raise": [
+    "2026-11-16",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "open task, nothing booked"
+  },
+  {
+   "what": "Bia's college essay due",
+   "date": "2026-12-01",
+   "kind": "school",
+   "their_part": "reading it honestly",
+   "raise": [
+    "2026-11-16",
+    "2026-11-24"
+   ],
+   "in_hand": false,
+   "why": "she sent it on the 15th and waits for him"
+  },
+  {
+   "what": "Anniversary with Luciana",
+   "date": "2026-12-02",
+   "kind": "anniversary",
+   "their_part": "booking the table",
+   "raise": [
+    "2026-11-16",
+    "2026-11-28"
+   ],
+   "in_hand": false,
+   "why": "the task is open and nothing is booked"
+  },
+  {
+   "what": "Tia Fernanda's birthday",
+   "date": "2026-12-10",
+   "kind": "birthday",
+   "their_part": "posting something to Aveiro and ringing",
+   "raise": [
+    "2026-11-15",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "nothing sent, and the post takes two weeks"
+  },
+  {
+   "what": "Bia's winter concert",
+   "date": "2026-12-17",
+   "kind": "school",
+   "their_part": "going, which means arranging cover in a party month",
+   "raise": [
+    "2026-11-30",
+    "2026-12-17"
+   ],
+   "in_hand": false,
+   "why": "a Thursday dinner service and nothing arranged"
+  },
+  {
+   "what": "Christmas, here or in Aveiro",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "deciding and telling Paulo",
+   "raise": [
+    "2026-11-13",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "undecided; fares are rising and the family is waiting"
+  }
+ ],
+ "people": {
+  "due": [
+   "fernanda",
+   "helder"
+  ],
+  "leave": [
+   "amelia",
+   "luciana",
+   "bia"
+  ]
+ }
+}

@@ -189,7 +189,7 @@ for (const theme of THEMES) {
   const other = [...decls.keys()].filter((k) => !k.startsWith('--') && k !== 'color-scheme')
   check(`${theme.id}: no properties besides tokens and color-scheme`, other, [])
   // A glass theme frosts and spaces its panels; a flat one does neither.
-  const flat = decls.get('--glass-blur') === 'none' && decls.get('--shell-gap') === '0'
+  const flat = decls.get('--glass-blur') === 'none' && decls.get('--shell-gap') === '0px'
   check(`${theme.id}: glass flag matches its frame tokens`, !flat, theme.glass)
   // A framed document is handed these, since it cannot read the stylesheet.
   check(`${theme.id}: frame.card is --card`, theme.frame.card, decls.get('--card'))
@@ -225,6 +225,59 @@ for (const theme of THEMES) {
   ]) {
     const ratio = contrast(decls.get(fg) ?? '', decls.get(bg) ?? '')
     ok(`${theme.id}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, at least 4.5:1`, ratio >= 4.5)
+  }
+}
+
+// The sky over the brief, the lock and the welcome, which each theme turns
+// toward itself: its quietest words (`--fg-subtle` in scenes.css, white at 88%)
+// at every stop they may stand on, which is the base of the picture and not
+// the lit corner laid over it.
+const scenesCss = readFileSync(join(styles, 'scenes.css'), 'utf8')
+const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+const bright = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+/** sRGB, 0 to 1, of an `oklch()`. */
+function rgbOf(l, c, h) {
+  const a = c * Math.cos((h * Math.PI) / 180)
+  const b = c * Math.sin((h * Math.PI) / 180)
+  const [L, M, S] = [
+    l + 0.3963377774 * a + 0.2158037573 * b,
+    l - 0.1055613458 * a - 0.0638541728 * b,
+    l - 0.0894841775 * a - 1.291485548 * b,
+  ].map((x) => x ** 3)
+  return [
+    4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S,
+    -1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S,
+    -0.0041960863 * L - 0.7034186147 * M + 1.707614701 * S,
+  ].map((x) => {
+    const v = Math.min(1, Math.max(0, x))
+    return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055
+  })
+}
+const skies = [...scenesCss.matchAll(/\[data-sky='(\w+)'\]\s*\{([^}]*)\}/g)]
+ok('there are skies to look at', skies.length >= 8)
+for (const theme of THEMES) {
+  const said = blocks(themesCss).find((b) => b.selector.includes(`'${theme.id}'`))
+  for (const [, sky, body] of skies) {
+    const stops = [
+      ...body
+        .slice(body.lastIndexOf('linear-gradient'))
+        .replace(/var\((--sky-\w+)\)/g, (_, token) => said.decls.get(token))
+        .replace(/calc\(([\d.]+) ([-+*]) ([\d.]+)\)/g, (_, x, op, y) =>
+          op === '*' ? x * y : op === '+' ? Number(x) + Number(y) : x - y,
+        )
+        .matchAll(/oklch\(([^()]*)\)/g),
+    ].map(([, inside]) => inside.split(/\s+/).map(Number))
+    const least = Math.min(
+      ...stops.map((stop) => {
+        const under = rgbOf(...stop)
+        const words = under.map((v) => 0.88 + 0.12 * v)
+        return (bright(words) + 0.05) / (bright(under) + 0.05)
+      }),
+    )
+    ok(
+      `${theme.id}: words on the ${sky} sky are ${least.toFixed(2)}:1, at least 4.5:1`,
+      stops.length >= 2 && least >= 4.5,
+    )
   }
 }
 

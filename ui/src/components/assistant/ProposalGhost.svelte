@@ -22,6 +22,7 @@
     compact = false,
     color = null,
     confirm = false,
+    kind = '',
     onopen,
     onaccepted,
     children,
@@ -38,6 +39,9 @@
      * and docs/plans/dreaming.md's open question on the two gestures.
      */
     confirm?: boolean
+    /** What it is, in a word before the reason, where one list holds several
+     *  kinds: "Task", "Mail". */
+    kind?: string
     /** Open the record in its app's own editor. Saving there is accept-with-edits. */
     onopen?: () => void
     onaccepted?: (p: Proposal) => void
@@ -119,7 +123,9 @@
       </span>
     {/if}
     {#if !compact}
-      <span class="why">{proposal.why || 'Suggested'}</span>
+      <span class="why"
+        >{#if kind}<span class="kind">{kind}</span>{/if}{proposal.why || 'Suggested'}</span
+      >
     {/if}
   </div>
 
@@ -223,6 +229,11 @@
     overflow: hidden;
     color: var(--fg-subtle);
     font-size: var(--text-sm);
+  }
+  .kind {
+    margin-right: var(--sp-2);
+    color: var(--fg-muted);
+    font-weight: 500;
   }
   /* A tick and a cross: two answers said in the width of one word, so the
      words being answered have the row. */

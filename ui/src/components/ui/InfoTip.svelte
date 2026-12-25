@@ -11,7 +11,7 @@
   // blurred ancestor is what `position: fixed` is measured from.
 
   import { onMount, tick } from 'svelte'
-  import Icon from '../ui/Icon.svelte'
+  import Icon from './Icon.svelte'
 
   let {
     text,

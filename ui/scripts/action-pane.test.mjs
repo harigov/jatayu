@@ -18,21 +18,37 @@ const spec = {
 }
 const ids = (list) => list.map((a) => a.id).join(' ')
 
-// A phone 393 wide, less the assistant's button: three beside the fixed ones.
-check('a phone', ids(m.fitPane(spec, 304).shown), 'a b c')
-check('the rest are kept', ids(m.fitPane(spec, 304).rest), 'd')
-check('a narrower one', ids(m.fitPane(spec, 271).shown), 'a b')
+// Few beside the main one: three on a phone, listening and speaking among them.
+check('a phone', ids(m.fitPane(spec, 304).shown), 'a')
+check('the rest are kept', ids(m.fitPane(spec, 304).rest), 'b c d')
 check(
-  'a slot with nothing in it is not drawn, and leaves its room',
-  ids(m.fitPane({ ...spec, listen: undefined }, 271).shown),
-  'a b c',
+  'a slot with nothing in it is not drawn, and leaves its place',
+  ids(m.fitPane({ ...spec, listen: undefined }, 304).shown),
+  'a b',
 )
 check('no room at all loses nothing', ids(m.fitPane(spec, 0).rest), 'a b c d')
-check('a desktop has them all', ids(m.fitPane(spec, 700).shown), 'a b c d')
+check('a desktop has a few more', ids(m.fitPane(spec, 700).shown), 'a b c')
 check(
-  'a chevron moves nothing',
-  ids(m.fitPane({ ...spec, variants: () => [] }, 304).shown),
-  ids(m.fitPane(spec, 304).shown),
+  'what deletes is never a press away',
+  ids(m.fitPane({ actions: [{ ...act('bin'), danger: true }, act('a')] }, 700).shown),
+  'a',
+)
+check(
+  'and is last in the menu',
+  ids(m.fitPane({ actions: [{ ...act('bin'), danger: true }, act('a')] }, 0).rest),
+  'a bin',
+)
+check(
+  'a word beside the main one takes room from the rest',
+  ids(
+    m.fitPane({ ...spec, voice: null, main: { ...act('main'), word: 'Join the call' } }, 304).shown,
+  ),
+  'a',
+)
+check(
+  'a short name beside them is read whole before a second icon is drawn',
+  ids(m.fitPane({ ...spec, voice: null, title: 'Movie' }, 304, true).shown),
+  'a',
 )
 
 const rows = m.paneMenu(

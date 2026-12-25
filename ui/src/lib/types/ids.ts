@@ -8,6 +8,7 @@ export type JobId = string
 export type WritingId = string
 export type ProposalId = string
 export type TrashId = string
+export type CustomCardId = string
 export type BlobId = string
 export type ProjectId = string
 export type TaskId = string

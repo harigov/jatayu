@@ -6,8 +6,12 @@
   // line says what they are for, so the fields do not each repeat it.
   //
   // Every control saves as it is changed. A number is read when the field is
-  // left, kept inside what makes sense, and shown back as understood.
+  // left, kept inside what makes sense, and shown back as understood. A height
+  // in feet and inches is two boxes read together, so it saves when focus
+  // leaves the pair: saving after the first would fill the second with a 0
+  // while somebody is about to type in it.
 
+  import DateField from '../../ui/DateField.svelte'
   import { health } from '../../../lib/health/health.svelte'
   import Loading from '../../ui/Loading.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
@@ -15,7 +19,14 @@
   import SettingRow from '../SettingRow.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import SwitchRow from '../SwitchRow.svelte'
-  import { SKIN_TONES } from '../../../lib/health/health'
+  import {
+    clampTo,
+    cmFromFeet,
+    DEFAULT_UNITS,
+    feetAndInches,
+    showHeight,
+    SKIN_TONES,
+  } from '../../../lib/health/health'
   import { todayIso } from '../../../lib/time'
   import type { BodyLook, HealthProfile, Sex } from '../../../lib/types'
 
@@ -48,6 +59,41 @@
       gone = true
     }
   })
+
+  const units = $derived(settings?.units ?? DEFAULT_UNITS)
+  const imperial = $derived(units.length === 'in')
+  const own = $derived(profile?.heightCm != null ? feetAndInches(profile.heightCm) : null)
+  const read = $derived(heightReading !== null ? feetAndInches(heightReading * 100) : null)
+  const heightHint = $derived(
+    heightReading !== null
+      ? `Leave empty to use your latest reading: ${showHeight(heightReading * 100, units)}.`
+      : 'Leave empty to use your latest height reading.',
+  )
+
+  let feetBox = $state<HTMLInputElement>()
+  let inchBox = $state<HTMLInputElement>()
+  /** Whether either box was typed in, so that passing through them does not
+   *  rewrite a stored height as the nearest whole inch. */
+  let typed = false
+
+  function saveFeet() {
+    if (!typed || !feetBox || !inchBox) return
+    const ft = feetBox.valueAsNumber
+    const inches = inchBox.valueAsNumber
+    if (Number.isFinite(ft) || Number.isFinite(inches)) {
+      saveHeight(clampTo(cmFromFeet(ft || 0, inches || 0), 50, 260))
+    } else if (!feetBox.validity.badInput && !inchBox.validity.badInput) saveHeight(null)
+    typed = false
+    // Shown back as understood: 70 inches comes back as 5 ft 10 in.
+    const kept = health.settings?.profile.heightCm
+    const shown = kept != null ? feetAndInches(kept) : null
+    feetBox.value = shown ? String(shown.ft) : ''
+    inchBox.value = shown ? String(shown.inches) : ''
+  }
+
+  function leftHeight(e: FocusEvent & { currentTarget: HTMLElement }) {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) saveFeet()
+  }
 
   function saveHeight(value: number | null) {
     if (value === null) {
@@ -87,29 +133,61 @@
       onchange={(sex: string) => saveProfile({ sex: (sex || null) as Sex | null })}
     />
     <SettingRow label="Birth date" for="hs-birth">
-      <input
+      <DateField
         id="hs-birth"
-        class="field"
-        type="date"
         max={todayIso()}
         value={profile?.birthDate ?? ''}
-        onchange={(e) => saveProfile({ birthDate: e.currentTarget.value || null })}
+        onchange={(birthDate: string) => saveProfile({ birthDate: birthDate || null })}
       />
     </SettingRow>
-    <NumberRow
-      label="Height"
-      hint={heightReading !== null
-        ? `Leave empty to use your latest reading: ${Math.round(heightReading * 100)} cm.`
-        : 'Leave empty to use your latest height reading.'}
-      value={profile?.heightCm ?? null}
-      min={50}
-      max={260}
-      step="any"
-      clearable
-      placeholder={heightReading !== null ? String(Math.round(heightReading * 100)) : 'Not set'}
-      unit="cm"
-      onchange={saveHeight}
-    />
+    {#if imperial}
+      <SettingRow label="Height" hint={heightHint} for="hs-feet">
+        <div class="height" onfocusout={leftHeight}>
+          <input
+            id="hs-feet"
+            bind:this={feetBox}
+            class="field set-number"
+            type="number"
+            inputmode="numeric"
+            aria-label="Height, feet"
+            min="1"
+            max="8"
+            value={own?.ft ?? ''}
+            placeholder={read ? String(read.ft) : ''}
+            oninput={() => (typed = true)}
+            onkeydown={(e) => e.key === 'Enter' && saveFeet()}
+          />
+          <span class="set-unit">ft</span>
+          <input
+            bind:this={inchBox}
+            class="field set-number"
+            type="number"
+            inputmode="numeric"
+            aria-label="Height, inches"
+            min="0"
+            max="11"
+            value={own?.inches ?? ''}
+            placeholder={read ? String(read.inches) : ''}
+            oninput={() => (typed = true)}
+            onkeydown={(e) => e.key === 'Enter' && saveFeet()}
+          />
+          <span class="set-unit">in</span>
+        </div>
+      </SettingRow>
+    {:else}
+      <NumberRow
+        label="Height"
+        hint={heightHint}
+        value={profile?.heightCm ?? null}
+        min={50}
+        max={260}
+        step="any"
+        clearable
+        placeholder={heightReading !== null ? String(Math.round(heightReading * 100)) : 'Not set'}
+        unit="cm"
+        onchange={saveHeight}
+      />
+    {/if}
   </SettingsSection>
 
   <SettingsSection title="3D figure">
@@ -168,6 +246,11 @@
 {/if}
 
 <style>
+  .height {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
   .skin-tones {
     display: flex;
     flex-wrap: wrap;

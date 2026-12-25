@@ -29,6 +29,9 @@
   import { coverRatio, library } from '../../lib/library/library.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import { asMenuItem, type TopBarAction } from '../../lib/ui/topbar'
+  import { offer } from '../../lib/ui/offers'
+  import { fitTitle } from '../../lib/editor/fit-title'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
@@ -67,11 +70,14 @@
     lateness,
   } from '../../lib/library/keepintouch'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import Avatar from '../ui/Avatar.svelte'
   import Cover from './Cover.svelte'
   import CoverSearch from './CoverSearch.svelte'
   import FilePicker from '../files/FilePicker.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import DateField from '../ui/DateField.svelte'
+  import Prop from '../ui/Prop.svelte'
   import Loading from '../ui/Loading.svelte'
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
   import PurposeField from '../goals/PurposeField.svelte'
@@ -292,17 +298,43 @@
 
   // ── what can be done with it ─────────────────────────────────────────
   //
-  // The main one is moving the item along: a thing not yet started is
-  // started, one that is under way is finished. The chevron has the five
-  // statuses, in this shelf's words, which are also the buttons in the page.
+  // With a book or a document to open, the main one is Read. Otherwise it is
+  // moving the item along: a thing not yet started is started, one that is
+  // under way is finished, and the chevron has the five statuses, in this
+  // shelf’s words, as the Status row below does.
 
+  /** Not a person, who is caught up with, nor what is there to be played. */
+  const reads = $derived(!!readingFile && !person && !playsFirst)
   const nextStatus = $derived<ItemStatus>(item.status === 'active' ? 'done' : 'active')
+  // A person is neither started nor finished: what one opens a contact to
+  // do is to say they have been in touch.
+  const statusAction = $derived<TopBarAction>(
+    person
+      ? {
+          id: 'status',
+          label: 'Mark as caught up',
+          word: 'Caught up',
+          icon: 'tick',
+          run: () => void library.addLog(item.id, 'contact'),
+        }
+      : {
+          id: 'status',
+          label: `Mark as ${library.label(kind, nextStatus)}`,
+          word: nextStatus === 'done' ? 'Finish' : 'Start',
+          icon: nextStatus === 'done' ? 'tick' : 'flag',
+          run: () => void library.setStatus(item.id, nextStatus),
+        },
+  )
+  // Behind Read it is a row of the ⋯, which the pane does not offer to the
+  // keys, so it is offered from here.
+  $effect(() => offer(() => [reads && statusAction]))
   const playingNow = $derived(
     playingFile ? player.isPlaying({ type: 'file', id: playingFile.id }) : false,
   )
 
   const actionSpec = $derived<ActionPaneSpec>({
     back: phone.on ? undefined : { label: 'Close', run: () => library.close() },
+    title: kind?.singular ?? 'Item',
     listen: playingFile
       ? {
           id: 'listen',
@@ -312,26 +344,27 @@
           run: playIt,
         }
       : null,
-    main: {
-      id: 'status',
-      label: `Mark as ${library.label(kind, nextStatus)}`,
-      icon: nextStatus === 'done' ? 'tick' : 'flag',
-      run: () => void library.setStatus(item.id, nextStatus),
-    },
-    variants: (): MenuItem[] =>
-      ITEM_STATUSES.map((status) => ({
-        label: library.label(kind, status),
-        checked: item.status === status,
-        run: () => void library.setStatus(item.id, status),
-      })),
+    main: reads
+      ? { id: 'read', label: 'Read', word: 'Read', icon: 'book', run: () => read() }
+      : statusAction,
+    variants: reads
+      ? undefined
+      : (): MenuItem[] =>
+          ITEM_STATUSES.map((status) => ({
+            label: library.label(kind, status),
+            checked: item.status === status,
+            run: () => void library.setStatus(item.id, status),
+          })),
+    more: reads ? () => [asMenuItem(statusAction, 'library')] : undefined,
     voice: askByVoice(),
     actions: [
-      !!readingFile && {
-        id: 'read',
-        label: 'Read',
-        icon: 'book',
-        run: () => read(),
-      },
+      !!readingFile &&
+        !reads && {
+          id: 'read',
+          label: 'Read',
+          icon: 'book',
+          run: () => read(),
+        },
       {
         id: 'favourite',
         label: item.favourite ? 'Remove from favorites' : 'Add to favorites',
@@ -607,16 +640,57 @@
   const openLists = $derived(listFields.filter(isOpen))
   const closedLists = $derived(listFields.filter((f) => !isOpen(f)))
 
+  // ── what is empty is folded away ─────────────────────────────────────
+  //
+  // Only what has a value is a row. The rest are named by one "Add…" menu, so
+  // an item is not a form of blanks. A row once opened or typed in stays while
+  // the item is up, even emptied.
+
+  const revealed = (key: string) => opened.includes(`${item.id}:${key}`)
+  function reveal(key: string) {
+    if (!revealed(key)) opened = [...opened, `${item.id}:${key}`]
+  }
+  async function add(key: string, control: string) {
+    reveal(key)
+    await tick()
+    document.getElementById(control)?.focus()
+  }
+
+  const showSubtitle = $derived(item.subtitle !== '' || revealed('+subtitle'))
+  const showProgress = $derived(
+    !!kind?.progressUnit && (!!item.progress || item.status === 'active' || revealed('+progress')),
+  )
+  const showPurpose = $derived(!!item.purpose || revealed('+purpose'))
+  const showYear = $derived(item.year != null || revealed('+year'))
+  const showTags = $derived(item.tags.length > 0 || revealed('+tags'))
+  /** A person's circle is what says when they are due, so it is always there
+   *  to be picked, and the number of days with it until something says. */
+  const always = (field: FieldDef) =>
+    person && (field.key === 'circle' || (field.key === 'every_days' && !due))
+  const hasRow = (field: FieldDef) =>
+    always(field) || (item.facts[field.key] ?? '').trim() !== '' || revealed(field.key)
+
+  const missing = $derived(
+    [
+      !showSubtitle && { key: '+subtitle', label: subtitleLabel, id: 'item-subtitle' },
+      !!kind?.progressUnit &&
+        !showProgress && { key: '+progress', label: 'Progress', id: 'item-position' },
+      !showPurpose && { key: '+purpose', label: 'Goal or area', id: '' },
+      !showYear && { key: '+year', label: 'Year', id: 'item-year' },
+      ...rowFields
+        .filter((f) => !hasRow(f))
+        .map((f) => ({ key: f.key, label: f.label, id: `fact-${f.key}` })),
+      ...closedLists.map((f) => ({ key: f.key, label: f.label, id: `list-${f.key}` })),
+      !showTags && { key: '+tags', label: 'Tags', id: 'item-tags' },
+    ].filter((m) => !!m),
+  )
+  const addMenu = (): MenuItem[] =>
+    missing.map((m) => ({ label: m.label, run: () => void add(m.key, m.id) }))
+
   /** Keep a list on screen while it is being written in, even emptied. */
   function holdOpen(field: FieldDef) {
     const key = `${item.id}:${field.key}`
     if (!opened.includes(key)) opened = [...opened, key]
-  }
-
-  async function openList(field: FieldDef) {
-    holdOpen(field)
-    await tick()
-    document.getElementById(`list-${field.key}`)?.focus()
   }
 
   /**
@@ -657,22 +731,29 @@
 
 <aside class="detail" style="--tint: {color}">
   <DetailShell spec={actionSpec} label="Actions for this {noun}">
-    <header class="top desktop-only">
-      <span class="eyebrow">{kind?.icon ?? ''} {kind?.singular ?? 'Item'}</span>
-    </header>
-
     <div class="scroll body">
       <div class="hero">
         <div class="art">
           <button
             class="cover-pick"
+            class:round={person}
             aria-label={item.cover ? 'Change the cover' : 'Add a cover'}
             data-menu-trigger
             aria-haspopup="menu"
             disabled={library.enriching}
             onclick={(e) => menu.show(e, coverMenu())}
           >
-            <Cover blob={item.cover} title={item.title} {color} ratio={coverRatio(kind)} />
+            {#if person && !item.cover}
+              <Avatar name={item.title} size={phone.on ? 96 : 116} />
+            {:else}
+              <Cover
+                blob={item.cover}
+                title={item.title}
+                symbol={kind?.icon}
+                {color}
+                ratio={coverRatio(kind)}
+              />
+            {/if}
           </button>
           <input
             bind:this={coverInput}
@@ -688,7 +769,8 @@
             aria-haspopup="menu"
             disabled={library.enriching}
             onclick={(e) => menu.show(e, coverMenu())}
-            >{item.cover ? 'Change cover' : 'Add cover'}</button
+            >{item.cover ? 'Change' : 'Add'}
+            {person ? 'photo' : 'cover'}</button
           >
           {#if !item.cover && item.coverUrl}
             <!-- The address is known and the picture is not here: a lookup that
@@ -712,13 +794,17 @@
             aria-label="Title"
             oninput={(e) => edit(() => (item.title = e.currentTarget.value))}
           />
-          <input
-            class="field-quiet creator subtitle"
-            value={item.subtitle}
-            placeholder={subtitleLabel}
-            aria-label={subtitleLabel}
-            oninput={(e) => edit(() => (item.subtitle = e.currentTarget.value))}
-          />
+          {#if showSubtitle}
+            <input
+              id="item-subtitle"
+              class="field-quiet creator subtitle"
+              value={item.subtitle}
+              placeholder={subtitleLabel}
+              aria-label={subtitleLabel}
+              onfocus={() => reveal('+subtitle')}
+              oninput={(e) => edit(() => (item.subtitle = e.currentTarget.value))}
+            />
+          {/if}
           {#if !person}
             <input
               class="field-quiet creator"
@@ -789,21 +875,6 @@
         <CoverSearch {item} ratio={coverRatio(kind)} onclose={() => (coverSearchFor = null)} />
       {/if}
 
-      <!-- Status: five buttons, in this shelf's own words. A select would be
-         one click shorter to build and one click longer to use, and this is
-         the control the app is really about. -->
-      <div class="statuses" role="group" aria-label="Status">
-        {#each ITEM_STATUSES as status (status)}
-          <button
-            class="status"
-            class:on={item.status === status}
-            onclick={() => void library.setStatus(item.id, status)}
-          >
-            {library.label(kind, status)}
-          </button>
-        {/each}
-      </div>
-
       {#if person}
         <!-- Keeping in touch, in one line: how often, how it stands, and when
            last. Somebody with no circle and no frequency is never suggested,
@@ -821,65 +892,196 @@
         {/if}
       {/if}
 
-      <!-- Which goal or area of life this is for. Quiet when empty, like the
-         same row on a task; the list's own menu files things here too. -->
-      <div class="purpose-row">
-        <span class="purpose-label" id="item-purpose-label">Goal or area</span>
-        <PurposeField
-          value={item.purpose}
-          placeholder="No goal or area"
-          onchange={(next: Purpose | null) => edit(() => (item.purpose = next))}
-        />
+      <div class="props">
+        <Prop label="Status" for="item-status">
+          <select
+            id="item-status"
+            class="field-quiet"
+            value={item.status}
+            onchange={(e) => void library.setStatus(item.id, e.currentTarget.value as ItemStatus)}
+          >
+            {#each ITEM_STATUSES as status (status)}
+              <option value={status}>{library.label(kind, status)}</option>
+            {/each}
+          </select>
+        </Prop>
+
+        {#if showProgress}
+          <Prop label="Progress" for="item-position" tall={!!item.progress?.total}>
+            <div class="progress">
+              <input
+                id="item-position"
+                class="field-quiet num"
+                type="number"
+                min="0"
+                placeholder="0"
+                value={item.progress?.position ?? ''}
+                aria-label="Position"
+                onfocus={() => reveal('+progress')}
+                onchange={(e) => void commitProgress(e.currentTarget.value)}
+              />
+              <span class="of">of</span>
+              <input
+                class="field-quiet num"
+                type="number"
+                min="0"
+                placeholder="?"
+                value={item.progress?.total ?? ''}
+                aria-label="Total"
+                onfocus={() => reveal('+progress')}
+                onchange={(e) => setTotal(e.currentTarget.value)}
+              />
+              <span class="of">{pluralWord(item.progress?.total ?? 2, unit || 'step')}</span>
+            </div>
+            {#if item.progress?.total}
+              <div class="track" aria-hidden="true">
+                <span
+                  style="width: {Math.min(
+                    100,
+                    (item.progress.position / item.progress.total) * 100,
+                  )}%"
+                ></span>
+              </div>
+            {/if}
+          </Prop>
+        {/if}
+
+        <!-- Which goal or area of life this is for, like the same row on a
+           task; the list's own menu files things here too. -->
+        {#if showPurpose}
+          <Prop label="Goal or area">
+            <PurposeField
+              value={item.purpose}
+              placeholder="No goal or area"
+              onchange={(next: Purpose | null) => {
+                reveal('+purpose')
+                edit(() => (item.purpose = next))
+              }}
+            />
+          </Prop>
+        {/if}
+
+        <!-- `friendlyDate`, not the long form: a panel is narrow, and the same
+           shortening is what the history below uses. -->
+        {#if item.startedOn}
+          <Prop label="Started"><span>{friendlyDate(item.startedOn)}</span></Prop>
+        {/if}
+        {#if item.finishedOn}
+          <Prop label="Finished"><span>{friendlyDate(item.finishedOn)}</span></Prop>
+        {/if}
+
+        {#if showYear}
+          <Prop label="Year" for="item-year">
+            <input
+              id="item-year"
+              class="field-quiet"
+              type="number"
+              value={item.year ?? ''}
+              onfocus={() => reveal('+year')}
+              oninput={(e) => setYear(e.currentTarget.value)}
+            />
+          </Prop>
+        {/if}
+        {#each rowFields.filter(hasRow) as field (field.key)}
+          <Prop label={field.label} for="fact-{field.key}" tall={field.fieldType === 'multiline'}>
+            {#if field.fieldType === 'multiline'}
+              <textarea
+                id="fact-{field.key}"
+                class="field-quiet"
+                rows="2"
+                placeholder={field.placeholder}
+                value={item.facts[field.key] ?? ''}
+                onfocus={() => reveal(field.key)}
+                oninput={(e) => setFact(field.key, e.currentTarget.value)}
+              ></textarea>
+            {:else if field.fieldType === 'date'}
+              <DateField
+                id="fact-{field.key}"
+                class="field-quiet"
+                label={field.label}
+                value={item.facts[field.key] ?? ''}
+                onchange={(iso: string) => {
+                  reveal(field.key)
+                  setFact(field.key, iso)
+                }}
+              />
+            {:else}
+              {@const choices = choicesFor(field)}
+              <input
+                id="fact-{field.key}"
+                class="field-quiet"
+                type={field.fieldType === 'number' ? 'number' : 'text'}
+                placeholder={field.placeholder}
+                value={item.facts[field.key] ?? ''}
+                list={choices.length > 0 ? `fact-choices-${field.key}` : undefined}
+                onfocus={() => reveal(field.key)}
+                oninput={(e) => setFact(field.key, e.currentTarget.value)}
+              />
+              {#if choices.length > 0}
+                <datalist id="fact-choices-{field.key}">
+                  {#each choices as choice (choice)}
+                    <option value={choice}></option>
+                  {/each}
+                </datalist>
+              {/if}
+            {/if}
+          </Prop>
+        {/each}
+        <!-- Kept from a field the shelf no longer has: shown, so it can be
+           seen and cleared. -->
+        {#each orphanFacts as key (key)}
+          <Prop label={key} for="fact-{key}" tip="This shelf has no “{key}” field anymore.">
+            <input
+              id="fact-{key}"
+              class="field-quiet"
+              value={item.facts[key] ?? ''}
+              oninput={(e) => setFact(key, e.currentTarget.value)}
+            />
+          </Prop>
+        {/each}
+
+        {#if showTags}
+          <Prop label="Tags" for="item-tags" tall>
+            <div class="tags">
+              {#each item.tags as tag (tag)}
+                <button
+                  class="tag"
+                  title="Remove"
+                  onclick={() => edit(() => (item.tags = item.tags.filter((t) => t !== tag)))}
+                >
+                  {tag}<Icon name="close" size={11} />
+                </button>
+              {/each}
+              <input
+                id="item-tags"
+                class="tag-add"
+                placeholder="Add a tag"
+                bind:value={tagDraft}
+                onfocus={() => reveal('+tags')}
+                onblur={addTag}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addTag()
+                  }
+                }}
+              />
+            </div>
+          </Prop>
+        {/if}
       </div>
 
-      {#if item.startedOn || item.finishedOn}
-        <!-- `friendlyDate`, not the long form: two full weekday-and-month dates
-           on one line wrap in a 380px panel, and the same shortening is
-           already what the history below uses. -->
-        <p class="dates">
-          {#if item.startedOn}Started {friendlyDate(item.startedOn)}{/if}
-          {#if item.startedOn && item.finishedOn}
-            ·
-          {/if}
-          {#if item.finishedOn}Finished {friendlyDate(item.finishedOn)}{/if}
-        </p>
-      {/if}
-
-      {#if kind?.progressUnit}
-        <section>
-          <h3 class="eyebrow">Where you are</h3>
-          <div class="progress">
-            <input
-              class="field num"
-              type="number"
-              min="0"
-              value={item.progress?.position ?? ''}
-              aria-label="Position"
-              onchange={(e) => void commitProgress(e.currentTarget.value)}
-            />
-            <span class="of">of</span>
-            <input
-              class="field num"
-              type="number"
-              min="0"
-              placeholder="?"
-              value={item.progress?.total ?? ''}
-              aria-label="Total"
-              onchange={(e) => setTotal(e.currentTarget.value)}
-            />
-            <span class="unit">{pluralWord(item.progress?.total ?? 2, unit || 'step')}</span>
-          </div>
-          {#if item.progress?.total}
-            <div class="track" aria-hidden="true">
-              <span
-                style="width: {Math.min(
-                  100,
-                  (item.progress.position / item.progress.total) * 100,
-                )}%"
-              ></span>
-            </div>
-          {/if}
-        </section>
+      {#if missing.length > 0}
+        <div class="add-facts">
+          <button
+            class="btn btn-sm"
+            data-menu-trigger
+            aria-haspopup="menu"
+            onclick={(e) => (menu.at ? menu.close() : menu.show(e, addMenu()))}
+          >
+            <Icon name="plus" size={12} /> Add…
+          </button>
+        </div>
       {/if}
 
       {#if files.supported}
@@ -991,17 +1193,6 @@
           ></textarea>
         </section>
       {/each}
-      {#if closedLists.length > 0}
-        <div class="add-lists">
-          {#each closedLists as field (field.key)}
-            <button class="btn btn-outline btn-sm" onclick={() => void openList(field)}>
-              <Icon name="plus" size={12} />
-              {field.label}
-            </button>
-          {/each}
-        </div>
-      {/if}
-
       <section>
         <h3 class="eyebrow">Notes</h3>
         <textarea
@@ -1011,94 +1202,6 @@
           value={item.notes}
           oninput={(e) => edit(() => (item.notes = e.currentTarget.value))}
         ></textarea>
-      </section>
-
-      <section>
-        <h3 class="eyebrow">Details</h3>
-        <dl class="facts">
-          <dt>Year</dt>
-          <dd>
-            <input
-              class="field-quiet"
-              type="number"
-              value={item.year ?? ''}
-              aria-label="Year"
-              oninput={(e) => setYear(e.currentTarget.value)}
-            />
-          </dd>
-          {#each rowFields as field (field.key)}
-            <dt>{field.label}</dt>
-            <dd>
-              {#if field.fieldType === 'multiline'}
-                <textarea
-                  class="field-quiet"
-                  rows="2"
-                  placeholder={field.placeholder}
-                  value={item.facts[field.key] ?? ''}
-                  oninput={(e) => setFact(field.key, e.currentTarget.value)}
-                ></textarea>
-              {:else}
-                {@const choices = choicesFor(field)}
-                <input
-                  class="field-quiet"
-                  type={field.fieldType === 'number'
-                    ? 'number'
-                    : field.fieldType === 'date'
-                      ? 'date'
-                      : 'text'}
-                  placeholder={field.placeholder}
-                  value={item.facts[field.key] ?? ''}
-                  list={choices.length > 0 ? `fact-choices-${field.key}` : undefined}
-                  oninput={(e) => setFact(field.key, e.currentTarget.value)}
-                />
-                {#if choices.length > 0}
-                  <datalist id="fact-choices-{field.key}">
-                    {#each choices as choice (choice)}
-                      <option value={choice}></option>
-                    {/each}
-                  </datalist>
-                {/if}
-              {/if}
-            </dd>
-          {/each}
-          {#each orphanFacts as key (key)}
-            <dt class="orphan" title="This shelf has no “{key}” field anymore">{key}</dt>
-            <dd>
-              <input
-                class="field-quiet"
-                value={item.facts[key] ?? ''}
-                oninput={(e) => setFact(key, e.currentTarget.value)}
-              />
-            </dd>
-          {/each}
-        </dl>
-      </section>
-
-      <section>
-        <h3 class="eyebrow">Tags</h3>
-        <div class="tags">
-          {#each item.tags as tag (tag)}
-            <button
-              class="tag"
-              title="Remove"
-              onclick={() => edit(() => (item.tags = item.tags.filter((t) => t !== tag)))}
-            >
-              {tag}<Icon name="close" size={11} />
-            </button>
-          {/each}
-          <input
-            class="tag-add"
-            placeholder="Add a tag"
-            bind:value={tagDraft}
-            onblur={addTag}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                addTag()
-              }
-            }}
-          />
-        </div>
       </section>
 
       {#if item.links.length > 0}
@@ -1155,7 +1258,7 @@
                 <span class="what">
                   {#if person && (entry.event === 'contact' || entry.event === 'revisited')}
                     <select
-                      class="via"
+                      class="field-quiet via"
                       aria-label="How you were in touch"
                       title={catchUpSource(entry.source) || 'How you were in touch'}
                       value={entry.via ?? ''}
@@ -1177,13 +1280,24 @@
                      eye trips over every time it reads the column. -->
                     <span class="at">{plural(entry.position, unit || 'step')}</span>
                   {/if}
-                  <input
+                  <!-- A box that grows, so a long note wraps and is read
+                       whole. It is still one line of writing: Enter ends it. -->
+                  <textarea
+                    use:fitTitle={entry.note}
                     class="log-note"
+                    rows="1"
+                    aria-label="Note"
                     placeholder="Add a note"
                     value={entry.note}
                     oninput={(e) => (entry.note = e.currentTarget.value)}
+                    onkeydown={(e) => {
+                      if (e.key === 'Enter' && !e.isComposing) {
+                        e.preventDefault()
+                        e.currentTarget.blur()
+                      }
+                    }}
                     onblur={() => void library.saveLogEntry(entry)}
-                  />
+                  ></textarea>
                 </span>
                 <IconButton
                   icon="close"
@@ -1343,19 +1457,6 @@
     border-left: 1px solid var(--border);
   }
 
-  /* The same height as every other header in the window, and for the reason
-     `--header-h` exists: this row is the top of the rightmost pane, so it sits
-     on the same line as the brand row and the shelf header beside it. It was a
-     bare 42px, which put it twelve pixels shy of both. */
-  .top {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    height: var(--header-h);
-    flex: none;
-    padding: 0 var(--sp-2) 0 var(--sp-4);
-    border-bottom: 1px solid var(--border);
-  }
   .body {
     flex: 1;
     padding: var(--sp-4);
@@ -1371,6 +1472,11 @@
   .art {
     width: 116px;
     flex: none;
+  }
+  .cover-pick.round {
+    overflow: hidden;
+    aspect-ratio: 1;
+    border-radius: 50%;
   }
   .cover-pick {
     display: block;
@@ -1462,17 +1568,6 @@
     white-space: nowrap;
   }
 
-  .purpose-row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-  .purpose-label {
-    flex: none;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-
   .read-at {
     margin-top: var(--sp-2);
     font-size: var(--text-xs);
@@ -1480,41 +1575,13 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Three across and two under: a grid keeps the five the same width and in
-     the same places, where a line that wraps left the last one alone. */
-  .statuses {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 3px;
-    padding: 3px;
-    border-radius: 18px;
-    background: var(--bg-hover);
+  .add-facts {
+    margin-top: calc(var(--sp-4) * -1);
   }
-  .status {
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--fg-subtle);
-    white-space: nowrap;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .status:hover {
-    color: var(--fg);
-  }
-  .status.on {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
-  }
-
-  .dates {
-    margin: calc(var(--sp-4) * -1 + 2px) 0 0;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
+  .props :global(.prop-value select),
+  .props input:not(.num):not(.tag-add),
+  .props textarea {
+    width: 100%;
   }
 
   section {
@@ -1538,20 +1605,19 @@
   .progress {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
   }
   .num {
-    width: 68px;
-    height: var(--ctl);
+    width: 64px;
     font-variant-numeric: tabular-nums;
   }
-  .of,
-  .unit {
+  .of {
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
   .track {
-    height: 5px;
+    height: 3px;
+    margin: var(--sp-1) 0;
     border-radius: var(--radius-pill);
     background: var(--bg-active);
     overflow: hidden;
@@ -1569,20 +1635,14 @@
   .list {
     width: calc(100% + 2 * var(--sp-2));
     margin-inline: calc(var(--sp-2) * -1);
-    resize: vertical;
     font-family: var(--font-read);
     line-height: var(--leading-normal);
   }
   .summary {
     color: var(--fg-muted);
   }
-  /* As tall as what is in it, so a method is read rather than scrolled. */
   .list {
     min-height: 4.5em;
-    field-sizing: content;
-  }
-  .facts textarea {
-    resize: vertical;
   }
   .add-lists {
     display: flex;
@@ -1656,27 +1716,6 @@
   .held-row:focus-within .held-acts {
     opacity: 1;
   }
-  .facts {
-    display: grid;
-    grid-template-columns: 96px 1fr;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: 0;
-  }
-  dt {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  dt.orphan {
-    font-style: italic;
-  }
-  dd {
-    margin: 0;
-    min-width: 0;
-  }
-
   .tags {
     display: flex;
     flex-wrap: wrap;
@@ -1795,18 +1834,9 @@
     color: var(--danger);
   }
   .via {
-    font: inherit;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    padding: 0 var(--sp-1);
+    width: max-content;
     max-width: 9rem;
-  }
-  .via:hover,
-  .via:focus-visible {
-    border-color: var(--border);
+    font-size: var(--text-sm);
   }
 
   .event {
@@ -1819,7 +1849,12 @@
     color: var(--fg-subtle);
   }
   .log-note {
+    display: block;
     width: 100%;
+    min-height: 0;
+    resize: none;
+    font-family: inherit;
+    line-height: var(--leading-snug);
     border: 0;
     background: none;
     padding: 1px 0;
@@ -1894,12 +1929,19 @@
     height: 40px;
   }
 
-  :global([data-phone]) .statuses {
-    gap: 4px;
-    border-radius: 24px;
+  /* The head is the page's heading, not a form: boxed only while typed in. */
+  :global([data-phone]) .head :global(.field-quiet:not(:focus)) {
+    background: transparent;
   }
-  :global([data-phone]) .status {
-    height: 40px;
+  :global([data-phone]) .head .title,
+  :global([data-phone]) .head .creator {
+    padding-inline: var(--sp-2);
+  }
+  :global([data-phone]) .head .title {
+    font-size: var(--text-lg);
+  }
+  :global([data-phone]) .add-facts {
+    margin-top: calc(var(--sp-3) * -1);
   }
 
   :global([data-phone]) .body .btn,
@@ -1917,8 +1959,14 @@
   :global([data-phone]) .tag {
     padding: 0 var(--sp-3);
   }
+  :global([data-phone]) .progress {
+    justify-content: flex-end;
+  }
   :global([data-phone]) .num {
-    height: 40px;
+    width: 48px;
+  }
+  :global([data-phone]) .tags {
+    justify-content: flex-end;
   }
 
   /* Actions that wait for a pointer to come near are shown. */
@@ -1943,9 +1991,6 @@
   }
   :global([data-phone]) .via {
     min-height: 36px;
-  }
-  :global([data-phone]) .facts {
-    grid-template-columns: 88px 1fr;
   }
   :global([data-phone]) .match {
     padding: var(--sp-3);

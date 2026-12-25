@@ -1,8 +1,9 @@
 //! The pages-of-cards half of the conformance suite: the vault's one sealed
 //! record of every arranged page round-trips, and a page put back to its
-//! default is absent again.
+//! default is absent again. And the custom cards, a record each.
 
 use super::*;
+use crate::board::custom::CustomCard;
 use crate::board::{BoardCard, BoardId, BoardPage, Boards, CardSize};
 
 /// The arranged pages round-trip: `None` before anything is saved, one page
@@ -46,4 +47,31 @@ pub fn boards_round_trip(store: &dyn JournalStore) {
 
     store.put_boards(&Boards::default()).unwrap();
     eprintln!("--- boards conformance suite passed ---");
+}
+
+/// Custom cards round-trip whole, oldest first; saving one again replaces it,
+/// and deleting one leaves the others.
+pub fn custom_cards_round_trip(store: &dyn JournalStore) {
+    eprintln!("--- custom cards conformance suite ---");
+    assert!(store.custom_cards().unwrap().is_empty());
+
+    let at = |seconds: i64| Timestamp::from_second(1_790_000_000 + seconds).unwrap();
+    let mut quote = CustomCard::new("A line for the day", at(0));
+    quote.html =
+        "<style>p { margin: 0 }</style><div data-show=\"daily\"><p>«Être»</p></div>".into();
+    let mut art = CustomCard::new("Mondrian", at(1));
+    art.heading = true;
+    store.put_custom_card(&art).unwrap();
+    store.put_custom_card(&quote).unwrap();
+    assert_eq!(store.custom_cards().unwrap(), vec![quote.clone(), art.clone()], "oldest first");
+
+    quote.html = "<p>Another</p>".into();
+    quote.updated_at = at(60);
+    store.put_custom_card(&quote).unwrap();
+    assert_eq!(store.custom_cards().unwrap(), vec![quote.clone(), art.clone()], "replaced");
+
+    store.delete_custom_card(quote.id).unwrap();
+    assert_eq!(store.custom_cards().unwrap(), vec![art.clone()]);
+    store.delete_custom_card(art.id).unwrap();
+    eprintln!("--- custom cards conformance suite passed ---");
 }

@@ -90,6 +90,33 @@ export function rowWhen(note: NoteSummary, sort: NoteSort, now = new Date()): st
   return daysBetween(startOfDay(day), now) === 1 ? friendlyDate(day, now) : rowDate(at, now)
 }
 
+/** A word: what lies between spaces and punctuation, an apostrophe or a
+ *  hyphen inside it being part of it. */
+const WORD = /[^\s\p{P}]+(?:['’-][^\s\p{P}]+)*/gu
+const CUT = /(…|\.\.\.)\s*$/u
+
+/**
+ * The line of a note's text a row shows, without saying the title again -- a
+ * note written without one is titled by its first line. Nothing where the
+ * text adds nothing to the title; what follows the title where it opens with
+ * it; all of it otherwise.
+ */
+export function rowExcerpt(title: string, excerpt: string): string {
+  const words = (s: string) => [...s.matchAll(WORD)]
+  const plain = (s: string) =>
+    words(s)
+      .map((w) => w[0].toLowerCase())
+      .join(' ')
+  const [t, e] = [plain(title), plain(excerpt)]
+  if (!t || !e) return excerpt
+  // A title or an excerpt cut short may end in the middle of a word.
+  if ((CUT.test(title) && e.startsWith(t)) || (CUT.test(excerpt) && t.startsWith(e))) return ''
+  if (`${t} `.startsWith(`${e} `)) return ''
+  if (!e.startsWith(`${t} `)) return excerpt
+  const last = words(excerpt)[words(title).length - 1]!
+  return excerpt.slice(last.index + last[0].length).replace(/^[\s\p{P}]+/u, '')
+}
+
 /** How many tags get a chip of their own before the rest go behind "More". */
 export const TOP_TAGS = 6
 

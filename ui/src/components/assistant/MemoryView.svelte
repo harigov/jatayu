@@ -351,7 +351,7 @@
                 }}
               />
             {:else}
-              <h3 class="pane-title">
+              <h3 class="topic-name">
                 <button class="rename" title="Rename" onclick={() => beginRename(topic)}>
                   {topic.name}
                 </button>
@@ -405,12 +405,12 @@
             {/if}
           </div>
         {:else if current === 'inbox'}
-          <h3 class="pane-title">Not yet filed</h3>
+          <h3 class="topic-name">Not yet filed</h3>
           <p class="hint">
             Memories without a topic. Jatayu files them over time, or move them yourself.
           </p>
         {:else}
-          <h3 class="pane-title">Marked wrong</h3>
+          <h3 class="topic-name">Marked wrong</h3>
           <p class="hint">
             You said these are wrong. They’re kept so Jatayu doesn’t learn them again.
           </p>
@@ -646,8 +646,11 @@
     gap: var(--sp-2);
   }
 
-  .pane-title {
+  /* Under the section's "Topics", so no bigger than it. */
+  .topic-name {
     margin: 0;
+    font-size: var(--text-base);
+    font-weight: 600;
   }
 
   .rename {

@@ -56,7 +56,9 @@ import type {
   BodyCheckinId,
   BodyComposition,
   BodyEstimate,
+  BriefBook,
   BriefKind,
+  BriefTap,
   Calendar,
   CalendarEvent,
   CalendarId,
@@ -92,6 +94,9 @@ import type {
   ConversationSummary,
   CsvMapping,
   CurrentPriorities,
+  CustomCardDrawn,
+  CustomCardId,
+  CustomCardTry,
   DayPrice,
   DaySpend,
   DayTimeline,
@@ -185,6 +190,7 @@ import type {
   Heartbeat,
   HeldReminder,
   HelperView,
+  HouseRules,
   HouseholdRegistrations,
   IllustrationMarkup,
   ImageResult,
@@ -328,6 +334,8 @@ import type {
   PassReport,
   Pause,
   PersonDue,
+  PhoneCalendar,
+  PhoneEvent,
   PhoneHealthBatch,
   PhoneReminder,
   PlaidEnvironment,
@@ -716,6 +724,7 @@ export interface Commands {
     result: Op[]
   }
   boards: { args: Record<string, never>; result: Boards }
+  briefBook: { args: Record<string, never>; result: BriefBook }
   briefs: { args: { kind?: BriefKind | null; limit?: number | null }; result: RoutineRun[] }
   calendarProviders: { args: Record<string, never>; result: ProviderInfo[] }
   cancelAppleImport: { args: Record<string, never>; result: boolean }
@@ -753,6 +762,7 @@ export interface Commands {
     args: { engine?: SearchEngine | null; braveKey?: string | null; exaKey?: string | null }
     result: number
   }
+  choosePhoneCalendars: { args: { calendars: PhoneCalendar[] }; result: Calendar[] }
   clearApplePushKey: { args: Record<string, never>; result: void }
   clearBackupKeys: { args: Record<string, never>; result: BackupView }
   clearHealthKeys: { args: Record<string, never>; result: void }
@@ -799,6 +809,7 @@ export interface Commands {
     args: { name: string; kind: AccountKind; currency: string }
     result: BankAccount
   }
+  customCards: { args: Record<string, never>; result: CustomCardDrawn[] }
   decisionModels: { args: Record<string, never>; result: LocalModelInfo[] }
   declineCall: { args: { call: string }; result: void }
   declineProposal: { args: { id: ProposalId; reason?: DeclineReason | null }; result: Proposal }
@@ -815,6 +826,7 @@ export interface Commands {
   deleteCalendar: { args: { id: CalendarId }; result: void }
   deleteCondition: { args: { id: ConditionId; removeTrackers: boolean }; result: void }
   deleteConversation: { args: { id: ConversationId }; result: void }
+  deleteCustomCard: { args: { id: CustomCardId }; result: void }
   deleteDecisionModel: { args: { id: string }; result: void }
   deleteDose: { args: { id: DoseId }; result: void }
   deleteEntry: { args: { id: EntryId }; result: void }
@@ -907,6 +919,7 @@ export interface Commands {
     }
     result: WrittenText
   }
+  drawCustomCard: { args: { html: string }; result: CustomCardTry }
   editThreadDraft: { args: { copies: MailMessageId[] }; result: Draft }
   eloquenceCheck: { args: Record<string, never>; result: EloquenceCheckView }
   emptyFilesTrash: { args: Record<string, never>; result: number }
@@ -1334,8 +1347,8 @@ export interface Commands {
   noticeSettings: { args: Record<string, never>; result: NoticeSettings }
   noticeSources: { args: Record<string, never>; result: NoticeSource[] }
   nutrientCatalog: { args: Record<string, never>; result: MicroInfo[] }
-  openrouterAccount: { args: Record<string, never>; result: OpenRouterAccount }
-  openrouterConnectBegin: { args: { callback: string }; result: OpenRouterBegun }
+  openrouterAccount: { args: { key?: string | null }; result: OpenRouterAccount }
+  openrouterConnectBegin: { args: { callback?: string }; result: OpenRouterBegun }
   openrouterConnectFinish: { args: { state: string; code: string }; result: OpenRouterConnected }
   openrouterUseEverywhere: { args: Record<string, never>; result: OpenRouterConnected }
   outbox: { args: { account?: AccountId | null }; result: OutboxItem[] }
@@ -1409,6 +1422,7 @@ export interface Commands {
   rebuildMailIndex: { args: { id?: AccountId }; result: void }
   recategorizeMail: { args: { account?: AccountId | null }; result: RecategorizeResult }
   recommended: { args: { limit?: number | null }; result: Recommendation[] }
+  recordPhoneEvents: { args: { remoteId: string; events: PhoneEvent[] }; result: SyncReport }
   recordPhoneHealth: {
     args: { sourceId: HealthSourceId; batch: PhoneHealthBatch }
     result: HealthIngestReport
@@ -1503,6 +1517,10 @@ export interface Commands {
   saveBodyCheckin: { args: { checkin: BodyCheckin }; result: BodyCheckin }
   saveCalendar: { args: { calendar: Calendar }; result: void }
   saveCondition: { args: { condition: Condition }; result: Condition }
+  saveCustomCard: {
+    args: { id?: CustomCardId | null; name: string; html: string; heading: boolean }
+    result: CustomCardDrawn
+  }
   saveDraft: { args: { draft: Draft }; result: void }
   saveEntry: { args: { entry: Entry; expect?: string | null }; result: void }
   saveEntryForce: { args: { entry: Entry }; result: void }
@@ -1522,6 +1540,7 @@ export interface Commands {
   saveHealthKeys: { args: { fdcKey: string }; result: void }
   saveHealthSettings: { args: { settings: HealthSettings }; result: void }
   saveHealthSource: { args: { source: HealthSource }; result: HealthSource }
+  saveHouseRules: { args: { rules: HouseRules }; result: BriefBook }
   saveItem: { args: { item: Item }; result: void }
   saveItems: { args: { items: Item[] }; result: void }
   saveJournal: { args: { journal: Journal }; result: void }
@@ -1773,6 +1792,7 @@ export interface Commands {
   syncStatus: { args: Record<string, never>; result: MailSyncProgress[] }
   takePracticeOffers: { args: { id: PracticeItemId; offers: number[] }; result: PracticeItem }
   talkStats: { args: { noteId: NoteId }; result: TalkStats | null }
+  tapBrief: { args: { tap: BriefTap }; result: BriefBook }
   taskStats: { args: Record<string, never>; result: TaskStats }
   taskTags: { args: Record<string, never>; result: TagCount[] }
   testPush: { args: { id?: string }; result: number }
@@ -1902,6 +1922,7 @@ export const COMMAND_NAMES = {
   benchmarkSpeechModel: 'benchmark_speech_model',
   blockSenders: 'block_senders',
   boards: 'boards',
+  briefBook: 'brief_book',
   briefs: 'briefs',
   calendarProviders: 'calendar_providers',
   cancelAppleImport: 'cancel_apple_import',
@@ -1927,6 +1948,7 @@ export const COMMAND_NAMES = {
   checkReceiving: 'check_receiving',
   checkSending: 'check_sending',
   checkWebSearch: 'check_web_search',
+  choosePhoneCalendars: 'choose_phone_calendars',
   clearApplePushKey: 'clear_apple_push_key',
   clearBackupKeys: 'clear_backup_keys',
   clearHealthKeys: 'clear_health_keys',
@@ -1949,6 +1971,7 @@ export const COMMAND_NAMES = {
   createFolder: 'create_folder',
   createItemFromFile: 'create_item_from_file',
   createManualAccount: 'create_manual_account',
+  customCards: 'custom_cards',
   decisionModels: 'decision_models',
   declineCall: 'decline_call',
   declineProposal: 'decline_proposal',
@@ -1965,6 +1988,7 @@ export const COMMAND_NAMES = {
   deleteCalendar: 'delete_calendar',
   deleteCondition: 'delete_condition',
   deleteConversation: 'delete_conversation',
+  deleteCustomCard: 'delete_custom_card',
   deleteDecisionModel: 'delete_decision_model',
   deleteDose: 'delete_dose',
   deleteEntry: 'delete_entry',
@@ -2037,6 +2061,7 @@ export const COMMAND_NAMES = {
   downloadVoiceModel: 'download_voice_model',
   draftInterview: 'draft_interview',
   draftWithAi: 'draft_with_ai',
+  drawCustomCard: 'draw_custom_card',
   editThreadDraft: 'edit_thread_draft',
   eloquenceCheck: 'eloquence_check',
   emptyFilesTrash: 'empty_files_trash',
@@ -2363,6 +2388,7 @@ export const COMMAND_NAMES = {
   rebuildMailIndex: 'rebuild_mail_index',
   recategorizeMail: 'recategorize_mail',
   recommended: 'recommended',
+  recordPhoneEvents: 'record_phone_events',
   recordPhoneHealth: 'record_phone_health',
   recordProgress: 'record_progress',
   recordScreenTime: 'record_screen_time',
@@ -2422,6 +2448,7 @@ export const COMMAND_NAMES = {
   saveBodyCheckin: 'save_body_checkin',
   saveCalendar: 'save_calendar',
   saveCondition: 'save_condition',
+  saveCustomCard: 'save_custom_card',
   saveDraft: 'save_draft',
   saveEntry: 'save_entry',
   saveEntryForce: 'save_entry_force',
@@ -2438,6 +2465,7 @@ export const COMMAND_NAMES = {
   saveHealthKeys: 'save_health_keys',
   saveHealthSettings: 'save_health_settings',
   saveHealthSource: 'save_health_source',
+  saveHouseRules: 'save_house_rules',
   saveItem: 'save_item',
   saveItems: 'save_items',
   saveJournal: 'save_journal',
@@ -2584,6 +2612,7 @@ export const COMMAND_NAMES = {
   syncStatus: 'sync_status',
   takePracticeOffers: 'take_practice_offers',
   talkStats: 'talk_stats',
+  tapBrief: 'tap_brief',
   taskStats: 'task_stats',
   taskTags: 'task_tags',
   testPush: 'test_push',
@@ -2711,6 +2740,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'benchmark_speech_model',
   'block_senders',
   'boards',
+  'brief_book',
   'briefs',
   'calendar_providers',
   'cancel_apple_import',
@@ -2736,6 +2766,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'check_receiving',
   'check_sending',
   'check_web_search',
+  'choose_phone_calendars',
   'clear_apple_push_key',
   'clear_backup_keys',
   'clear_health_keys',
@@ -2758,6 +2789,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'create_folder',
   'create_item_from_file',
   'create_manual_account',
+  'custom_cards',
   'decision_models',
   'decline_call',
   'decline_proposal',
@@ -2774,6 +2806,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_calendar',
   'delete_condition',
   'delete_conversation',
+  'delete_custom_card',
   'delete_decision_model',
   'delete_dose',
   'delete_entry',
@@ -2846,6 +2879,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'download_voice_model',
   'draft_interview',
   'draft_with_ai',
+  'draw_custom_card',
   'edit_thread_draft',
   'eloquence_check',
   'empty_files_trash',
@@ -3172,6 +3206,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'rebuild_mail_index',
   'recategorize_mail',
   'recommended',
+  'record_phone_events',
   'record_phone_health',
   'record_progress',
   'record_screen_time',
@@ -3231,6 +3266,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_body_checkin',
   'save_calendar',
   'save_condition',
+  'save_custom_card',
   'save_draft',
   'save_entry',
   'save_entry_force',
@@ -3247,6 +3283,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_health_keys',
   'save_health_settings',
   'save_health_source',
+  'save_house_rules',
   'save_item',
   'save_items',
   'save_journal',
@@ -3392,6 +3429,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'sync_status',
   'take_practice_offers',
   'talk_stats',
+  'tap_brief',
   'task_stats',
   'task_tags',
   'test_push',
@@ -3518,6 +3556,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'check_connection',
   'check_receiving',
   'check_sending',
+  'choose_phone_calendars',
   'clear_apple_push_key',
   'clear_backup_keys',
   'clear_health_keys',
@@ -3551,6 +3590,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_calendar',
   'delete_condition',
   'delete_conversation',
+  'delete_custom_card',
   'delete_decision_model',
   'delete_dose',
   'delete_entry',
@@ -3691,6 +3731,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'rate_eloquence',
   'rebuild_mail_index',
   'recategorize_mail',
+  'record_phone_events',
   'record_phone_health',
   'record_progress',
   'record_screen_time',
@@ -3744,6 +3785,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_body_checkin',
   'save_calendar',
   'save_condition',
+  'save_custom_card',
   'save_draft',
   'save_entry',
   'save_entry_force',
@@ -3760,6 +3802,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_health_keys',
   'save_health_settings',
   'save_health_source',
+  'save_house_rules',
   'save_item',
   'save_items',
   'save_journal',
@@ -3871,6 +3914,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'sync_due_calendars',
   'sync_health_source',
   'take_practice_offers',
+  'tap_brief',
   'test_push',
   'think_now',
   'touch',
@@ -3947,6 +3991,7 @@ export const CHANGE_KINDS = {
   cancel_voice_model_download: 'settings',
   change_password: 'settings',
   check_connection: 'settings',
+  choose_phone_calendars: 'calendar',
   clear_apple_push_key: 'notice',
   clear_backup_keys: 'settings',
   clear_health_keys: 'settings',
@@ -3977,6 +4022,7 @@ export const CHANGE_KINDS = {
   delete_calendar: 'calendar',
   delete_condition: 'condition',
   delete_conversation: 'conversation',
+  delete_custom_card: 'customCard',
   delete_decision_model: 'settings',
   delete_dose: 'dose',
   delete_entry: 'entry',
@@ -4101,6 +4147,7 @@ export const CHANGE_KINDS = {
   openrouter_connect_finish: 'settings',
   openrouter_use_everywhere: 'settings',
   rate_eloquence: 'transcript',
+  record_phone_events: 'calendar',
   record_phone_health: 'healthSample',
   record_progress: 'consumption',
   record_screen_time: 'screenSpan',
@@ -4146,6 +4193,7 @@ export const CHANGE_KINDS = {
   save_body_checkin: 'bodyCheckin',
   save_calendar: 'calendar',
   save_condition: 'condition',
+  save_custom_card: 'customCard',
   save_draft: 'draft',
   save_entry: 'entry',
   save_entry_force: 'entry',
@@ -4162,6 +4210,7 @@ export const CHANGE_KINDS = {
   save_health_keys: 'settings',
   save_health_settings: 'settings',
   save_health_source: 'healthSource',
+  save_house_rules: 'settings',
   save_item: 'item',
   save_items: 'item',
   save_journal: 'journal',
@@ -4265,6 +4314,7 @@ export const CHANGE_KINDS = {
   sync_due_calendars: 'event',
   sync_health_source: 'healthSample',
   take_practice_offers: 'practiceItem',
+  tap_brief: 'settings',
   think_now: 'routineRun',
   trash: 'thread',
   trash_files: 'file',

@@ -9,6 +9,7 @@
 
 pub mod assistant;
 pub mod calendar;
+pub mod cards;
 pub mod doc;
 pub mod health;
 pub mod index;

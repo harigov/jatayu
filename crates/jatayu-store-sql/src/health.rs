@@ -493,10 +493,8 @@ impl HealthStore for SqlStore {
 
     // ---- settings -------------------------------------------------------
 
-    fn health_settings(&self) -> Result<HealthSettings> {
-        // Never saved. The defaults are a real answer, as screen time's and
-        // the meeting settings' are.
-        Ok(self.get_singleton("health_settings", &health_settings_aad())?.unwrap_or_default())
+    fn saved_health_settings(&self) -> Result<Option<HealthSettings>> {
+        self.get_singleton("health_settings", &health_settings_aad())
     }
 
     fn put_health_settings(&self, settings: &HealthSettings) -> Result<()> {

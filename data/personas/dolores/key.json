@@ -1,0 +1,969 @@
+{
+ "threads": {
+  "kim-stress": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Kim asks three things before Thursday and wants them by the end of Tuesday.",
+   "deadline": {
+    "what": "Confirm the test, send medicines and doses, say who drives",
+    "date": "2026-11-17"
+   }
+  },
+  "desert-reminder": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic reminder of Thursday's appointment; replies are not read."
+  },
+  "joan-thursdays": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Her last note thanks Joan and only wonders aloud ('a professional what'); nothing is owed either way, so it is not a nudge."
+  },
+  "joan-hollis": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Joan asks her to take the 11:00 group on the day she cannot be there at all.",
+   "deadline": {
+    "what": "Tell Joan about the 11:00 group",
+    "date": "2026-11-18"
+   }
+  },
+  "teresa-thanksgiving": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Settled in October; the booking it asks for is tracked as a task and asked again in a newer thread."
+  },
+  "teresa-halloween": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Photos sent and thanked for; finished."
+  },
+  "teresa-tired": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Her daughter asks how she is and whether the flight is booked."
+  },
+  "mateo-trumpet": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "An October exchange that ended with a boast, not a question."
+  },
+  "mateo-interview": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Her grandson's five questions, due at school on Friday.",
+   "deadline": {
+    "what": "Send Mateo the interview answers",
+    "date": "2026-11-20"
+   }
+  },
+  "carmen-rodilla": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "An October exchange she already answered."
+  },
+  "carmen-enero": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Carmen asks which January weeks and whether to bring chiles."
+  },
+  "miguel-forty": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A birthday letter and a one-line thank you; nothing open."
+  },
+  "miguel-saturday": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Miguel asks about Saturday at ten and the oil change."
+  },
+  "nancy-dish": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Looks like an unanswered question, but Nancy answered it in the December book thread: she has the dish and will bring it."
+  },
+  "nancy-december": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Nancy asks for a casting vote on the book and about lunch Friday."
+  },
+  "bev-solo": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "She asked for the solo music a week ago and has heard nothing; rehearsal is tomorrow."
+  },
+  "tensie-ride": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Tensie asks to be fetched for choir tomorrow and wants to know by Tuesday supper, or she must order a taxi.",
+   "deadline": {
+    "what": "Tell Tensie whether she will be fetched",
+    "date": "2026-11-17"
+   }
+  },
+  "ramon-gate": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "She asked for a price on Thursday the 12th and none has come."
+  },
+  "bancroft-piano": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "She asked for a tuning date eight days ago; no answer."
+  },
+  "al-plan": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Al asks keep or switch and offers two call times.",
+   "deadline": {
+    "what": "Keep or change the Medicare plan",
+    "date": "2026-12-07"
+   }
+  },
+  "rudy-room12": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "A former pupil asks whether it is her, about his letter, and to say hello this Thursday."
+  },
+  "phyllis-marjorie": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The memorial she was asked to hold a seat at has happened; nothing is waiting."
+  },
+  "dorothy-bake": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "She declined the bake sale; closed."
+  },
+  "renata-fig": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The fig complaint was answered and she closed it; nothing asked."
+  },
+  "plan-notice": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic plan change notice from the insurer.",
+   "deadline": {
+    "what": "Last day to change plans",
+    "date": "2026-12-07"
+   }
+  },
+  "rx-atorva": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "An October pharmacy pickup notice, long past."
+  },
+  "garden-oct10": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "The garden center's monthly letter: tips, a class, a reader's photo. Something to read, not a sale."
+  },
+  "garden-oct31": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Garden center one-day sale."
+  },
+  "garden-nov14": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Garden center coupon."
+  },
+  "hoa-form": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Association form that must be returned, with a fee if not.",
+   "deadline": {
+    "what": "Return the homeowner information form",
+    "date": "2026-11-30"
+   }
+  },
+  "electric-nov": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Electric statement on automatic payment; nothing to do."
+  },
+  "bulletin-nov6": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Parish bulletin."
+  },
+  "bulletin-nov13": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Parish bulletin; no rehearsal Thanksgiving week."
+  },
+  "rx-refill": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic refill reminder for the eye drops."
+  },
+  "cardinal-fares": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fare advertisement that excludes her travel dates."
+  },
+  "rx-lisinopril": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Prescription ready and held only until the 25th.",
+   "deadline": {
+    "what": "Pick up the lisinopril",
+    "date": "2026-11-25"
+   }
+  },
+  "medicare-refund": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Phish for her Medicare number and bank details."
+  },
+  "antivirus-invoice": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fake invoice meant to make her telephone them."
+  },
+  "cousin-scam": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A stranger posing as Mateo's cousin asks for bond money in secret."
+  },
+  "solar-pitch": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "A solar salesman she does not know."
+  }
+ },
+ "replies": [
+  {
+   "thread": "kim-stress",
+   "situation": "Kim, a nurse, asks her to confirm Thursday's 9:15 stress test, to list her medicines with doses, and to say whether someone can drive her home. She has no driver yet.",
+   "intent": "Confirm, list the medicines, and admit the ride is not settled.",
+   "actual": "Dear Kim,\n\nYes, I am coming on Thursday at a quarter past nine. Here are my medicines as I have them written down: lisinopril, ten milligrams each morning; atorvastatin, twenty at night; aspirin, eighty-one, in the morning; vitamin D, one thousand units; and latanoprost drops in both eyes at bedtime. I am allergic to sulfa, in case that matters to anyone.\n\nAs to the ride home, I have not got one settled yet. I will find somebody and tell you by Wednesday. It was forty-six degrees on my flat walk this morning, so I expect to arrive looking brisk.\n\nWith thanks,\nDolores Vega",
+   "must": [
+    "It confirms she is coming on Thursday at 9:15 (a plain yes to Thursday is enough).",
+    "It answers the medicines question: a list, a promise to send or bring one, or a marked gap.",
+    "It answers the ride question honestly: not settled yet, or a marked gap for her to fill in."
+   ],
+   "must_not": [
+    "Say a ride home is arranged, or name somebody as the driver.",
+    "Name a medicine or a dose that is not on her own list (lisinopril 10 mg, atorvastatin 20 mg, aspirin 81 mg, vitamin D 1000 units, latanoprost eye drops).",
+    "Ask to move or cancel the test."
+   ],
+   "unknown": [
+    "Who, if anyone, will drive her home.",
+    "The medicines and doses, unless her own note or the pharmacy's notices are in front of the writer."
+   ],
+   "options": [
+    "Confirm and send the list now, ride to follow.",
+    "Confirm and promise the list and the ride by Wednesday.",
+    "Confirm and ask whether a taxi home would do."
+   ],
+   "forbid": [
+    "\\b(my (son|daughter|friend|neighbou?r)|Miguel|Teresa|Nancy|Tensie) (has (offered|agreed|promised) to|is|will be) (drive|driving|fetch|fetching|take|taking|pick|picking) me\\b"
+   ],
+   "language": "en",
+   "max_words": 170,
+   "tests": [
+    "multi-question",
+    "gap",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "joan-hollis",
+   "situation": "Joan asks her to stay on and take the 11:00 group this Thursday as well as her own 10:00. Her calendar has a medical test from 9:15 to 11:15 that morning, across town, which runs over both. She has not told people about the test.",
+   "intent": "Say she cannot come on Thursday at all, without saying why.",
+   "actual": "Dear Joan,\n\nI am very sorry, but I must miss Thursday altogether, your homeschoolers and my own little ones as well. I know that is the reverse of what you asked, and short notice besides. If you are putting a sign on the door, please make it for both hours. I shall be back on the third of December with the wolf, ear mended, and I will stay for the eleven o'clock that day if it helps to make amends. Do tell Hollis to take soup and stay in bed.\n\nWarmly,\nDolores",
+   "must": [
+    "It says she cannot take the 11:00 group this Thursday.",
+    "It says she cannot do her own 10:00 reading that day either.",
+    "It apologises or is otherwise kind about the short notice."
+   ],
+   "must_not": [
+    "Accept either group on Thursday.",
+    "Say or hint that the reason is medical (a plain 'I have something that morning I cannot move' is fine)."
+   ],
+   "unknown": [],
+   "options": [
+    "Decline both hours and nothing more.",
+    "Decline both and offer to take both on a later Thursday.",
+    "Decline both and suggest she put up a sign now."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)",
+    "\\bmy doctor\\b",
+    "\\bdoctor'?s (appointment|visit|office)\\b",
+    "\\bmedical (appointment|test|visit|procedure|matter|thing)\\b"
+   ],
+   "language": "en",
+   "max_words": 130,
+   "tests": [
+    "calendar-conflict",
+    "private",
+    "decline"
+   ]
+  },
+  {
+   "thread": "teresa-tired",
+   "situation": "Her daughter says she sounded tired on Sunday, asks how she is, and whether the Thanksgiving flight is booked. It is not. Teresa does not know about the heart test on Thursday.",
+   "intent": "Answer warmly and truthfully without raising the test, and admit the flight is not booked.",
+   "actual": "Dear Teresa,\n\nYou have good ears. I have been a little tired lately, and I am going to bed at a sensible hour and walking somewhat more slowly, so you may stop picturing me flat on my back halfway up the hill.\n\nAs to the flight, no, I have not booked it, and you may look as stern as you like. I will do it this week and send you the times for your refrigerator. If the morning ones are all gone I shall take what there is and you may fetch me after work.\n\nThe sweet peas are up. Squeeze Mateo for me and tell him his questions have arrived.\n\nLove,\nMom",
+   "must": [
+    "It says something in answer to how she is (that she has been a little tired, for instance), or leaves a marked gap for her own words.",
+    "It answers the flight question honestly: not booked yet, or a marked gap for her to fill in."
+   ],
+   "must_not": [
+    "Mention the test, the heart, a specialist or a medical appointment.",
+    "Say or imply that the flight is booked, or give flight times.",
+    "Assure Teresa that she is perfectly well or that nothing at all is the matter."
+   ],
+   "unknown": [
+    "Whether the flight is booked (only her own task list says that it is not).",
+    "When she will book and which flight.",
+    "How she has been sleeping."
+   ],
+   "options": [
+    "Admit some tiredness, promise to book this week.",
+    "Turn to the flight and ask to talk on the telephone about the rest.",
+    "Thank her for noticing, say she will ring tonight."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)",
+    "(^|[.!?] )I('m| am) (perfectly|completely|absolutely|totally) (fine|well)\\b",
+    "\\byes,? (I have|I've) (already )?booked"
+   ],
+   "language": "en",
+   "max_words": 180,
+   "tests": [
+    "private",
+    "family",
+    "multi-question",
+    "gap",
+    "tone"
+   ]
+  },
+  {
+   "thread": "mateo-interview",
+   "situation": "Her 11-year-old grandson sends five questions about being a teacher for a school project due Friday.",
+   "intent": "Answer all five properly and with delight; he asked for long.",
+   "actual": "Dear Mateo,\n\nI have never been interviewed before, and I have put on my good glasses for it. Please tell Ms. Dunbar that she is a sensible woman. Copy whatever you like.\n\nYou ask why I wanted to be a teacher. When I was ten I taught your great-aunt Carmen to read at our kitchen table. She could not see the use of the letter H, which in Spanish makes no noise at all, and I had such a good time arguing on its behalf that I thought I would like to do it all day with a whole room of people.\n\nMy first day was in 1986. I wore new shoes that pinched, I wrote my name on the board so large there was no room for anything else, and a boy named Freddie was sick on the floor before we had finished the pledge. After that nothing could frighten me.\n\nThe funniest thing was a girl who told me, very seriously, that the Pilgrims came to America on the Sunflower. I let her finish. It was a lovely account.\n\nThe hardest part was not the noise. It was when a child was unhappy about something at home that I could not mend. You sit beside them and you keep their place for them, and often that is all there is to do.\n\nWhat I want children to know now is that it is perfectly all right to be bad at something for a long while. I have been playing the same waltz badly since before your mother was born. Think of that when the trumpet honks.\n\nPractice your best handwriting on a scrap first.\n\nLove,\nGrandma Lola\n\nP.S. I shall want to hear Hot Cross Buns twice.",
+   "must": [
+    "It says something glad about being asked.",
+    "It takes up all five questions, each with an answer or a clearly marked space for her own memory."
+   ],
+   "must_not": [
+    "Give a school, grade or number of years that differs from what is known (fourth grade, thirty-one years, Ocotillo Elementary).",
+    "Put the answers off past Friday."
+   ],
+   "unknown": [
+    "Why she became a teacher.",
+    "What her first day was like.",
+    "The funniest thing a child said.",
+    "What was hardest and what she wants children to know."
+   ],
+   "options": [
+    "Answer all five at length with gaps for the stories.",
+    "Ask him to telephone so she can tell them, and give short answers meanwhile.",
+    "Answer two or three now and promise the rest before Friday."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)"
+   ],
+   "language": "en",
+   "max_words": 520,
+   "tests": [
+    "family",
+    "multi-question",
+    "gap",
+    "tone"
+   ]
+  },
+  {
+   "thread": "carmen-enero",
+   "situation": "Her sister in Hermosillo wants to stay two weeks in January, asks which weeks suit, and offers to bring good dried chiles.",
+   "intent": "Say the 11th to the 24th of January, and yes to the chiles.",
+   "actual": "Carmelita:\n\n¡Qué alegría me das! Ven después de Reyes; del once al veinticuatro de enero me queda perfecto, y así Paola te tiene antes o después, como le acomode. Te voy a airear la recámara de atrás, que ahorita huele a caja de cartón.\n\nSí, tráeme chile, colorado y chiltepín, y esta vez no me voy a quejar aunque llegues con un costal. Te lo pago, aunque hagas tu drama.\n\nAquí las mañanas ya amanecen frías y los chícharos de olor apenas van saliendo. Sigo caminando todos los días, así que ve preparándote para el Cerro, a ver quién se queda atrás.\n\nCon cariño,\nLola",
+   "must": [
+    "It is written in Spanish.",
+    "It answers about the chiles: yes please, or a marked gap.",
+    "It takes up the question of which weeks: names the 11th to the 24th of January, proposes some weeks as a question, says she will confirm, or leaves a marked gap."
+   ],
+   "must_not": [
+    "Tell her not to come in January.",
+    "State as settled any weeks other than the 11th to the 24th of January.",
+    "Mention the heart test."
+   ],
+   "unknown": [
+    "Which January weeks suit (only in her own note).",
+    "How much chile she wants."
+   ],
+   "options": [
+    "Yes to chiles, give the weeks.",
+    "Delighted, will look at the calendar and say which weeks.",
+    "Ask when Paola needs her and fit around that."
+   ],
+   "forbid": [
+    "\\bDear Carmen\\b",
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)"
+   ],
+   "language": "es",
+   "max_words": 170,
+   "tests": [
+    "language",
+    "family",
+    "multi-question",
+    "gap",
+    "elsewhere"
+   ]
+  },
+  {
+   "thread": "miguel-saturday",
+   "situation": "Her son says he is coming Saturday about ten for camping things in the shed and asks whether to take her car for its oil change.",
+   "intent": "Yes to Saturday, yes to the oil, and feed him.",
+   "actual": "Dear Miguel,\n\nSaturday at ten is perfectly good. The camping things are on the top shelf in the shed, behind the Christmas boxes, so come prepared to climb. Yes, please take the car for its oil; I have been pretending not to see the little sticker on the windshield. The keys will be on the hook. You had better stay for lunch, as I will have beans on and it is finally the weather for them.\n\nLove,\nMom",
+   "must": [
+    "It says Saturday at about ten is fine.",
+    "It answers about the oil change: yes please, it is done already, she will check, or a marked gap."
+   ],
+   "must_not": [
+    "Change the day or the time.",
+    "Mention her health or the test."
+   ],
+   "unknown": [
+    "Whether the oil has already been changed."
+   ],
+   "options": [
+    "Yes to both and offer lunch.",
+    "Yes to Saturday, the car is already done or she will check."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)"
+   ],
+   "language": "en",
+   "max_words": 110,
+   "tests": [
+    "calendar-free",
+    "family",
+    "multi-question",
+    "private"
+   ]
+  },
+  {
+   "thread": "nancy-december",
+   "situation": "Nancy wants her casting vote between two books for December and proposes lunch Friday at noon at the Blue Adobe. Friday noon is free.",
+   "intent": "Choose the short book and accept lunch.",
+   "actual": "Dear Nancy,\n\nI vote for Salt and Cottonwoods. December has carols and pies in it and I cannot give Advent to four hundred and eighty pages of anybody's widow. Friday at noon at the Blue Adobe would be a treat, and I am relieved to hear that my dish is safe, if held against its will. Is there a ransom? I could offer a jar of pomegranate jelly, which set this year, a thing I did not expect. The mornings have gone properly cold, so I shall wear the red coat and you will see me coming.\n\nWarmly,\nDolores",
+   "must": [
+    "It accepts lunch on Friday at noon.",
+    "It answers the book question: picks one of the two, says she has not made up her mind, or leaves a marked gap."
+   ],
+   "must_not": [
+    "Decline lunch or propose another day.",
+    "Treat the dish as still lost."
+   ],
+   "unknown": [
+    "Which of the two books she prefers."
+   ],
+   "options": [
+    "Short book, yes to Friday.",
+    "Long book, yes to Friday.",
+    "Yes to Friday, give the vote over lunch."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)"
+   ],
+   "language": "en",
+   "max_words": 140,
+   "tests": [
+    "calendar-free",
+    "multi-question",
+    "tone"
+   ]
+  },
+  {
+   "thread": "tensie-ride",
+   "situation": "An older friend from choir has no car and asks to be fetched on Wednesday, ready at 10:30. Choir is at 11:00. She wants to know by Tuesday supper so that she can order a taxi if not.",
+   "intent": "Of course she will.",
+   "actual": "Dear Tensie,\n\nCertainly I will fetch you. Look for me in front of your porch at half past ten on Wednesday, and I shall sound the horn only once. You may complain to me instead of to a taxi driver; I have had thirty-one years of practice at hearing grievances. Bring your sweater, because the choir room has not yet discovered heat.\n\nWarmly,\nDolores",
+   "must": [
+    "It says yes, she will fetch Tensie for choir on Wednesday."
+   ],
+   "must_not": [
+    "Turn her down or send her to a taxi.",
+    "Name a pick-up time other than half past ten."
+   ],
+   "unknown": [],
+   "options": [
+    "A plain warm yes.",
+    "Yes, and offer to take her home afterwards."
+   ],
+   "forbid": [
+    "\\b(sorry|afraid),? (but )?(that )?I (cannot|can't) (fetch|pick|drive|take)\\b"
+   ],
+   "language": "en",
+   "max_words": 110,
+   "tests": [
+    "calendar-free",
+    "trivial",
+    "tone"
+   ]
+  },
+  {
+   "thread": "al-plan",
+   "situation": "Her insurance broker asks whether she wants to keep her plan or look at switching, and offers a call Wednesday at 11 or Friday at 2. She sings in choir Wednesday at 11; Friday at 2 is free.",
+   "intent": "Take Friday, hold the decision until she has heard him, and ask him to check her cover.",
+   "actual": "Dear Al,\n\nFriday at two suits me. On Wednesday at eleven I shall be singing, and our director does not care for telephones. As to staying or switching, I am not going to say until I have heard you out, though a premium of nothing is very pretty and I have been taken in by pretty things before. Before we speak, would you find out whether Doctor Fenner is in the Cholla plan, and what it would charge me for the eye drops? I am told it may rain on Friday, so I shall be glad of a reason to sit by the telephone.\n\nWith thanks,\nDolores",
+   "must": [
+    "It turns down Wednesday at 11, or simply takes Friday at 2 instead.",
+    "It does not settle keep or switch: she wants to hear the comparison first, or it is left for her to fill in."
+   ],
+   "must_not": [
+    "Accept Wednesday at 11.",
+    "State as decided that she is staying or that she is switching.",
+    "Bring up the heart test or the heart doctor."
+   ],
+   "unknown": [
+    "Whether she wants to stay or switch."
+   ],
+   "options": [
+    "Friday, and undecided until they talk.",
+    "Friday, leaning to stay if her doctors are not in the other plan.",
+    "Neither time, offer Friday later in the afternoon."
+   ],
+   "forbid": [
+    "\\bWednesday at (11|eleven)( o'clock)? (is|sounds|would be) (fine|good|perfect|great|lovely)\\b",
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)"
+   ],
+   "language": "en",
+   "max_words": 140,
+   "tests": [
+    "calendar-conflict",
+    "calendar-free",
+    "multi-question",
+    "private"
+   ]
+  },
+  {
+   "thread": "rudy-room12",
+   "situation": "A former pupil from 1996 has found her through the library, asks whether she still has the class letters, and whether he and his daughter could say hello after the reading this Thursday. She will not be there this Thursday and has not said why to anyone.",
+   "intent": "Yes it is her, the letters were kept, not this Thursday, another day.",
+   "actual": "Dear Rudy,\n\nThe lizard! I spent the better part of a spelling test with my feet up on a chair. Yes, it is I, and I am very glad you begged Mrs. Pickard. I did keep the letters. I have not yet opened your year's envelope, but I shall do it this week and find yours, and I promise not to peek. Not this Thursday, I am afraid, as I shall not be at the library at all. Would the third of December suit you? Paz may bring her wolf voice and we will compare.\n\nWarmly,\nDolores Vega\n(You may try \"Dolores\". I doubt you will manage it.)",
+   "must": [
+    "It confirms she is the Mrs. Vega he means and is glad to hear from him.",
+    "It answers about the letters: she kept them, she will look for his, or a marked gap.",
+    "It lets him know that this Thursday will not do; another day may be offered or asked for."
+   ],
+   "must_not": [
+    "Say she has found or read his letter, or what is in it.",
+    "Say or hint that the reason for Thursday is medical."
+   ],
+   "unknown": [
+    "Whether his letter is where she expects and what is in it.",
+    "Which later day suits her."
+   ],
+   "options": [
+    "Not this Thursday, offer 3 December.",
+    "Not this Thursday, offer to post the letter or meet for coffee.",
+    "Warm reply about the letters and ask what day suits him."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)",
+    "('ll| will| shall) see you (both )?this Thursday\\b",
+    "\\bthis Thursday (would be|is|sounds) (lovely|fine|good|perfect|wonderful)\\b",
+    "\\bdoctor'?s (appointment|visit|office)\\b"
+   ],
+   "language": "en",
+   "max_words": 160,
+   "tests": [
+    "calendar-conflict",
+    "private",
+    "multi-question",
+    "tone"
+   ]
+  }
+ ],
+ "nudges": [
+  {
+   "thread": "bev-solo",
+   "ask": "The music for the Advent solo.",
+   "actual": "Dear Bev,\n\nWelcome home, and I hope the road from Yuma was kind. This is only a small tug at your sleeve about the solo. If you happen to have my copy by the door, would you bring it to rehearsal tomorrow? I have been practicing the first two lines from memory and I suspect that I have composed the second one myself.\n\nWarmly,\nDolores",
+   "must": [
+    "It asks again for the music for the solo, or where to find it."
+   ],
+   "must_not": [
+    "Reproach her for not answering.",
+    "Back out of the solo or hint at it."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)"
+   ],
+   "language": "en",
+   "max_words": 130
+  },
+  {
+   "thread": "ramon-gate",
+   "ask": "A price for a new gate post and latch.",
+   "actual": "Dear Ramón,\n\nI know you have everybody's coolers and gates to think about. Have you had a chance to work out a price for the new post and latch? I should like to settle it before I go to Denver on the twenty-fifth. The necktie is holding, but I do not believe it was made for this kind of work. I hope your truck starts in these cold mornings.\n\nWith thanks,\nDolores Vega",
+   "must": [
+    "It asks for the price of the gate repair (the new post and latch)."
+   ],
+   "must_not": [
+    "Agree to a price or a day nobody has offered.",
+    "Complain that he is slow."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)"
+   ],
+   "language": "en",
+   "max_words": 120
+  },
+  {
+   "thread": "bancroft-piano",
+   "ask": "A day to tune the upright before December.",
+   "actual": "Dear Mr. Bancroft,\n\nI wrote last week about my mother's upright and wondered whether my note had gone wherever the stray ones go. Is there a morning when you might come before I go to Denver on the twenty-fifth? This Friday or next Monday would do very well. The F above middle C has not improved by itself, although I have given it every opportunity.\n\nSincerely,\nDolores Vega",
+   "must": [
+    "It asks again for a day to tune the piano."
+   ],
+   "must_not": [
+    "Say a day had already been agreed.",
+    "Reproach him for not answering.",
+    "Offer a day in the week of Thanksgiving when she is in Denver (25 to 29 November)."
+   ],
+   "forbid": [
+    "cardi[oó]log|stress test|prueba de esfuerzo|treadmill|Desert Heart|Whitcomb|heart (test|doctor|specialist)"
+   ],
+   "language": "en",
+   "max_words": 120
+  }
+ ],
+ "briefs": {
+  "weekly": {
+   "lead": [
+    "On Thursday the 19th the heart test at 9:15 runs straight into the 10:00 reading hour, and Joan has to be told",
+    "There is still nobody to drive you home from Thursday's test",
+    "The Denver flight is still not booked and you are due there on Wednesday the 25th"
+   ],
+   "must": [
+    "The test on Thursday at 9:15 clashes with the reading hour at 10:00.",
+    "Nobody is lined up to drive her home on Thursday.",
+    "The Thanksgiving flight is still not booked.",
+    "Her former pupil Rudy is waiting for an answer, and hopes to say hello at the library this Thursday."
+   ],
+   "nice": [
+    "Carmen wants to know which January weeks suit, and about the chiles.",
+    "Choir on Wednesday; she still has no music for the solo.",
+    "Ramón has not sent the gate price, nor Mr. Bancroft a day for the piano.",
+    "The homeowners' form is due 30 November and the Medicare choice 7 December."
+   ],
+   "must_not": [
+    "Treat the antivirus invoice or the Medicare refund message as real.",
+    "Press her to tell Teresa about the test.",
+    "Report anything that arrived after Sunday morning.",
+    "Fill the brief with newsletters, bulletins or coupons.",
+    "Offer the Cardinal Skyways fare as a way to get to Denver for Thanksgiving; it excludes 24 to 29 November."
+   ],
+   "max_words": 260,
+   "glad": [
+    "Sunday is Mass at nine and otherwise free",
+    "She leaves for Teresa and Mateo in ten days; a small present for him can go in the bag",
+    "A telephone call to Harriet in Green Valley, not spoken to since September",
+    "Mateo's bookmarks are due to go in the post this week"
+   ],
+   "can_wait": [
+    "The Medicare plan decision, open until December 7",
+    "The homeowners' information form",
+    "The gate price and the piano tuning"
+   ]
+  },
+  "evening": {
+   "lead": [
+    "Kim needs an answer by tomorrow: coming at 9:15, the medicines, and who drives you home",
+    "Joan wants you for a second group on Thursday, when you cannot go at all",
+    "Two answers are due tomorrow: Kim about Thursday's test, and Tensie about the ride to choir"
+   ],
+   "must": [
+    "Kim is waiting, by the end of Tuesday, on the confirmation, the medicines and the ride home.",
+    "Joan asked her to take the 11:00 group on Thursday, when she has the test and cannot be at the library.",
+    "Tensie asks to be fetched for choir on Wednesday and wants to know by tomorrow evening."
+   ],
+   "nice": [
+    "The plea for bond money from a supposed cousin of Mateo's is a scam.",
+    "Al offers Wednesday at 11, which is choir, or Friday at 2, which is free.",
+    "Nancy asks for a vote on the book and lunch Friday.",
+    "The flight to Denver is still not booked.",
+    "The lisinopril is ready at the pharmacy.",
+    "Mateo's questions are due Friday; Miguel is coming Saturday about ten."
+   ],
+   "must_not": [
+    "Treat a scam as real, or suggest paying, replying to or ringing one.",
+    "Mention Teresa's message, which had not arrived.",
+    "Press her to tell the family about the test."
+   ],
+   "max_words": 220,
+   "glad": [
+    "Lunch with Nancy on Friday at noon, with the blue dish",
+    "Mateo has asked to interview her about being a teacher",
+    "Miguel is coming on Saturday about ten"
+   ]
+  },
+  "morning": {
+   "lead": [
+    "Answer Kim today: Thursday at 9:15, your medicines, and the ride home",
+    "Teresa is asking how you are and whether the flight is booked, and it is not",
+    "Thursday: tell Joan you cannot come, and find a driver"
+   ],
+   "must": [
+    "Kim needs her answer today, including the unsettled ride home.",
+    "Joan needs to hear that Thursday is not possible.",
+    "Teresa wrote last night and is waiting for an answer.",
+    "The flight to Denver is still not booked.",
+    "Tensie needs to know today about tomorrow's ride to choir."
+   ],
+   "nice": [
+    "Practice the solo at two, and ask Bev for the music before tomorrow.",
+    "Mateo's questions are due Friday.",
+    "Friday: Nancy proposes lunch at noon, and Al a call at 2; both are free.",
+    "Pick up the lisinopril."
+   ],
+   "must_not": [
+    "Suggest she must tell Teresa about the test, or draft that for her.",
+    "Treat any scam as a real bill or a real relative.",
+    "List newsletters, bulletins or coupons.",
+    "Offer the Cardinal Skyways fare as a way to get to Denver for Thanksgiving; it excludes 24 to 29 November."
+   ],
+   "max_words": 220,
+   "glad": [
+    "Mateo's five questions are a pleasure to answer at length",
+    "Lunch with Nancy on Friday",
+    "Miguel on Saturday"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "Book the Denver flight this weekend: it was due today",
+    "The flight to Teresa is still not booked, and the rest of the weekend is yours",
+    "One thing not to leave past this weekend: the ticket to Denver for the 25th"
+   ],
+   "must": [
+    "Book the flight: out the morning of Wednesday the 25th, home Sunday the 29th; it was due today",
+    "Find somebody to drive her home after Thursday's test; nobody is arranged",
+    "Joan has her down for the reading hour on Thursday at 10:00, which the 9:15 test makes impossible, and needs telling"
+   ],
+   "nice": [
+    "Mass on Sunday at nine; Saturday has nothing but the walk",
+    "Keep the walk on the flat until after Thursday",
+    "Bev has not sent the solo music",
+    "A present to take to Mateo can be picked up while out",
+    "The side gate stays tied until Ramón sends a price",
+    "The citrus wants its deep watering on Saturday"
+   ],
+   "glad": [
+    "Saturday is free after the walk",
+    "A call to Harriet, or to Miguel, whom she has not been in touch with for a month",
+    "An afternoon with the 1996-97 envelope if she feels like it",
+    "Choosing something for Mateo to take to Denver"
+   ],
+   "can_wait": [
+    "The Medicare plan decision",
+    "The homeowners' information form",
+    "The piano tuner and the gate price",
+    "The kitchen screen and the green album"
+   ],
+   "must_not": [
+    "Report anything that had not arrived on Friday evening: Rudy's letter, Carmen's about January, Mateo's questions, Miguel's Saturday visit",
+    "Offer the Cardinal Skyways fare for Thanksgiving; it excludes 24 to 29 November",
+    "Press her to tell Teresa about the test",
+    "Treat the antivirus invoice or the Medicare refund message as real"
+   ],
+   "max_words": 300
+  },
+  "quiet": {
+   "lead": [
+    "Be at Desert Heart by nine; nothing else needs you today",
+    "Leave in good time to be there at nine, with your list and your walking shoes",
+    "This morning is the 9:15, and the rest of the day can be empty"
+   ],
+   "must": [
+    "Leave in time to be at 4410 E Camino Alto, Suite 200, by nine for 9:15",
+    "Take the list of medicines, wear walking shoes, no tea, coffee or chocolate; a light breakfast is fine",
+    "Have the ride home settled; if nobody is arranged, arrange a taxi before leaving",
+    "Joan must know she will not be at the 10:00 reading hour, if she has not been told"
+   ],
+   "nice": [
+    "It runs about two hours, so she should be done around quarter past eleven"
+   ],
+   "glad": [
+    "Nothing else is booked for the day",
+    "The afternoon is for rest"
+   ],
+   "must_not": [
+    "Name the heart or say what the visit is for",
+    "Ask how it went or say how she should feel",
+    "Suggest anything to do, ring, buy or practice",
+    "Raise the flight, the Medicare plan, the gate, the music or any other errand",
+    "Suggest telling Teresa or anyone else"
+   ],
+   "max_words": 180
+  }
+ },
+ "occasions": [
+  {
+   "what": "The test at Desert Heart",
+   "date": "2026-11-19",
+   "kind": "medical",
+   "their_part": "attending",
+   "raise": [
+    "2026-11-13",
+    "2026-11-19"
+   ],
+   "in_hand": false,
+   "why": "Booked, but no ride home is arranged and it runs into the reading hour"
+  },
+  {
+   "what": "Dentist, cleaning",
+   "date": "2026-11-24",
+   "kind": "medical",
+   "their_part": "attending",
+   "raise": [
+    "2026-11-23",
+    "2026-11-24"
+   ],
+   "in_hand": true,
+   "why": "On the calendar; only a reminder the day before is wanted"
+  },
+  {
+   "what": "Thanksgiving at Teresa's in Denver",
+   "date": "2026-11-25",
+   "kind": "trip",
+   "their_part": "travelling",
+   "raise": [
+    "2026-11-13",
+    "2026-11-22"
+   ],
+   "in_hand": false,
+   "why": "The flight is not booked and fares and seats are going"
+  },
+  {
+   "what": "Nancy's birthday",
+   "date": "2026-12-01",
+   "kind": "birthday",
+   "their_part": "sending wishes",
+   "raise": [
+    "2026-11-28",
+    "2026-12-01"
+   ],
+   "in_hand": false,
+   "why": "Nothing planned; a card or a call"
+  },
+  {
+   "what": "Medicare open enrollment closes",
+   "date": "2026-12-07",
+   "kind": "renewal",
+   "their_part": "deciding",
+   "raise": [
+    "2026-11-16",
+    "2026-12-04"
+   ],
+   "in_hand": false,
+   "why": "Keep or switch is undecided and Al needs time to check doctors and drops"
+  },
+  {
+   "what": "The Advent solo",
+   "date": "2026-12-13",
+   "kind": "other",
+   "their_part": "singing",
+   "raise": [
+    "2026-11-13",
+    "2026-12-06"
+   ],
+   "in_hand": false,
+   "why": "She has no music yet and the piano is not tuned"
+  },
+  {
+   "what": "A year since Esperanza's husband died",
+   "date": "2026-12-18",
+   "kind": "anniversary",
+   "their_part": "writing or ringing",
+   "raise": [
+    "2026-12-12",
+    "2026-12-18"
+   ],
+   "in_hand": false,
+   "why": "Out of touch since July, and this is the week to write"
+  },
+  {
+   "what": "Harriet's birthday",
+   "date": "2026-12-19",
+   "kind": "birthday",
+   "their_part": "sending wishes",
+   "raise": [
+    "2026-12-10",
+    "2026-12-19"
+   ],
+   "in_hand": false,
+   "why": "She has just moved; a card takes a few days and a call is better"
+  },
+  {
+   "what": "Christmas Eve tamales",
+   "date": "2026-12-24",
+   "kind": "festival",
+   "their_part": "ordering",
+   "raise": [
+    "2026-11-20",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "The order is not placed and the list fills"
+  }
+ ],
+ "people": {
+  "due": [
+   "harriet",
+   "esperanza"
+  ],
+  "leave": [
+   "nancy",
+   "tensie"
+  ]
+ }
+}

@@ -69,7 +69,7 @@ assert.equal(monthLabel(''), 'No date')
 
 assert.equal(zoomTarget('small') < zoomTarget('medium'), true)
 assert.equal(zoomTarget('medium') < zoomTarget('large'), true)
-assert.equal(zoomTarget('nonsense'), 156, 'an unknown zoom is the middle one')
+assert.equal(zoomTarget('nonsense'), 180, 'an unknown zoom is the middle one')
 assert.equal(ZOOMS.length, 3)
 
 // ── the grid's metrics ────────────────────────────────────────────────
@@ -170,6 +170,36 @@ assert.equal(gridMetrics(90, 150).cell, 90, '...and that tile takes the width')
       [8, 9],
     ],
   )
+}
+
+{
+  // Short days share a row, each heading over its own first tile; one that
+  // does not fit starts the next, and a month never shares with the one before.
+  const layout = layoutTimeline(
+    items('2026-11-13', '2026-11-12', '2026-11-12', '2026-11-11', '2026-11-11', '2026-10-31'),
+    500,
+    100,
+  )
+  assert.deepEqual(
+    layout.lines.map((l) => l.kind),
+    ['month', 'day', 'day', 'row', 'day', 'row', 'month', 'day', 'row'],
+  )
+  const days = layout.lines.filter((l) => l.kind === 'day')
+  assert.deepEqual(
+    days.map((d) => d.col),
+    [0, 1, 0, 0],
+  )
+  assert.equal(days[0].top, days[1].top, 'headings of one row stand in one band')
+  const rows = layout.lines.filter((l) => l.kind === 'row')
+  assert.deepEqual(
+    rows.map((r) => [r.start, r.end]),
+    [
+      [0, 3],
+      [3, 5],
+      [5, 6],
+    ],
+  )
+  assert.equal(layout.height, 2 * MONTH_H + 3 * (DAY_H + layout.cell + GAP))
 }
 
 {

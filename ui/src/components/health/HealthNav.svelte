@@ -101,10 +101,10 @@
      "Sidebars". What is Health's own: the condition rows
      tucked under Conditions, and the settings row kept apart at the foot. */
 
-  /* A condition, a step in from its parent: the dot sits under the parent's
-     icon and the name is the quieter of the two. */
+  /* A condition, a step in from its parent, as a folder is in Files: the dot
+     sits under the start of the parent's name. */
   .side-nav :global(.sub) {
-    padding-left: calc(var(--sp-3) + 6px);
+    padding-left: calc(var(--sp-3) + 28px);
     font-size: var(--text-sm);
   }
 

@@ -40,7 +40,7 @@ Lists can show **Unread**, **In progress**, **All** or **Saved**. Open a story t
 
 An episode is downloaded before it plays, into your Files folder under Feed. By default Jatayu downloads the newest episode of each show and moves it to Recently deleted a week after you finish it. Change this in [Settings → Feed](settings:feed), or for one show by right-clicking it and choosing **Source settings…**.
 
-The player keeps going while you move between apps. It has speed and a sleep timer, and **Ask about this** pauses so you can talk to Jatayu about what you’re hearing. Jatayu finds **Topics** you can jump between from an episode’s chapters or, with a Fast model, its transcript.
+The player keeps going while you move between apps. It has speed and a sleep timer, and **Ask about this** pauses so you can ask Jatayu about what you’re hearing, by voice or by typing. Jatayu finds **Topics** you can jump between from an episode’s chapters or, with a Fast model, its transcript.
 
 By default an episode is transcribed the first time you play it. The transcript comes from the publisher when there is one. Otherwise your speech model makes it, and with a provider for speech the episode’s audio is sent there. Change this under **Transcribe episodes** in [Settings → Feed](settings:feed).
 
@@ -67,7 +67,10 @@ A [routine](help:routines) can send you a summary, for example every weekday mor
 ## Questions
 
 **Why is there a red dot on a source?**
-The last refresh failed. Point at it to see why. A source that fails for 30 days pauses itself.
+The last refresh failed. Point at it to see why. You’re notified only if a source that used to work has been failing for a day, or when you press Refresh. A source that fails for 30 days pauses itself.
+
+**What if a feed moves?**
+Jatayu tries to find the new address on the site and switches to it. If it can’t, paste the site’s address to follow it again.
 
 **Why did a story disappear?**
 It passed its clean-up age. Save the ones you want to keep.

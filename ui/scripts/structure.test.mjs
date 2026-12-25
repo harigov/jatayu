@@ -29,6 +29,7 @@ const CORE = [
   'icons.ts',
   'live-apply.ts',
   'live.svelte.ts',
+  'locale.ts',
   'platform.ts',
   'prefs.ts',
   'state.svelte.ts',
@@ -48,6 +49,9 @@ const EXCEPT = {
   'lib/ui/action-pane.svelte.ts': {
     'lib/assistant/agent': 'the pane makes room for the conversation',
     'lib/voice/voice': 'and for a voice one',
+  },
+  'lib/ui/date-words.ts': {
+    'lib/todo/quickadd': 'the words for a day are the ones a task is typed with',
   },
   'lib/ui/panels.svelte.ts': {
     'lib/settings/settings-map': 'opening Settings on a page',

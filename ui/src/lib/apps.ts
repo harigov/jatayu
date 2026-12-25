@@ -89,21 +89,28 @@ export const APP_ORDER = [
 ] as const
 export type Section = (typeof APP_ORDER)[number]
 
+/** The apps somebody is in and out of all day. They head the bar, set a
+ *  little apart from the rest, and are in the order a phone's bar has them. */
+export const DAILY_APPS = [
+  'overview',
+  'mail',
+  'calendar',
+  'todo',
+  'notes',
+] as const satisfies readonly Section[]
+
 /**
- * The apps in the bar down the left edge, top to bottom. Ctrl/Cmd 1 to 9 open
- * the first nine of them that this vault can show, so the order is a promise:
- * a new app joins after the ninth.
+ * The apps in the bar down the left edge, top to bottom: the daily ones, then
+ * the ones gone to on purpose. Ctrl/Cmd 1 to 9 open the first nine of them
+ * that this vault can show, so the order is a promise: a new app joins after
+ * the ninth.
  *
  * The assistant is not among them. Every app here keeps its own records; it
  * works on all of theirs, and sits apart at the bar's foot.
  */
 export const BAR_ORDER = [
-  'overview',
-  'notes',
-  'todo',
-  'calendar',
+  ...DAILY_APPS,
   'library',
-  'mail',
   'feed',
   'money',
   'screentime',

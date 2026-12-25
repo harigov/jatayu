@@ -17,6 +17,7 @@
   import { startOfDay, todayIso } from '../../lib/time'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { Condition, ConditionStatus } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import HealthConditionDashboard from './HealthConditionDashboard.svelte'
   import HealthTemplatePicker from './HealthTemplatePicker.svelte'
@@ -168,7 +169,7 @@
   <HealthConditionDashboard />
 {:else}
   <div class="conditions scroll">
-    <div class="page page-column">
+    <div class="page page-column narrow">
       {#if adding === 'template'}
         <HealthTemplatePicker onclose={() => (adding = null)} ondone={() => (adding = null)} />
       {:else if adding === 'blank'}
@@ -199,13 +200,7 @@
             </div>
             <div>
               <label class="field-label" for="cond-diagnosed">Diagnosed (optional)</label>
-              <input
-                id="cond-diagnosed"
-                class="field"
-                type="date"
-                max={todayIso()}
-                bind:value={diagnosed}
-              />
+              <DateField id="cond-diagnosed" max={todayIso()} bind:value={diagnosed} />
             </div>
             <div class="span2">
               <label class="field-label" for="cond-notes">Notes (optional)</label>
@@ -288,7 +283,14 @@
     flex-direction: column;
     gap: var(--sp-1);
   }
+  /* Wider than the column by what hangs outside it, which the column's own
+     `width: 100%` would not allow. */
+  .page > .list {
+    width: auto;
+  }
   .row-main {
+    width: 100%;
+    margin: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -324,9 +326,6 @@
   }
   .field-label {
     margin-bottom: var(--sp-1);
-  }
-  textarea.field {
-    resize: vertical;
   }
   .hint.small {
     margin: 0;

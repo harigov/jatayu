@@ -8,6 +8,8 @@
 //! turn itself (`scheduler::run_brief`), read-only, and calls [`keep`] on what
 //! it wrote. See `docs/plans/briefs.md`.
 
+pub(crate) mod elsewhere;
+
 use crate::agent::fenced_as_untrusted;
 use crate::service::{Service, blocking};
 use jatayu_assistant::brief::DigestMarkdown;
@@ -182,7 +184,7 @@ async fn weather(
 /// paragraph if they wrote one, then [`DIGEST_MARKER`] and the digest -- fenced,
 /// because it carries invitations and mail written by other people.
 pub(crate) fn prompt(spec: &BriefSpec, extra: &str, digest: &BriefDigest) -> String {
-    let mut prompt = jatayu_assistant::brief::instructions(spec, &digest.first_name);
+    let mut prompt = jatayu_assistant::brief::instructions(spec, digest);
     let extra = extra.trim();
     if !extra.is_empty() {
         prompt.push_str("\n\nWhat they asked for besides, in their own words:\n");
@@ -206,13 +208,30 @@ pub(crate) fn prompt(spec: &BriefSpec, extra: &str, digest: &BriefDigest) -> Str
 }
 
 /// What is kept of a brief's answer: the answer taken apart, with the digest
-/// it was written from. `None` when the model wrote nothing a person could
-/// read.
-pub(crate) fn keep(digest: BriefDigest, text: &str, now: jiff::Timestamp) -> Option<Brief> {
+/// it was written from, and held to what that digest knows. `extra` is the person's
+/// own paragraph, and `manner` what they told Jatayu of how to be. `None` when the model
+/// wrote nothing a person could read.
+pub(crate) fn keep(
+    mut digest: BriefDigest,
+    text: &str,
+    extra: &str,
+    manner: &str,
+    now: jiff::Timestamp,
+) -> Option<Brief> {
     let parsed = jatayu_assistant::brief::parse(text);
     if parsed.headline.trim().is_empty() && parsed.parts.is_empty() {
         return None;
     }
+    let parsed = match digest.kind {
+        BriefKind::Podcast => parsed,
+        _ => {
+            let asked = jatayu_assistant::brief::Asked {
+                more: !extra.trim().is_empty(),
+                manner: !manner.trim().is_empty(),
+            };
+            jatayu_assistant::brief::finish(&mut digest, parsed, asked)
+        }
+    };
     let day = digest.day.unwrap_or_else(|| now.to_zoned(jiff::tz::TimeZone::UTC).date());
     // A podcast's spoken half is a script, said by its speakers; what a call
     // says and Listen reads is that script's words.
@@ -308,7 +327,7 @@ mod tests {
         let now = jiff::Timestamp::UNIX_EPOCH;
         let answer = "# Chips.\n\n## Chips\n- **Chips are late** (Blog): late.\n\n\
                       --- spoken ---\nGood morning.\n\nThe fab is late.";
-        let kept = keep(podcast_digest(), answer, now).unwrap();
+        let kept = keep(podcast_digest(), answer, "", "", now).unwrap();
         let script = kept.script.as_ref().expect("a script");
         assert_eq!(script.title, "2026-11-22 Daily podcast");
         assert_eq!(script.lines.len(), 2);
@@ -316,12 +335,12 @@ mod tests {
         assert!(kept.audio.is_none(), "rendered afterwards");
 
         // A model that forgot the spoken half still gives something to say.
-        let kept = keep(podcast_digest(), "# Chips.\n\n## Chips\n- late", now).unwrap();
+        let kept = keep(podcast_digest(), "# Chips.\n\n## Chips\n- late", "", "", now).unwrap();
         assert!(kept.script.is_some());
         // And no other brief has a script.
         let mut morning = podcast_digest();
         morning.kind = BriefKind::Morning;
-        assert!(keep(morning, answer, now).unwrap().script.is_none());
+        assert!(keep(morning, answer, "", "", now).unwrap().script.is_none());
     }
 
     fn account(mail: bool, read: bool, acknowledged: Option<&str>) -> Account {
@@ -366,7 +385,7 @@ mod tests {
         let prompt = prompt(&spec, "", &digest);
         let own = crate::agent::own_words(&prompt);
         assert!(
-            own.contains("Do not reuse the tidbit; repeat a point only if it still matters"),
+            own.contains("If the last brief said it, say what has changed"),
             "the rule is the app's, outside the fence"
         );
         let fenced = &prompt[own.len()..];
@@ -377,10 +396,10 @@ mod tests {
     #[test]
     fn an_empty_answer_keeps_nothing() {
         let now = jiff::Timestamp::UNIX_EPOCH;
-        assert!(keep(BriefDigest::default(), "  \n", now).is_none());
-        let kept =
-            keep(BriefDigest::default(), "# Quiet day.", now).expect("a headline is a brief");
+        assert!(keep(BriefDigest::default(), "  \n", "", "", now).is_none());
+        let kept = keep(BriefDigest::default(), "# Quiet day.", "", "", now)
+            .expect("a headline is a brief");
         assert_eq!(kept.headline, "Quiet day.");
-        assert_eq!(kept.spoken, "Quiet day.");
+        assert!(kept.spoken.starts_with("Good morning.") && kept.spoken.contains("Quiet day."));
     }
 }

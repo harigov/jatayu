@@ -161,7 +161,7 @@
       </svelte:element>
     {/each}
   </div>
-  <div class="axis" aria-hidden="true">
+  <div class="axis" class:dense={columns.length > 7} aria-hidden="true">
     {#each columns as column (column.id)}
       <span class="tick">{column.tick ?? ''}</span>
     {/each}
@@ -294,8 +294,9 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
-  /* The first starts where the plot does, rather than hanging out of it. */
-  .tick:first-child {
+  /* Where columns are narrower than their labels, the first starts where the
+     plot does rather than hanging out of it. A week's seven have the room. */
+  .axis.dense .tick:first-child {
     justify-content: flex-start;
   }
 

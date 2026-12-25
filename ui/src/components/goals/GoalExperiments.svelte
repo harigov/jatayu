@@ -39,6 +39,7 @@
   } from '../../lib/types'
   import { experimentMessage, talkAbout } from './goalpage.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import DateField from '../ui/DateField.svelte'
   import ExperimentEvents from './ExperimentEvents.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -552,20 +553,19 @@
       </label>
     {:else}
       <div class="inline">
-        <input class="field" type="date" aria-label="From" max={today} bind:value={from} />
+        <DateField label="From" required max={today} bind:value={from} />
         to
-        <input class="field" type="date" aria-label="To" max={today} bind:value={to} />
+        <DateField label="To" required max={today} bind:value={to} />
       </div>
     {/if}
 
     <label class="field-label gap" for="x-by">Look again on</label>
-    <input
+    <DateField
       id="x-by"
-      class="field"
-      type="date"
+      required
       min={addDays(today, 1)}
       bind:value={checkBy}
-      oninput={() => (checkByTouched = true)}
+      onchange={() => (checkByTouched = true)}
     />
 
     <label class="field-label gap" for="x-change">What is changing</label>
@@ -786,6 +786,11 @@
   }
   .inline .num {
     width: 5rem;
+  }
+  .inline :global(.datefield) {
+    flex: 1;
+    min-width: 0;
+    width: auto;
   }
 
   :global([data-phone]) .head {

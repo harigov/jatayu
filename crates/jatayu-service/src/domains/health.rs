@@ -841,8 +841,6 @@ fn bound(vault: &Vault, source: HealthSourceId, caller: &Caller) -> CommandResul
     Ok(())
 }
 
-// ---- the phone app's own health ---------------------------------------------
-
 /// The source this app's own phone build sends its health data to, bound
 /// to that phone: the one of `connector` it bound before, or a new one. One
 /// found paused is resumed: the phone asks when Health is turned on there,
@@ -862,24 +860,20 @@ fn bound(vault: &Vault, source: HealthSourceId, caller: &Caller) -> CommandResul
 /// service cannot tell them from a phone -- and what any of them could bind
 /// is a source only that one device may send to (`bound`), which nothing on
 /// it fills, so nothing is opened.
+///
+/// A phone that keeps this vault itself has no pairing and so no token: its
+/// own window is the phone (`crate::phonecal::phone_of`). Only where the host
+/// says it is a phone; a computer's window is refused as ever.
 async fn connect_phone_health(
     svc: Arc<Service>,
     ctx: Ctx,
     args: ConnectPhone,
 ) -> CommandResult<HealthSource> {
-    let device = match &ctx.caller {
-        Caller::Device(id) | Caller::Desktop(id)
-            if !jatayu_assistant::tools::is_mcp_device_id(id) =>
-        {
-            id.clone()
-        }
-        _ => {
-            return Err(CommandError::new(
-                codes::FORBIDDEN,
-                "only the phone app connects a phone’s health data, and only from the phone \
-                 itself",
-            ));
-        }
+    let Some(device) = crate::phonecal::phone_of(&ctx) else {
+        return Err(CommandError::new(
+            codes::FORBIDDEN,
+            "only the phone app connects a phone’s health data, and only from the phone itself",
+        ));
     };
     let ConnectPhone { connector, name } = args;
     if !connector.is_phone() {

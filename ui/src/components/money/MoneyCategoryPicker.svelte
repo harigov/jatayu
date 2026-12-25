@@ -39,6 +39,8 @@
     label?: string
     /** Drawn as a pill `.btn` (a toolbar) rather than a field (a form). */
     pill?: boolean
+    /** Words until pointed at, as the value of a property. */
+    quiet?: boolean
   }
 
   const {
@@ -51,6 +53,7 @@
     align = 'left',
     label,
     pill = false,
+    quiet = false,
   }: Props = $props()
 
   let open = $state(false)
@@ -161,7 +164,8 @@
     type="button"
     class="{uid} trigger"
     class:btn={pill}
-    class:field-like={!pill}
+    class:field-like={!pill && !quiet}
+    class:field-quiet={quiet}
     class:set={!!current && !buttonLabel}
     {disabled}
     aria-haspopup="listbox"
@@ -173,10 +177,9 @@
       <Icon name="tag" size={14} />
       <span class="name">{buttonLabel}</span>
     {:else if current}
-      <span class="dot" style:background={current.color || 'var(--fg-faint)'}></span>
+      {#if current.color}<span class="dot" style:background={current.color}></span>{/if}
       <span class="name">{current.name}</span>
     {:else}
-      <span class="dot empty"></span>
       <span class="name muted">{placeholder}</span>
     {/if}
     <span class="chev" aria-hidden="true"><Icon name="chevron" size={11} /></span>
@@ -196,12 +199,11 @@
     >
       {#snippet row(option: Option)}
         {#if option.kind === 'none'}
-          <span class="dot empty"></span>
           <span class="name">No category</span>
           {#if !buttonLabel && !value}<Icon name="tick" size={13} />{/if}
         {:else if option.kind === 'category'}
           {@const c = option.category}
-          <span class="dot" style:background={c.color || 'var(--fg-faint)'}></span>
+          {#if c.color}<span class="dot" style:background={c.color}></span>{/if}
           <span class="name">{c.name}</span>
           {#if value === c.id}<Icon name="tick" size={13} />{/if}
         {:else}
@@ -280,10 +282,6 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-  }
-  .dot.empty {
-    border: 1px solid var(--border-strong);
-    background: none;
   }
 
   /* The panel is `Popover`'s and the field and rows `SearchList`'s; what is

@@ -15,6 +15,11 @@
 // bar does not flash it open, and a longer one before it goes, so a pointer
 // that overshoots the panel's edge by a few pixels does not lose it.
 //
+// A window too narrow for a sidebar beside a list beside what is open folds
+// every one of them by itself, and puts them back as they were once it is
+// wider. Unfolding one there by hand is only for as long as the window stays
+// narrow: it says something about this window, not about the app.
+//
 // The folded sidebar stays *mounted*, only hidden and inert. That is not an
 // optimisation: the navs do work when they mount -- the mail one starts the
 // mailbox list and polls sync status -- and a sidebar that unmounted when
@@ -23,6 +28,9 @@
 import type { Section } from '../apps'
 import { APP_ORDER } from '../apps'
 import { pref } from '../prefs'
+
+/** Narrower than this and a sidebar folds by itself. */
+export const NARROW = '(max-width: 1040px)'
 
 /** How long the pointer rests before a folded sidebar is drawn. */
 const OPEN_DELAY_MS = 140
@@ -55,20 +63,40 @@ class SidebarState {
   #folded = $state<Section[]>(foldedPref.get())
   /** Drawn over a folded sidebar's app for the moment, without unfolding. */
   peeking = $state(false)
+  /** The window is too narrow for a sidebar to stand beside the app. */
+  #narrow = $state(false)
+  /** Unfolded all the same, by hand, while it is. */
+  #anyway = $state<Section[]>([])
   #holds = new Set<Hold>()
   #timer: ReturnType<typeof setTimeout> | null = null
 
+  constructor() {
+    if (typeof matchMedia !== 'function') return
+    const query = matchMedia(NARROW)
+    this.fit(query.matches)
+    query.addEventListener('change', (e) => this.fit(e.matches))
+  }
+
+  /** The window became too narrow for a sidebar, or wide enough again. */
+  fit(narrow: boolean) {
+    this.#narrow = narrow
+    this.#anyway = []
+  }
+
   /** Is this app's sidebar folded away? */
   folded(section: Section): boolean {
-    return this.#folded.includes(section)
+    return this.#narrow ? !this.#anyway.includes(section) : this.#folded.includes(section)
   }
 
   /** Fold or unfold one app's sidebar, and remember it. */
   toggle(section: Section) {
-    this.#folded = this.folded(section)
-      ? this.#folded.filter((s) => s !== section)
-      : [...this.#folded, section]
-    foldedPref.set(this.#folded)
+    const flip = (list: Section[]) =>
+      list.includes(section) ? list.filter((s) => s !== section) : [...list, section]
+    if (this.#narrow) this.#anyway = flip(this.#anyway)
+    else {
+      this.#folded = flip(this.#folded)
+      foldedPref.set(this.#folded)
+    }
     this.hide()
   }
 

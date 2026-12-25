@@ -845,6 +845,7 @@ app.section = 'files'
   for (const origin of origins) assert.ok(ORIGIN_LABELS[origin], `${origin} has a name`)
   assert.deepEqual(Object.keys(USE_LABELS).sort(), [
     'bodyCheckin',
+    'customCard',
     'entry',
     'healthDocument',
     'item',

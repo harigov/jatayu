@@ -5,7 +5,7 @@ group: Apps
 app: overview
 order: 1
 related: briefs, karma, tasks, journal
-words: overview, dashboard, today page, widgets, start screen, tiles, landing page
+words: overview, dashboard, today page, widgets, start screen, tiles, landing page, custom card, html, css, quote, artwork, decorate
 ---
 
 Home is one page of cards showing your day: the brief, today’s events and tasks, mail that needs a look, and your habits. The cards draw on your other apps, so there is nothing to fill in here. You decide which cards are on it and where they sit.
@@ -20,8 +20,8 @@ When Jatayu has a suggestion or a question, **Needs you** appears above the card
 
 - The check accepts. The cross opens a menu: **Just dismiss**, **Not now**, **Wrong time** or **Never suggest this**.
 - Select a row to open it in its app.
-- Under **What Jatayu noticed about you**, say whether each line is true.
-- **Show all** opens the rest. **Recently answered** takes you to [Settings → Activity](settings:activity).
+- A line marked **Noticed about you. Is it true?** takes a check or a cross.
+- **Show all** opens the rest. **Handled** takes you to [Settings → Activity](settings:activity).
 
 Suggestions expire after a week at most.
 
@@ -35,11 +35,26 @@ You can add the same card twice, for example to follow two trackers.
 
 ## Arranging cards
 
-Press **Arrange this page**. On a computer, drag cards, set each one’s width to **Narrow**, **Half** or **Full width**, or remove it. Press **Done arranging** when you’re finished. On a phone, move cards with the up and down buttons, then tap **Done**.
+Press **Arrange this page**. On a computer, drag cards, set each one’s width to **Narrow**, **Half** or **Full width**, or remove it. Press **Done** when you’re finished. On a phone, move cards with the up and down buttons, then tap **Done**.
 
 Right-click a card, or press and hold it, to change which tracker or stock it shows, its **Time range**, or to **Remove from this page**. The title of a card about another app opens that app.
 
 **Restore default cards**, in the **⋯** menu, puts the first page back. An **Undo** button shows for a few seconds. Your layout is kept in your vault, so your phone shows the same cards in the same order.
+
+## Making a card of your own
+
+A custom card shows whatever you like: a quote, a poem, a picture, a drawing. It works on Home and on the **Overview** of Health, Mail, Feed, Money and Screen time.
+
+1. Press **Add a card**, then **New custom card**.
+2. Describe it and press **Ask Jatayu**, or start from **Quote**, **Picture** or **Blank** and change the HTML. Its CSS goes in a `<style>`. The preview shows it as you type.
+3. Press **Save**, then choose where it goes.
+
+- **Insert picture…** adds a picture from [Files](help:files).
+- To show a different one each day, put them all in one element with `data-show="daily"`.
+- Colors and typefaces follow your theme when you use `var(--fg)`, `var(--accent)`, `var(--font-read)` and the like.
+- Scripts, links and pictures from the internet don’t work in a card.
+
+To change one, right-click it, or press and hold it, and choose **Edit card…**. **Delete** there takes it off every page. You can restore it from [Recently deleted](settings:trash). Your cards stay under **Your own** in **Add a card**, even when they are on no page.
 
 ## Logging a habit
 
@@ -60,7 +75,7 @@ Some cards need something first:
 
 ## What Jatayu does here
 
-Jatayu writes the brief and the **One thing to try** card, and leaves its suggestions under **Needs you**. You can also ask it to change the page: “put the weather first” or “take Snoozed mail off Home”. Turn the assistant off in [Settings → Assistant](settings:assistant).
+Jatayu writes the brief and the **One thing to try** card, and leaves its suggestions under **Needs you**. You can also ask it to change the page: “put the weather first”, “take Snoozed mail off Home” or “put a quote of the day at the top”. Turn the assistant off in [Settings → Assistant](settings:assistant).
 
 ## Questions
 

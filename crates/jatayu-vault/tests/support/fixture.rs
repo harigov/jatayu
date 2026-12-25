@@ -51,7 +51,7 @@ use jatayu_core::plan::GoalTarget;
 use jatayu_core::proposal::{Payload, Proposal, ProposedRecord};
 use jatayu_core::purpose::{Area, Goal, GoalStatus, Purpose};
 use jatayu_core::richtext::{MEDIA_NODE, RichDoc};
-use jatayu_core::routine::{Outcome, Routine, RoutineRun, Trigger};
+use jatayu_core::routine::{Outcome, Routine, RoutineRun, Trigger, Weekday};
 use jatayu_core::store::mail::IngestMessage;
 use jatayu_core::task::{
     BlockKind, BlockSubject, Priority, Project, ProjectStatus, Task, TaskStatus, TimeBlock,
@@ -72,6 +72,7 @@ use jatayu_core::agent::proactive::{
     Floor, LastSeen, NextWake, Pause, Spent, Stated, StatedPriorities,
 };
 use jatayu_core::backup::{BackupReport, BackupSettings, BackupStatus, Destination, S3Keys};
+use jatayu_core::brief::{BriefTap, HouseRules};
 use jatayu_core::connection::{
     AuthMethod as ConnectionAuth, Connection, ConnectionSecret, ConnectionState, OAuthGrant,
     RemoteTool, ServerInfo, TokenAuth, ToolHints, ToolPolicy, Transport,
@@ -105,8 +106,8 @@ use jatayu_core::mail::{
     AttendeeResponse, CategoryRules, ContactBook, DraftAttachment, DraftCalendarPart,
     DraftServerCopy, DraftState, FollowUp, FollowUpKind, FollowUpMark, GmailMeta, Invite,
     InviteAttendee, InviteMethod, ListUnsubscribe, MailContact, MailSorting, MailWriting,
-    OfferedReplies, PartRef, RemoteImage, RemoteImageSettings, SendCheck, SortCategory, SortMark,
-    VoiceLearning,
+    OfferedReplies, PartRef, ReadyReplies, ReadyReply, RemoteImage, RemoteImageSettings, SendCheck,
+    SortCategory, SortMark, VoiceLearning,
 };
 use jatayu_core::meeting::{CalendarFilter, MeetingSettings, Offer};
 use jatayu_core::money::{
@@ -1533,23 +1534,33 @@ impl More<'_> {
             .save_mail_writing(&MailWriting {
                 instructions: format!("Write like a fixture {tag}."),
                 use_calendar: true,
+                use_notes: Some(true),
                 learn: false,
                 send_checks: vec![SendCheck { text: "Is the fixture attached?".into(), on: true }],
             })
             .unwrap();
+        let (learned_at, learned_through) = (self.clock.next(), self.clock.next());
+        let offered_at = self.clock.next();
         vault
             .save_voice_learning(&VoiceLearning {
                 notes: format!("Short, warm, fixed {tag}."),
-                learned_at: Some(self.clock.next()),
+                learned_at: Some(learned_at),
                 replies_read: 12,
-                learned_through: Some(self.clock.next()),
+                learned_through: Some(learned_through),
                 edited: true,
                 offered: vec![OfferedReplies {
                     account,
                     thread: thread_id,
                     message: message_id,
-                    at: self.clock.next(),
+                    at: offered_at,
                     replies: vec!["Thanks!".into(), "Sounds good.".into()],
+                }],
+                ready: vec![ReadyReplies {
+                    account,
+                    thread: thread_id,
+                    message: message_id,
+                    at: offered_at,
+                    replies: vec![ReadyReply { label: "Thanks".into(), text: "Thanks!".into() }],
                 }],
             })
             .unwrap();
@@ -1856,6 +1867,24 @@ impl More<'_> {
         }];
         karma.counts = KarmaCounts { returns: 1, good_days: 2, journal_days: 1, tasks: 3, run: 2 };
         vault.with_store(|s| s.put_karma_book(&karma)).unwrap();
+
+        // ---- what briefs are steered by ---------------------------------------
+        vault
+            .save_house_rules(HouseRules {
+                days_off: vec![Weekday::Sun],
+                festivals: vec![format!("Fixture festival {tag}")],
+                first: vec![format!("Fixture person {tag}")],
+                evenings: vec![Weekday::Wed],
+                connections: true,
+            })
+            .unwrap();
+        for tap in [
+            BriefTap::InHand { key: format!("festival:{tag}"), on: true },
+            BriefTap::NotThem { item_id: self.m.item, on: true },
+            BriefTap::Quiet { day: date, on: true },
+        ] {
+            vault.tap_brief(tap, date).unwrap();
+        }
 
         // ---- keeping in touch -------------------------------------------------
         let mut kit =

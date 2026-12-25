@@ -42,7 +42,7 @@
   const hint = $derived(preparing ? 'Preparing…' : listening.state === 'paused' ? 'Paused' : '')
 
   /**
-   * What a phone's bar has no room to draw as buttons: a sentence back or
+   * What a phone's strip has no room to draw as buttons: a sentence back or
    * forward, the speed, the sleep timer and asking about it. The pill there
    * is play or pause, this, and stop.
    */
@@ -95,7 +95,7 @@
       </svg>
     </span>
     <span class="title" title={listening.title}>{listening.title || 'Reading aloud'}</span>
-    <!-- The title is not drawn on a phone, so say what is being read. -->
+    <!-- Said once, as it starts. -->
     <span class="sr-only" role="status">Reading aloud: {listening.title}</span>
     {#if hint}<span class="hint">{hint}</span>{/if}
     {#if listening.error}
@@ -333,19 +333,28 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* The pill is play or pause, a button for everything else, and stop: three
-     buttons, so a thread's own bar still has its room. The rest -- skip,
-     speed, the sleep timer -- is the middle one's menu. */
+  /* A phone's is a strip over the bar at the foot of the screen
+     (`PhoneStrip`): what is being read, play or pause, the rest behind ⋯, and
+     stop. */
   :global([data-phone]) .player {
-    height: 40px;
-    margin-right: 0;
-    padding: 0;
+    gap: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0 var(--sp-1) 0 var(--sp-4);
+    border-radius: 0;
     background: none;
+    font-size: var(--text-sm);
   }
   :global([data-phone])
     .player:not(.trouble)
-    > :not(.ctl.main):not(.stop):not(.phone-more):not(.sr-only) {
+    > :not(.glyph):not(.title):not(.hint):not(.ctl.main):not(.stop):not(.phone-more):not(.sr-only) {
     display: none;
+  }
+  :global([data-phone]) .player .title {
+    display: block;
+    flex: 1;
+    max-width: none;
+    margin-left: var(--sp-3);
   }
   .phone-more {
     display: none;
@@ -354,16 +363,13 @@
     display: grid;
   }
   :global([data-phone]) .ctl {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
   :global([data-phone]) .player.trouble {
-    max-width: 52vw;
-    padding-left: var(--sp-3);
     background: color-mix(in oklab, var(--danger) 12%, transparent);
   }
   :global([data-phone]) .player.trouble .title {
-    display: block;
-    max-width: none;
+    margin-left: 0;
   }
 </style>

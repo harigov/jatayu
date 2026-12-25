@@ -7,18 +7,19 @@
   // component the journal draws, so the editor, the media pipeline and the
   // caret behave identically in both.
 
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { app, handle } from '../../lib/state.svelte'
   import { notes } from '../../lib/notes/notes.svelte'
   import { meetings } from '../../lib/meetings/meetings.svelte'
   import { draftStageLabel, recordingWritingNote } from '../../lib/meetings/meetings-format'
   import { insertFilled, templates } from '../../lib/meetings/templates.svelte'
   import { details, phone } from '../../lib/phone/phone.svelte'
-  import { plural, relativeTime } from '../../lib/format'
+  import { longDate, plural, relativeTime, toLocalInputValue } from '../../lib/format'
   import { renderMarkdown } from '../../lib/editor/markdown'
   import { mergeTags } from '../../lib/ui/tags'
   import { documentToMarkdown, type PMNode } from '../../lib/editor/markdown-copy'
   import RichText from '../editor/RichText.svelte'
+  import { fitTitle } from '../../lib/editor/fit-title'
   import Toolbar from '../editor/Toolbar.svelte'
   import NotesNav from './NotesNav.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
@@ -52,6 +53,7 @@
   import Suggestions from '../ui/Suggestions.svelte'
 
   let editor = $state<TipTapEditor | null>(null)
+  let rich = $state<{ insertDroppedFiles: (files: File[]) => void } | null>(null)
   let words = $state(0)
   let dropping = $state(false)
   let storing = $state<string | null>(null)
@@ -109,9 +111,13 @@
    *  thing: it puts the caret at the end, in the press itself so that a phone
    *  raises its keyboard. */
   const paneSpec = $derived<ActionPaneSpec>({
+    // The page says its name in large type, so the row over it says when it
+    // was begun, as the Journal's does.
+    title: note ? longDate(toLocalInputValue(new Date(note.createdAt)).slice(0, 10)) : undefined,
     main: {
       id: 'edit',
       label: 'Write',
+      word: 'Write',
       icon: 'pencil',
       run: writeAtEnd,
     },
@@ -142,6 +148,16 @@
     if (now === lastSelected) return
     lastSelected = now
     if (now) details.open('notes')
+  })
+
+  // Beside a pointer the app opens on its newest note rather than on an empty
+  // pane. Once the list is there, and only once: a note deleted later is not
+  // replaced under the person's hand.
+  let offered = false
+  $effect(() => {
+    if (offered || phone.on || notes.list.length === 0) return
+    offered = true
+    untrack(() => void notes.openNewest())
   })
 
   // Back to the list: what was typed has to be on disk before the editor
@@ -332,28 +348,24 @@
     editor.commands.setContent(renderMarkdown(markdown), { emitUpdate: true })
   }
 
-  /**
-   * A title that wraps, on a phone: a line of a title is too short for most
-   * of them, and an input cannot show the rest. Sized to its text.
-   */
-  function fit(node: HTMLTextAreaElement, _text: string) {
-    const size = () => {
-      node.style.height = 'auto'
-      node.style.height = `${node.scrollHeight}px`
-    }
-    size()
-    node.addEventListener('input', size)
-    return {
-      update: size,
-      destroy: () => node.removeEventListener('input', size),
-    }
-  }
-
   /** Enter in the title goes on to the writing, as it would in a field. */
   function titleKeys(e: KeyboardEvent) {
     if (e.key !== 'Enter') return
     e.preventDefault()
     editor?.commands.focus('start')
+  }
+
+  /** A file let go of in the empty room around the writing goes in at its
+   *  end, as one dropped on the writing does. Left alone, the browser may
+   *  open the file in place of the app. */
+  function onDrop(e: DragEvent) {
+    dropping = false
+    const files = Array.from(e.dataTransfer?.files ?? [])
+    // The editor took it already.
+    if (e.defaultPrevented || !files.length) return
+    e.preventDefault()
+    writeAtEnd()
+    rich?.insertDroppedFiles(files)
   }
 
   function onDragOver(e: DragEvent) {
@@ -375,7 +387,6 @@
          and arriving: the top bar has the way back. -->
     <div class="empty">
       <EmptyState lead="Pick a note">
-        {#snippet icon()}<Icon name="pencil" size={34} weight={1.4} />{/snippet}
         {#snippet note()}
           For anything that isn’t about one day: a recipe, a list, notes from a call.
         {/snippet}
@@ -391,7 +402,7 @@
     class:dropping
     ondragover={onDragOver}
     ondragleave={() => (dropping = false)}
-    ondrop={() => (dropping = false)}
+    ondrop={onDrop}
     role="region"
     aria-label="Note editor"
   >
@@ -421,27 +432,19 @@
       <div class="scroll canvas">
         <div class="page">
           <header class="head">
-            {#if phone.on}
-              <textarea
-                class="title"
-                rows="1"
-                placeholder="Title"
-                aria-label="Title"
-                value={note.title}
-                use:fit={note.title}
-                oninput={(e) => notes.setTitle(e.currentTarget.value)}
-                onkeydown={titleKeys}
-                spellcheck="false"
-              ></textarea>
-            {:else}
-              <input
-                class="title"
-                placeholder="Title"
-                value={note.title}
-                oninput={(e) => notes.setTitle(e.currentTarget.value)}
-                spellcheck="false"
-              />
-            {/if}
+            <textarea
+              class="title"
+              rows="1"
+              placeholder="Title"
+              aria-label="Title"
+              value={note.title}
+              use:fitTitle={note.title}
+              oninput={(e) =>
+                // A pasted line break is a space: a title is one line of words.
+                notes.setTitle(e.currentTarget.value.replace(/\s*\n\s*/g, ' '))}
+              onkeydown={titleKeys}
+              spellcheck="false"
+            ></textarea>
 
             <!-- Into an empty title only. A title you wrote is not a gap. -->
             {#if titleIdea && !note.title.trim()}
@@ -553,6 +556,7 @@
           {/if}
 
           <RichText
+            bind:this={rich}
             oneditor={(ed: TipTapEditor | null) => (editor = ed)}
             docId={note.id}
             doc={() => notes.open?.body}
@@ -621,11 +625,11 @@
   }
 
   /* --measure is the text column; the padding sits outside it. Setting it as
-     the box width instead cost two thirds of an inch of line on every side. */
+     the box width instead cost two thirds of an inch of line on every side.
+     It starts on the pane's edge, under the row over it. */
   .page {
-    max-width: calc(var(--measure) + var(--sp-8) * 2);
-    margin: 0 auto;
-    padding: var(--sp-10) var(--sp-8) 30vh;
+    max-width: calc(var(--measure) + var(--sp-4) * 2);
+    padding: var(--sp-6) var(--sp-4) 30vh;
   }
 
   .head {
@@ -633,7 +637,10 @@
   }
 
   .title {
+    display: block;
     width: 100%;
+    resize: none;
+    overflow: hidden;
     border: none;
     background: none;
     padding: 0;
@@ -690,7 +697,7 @@
   }
 
   /* The line above a call's note while the pipeline is still filling it in
-     -- the same spinner and failed colouring `RecordingCard` has. */
+     -- the same spinner and failed colouring `RecordingRows` has. */
   .draft {
     display: flex;
     flex-wrap: wrap;
@@ -817,9 +824,6 @@
     margin-bottom: var(--sp-4);
   }
   :global([data-phone]) .title {
-    display: block;
-    resize: none;
-    overflow: hidden;
     font-size: max(var(--text-md), var(--text-page-title));
   }
   :global([data-phone]) .status {

@@ -8,7 +8,7 @@
   import { purpose as purposes } from '../../lib/goals/purpose.svelte'
   import type { PracticeTopic, Purpose } from '../../lib/types'
   import IconButton from '../ui/IconButton.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import PurposeField from '../goals/PurposeField.svelte'
   import Sheet from '../ui/Sheet.svelte'
 

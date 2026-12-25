@@ -59,6 +59,8 @@ When you connect an account, Jatayu asks **Let Jatayu work with your mail?** Wit
 
 **Draft replies ahead** stays off unless you turn it on.
 
+With a Fast model set up, suggested replies are written as mail arrives, so they’re there when you open the conversation. Choose whether they use your calendar, and your notes and tasks, in [Settings → Mail writing](settings:writing).
+
 Jatayu never sends a reply on its own; you press **Send**. Change these in [Settings → AI features](settings:ai) and [Settings → Mail writing](settings:writing). See [what leaves your computer](help:privacy#what-leaves-your-computer).
 
 ## Questions

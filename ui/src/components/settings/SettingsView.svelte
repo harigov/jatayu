@@ -48,6 +48,7 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import ListBar from '../ui/ListBar.svelte'
   import Symbol from '../ui/Symbol.svelte'
 
   const shown = $derived(SETTINGS_PAGES.filter((p) => settingsTabShown(p.id)))
@@ -340,18 +341,19 @@
 
 {#if showPage}
   <div class="shell-stage settings-stage">
-    <main class="pane scroll" aria-label="Settings" bind:this={pane}>
-      <div class="content">
-        <!-- A desktop's page has a title too, drawn here for every tab so the
-           pages need not each draw their own. A phone's is in the header
-           above, outside what scrolls, so it is not said twice. -->
-        {#if !phone.on}
-          <header class="pagetitle">
-            <h2 class="pane-title">{here.label}</h2>
-            <p class="pane-sub">{here.about}</p>
-          </header>
-        {/if}
-        <Page />
+    <main class="pane column-page" aria-label="Settings">
+      <!-- A desktop's title row, the same as every app's, drawn here for
+           every tab so the pages need not each draw their own. A phone's is
+           in the header above, outside what scrolls, so it is not said
+           twice: `ListBar` draws nothing there. -->
+      <ListBar spec={{ title: here.label }} />
+      <div class="scroll" bind:this={pane}>
+        <div class="page-column narrow">
+          <div class="content">
+            {#if !phone.on}<p class="about">{here.about}</p>{/if}
+            <Page />
+          </div>
+        </div>
       </div>
     </main>
   </div>
@@ -410,7 +412,7 @@
   .find {
     position: relative;
     flex: none;
-    padding: var(--sp-3) var(--sp-3) var(--sp-1);
+    padding: var(--sp-3) var(--sp-3) var(--sp-2);
   }
   .find .field {
     height: var(--ctl);
@@ -444,25 +446,37 @@
   .none {
     padding: var(--sp-2) var(--sp-3);
   }
+  .side-row.tab {
+    height: var(--ctl-sm);
+  }
   .side-row.sub {
-    height: calc(var(--side-row-h) - 4px);
     padding-left: calc(var(--sp-3) + 10px);
     font-size: var(--text-sm);
   }
 
   /* The page's own flex item, next to `.nav` the way every other app's main
-     view sits next to its sidebar. Padding lives here rather than on
-     `.content`, so the same top padding applies above every tab regardless
-     of its own height. No room left at the foot for the floating assistant
-     button: `App.svelte` does not draw it over Settings, whose corner is
-     where a tab's Save is pinned. */
+     view sits next to its sidebar. No room left at the foot for the floating
+     assistant button: `App.svelte` does not draw it over Settings, whose
+     corner is where a tab's Save is pinned. */
   .pane {
     /* As tall as the stage by a stated height, not stretched: see
        `.shell-stage` in app.css. */
     height: 100%;
     flex: 1;
     min-width: 0;
-    padding: var(--sp-8) var(--sp-8) 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .pane > .scroll {
+    flex: 1;
+    min-height: 0;
+  }
+  /* The foot is `.content::after`'s, which a pinned Save can lie over. */
+  .pane .page-column {
+    padding-bottom: 0;
+  }
+  .content {
+    min-width: 0;
   }
   /* The foot of the scroll, for a tab with no Save to end on. */
   .content::after {
@@ -470,50 +484,37 @@
     display: block;
     height: var(--settings-foot, var(--sp-8));
   }
+  .about {
+    margin-bottom: var(--sp-5);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+    color: var(--fg-subtle);
+  }
 
-  /* A tab with a draft ends on its `.save` row -- Assistant, Models, Mail
-     sorting, Meetings and the rest each draw their own. Pinned to the foot
-     of the pane, so Save is always at the bottom of what is on screen
-     rather than wherever the end of a long page happens to have scrolled
-     to, which was halfway up the window as often as not. Each panel keeps
-     its own row's layout; this adds only where it sits and what is behind
-     it: `--float`, opaque enough in a glass theme that the page scrolling
-     underneath does not show through the button. It has to be the last
-     thing in its panel, with nothing that saves itself after it -- a panel
-     with such a section puts it on a tab of its own (`SubTabs`). */
+  /* A tab with a draft ends on its `.save` row -- Models, Mail sorting,
+     Meetings and the rest each draw one while there is something to save.
+     Pinned to the foot of the pane, so Save is always at the bottom of what
+     is on screen rather than wherever the end of a long page happens to have
+     scrolled to. Each panel keeps its own row's layout; this adds only where
+     it sits and what is behind it: `--float`, opaque enough in a glass theme
+     that the page scrolling underneath does not show through the button, and
+     a line so that what it cuts reads as passing under a bar. It has to be
+     the last thing in its panel, with nothing that saves itself after it --
+     a panel with such a section puts it on a tab of its own (`SubTabs`). */
   .pane .content > :global(.save) {
     position: sticky;
     bottom: 0;
     z-index: 2;
     margin-bottom: calc(-1 * var(--settings-foot, var(--sp-8)));
-    padding-bottom: var(--sp-4);
+    padding-block: var(--sp-3);
+    border-top: 1px solid var(--border);
     background: var(--float);
   }
 
-  /* The page's title and the one line under it, above whichever tab is
-     drawn. */
-  .pagetitle {
-    margin-bottom: var(--sp-6);
-  }
-  .pagetitle .pane-sub {
-    margin-top: var(--sp-1);
-    font-size: var(--text-sm);
-    white-space: normal;
-  }
-
-  /* One column, every tab: the same `--measure` the journal's own editor is
-     wrapped to, centred the same way. This used to opt a handful of
-     list-heavy tabs out to the pane's full width -- a row of email accounts
-     reads fine stretched, the thinking went -- but the width and the left
-     edge then changed walking from tab to tab, which read as broken rather
-     than considered. A row of accounts or of routines is no harder to read
-     at this width than a row in any other list in this application, and a
-     settings page people visit rarely is not the place to ask them to
-     relearn where the edge is. */
-  .content {
-    width: 100%;
-    max-width: calc(var(--measure) + var(--sp-8) * 2);
-    margin: 0 auto;
+  /* The date and time fields are buttons and words of their own, which
+     would otherwise shrink to what is in them beside a row's name. */
+  .settings-stage :global(.set-control > :is(.datefield, .time, .timefield)) {
+    width: 11rem;
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────
@@ -527,8 +528,9 @@
     padding-right: var(--safe-right);
   }
   /* The indent is the cue; the row is still a finger's height. */
-  :global([data-phone]) .side-row.sub {
+  :global([data-phone]) .side-row.tab {
     height: auto;
+    min-height: 44px;
   }
   .go {
     display: none;
@@ -546,9 +548,11 @@
   }
   :global([data-phone]) .pane {
     height: auto;
-    flex: 1;
-    padding: var(--sp-4) var(--sp-4) 0;
+    min-height: 0;
     --settings-foot: calc(var(--sp-4) + var(--bar-clear));
+  }
+  :global([data-phone]) .page-column {
+    padding-top: var(--sp-4);
   }
   :global([data-phone]) .tabs {
     padding-bottom: var(--fab-clear);
@@ -566,6 +570,17 @@
     padding-bottom: var(--settings-foot);
     flex-wrap: wrap;
     row-gap: var(--sp-2);
+  }
+  /* A switch sits on its name's line, not half way down a hint of three. */
+  :global([data-phone]) .settings-stage :global(.set-row:has(> .set-control > input.switch)) {
+    align-items: flex-start;
+  }
+  :global([data-phone])
+    .settings-stage
+    :global(.set-row:has(> .set-control > input.switch) > .set-words) {
+    justify-content: center;
+    min-height: 28px;
+    padding-block: 3px;
   }
   /* A choice between a few words -- the same control, drawn again in every
      page that has one -- wraps rather than cutting off its last option, each

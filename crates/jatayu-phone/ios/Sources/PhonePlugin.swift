@@ -3,7 +3,7 @@
 // answered in the JSON shapes defined there. docs/plans/phone.md is the
 // contract in prose.
 //
-// Seven things only the iPhone can do:
+// Eight things only the iPhone can do:
 //
 // - App usage, from Screen Time's activity data -- iOS 26.4's
 //   `DeviceActivityData.activityData(filteredBy:using:)`, for a person who
@@ -14,6 +14,8 @@
 //   (GuardPlanner.swift, GuardShared.swift).
 // - Health data, read from HealthKit with one anchored query per type
 //   (HealthReader.swift).
+// - The calendars already on the phone, read through EventKit
+//   (Calendars.swift: `calendars`, `calendarsAllow`, `calendarEvents`).
 // - The app lock: who is holding the phone (Face ID, Touch ID or the
 //   passcode, through LocalAuthentication), how long the app was away, and
 //   a plain cover over the app switcher's picture (AppLock.swift).
@@ -385,6 +387,7 @@ class PhonePlugin: Plugin {
           // Routes are a new kind readSet asks for: re-read them from the
           // route window because an old anchor may have skipped them.
           HealthCursor.clearRouteAnchor()
+          HealthCursor.clearProfile()
         } catch {
           note = "Health could not ask for access: \(error.localizedDescription)."
         }

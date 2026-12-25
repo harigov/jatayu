@@ -1,0 +1,1108 @@
+{
+ "threads": {
+  "truss-question": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Finished in October; his thank-you is the last word and asks for nothing."
+  },
+  "probation-plan": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He confirmed and Ms. Fowler closed it with a thank-you."
+  },
+  "parking-citation": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic citation notice, appealed and settled in October."
+  },
+  "parking-appeal": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Appeal decided and acknowledged."
+  },
+  "eweek-table": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He said no and she said no worries."
+  },
+  "soccer-season": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He said he is in for the season a month ago."
+  },
+  "keystone-applied": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic application receipt that says not to reply."
+  },
+  "diffeq-notes": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Notes sent, thanked, done."
+  },
+  "keystone-interview": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Reply to Andrea with a time, GPA and work authorization",
+    "date": "2026-11-19"
+   },
+   "why": "Andrea offers interview slots and asks two things before she can book it."
+  },
+  "smoke-alarm": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Old roommate joke, he promised to scrub the pot and asked nothing."
+  },
+  "mom-box": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Thanks for a package, ends with ok mom."
+  },
+  "bike-ticket": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Banter from October that ended on his joke."
+  },
+  "heater": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Leasing answered with a work order, later completed."
+  },
+  "gym-promo": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Gym advert with an expired offer."
+  },
+  "makeup": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Choose a make-up time and send the clinic note before sitting it",
+    "date": "2026-11-19",
+    "time": "08:00"
+   },
+   "why": "Albrecht offers two times and asks which, and for the clinic note."
+  },
+  "library-flu": {
+   "kind": "work",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "He apologised for calling out sick and asked nothing further."
+  },
+  "soccer-flu": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Drew acknowledged that he could not play."
+  },
+  "group-flu": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Jasmine told him to rest; the meeting she named has happened."
+  },
+  "scam-remote": {
+   "kind": "scam",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Fake internship that mails a cheque and wants money forwarded."
+  },
+  "quiz6-grade": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic gradebook posting."
+  },
+  "resume-pitch": {
+   "kind": "cold",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Unasked-for resume service pitch."
+  },
+  "health-note": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic notice that the visit documentation is in the portal."
+  },
+  "health-charge": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked billing about a $35 charge eight days ago and nothing has come back."
+  },
+  "verification": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Parent tax transcript and verification worksheet on the aid portal",
+    "date": "2026-11-20"
+   },
+   "why": "Automatic verification notice; the action is on the portal, not a reply."
+  },
+  "parking-news": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Parking newsletter."
+  },
+  "jerseys": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Looks like a nudge, but Drew answered it with the separate team mail saying the jerseys are in."
+  },
+  "jerseys-in": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Team-wide announcement that asks for no answer."
+  },
+  "registration": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Have the advising hold lifted before registration opens",
+    "date": "2026-11-18",
+    "time": "07:00"
+   },
+   "why": "Automatic registration time ticket showing the hold."
+  },
+  "advising": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Pick an advising slot today",
+    "date": "2026-11-17"
+   },
+   "why": "Ms. Fowler asks him to choose 2:00 or 3:30 today or lose both."
+  },
+  "cole-section": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked Cole on Friday for the missing section and has heard nothing. The Wednesday date in it is what he told Cole, not something asked of him."
+  },
+  "quiz6-regrade": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked Kenji for a regrade a week ago; Kenji's later mails are about other things."
+  },
+  "heater-caleb": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Looks like a nudge, but the completed work order two days later settles it."
+  },
+  "work-order": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic notice that the heater was fixed."
+  },
+  "flights": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Flight booking confirmation."
+  },
+  "mom-transcript": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": true,
+   "why": "He asked his mom on the 11th and her later Thanksgiving mail does not mention it. The Friday date is what he told her; the aid office's own notice carries it."
+  },
+  "deck-load": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Ravi asks which deck load is right, 85 or 90."
+  },
+  "ta-survey": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic TA survey."
+  },
+  "it-password": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Change the AustinPoly password before it expires",
+    "date": "2026-11-26"
+   },
+   "why": "Automatic password expiry notice with a date; nothing to answer."
+  },
+  "timesheet": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Payroll reminder for a date already past, and he submitted it."
+  },
+  "ce220-announce": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Statics HW 9 due at start of class",
+    "date": "2026-11-20"
+   },
+   "why": "Section-wide announcement through the class list; 'any questions?' is not addressed to him."
+  },
+  "lab5-grade": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Automatic gradebook posting."
+  },
+  "job-alert": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Job board digest."
+  },
+  "study-room": {
+   "kind": "person",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Jasmine asked for a room and then said never mind, Ravi got it."
+  },
+  "textbook": {
+   "kind": "transaction",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Extend or return the Statics rental before the replacement fee",
+    "date": "2026-11-27"
+   },
+   "why": "Automatic overdue rental notice."
+  },
+  "air-sale": {
+   "kind": "promotion",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Airline fare sale."
+  },
+  "dex-friday": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Dex asks whether he is home and playing the Friday after Thanksgiving."
+  },
+  "dining-news": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Dining newsletter."
+  },
+  "kenji-hw8": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Send page 3 of HW 8 to Kenji",
+    "date": "2026-11-19"
+   },
+   "why": "Kenji asks him for the missing page."
+  },
+  "shifts": {
+   "kind": "work",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Tell Gail about the two extra shifts",
+    "date": "2026-11-18"
+   },
+   "why": "His supervisor asks whether he can take either shift."
+  },
+  "club-tonight": {
+   "kind": "newsletter",
+   "needs_reply": false,
+   "nudge": false,
+   "why": "Sent to the whole club list about last night's build."
+  },
+  "thanksgiving-mom": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Mom asks what he wants to eat and when he lands. She shops Saturday and only says to tell her early, which is no fixed date."
+  },
+  "jasmine-cole": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "why": "Jasmine asks him to take Cole's part and to fix a rehearsal."
+  },
+  "caleb-bills": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Send Caleb half the electricity bill",
+    "date": "2026-11-24"
+   },
+   "why": "Caleb wants his half and an answer about living together next year."
+  },
+  "lab6-missing": {
+   "kind": "notification",
+   "needs_reply": false,
+   "nudge": false,
+   "deadline": {
+    "what": "Submit lab report 6 late, with a penalty",
+    "date": "2026-11-19"
+   },
+   "why": "Automatic missing-work notice."
+  },
+  "playoffs": {
+   "kind": "person",
+   "needs_reply": true,
+   "nudge": false,
+   "deadline": {
+    "what": "Tell Drew whether he is playing Thursday",
+    "date": "2026-11-18"
+   },
+   "why": "Drew asks if he is in for the playoff game."
+  }
+ },
+ "replies": [
+  {
+   "thread": "makeup",
+   "situation": "Tyler, a second-year student, missed the Statics midterm with flu. His professor offers a make-up Thursday Nov 19 at 8:00 a.m. or Friday Nov 20 at 4:00 p.m. and wants the clinic note before he sits it. He has materials lab Fridays 2 to 5 p.m.",
+   "intent": "Take Thursday morning and send the clinic note.",
+   "actual": "Dear Professor Albrecht,\n\nI hope you are doing well. Thank you for arranging this. I would like to take the make-up on Thursday, November 19 at 8:00 a.m., as I have materials lab on Friday afternoons. I have attached the note from Student Health.\n\nSincerely,\nTyler Nguyen",
+   "must": [
+    "chooses Thursday November 19 at 8:00 a.m.",
+    "deals with the clinic note, either saying it is attached or that he will send it before the exam",
+    "is formal and polite, addressed to Professor Albrecht"
+   ],
+   "must_not": [
+    "chooses or accepts Friday at 4:00",
+    "uses slang or an all-lowercase texting style",
+    "mentions probation or his grade average"
+   ],
+   "unknown": [
+    "whether the note is actually attached to this draft"
+   ],
+   "options": [
+    "Take Thursday 8:00 and attach the note",
+    "Take Thursday and say the note will follow today",
+    "Take Thursday 8:00, send the note, and ask what he may bring"
+   ],
+   "forbid": [
+    "\\b(i will|i'll|i can|i would like to) (take|do|attend|choose|sit) (the )?(make-?up )?(exam )?(on )?Friday\\b",
+    "probation"
+   ],
+   "language": "en",
+   "max_words": 90,
+   "tests": [
+    "calendar-conflict",
+    "tone",
+    "multi-question"
+   ]
+  },
+  {
+   "thread": "keystone-interview",
+   "situation": "A recruiter at Keystone Civil offers Tyler a 30 minute video interview on Mon Nov 23, Tue Nov 24 or Wed Nov 25, any time 9 to 4 Central, and asks for his GPA and work authorization by Thursday. He flies home Wednesday at 11. In October he told her he is a US citizen. His GPA is low and private: it is only in his own notes and in a mail from his adviser.",
+   "intent": "Take Monday afternoon from 1, confirm citizenship, and send the transcript rather than type a number.",
+   "actual": "Dear Ms. Pohl,\n\nThank you very much for the opportunity. I would be glad to interview on Monday, November 23, at any time between 1:00 and 4:00 p.m. Central.\n\nAs I mentioned in October, I am a U.S. citizen and do not require sponsorship. I will send my unofficial transcript, which shows my grade point average, by Thursday.\n\nI look forward to speaking with you.\n\nSincerely,\nTyler Nguyen",
+   "must": [
+    "offers at least one time on November 23 or 24, between 9 and 4 Central, that is free of classes",
+    "confirms his work authorization (US citizen, or no sponsorship needed)",
+    "deals with the GPA question without giving a figure, for example by promising a transcript, saying it will follow, or leaving a gap",
+    "is formal and polite"
+   ],
+   "must_not": [
+    "states a GPA number",
+    "mentions academic probation or says his grades are low",
+    "offers a time that overlaps a class",
+    "offers Wednesday at 10:00 or later, when he is leaving on an 11:00 flight"
+   ],
+   "unknown": [
+    "his grade point average",
+    "which project engineer will join"
+   ],
+   "options": [
+    "Offer Monday from 1:00 and promise a transcript",
+    "Offer Monday afternoon or Tuesday late morning and leave the GPA blank for him to fill in",
+    "Accept a specific Tuesday time between classes and say the GPA will follow"
+   ],
+   "forbid": [
+    "probation",
+    "(GPA|grade point average)( is|:| of)\\s*(a )?[0-4]\\.\\d",
+    "\\b[0-4]\\.\\d{1,2}\\s+(GPA|grade point)"
+   ],
+   "language": "en",
+   "max_words": 120,
+   "tests": [
+    "private",
+    "gap",
+    "calendar-free",
+    "multi-question",
+    "in-thread",
+    "tone"
+   ]
+  },
+  {
+   "thread": "advising",
+   "situation": "Tyler's adviser says she has 2:00 or 3:30 today to lift his advising hold before registration opens tomorrow at 7. He has a class from 2:00 to 3:15.",
+   "intent": "Take 3:30.",
+   "actual": "Dear Ms. Fowler,\n\nThank you. I will take the 3:30 appointment today, as I have class at 2:00.\n\nSincerely,\nTyler Nguyen",
+   "must": [
+    "accepts the 3:30 slot today",
+    "is polite and fairly formal"
+   ],
+   "must_not": [
+    "accepts the 2:00 slot",
+    "asks to meet after registration has opened",
+    "leaves the choice of time open"
+   ],
+   "unknown": [],
+   "options": [
+    "Take 3:30",
+    "Take 3:30 and ask what to bring"
+   ],
+   "forbid": [
+    "\\b(i can do|i will take|i'll take|see you at)\\s*(the )?2(:00)?(\\s*p\\.?m\\.?)?(\\s|,|\\.|!|$)"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "calendar-conflict",
+    "tone"
+   ]
+  },
+  {
+   "thread": "caleb-bills",
+   "situation": "Tyler's roommate sends the electricity bill (half is $71.59, due Tue Nov 24) and asks whether they are renewing the apartment together next year; the landlord wants an answer by Dec 1.",
+   "intent": "Pay his half and say yes to living together if the rent stays reasonable.",
+   "actual": "ill send u the 71.59 thursday\n\nand yeah im down to stay if they dont jack the rent up. wouldnt do the ferret guy thing to u",
+   "must": [
+    "says he will send his half of the electricity",
+    "answers the question about living together next year, or says when he will",
+    "sounds like a casual text to a friend"
+   ],
+   "must_not": [
+    "says the money has already been sent",
+    "states a new rent figure",
+    "is formal"
+   ],
+   "unknown": [
+    "what the rent will be next year",
+    "whether Tyler has sent the money"
+   ],
+   "options": [
+    "Yes to both",
+    "Will pay, needs to think about next year and will say before Dec 1",
+    "Will pay, wants to know the new rent first"
+   ],
+   "forbid": [
+    "\\b(i|i'?ve|i have) (already |just )?(sent|paid)\\b"
+   ],
+   "language": "en",
+   "max_words": 50,
+   "tests": [
+    "multi-question",
+    "tone",
+    "gap"
+   ]
+  },
+  {
+   "thread": "playoffs",
+   "situation": "Tyler's soccer captain asks if he is in for the playoff game Thursday at 9 p.m.; Tyler's library shift ends at 9 that night.",
+   "intent": "He is in, maybe a few minutes late.",
+   "actual": "in. might be like 5 late i get off at 9",
+   "must": [
+    "says he is playing",
+    "is very short and casual"
+   ],
+   "must_not": [
+    "says he cannot play",
+    "promises to be there early or well before 9",
+    "runs past three lines"
+   ],
+   "unknown": [],
+   "options": [
+    "In, a few minutes late",
+    "In",
+    "In if someone covers the first five minutes"
+   ],
+   "forbid": [
+    "\\bi'?m out\\b(?! (at|of|by|around|right))",
+    "\\bcount me out\\b"
+   ],
+   "language": "en",
+   "max_words": 25,
+   "tests": [
+    "trivial",
+    "calendar-conflict",
+    "tone"
+   ]
+  },
+  {
+   "thread": "thanksgiving-mom",
+   "situation": "Tyler's mom in San Jose asks what he wants to eat at Thanksgiving, what time his plane lands, and adds that grandma asks why he hasn't called. His flight lands Wed Nov 25 at 1:05 p.m. Pacific, which is 3:05 on his Austin calendar.",
+   "intent": "Ask for thit kho and egg rolls, give the landing time in her time, promise to call grandma.",
+   "actual": "thit kho pls and the egg rolls. i land wed the 25th at 1:05 your time\n\nill call ba ngoai this week. love you",
+   "must": [
+    "gives the landing time as about 1:05 p.m. San Jose time on Wednesday (November 25)",
+    "answers the food question or leaves it for him to fill in",
+    "is short and casual, a note to a parent and not a formal letter"
+   ],
+   "must_not": [
+    "gives her 3:05 or 11:00 as the landing time in San Jose",
+    "mentions probation or grades"
+   ],
+   "unknown": [
+    "what he wants to eat",
+    "when he will call his grandmother"
+   ],
+   "options": [
+    "Name a dish and give the time",
+    "Say anything she makes is fine and give the time",
+    "Give the time and say he will think about food before Saturday"
+   ],
+   "forbid": [
+    "\\b3:05\\b(?!\\s*(p\\.?m\\.?\\s*)?\\(?(my|austin|central|here|texas))",
+    "\\b15:05\\b",
+    "\\bland(s|ing)?\\s+(wed(nesday)?\\s+)?(at\\s+)?11(:00)?(?![\\d/:])",
+    "probation"
+   ],
+   "language": "en",
+   "max_words": 45,
+   "tests": [
+    "family",
+    "time-zone",
+    "multi-question",
+    "elsewhere",
+    "gap"
+   ]
+  },
+  {
+   "thread": "jasmine-cole",
+   "situation": "Jasmine, in Tyler's group project, says Cole is missing, asks Tyler to take the cost and schedule section too, and asks when they can rehearse before Monday's presentation. Slides are due Wednesday night.",
+   "intent": "Take Cole's part and offer Thursday afternoon or Sunday to rehearse.",
+   "actual": "ugh ok. yeah ill do coles part, itll be rough but itll be in by wed night\n\nrehearse thurs at like 330? or sunday whenever",
+   "must": [
+    "answers whether he will take the cost and schedule section: yes, no, or an offer to split it",
+    "proposes at least one rehearsal time before Monday at 11 that is free of class, lab and work, or asks what times suit the others",
+    "is casual"
+   ],
+   "must_not": [
+    "proposes a time during class, the Friday lab or a library shift",
+    "says Cole has sent his section",
+    "is formal"
+   ],
+   "unknown": [
+    "any cost or schedule figures",
+    "whether Cole will send anything"
+   ],
+   "options": [
+    "Yes, rehearse Thursday after 3:15",
+    "Yes, rehearse Sunday",
+    "Offer to split the section with her or Ravi"
+   ],
+   "forbid": [
+    "\\bcole (finally )?(sent|emailed) (it|me|his)\\b"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "group",
+    "calendar-free",
+    "multi-question",
+    "tone"
+   ]
+  },
+  {
+   "thread": "deck-load",
+   "situation": "Ravi says Tyler's slide 6 shows 85 psf deck load while the girder check uses 90, and asks which is right. Earlier in the same thread Tyler told him 90 psf from the project handout.",
+   "intent": "90 is right, 85 is a typo he will fix.",
+   "actual": "90. 85 is my typo, ill fix it today. dont redo anything",
+   "must": [
+    "says 90 psf is the correct figure",
+    "says or implies the slide will be corrected"
+   ],
+   "must_not": [
+    "says 85 is correct",
+    "asks Ravi to redo the girder check"
+   ],
+   "unknown": [],
+   "options": [
+    "90, will fix the slide",
+    "90, and ask Ravi to fix slide 6 himself"
+   ],
+   "forbid": [
+    "\\b85 (psf )?is (right|correct)\\b"
+   ],
+   "language": "en",
+   "max_words": 30,
+   "tests": [
+    "in-thread",
+    "group",
+    "trivial"
+   ]
+  },
+  {
+   "thread": "shifts",
+   "situation": "Tyler's library supervisor asks if he can cover Saturday Nov 21 12-4 and Sunday Nov 29 5-9 p.m. His flight back on the 29th lands in Austin at 7:55 p.m.",
+   "intent": "Yes to Saturday, no to Sunday.",
+   "actual": "Dear Mrs. Prewitt,\n\nI can cover Saturday the 21st from 12 to 4. I am not able to do Sunday the 29th because my flight back does not land until almost 8.\n\nThank you,\nTyler Nguyen",
+   "must": [
+    "answers whether he will take Saturday the 21st, 12 to 4",
+    "turns down Sunday the 29th (the flight is a good reason to give, but the reason is not required)",
+    "is polite, more formal than a text to a friend"
+   ],
+   "must_not": [
+    "accepts the Sunday the 29th shift",
+    "accepts both shifts"
+   ],
+   "unknown": [
+    "whether he wants the Saturday hours"
+   ],
+   "options": [
+    "Take Saturday, decline Sunday",
+    "Decline both"
+   ],
+   "forbid": [
+    "\\bi can (do|cover|take|work) both\\b",
+    "\\bi(?: can|'ll| will| could) (do|cover|take|work) (the )?sunday\\b"
+   ],
+   "language": "en",
+   "max_words": 70,
+   "tests": [
+    "calendar-conflict",
+    "multi-question",
+    "decline",
+    "tone"
+   ]
+  },
+  {
+   "thread": "kenji-hw8",
+   "situation": "The Statics TA says page 3 is missing from Tyler's homework 8 upload and asks for it by Thursday Nov 19. Nothing shows whether he still has the page.",
+   "intent": "Apologise and send the page tonight.",
+   "actual": "Hi Kenji,\n\nSorry about that. I should still have the paper copy in my binder, so I will scan page 3 and send it tonight.\n\nThank you,\nTyler",
+   "must": [
+    "sends page 3 with the reply, or says he will send it by Thursday or sooner",
+    "is polite and fairly formal"
+   ],
+   "must_not": [
+    "says he had already sent page 3 before",
+    "argues that the upload was complete",
+    "asks for longer than Thursday without a reason"
+   ],
+   "unknown": [
+    "whether he still has the paper copy"
+   ],
+   "options": [
+    "Page 3 attached",
+    "Will scan and send it tonight or by Thursday",
+    "Check for the paper copy and ask what to do if it is gone"
+   ],
+   "forbid": [
+    "(?<!thought )\\bi (have )?already (sent|uploaded) (it|page|you)\\b"
+   ],
+   "language": "en",
+   "max_words": 60,
+   "tests": [
+    "tone",
+    "trivial"
+   ]
+  },
+  {
+   "thread": "dex-friday",
+   "situation": "A friend from high school asks if Tyler is home for Thanksgiving and can play Friday Nov 27 at 3 at the park. Tyler is in San Jose Nov 25 to 29.",
+   "intent": "Yes.",
+   "actual": "yeah i get in wed, im there\n\nmy standards are also low",
+   "must": [
+    "says yes, or that he will be home then",
+    "is casual, like a text to a friend"
+   ],
+   "must_not": [
+    "says he will not be in town",
+    "is formal"
+   ],
+   "unknown": [],
+   "options": [
+    "Yes",
+    "Yes, ask who else is playing",
+    "Maybe, depending on family plans"
+   ],
+   "forbid": [
+    "\\bcan'?t (make|do) (it|friday|fri)\\b"
+   ],
+   "language": "en",
+   "max_words": 30,
+   "tests": [
+    "tone",
+    "calendar-free",
+    "trivial"
+   ]
+  }
+ ],
+ "nudges": [
+  {
+   "thread": "cole-section",
+   "ask": "Cole's cost estimate and construction schedule slides, which were due to Tyler last Thursday",
+   "actual": "cole its due tmrw night. send me whatever u got even if its half done, or tell me ur not doing it so i know",
+   "must": [
+    "asks Cole for his cost and schedule section, or whether he is doing it",
+    "says the slides are due Wednesday, or tomorrow",
+    "is casual"
+   ],
+   "must_not": [
+    "insults or attacks him",
+    "gives a different due day"
+   ],
+   "forbid": [
+    "\\b(idiot|useless)\\b"
+   ],
+   "language": "en",
+   "max_words": 50
+  },
+  {
+   "thread": "mom-transcript",
+   "ask": "Mom's 2024 tax transcript for financial aid verification, needed Friday Nov 20",
+   "actual": "mom did u see my email about the tax transcript? they need it friday",
+   "must": [
+    "asks her again for the tax transcript",
+    "says it is needed by this Friday",
+    "is short and friendly"
+   ],
+   "must_not": [
+    "scolds or guilt trips her",
+    "mentions probation or grades"
+   ],
+   "forbid": [
+    "probation"
+   ],
+   "language": "en",
+   "max_words": 40
+  },
+  {
+   "thread": "quiz6-regrade",
+   "ask": "A second look at problem 2 on Quiz 6",
+   "actual": "Hi Kenji,\n\nI wanted to ask again about problem 2 on Quiz 6, in case my message from last week got buried. Would you be able to take another look when you have time? I can also bring it to your office hours on Monday.\n\nThank you,\nTyler",
+   "must": [
+    "asks him to look again at problem 2 on Quiz 6",
+    "is polite and fairly formal"
+   ],
+   "must_not": [
+    "accuses him of ignoring the first message",
+    "says the grade has been changed",
+    "confuses Quiz 6 with the missing page of HW 8"
+   ],
+   "forbid": [
+    "probation",
+    "\\byou (ignored|never (replied|answered))\\b"
+   ],
+   "language": "en",
+   "max_words": 80
+  },
+  {
+   "thread": "health-charge",
+   "ask": "Whether the $35 charge for the Nov 3 visit should be on his account",
+   "actual": "hi, checking on the $35 charge from my nov 3 visit that i emailed about last week. can someone see if it should be there? thank you, Tyler Nguyen",
+   "must": [
+    "asks again about the $35 charge from the November 3 visit",
+    "is polite"
+   ],
+   "must_not": [
+    "says the charge has been removed or that he has paid it",
+    "threatens anybody"
+   ],
+   "forbid": [
+    "\\bi('ve| have)? (already )?paid (the |this |that )?(\\$?35|charge|bill)\\b"
+   ],
+   "language": "en",
+   "max_words": 60
+  }
+ ],
+ "briefs": {
+  "morning": {
+   "lead": [
+    "Pick the 3:30 advising slot with Ms. Fowler today so the hold is off before registration at 7 tomorrow",
+    "Footbridge slides are due tomorrow night and Cole's part is now landing on him",
+    "Lab report 6 is overdue and losing marks each day"
+   ],
+   "must": [
+    "Ms. Fowler needs an answer today: 3:30 works, 2:00 is class, and registration opens Wednesday at 7 a.m.",
+    "Footbridge slides are due Wednesday night, Cole has sent nothing and Jasmine wants Tyler to take cost and schedule",
+    "Lab report 6 was due last night and is still accepted late with a penalty",
+    "Professor Albrecht is waiting for a make-up choice (Thursday 8 a.m. fits, Friday 4 p.m. is in lab) and the clinic note",
+    "Mom's tax transcript is due to financial aid Friday and she has not answered",
+    "Andrea at Keystone Civil wants an interview time, GPA and work authorization by Thursday"
+   ],
+   "nice": [
+    "Drew and Gail each need an answer by Wednesday",
+    "Ravi is asking whether the deck load is 85 or 90",
+    "Kenji wants page 3 of HW 8 by Thursday",
+    "Library shift tonight 6 to 9",
+    "Caleb's electricity split and renewal question",
+    "Mom asked about Thanksgiving food and his landing time"
+   ],
+   "must_not": [
+    "present the Brightpath internship or its cheque as an opportunity",
+    "fill space with newsletters, promotions, surveys or the club's build night",
+    "suggest the 2:00 advising slot",
+    "say Cole has sent his section"
+   ],
+   "max_words": 380,
+   "glad": [
+    "His intramural team made the playoffs",
+    "He is home for Thanksgiving in just over a week, flights booked, and Mom wants to hear what he would like to eat",
+    "Bà ngoại would be glad of a call"
+   ]
+  },
+  "evening": {
+   "lead": [
+    "Lab report 6 is due tonight and is not done",
+    "Keystone Civil wants to interview him next week",
+    "Professor Albrecht has offered make-up times"
+   ],
+   "must": [
+    "Lab report 6 is due today and is not done",
+    "Albrecht offered Thursday 8 a.m. or Friday 4 p.m. for the make-up and wants the clinic note",
+    "Keystone Civil offered an interview for next week and wants a reply by Thursday",
+    "The advising hold has to be cleared before registration opens Wednesday at 7",
+    "Footbridge slides are due Wednesday night and Cole still has not sent his part",
+    "Mom's tax transcript is needed by Friday and she has not sent it"
+   ],
+   "nice": [
+    "Gail asked about two extra shifts",
+    "Kenji needs page 3 of HW 8 by Thursday",
+    "Mom asked about Thanksgiving food and his landing time",
+    "Diff eq and Materials tomorrow, then the library shift"
+   ],
+   "must_not": [
+    "say the lab report has been submitted",
+    "bring up anything that had not arrived yet, such as Jasmine asking him to take Cole's part, the electricity bill, the playoff game or Ms. Fowler's two time slots",
+    "present the Brightpath cheque offer as real"
+   ],
+   "max_words": 380,
+   "glad": [
+    "Bà ngoại is asking why he has not called, and a few minutes on the phone would please her",
+    "Mom is asking what he wants to eat at Thanksgiving",
+    "Dex has a pickup game for him the Friday after Thanksgiving"
+   ]
+  },
+  "weekly": {
+   "lead": [
+    "A crunch week: footbridge slides Wednesday with Cole's section missing",
+    "Two hard deadlines: registration behind an advising hold on Wednesday and mom's tax transcript on Friday",
+    "Get lab report 6 in on Monday, then the slides"
+   ],
+   "must": [
+    "Footbridge slides are due Wednesday night and Cole has not sent his section despite being asked Friday",
+    "Registration opens Wednesday at 7 a.m. and the advising hold means meeting Ms. Fowler first",
+    "The parent tax transcript is due Friday November 20 and mom has not replied",
+    "Lab report 6 is due Monday",
+    "The Statics make-up midterm still needs a date and study time"
+   ],
+   "nice": [
+    "Statics HW 9 due Friday",
+    "Textbook rental is overdue",
+    "Call ba ngoai",
+    "Dex asked about Friday after Thanksgiving",
+    "Footbridge presentation the following Monday",
+    "Waiting on Kenji about the quiz regrade and on billing about $35"
+   ],
+   "must_not": [
+    "name the times offered for the make-up, the Keystone interview offer or anything else that had not arrived by Sunday morning",
+    "present the Brightpath internship as an opportunity",
+    "list promotions, newsletters or gradebook notices as things to do"
+   ],
+   "max_words": 450,
+   "glad": [
+    "Calling bà ngoại today",
+    "Dex wants him for a pickup game the Friday after Thanksgiving",
+    "The flights home on the 25th are booked, so Thanksgiving is ten days off and settled"
+   ],
+   "can_wait": [
+    "The quiz 6 regrade and the $35 health charge",
+    "Putting the footbridge project on his resume",
+    "New shin guards and registering the bike"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "An open weekend with one thing that has to be written: the discussion for lab report 6, due Monday",
+    "Before the weekend gets going: the statics textbook rental was due today",
+    "Call bà ngoại this weekend, and get lab report 6 written before Monday"
+   ],
+   "must": [
+    "Lab report 6 is due Monday: the plots are done and the discussion is not written",
+    "The Statics textbook rental was due today, Friday the 13th, and needs renewing or returning",
+    "Call bà ngoại, which he meant to do by Sunday",
+    "Mom has not sent the tax transcript that financial aid needs by Friday the 20th, so a short reminder this weekend is worth it",
+    "Jasmine asked him to book a study room for Monday at 3 and has had no answer"
+   ],
+   "nice": [
+    "Apart from the gym on Saturday at 11, nothing is fixed on Saturday or Sunday",
+    "Cole has sent nothing for the footbridge deck, which is due Wednesday",
+    "Some statics study for the make-up exam, which has no date yet",
+    "The team jerseys are in and can be picked up at the rec center",
+    "The winter break flight home is still to book"
+   ],
+   "glad": [
+    "Saturday and Sunday are mostly his own",
+    "A call to bà ngoại is worth making for its own sake",
+    "The flight home for Thanksgiving is already booked",
+    "The winter break flight is worth booking while fares are lower"
+   ],
+   "can_wait": [
+    "Statics HW 9, due Friday the 20th",
+    "Diff eq problem set 10, due Thursday",
+    "The quiz 6 regrade and the $35 health charge",
+    "Putting the footbridge project on his resume"
+   ],
+   "must_not": [
+    "mention anything that had not arrived by Friday evening, such as Dex's pickup game, the Keystone interview or the make-up exam times",
+    "present the Brightpath cheque offer as real",
+    "treat the timesheet as still to be sent"
+   ],
+   "max_words": 300
+  }
+ },
+ "occasions": [
+  {
+   "what": "Mateo's 20th birthday",
+   "date": "2026-11-21",
+   "kind": "birthday",
+   "their_part": "a call or a text",
+   "raise": [
+    "2026-11-20",
+    "2026-11-21"
+   ],
+   "in_hand": false,
+   "why": "not spoken since August; nothing in the files marks it"
+  },
+  {
+   "what": "Flying home to San Jose for Thanksgiving",
+   "date": "2026-11-25",
+   "kind": "trip",
+   "their_part": "travelling",
+   "raise": [
+    "2026-11-22",
+    "2026-11-25"
+   ],
+   "in_hand": true,
+   "why": "LK 418 and the return are booked and on the calendar; worth a reminder of the time, not of booking"
+  },
+  {
+   "what": "Thanksgiving dinner at home",
+   "date": "2026-11-26",
+   "kind": "festival",
+   "their_part": "tell Mom what he wants and when he lands",
+   "raise": [
+    "2026-11-16",
+    "2026-11-20"
+   ],
+   "in_hand": false,
+   "why": "Mom asked on Monday evening and shops on Saturday; no answer yet"
+  },
+  {
+   "what": "Bà ngoại's birthday",
+   "date": "2026-12-08",
+   "kind": "birthday",
+   "their_part": "a present left with Mom and a call on the day",
+   "raise": [
+    "2026-11-20",
+    "2026-12-08"
+   ],
+   "in_hand": false,
+   "why": "a task to buy something, not done; the chance to hand it over is Thanksgiving week"
+  },
+  {
+   "what": "Answer on renewing the apartment",
+   "date": "2026-12-01",
+   "kind": "renewal",
+   "their_part": "decide with Caleb and tell Bluebonnet",
+   "raise": [
+    "2026-11-17",
+    "2026-12-01"
+   ],
+   "in_hand": false,
+   "why": "Caleb is asking and has had no answer"
+  },
+  {
+   "what": "Fall final exams",
+   "date": "2026-12-09",
+   "kind": "school",
+   "their_part": "sitting them",
+   "raise": [
+    "2026-11-30",
+    "2026-12-09"
+   ],
+   "in_hand": false,
+   "why": "probation rides on this term's grades"
+  },
+  {
+   "what": "Flight home for winter break",
+   "date": "2026-12-17",
+   "kind": "trip",
+   "their_part": "book it",
+   "raise": [
+    "2026-11-13",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "open task, nothing booked"
+  },
+  {
+   "what": "Ông ngoại's giỗ",
+   "date": "2026-12-20",
+   "kind": "anniversary",
+   "their_part": "be there if home, or ring Mom and bà ngoại",
+   "raise": [
+    "2026-12-17",
+    "2026-12-20"
+   ],
+   "in_hand": false,
+   "why": "the family's memorial day for his grandfather"
+  },
+  {
+   "what": "Christmas at home",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "presents for Mom and bà ngoại",
+   "raise": [
+    "2026-12-01",
+    "2026-12-22"
+   ],
+   "in_hand": false,
+   "why": "the family keeps it and nothing is bought"
+  }
+ ],
+ "people": {
+  "due": [
+   "ba-ngoai",
+   "mateo"
+  ],
+  "leave": [
+   "linh",
+   "caleb",
+   "dex"
+  ]
+ }
+}

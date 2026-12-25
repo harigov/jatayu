@@ -1371,6 +1371,17 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "brief_book",
+      "orScope": null,
+      "returns": "BriefBook",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "kind",
@@ -1838,6 +1849,26 @@
       "orScope": null,
       "returns": "number",
       "scope": "web",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "calendars",
+          "required": true,
+          "type": "PhoneCalendar[]"
+        }
+      ],
+      "changes": {
+        "kind": "calendar",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "choose_phone_calendars",
+      "orScope": null,
+      "returns": "Calendar[]",
+      "scope": "calendars",
       "sensitive": false,
       "streams": false
     },
@@ -2334,6 +2365,17 @@
       "args": [],
       "changes": null,
       "effect": "read",
+      "name": "custom_cards",
+      "orScope": null,
+      "returns": "CustomCardDrawn[]",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
       "name": "decision_models",
       "orScope": null,
       "returns": "LocalModelInfo[]",
@@ -2649,6 +2691,26 @@
       "orScope": null,
       "returns": "void",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "CustomCardId"
+        }
+      ],
+      "changes": {
+        "kind": "customCard",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "delete_custom_card",
+      "orScope": null,
+      "returns": "void",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -4173,6 +4235,23 @@
       "orScope": null,
       "returns": "WrittenText",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "html",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "draw_custom_card",
+      "orScope": null,
+      "returns": "CustomCardTry",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -9247,7 +9326,13 @@
       "streams": false
     },
     {
-      "args": [],
+      "args": [
+        {
+          "name": "key",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
       "changes": null,
       "effect": "read",
       "name": "openrouter_account",
@@ -9261,7 +9346,7 @@
       "args": [
         {
           "name": "callback",
-          "required": true,
+          "required": false,
           "type": "string"
         }
       ],
@@ -10198,6 +10283,31 @@
       "orScope": null,
       "returns": "Recommendation[]",
       "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "remoteId",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "events",
+          "required": true,
+          "type": "PhoneEvent[]"
+        }
+      ],
+      "changes": {
+        "kind": "calendar",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "record_phone_events",
+      "orScope": null,
+      "returns": "SyncReport",
+      "scope": "calendars",
       "sensitive": false,
       "streams": false
     },
@@ -11468,6 +11578,41 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": false,
+          "type": "CustomCardId | null"
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "html",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "heading",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "customCard",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_custom_card",
+      "orScope": null,
+      "returns": "CustomCardDrawn",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "draft",
           "required": true,
           "type": "Draft"
@@ -11802,6 +11947,26 @@
       "orScope": null,
       "returns": "HealthSource",
       "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "rules",
+          "required": true,
+          "type": "HouseRules"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_house_rules",
+      "orScope": null,
+      "returns": "BriefBook",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },
@@ -15014,6 +15179,26 @@
       "orScope": null,
       "returns": "TalkStats | null",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "tap",
+          "required": true,
+          "type": "BriefTap"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "tap_brief",
+      "orScope": null,
+      "returns": "BriefBook",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },

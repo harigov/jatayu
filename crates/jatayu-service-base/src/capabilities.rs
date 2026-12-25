@@ -45,6 +45,12 @@ impl Capabilities {
         record_meetings: false,
         serve_others: false,
     };
+
+    /// Whether this host is a phone holding its own vault, whose own window
+    /// may do what only a phone does (connect the phone's health data).
+    pub fn is_phone(&self) -> bool {
+        *self == Self::PHONE
+    }
 }
 
 impl Default for Capabilities {

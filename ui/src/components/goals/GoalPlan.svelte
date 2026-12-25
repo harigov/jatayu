@@ -133,7 +133,7 @@
         <Icon name="sparkle" size={13} /> Plan it with Jatayu
       </button>
     {/if}
-    <button class="linkbtn" disabled={!writable} onclick={startEditing}>
+    <button class="btn btn-sm" disabled={!writable} onclick={startEditing}>
       Or write one yourself
     </button>
   </section>

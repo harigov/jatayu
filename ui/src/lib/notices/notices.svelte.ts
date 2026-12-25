@@ -83,7 +83,7 @@ class NoticesState {
   /**
    * The ones that came while the person was elsewhere: "Needs you" less the
    * questions of turns still waiting, whose cards are on screen right now --
-   * what the sidebar's "While you were away" counts.
+   * what the Assistant's "Needs you" row counts.
    */
   awayCount = $derived(
     this.notices.filter((n) => needsYou(n) && n.reply?.type !== 'question').length,

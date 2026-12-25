@@ -61,7 +61,7 @@ export const CARDS: Card[] = [
   {
     tier: 'medium',
     title: 'Everyday',
-    note: 'Chats, meeting notes and mail writing. Set this one up first.',
+    note: 'Chats, meeting notes and mail writing.',
     info: 'Chats, routines, the nightly review, meeting notes, and mail summaries and drafts.',
     fresh: null,
     placeholder: 'gpt-5.1-mini',

@@ -1,0 +1,2089 @@
+{
+ "areas": [
+  {
+   "id": "a-work",
+   "name": "Meridian"
+  },
+  {
+   "id": "a-home",
+   "name": "Home and family"
+  },
+  {
+   "id": "a-me",
+   "name": "Me"
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-joliet",
+   "area": "a-work",
+   "title": "Get a clean board decision on Joliet",
+   "why": "If it slips past January we lose the spring install slot and another peak goes by on the old sorter.",
+   "notes": "Board Thu Nov 19.",
+   "by": "2026-11-19",
+   "attention": "push"
+  },
+  {
+   "id": "g-cpl",
+   "area": "a-work",
+   "title": "Cost per load down 6% by year end",
+   "why": "It's the number I promised Walt and the board.",
+   "notes": "Q1 baseline $1,486. Target $1,397.",
+   "by": "2026-12-31",
+   "attention": "nudge"
+  },
+  {
+   "id": "g-dinner",
+   "area": "a-home",
+   "title": "Home for dinner four nights a week",
+   "why": "Anika is 13. I don't get these back.",
+   "attention": "nudge"
+  },
+  {
+   "id": "g-amma",
+   "area": "a-home",
+   "title": "Give Amma a 70th she can complain about happily",
+   "why": "She says she wants nothing. She does not want nothing.",
+   "by": "2026-12-05",
+   "attention": "quiet"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-joliet",
+   "name": "Joliet automation",
+   "goal": "g-joliet"
+  },
+  {
+   "id": "p-halvorsen",
+   "name": "Halvorsen recovery",
+   "area": "a-work"
+  },
+  {
+   "id": "p-larkspur",
+   "name": "Larkspur",
+   "area": "a-work",
+   "notes": "Confidential."
+  },
+  {
+   "id": "p-peak",
+   "name": "Winter peak",
+   "goal": "g-cpl"
+  },
+  {
+   "id": "p-70th",
+   "name": "Amma's 70th",
+   "goal": "g-amma",
+   "due": "2026-12-05"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t01",
+   "title": "Send Joliet pre-read to Peg",
+   "created": "2026-10-29T17:00",
+   "priority": "urgent",
+   "done": null,
+   "due": "2026-11-18",
+   "time": "12:00",
+   "project": "p-joliet"
+  },
+  {
+   "id": "t02",
+   "title": "Reconcile the payback, 14 vs 19 months",
+   "created": "2026-11-02T08:40",
+   "priority": "urgent",
+   "done": null,
+   "due": "2026-11-17",
+   "project": "p-joliet",
+   "notes": "Ines has the bridge. Waiting on lane actuals."
+  },
+  {
+   "id": "t03",
+   "title": "Terrence: pilot lane throughput by shift",
+   "created": "2026-11-06T16:00",
+   "priority": "high",
+   "done": null,
+   "due": "2026-11-13",
+   "tags": [
+    "waiting"
+   ],
+   "project": "p-joliet"
+  },
+  {
+   "id": "t04",
+   "title": "Routewise: notice or let it renew",
+   "created": "2026-10-08T12:00",
+   "priority": "high",
+   "done": null,
+   "due": "2026-11-20",
+   "area": "a-work",
+   "notes": "Yusuf has the clause. 9.2."
+  },
+  {
+   "id": "t05",
+   "title": "Halvorsen: get on a call with Henrike, settle the credit",
+   "created": "2026-11-04T18:00",
+   "priority": "high",
+   "done": null,
+   "due": "2026-11-18",
+   "project": "p-halvorsen"
+  },
+  {
+   "id": "t06",
+   "title": "Confirm agenda for the union session",
+   "created": "2026-11-09T11:00",
+   "priority": "medium",
+   "done": null,
+   "due": "2026-11-20",
+   "area": "a-work"
+  },
+  {
+   "id": "t07",
+   "title": "Devon: door 14 near-miss write-up",
+   "created": "2026-11-09T07:55",
+   "priority": "medium",
+   "done": null,
+   "due": "2026-11-13",
+   "tags": [
+    "waiting"
+   ],
+   "area": "a-work"
+  },
+  {
+   "id": "t08",
+   "title": "Hollis: price on the Joliet handhelds",
+   "created": "2026-11-05T16:32",
+   "priority": "medium",
+   "done": null,
+   "due": "2026-11-13",
+   "tags": [
+    "waiting"
+   ],
+   "project": "p-peak"
+  },
+  {
+   "id": "t09",
+   "title": "Go through the Larkspur list with Colleen",
+   "created": "2026-11-03T15:10",
+   "priority": "high",
+   "done": null,
+   "due": "2026-11-20",
+   "project": "p-larkspur"
+  },
+  {
+   "id": "t10",
+   "title": "Read supervisor script (Colleen's draft)",
+   "created": "2026-11-10T20:00",
+   "priority": "medium",
+   "done": null,
+   "due": "2026-12-01",
+   "project": "p-larkspur"
+  },
+  {
+   "id": "t11",
+   "title": "Read Yusuf's redline of the Kestrel terms",
+   "created": "2026-11-09T12:00",
+   "priority": "none",
+   "done": null,
+   "due": "2026-11-24",
+   "project": "p-joliet"
+  },
+  {
+   "id": "t12",
+   "title": "Cost per load sheet for Friday review",
+   "created": "2026-11-10T09:00",
+   "priority": "medium",
+   "done": null,
+   "due": "2026-11-20",
+   "goal": "g-cpl"
+  },
+  {
+   "id": "t13",
+   "title": "Year-end reviews for my directs",
+   "created": "2026-11-02T09:00",
+   "priority": "none",
+   "done": null,
+   "due": "2026-11-30",
+   "area": "a-work"
+  },
+  {
+   "id": "t14",
+   "title": "Write up skip-level themes for Colleen",
+   "created": "2026-10-06T17:00",
+   "priority": "low",
+   "done": null,
+   "due": "2026-10-23",
+   "area": "a-work"
+  },
+  {
+   "id": "t15",
+   "title": "Book dentist",
+   "created": "2026-09-15T21:00",
+   "priority": "none",
+   "done": null,
+   "area": "a-me"
+  },
+  {
+   "id": "t16",
+   "title": "Flu shot for Anika",
+   "created": "2026-10-03T09:00",
+   "priority": "none",
+   "done": null,
+   "due": "2026-10-31",
+   "area": "a-home"
+  },
+  {
+   "id": "t17",
+   "title": "Order something for Amma, not another shawl",
+   "created": "2026-11-01T21:30",
+   "priority": "none",
+   "done": null,
+   "due": "2026-11-27",
+   "project": "p-70th"
+  },
+  {
+   "id": "t18",
+   "title": "Amma's party: guest list with Meera",
+   "created": "2026-10-24T21:00",
+   "priority": "medium",
+   "done": null,
+   "due": "2026-11-20",
+   "project": "p-70th"
+  },
+  {
+   "id": "t19",
+   "title": "Memphis expense report",
+   "created": "2026-10-21T08:00",
+   "priority": "none",
+   "done": "2026-11-12T21:40",
+   "due": "2026-11-13",
+   "area": "a-work"
+  },
+  {
+   "id": "t20",
+   "title": "Sign off winter weather budget",
+   "created": "2026-11-12T10:05",
+   "priority": "none",
+   "done": "2026-11-13T17:20",
+   "due": "2026-11-13",
+   "area": "a-work"
+  },
+  {
+   "id": "t21",
+   "title": "Send Ines the Q4 ops inputs",
+   "created": "2026-11-11T16:30",
+   "priority": "medium",
+   "done": "2026-11-16T07:45",
+   "due": "2026-11-16",
+   "goal": "g-cpl"
+  },
+  {
+   "id": "t22",
+   "title": "Call Amma",
+   "created": "2026-11-09T20:00",
+   "priority": "none",
+   "done": "2026-11-15T17:30",
+   "due": "2026-11-15",
+   "area": "a-home"
+  },
+  {
+   "id": "t23",
+   "title": "Tasting at Lotus Leaf",
+   "created": "2026-11-01T09:00",
+   "priority": "none",
+   "done": "2026-11-14T13:10",
+   "due": "2026-11-14",
+   "project": "p-70th"
+  },
+  {
+   "id": "t24",
+   "title": "Answer Ms Odum on Saturday driving",
+   "created": "2026-11-16T21:00",
+   "priority": "none",
+   "done": null,
+   "due": "2026-11-17",
+   "area": "a-home"
+  },
+  {
+   "id": "t25",
+   "title": "Send Joanna something for the baby",
+   "created": "2026-09-28T21:10",
+   "priority": "none",
+   "done": null,
+   "area": "a-home",
+   "notes": "Nora. Not clothes, she has a mountain."
+  },
+  {
+   "id": "t26",
+   "title": "Book a table for the 19th of December, Anand and me",
+   "created": "2026-11-07T21:15",
+   "priority": "none",
+   "done": null,
+   "area": "a-home",
+   "due": "2026-12-05",
+   "notes": "Our anniversary. Somewhere quiet; December Saturdays go early."
+  },
+  {
+   "id": "t27",
+   "title": "Emissions test on the Volvo",
+   "created": "2026-11-01T10:00",
+   "priority": "none",
+   "done": null,
+   "area": "a-home",
+   "due": "2026-11-30",
+   "notes": "Plate renewal won't go through without it. Station is open Saturday mornings."
+  },
+  {
+   "id": "t28",
+   "title": "Renew Anika's passport",
+   "created": "2026-10-18T19:30",
+   "priority": "none",
+   "done": null,
+   "area": "a-home",
+   "due": "2026-12-15",
+   "notes": "Both of us have to be there with her. Needs new photos."
+  }
+ ],
+ "calendars": [
+  {
+   "id": "work",
+   "name": "Calendar",
+   "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in the United States",
+   "feed": true
+  },
+  {
+   "id": "school",
+   "name": "Lakeview Middle School",
+   "feed": true
+  }
+ ],
+ "events": [
+  {
+   "id": "e001",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-02T08:00",
+   "end": "2026-11-02T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e021",
+   "calendar": "work",
+   "title": "Dana / Priya sync",
+   "start": "2026-11-02T08:30",
+   "end": "2026-11-02T09:00",
+   "with": [
+    "dana"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e022",
+   "calendar": "work",
+   "title": "Exec team",
+   "start": "2026-11-02T10:00",
+   "end": "2026-11-02T11:30",
+   "location": "Boardroom 4",
+   "with": [
+    "walt",
+    "ines",
+    "colleen",
+    "yusuf"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e029",
+   "calendar": "work",
+   "title": "Terrence 1:1",
+   "start": "2026-11-02T13:00",
+   "end": "2026-11-02T13:30",
+   "with": [
+    "terrence"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e030",
+   "calendar": "work",
+   "title": "Network review",
+   "start": "2026-11-02T15:00",
+   "end": "2026-11-02T16:00",
+   "with": [
+    "marisol",
+    "hollis"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e002",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-03T08:00",
+   "end": "2026-11-03T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e031",
+   "calendar": "work",
+   "title": "Winter peak kickoff",
+   "start": "2026-11-03T09:30",
+   "end": "2026-11-03T10:30",
+   "with": [
+    "terrence",
+    "marisol",
+    "beto",
+    "devon"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e032",
+   "calendar": "work",
+   "title": "Ines 1:1",
+   "start": "2026-11-03T11:00",
+   "end": "2026-11-03T11:30",
+   "with": [
+    "ines"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e033",
+   "calendar": "work",
+   "title": "Colleen / Yusuf (L)",
+   "start": "2026-11-03T14:00",
+   "end": "2026-11-03T15:00",
+   "with": [
+    "colleen",
+    "yusuf"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e003",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-04T08:00",
+   "end": "2026-11-04T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e034",
+   "calendar": "work",
+   "title": "Marisol 1:1",
+   "start": "2026-11-04T09:00",
+   "end": "2026-11-04T10:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e035",
+   "calendar": "work",
+   "title": "Hollis 1:1",
+   "start": "2026-11-04T10:00",
+   "end": "2026-11-04T10:30",
+   "with": [
+    "hollis"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e036",
+   "calendar": "work",
+   "title": "Safety committee",
+   "start": "2026-11-04T13:00",
+   "end": "2026-11-04T14:00",
+   "with": [
+    "devon",
+    "terrence"
+   ],
+   "organizer": "devon",
+   "response": "accepted"
+  },
+  {
+   "id": "e004",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-05T08:00",
+   "end": "2026-11-05T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e037",
+   "calendar": "work",
+   "title": "Q3 scorecard review",
+   "start": "2026-11-05T09:30",
+   "end": "2026-11-05T11:00",
+   "with": [
+    "ines",
+    "terrence",
+    "marisol"
+   ],
+   "organizer": "ines",
+   "response": "accepted"
+  },
+  {
+   "id": "e038",
+   "calendar": "work",
+   "title": "Colleen 1:1",
+   "start": "2026-11-05T14:00",
+   "end": "2026-11-05T14:30",
+   "with": [
+    "colleen"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e039",
+   "calendar": "work",
+   "title": "Halvorsen weekly",
+   "start": "2026-11-05T16:00",
+   "end": "2026-11-05T17:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e005",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-06T08:00",
+   "end": "2026-11-06T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e040",
+   "calendar": "work",
+   "title": "Customer review",
+   "start": "2026-11-06T10:00",
+   "end": "2026-11-06T11:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e041",
+   "calendar": "work",
+   "title": "Lunch with Walt",
+   "start": "2026-11-06T12:00",
+   "end": "2026-11-06T13:00",
+   "location": "The Larder on Wells",
+   "with": [
+    "walt"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e042",
+   "calendar": "work",
+   "title": "Anika parent-teacher conference",
+   "start": "2026-11-06T16:30",
+   "end": "2026-11-06T17:00",
+   "location": "Lakeview Middle School",
+   "with": [
+    "anand"
+   ],
+   "organizer": "anand",
+   "response": "accepted"
+  },
+  {
+   "id": "e006",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-09T08:00",
+   "end": "2026-11-09T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e023",
+   "calendar": "work",
+   "title": "Dana / Priya sync",
+   "start": "2026-11-09T08:30",
+   "end": "2026-11-09T09:00",
+   "with": [
+    "dana"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e024",
+   "calendar": "work",
+   "title": "Exec team",
+   "start": "2026-11-09T10:00",
+   "end": "2026-11-09T11:30",
+   "location": "Boardroom 4",
+   "with": [
+    "walt",
+    "ines",
+    "colleen",
+    "yusuf"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e043",
+   "calendar": "work",
+   "title": "Terrence 1:1",
+   "start": "2026-11-09T13:00",
+   "end": "2026-11-09T13:30",
+   "with": [
+    "terrence"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e044",
+   "calendar": "work",
+   "title": "Network review",
+   "start": "2026-11-09T15:00",
+   "end": "2026-11-09T16:00",
+   "with": [
+    "marisol",
+    "hollis"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e045",
+   "calendar": "work",
+   "title": "Kestrel install planning",
+   "start": "2026-11-09T16:00",
+   "end": "2026-11-09T16:45",
+   "location": "Teams",
+   "with": [
+    "terrence"
+   ],
+   "organizer": "terrence",
+   "response": "accepted"
+  },
+  {
+   "id": "e007",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-10T08:00",
+   "end": "2026-11-10T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e046",
+   "calendar": "work",
+   "title": "Joliet deck review",
+   "start": "2026-11-10T09:00",
+   "end": "2026-11-10T10:00",
+   "with": [
+    "ines",
+    "terrence"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e047",
+   "calendar": "work",
+   "title": "Ines 1:1",
+   "start": "2026-11-10T11:00",
+   "end": "2026-11-10T11:30",
+   "with": [
+    "ines"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e048",
+   "calendar": "work",
+   "title": "Peak staffing",
+   "start": "2026-11-10T14:00",
+   "end": "2026-11-10T15:00",
+   "with": [
+    "colleen",
+    "marisol"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e049",
+   "calendar": "work",
+   "title": "Contracts catch-up",
+   "start": "2026-11-10T16:00",
+   "end": "2026-11-10T16:30",
+   "with": [
+    "yusuf"
+   ],
+   "organizer": "yusuf",
+   "response": "accepted"
+  },
+  {
+   "id": "e008",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-11T08:00",
+   "end": "2026-11-11T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e050",
+   "calendar": "work",
+   "title": "Joliet pilot lane walk",
+   "start": "2026-11-11T10:00",
+   "end": "2026-11-11T13:00",
+   "location": "Joliet DC",
+   "with": [
+    "terrence",
+    "beto"
+   ],
+   "organizer": "terrence",
+   "response": "accepted"
+  },
+  {
+   "id": "e051",
+   "calendar": "work",
+   "title": "Hollis 1:1",
+   "start": "2026-11-11T14:30",
+   "end": "2026-11-11T15:00",
+   "with": [
+    "hollis"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e052",
+   "calendar": "work",
+   "title": "Q4 reforecast",
+   "start": "2026-11-11T15:30",
+   "end": "2026-11-11T16:30",
+   "with": [
+    "ines"
+   ],
+   "organizer": "ines",
+   "response": "accepted"
+  },
+  {
+   "id": "e009",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-12T08:00",
+   "end": "2026-11-12T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e053",
+   "calendar": "work",
+   "title": "Winter weather plan",
+   "start": "2026-11-12T09:00",
+   "end": "2026-11-12T10:00",
+   "with": [
+    "devon",
+    "beto"
+   ],
+   "organizer": "devon",
+   "response": "accepted"
+  },
+  {
+   "id": "e054",
+   "calendar": "work",
+   "title": "Cordell Paper quarterly",
+   "start": "2026-11-12T11:00",
+   "end": "2026-11-12T12:00",
+   "location": "Cordell HQ, Oak Brook",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e055",
+   "calendar": "work",
+   "title": "Colleen 1:1",
+   "start": "2026-11-12T14:00",
+   "end": "2026-11-12T14:30",
+   "with": [
+    "colleen"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e056",
+   "calendar": "work",
+   "title": "Halvorsen weekly",
+   "start": "2026-11-12T16:00",
+   "end": "2026-11-12T17:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e010",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-13T08:00",
+   "end": "2026-11-13T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e057",
+   "calendar": "work",
+   "title": "Marisol 1:1",
+   "start": "2026-11-13T09:00",
+   "end": "2026-11-13T09:30",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e058",
+   "calendar": "work",
+   "title": "Customer review",
+   "start": "2026-11-13T10:00",
+   "end": "2026-11-13T11:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e059",
+   "calendar": "work",
+   "title": "Lunch with Walt",
+   "start": "2026-11-13T12:00",
+   "end": "2026-11-13T13:00",
+   "location": "The Larder on Wells",
+   "with": [
+    "walt"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e060",
+   "calendar": "work",
+   "title": "Peak labor plan",
+   "start": "2026-11-13T14:00",
+   "end": "2026-11-13T15:00",
+   "with": [
+    "terrence",
+    "colleen"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e061",
+   "calendar": "work",
+   "title": "Tasting with Meera",
+   "start": "2026-11-14T12:00",
+   "end": "2026-11-14T13:00",
+   "location": "Lotus Leaf Kitchen, Devon Ave",
+   "with": [
+    "meera"
+   ],
+   "organizer": "meera",
+   "response": "accepted"
+  },
+  {
+   "id": "e011",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-16T08:00",
+   "end": "2026-11-16T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e025",
+   "calendar": "work",
+   "title": "Dana / Priya sync",
+   "start": "2026-11-16T08:30",
+   "end": "2026-11-16T09:00",
+   "with": [
+    "dana"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e062",
+   "calendar": "work",
+   "title": "Joliet deck working session",
+   "start": "2026-11-16T09:00",
+   "end": "2026-11-16T10:00",
+   "with": [
+    "ines"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e026",
+   "calendar": "work",
+   "title": "Exec team",
+   "start": "2026-11-16T10:00",
+   "end": "2026-11-16T11:30",
+   "location": "Boardroom 4",
+   "with": [
+    "walt",
+    "ines",
+    "colleen",
+    "yusuf"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e063",
+   "calendar": "work",
+   "title": "Colleen / Yusuf (L)",
+   "start": "2026-11-16T11:30",
+   "end": "2026-11-16T12:00",
+   "with": [
+    "colleen",
+    "yusuf"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e064",
+   "calendar": "work",
+   "title": "Halvorsen prep",
+   "start": "2026-11-16T13:00",
+   "end": "2026-11-16T14:00",
+   "with": [
+    "marisol",
+    "yusuf"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e065",
+   "calendar": "work",
+   "title": "Customer escalations",
+   "start": "2026-11-16T14:00",
+   "end": "2026-11-16T15:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e066",
+   "calendar": "work",
+   "title": "Network review",
+   "start": "2026-11-16T15:00",
+   "end": "2026-11-16T16:00",
+   "with": [
+    "marisol",
+    "hollis"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e067",
+   "calendar": "work",
+   "title": "Reforecast check-in",
+   "start": "2026-11-16T15:30",
+   "end": "2026-11-16T16:00",
+   "with": [
+    "ines"
+   ],
+   "organizer": "ines",
+   "response": "tentative"
+  },
+  {
+   "id": "e068",
+   "calendar": "work",
+   "title": "Dock safety walk-through",
+   "start": "2026-11-16T17:00",
+   "end": "2026-11-16T17:30",
+   "with": [
+    "devon"
+   ],
+   "organizer": "devon",
+   "response": "accepted"
+  },
+  {
+   "id": "e012",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-17T08:00",
+   "end": "2026-11-17T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e069",
+   "calendar": "work",
+   "title": "Reforecast review",
+   "start": "2026-11-17T08:30",
+   "end": "2026-11-17T09:30",
+   "with": [
+    "ines"
+   ],
+   "organizer": "ines",
+   "response": "accepted"
+  },
+  {
+   "id": "e070",
+   "calendar": "work",
+   "title": "Peak staffing",
+   "start": "2026-11-17T09:00",
+   "end": "2026-11-17T09:45",
+   "with": [
+    "colleen",
+    "marisol"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e071",
+   "calendar": "work",
+   "title": "Board pre-read working session",
+   "start": "2026-11-17T10:00",
+   "end": "2026-11-17T11:00",
+   "with": [
+    "ines"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e072",
+   "calendar": "work",
+   "title": "Ines 1:1",
+   "start": "2026-11-17T11:00",
+   "end": "2026-11-17T11:30",
+   "with": [
+    "ines"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e073",
+   "calendar": "work",
+   "title": "Lunch with Cordell Paper",
+   "start": "2026-11-17T12:00",
+   "end": "2026-11-17T13:00",
+   "location": "The Larder on Wells",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e074",
+   "calendar": "work",
+   "title": "Q1 network plan",
+   "start": "2026-11-17T13:00",
+   "end": "2026-11-17T14:00",
+   "with": [
+    "marisol",
+    "hollis"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e075",
+   "calendar": "work",
+   "title": "Colleen 1:1",
+   "start": "2026-11-17T14:00",
+   "end": "2026-11-17T14:30",
+   "with": [
+    "colleen"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e076",
+   "calendar": "work",
+   "title": "Winter weather plan",
+   "start": "2026-11-17T15:00",
+   "end": "2026-11-17T16:00",
+   "with": [
+    "devon",
+    "beto"
+   ],
+   "organizer": "devon",
+   "response": "accepted"
+  },
+  {
+   "id": "e077",
+   "calendar": "work",
+   "title": "Contracts catch-up",
+   "start": "2026-11-17T16:00",
+   "end": "2026-11-17T16:30",
+   "with": [
+    "yusuf"
+   ],
+   "organizer": "yusuf",
+   "response": "accepted"
+  },
+  {
+   "id": "e078",
+   "calendar": "work",
+   "title": "Board pre-brief",
+   "start": "2026-11-17T17:00",
+   "end": "2026-11-17T17:30",
+   "location": "Walt's office",
+   "with": [
+    "walt"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e079",
+   "calendar": "work",
+   "title": "Dinner at home",
+   "start": "2026-11-17T18:30",
+   "end": "2026-11-17T19:30"
+  },
+  {
+   "id": "e013",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-18T08:00",
+   "end": "2026-11-18T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e080",
+   "calendar": "work",
+   "title": "Marisol 1:1",
+   "start": "2026-11-18T09:00",
+   "end": "2026-11-18T10:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e081",
+   "calendar": "work",
+   "title": "Hollis 1:1",
+   "start": "2026-11-18T10:00",
+   "end": "2026-11-18T10:30",
+   "with": [
+    "hollis"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e082",
+   "calendar": "work",
+   "title": "Terrence 1:1",
+   "start": "2026-11-18T11:00",
+   "end": "2026-11-18T11:30",
+   "with": [
+    "terrence"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e083",
+   "calendar": "work",
+   "title": "Pre-read final check",
+   "start": "2026-11-18T11:30",
+   "end": "2026-11-18T12:00",
+   "with": [
+    "ines"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e084",
+   "calendar": "work",
+   "title": "Safety committee",
+   "start": "2026-11-18T12:30",
+   "end": "2026-11-18T13:30",
+   "with": [
+    "devon"
+   ],
+   "organizer": "devon",
+   "response": "accepted"
+  },
+  {
+   "id": "e085",
+   "calendar": "work",
+   "title": "Dr. Feld (private)",
+   "start": "2026-11-18T15:30",
+   "end": "2026-11-18T16:30",
+   "location": "Lakeshore Women's Health, Suite 410",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e086",
+   "calendar": "work",
+   "title": "Dinner at home",
+   "start": "2026-11-18T18:30",
+   "end": "2026-11-18T19:30"
+  },
+  {
+   "id": "e014",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-19T08:00",
+   "end": "2026-11-19T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e087",
+   "calendar": "work",
+   "title": "Board meeting",
+   "start": "2026-11-19T09:00",
+   "end": "2026-11-19T11:30",
+   "location": "Boardroom, 14th floor",
+   "with": [
+    "walt",
+    "peg",
+    "ines",
+    "yusuf",
+    "colleen"
+   ],
+   "organizer": "peg",
+   "response": "accepted"
+  },
+  {
+   "id": "e088",
+   "calendar": "work",
+   "title": "Board lunch",
+   "start": "2026-11-19T11:30",
+   "end": "2026-11-19T12:30",
+   "location": "14th floor",
+   "with": [
+    "walt",
+    "peg"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e089",
+   "calendar": "work",
+   "title": "Debrief with Walt",
+   "start": "2026-11-19T13:30",
+   "end": "2026-11-19T14:00",
+   "with": [
+    "walt"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e090",
+   "calendar": "work",
+   "title": "Colleen 1:1",
+   "start": "2026-11-19T14:00",
+   "end": "2026-11-19T14:30",
+   "with": [
+    "colleen"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e091",
+   "calendar": "work",
+   "title": "Union session prep",
+   "start": "2026-11-19T15:00",
+   "end": "2026-11-19T16:00",
+   "with": [
+    "colleen",
+    "devon"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e092",
+   "calendar": "work",
+   "title": "Halvorsen weekly",
+   "start": "2026-11-19T16:00",
+   "end": "2026-11-19T17:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e093",
+   "calendar": "work",
+   "title": "Dinner at home",
+   "start": "2026-11-19T18:30",
+   "end": "2026-11-19T19:30"
+  },
+  {
+   "id": "e015",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-20T08:00",
+   "end": "2026-11-20T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e094",
+   "calendar": "work",
+   "title": "Customer review",
+   "start": "2026-11-20T09:00",
+   "end": "2026-11-20T10:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "marisol",
+   "response": "accepted"
+  },
+  {
+   "id": "e095",
+   "calendar": "work",
+   "title": "Peak readiness",
+   "start": "2026-11-20T10:00",
+   "end": "2026-11-20T11:00",
+   "with": [
+    "terrence",
+    "beto",
+    "devon"
+   ],
+   "organizer": "terrence",
+   "response": "accepted"
+  },
+  {
+   "id": "e096",
+   "calendar": "work",
+   "title": "Cost per load review",
+   "start": "2026-11-20T11:00",
+   "end": "2026-11-20T12:00",
+   "with": [
+    "ines"
+   ],
+   "organizer": "ines",
+   "response": "accepted"
+  },
+  {
+   "id": "e097",
+   "calendar": "work",
+   "title": "Lunch with Walt",
+   "start": "2026-11-20T12:00",
+   "end": "2026-11-20T13:00",
+   "location": "The Larder on Wells",
+   "with": [
+    "walt"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e098",
+   "calendar": "work",
+   "title": "WMS cutover check",
+   "start": "2026-11-20T13:00",
+   "end": "2026-11-20T14:00",
+   "with": [
+    "hollis"
+   ],
+   "organizer": "hollis",
+   "response": "accepted"
+  },
+  {
+   "id": "e099",
+   "calendar": "work",
+   "title": "Colleen (L list)",
+   "start": "2026-11-20T14:00",
+   "end": "2026-11-20T14:30",
+   "location": "Colleen's office",
+   "with": [
+    "colleen"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e100",
+   "calendar": "work",
+   "title": "Dana: next week",
+   "start": "2026-11-20T16:00",
+   "end": "2026-11-20T16:30",
+   "with": [
+    "dana"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e016",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-23T08:00",
+   "end": "2026-11-23T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e027",
+   "calendar": "work",
+   "title": "Dana / Priya sync",
+   "start": "2026-11-23T08:30",
+   "end": "2026-11-23T09:00",
+   "with": [
+    "dana"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e028",
+   "calendar": "work",
+   "title": "Exec team",
+   "start": "2026-11-23T10:00",
+   "end": "2026-11-23T11:30",
+   "location": "Boardroom 4",
+   "with": [
+    "walt",
+    "ines",
+    "colleen",
+    "yusuf"
+   ],
+   "organizer": "walt",
+   "response": "accepted"
+  },
+  {
+   "id": "e101",
+   "calendar": "work",
+   "title": "Terrence 1:1",
+   "start": "2026-11-23T13:00",
+   "end": "2026-11-23T13:30",
+   "with": [
+    "terrence"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e102",
+   "calendar": "work",
+   "title": "Halvorsen follow-up",
+   "start": "2026-11-23T14:00",
+   "end": "2026-11-23T15:00",
+   "with": [
+    "marisol",
+    "yusuf"
+   ],
+   "organizer": "marisol",
+   "response": "tentative"
+  },
+  {
+   "id": "e103",
+   "calendar": "work",
+   "title": "Colleen / Yusuf (L)",
+   "start": "2026-11-23T15:00",
+   "end": "2026-11-23T16:00",
+   "with": [
+    "colleen",
+    "yusuf"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e104",
+   "calendar": "work",
+   "title": "Peak go / no-go",
+   "start": "2026-11-23T16:00",
+   "end": "2026-11-23T17:00",
+   "with": [
+    "terrence",
+    "beto",
+    "marisol"
+   ],
+   "organizer": "terrence",
+   "response": "accepted"
+  },
+  {
+   "id": "e017",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-24T08:00",
+   "end": "2026-11-24T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e105",
+   "calendar": "work",
+   "title": "Union session, Local 788",
+   "start": "2026-11-24T10:00",
+   "end": "2026-11-24T12:00",
+   "location": "Joliet DC, training room",
+   "with": [
+    "lou",
+    "colleen",
+    "devon"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "e106",
+   "calendar": "work",
+   "title": "Ines 1:1",
+   "start": "2026-11-24T14:00",
+   "end": "2026-11-24T14:30",
+   "with": [
+    "ines"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e107",
+   "calendar": "work",
+   "title": "Network review",
+   "start": "2026-11-24T16:00",
+   "end": "2026-11-24T17:00",
+   "with": [
+    "marisol",
+    "hollis"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e018",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-11-25T08:00",
+   "end": "2026-11-25T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e108",
+   "calendar": "work",
+   "title": "Marisol 1:1",
+   "start": "2026-11-25T09:00",
+   "end": "2026-11-25T10:00",
+   "with": [
+    "marisol"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e109",
+   "calendar": "work",
+   "title": "Hollis 1:1",
+   "start": "2026-11-25T10:00",
+   "end": "2026-11-25T10:30",
+   "with": [
+    "hollis"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e110",
+   "calendar": "work",
+   "title": "Holiday coverage check",
+   "start": "2026-11-25T11:00",
+   "end": "2026-11-25T12:00",
+   "with": [
+    "terrence",
+    "beto"
+   ],
+   "organizer": "terrence",
+   "response": "accepted"
+  },
+  {
+   "id": "e111",
+   "calendar": "work",
+   "title": "Thanksgiving",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true
+  },
+  {
+   "id": "e112",
+   "calendar": "work",
+   "title": "Thanksgiving at Amma's",
+   "start": "2026-11-26T15:00",
+   "end": "2026-11-26T19:00",
+   "location": "Amma's, Evanston",
+   "with": [
+    "anand",
+    "meera"
+   ],
+   "organizer": "meera",
+   "response": "accepted"
+  },
+  {
+   "id": "e113",
+   "calendar": "work",
+   "title": "Peak call",
+   "start": "2026-11-27T09:00",
+   "end": "2026-11-27T09:30",
+   "with": [
+    "terrence",
+    "beto"
+   ],
+   "organizer": "terrence",
+   "response": "accepted"
+  },
+  {
+   "id": "e114",
+   "calendar": "work",
+   "title": "Lunch with Amma",
+   "start": "2026-11-29T12:30",
+   "end": "2026-11-29T14:00",
+   "location": "Evanston",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e019",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-12-01T08:00",
+   "end": "2026-12-01T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e115",
+   "calendar": "work",
+   "title": "Colleen 1:1",
+   "start": "2026-12-01T14:00",
+   "end": "2026-12-01T14:30",
+   "with": [
+    "colleen"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e020",
+   "calendar": "work",
+   "title": "Ops stand-up",
+   "start": "2026-12-02T08:00",
+   "end": "2026-12-02T08:20",
+   "with": [
+    "terrence",
+    "marisol",
+    "devon",
+    "beto"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "e116",
+   "calendar": "work",
+   "title": "Quarterly safety review",
+   "start": "2026-12-02T13:00",
+   "end": "2026-12-02T14:00",
+   "with": [
+    "devon",
+    "terrence"
+   ],
+   "organizer": "devon",
+   "response": "accepted"
+  },
+  {
+   "id": "e117",
+   "calendar": "work",
+   "title": "Amma's 70th",
+   "start": "2026-12-05T12:00",
+   "end": "2026-12-05T16:00",
+   "location": "Meera's building, party room",
+   "with": [
+    "meera",
+    "anand",
+    "anika"
+   ],
+   "organizer": "meera",
+   "response": "accepted"
+  },
+  {
+   "id": "e118",
+   "calendar": "work",
+   "title": "Colleen / Yusuf (L)",
+   "start": "2026-12-07T16:00",
+   "end": "2026-12-07T17:00",
+   "with": [
+    "colleen",
+    "yusuf"
+   ],
+   "organizer": "colleen",
+   "response": "accepted"
+  },
+  {
+   "id": "h1",
+   "calendar": "holidays",
+   "title": "Veterans Day",
+   "start": "2026-11-11",
+   "end": "2026-11-11",
+   "all_day": true
+  },
+  {
+   "id": "h2",
+   "calendar": "holidays",
+   "title": "Thanksgiving Day",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true
+  },
+  {
+   "id": "h3",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true
+  },
+  {
+   "id": "h4",
+   "calendar": "holidays",
+   "title": "Christmas Eve",
+   "start": "2026-12-24",
+   "end": "2026-12-24",
+   "all_day": true
+  },
+  {
+   "id": "h5",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true
+  },
+  {
+   "id": "h6",
+   "calendar": "holidays",
+   "title": "New Year's Eve",
+   "start": "2026-12-31",
+   "end": "2026-12-31",
+   "all_day": true
+  },
+  {
+   "id": "h7",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true
+  },
+  {
+   "id": "s1",
+   "calendar": "school",
+   "title": "Gearhawks robotics at regionals",
+   "start": "2026-11-21",
+   "end": "2026-11-21",
+   "all_day": true
+  },
+  {
+   "id": "s2",
+   "calendar": "school",
+   "title": "No school: Thanksgiving break",
+   "start": "2026-11-25",
+   "end": "2026-11-27",
+   "all_day": true
+  },
+  {
+   "id": "s3",
+   "calendar": "school",
+   "title": "Winter concert, 6:30 pm",
+   "start": "2026-12-10",
+   "end": "2026-12-10",
+   "all_day": true
+  },
+  {
+   "id": "s4",
+   "calendar": "school",
+   "title": "Early dismissal, 12:15",
+   "start": "2026-12-18",
+   "end": "2026-12-18",
+   "all_day": true
+  },
+  {
+   "id": "s5",
+   "calendar": "school",
+   "title": "No school: winter break",
+   "start": "2026-12-21",
+   "end": "2027-01-01",
+   "all_day": true
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "Read Ines's payback page",
+   "start": "2026-11-17T11:30",
+   "minutes": 30,
+   "task": "t02"
+  },
+  {
+   "id": "b2",
+   "title": "Clear replies",
+   "start": "2026-11-17T14:30",
+   "minutes": 30
+  },
+  {
+   "id": "b3",
+   "title": "Pre-read cover note and send",
+   "start": "2026-11-18T08:20",
+   "minutes": 40,
+   "task": "t01"
+  },
+  {
+   "id": "b4",
+   "title": "Board prep, quiet",
+   "start": "2026-11-18T13:30",
+   "minutes": 30,
+   "task": "t01"
+  },
+  {
+   "id": "b5",
+   "title": "Cost per load sheet",
+   "start": "2026-11-19T17:00",
+   "minutes": 45,
+   "task": "t12"
+  }
+ ],
+ "notes": [
+  {
+   "id": "n1",
+   "title": "Joliet payback, where the 14 and 19 come from",
+   "created": "2026-11-13T18:20",
+   "body": "Capex $11.4M (Kestrel).\n\n- Deck: **14 months**. Uses Kestrel's guarantee rate, 410 cases per labor hour, and no install disruption.\n- Ines: **19 months**. Pilot lane rate 355, plus about 2 months of disruption at install.\n\nSay \"being reconciled\" until Terrence's by-shift numbers are in. 19 is the one I'd defend today."
+  },
+  {
+   "id": "n2",
+   "title": "Halvorsen, where we are",
+   "created": "2026-11-12T19:05",
+   "body": "October on-time 86.4% against 95% in the agreement. Henrike wants a credit.\n\n- Ines: **$25k is the ceiling** in Q4. Not in writing to them.\n- Yusuf: nothing in writing that admits fault or gives a cause.\n- Talk, don't type. Marisol has the lane report, not to be sent without Yusuf."
+  },
+  {
+   "id": "n3",
+   "title": "Larkspur",
+   "created": "2026-11-03T15:30",
+   "body": "22 roles. Announce **Tue Dec 8**. Nothing on a Friday, nothing before Thanksgiving.\n\nWho knows: Colleen, Yusuf, Walt, Ines, Peg. Printed lists only. Not Terrence yet, not Dana.\n\nOpen: supervisors on the 7th or the morning of?"
+  },
+  {
+   "id": "n4",
+   "title": "Wed",
+   "created": "2026-11-11T22:40",
+   "body": "Dr. Feld, Wed 3:30. Biopsy results.\n\nAnand knows. Nobody at work. Leave by 3."
+  },
+  {
+   "id": "n5",
+   "title": "Dinners at home",
+   "created": "2026-11-14T22:40",
+   "body": "Week of Nov 2: 3. Week of Nov 9: 2 (bad).\n\nThis week Tue, Wed, Thu, Sun. Hold them."
+  },
+  {
+   "id": "n6",
+   "title": "Amma's 70th",
+   "created": "2026-11-14T14:00",
+   "body": "Sat Dec 5, noon to 4, party room in Meera's building.\n\n- Food: Lotus Leaf ($34 a head) or the Annapoorni people ($26, but the payasam)\n- Guests: Meera's list is at 52, room takes 60\n- Suresh uncle still thinks it's at his house"
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m1",
+   "event": "e050",
+   "body": "Pilot lane at Joliet with Terrence and Beto. Scanner dropouts the week of Oct 26 spoil the averages; second shift runs well under first. Handhelds are old.\n\n## Next steps\n- Terrence: clean throughput by shift, Friday the 13th\n- Me: ask Hollis what the handhelds cost (sent already, chase)\n- Beto: keep the door 14 trailer restraints tagged until Devon signs off"
+  },
+  {
+   "id": "m2",
+   "event": "e026",
+   "body": "Exec team. Joliet goes first on Thursday. Walt wants one number on the page, not two. Ines says she can't give one without the lane actuals.\n\n## Next steps\n- Ines: payback page Tuesday\n- Me: get the lane numbers out of Terrence, pre-read to Peg by Wed noon\n- Yusuf: Routewise notice letter drafted"
+  },
+  {
+   "id": "m3",
+   "event": "e064",
+   "body": "Halvorsen prep with Marisol and Yusuf. Call, don't write. Facts and next steps only. Credit is commercial and gets agreed out loud first.\n\n## Next steps\n- Me: take the call with Henrike\n- Marisol: corrective plan on one page\n- Yusuf: read anything that goes to Halvorsen"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "agreed": true,
+   "body": "- One payback number, pre-read to Peg by Wed noon\n- Board Thursday\n- Halvorsen: get Henrike on the phone, facts only\n- Routewise decision before Friday\n- Home for dinner Tue, Wed, Thu, Sun"
+  }
+ ]
+}

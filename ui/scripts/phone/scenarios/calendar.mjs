@@ -393,12 +393,25 @@ export default {
     },
     { name: 'add-calendar', run: openAddCalendar },
     {
+      // The iPhone's own calendars, once iOS has been asked: only its app has them.
+      name: 'add-calendar-iphone',
+      query: 'ios',
+      run: async (ctx) => {
+        if (desktop()) return
+        await openAddCalendar(ctx)
+        await press(ctx.page.getByRole('button', { name: 'Choose calendars' }))
+        await ctx.settle()
+      },
+    },
+    {
       name: 'add-calendar-account',
       run: async (ctx) => {
         await openAddCalendar(ctx)
         await press(ctx.page.getByRole('radio', { name: 'From an account' }))
         await ctx.settle()
-        await press(ctx.page.getByRole('radio', { name: /@gmail\.com/ }).first())
+        const account = ctx.page.getByLabel('Which account')
+        const gmail = account.locator('option', { hasText: '@gmail.com' }).first()
+        await account.selectOption((await gmail.getAttribute('value')) ?? '')
         await ctx.settle()
       },
     },

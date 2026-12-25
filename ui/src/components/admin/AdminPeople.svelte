@@ -65,7 +65,7 @@
   <div class="top">
     <span></span>
     {#if !inviting && !admin.invited}
-      <button class="btn btn-primary btn-sm" onclick={() => (inviting = true)}>
+      <button class="btn btn-outline btn-sm" onclick={() => (inviting = true)}>
         <Icon name="plus" size={12} /> Invite someone
       </button>
     {/if}

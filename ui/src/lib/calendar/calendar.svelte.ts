@@ -69,6 +69,7 @@ import type {
   AccountId,
   BlockId,
   BlockSubject,
+  Calendar,
   CalendarEvent,
   CalendarId,
   CalendarInfo,
@@ -99,6 +100,13 @@ const TIMER_KEY = 'jatayu.calendar.timer'
 /** Statuses with work left in them. Matches `TaskStatus::is_open` in the core. */
 const OPEN_STATUSES = TASK_STATUSES.filter(isOpen)
 
+/** Whether a calendar can be fetched again from here: a feed's address and an
+ *  account can. A file has nowhere to, and a phone's own calendar only that
+ *  phone can read, which it does by itself. */
+export function canRefetch(c: Pick<Calendar, 'origin'>): boolean {
+  return c.origin.type === 'url' || c.origin.type === 'account'
+}
+
 export type View = 'day' | 'week' | 'month'
 
 const viewPref = pref<View | null>(
@@ -107,16 +115,11 @@ const viewPref = pref<View | null>(
   null,
 )
 
-/** Whether the right-hand rail -- the timer and what is not scheduled -- is
- *  folded away beside the grid. Desktop chrome, remembered across launches
- *  and kept in step between windows; a phone has no rail to fold (its rail
- *  is a page). */
-const railFoldedPref = pref<boolean>(
-  'jatayu.calendar.rail.folded',
-  (raw) => raw === 'on',
-  false,
-  (v) => (v ? 'on' : 'off'),
-)
+/** Whether the right-hand list of what is not scheduled is away. It is until
+ *  somebody opens it, and stays as they left it, across launches and in step
+ *  between windows. Desktop chrome; a phone has it as a page. What is opened
+ *  on the calendar shows in the same place either way. */
+const railFoldedPref = onOffPref('jatayu.calendar.rail.folded')
 
 /** Whether this computer's own time blocks are drawn on the grid. The account
  *  calendars carry this on their records; this computer has no record of its
@@ -369,20 +372,19 @@ class CalendarState {
    *  a new event starts on it. Let go when the month moves (`MonthGrid`). */
   picked = $state<string | null>(null)
   weekStart = $state<number>(localeWeekStart())
-  /** The right-hand rail is folded away on a desktop. */
+  /** The list of what is not scheduled is not out on a desktop. */
   railFolded = $state<boolean>(railFoldedPref.get())
+  /** Counted up each time Today is pressed, for the grid to scroll to now. */
+  todayCount = $state<number>(0)
   /** This computer's own events -- its time blocks -- are drawn on the grid. */
   thisComputerVisible = $state<boolean>(thisComputerVisiblePref.get())
   /**
-   * Bumped whenever something is opened in the rail. A folded rail listens
-   * to this rather than to a string of what is selected, so selecting the
-   * same thing again -- or a new draft when a draft was already open --
-   * still asks for the rail to come back.
+   * Bumped whenever something is opened in the rail. The view listens to
+   * this rather than to a string of what is selected, so selecting the same
+   * thing again -- or a new draft when a draft was already open -- still asks
+   * for the pane to come out.
    */
   openCount = $state<number>(0)
-  /** Whether the calendar view is mounted, so an open from outside it -- the
-   *  Overview, the glance strip -- can unfold the rail before it is shown. */
-  #railViewMounted = false
 
   // ── what has been loaded for it ──────────────────────────────────────
   calendars = $state<CalendarInfo[]>([])
@@ -544,10 +546,7 @@ class CalendarState {
 
   set selection(next: Selection) {
     this.#selection = next
-    if (next !== null) {
-      this.openCount += 1
-      if (!this.#railViewMounted) this.setRailFolded(false)
-    }
+    if (next !== null) this.openCount += 1
     if (next?.kind !== 'draft') this.draft = null
     if (next?.kind !== 'event' || next.id !== this.editing?.id) this.editing = null
   }
@@ -650,19 +649,22 @@ class CalendarState {
     void this.refresh()
   }
 
-  /** The calendar view is on screen, or has just gone. */
-  setRailViewMounted(mounted: boolean) {
-    this.#railViewMounted = mounted
-  }
-
-  /** Fold or unfold the right-hand rail, remembering it across launches. */
+  /** Put the list away or bring it out, remembering it across launches. */
   setRailFolded(folded: boolean) {
     this.railFolded = folded
     railFoldedPref.set(folded)
   }
 
+  /** The list of what is not scheduled, out or away. With something only
+   *  being looked at in its place, that is closed and the list is shown. */
   toggleRail() {
-    this.setRailFolded(!this.railFolded)
+    const looking =
+      this.#selectedProposalId !== null ||
+      (this.#selection !== null && this.#selection.kind !== 'draft' && !this.editing)
+    if (!looking) return this.setRailFolded(!this.railFolded)
+    this.selection = null
+    this.closeProposal()
+    this.setRailFolded(false)
   }
 
   /** Move one page forward or back, in the unit the view is made of. */
@@ -682,6 +684,7 @@ class CalendarState {
   }
 
   goToday() {
+    this.todayCount += 1
     // Another day picked in this month's grid: the month is not moving, so
     // nothing else would let go of it.
     this.picked = null
@@ -1370,7 +1373,6 @@ class CalendarState {
     this.selection = null
     this.#selectedProposalId = p.id
     this.openCount += 1
-    if (!this.#railViewMounted) this.setRailFolded(false)
   }
 
   closeProposal() {
@@ -2692,10 +2694,7 @@ class CalendarState {
     if (!app.supportsCalendar || this.syncing) return
     if (app.status?.writable === false) return
     const subscription = this.calendarOf(id)
-    // A file calendar has nothing to refetch from; a feed and an account
-    // calendar both do, over different transports the backend picks
-    // between on its own.
-    if (!subscription || subscription.origin.type === 'file') return
+    if (!subscription || !canRefetch(subscription)) return
     this.syncing = true
     try {
       const report = await api.syncCalendar(id)
@@ -2715,7 +2714,7 @@ class CalendarState {
     if (!app.supportsCalendar || this.syncing) return
     // Nothing a sync fetches can be stored on a read-only vault.
     if (app.status?.writable === false) return
-    if (!this.calendars.some((c) => c.origin.type !== 'file')) return
+    if (!this.calendars.some(canRefetch)) return
     this.syncing = true
     try {
       const reports = await api.syncDueCalendars(true)

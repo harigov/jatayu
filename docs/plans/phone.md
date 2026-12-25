@@ -273,7 +273,7 @@ them.
 
 | command | scope | what |
 |---|---|---|
-| `connect_phone_health {connector, name}` | Health | The phone binds a source to itself: only a `Caller::Device` that is not an MCP token; finds the source with this connector whose `token_id` is the caller's id -- resuming it if it was paused, as turning Health off on the phone leaves it -- or creates one and binds it. Answers the `HealthSource`. A phone can bind only itself. |
+| `connect_phone_health {connector, name}` | Health | The phone binds a source to itself: only a `Caller::Device` that is not an MCP token, or the window of a phone that keeps the vault itself (`phonecal::phone_of`, which names it `this-phone`); finds the source with this connector whose `token_id` is the caller's id -- resuming it if it was paused, as turning Health off on the phone leaves it -- or creates one and binds it. Answers the `HealthSource`. A phone can bind only itself. |
 | `record_phone_health {sourceId, batch}` | HealthIngest | `bound()`, the source must be `AppleHealth` or `HealthConnect`, then `phone::parse`, `retract` removed, and `ingest_health(source, batch)`. `batch` may carry `records`, `workouts` (with route/elevation, weighted in the chunk limit), `doses` (HealthKit medications, status as a validated string; unknown statuses counted) and `retract`. At most 50,000 weighted entries a call (`TOO_LARGE` beyond). A paused source answers `invalid`, "This phone's Health source is paused on the computer". Answers `HealthIngestReport` (including unmatched doses); an empty batch is taken too, and tells the computer the phone is still sending. In `IDLE`: health arriving from a watch overnight is not somebody at the vault. |
 
 `screen_time_collector` joins `IDLE` too: it is a collector's poll. And
@@ -300,6 +300,15 @@ per-object authorization (`healthMedications`) and dose anchors are cleared
 on grant or "send medications again"; routes have their own anchor and 30-day
 window.
 
+**A phone that keeps the vault itself** (2026-12-24) sends to its own service
+by the same commands: `phone/sync.rs`'s `Holder` is either the service here or
+the computer, and everything after it is one path. Until then only a paired
+computer was looked for, so Connect Apple Health asked, was allowed, and then
+said "not connected to the computer yet" for ever. A batch may carry `profile`
+(`sex`, `birthDate`, `heightCm`), which fills only what the vault has empty.
+
+**The phone's calendars** are in [iphone-calendars.md](iphone-calendars.md).
+
 ## The phone's side
 
 ### The plugin (`crates/jatayu-phone`)
@@ -320,6 +329,8 @@ shapes of `src/lib.rs`:
 | `healthRead` | -- | `{batch: PhoneHealthBatch, cursor, more}` |
 | `healthCommit` | `{cursor}` | `{}` |
 | `healthReset` | -- | `{}` |
+| `calendars`, `calendarsAllow` | -- | `{access, calendars}` (iOS) |
+| `calendarEvents` | `{id, fromMs, toMs}` | `{events}` (iOS) |
 
 A rejection whose code is `unsupported` becomes `Error::Unsupported`.
 

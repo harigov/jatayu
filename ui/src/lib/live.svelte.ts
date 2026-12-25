@@ -54,6 +54,7 @@ import { moneyHome } from './money/moneyhome.svelte'
 import { applierFor, registerApply, type ChangeWithIds } from './live-apply'
 import { notes } from './notes/notes.svelte'
 import { boards } from './boards/boards.svelte'
+import { customCards } from './boards/custom-cards.svelte'
 import { notices } from './notices/notices.svelte'
 import { overview } from './overview/overview.svelte'
 import { practice } from './practice/practice.svelte'
@@ -343,6 +344,9 @@ export const RELOAD = {
   // with a save of this window's own on its way keeps what it has -- see
   // `boards.reload`.
   boards: () => boards.reload(),
+  // A card somebody wrote themselves. The pages with it: deleting one takes it
+  // off them, and the assistant places one as it makes it, in the one change.
+  customCards: () => Promise.all([customCards.reload(), boards.reload()]),
   // Numbers worked out from meetings: the cards that draw them read their own
   // points again. Cheap where none is on screen, which is why a note or a
   // transcript moving is enough to ask -- see `targetsFor`.
@@ -604,6 +608,7 @@ export const RELOADS: Record<Routed, ReloadTarget | null> = {
   // notices store keeps the list current by polling for the router's own log.
   notice: 'notices',
   board: 'boards',
+  customCard: 'customCards',
 }
 
 /**
@@ -729,6 +734,7 @@ class Live {
         // not: one left as it was would have its next change saved over the
         // newer page.
         void boards.reload()
+        void customCards.reload()
         moneyHome.refreshSoon()
         stocks.refreshSoon()
         this.#catchUp()
@@ -791,8 +797,9 @@ class Live {
     if (proposals.loaded) void proposals.refresh(true).catch(() => {})
     if (todo.loaded) void todo.refresh().catch(() => {})
     // The pages of cards likewise, and a first read of them that failed is
-    // tried again.
+    // tried again. And the cards of their own that are on them.
     void boards.reload()
+    void customCards.reload()
   }
 
   /**

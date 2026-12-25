@@ -21,10 +21,12 @@
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { DEFAULT_COLORS } from '../../lib/colors'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { PhoneCalendarPicker } from '../../lib/phone/phone-calendars.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import Segmented from '../ui/Segmented.svelte'
+  import PhoneCalendarList from './PhoneCalendarList.svelte'
   import type {
     AccountId,
     CalendarProvider,
@@ -34,8 +36,9 @@
 
   let { onclose }: { onclose: () => void } = $props()
 
-  /** From a link, or from an account already signed in with calendar on. */
-  let mode = $state<'address' | 'account'>('address')
+  type Way = 'phone' | 'address' | 'account'
+  /** From this iPhone, a link, or an account already signed in with calendar on. */
+  let picked = $state<Way | null>(null)
 
   let providers = $state<ProviderInfo[]>([])
   let provider = $state<CalendarProvider>('google')
@@ -61,6 +64,30 @@
   void accounts.load()
   /** Only an account with calendar switched on has anything to offer here. */
   const calendarAccounts = $derived(accounts.list.filter((a) => a.services.calendar))
+
+  // ── From this iPhone ────────────────────────────────────────────────
+
+  const phoneCalendars = new PhoneCalendarPicker()
+  void phoneCalendars.load()
+
+  /** The ways there are here. The iPhone's own comes first: there is nothing
+   *  to find, copy or type. Said shorter there, so three fit across a phone. */
+  const iphone = $derived(phoneCalendars.available)
+  const ways = $derived(
+    [
+      iphone && { value: 'phone' as Way, label: 'This iPhone' },
+      { value: 'address' as Way, label: iphone ? 'Link' : 'From a link' },
+      calendarAccounts.length > 0 && {
+        value: 'account' as Way,
+        label: iphone ? 'Account' : 'From an account',
+      },
+    ].filter((w) => w !== false),
+  )
+  const mode = $derived<Way>(picked ?? ways[0]!.value)
+
+  async function savePhone() {
+    if (await phoneCalendars.save()) onclose()
+  }
 
   let selectedAccount = $state<AccountId | null>(null)
   let remoteCalendars = $state<RemoteCalendarInfo[]>([])
@@ -140,6 +167,14 @@
   </button>
 {/snippet}
 
+{#snippet phoneButtons()}
+  <span class="spacer"></span>
+  <button class="btn" onclick={onclose}>Cancel</button>
+  <button class="btn btn-primary" disabled={phoneCalendars.busy} onclick={savePhone}>
+    {phoneCalendars.busy ? 'Saving…' : 'Save'}
+  </button>
+{/snippet}
+
 <!-- From an account each calendar has its own Add, so there is nothing to
      pin under the list and the close button is the way out. -->
 <Sheet
@@ -147,31 +182,45 @@
   size="medium"
   {onclose}
   onsubmit={mode === 'address' ? subscribe : undefined}
-  footer={mode === 'address' ? addressButtons : undefined}
+  footer={mode === 'address'
+    ? addressButtons
+    : mode === 'phone' && phoneCalendars.status?.access === 'granted'
+      ? phoneButtons
+      : undefined}
 >
-  {#if calendarAccounts.length > 0}
+  {#if ways.length > 1}
     <Segmented
       value={mode}
-      options={[
-        { value: 'address', label: 'From a link' },
-        { value: 'account', label: 'From an account' },
-      ]}
-      onchange={(value: 'address' | 'account') => (mode = value)}
+      options={ways}
+      onchange={(value: Way) => (picked = value)}
       label="How to add it"
-      class="providers"
-      optionClass="provider"
+      class="ways"
     />
   {/if}
 
-  {#if mode === 'address'}
-    <Segmented
-      value={provider}
-      options={providers.map((p) => ({ value: p.id, label: p.label }))}
-      onchange={(id: CalendarProvider) => (provider = id)}
-      label="Where from"
-      class="providers"
-      optionClass="provider"
-    />
+  {#if mode === 'phone'}
+    <p class="hint">
+      Jatayu shows the events on the calendars you check and keeps them current. It never changes
+      them.
+    </p>
+    {#if phoneCalendars.status?.access === 'ask'}
+      <button
+        class="btn btn-primary"
+        disabled={phoneCalendars.busy}
+        onclick={() => void phoneCalendars.allow()}>Choose calendars</button
+      >
+    {:else}
+      <PhoneCalendarList picker={phoneCalendars} />
+    {/if}
+    {@const trouble = phoneCalendars.error ?? phoneCalendars.status?.lastError}
+    {#if trouble}<p class="error">{trouble}</p>{/if}
+  {:else if mode === 'address'}
+    <label class="field-label" for="cal-provider">Where from</label>
+    <select id="cal-provider" class="field" bind:value={provider}>
+      {#each providers as p (p.id)}
+        <option value={p.id}>{p.label}</option>
+      {/each}
+    </select>
 
     {#if hint}
       <p class="hint where">{hint}</p>
@@ -237,14 +286,18 @@
       onchange={pickFile}
     />
   {:else}
-    <Segmented
-      value={selectedAccount}
-      options={calendarAccounts.map((a) => ({ value: a.id, label: a.address }))}
-      onchange={(id: AccountId | null) => pickAccount(id!)}
-      label="Which account"
-      class="providers"
-      optionClass="provider"
-    />
+    <label class="field-label" for="cal-account">Which account</label>
+    <select
+      id="cal-account"
+      class="field"
+      value={selectedAccount ?? ''}
+      onchange={(e) => pickAccount(e.currentTarget.value)}
+    >
+      <option value="" disabled>Choose an account</option>
+      {#each calendarAccounts as a (a.id)}
+        <option value={a.id}>{a.address}</option>
+      {/each}
+    </select>
 
     {#if loadingRemote}
       <Loading label="Looking…" />
@@ -273,7 +326,7 @@
         </ul>
       {/if}
     {:else}
-      <p class="hint">Choose an account to see its calendars.</p>
+      <p class="hint where">Its calendars are listed here.</p>
     {/if}
 
     {#if problem}<p class="error">{problem}</p>{/if}
@@ -281,16 +334,12 @@
 </Sheet>
 
 <style>
-  :global(.seg-group.providers) {
-    margin-bottom: var(--sp-2);
-  }
-  /* "Google Calendar" on one line, each as wide as its words need. */
-  :global(.seg-opt.provider) {
-    flex: 1 1 auto;
-    white-space: nowrap;
+  :global(.seg-group.ways) {
+    margin-bottom: var(--sp-3);
   }
 
   .where {
+    margin-top: var(--sp-2);
     margin-bottom: var(--sp-3);
   }
 
@@ -397,14 +446,6 @@
 
   /* Its choices are fingertip-sized, its two fields stack, and the import
      button takes a line of the foot to itself. */
-  /* Four providers do not fit a row at a readable size: two and two. */
-  :global([data-phone] .seg-group.providers) {
-    flex-wrap: wrap;
-  }
-  :global([data-phone] .seg-opt.provider) {
-    flex: 1 1 calc(50% - 2px);
-    font-size: var(--text-base);
-  }
   :global([data-phone]) .row {
     flex-direction: column;
     gap: var(--sp-3);

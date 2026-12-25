@@ -22,6 +22,8 @@
     oncancel: () => unknown
   } = $props()
 
+  const worst = $derived(options.reduce((last, o, i) => (o.danger ? i : last), -1))
+
   // Shown for as long as it exists, so a phone's back button is a "no"
   // (`Sheet` does that, and Escape).
 </script>
@@ -31,13 +33,15 @@
   {#if detail}<p class="hint">{detail}</p>{/if}
   <!-- The answers stacked, widest reach last, so the three read as a
        scale -- this one, these, all of them -- rather than as a row of
-       buttons whose order has to be puzzled out. -->
+       buttons whose order has to be puzzled out. Only the furthest is filled
+       red: two red slabs do not say which of them is the worse. -->
   <div class="choices">
     {#each options as option, i (i)}
       <button
         class="btn"
-        class:btn-outline={!option.danger}
-        class:btn-danger={option.danger}
+        class:btn-outline={i !== worst}
+        class:btn-danger={i === worst}
+        class:warns={option.danger && i !== worst}
         onclick={() => void option.run()}>{option.label}</button
       >
     {/each}
@@ -68,6 +72,9 @@
   }
   .choices .btn {
     justify-content: center;
+  }
+  .choices .warns {
+    color: var(--danger);
   }
   /* Each answer a finger tall, and a long one wraps. */
   :global([data-phone]) .choices .btn,

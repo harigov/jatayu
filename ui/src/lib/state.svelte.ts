@@ -9,7 +9,7 @@
 import { tick } from 'svelte'
 import { api, callCommand, hasShell, isMock, isWeb, mobileShell, newRequestId } from './api'
 import { appLock } from './phone/applock.svelte'
-import { details, inTheHand, tellShellTheme } from './phone/phone.svelte'
+import { details, inTheHand, phone, tellShellTheme } from './phone/phone.svelte'
 import { signOut } from './web'
 import { APP_ORDER, APPS, BAR_ORDER, type Section } from './apps'
 import { pinned } from './shell/appwindow'
@@ -413,6 +413,9 @@ class AppState {
    */
   #untouched = $state<EntryId | null>(null)
   #unstored = $state<EntryId | null>(null)
+  /** The empty page of the day that `#openToday` put out, until it is written
+   *  in: at midnight it is yesterday's. See `freshPage`. */
+  #blankToday: EntryId | null = null
   /**
    * The `updatedAt` and request id of the write currently being attempted.
    *
@@ -788,6 +791,8 @@ class AppState {
    * that is already locked and, worse, would do it over the wire.
    */
   async lockedElsewhere() {
+    // This window is putting another vault in place of that one.
+    if (this.switching) return
     this.#teardown()
     this.screenOnly = false
     this.screen = 'locked'
@@ -1237,6 +1242,84 @@ class AppState {
       this.error = errorMessage(e)
       throw e
     }
+  }
+
+  /**
+   * Set while this window puts another vault in place of the open one, so that
+   * the old one locking behind it is not taken for being locked out.
+   */
+  switching = false
+
+  /** Leave this vault for the one at `path`. What was typed is written first,
+   *  and nothing of the old one is left on screen. */
+  async #switchTo(path: string) {
+    await this.flushAll()
+    this.switching = true
+    try {
+      this.#teardown()
+      this.error = null
+      this.screenOnly = false
+      this.screen = 'loading'
+      this.status = await api.switchVault(path)
+    } finally {
+      this.switching = false
+    }
+  }
+
+  /**
+   * Open a vault just restored from a backup, with what opened the backup.
+   *
+   * With neither a password nor a recovery code, a vault that has a password
+   * is left at its lock screen. Never rejects: by now the vault is on disk,
+   * and a failure to open it is said on the screen `start` arrives at.
+   */
+  async openRestored(vault: {
+    path: string
+    password: string | null
+    recovery: { code: string; next: string } | null
+  }) {
+    this.unlocking = true
+    let made: string | null = null
+    try {
+      await this.#switchTo(vault.path)
+      if (vault.recovery) {
+        const { code, next } = vault.recovery
+        made = (await api.resetPasswordWithRecovery(code, next)).code
+        this.status = await api.unlock(next)
+      } else if (!this.status?.unlocked && vault.password !== null) {
+        this.status = await api.unlock(vault.password)
+      }
+      if (!this.status?.unlocked) return await this.start()
+      // Whether it opens by itself is about this vault, not the one before.
+      this.boot = await api.bootstrap()
+      this.opensItself = this.boot.opensItself
+      if (made) this.showRecovery(made, () => this.enterMain())
+      else await this.enterMain()
+    } catch (e) {
+      const carryOn = async () => {
+        await this.start()
+        this.error = errorMessage(e)
+      }
+      // The code on their paper stopped working when this one was made, so it
+      // is shown whatever went wrong after.
+      if (made) this.showRecovery(made, carryOn)
+      else await carryOn()
+    } finally {
+      this.unlocking = false
+    }
+  }
+
+  /** Open another vault on this computer in place of this one, by way of its
+   *  own lock screen: `api.otherVaults` says which there are. */
+  async openOtherVault(path: string) {
+    let failed: string | null = null
+    try {
+      await this.#switchTo(path)
+    } catch (e) {
+      failed = errorMessage(e)
+    }
+    await this.start()
+    if (failed) this.error = failed
   }
 
   /**
@@ -1804,7 +1887,7 @@ class AppState {
   }
 
   /**
-   * Read the list, and open its newest entry, if that has not happened since
+   * Read the list, and open a page, if that has not happened since
    * the vault was opened. What showing the journal calls (`JournalView`),
    * rather than the unlock: most windows open on another app. Shares a read
    * already under way.
@@ -1826,15 +1909,75 @@ class AppState {
       this.#cancelList()
       this.#lastListRefresh = Date.now()
       await this.refreshRows()
-      // The newest -- unless something was opened while the list was being
-      // read, a link from another app to one entry, say.
+      // Unless something was opened while the list was being read, a link
+      // from another app to one entry, say. A phone shows the list, so what
+      // is open behind it is the newest; beside a pointer it is today's page.
+      if (this.selectedEntry !== null || this.entry !== null) return
+      if (!phone.on) return await this.#openToday()
       const first = this.entries[0]
-      if (first && this.selectedEntry === null && this.entry === null) {
-        await this.openEntry(first.id)
-      }
+      if (first) await this.openEntry(first.id)
     } catch (e) {
       await handle(e)
     }
+  }
+
+  /**
+   * A new day's page in place of an empty one put out on another day: a window
+   * left open overnight would file this morning under yesterday. `JournalView`
+   * calls it when the journal is shown and when the day turns. A page somebody
+   * opened for that day, or wrote in, is theirs and stays.
+   */
+  async freshPage(): Promise<void> {
+    const held = this.entry
+    if (!held || held.id !== this.#blankToday || held.id !== this.#untouched) return
+    if (phone.on || held.localDate === todayIso()) return
+    this.entry = null
+    this.selectedEntry = null
+    this.#untouched = null
+    this.#unstored = null
+    try {
+      await this.#openToday()
+    } catch (e) {
+      await handle(e)
+    }
+  }
+
+  /**
+   * Today's page: the one already written, or an empty one that is held like
+   * a page from a template (`#untouched`) and so reaches the vault only once
+   * something is typed into it. Where today's page is not what is being
+   * looked at -- the starred, Plans, the assistant's journal -- the newest.
+   */
+  async #openToday() {
+    const chosen = this.journals.find((j) => j.id === this.selectedJournal)
+    const journal = chosen ?? this.ownJournals[0]
+    const first = this.entries[0]
+    if (!journal || journal.plans || journal.assistant || this.showStarredOnly) {
+      if (first) await this.openEntry(first.id)
+      return
+    }
+    const today = todayIso()
+    const mine = chosen ? [chosen] : this.ownJournals
+    const written = this.entries.find(
+      (e) => e.localDate === today && mine.some((j) => j.id === e.journalId),
+    )
+    if (written) return await this.openEntry(written.id)
+    const ticket = ++this.#opening
+    const from = this.selectedJournal
+    const entry = await api.newEntry(journal.id)
+    // Something else was asked for meanwhile, another journal among them, or
+    // the vault was locked.
+    if (ticket !== this.#opening || this.screen !== 'main' || this.entry) return
+    if (this.selectedJournal !== from || this.showStarredOnly) return
+    this.#blankToday = entry.id
+    this.#untouched = entry.id
+    this.#unstored = entry.id
+    this.#baseVersion = null
+    this.conflict = false
+    this.entry = entry
+    this.#savedEdits = this.#edits
+    this.#pulled = null
+    this.selectedEntry = entry.id
   }
 
   async refreshEntries() {

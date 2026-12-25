@@ -187,13 +187,14 @@ pub use host::is_private_network_host;
 pub use id::{
     AccountId, AlbumId, AllergyId, AreaId, BankAccountId, BankLinkId, BlobId, BlockId,
     BodyCheckinId, CalendarId, ChangeId, ConditionId, ConnectionId, ConsumptionId, ConversationId,
-    DoseId, DraftId, EntryId, EventId, FileId, FoodId, GoalId, HealthDocumentId, HealthEntryId,
-    HealthSourceId, ItemId, JobId, JournalId, KindId, LabResultId, LogId, MailMessageId, MailboxId,
-    MealId, MedicationId, MemoryId, MemoryTopicId, MessageId, MoneyCategoryId, MoneyRuleId,
-    NewsSourceId, NoteId, NoticeId, OpId, PackId, PracticeItemId, PracticeTopicId, ProjectId,
-    ProposalId, QueueEntryId, ReadingId, RecordingId, RoutineId, RoutineRunId, ScreenAppId,
-    ScreenCategoryId, ScreenSpanId, SkillId, StoryId, TaskId, TemplateId, ThreadId, TrackerId,
-    TranscriptId, TrashId, TxnId, VoiceprintId, WorkoutId, WritingId,
+    CustomCardId, DoseId, DraftId, EntryId, EventId, FileId, FoodId, GoalId, HealthDocumentId,
+    HealthEntryId, HealthSourceId, ItemId, JobId, JournalId, KindId, LabResultId, LogId,
+    MailMessageId, MailboxId, MealId, MedicationId, MemoryId, MemoryTopicId, MessageId,
+    MoneyCategoryId, MoneyRuleId, NewsSourceId, NoteId, NoticeId, OpId, PackId, PracticeItemId,
+    PracticeTopicId, ProjectId, ProposalId, QueueEntryId, ReadingId, RecordingId, RoutineId,
+    RoutineRunId, ScreenAppId, ScreenCategoryId, ScreenSpanId, SkillId, StoryId, TaskId,
+    TemplateId, ThreadId, TrackerId, TranscriptId, TrashId, TxnId, VoiceprintId, WorkoutId,
+    WritingId,
 };
 pub use job::{Job, JobKind, JobOutput, JobRules, JobStatus, JobUpdate, Observed, Probe};
 pub use library::{

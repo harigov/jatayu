@@ -409,152 +409,158 @@
       </p>
     </section>
 
-    <!-- Meals by slot -->
-    {#each groups as group (group.slot)}
-      <section
-        class="card page-card"
-        class:empty={group.meals.length === 0}
-        aria-labelledby="slot-{group.slot}"
-      >
-        <header class="slot-head card-head">
-          <h2 class="eyebrow" id="slot-{group.slot}">{slotName(group.slot)}</h2>
-          {#if group.meals.length > 0}
-            {@const t = sumNutrients(group.meals.flatMap((m) => m.items.map((i) => i.nutrients)))}
-            <span class="slot-sum">
-              {health.display('dietary_energy', t.kcal)} · {health.display(
-                'dietary_carbs',
-                t.carbsG,
-              )}
-              carbs
-            </span>
-          {/if}
-          <span class="grow"></span>
-          <button class="btn btn-sm btn-outline" onclick={() => newMeal(group.slot)}>
-            Add {slotName(group.slot).toLowerCase()}
-          </button>
-        </header>
+    <!-- Meals by slot, one card for the day -->
+    <div class="card page-card day-meals">
+      {#each groups as group (group.slot)}
+        <section
+          class="slot"
+          class:empty={group.meals.length === 0}
+          aria-labelledby="slot-{group.slot}"
+        >
+          <header class="slot-head">
+            <div class="slot-name">
+              <h2 class="eyebrow" id="slot-{group.slot}">{slotName(group.slot)}</h2>
+              {#if group.meals.length > 0}
+                {@const t = sumNutrients(
+                  group.meals.flatMap((m) => m.items.map((i) => i.nutrients)),
+                )}
+                <span class="slot-sum">
+                  {health.display('dietary_energy', t.kcal)} · {health.display(
+                    'dietary_carbs',
+                    t.carbsG,
+                  )}
+                  carbs
+                </span>
+              {/if}
+            </div>
+            <button class="btn btn-sm btn-outline" onclick={() => newMeal(group.slot)}>
+              Add {slotName(group.slot).toLowerCase()}
+            </button>
+          </header>
 
-        {#if group.meals.length === 0}
-          <p class="sr-only">Nothing logged.</p>
-        {:else}
-          <ul class="meals">
-            {#each group.meals as meal (meal.id)}
-              {@const t = mealTotals(meal)}
-              <li class="meal">
-                <button class="list-row meal-main" onclick={() => edit(meal)}>
-                  <span class="meal-top">
-                    <span class="meal-name">{meal.name || slotName(meal.slot)}</span>
-                    <span class="meal-time">{mealClock(meal)}</span>
-                  </span>
-                  {#if meal.items.length > 0}
-                    <span class="meal-items">{meal.items.map((i) => i.name).join(', ')}</span>
-                  {/if}
-                  <span class="meal-macros">
-                    {health.display('dietary_energy', t.kcal)} · {health.display(
-                      'dietary_carbs',
-                      t.carbsG,
-                    )} carbs · {health.display('dietary_protein', t.proteinG)} protein · {health.display(
-                      'dietary_fat',
-                      t.fatG,
-                    )} fat
-                    {#if meal.items.some((i) => i.estimated)}
-                      · <span class="est">estimated</span>
+          {#if group.meals.length === 0}
+            <p class="sr-only">Nothing logged.</p>
+          {:else}
+            <ul class="meals">
+              {#each group.meals as meal (meal.id)}
+                {@const t = mealTotals(meal)}
+                <li class="meal">
+                  <button class="list-row meal-main" onclick={() => edit(meal)}>
+                    <span class="meal-top">
+                      <span class="meal-name">{meal.name || slotName(meal.slot)}</span>
+                      <span class="meal-time">{mealClock(meal)}</span>
+                    </span>
+                    {#if meal.items.length > 0}
+                      <span class="meal-items">{meal.items.map((i) => i.name).join(', ')}</span>
                     {/if}
-                  </span>
-                </button>
-
-                {#if targets?.carbsPerMealG}
-                  <div class="meal-meter">
-                    <Meter
-                      label="Carbs in this meal"
-                      value={t.carbsG / targets.carbsPerMealG}
-                      color={accent}
-                      note="{health.display('dietary_carbs', t.carbsG)} of {health.display(
+                    <span class="meal-macros">
+                      {health.display('dietary_energy', t.kcal)} · {health.display(
                         'dietary_carbs',
-                        targets.carbsPerMealG,
-                      )} per meal"
-                    />
-                  </div>
-                {/if}
-
-                <div class="meal-tools">
-                  <button
-                    class="link"
-                    aria-expanded={!!shown[meal.id]}
-                    onclick={() => void toggleResponse(meal)}
-                  >
-                    {shown[meal.id] ? 'Hide blood sugar' : 'Show blood sugar after this meal'}
-                  </button>
-                </div>
-
-                {#if shown[meal.id]}
-                  <div class="response">
-                    {#if loading[meal.id]}
-                      <Loading label="Reading the glucose around this meal…" />
-                    {:else}
-                      {@const r = responses[meal.id]}
-                      {#if !r || r.points.length === 0}
-                        <p class="quiet">There are no glucose readings around this meal.</p>
-                      {:else}
-                        <dl class="facts">
-                          {#if r.rise != null}
-                            <div>
-                              <dt>Rise</dt>
-                              <dd>+{health.display('blood_glucose', r.rise)}</dd>
-                            </div>
-                          {/if}
-                          {#if r.peak != null}
-                            <div>
-                              <dt>Peak</dt>
-                              <dd>
-                                {health.display(
-                                  'blood_glucose',
-                                  r.peak,
-                                )}{#if r.peakAfterMin != null},
-                                  {durationText(r.peakAfterMin)} after{/if}
-                              </dd>
-                            </div>
-                          {/if}
-                          {#if r.baseline != null}
-                            <div>
-                              <dt>Before the meal</dt>
-                              <dd>{health.display('blood_glucose', r.baseline)}</dd>
-                            </div>
-                          {/if}
-                          {#if r.peak != null}
-                            <div>
-                              <dt>Back to before</dt>
-                              <dd>
-                                {r.recoveredAfterMin != null
-                                  ? `${durationText(r.recoveredAfterMin)} after`
-                                  : 'not within 3 hours'}
-                              </dd>
-                            </div>
-                          {/if}
-                        </dl>
-                        <HealthLine
-                          series={r.points.map((p) => ({
-                            at: p.start,
-                            value: health.toDisplay('blood_glucose', p.value),
-                          }))}
-                          unit={glucoseUnit}
-                          color={accent}
-                          height={100}
-                          markers={[{ at: meal.at, label: slotName(meal.slot) }]}
-                        />
-                        <p class="foot">
-                          Three hours from the meal, {health.display('dietary_carbs', r.carbsG)} of carbs.
-                        </p>
+                        t.carbsG,
+                      )} carbs · {health.display('dietary_protein', t.proteinG)} protein · {health.display(
+                        'dietary_fat',
+                        t.fatG,
+                      )} fat
+                      {#if meal.items.some((i) => i.estimated)}
+                        · <span class="est">estimated</span>
                       {/if}
-                    {/if}
+                    </span>
+                  </button>
+
+                  {#if targets?.carbsPerMealG}
+                    <div class="meal-meter">
+                      <Meter
+                        label="Carbs in this meal"
+                        value={t.carbsG / targets.carbsPerMealG}
+                        color={accent}
+                        note="{health.display('dietary_carbs', t.carbsG)} of {health.display(
+                          'dietary_carbs',
+                          targets.carbsPerMealG,
+                        )} per meal"
+                      />
+                    </div>
+                  {/if}
+
+                  <div class="meal-tools">
+                    <button
+                      class="btn btn-sm btn-outline"
+                      aria-expanded={!!shown[meal.id]}
+                      onclick={() => void toggleResponse(meal)}
+                    >
+                      {shown[meal.id] ? 'Hide blood sugar' : 'Show blood sugar after this meal'}
+                    </button>
                   </div>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-    {/each}
+
+                  {#if shown[meal.id]}
+                    <div class="response">
+                      {#if loading[meal.id]}
+                        <Loading label="Reading the glucose around this meal…" />
+                      {:else}
+                        {@const r = responses[meal.id]}
+                        {#if !r || r.points.length === 0}
+                          <p class="quiet">There are no glucose readings around this meal.</p>
+                        {:else}
+                          <dl class="facts">
+                            {#if r.rise != null}
+                              <div>
+                                <dt>Rise</dt>
+                                <dd>+{health.display('blood_glucose', r.rise)}</dd>
+                              </div>
+                            {/if}
+                            {#if r.peak != null}
+                              <div>
+                                <dt>Peak</dt>
+                                <dd>
+                                  {health.display(
+                                    'blood_glucose',
+                                    r.peak,
+                                  )}{#if r.peakAfterMin != null},
+                                    {durationText(r.peakAfterMin)} after{/if}
+                                </dd>
+                              </div>
+                            {/if}
+                            {#if r.baseline != null}
+                              <div>
+                                <dt>Before the meal</dt>
+                                <dd>{health.display('blood_glucose', r.baseline)}</dd>
+                              </div>
+                            {/if}
+                            {#if r.peak != null}
+                              <div>
+                                <dt>Back to before</dt>
+                                <dd>
+                                  {r.recoveredAfterMin != null
+                                    ? `${durationText(r.recoveredAfterMin)} after`
+                                    : 'not within 3 hours'}
+                                </dd>
+                              </div>
+                            {/if}
+                          </dl>
+                          <HealthLine
+                            series={r.points.map((p) => ({
+                              at: p.start,
+                              value: health.toDisplay('blood_glucose', p.value),
+                            }))}
+                            unit={glucoseUnit}
+                            color={accent}
+                            height={100}
+                            markers={[{ at: meal.at, label: slotName(meal.slot) }]}
+                          />
+                          <p class="foot">
+                            Three hours from the meal, {health.display('dietary_carbs', r.carbsG)} of
+                            carbs.
+                          </p>
+                        {/if}
+                      {/if}
+                    </div>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/each}
+    </div>
 
     <!-- Vitamins and minerals -->
     <section class="card page-card" aria-labelledby="nut-micros">
@@ -745,10 +751,6 @@
     gap: var(--sp-4);
   }
 
-  .grow {
-    flex: 1;
-  }
-
   /* The stretch, between its two arrows, in the same rounded track as the
      filter chips so it reads as one control. */
   .days :global(.icon-button.back svg) {
@@ -788,9 +790,10 @@
   }
   .card-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-3);
+    gap: var(--sp-2) var(--sp-3);
   }
 
   .meters {
@@ -808,6 +811,7 @@
     color: var(--fg);
   }
   .plain-value {
+    --unit-size: 0.75em;
     font-size: var(--text-md);
     font-weight: 600;
     color: var(--fg);
@@ -830,22 +834,42 @@
     color: var(--fg-subtle);
   }
 
-  .link {
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    font-weight: 500;
+  /* The day's meals, a hairline between one and the next. */
+  .day-meals {
+    gap: 0;
+    padding-block: var(--sp-2);
   }
-  .link:hover {
-    text-decoration: underline;
+  .slot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding-block: var(--sp-3);
+    min-width: 0;
   }
-
-  .slot-head {
-    justify-content: flex-start;
+  .slot + .slot {
+    border-top: 1px solid var(--border);
   }
   /* A meal with nothing in it is one line: its name and the way to add it. */
-  .card.empty {
-    padding-block: var(--sp-1);
+  .slot.empty {
     gap: 0;
+    padding-block: var(--sp-2);
+  }
+  .empty h2 {
+    color: var(--fg-muted);
+  }
+  .slot-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+  }
+  .slot-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .slot-head .btn {
+    flex: none;
   }
   .slot-sum {
     font-size: var(--text-xs);
@@ -915,7 +939,8 @@
     max-width: 340px;
   }
   .meal-tools {
-    padding: 0 calc(var(--sp-2) + var(--sp-3)) var(--sp-1);
+    display: flex;
+    padding: var(--sp-1) calc(var(--sp-2) + var(--sp-3));
   }
 
   .response {
@@ -1093,24 +1118,14 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     The chart window's arrows and the links are a finger's size. */
+     The chart window's arrows and the buttons are a finger's size. */
   :global([data-phone]) .days {
     flex: 1 1 200px;
     justify-content: space-between;
   }
-  :global([data-phone]) .slot-head {
-    align-items: center;
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  :global([data-phone]) .slot-head .btn {
-    min-height: 40px;
-  }
-  :global([data-phone]) .link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-    margin-block: -10px;
+  :global([data-phone]) .slot-head .btn,
+  :global([data-phone]) .meal-tools .btn {
+    min-height: 44px;
   }
   :global([data-phone]) .meal-meter {
     max-width: none;

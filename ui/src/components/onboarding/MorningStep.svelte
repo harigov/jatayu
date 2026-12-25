@@ -5,6 +5,7 @@
   import { onMount } from 'svelte'
   import { api, mobileShell } from '../../lib/api'
   import { agent } from '../../lib/assistant/agent.svelte'
+  import { DEFAULT_HOUSE_RULES } from '../../lib/brief/brief'
   import { briefs } from '../../lib/brief/brief.svelte'
   import { timeOfDay } from '../../lib/format'
   import { errorMessage } from '../../lib/errors'
@@ -12,6 +13,10 @@
   import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
   import { app } from '../../lib/state.svelte'
   import { mayNotify } from '../../lib/ui/notify.svelte'
+  import type { HouseRules } from '../../lib/types'
+  import HouseRulesRows from '../brief/HouseRulesRows.svelte'
+  import Fold from '../settings/Fold.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import Stage from './Stage.svelte'
 
   let { done, skip, onback, at, of }: StepProps = $props()
@@ -37,6 +42,15 @@
   const here = app.remote ? 'your computer' : mobileShell ? 'this phone' : 'this computer'
   /** "07:30" as this person reads a clock. */
   const clock = (at: string) => timeOfDay(new Date(`2000-01-01T${at || '07:30'}`))
+  let rules = $state.raw<HouseRules>(DEFAULT_HOUSE_RULES)
+  /** Changed here, or read from what is kept: the defaults alone are not
+   *  written over rules that could not be read. */
+  let touched = false
+  let read = false
+  function change(patch: Partial<HouseRules>) {
+    touched = true
+    rules = { ...rules, ...patch }
+  }
   let busy = $state(false)
   let error = $state<string | null>(null)
 
@@ -45,6 +59,10 @@
     await Promise.all([briefs.start(), agent.loadSettings()])
     const routine = briefs.routineOf('morning')
     const hours = agent.settings?.quietHours
+    if (briefs.book) {
+      read = true
+      if (!touched) rules = $state.snapshot(briefs.book.rules)
+    }
     if (routine?.trigger.type === 'schedule' && routine.trigger.at) time = routine.trigger.at
     if (hours?.enabled) kept = { start: hours.start, end: hours.end }
     else if (routine) quiet = false
@@ -62,6 +80,8 @@
         ...settings,
         quietHours: { enabled: quiet, start: quietFrom, end: quietTo },
       })
+      // Optional, so never in the way of going on.
+      if (read || touched) await api.saveHouseRules(rules).catch(() => {})
       // Asked here, where the reason is on the screen. Without it the brief is
       // on Home all the same.
       void mayNotify()
@@ -87,7 +107,7 @@
 >
   <div class="row">
     <label for="fr-time">Ready at</label>
-    <input id="fr-time" class="field" type="time" bind:value={time} />
+    <TimeField id="fr-time" bind:value={time} />
   </div>
   <label class="check-row">
     <input type="checkbox" bind:checked={quiet} />
@@ -96,6 +116,14 @@
       <small>Notifications wait until morning. Change this in Settings → Notifications.</small>
     </span>
   </label>
+  <div class="set-card house">
+    <HouseRulesRows {rules} onchange={change} nested show="daysOff" />
+  </div>
+  <Fold label="A few more" class="extra">
+    <div class="set-card house">
+      <HouseRulesRows {rules} onchange={change} nested show="more" />
+    </div>
+  </Fold>
   {#snippet under()}
     If {here} is asleep at {clock(time)}, the brief is written when it wakes. After {clock(
       addMinutes(time, GRACE),
@@ -112,7 +140,17 @@
     min-height: 44px;
     margin-bottom: var(--sp-3);
   }
-  .row .field {
-    width: auto;
+  .row :global(.field) {
+    width: 9rem;
+  }
+  .house {
+    margin-top: var(--sp-4);
+    text-align: left;
+  }
+  :global(.fold.extra) {
+    margin-top: var(--sp-2);
+  }
+  :global(.fold.extra) .house {
+    margin-top: 0;
   }
 </style>

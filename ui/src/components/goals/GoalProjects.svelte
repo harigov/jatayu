@@ -8,11 +8,11 @@
   // "what am I doing about it" -- and the second is the question somebody
   // asks of a goal in the app where the work is done.
   //
-  // The goal's own fields that decide where it sits -- its area and its
-  // status -- are on the header, because moving a goal to another part of a
-  // life is a thing people do from where they are looking at it. Its targets,
-  // notes and horizon stay in the goals pane's rail, one click away, rather
-  // than being drawn twice.
+  // The goal has one row, with its name, and what can be done with it: its
+  // area and its status among them, because moving a goal to another part of
+  // a life is a thing people do from where they are looking at it. Its
+  // targets, notes and horizon stay in the goals pane's rail, one click away,
+  // rather than being drawn twice.
 
   import { DEFAULT_COLORS } from '../../lib/colors'
   import { focusOnMount } from '../../lib/ui/focus'
@@ -64,27 +64,9 @@
   )
 
   let draft = $state('')
-  let picking = $state('')
 
-  /**
-   * Move the goal to the area just picked, or put the select back if the
-   * save is refused -- it shows the pick before anything has been written.
-   */
-  async function moveTo(select: HTMLSelectElement) {
-    if (!goal || goal.areaId === select.value) return
-    if (!(await purpose.saveGoal({ ...$state.snapshot(goal), areaId: select.value }))) {
-      select.value = goal.areaId
-    }
-  }
-
-  async function setStatus(select: HTMLSelectElement) {
-    if (!goal || goal.status === select.value) return
-    const status = select.value as GoalStatus
-    if (!(await purpose.saveGoal({ ...$state.snapshot(goal), status }))) select.value = goal.status
-  }
-
-  // A phone's top bar has the goal's name, which the header is only drawn
-  // there to rename; what can be done with it is in the action pane.
+  // A phone's top bar has the goal's name; what can be done with it is in the
+  // action pane.
   inTopBar(() => (goal ? { title: goal.title, detail: summary, mark: area?.icon } : null))
 
   /** What can be done with the goal: finishing it, and the other states it can
@@ -96,6 +78,9 @@
     const done = now.status === 'done'
     const become = (status: GoalStatus) => purpose.saveGoal({ ...$state.snapshot(now), status })
     return {
+      // Beside a pointer the row is the goal's heading too.
+      title: area?.icon ? `${area.icon} ${now.title}` : now.title,
+      detail: now.status === 'active' ? summary : `${GOAL_STATUS_LABELS[now.status]} · ${summary}`,
       // A phone's way back is in its top bar.
       back: phone.on
         ? undefined
@@ -117,6 +102,13 @@
         })),
       voice: askByVoice(),
       actions: [
+        {
+          id: 'rename',
+          label: 'Rename',
+          icon: 'pencil',
+          disabled: !writable,
+          run: startRename,
+        },
         { id: 'details', label: 'Targets and notes', icon: 'target', run: openDetails },
         {
           id: 'area',
@@ -133,7 +125,6 @@
         },
       ],
       more: () => [
-        { label: 'Rename…', icon: 'pencil', disabled: !writable, run: startRename },
         { label: 'All goals', icon: 'layers', run: () => todo.setScope({ kind: 'goals' }) },
       ],
     }
@@ -174,11 +165,20 @@
   }
 
   async function fileHere(projectId: ProjectId) {
-    picking = ''
     const project = todo.projects.find((p) => p.id === projectId)
     if (!project) return
     await todo.saveProject({ ...$state.snapshot(project), purpose: { type: 'goal', id } })
     void purpose.refreshActivity()
+  }
+
+  function fileMenu(e: MouseEvent) {
+    menu.show(
+      e,
+      fileable.map((p) => ({
+        label: `${p.icon} ${p.name}${p.purpose ? ` (now under ${purpose.label(p.purpose)})` : ''}`,
+        run: () => fileHere(p.id),
+      })),
+    )
   }
 
   async function unfile(project: Project) {
@@ -225,7 +225,7 @@
   }
 </script>
 
-<div class="pane">
+<div class="pane column-page">
   {#if !goal}
     <!-- Deleted from another window, or a goal the vault no longer has. -->
     <EmptyState lead="This goal is gone">
@@ -235,172 +235,107 @@
     </EmptyState>
   {:else}
     <DetailShell {spec} label="Actions for this goal">
-      {#if !phone.on || renaming}
-        <header class="top" style:--dot={area?.color ?? 'var(--accent)'}>
-          <div class="pane-titles">
-            <h1 class="pane-title">
-              <span class="mark">
-                {#if area?.icon}{area.icon}{:else}<Icon name="target" size={15} />{/if}
-              </span>
-              {#if renaming}
-                <input
-                  class="titleedit"
-                  aria-label="Goal name"
-                  bind:value={renameDraft}
-                  use:focusOnMount
-                  onblur={commitRename}
-                  onkeydown={(e) => {
-                    if (e.key === 'Enter') void commitRename()
-                    if (e.key === 'Escape') renaming = false
-                  }}
-                />
-              {:else}
-                <button
-                  class="name"
-                  class:closed={goal.status === 'done' || goal.status === 'dropped'}
-                  title="Rename this goal"
-                  onclick={startRename}>{goal.title}</button
-                >
-              {/if}
-            </h1>
-            <span class="pane-sub desktop-only">{summary}</span>
-          </div>
-
-          <div class="tools desktop-only">
-            <!-- The goal's area, changed where the goal is being looked at. -->
-            <label class="pick">
-              <span class="dot" aria-hidden="true"></span>
-              <span class="sr-only">Area</span>
-              <select
-                class="select"
-                value={goal.areaId}
-                disabled={!app.status?.writable}
-                onchange={(e) => moveTo(e.currentTarget)}
-              >
-                {#if !area}
-                  <!-- An area that has gone -- a goal imported without one, or one
-                     whose area another device deleted. Said rather than shown as
-                     the first area, which would make that one unpickable. -->
-                  <option value={goal.areaId} disabled>No area</option>
-                {/if}
-                {#each areas as a (a.id)}
-                  <option value={a.id}>{a.name}{a.archived ? ' (retired)' : ''}</option>
-                {/each}
-              </select>
-            </label>
-            <label class="pick">
-              <span class="sr-only">Status</span>
-              <select
-                class="select"
-                value={goal.status}
-                disabled={!app.status?.writable}
-                onchange={(e) => setStatus(e.currentTarget)}
-              >
-                {#each GOAL_STATUSES as status (status)}
-                  <option value={status}>{GOAL_STATUS_LABELS[status]}</option>
-                {/each}
-              </select>
-            </label>
-          </div>
-        </header>
-      {/if}
-
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="scroll list" oncontextmenu={(e) => menu.show(e, paneMenu())}>
-        {#if filed.length === 0}
-          <p class="blank">
-            No projects are filed under this goal yet. Make one below, or file one you already have.
-            Everything in it then counts toward the goal.
-          </p>
-        {/if}
-
-        {#if live.length > 0}
-          <ul class="plain">
-            {#each live as p (p.id)}
-              {@const open = todo.openCount(p.id)}
-              <li>
-                <button
-                  class="prow"
-                  class:paused={p.status === 'paused'}
-                  onclick={() => todo.setScope({ kind: 'project', id: p.id })}
-                  oncontextmenu={(e) => menu.show(e, projectMenu(p))}
-                  title={p.notes || p.name}
-                >
-                  <span class="picon">{p.icon}</span>
-                  <span class="pname">{p.name}</span>
-                  {#if p.status === 'paused'}<span class="state">Paused</span>{/if}
-                  {#if p.filed?.outcome.type === 'filed' && p.filed.outcome.into.kind === 'goal' && p.filed.outcome.into.id === id}
-                    <span class="state quiet" title="Jatayu filed it here when the project was made"
-                      >filed for you</span
-                    >
-                  {/if}
-                  <span class="num">
-                    {open > 0 ? `${open} open` : 'Nothing open'}
-                  </span>
-                  <span class="pdot" style:--dot={p.color} aria-hidden="true"></span>
-                  <Icon name="chevron" size={13} />
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-
-        <div class="add">
-          <div class="adder">
-            <Icon name="plus" size={14} />
+        <div class="page-column projects">
+          {#if renaming}
             <input
-              class="newproject"
-              data-newgoal="project"
-              placeholder="A new project for {goal.title}…"
-              aria-label="New project under this goal"
-              disabled={!app.status?.writable}
-              bind:value={draft}
+              class="field titleedit"
+              aria-label="Goal name"
+              bind:value={renameDraft}
+              use:focusOnMount
+              onblur={commitRename}
               onkeydown={(e) => {
-                if (e.key === 'Enter') void addProject()
-                if (e.key === 'Escape') draft = ''
+                if (e.key === 'Enter') void commitRename()
+                if (e.key === 'Escape') renaming = false
               }}
             />
-          </div>
-          {#if fileable.length > 0}
-            <select
-              class="select"
-              aria-label="File a project you already have under this goal"
-              disabled={!app.status?.writable}
-              bind:value={picking}
-              onchange={() => fileHere(picking)}
-            >
-              <option value="">File a project here…</option>
-              {#each fileable as p (p.id)}
-                <option value={p.id}
-                  >{p.icon}
-                  {p.name}{p.purpose ? ` (now under ${purpose.label(p.purpose)})` : ''}</option
-                >
+          {/if}
+          {#if filed.length === 0}
+            <p class="blank">
+              No projects are filed under this goal yet. Make one below, or file one you already
+              have. Everything in it then counts toward the goal.
+            </p>
+          {/if}
+
+          {#if live.length > 0}
+            <ul class="plain">
+              {#each live as p (p.id)}
+                {@const open = todo.openCount(p.id)}
+                <li>
+                  <button
+                    class="prow"
+                    class:paused={p.status === 'paused'}
+                    onclick={() => todo.setScope({ kind: 'project', id: p.id })}
+                    oncontextmenu={(e) => menu.show(e, projectMenu(p))}
+                    title={p.notes || p.name}
+                  >
+                    <span class="picon">{p.icon}</span>
+                    <span class="pname">{p.name}</span>
+                    {#if p.status === 'paused'}<span class="state">Paused</span>{/if}
+                    {#if p.filed?.outcome.type === 'filed' && p.filed.outcome.into.kind === 'goal' && p.filed.outcome.into.id === id}
+                      <span
+                        class="state quiet"
+                        title="Jatayu filed it here when the project was made">filed for you</span
+                      >
+                    {/if}
+                    <span class="num">
+                      {open > 0 ? `${open} open` : 'Nothing open'}
+                    </span>
+                    <Icon name="chevron" size={13} />
+                  </button>
+                </li>
               {/each}
-            </select>
+            </ul>
+          {/if}
+
+          <div class="add">
+            <div class="adder">
+              <Icon name="plus" size={14} />
+              <input
+                class="newproject"
+                data-newgoal="project"
+                placeholder={phone.on ? 'A new project…' : `A new project for ${goal.title}…`}
+                aria-label="New project under this goal"
+                disabled={!app.status?.writable}
+                bind:value={draft}
+                onkeydown={(e) => {
+                  if (e.key === 'Enter') void addProject()
+                  if (e.key === 'Escape') draft = ''
+                }}
+              />
+            </div>
+            {#if fileable.length > 0}
+              <button
+                class="btn btn-sm btn-outline file"
+                data-menu-trigger
+                disabled={!app.status?.writable}
+                onclick={fileMenu}>File a project…</button
+              >
+            {/if}
+          </div>
+
+          {#if finished.length > 0}
+            <h2 class="eyebrow sub">Finished</h2>
+            <ul class="plain">
+              {#each finished as p (p.id)}
+                <li>
+                  <button
+                    class="prow closed"
+                    onclick={() => todo.setScope({ kind: 'project', id: p.id })}
+                    oncontextmenu={(e) => menu.show(e, projectMenu(p))}
+                    title={p.notes || p.name}
+                  >
+                    <span class="picon">{p.icon}</span>
+                    <span class="pname">{p.name}</span>
+                    <span class="state">{p.status === 'done' ? 'Done' : 'Archived'}</span>
+                    <Icon name="chevron" size={13} />
+                  </button>
+                </li>
+              {/each}
+            </ul>
           {/if}
         </div>
-
-        {#if finished.length > 0}
-          <h2 class="eyebrow sub">Finished</h2>
-          <ul class="plain">
-            {#each finished as p (p.id)}
-              <li>
-                <button
-                  class="prow closed"
-                  onclick={() => todo.setScope({ kind: 'project', id: p.id })}
-                  oncontextmenu={(e) => menu.show(e, projectMenu(p))}
-                  title={p.notes || p.name}
-                >
-                  <span class="picon">{p.icon}</span>
-                  <span class="pname">{p.name}</span>
-                  <span class="state">{p.status === 'done' ? 'Done' : 'Archived'}</span>
-                  <span class="pdot" style:--dot={p.color} aria-hidden="true"></span>
-                  <Icon name="chevron" size={13} />
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
       </div>
     </DetailShell>
   {/if}
@@ -417,94 +352,16 @@
     flex-direction: column;
   }
 
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    box-sizing: border-box;
-    max-width: calc(var(--page-w) + 2 * var(--sp-4));
-    height: var(--header-h);
-    padding: 0 var(--sp-4);
-    flex: none;
-  }
-  .pane-title {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .mark {
-    display: inline-flex;
-    font-size: var(--text-base);
-    line-height: 1;
-    color: var(--dot);
-  }
-  /* The name is a button so that it can be renamed in place; it reads as the heading. */
-  .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: inherit;
-    font: inherit;
-    letter-spacing: inherit;
-    text-align: left;
-    cursor: text;
-  }
-  .titleedit {
-    min-width: 0;
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--fg);
-    font: inherit;
-  }
-  .name.closed {
-    color: var(--fg-subtle);
-  }
-
-  .tools {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-    flex: none;
-  }
-  .pick {
-    display: inline-flex;
-    align-items: center;
-  }
-  .pick .dot {
-    width: 8px;
-    height: 8px;
-    margin-right: -2px;
-    border-radius: 50%;
-    background: var(--dot);
-  }
-
-  /* The header's small controls, round like the task pane's. */
-  .select {
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-2);
-    border: none;
-    border-radius: var(--radius-pill);
-    background: none;
-    font: inherit;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    cursor: pointer;
-  }
-  .select:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
   .list {
     flex: 1;
     min-width: 0;
-    padding: var(--sp-2) var(--sp-4) var(--sp-4);
   }
-  .list > :global(:not(.scrim, .sheet)) {
-    max-width: var(--page-w);
+  .page-column.projects {
+    gap: 0;
+  }
+  .titleedit {
+    flex: none;
+    margin-bottom: var(--sp-3);
   }
 
   .plain {
@@ -558,14 +415,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .pdot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--dot);
-  }
-
   .num {
     flex: none;
     color: var(--fg-subtle);
@@ -621,6 +470,7 @@
     color: var(--fg);
     font: inherit;
     font-size: var(--text-base);
+    text-overflow: ellipsis;
   }
   .newproject::placeholder {
     color: var(--fg-subtle);
@@ -633,9 +483,8 @@
     border-color: var(--accent);
     background: var(--bg-raised);
   }
-  .add .select {
+  .file {
     flex: none;
-    max-width: 16rem;
   }
 
   .sub {
@@ -653,14 +502,6 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  :global([data-phone]) .select {
-    height: 40px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-base);
-  }
-  :global([data-phone]) .list {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-  }
   :global([data-phone]) .prow {
     min-height: 48px;
     padding: 0 var(--sp-2);
@@ -674,14 +515,10 @@
   :global([data-phone]) .adder {
     flex: 1 1 100%;
   }
-  :global([data-phone]) .add .select {
-    flex: 1 1 100%;
-    min-width: 0;
-    width: 100%;
-    max-width: none;
+  :global([data-phone]) .file {
+    /* On its own line it starts with the page, not out where the row fills do. */
+    margin-left: var(--sp-2);
     height: 44px;
-    border-radius: var(--radius);
-    background: var(--bg-hover);
   }
   :global([data-phone]) .num,
   :global([data-phone]) .state {

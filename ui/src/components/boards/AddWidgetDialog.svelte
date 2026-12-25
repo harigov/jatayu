@@ -23,14 +23,18 @@
     type Widget,
     type WidgetType,
   } from '../../lib/boards/dashboard'
+  import { customCards } from '../../lib/boards/custom-cards.svelte'
   import { widgetShown } from '../../lib/overview/overview.svelte'
+  import type { CustomCardId } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
   const {
     section,
     widgets,
     onpick,
+    onwrite,
     onclose,
   }: {
     /** Whose cards to offer: an app’s page offers that app’s, Home
@@ -38,7 +42,10 @@
     section: Section | null
     /** What is on the page now, for the counts. */
     widgets: Widget[]
-    onpick: (type: WidgetType) => void
+    /** `subject` is which custom card, when it is one. */
+    onpick: (type: WidgetType, subject?: string) => void
+    /** Open the editor: for a new custom card (`null`), or for one there is. */
+    onwrite: (id: CustomCardId | null) => void
     onclose: () => void
   } = $props()
 
@@ -51,6 +58,12 @@
     return out
   })
 
+  // The person's own cards, first and by name: the catalogue's one entry for
+  // all of them is not a card anybody could pick.
+  void customCards.ensure()
+  const onPage = (id: CustomCardId) =>
+    widgets.filter((w) => w.type === 'custom' && w.subject === id).length
+
   /**
    * Whether this device can draw the card at all. A card for an app the
    * backend does not keep would only ever say it is not available, so it is
@@ -59,7 +72,7 @@
    * it needs routines.
    */
   function offered(type: WidgetType): boolean {
-    return offeredOn(type, section) && widgetShown(type)
+    return type !== 'custom' && offeredOn(type, section) && widgetShown(type)
   }
 
   const byGroup = $derived(
@@ -75,6 +88,44 @@
     Pick a card, then choose where on the page it goes. The page is the same on all your devices.
   </p>
   <div class="groups">
+    {#if customCards.supported}
+      <section>
+        <h3 class="eyebrow">Your own</h3>
+        <div class="tiles">
+          {#each customCards.cards as { card } (card.id)}
+            {@const on = onPage(card.id)}
+            <div class="own">
+              <button class="tile" onclick={() => onpick('custom', card.id)}>
+                <span class="top">
+                  <span class="icon"><Icon name="image" size={15} /></span>
+                  <span class="name">{card.name}</span>
+                </span>
+                <span class="meta">
+                  <span>Custom card</span>
+                  {#if on > 0}
+                    <span class="count"><Icon name="check" size={12} />{on} on the page</span>
+                  {/if}
+                </span>
+              </button>
+              <IconButton
+                size="small"
+                icon="pencil"
+                label="Edit {card.name}"
+                onclick={() => onwrite(card.id)}
+              />
+            </div>
+          {/each}
+          <button class="tile" onclick={() => onwrite(null)}>
+            <span class="top">
+              <span class="icon"><Icon name="plus" size={15} /></span>
+              <span class="name">New custom card</span>
+            </span>
+            <span class="note">A quote, a picture or anything else you make with HTML and CSS.</span
+            >
+          </button>
+        </div>
+      </section>
+    {/if}
     {#each byGroup as section (section.group)}
       <section>
         <h3 class="eyebrow">{section.group}</h3>
@@ -132,6 +183,24 @@
   }
   .tile:hover {
     background: var(--bg-active);
+  }
+
+  /* The edit button beside the tile, over its corner: a button cannot hold
+     another. */
+  .own {
+    position: relative;
+    display: grid;
+  }
+  .own :global(.icon-button) {
+    position: absolute;
+    top: var(--sp-2);
+    right: var(--sp-2);
+  }
+  .own .top {
+    padding-right: var(--sp-6);
+  }
+  .own .meta {
+    margin-top: auto;
   }
 
   .top {

@@ -1,0 +1,1210 @@
+{
+ "areas": [
+  {
+   "id": "a-casa",
+   "name": "Casa Costa",
+   "notes": ""
+  },
+  {
+   "id": "a-family",
+   "name": "Family",
+   "notes": "Lu, Bia"
+  }
+ ],
+ "goals": [
+  {
+   "id": "g-lease",
+   "area": "a-casa",
+   "title": "Sign a lease I can live with",
+   "why": "18% would eat the whole winter",
+   "notes": "",
+   "by": "2026-11-24",
+   "attention": "push"
+  },
+  {
+   "id": "g-inspect",
+   "area": "a-casa",
+   "title": "Pass the inspection on the 19th",
+   "why": "I am not having a paper on my door",
+   "notes": "",
+   "by": "2026-11-19",
+   "attention": "push"
+  },
+  {
+   "id": "g-night",
+   "area": "a-family",
+   "title": "One night off a week with the family",
+   "why": "Bia leaves in August",
+   "notes": "Wednesdays, Kayla closes. Did it once since September.",
+   "by": null,
+   "attention": "nudge"
+  },
+  {
+   "id": "g-parties",
+   "area": "a-casa",
+   "title": "Fill December with good parties",
+   "why": "December pays for January",
+   "notes": "",
+   "by": "2026-12-23",
+   "attention": "nudge"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p-fridge",
+   "name": "Walk-in and re-inspection",
+   "goal": "g-inspect",
+   "area": null,
+   "notes": "Coolworks: evaporator fan motor, $1,385",
+   "due": "2026-11-19"
+  },
+  {
+   "id": "p-lease",
+   "name": "Lease renewal",
+   "goal": "g-lease",
+   "area": null,
+   "notes": "",
+   "due": "2026-11-24"
+  },
+  {
+   "id": "p-parties",
+   "name": "Holiday parties",
+   "goal": "g-parties",
+   "area": null,
+   "notes": "",
+   "due": null
+  }
+ ],
+ "tasks": [
+  {
+   "id": "t-coolworks",
+   "title": "Get Coolworks in before inspection",
+   "notes": "part ordered monday. no day yet",
+   "priority": "urgent",
+   "tags": [],
+   "created": "2026-11-09T11:20",
+   "done": null,
+   "due": "2026-11-17",
+   "project": "p-fridge"
+  },
+  {
+   "id": "t-temps",
+   "title": "Walk-in temp AM and PM, write it down",
+   "notes": "",
+   "priority": "high",
+   "tags": [],
+   "created": "2026-11-05T11:30",
+   "done": null,
+   "due": "2026-11-19",
+   "project": "p-fridge"
+  },
+  {
+   "id": "t-seal",
+   "title": "Door seal on walk-in, ask Mickey",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-11-06T16:10",
+   "done": null,
+   "project": "p-fridge"
+  },
+  {
+   "id": "t-thermo",
+   "title": "Buy 2 new fridge thermometers",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-11-05T11:35",
+   "done": "2026-11-13T10:40",
+   "due": "2026-11-13",
+   "project": "p-fridge"
+  },
+  {
+   "id": "t-handler",
+   "title": "Wilmer food handler card",
+   "notes": "inspector asked about it too",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-10-19T14:00",
+   "done": null,
+   "due": "2026-11-13",
+   "project": "p-fridge"
+  },
+  {
+   "id": "t-cert",
+   "title": "Send Stuart the insurance certificate",
+   "notes": "",
+   "priority": "high",
+   "tags": [],
+   "created": "2026-11-09T12:30",
+   "done": null,
+   "due": "2026-11-20",
+   "goal": "g-lease"
+  },
+  {
+   "id": "t-glenn",
+   "title": "Ask Glenn for certificate",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-11-09T12:31",
+   "done": "2026-11-10T09:12",
+   "due": "2026-11-10"
+  },
+  {
+   "id": "t-lease",
+   "title": "Answer Stuart on the lease",
+   "notes": "",
+   "priority": "high",
+   "tags": [],
+   "created": "2026-11-04T18:00",
+   "done": null,
+   "due": "2026-11-24",
+   "project": "p-lease"
+  },
+  {
+   "id": "t-lawyer",
+   "title": "Ask Luciana's friend the lawyer to look at the renewal",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-06T09:00",
+   "done": null,
+   "due": "2026-11-16",
+   "project": "p-lease"
+  },
+  {
+   "id": "t-tax",
+   "title": "Tell Marlene what we can put in",
+   "notes": "",
+   "priority": "urgent",
+   "tags": [],
+   "created": "2026-11-13T18:05",
+   "done": null,
+   "due": "2026-11-18",
+   "area": "a-casa"
+  },
+  {
+   "id": "t-credit",
+   "title": "Get credit from Tony, 2 cases",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-10T10:15",
+   "done": null,
+   "due": "2026-11-20",
+   "area": "a-casa"
+  },
+  {
+   "id": "t-deborah",
+   "title": "Answer Deborah (4 questions)",
+   "notes": "",
+   "priority": "high",
+   "tags": [],
+   "created": "2026-11-12T22:30",
+   "done": null,
+   "due": "2026-11-16",
+   "project": "p-parties"
+  },
+  {
+   "id": "t-corkage",
+   "title": "Decide corkage. Luciana keeps asking",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-10-06T16:00",
+   "done": null,
+   "project": "p-parties"
+  },
+  {
+   "id": "t-xmasmenu",
+   "title": "Christmas party menu, print it",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-10-21T10:00",
+   "done": null,
+   "due": "2026-11-30",
+   "project": "p-parties"
+  },
+  {
+   "id": "t-wine",
+   "title": "Alvarinho for the 12th",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-11-05T08:40",
+   "done": null,
+   "due": "2026-11-27",
+   "project": "p-parties"
+  },
+  {
+   "id": "t-rota",
+   "title": "Rota for Thanksgiving week",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-08T23:00",
+   "done": null,
+   "due": "2026-11-18",
+   "area": "a-casa"
+  },
+  {
+   "id": "t-sign",
+   "title": "Sign for the door, closed Thanksgiving",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-11-10T16:00",
+   "done": null,
+   "due": "2026-11-20",
+   "area": "a-casa"
+  },
+  {
+   "id": "t-knives",
+   "title": "Knives to the sharpener",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-11-10T16:05",
+   "done": "2026-11-12T11:00",
+   "due": "2026-11-12",
+   "area": "a-casa"
+  },
+  {
+   "id": "t-gas",
+   "title": "Pay Essex Power bill",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-11-03T09:00",
+   "done": "2026-11-16T10:20",
+   "due": "2026-11-16",
+   "area": "a-casa"
+  },
+  {
+   "id": "t-linen",
+   "title": "Check the linen invoice, credit for stains",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-10-23T10:00",
+   "done": "2026-11-12T15:30",
+   "due": "2026-11-06",
+   "area": "a-casa"
+  },
+  {
+   "id": "t-backdoor",
+   "title": "Fix the closer on the back door",
+   "notes": "",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-10-02T23:10",
+   "done": null,
+   "area": "a-casa"
+  },
+  {
+   "id": "t-essay",
+   "title": "Read Bia's essay",
+   "notes": "",
+   "priority": "medium",
+   "tags": [],
+   "created": "2026-11-16T07:45",
+   "done": null,
+   "due": "2026-11-17",
+   "area": "a-family"
+  },
+  {
+   "id": "t-flights",
+   "title": "Look at flights for Christmas?",
+   "notes": "depends on Bia and on money",
+   "priority": "none",
+   "tags": [],
+   "created": "2026-10-28T23:30",
+   "done": null,
+   "area": "a-family"
+  },
+  {
+   "id": "t-anniv",
+   "title": "Book a table for me and Lu, Wednesday December 2",
+   "notes": "Not ours. Somewhere with a tablecloth that is not my problem.",
+   "due": "2026-11-25",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-family",
+   "created": "2026-11-04T23:20",
+   "done": null
+  },
+  {
+   "id": "t-van",
+   "title": "Van inspection sticker runs out end of November",
+   "notes": "",
+   "due": "2026-11-30",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-casa",
+   "created": "2026-11-02T09:15",
+   "done": null
+  },
+  {
+   "id": "t-tia",
+   "title": "Send Tia Fernanda something for her birthday",
+   "notes": "10 December. The post to Aveiro takes two weeks.",
+   "due": "2026-11-27",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-family",
+   "created": "2026-11-08T08:10",
+   "done": null
+  },
+  {
+   "id": "t-laptop",
+   "title": "Bia's Christmas present, the laptop for college? Ask Lu",
+   "notes": "",
+   "due": "2026-12-14",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-family",
+   "created": "2026-11-08T23:45",
+   "done": null
+  }
+ ],
+ "calendars": [
+  {
+   "id": "cal",
+   "name": "Calendar",
+   "account": "casa"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in the United States",
+   "feed": true
+  },
+  {
+   "id": "school",
+   "name": "Harborview Prep",
+   "feed": true
+  }
+ ],
+ "events": [
+  {
+   "id": "dinner-03",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-03T17:00",
+   "end": "2026-11-03T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-04",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-04T17:00",
+   "end": "2026-11-04T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-05",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-05T17:00",
+   "end": "2026-11-05T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-06",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-06T17:00",
+   "end": "2026-11-06T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-07",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-07T17:00",
+   "end": "2026-11-07T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-08",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-08T17:00",
+   "end": "2026-11-08T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-10",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-10T17:00",
+   "end": "2026-11-10T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-11",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-11T17:00",
+   "end": "2026-11-11T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-12",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-12T17:00",
+   "end": "2026-11-12T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-13",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-13T17:00",
+   "end": "2026-11-13T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-14",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-14T17:00",
+   "end": "2026-11-14T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-15",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-15T17:00",
+   "end": "2026-11-15T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-17",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-17T17:00",
+   "end": "2026-11-17T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-19",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-19T17:00",
+   "end": "2026-11-19T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-20",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-20T17:00",
+   "end": "2026-11-20T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-21",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-21T17:00",
+   "end": "2026-11-21T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-22",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-22T17:00",
+   "end": "2026-11-22T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-24",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-24T17:00",
+   "end": "2026-11-24T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-25",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-25T17:00",
+   "end": "2026-11-25T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-27",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-27T17:00",
+   "end": "2026-11-27T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-28",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-28T17:00",
+   "end": "2026-11-28T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dinner-29",
+   "calendar": "cal",
+   "title": "Dinner service",
+   "start": "2026-11-29T17:00",
+   "end": "2026-11-29T22:00",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-06",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-06T12:00",
+   "end": "2026-11-06T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-07",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-07T12:00",
+   "end": "2026-11-07T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-08",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-08T12:00",
+   "end": "2026-11-08T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-13",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-13T12:00",
+   "end": "2026-11-13T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-14",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-14T12:00",
+   "end": "2026-11-14T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-15",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-15T12:00",
+   "end": "2026-11-15T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-20",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-20T12:00",
+   "end": "2026-11-20T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-21",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-21T12:00",
+   "end": "2026-11-21T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-22",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-22T12:00",
+   "end": "2026-11-22T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-27",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-27T12:00",
+   "end": "2026-11-27T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-28",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-28T12:00",
+   "end": "2026-11-28T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-29",
+   "calendar": "cal",
+   "title": "Lunch service",
+   "start": "2026-11-29T12:00",
+   "end": "2026-11-29T14:30",
+   "location": "Casa Costa",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "marlene-nov2",
+   "calendar": "cal",
+   "title": "Marlene, October books",
+   "start": "2026-11-02T10:00",
+   "end": "2026-11-02T11:00",
+   "location": "Getz Accounting",
+   "with": [
+    "marlene"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "inspect-1",
+   "calendar": "cal",
+   "title": "Health inspection",
+   "start": "2026-11-05T10:00",
+   "end": "2026-11-05T11:00",
+   "location": "Casa Costa",
+   "with": [
+    "inspector"
+   ],
+   "organizer": "inspector",
+   "response": "accepted"
+  },
+  {
+   "id": "coolworks-1",
+   "calendar": "cal",
+   "title": "Coolworks, look at walk-in",
+   "start": "2026-11-06T15:00",
+   "end": "2026-11-06T16:00",
+   "location": "Casa Costa",
+   "with": [
+    "mickey"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "lunch-mother",
+   "calendar": "cal",
+   "title": "Lunch at Luciana's mother",
+   "start": "2026-11-09T13:00",
+   "end": "2026-11-09T15:00",
+   "location": "Kearny",
+   "with": [
+    "luciana",
+    "bia"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "staff-nov10",
+   "calendar": "cal",
+   "title": "Kitchen and floor meeting",
+   "start": "2026-11-10T15:00",
+   "end": "2026-11-10T16:00",
+   "location": "Casa Costa",
+   "with": [
+    "ze",
+    "kayla"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "stock-nov16",
+   "calendar": "cal",
+   "title": "Stock count with Zé",
+   "start": "2026-11-16T14:00",
+   "end": "2026-11-16T16:00",
+   "location": "Casa Costa",
+   "with": [
+    "ze"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "night-off",
+   "calendar": "cal",
+   "title": "Night off, dinner at home (Kayla closes)",
+   "start": "2026-11-18T17:00",
+   "end": "2026-11-18T22:00",
+   "location": "Home",
+   "with": [
+    "luciana",
+    "bia"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "inspect-2",
+   "calendar": "cal",
+   "title": "Health re-inspection",
+   "start": "2026-11-19T10:00",
+   "end": "2026-11-19T11:00",
+   "location": "Casa Costa",
+   "with": [
+    "inspector"
+   ],
+   "organizer": "inspector",
+   "response": "accepted",
+   "description": "Walk-in cooler must hold 41F or below. Temperature log to be available."
+  },
+  {
+   "id": "school-23",
+   "calendar": "cal",
+   "title": "College planning meeting, Bia",
+   "start": "2026-11-23T18:00",
+   "end": "2026-11-23T19:00",
+   "location": "Harborview Prep, room 114",
+   "with": [
+    "luciana",
+    "bia",
+    "dubrow"
+   ],
+   "organizer": "dubrow",
+   "response": "accepted"
+  },
+  {
+   "id": "thanksgiving",
+   "calendar": "cal",
+   "title": "Closed for Thanksgiving",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true,
+   "location": "",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "tasting",
+   "calendar": "cal",
+   "title": "Tasting with Deborah Lyons",
+   "start": "2026-11-27T11:00",
+   "end": "2026-11-27T12:00",
+   "location": "Casa Costa",
+   "with": [
+    "deborah",
+    "ze"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "joana-off",
+   "calendar": "cal",
+   "title": "Joana off",
+   "start": "2026-11-28",
+   "end": "2026-11-28",
+   "all_day": true,
+   "location": "",
+   "with": [
+    "joana"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "dante-off",
+   "calendar": "cal",
+   "title": "Dante off",
+   "start": "2026-11-28",
+   "end": "2026-11-28",
+   "all_day": true,
+   "location": "",
+   "with": [
+    "dante"
+   ],
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "ferreira",
+   "calendar": "cal",
+   "title": "Ferreira christening, 24 people",
+   "start": "2026-11-28T18:30",
+   "end": "2026-11-28T22:00",
+   "location": "Casa Costa, back room",
+   "organizer": "me",
+   "response": "accepted"
+  },
+  {
+   "id": "party-dec12",
+   "calendar": "cal",
+   "title": "Deborah Lyons party, 60 people",
+   "start": "2026-12-12T18:00",
+   "end": "2026-12-12T23:00",
+   "location": "Casa Costa",
+   "with": [
+    "deborah"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": "Private party, the whole restaurant including the back room. Nobody else booked that night."
+  },
+  {
+   "id": "hol1",
+   "calendar": "holidays",
+   "title": "Thanksgiving Day",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol2",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol3",
+   "calendar": "holidays",
+   "title": "Immaculate Conception",
+   "start": "2026-12-08",
+   "end": "2026-12-08",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol4",
+   "calendar": "holidays",
+   "title": "Christmas Eve",
+   "start": "2026-12-24",
+   "end": "2026-12-24",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol5",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol6",
+   "calendar": "holidays",
+   "title": "New Year's Eve",
+   "start": "2026-12-31",
+   "end": "2026-12-31",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol7",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol8",
+   "calendar": "holidays",
+   "title": "Epiphany",
+   "start": "2027-01-06",
+   "end": "2027-01-06",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch1",
+   "calendar": "school",
+   "title": "No classes",
+   "start": "2026-11-26",
+   "end": "2026-11-27",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch2",
+   "calendar": "school",
+   "title": "Winter concert, 7 PM in the gymnasium",
+   "start": "2026-12-17",
+   "end": "2026-12-17",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch3",
+   "calendar": "school",
+   "title": "Early dismissal before winter break",
+   "start": "2026-12-23",
+   "end": "2026-12-23",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch4",
+   "calendar": "school",
+   "title": "Classes resume",
+   "start": "2027-01-04",
+   "end": "2027-01-04",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "mass-pai",
+   "calendar": "cal",
+   "title": "Mass for my father, seven years",
+   "start": "2026-11-22T09:30",
+   "end": "2026-11-22T10:30",
+   "location": "St. Isabel's, Wilson Avenue",
+   "with": [
+    "luciana",
+    "bia"
+   ],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  }
+ ],
+ "blocks": [
+  {
+   "id": "b1",
+   "title": "Paperwork: lease, Marlene",
+   "start": "2026-11-16T10:30",
+   "minutes": 90,
+   "task": "t-lease"
+  },
+  {
+   "id": "b2",
+   "title": "Clear out walk-in, look at door seal",
+   "start": "2026-11-18T09:00",
+   "minutes": 60,
+   "task": "t-seal"
+  },
+  {
+   "id": "b3",
+   "title": "Bia's essay, sit down with it",
+   "start": "2026-11-17T15:00",
+   "minutes": 30,
+   "task": "t-essay"
+  },
+  {
+   "id": "b4",
+   "title": "Invoices",
+   "start": "2026-11-20T09:30",
+   "minutes": 60,
+   "task": null
+  }
+ ],
+ "notes": [
+  {
+   "id": "n-temps",
+   "title": "Walk-in temps",
+   "created": "2026-11-05T11:40",
+   "body": "Must be 41 or under.\n\n- Nov 5 inspector got 46\n- Nov 9 43 / 44\n- Nov 11 42 / 44\n- Nov 13 44 / 45\n- Nov 14 42 / 43"
+  },
+  {
+   "id": "n-temps2",
+   "title": "Walk-in temps, page 2",
+   "created": "2026-11-16T18:20",
+   "body": "- Nov 15 43 / 44\n- Nov 16 43 / 45"
+  },
+  {
+   "id": "n-lease",
+   "title": "Lease",
+   "created": "2026-11-06T23:15",
+   "body": "Now $6,500. Ends Feb 28 2027.\nThey want $7,670 (18%).\n\nTalked to Lu: most we can do is $7,100, and only with 5 years. Do NOT say the number first. Ask for 8% and who pays the walk-in type repairs."
+  },
+  {
+   "id": "n-deborah",
+   "title": "Deborah, Dec 12",
+   "created": "2026-11-03T16:00",
+   "body": "60 people. $68 a head = $4,080. Deposit 25% = $1,020.\nTasting Fri Nov 27 11:00.\n\nCorkage: we never set one. Ask Lu."
+  },
+  {
+   "id": "n-tax",
+   "title": "Sales tax (Marlene)",
+   "created": "2026-11-13T18:10",
+   "body": "Sept 6,840\nOct 7,215\ntotal 14,055 + penalty\n\nMarlene wants an answer Wed. Not for anybody else."
+  },
+  {
+   "id": "n-28",
+   "title": "Saturday Nov 28",
+   "created": "2026-11-10T16:20",
+   "body": "Joana off, Dante off (both asked in October).\nFerreira christening 24, back room, 6:30.\nNobody else off that night."
+  },
+  {
+   "id": "n-xmas",
+   "title": "Christmas",
+   "created": "2026-11-08T23:40",
+   "body": "Paulo asking. Dont know. Bia has applications till Jan, Lu wants to see her mother here. Decide after Thanksgiving."
+  },
+  {
+   "id": "n-pai",
+   "title": "Pai, 22 November",
+   "body": "Sunday the 22nd is seven years. Mass at 9:30 at St. Isabel's, leave the house at 9:00. Lu and Bia come, Lu has the flowers.\n\nZé opens for lunch. I go in after.",
+   "created": "2026-11-01T23:30"
+  }
+ ],
+ "meeting_notes": [
+  {
+   "id": "m1",
+   "event": "inspect-1",
+   "body": "Abernathy. Walk-in 46F, has to be 41 or less. Everything else ok except Wilmer's food handler card not on the wall.\n\n## Next steps\n- Fridge serviced\n- Log temps twice a day, she wants to see it\n- Re-inspection Thu Nov 19 10:00"
+  },
+  {
+   "id": "m2",
+   "event": "staff-nov10",
+   "body": "Zé: walk-in door doesnt close right, fish on the bottom shelf only. Kayla: two off on the 28th already (Joana, Dante). Thanksgiving closed. Kayla closes Wednesdays.\n\n## Next steps\n- Rafa: chase Coolworks\n- Kayla: draft Thanksgiving week rota with Zé\n- Zé: Christmas menu dessert"
+  }
+ ],
+ "plans": [
+  {
+   "period": "week",
+   "day": "2026-11-16",
+   "body": "- fridge done before thursday\n- answer Deborah\n- Stuart, dont give the number\n- Marlene by wed\n- home wednesday night",
+   "agreed": true
+  }
+ ]
+}

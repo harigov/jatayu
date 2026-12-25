@@ -2,7 +2,7 @@
   // Words. `onchange` is told once they are typed (on leaving the box, or
   // Enter in a one-line one); a page with a Save of its own uses `oninput`.
 
-  import type { FullAutoFill } from 'svelte/elements'
+  import type { FullAutoFill, HTMLInputAttributes } from 'svelte/elements'
   import SettingRow from './SettingRow.svelte'
 
   let {
@@ -15,6 +15,8 @@
     placeholder,
     maxlength,
     autocomplete = 'off',
+    autocapitalize,
+    enterkeyhint,
     disabled = false,
     child = false,
     inline = false,
@@ -25,15 +27,18 @@
     hint?: string | null
     info?: string | null
     value: string
-    type?: 'text' | 'email' | 'url' | 'date' | 'time'
+    type?: 'text' | 'email' | 'url'
     /** More than one is a box of that many lines. */
     lines?: number
     placeholder?: string
     maxlength?: number
     autocomplete?: FullAutoFill
+    /** What a phone's keyboard does: capitals, and what its Return key says. */
+    autocapitalize?: HTMLInputAttributes['autocapitalize']
+    enterkeyhint?: HTMLInputAttributes['enterkeyhint']
     disabled?: boolean
     child?: boolean
-    /** Beside its name rather than under it: a date, a time, a short word. */
+    /** Beside its name rather than under it: a short word. */
     inline?: boolean
     onchange?: (value: string) => unknown
     oninput?: (value: string) => unknown
@@ -43,16 +48,7 @@
   const describedby = $derived(hint ? `${id}-hint` : undefined)
 </script>
 
-<SettingRow
-  {label}
-  {hint}
-  {info}
-  for={id}
-  hintId="{id}-hint"
-  {disabled}
-  {child}
-  stack={!inline && type !== 'date' && type !== 'time'}
->
+<SettingRow {label} {hint} {info} for={id} hintId="{id}-hint" {disabled} {child} stack={!inline}>
   {#if lines > 1}
     <textarea
       {id}
@@ -75,6 +71,8 @@
       {placeholder}
       {maxlength}
       {autocomplete}
+      {autocapitalize}
+      {enterkeyhint}
       spellcheck="false"
       {disabled}
       {value}

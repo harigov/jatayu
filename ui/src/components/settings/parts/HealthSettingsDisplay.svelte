@@ -4,12 +4,15 @@
   //
   //   Units        Storage is always in one unit (kg, metres, kcal, mg/dL);
   //                this only changes what is drawn and what a typed number is
-  //                taken to mean.
+  //                taken to mean. One question, US or metric; the separate
+  //                rows show only for a mix of one's own, and glucose always
+  //                has its own because it follows neither.
   //   Food lookup  a key for the USDA's FoodData Central, held here as Money
   //                holds Plaid's: typed into a `SecretRow`, sent once, the
   //                field emptied whatever the answer, and only the last
   //                characters ever shown.
 
+  import { unitSystem, withSystem, type UnitSystem } from '../../../lib/health/health'
   import { health } from '../../../lib/health/health.svelte'
   import { openExternal } from '../../../lib/shell/open-external'
   import type { HealthUnits } from '../../../lib/types'
@@ -28,19 +31,23 @@
 
   // ── units ─────────────────────────────────────────────────────────────
 
-  const UNITS: {
+  interface UnitRow {
     key: keyof HealthUnits
     label: string
     options: { value: string; label: string }[]
-  }[] = [
-    {
-      key: 'glucose',
-      label: 'Blood glucose',
-      options: [
-        { value: 'mg/dL', label: 'mg/dL' },
-        { value: 'mmol/L', label: 'mmol/L' },
-      ],
-    },
+  }
+
+  const GLUCOSE: UnitRow = {
+    key: 'glucose',
+    label: 'Blood glucose',
+    options: [
+      { value: 'mg/dL', label: 'mg/dL' },
+      { value: 'mmol/L', label: 'mmol/L' },
+    ],
+  }
+
+  /** What "My own mix" chooses one at a time. */
+  const UNITS: UnitRow[] = [
     {
       key: 'weight',
       label: 'Weight',
@@ -58,14 +65,6 @@
       ],
     },
     {
-      key: 'energy',
-      label: 'Energy',
-      options: [
-        { value: 'kcal', label: 'Calories (kcal)' },
-        { value: 'kJ', label: 'Kilojoules (kJ)' },
-      ],
-    },
-    {
       key: 'temperature',
       label: 'Temperature',
       options: [
@@ -78,14 +77,35 @@
       label: 'Height and length',
       options: [
         { value: 'cm', label: 'Centimeters (cm)' },
-        { value: 'in', label: 'Inches (in)' },
+        { value: 'in', label: 'Feet and inches' },
+      ],
+    },
+    {
+      key: 'energy',
+      label: 'Energy',
+      options: [
+        { value: 'kcal', label: 'Calories' },
+        { value: 'kJ', label: 'Kilojoules' },
       ],
     },
   ]
 
+  /** "My own mix" was picked, which changes nothing stored until a row does. */
+  let mixing = $state(false)
+  const system = $derived<UnitSystem>(!settings || mixing ? 'own' : unitSystem(settings.units))
+
+  function setSystem(next: UnitSystem) {
+    mixing = next === 'own'
+    const current = health.settings
+    if (!current || next === 'own') return
+    health.patchSettings({ units: withSystem(current.units, next) })
+  }
+
   function setUnit(key: keyof HealthUnits, value: string) {
     const current = health.settings
     if (!current) return
+    // A change to one row keeps the rows open, though it may now match US or metric.
+    if (key !== 'glucose') mixing = true
     health.patchSettings({ units: { ...current.units, [key]: value } })
   }
 
@@ -112,7 +132,22 @@
     title="Units"
     note="Only how numbers are shown. What was recorded never changes."
   >
-    {#each UNITS as u (u.key)}
+    <ChoiceRow
+      label="Units"
+      hint={system === 'us'
+        ? 'Pounds, miles, °F, feet and inches.'
+        : system === 'metric'
+          ? 'Kilograms, kilometers, °C, centimeters.'
+          : null}
+      value={system}
+      options={[
+        { value: 'us', label: 'US' },
+        { value: 'metric', label: 'Metric' },
+        { value: 'own', label: 'My own mix' },
+      ]}
+      onchange={setSystem}
+    />
+    {#each system === 'own' ? [...UNITS, GLUCOSE] : [GLUCOSE] as u (u.key)}
       <ChoiceRow
         label={u.label}
         value={settings.units[u.key]}

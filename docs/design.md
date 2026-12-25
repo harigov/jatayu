@@ -56,8 +56,8 @@ the right side of the trade.
 
 ## Fourteen apps, one vault
 
-A bar down the left edge switches between **Home**, **Notes**, **Tasks**,
-**Calendar**, **Library**, **Mail**, **Feed**, **Money**, **Screen time**,
+A bar down the left edge switches between **Home**, **Mail**, **Calendar**,
+**Tasks**, **Notes**, **Library**, **Feed**, **Money**, **Screen time**,
 **Files**, **Health**, **Practice**, **Assistant** and **Journal** (`Ctrl/Cmd
 J` cycles); right-clicking one of them offers what that app can start from a
 standing stop — the same actions the tray offers, from the same registration.
@@ -66,11 +66,13 @@ that two of them are views over what the others already store. The calendar
 draws the journal's and the Tasks app's records on one grid, and Home says
 what all four amounted to. That is the whole point of both.
 
-The order is the order of a day rather than the order they were built in. The
-Home is first because it is the page you arrive at and it is now made of
-whatever cards its owner put on it; the journal is last because it is the one
-app you go to on purpose, with something already in mind to write. The ones in
-between are the ones you dip into all day.
+The order is the order of a day rather than the order they were built in, in two
+groups with a short line between them. The first five are what a day is run
+from, and are five so that they can be learnt: Home, the page you arrive at and
+made of whatever cards its owner put on it, then mail, the calendar, tasks and
+notes. The rest are the ones you go to with something in mind; the journal is
+last because it is the one you go to on purpose, to write. `BAR_ORDER` in
+`lib/apps.ts` is the list, and `Ctrl/Cmd 1`–`9` count along it.
 
 The bar sits outside the sidebar because it is not any one app's navigation:
 everything to the right of it changes completely when one is pressed, and it
@@ -91,7 +93,9 @@ remembered: folding the mail app's folders says nothing about the notes app's
 list of notes. A folded sidebar is one gesture away — rest the pointer on the
 window's left edge, beside the app bar, or on the fold button, and it is drawn
 over the app for a quick choice and goes again when the pointer leaves. Over
-rather than beside, so the list you were reading does not move under you.
+rather than beside, so the list you were reading does not move under you. In a
+window under 1040 pixels wide it is folded without being asked, and one unfolded
+there is only so until the window is wide again.
 
 Settings is a page drawn where an app would be, with its own list of pages
 down the side in groups: the app itself, You, AI, Apps, and Security & data. A
@@ -109,9 +113,11 @@ The **Assistant** app is the conversation: the whole window, one long thread
 that carries on from wherever it was left, with the earlier ones down the
 sidebar. See [Talking to it](#talking-to-it).
 
-The same conversation follows you into every other app as a round button in
-the bottom right-hand corner, because that is what it acts on there: the task
-you can see, the entry you are writing. It opens a rail beside that app rather
+The same conversation follows you into every other app as **Ask**, at the end of
+the bar at the top, because that is what it acts on there: the task you can see,
+the entry you are writing. It was a round button in the bottom right-hand corner,
+where it lay on the last row of every list and on the footers of forms; a phone,
+whose lists run under a floating bar anyway, still has it there. It opens a rail beside that app rather
 than replacing it, and the rail can be dragged wider — a table or a fenced
 block of configuration in a 340px column is a column of wrapped fragments. It
 is the same thread as the page, not a second assistant, so a question started
@@ -185,6 +191,19 @@ be passed over, closing the app resumes where it stopped (`setup` in the vault
 keeps what was done and skipped), and Settings → General → **Set up again** goes
 through it once more without taking anything away: every step starts from what
 is already set.
+
+**Nothing is asked that is already known.** The name starts from the saved
+profile, else from the computer's account (`jatayu_os::account`: the full name
+on Linux and macOS, never the login name or an installer's placeholder; not
+asked on Windows, and a phone does not say). On a phone the name, town and
+address fields carry the `autocomplete` words that let the keyboard offer the
+person's own contact card. The town is guessed from the time zone, and it and
+the zone are kept even when that screen is passed over, since Weather needs a
+place. The locale gives the rest (`ui/src/lib/locale.ts`): the language to
+reply in when it isn't English, the working days ticked in the interview, and
+Money's currency while no account says one. Each is shown as a value to change,
+and none is written over something already chosen. Ticked days passed over
+with **Skip** are not taken as an answer.
 
 **An address, not a provider.** `lib/accounts/new-account.ts` works out who
 runs a mailbox from its domain, asks when the domain does not say, and gives
@@ -263,19 +282,28 @@ A block looks the same before and after it happens, the way an event does in
 every other calendar; there is no plan/record toggle. See "Where the time
 went" for how a block becomes time spent.
 
-Scheduling is dragging. Open tasks with nothing booked against them sit in a
-rail on the right; drag one onto Tuesday afternoon and it becomes a planned
-block pointing at that task, as long as its estimate — and drops off the rail,
+Where several things share an hour they overlap a little rather than each
+taking a thin column: the longer one is behind, and the shorter one stands on
+it, set in, with its own name still readable (`week-layout.ts`).
+
+Scheduling is dragging. **To schedule**, in the title row, says how many open
+tasks have nothing booked against them and opens them as a list on the right;
+it starts closed, since a week is mostly read. The list stands beside the days at
+any width, as each of them has to be there to drop on; an event opened in a
+narrow window lies over them. Drag one onto Tuesday afternoon
+and it becomes a planned
+block pointing at that task, as long as its estimate — and drops off the list,
 because a plan you have already made is not a thing to be nagged about. Drag
 blocks to move them, drag their bottom edge to resize, drag on empty grid to
 make an event out of nothing; in the month, drag a block onto another day.
 Everything snaps to a quarter hour. (Dragging
-is the better gesture, so Enter on a task in the rail finds it the first free
+is the better gesture, so Enter on a task in the list finds it the first free
 slot instead — a feature only a mouse can reach is one half the people using
 it do not have.)
 
-**Where the day actually went.** The rail's top strip answers "what am I
-doing right now": it offers whatever you planned for this minute, or the
+**Where the day actually went.** The list's top strip answers "what am I
+doing right now", and once something is running, so does the line under the
+page's title: it offers whatever you planned for this minute, or the
 meeting that is on, or a line you type, and starting it writes an *actual*
 block that grows while you work. Stopping puts an end on it. Two writes for a
 two-hour session — between them the length is read off the wall clock rather
@@ -356,6 +384,20 @@ working for an application that is a binary you built yourself rather than a
 product with a client id. The honest trade: **a feed is one way.** Nothing
 you do here reaches it; for a calendar you can add events to, sign in to its
 account instead.
+
+### The calendars already on an iPhone
+
+An iPhone has its owner's calendars before Jatayu is installed, so the app
+reads those rather than ask for an address and a password again. Setup and
+**Add a calendar** offer them first on an iPhone: one question from iOS, then
+a list with all of them checked but birthdays and any already in Jatayu. Each
+chosen one is a `Calendar` whose origin is
+`Device`, read-only like a feed, and never fetched from here: the phone sends
+it on a sync when something on it changed, a year back and two forward, with
+the repeats worked out by the phone. It works the same for a phone that keeps
+the vault and for one paired with a computer. When an account that signs in
+later brings a calendar of the same name, the phone's copy is taken away.
+See `docs/plans/iphone-calendars.md`.
 
 ### Calendars that sign in
 
@@ -696,6 +738,12 @@ was typed is not how anybody finds it again. Everything else it shares with an
 entry: the same rich text, the same tags, the same optional purpose, the same
 photographs dropped onto the page.
 
+The app opens on the note changed last, as the journal opens on today's page.
+Today's page is not saved until something is written on it, so opening the
+journal leaves nothing behind, and one still empty at midnight gives way to the
+new day's. A call still being written up, or one that failed, is a row over the
+list until it is a note.
+
 Sharing the *editor* is the part that mattered. `RichText` is one component —
 the toolbar, the ProseMirror document, the media pipeline, and both of the
 effects carrying the scar tissue about carets — and the journal and the notes
@@ -727,6 +775,9 @@ vault rather than a variant in the source.
 
 It stores metadata and nothing else: not the book, the fact that you want to
 read it, that you started it in March, and what you thought when you finished.
+
+On a cover the star is a favorite and nothing else; what you thought of it is a
+number out of five, and only what is under way has a word on it ("Reading").
 
 ### A kind is data
 
@@ -1012,7 +1063,10 @@ assistant on the right. It opens where you left off. A library item can own
 its files — a book's EPUB, an article's PDF — and **Read** on the item opens
 it; **Add to library** on a file makes the item, filled from what the file
 says about itself (an EPUB's title, authors and its own cover; the DOI on a
-paper's first page, looked up with Crossref).
+paper's first page, looked up with Crossref). The page number and the zoom are
+in a line under the document; what is over it is its name and what can be done
+with it. On a phone the page is in the title's second line, going to another is
+in the ⋯, and a PDF's zoom is a small pill over its foot.
 
 Ask about what you are reading, by typing or by voice. The assistant is told
 which document is open, which pages are in view and what you selected — by
@@ -1188,7 +1242,9 @@ unsnoozing from there returns it at once.
 ### Finding your way around
 
 Mail is three panes — folders, conversations, the open one — and both edges
-between them drag; the widths are remembered. Conversations are grouped under
+between them drag; the widths are remembered. With nothing open the third is
+the Overview, where there is room for it beside the list; in a narrower window
+and on a phone it is in the list's own menu. Conversations are grouped under
 Today, Yesterday, Earlier this week, Last week, Earlier this month, Last
 month, and then by month. Reply, Reply all and Forward open the draft right
 under the conversation it answers, not in a box over it; only a new message
@@ -1306,18 +1362,33 @@ message, plus your own last message for a nudge. Cold outreach is the case it
 is built around: newsletters, automated mail and mail not addressed to you are
 never asked about, "cold outreach" is an answer of its own rather than an
 exception to remember, and mail from somebody you have never written to has to
-clear a higher bar. Answer it and it leaves the top; press **Remove from
-follow-ups** and it stays off until something new arrives. A nudge can be
-written for you from the conversation, in your voice. How far back it looks,
-and how long a message waits before it is offered as a nudge, are under
-Settings → Mail.
+clear a higher bar. Your own message is judged on its own words, without theirs
+beside it. People do not always answer in the same conversation, so before one is
+shown as waiting on somebody, and every half hour while it is, what they have
+written to you since in other conversations is put beside it and the model is
+asked whether that was the answer. Answer it and it leaves the top; press
+**Remove from follow-ups** and it stays off until something new arrives. A nudge
+can be written for you from the conversation, in your voice: it says again what
+you asked for and by when, and never asks whether they had a chance to look. How
+far back it looks, and how long a message waits before it is offered as a nudge,
+are under Settings → Mail.
+
+**A date in mail** becomes a time-sensitive task, under the same settings, when
+the message gives you a day to do or answer something by. The Sorting model only
+rules out what plainly has none; the Fast model reads the rest, with the days
+after the message came listed by name, and has to say that it is sure. A task of
+your own for the same thing, due within a few days of it and open or checked off,
+stands: a bill you paid yesterday does not come back as one to pay.
 
 ### Writing in your own voice
 
 With **Writing help** on for an account, opening a conversation offers three
 short replies beside Reply, Reply all and Forward: first the one you would
 most likely send, then two that take another line where the message leaves
-room for one — not this time, a question back. Pick one (or press `1`, `2`,
+a small choice open, and say the same shorter or warmer where it does not. None
+says yes or no to anything bigger than that for you (a lease, a job, a promise of
+money): it says that your answer will follow. Each answers the whole message.
+Pick one (or press `1`, `2`,
 `3`) and it opens as a reply, ready to change and send; nothing is ever
 sent for you. While writing, **Write** (`Mod G`) turns a few words ("yes to
 Thursday, ask for the agenda") into the message, and **Improve** polishes,
@@ -1325,16 +1396,77 @@ shortens, lengthens, warms up, formalises or just corrects what you wrote,
 or the part of it you selected — either one only ever rewrites what is
 above the quoted message, and Undo puts back exactly what was there.
 
+**They are there when you open it.** With a Fast model set up, the replies to new
+mail that waits on you (Priority and Important, the last three days) are written in
+the background when it comes, one conversation at a time and at most five a minute with
+the automatic drafts. A small model that thinks before it writes is far less often
+wrong, and takes up to a minute over it, which nobody should have to sit and wait
+for. They are kept in the vault for three days, or until something new comes to the
+conversation. When you open it, the times in them are looked up once more: a reply that says
+"tomorrow" a day late, or yes to an hour that has been taken since, is not shown, and
+if that was the first of the three they are written again. Changing how you write, your
+signature or anything else under Mail writing lets them all go. Nothing is written
+ahead for a conversation you have a draft in. Without a Fast model they are written
+when you open the conversation, as before: a bigger model is not paid for mail you may
+never answer.
+
 Every one of these, and the drafts written ahead of you, is written to
-sound like you rather than like a model. Your sent mail is read on this
-computer into a profile of how you write — how you open, how you sign off,
-how long you run, whether you write in lowercase, use exclamation marks,
-em dashes or emoji — and the request carries that profile and a few of
-your real messages, ones to the same person first. The phrases that give
-model writing away ("I hope this email finds you well", "please don't
-hesitate to reach out") are forbidden in the request and removed again
-from what comes back, and nothing a model writes is let into a draft as
-HTML: it answers in plain text, which is escaped here.
+sound like you rather than like a model, and to be sent as it stands. Your sent
+mail is read on this computer into a profile of how you write — how long you
+run, whether you write in lowercase, use exclamation marks, em dashes or emoji —
+and the request carries that profile and a few of your real messages, ones to the
+same person first. The phrases that give model writing away ("I hope this email
+finds you well", "please don't hesitate to reach out") are forbidden in the
+request and removed again from what comes back, and nothing a model writes is let
+into a draft as HTML: it answers in plain text, which is escaped here.
+
+**How it opens and closes is worked out here, not left to the model**
+(`mail/frame.rs`). The greeting and the sign-off are the ones you have used with
+that person. If you have written to them twice or more and never greeted them, or
+never signed, it does the same. With less to go by, a mail is greeted, and it is
+closed to suit the one it answers: your usual closing under a letter, your name and
+no more under a note somebody dashed off. "Love," is kept for the people you have
+said it to. Several people are greeted together, a firm is not greeted by its first
+word, and in a thread going back and forth the same day, where you would have
+dropped both, they are dropped. A signature you have saved goes under it, so the
+closing does not say your name a second time. Your own words under Settings → Mail
+writing win over all of this ("always start with Hi and their name").
+
+**What it has to go on.** The thread's messages carry their dates, the files on
+them are named, and beside them go your other recent conversations with the same
+person and, from the search index, mail with others about the same thing: the
+answer to a question is often in somebody else's mail. Every day and time named
+in the message is looked up in your calendar first and handed over as a plain
+fact ("Thursday 19 November at 14:00: taken", or free but with something starting at
+half past, or with a flight landing too short a while before), when the calendar may be
+read. Something held away from home and work also takes the quarter of an hour either
+side of it, and a flight two hours before and three quarters after, both in what a reply
+may agree to and in the open hours it may offer.
+
+**Whose two o'clock.** When the person you write to is somewhere else, the times in
+their mail are theirs. Where they are comes from their contact card ("lives in
+Lagos"), unless the clock their own last mail was sent by says something else, which
+then counts: they may be travelling. Each time they name is then given in both
+("Saturday at 6 for them, 12 noon here"), and is looked up in your calendar at the
+hour it is for you.
+
+**Your notes and tasks.** What you decided is often written down, and not in the
+thread: that you turned the flat down, that the form went off on Tuesday. The notes
+and tasks that share the most words with the mail, seven at most, are found on this
+computer and go with the request. The model is told that they are private and never to
+quote or mention them, and a draft that repeats a line of one is dropped. Nothing
+is looked for when you have never written to the sender, so a stranger's mail cannot be
+worded to fetch a note; and pages you saved and reports the assistant wrote are left
+out, being other people's words. **Settings → Mail writing → Use my notes and tasks to
+answer mail** is on by itself only where the models that write are on this computer.
+With one that is not, nothing of them is sent until you turn it on.
+
+**A reply is checked before you see it**, by the app and not by asking a model
+again. One is dropped that agrees to a time that is taken, names a time nobody gave,
+gets the hour wrong for the reader's clock or does not say whose it is, gives a figure
+that is nowhere in what the model was shown, or repeats one of your notes. If none is
+left, it is asked for once more with what was wrong. Two good replies are better than
+the same two and one that does harm.
 
 **Settings → Mail writing** is where you tell it what your sent mail cannot:
 how you want to sound, in your own words. That goes with every reply, draft
@@ -1351,7 +1483,7 @@ rewrite, under your own words, which win. They are on the same page, to
 read, correct or forget, with **Learn now** beside them; switch learning off
 there and nothing more is read for it.
 
-The same page can let the three replies and **Write** read your calendar, so a
+The same page can let the replies, the drafts and **Write** read your calendar, so a
 reply can offer real times. It is off until you check it. The next four weeks of
 the calendars you show go to the model: times and titles, never descriptions or
 guest lists, and only the times from an account with writing help off. What is
@@ -1361,9 +1493,12 @@ never offered. Your own events with nobody else on them, and time blocks, are
 plans: notes on what you mean to work on, which it works around where it can and
 which do not make you unavailable. Open time is worked out for it, 9 to 5 on
 weekdays unless you say otherwise. If a calendar you show cannot be read right
-now, it leaves times out rather than guess, and drafts written ahead of you do
-not read the calendar at all, since a time in one could be stale by the time you
-open it.
+now, it leaves times out rather than guess.
+
+**Drafts written ahead of you** follow the same switch and the same checks. One is
+written for each conversation the follow-ups say is waiting on you, newest first
+and an account at a time, so a second address is not starved by the first; a draft
+that fails twice is left for you and does not hold up the rest.
 
 **Signatures** are per account, under Settings → Accounts, and an identity can
 have its own, used when you pick that address under From. A new message, reply
@@ -1416,8 +1551,28 @@ beside it: an hour by default, stretched towards half the gap between its
 recent posts so a monthly blog is asked four times a day, never sooner than a
 server's `Cache-Control`, `<ttl>` or `Retry-After`, doubling after each
 failure up to a day, and jittered so a hundred sources imported at once do
-not all fire on the same minute for ever. A failure says so once per outage,
-and a source that has failed for thirty days pauses itself.
+not all fire on the same minute for ever. A source that has failed for thirty
+days pauses itself.
+
+**What is said about a failure.** The sidebar says why beside the source from
+the first one. A notification is for a source that used to work: once per
+outage, at once when somebody pressed Refresh, and otherwise only after the
+outage has lasted a day. A source that has never worked raises none.
+
+**A feed that moved is found again.** Feedly's search still offers addresses
+that died years ago. A few moves checked by hand are written down
+(`news::discover`), and applied to search hits and to failing sources. When
+following a hit whose address answers `404` or `410`, the app looks for the
+feed the hit's site advertises, and refuses the follow if there is none rather
+than add a source that can never work. A followed source whose address starts
+answering that way is looked for too, at most once a day of the outage: on the
+page one directory up, where it must be the only feed under that page, then on
+the site's front page, where the feed must go by the source's name. The new
+address is saved and read in the same turn. A refusal (`401`, `403`) is not a
+move, and an address with a password or a token in it, as a paid podcast's has,
+is never swapped for a public one. A site a directory or an old address leads
+to is only ever asked as a stranger's, over the public client, and a feed on
+the person's own network is never looked for elsewhere.
 
 **What arrives is kept on this computer.** A story's body — the feed's
 content, or its description when that is where the whole post is — is
@@ -1459,7 +1614,11 @@ downloaded, never a favourite, a saved story or anything in Up Next.
 
 **One player for everything.** The same player plays every episode, every
 recording and film in Files, and stays playing while you move between apps:
-a bar in the top strip, a panel with the picture, the speed and Up Next.
+a bar in the top strip (on a phone, a strip over the bar at the foot of the
+screen, so that the page keeps its name at the top), a panel with the picture,
+the speed and Up Next. The strip is away while the page on the screen is of the
+thing that plays, which has its own play and pause; **Now playing** in that
+page's menu opens the player.
 Where you stopped is remembered for each thing, and what of it you heard.
 
 **Up Next** is what plays without picking: episodes, articles (read aloud
@@ -1481,8 +1640,8 @@ read or listened to last week.
 gives each publication its own row — The Download, The Algorithm, TLDR AI —
 told apart by the name it is sent under, not the address, since one sender
 often sends several. The sidebar is one list of newsletters, web feeds and
-podcasts, with chips over it for one kind at a time and a quick search over
-the names. A row found this way that is not a newsletter at all can be marked
+podcasts, with one kind at a time chosen from the Following heading’s ⋯ menu
+and a quick search over the names. A row found this way that is not a newsletter at all can be marked
 **Not a newsletter**: it leaves the Feed and is not found again, and its mail
 is left where it is.
 
@@ -1542,7 +1701,8 @@ line, so two hosts are a setting away, and every line can name the story it is
 about, which is what a video version would show.
 
 **Ask about what is playing.** The player and Listen have an **Ask** button
-that pauses them and opens voice mode; every message says what is playing and
+that pauses them and opens voice mode (the player's asks whether **By voice**
+or **By typing**); every message says what is playing and
 where, and the assistant reads the transcript around that moment
 (`what_was_said`) to answer "what did she just say about that?" — and can act
 on it: a note, a task, the next episode in Up Next. When the conversation
@@ -1577,13 +1737,18 @@ yen, fils — never a float, and money out is negative. A transaction has two
 halves: what the bank says, which every sync may rewrite, and what you said
 — its category, a note, your name for the payee, whether it counts — which
 nothing but you ever changes. A pending charge that posts under a new id
-takes your half with it. Categories come first from you, then from your
+takes your half with it. A bank's line is written for a bank ("SQ *BLUE
+BOTTLE 0423 OAKLAND CA"), so the lists show the name inside it, and the open
+transaction shows the line itself beside it. Search finds either.
+Categories come first from you, then from your
 rules ("anything from this payee is Groceries"), then from the bank's own
 label mapped onto a starter set, so a newly linked bank arrives mostly
 sorted.
 
 **Budgets** are a monthly amount per spending category. The month view
-says what each has used; Reports draws cash flow over a year, spending by
+says what each has used, in words as well as in a bar once one is over; the
+transactions stand under the day they went through, and are selected several at
+a time (on a phone from the ⋯). Reports draws cash flow over a year, spending by
 category, and net worth from the daily balances sync records — as bars and
 a line, never a pie. What repeats — rent, a paycheck, the
 subscriptions you forgot — is found from the transactions themselves.
@@ -1720,6 +1885,17 @@ means seeing glucose beside meals, doses and workouts on one timeline.
 Overview, Activity, Training, Sleep, Mind, Vitals, Nutrition, Medications,
 Conditions and Records are its panes.
 
+**Units.** Storage is canonical and `HealthUnits` only decides what is drawn
+and what a typed number means. Until anybody saves a health setting, the units
+are those of the person's time zone (`HealthUnits::for_zone`): the US reads lb,
+mi, °F and feet and inches; the UK kg, miles, °C, feet and inches and mmol/L;
+Canada, Ireland, Australia, New Zealand, the Nordic countries and a few others
+are metric with mmol/L; every other zone is metric with mg/dL. The first save
+of any health setting keeps them, and stored settings are never changed.
+Settings asks one question, US, Metric or My own mix, with glucose apart.
+Energy is kcal everywhere unless kilojoules are chosen, and reads "cal" for
+somebody who weighs in pounds.
+
 **Getting data in.** An Apple Watch's data lives in Apple Health on the
 iPhone, which only an iPhone app can read, so it arrives two ways:
 
@@ -1734,7 +1910,10 @@ iPhone, which only an iPhone app can read, so it arrives two ways:
   Health Connect on Android -- including Apple Health medications/dose events
   and workout routes/elevation on iOS -- and sends what is new each time it
   syncs, into a source of the phone's own (Settings → Health → Sources →
-  Connect Apple Health / Connect Health Connect, on the phone). On iOS it
+  Connect Apple Health / Connect Health Connect, on the phone). A phone that
+  keeps the vault itself files them straight into it; one paired with a
+  computer sends them there. Date of birth, sex and height come with them on
+  an iPhone, and fill what Settings → Health → You has empty. On iOS it
   uploads in the background when the system allows (usually hourly, when the
   phone is unlocked), with catch-up on the next foreground sync. See
   `docs/mobile.md`. The retired Health Auto Export push endpoint answers 410
@@ -2291,6 +2470,21 @@ you get on the machine under the desk and on a phone. It is one sealed record
 arranged, and the assistant can read and rearrange them. See
 [`docs/plans/layouts-in-vault.md`](plans/layouts-in-vault.md).
 
+**Custom cards** are the exception to the editorial rule, on purpose: a quote,
+a poem, a picture, whatever somebody wants to look at. One is written in HTML
+and CSS, by its owner in an editor with a live preview or by the assistant when
+asked ("put a line of Rumi on Home each day"), kept in the vault as a record of
+its own (`jatayu_core::board::custom::CustomCard`), and placed on any page of
+cards by its id, an app's own pages included. It is drawn in a frame that runs
+no script, opens no link and hears no pointer, and loads nothing but pictures
+from Files and the app's own typefaces. What the HTML may hold is one allow-list
+in Rust (`jatayu_mail::custom_card`), applied each time a card is read to be
+drawn; what it leaves out is said, in the editor and in the assistant's answer.
+The theme reaches the frame as CSS variables, so a card is right in all twelve.
+An element with `data-show="daily"` shows one of its children, the next one each
+day. Deleting a card takes it off every page and puts it in Recently deleted.
+See [`docs/plans/custom-cards.md`](plans/custom-cards.md).
+
 The week is drawn as **bars from a common baseline, one row per area** —
 not a stacked column per day. That is not taste. The question is "how much of
 my week went to each of these", which is a magnitude comparison across
@@ -2779,6 +2973,13 @@ to a host it was not stored for. A key no model points at any more is
 forgotten when the models are saved. The keys and the addresses are sealed
 like everything else.
 
+OpenRouter can also be connected by signing in, which fills the empty models.
+Its bot check may refuse the sheet a phone app opens, so once sign-in has been
+pressed there are two other ways: sign in with your own browser and paste the
+code it shows, or paste an API key. OpenRouter is asked about a pasted key
+before it is kept, so a mistyped one never replaces one that works. Closing the
+iPhone's sheet ends the wait.
+
 Leaving **Deep** unset means research runs on the Everyday model. Leaving
 **Fast** unset means the small jobs are **not done** — never that they fall
 back to a bigger one. These run in capture boxes; a blank card that silently
@@ -2847,7 +3048,8 @@ write path to drift.
                             clamps every answer -- and cannot open a socket,
                             which is why all of it is under test
   jatayu_service::quick     owns the socket. One `submit` tool carrying the
-                            job's schema, two turns, twelve seconds, no retry
+                            job's schema, and the exchange ends when it is
+                            called: one request, twelve seconds, no retry
   ui/src/lib/assistant/quick.svelte.ts  the switch check, the cancellation, and a
                             failure that is silence rather than a banner
 ```
@@ -2856,6 +3058,74 @@ The same split [`ics`](#the-calendar) and [`websearch`](#web-search-is-a-facilit
 make, and the payoff is the one that matters for something running in a
 capture box: *"the quick model put the author in the year field"* is a test to
 write rather than a network trace to capture.
+
+### What a brief says
+
+The application gathers and ranks, the model picks and words, and the
+application checks. `jatayu_assistant::brief` makes one list of everything that
+is owed or due, from mail, tasks and notes, for work and home alike, with what
+belongs together as one entry. Beside it go one or two things worth doing (an
+occasion to start on, somebody to call and a free evening for it), and the shape
+of the day: what is fixed, when to leave, what clashes.
+
+The list is ranked by rules that can be read and argued with: first what cannot
+be undone if it is missed, then somebody close who waits, then by date. A thing
+of the first kind is marked, and is in the brief whatever the model does. For
+the rest the rules are a fair guess and no more, since a rule sees a date and
+not what it would cost. So the model is given the first twenty, picks the four
+or five to write out, and names a few more in one line ("After those: ..."). The
+others are counted, so nothing that nearly made it is out of sight. The first
+version left the choosing to the rules alone, and both small models then led
+with the wrong thing more often than before.
+
+What somebody else waits for goes before a small thing of their own due the same
+day; what has let a week go by without them goes after both. A last day in a
+letter sent to everybody (a permission slip, an enrolment) is on the list too, if
+the sender is known and the matter is one with weight: nobody asked them by name,
+and it still lapses.
+
+Each entry has its facts and a tag, and the model writes a line for each it
+picks. `brief::check` then reads every line against its entry. One that gives a
+time, a day, a figure or a name nothing says, that calls something done which is
+not, that turns round who waits for whom, that offers time that is taken, or that
+scolds, does not stand. Where one detail is wrong, the sentence it is in goes and
+the first one stays; where the line has not understood what it is about, the
+app's own plain words take its place. A "he" or a "she" nothing gives becomes the
+name. What it cannot see is a line that has every fact right and still draws the
+wrong conclusion from them.
+
+**The kind of day decides what may be in it.** On a day off, work appears only
+if it cannot wait for the next working day; the brief of the evening before is
+about all of the days off together. On a quiet one, for something hard, there
+is what must be done, when to leave, and nothing else, and never the reason.
+House rules (Settings → Briefs, and setup) say which days are off, which
+festivals are kept, who comes first and which evenings are theirs.
+
+Only their own calendars say what kind of day it is. One they follow by its
+address, from a file or among an iPhone's subscribed ones is a school's or a
+team's, unless people are invited on it, as on a work calendar
+(`CalendarOrigin::is_followed`). The rest of an iPhone's calendars are theirs.
+
+**A suggestion is not a nag.** The same one comes back after five days at the
+earliest, twice at most, and then not for a month, except on the day before. What
+their mail or tasks show is seen to is not asked after. On the line itself, **In
+hand** closes an occasion until next year and **Not them** stops somebody being
+suggested for good. Both are kept in `BriefBook`, a singleton in the vault.
+
+**What Money and Health have to say, the app says itself**: a yearly charge
+about to renew, a medicine that is running out. That part is marked private and
+is never given to a model, not when the brief is written and not when the
+assistant is asked about it later.
+
+**Connected services are looked in only if somebody turns it on.** The service,
+not the brief's own turn, asks the model for a few searches before anything has
+been read, runs them with tools that only read, and keeps of what comes back
+only words that are there letter for letter. What is found changes where
+something on the list stands ("Terrence answered in Slack"); it adds nothing to
+the list.
+
+See `docs/plans/whole-life-briefs.md`, and `docs/plans/evals.md` for how it is
+measured.
 
 ## Dreaming
 
@@ -3716,7 +3986,24 @@ jatayu backups verify --read                  # every piece there, and the newes
 jatayu restore gs://bucket/jatayu ~/restored --config
 ```
 
-`restore` needs no vault -- it is for the day there is none -- and lays the
+**Restoring is in the app**, on the two days it is needed. A new computer or
+phone offers it before there is a vault (**I already use Jatayu → In a
+backup**), and Settings → Backup → Copies offers it on one that has a vault.
+Both are the one screen, `onboarding/Restore.svelte`: where the backups are,
+which copy, the password or the recovery code, and the wait. A restored vault
+always goes in a folder of its own, beside the data folder, and opens only once
+it is whole. The vault that was open is not touched, and
+Settings and the lock screen offer it again, with any other vault left behind.
+The restore goes on if the window locks, and what came back is opened only by
+somebody looking at the screen. The Files folder's
+files go to the usual folder, to the open vault's own when the copy is an older
+one of that same vault, or to a new folder when it is of a different vault: never to a
+path read out of the copy, and never over a file that is there. This
+computer's settings are not brought back: phones are connected again. See
+`docs/plans/restore-in-app.md`.
+
+`jatayu restore` does the same from a terminal, for a server or a script. It
+needs no vault -- it is for the day there is none -- and lays the
 copy down as a vault folder,
 into a folder that must be empty. `--snapshot` picks an older copy; `--config`
 puts this computer's settings back, never over a file already there. A vault
@@ -4100,7 +4387,7 @@ the open page is already open, `Enter` puts the caret in it and `Esc` takes it
 out again, which is what makes the letters work on the way through.
 
 What is left is each app's own. Calendar: `D`, `W`, `M` for the three views
-and `Ctrl/Cmd Shift B` for its side panel. Tasks: `F` for finished work.
+and `Ctrl/Cmd Shift B` for its list of tasks to schedule. Tasks: `F` for finished work.
 Money: `X` to select, `L` to categorise, `R` to ask the banks. Mail: `X` to
 select, `U`/`I` to mark unread or read, `!` for priority, `L` to label, `V` to
 move, `Y` to summarise, `P` to listen, `R`/`W`/`F` to reply, reply all or

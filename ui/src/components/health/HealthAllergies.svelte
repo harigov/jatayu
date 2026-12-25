@@ -8,8 +8,10 @@
 
   import { health } from '../../lib/health/health.svelte'
   import { focusOnMount } from '../../lib/ui/focus'
-  import { todayIso } from '../../lib/time'
+  import { dateFormat } from '../../lib/format'
+  import { startOfDay, todayIso } from '../../lib/time'
   import type { Allergy, AllergyKind, Severity } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
@@ -28,6 +30,8 @@
   const severityName = (s: Severity) => SEVERITIES.find((v) => v.value === s)?.label ?? s
 
   const allergies = $derived(health.allergies)
+  const monthYear = (iso: string) =>
+    dateFormat({ month: 'long', year: 'numeric' }).format(startOfDay(iso))
 
   // ── Editing one ─────────────────────────────────────────────────────────
 
@@ -142,7 +146,7 @@
       </select>
 
       <label for="al-noted">First noticed</label>
-      <input id="al-noted" class="field small" type="date" max={todayIso()} bind:value={noted} />
+      <DateField id="al-noted" class="field small" max={todayIso()} bind:value={noted} />
     </div>
 
     {#if formError}<p class="error" role="alert">{formError}</p>{/if}
@@ -188,7 +192,7 @@
             {#if allergy.reaction || allergy.noted}
               <span class="sub">
                 {allergy.reaction}{allergy.reaction && allergy.noted ? ' · ' : ''}{allergy.noted
-                  ? `since ${allergy.noted}`
+                  ? `since ${monthYear(allergy.noted)}`
                   : ''}
               </span>
             {/if}
@@ -298,7 +302,7 @@
     flex: none;
     display: flex;
     gap: 2px;
-    opacity: 0.4;
+    opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
   .editor {
@@ -316,12 +320,10 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
-  .field.small {
+  /* The date field is a component's own element. */
+  .grid :global(.field.small) {
     height: 32px;
     font-size: var(--text-sm);
-  }
-  select.field {
-    padding-right: var(--sp-2);
   }
   .editor-row {
     display: flex;
@@ -346,7 +348,7 @@
   :global([data-phone]) .grid > label:not(:first-child) {
     margin-top: var(--sp-2);
   }
-  :global([data-phone]) .field.small {
+  :global([data-phone]) .grid :global(.field.small) {
     height: 40px;
   }
   :global([data-phone]) .editor-row {

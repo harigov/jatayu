@@ -156,9 +156,10 @@
     flex-direction: column;
     gap: var(--sp-2);
     padding: var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
     min-width: 0;
   }
   .head,

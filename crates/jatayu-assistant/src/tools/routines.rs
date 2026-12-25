@@ -6,7 +6,7 @@ use super::{
     Args, Built, Hears, Keeps, Recoverable, Tool, ToolContext, delete_built, describe_by_id, done,
     empty_schema, flag, limit_arg, list, load_by_id, number, one_of, run_delete, schema, text,
 };
-use jatayu_core::brief::{BriefKind, BriefSection};
+use jatayu_core::brief::{Brief, BriefKind, BriefSection, PodcastStory};
 use jatayu_core::error::{Error, Result};
 use jatayu_core::id::RoutineId;
 use jatayu_core::proposal::{About, AboutKind, Payload, ProposalKind, ProposedRecord};
@@ -750,34 +750,8 @@ fn run_get_brief(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
              Briefs; one that is on can be made now with run_routine."
         )));
     };
-    let mut brief = run.brief.clone().expect("briefs() keeps only runs with one");
-    // Its mail section names who wrote and about what, so it reaches no
-    // caller that could not read that mail itself -- a model the person has
-    // not shared their mail with, or an MCP client without mail.
-    let may_read_mail = super::mail::offered_to(
-        ctx.vault,
-        "read_thread",
-        ctx.caller.as_ref(),
-        ctx.assistant_provider.as_deref(),
-    );
-    let mut note = None;
-    if !may_read_mail && brief.parts.iter().any(|p| p.section == Some(BriefSection::Mail)) {
-        brief.parts.retain(|p| p.section != Some(BriefSection::Mail));
-        note = Some("Its mail section is left out: mail is not shared with you.");
-    }
-    // The podcast has no mail section: its newsletters are told among the
-    // rest, so a caller that may not read mail gets its headline and nothing
-    // of what it says when any of it came from there.
-    if !may_read_mail
-        && brief.digest.podcast.as_ref().is_some_and(|p| {
-            p.stories.iter().any(|s| s.from == jatayu_core::brief::ExcerptFrom::Newsletter)
-        })
-    {
-        brief.parts.clear();
-        note = Some(
-            "Its topics are left out: it draws on newsletters from mail, which is not shared with you.",
-        );
-    }
+    let brief = run.brief.clone().expect("briefs() keeps only runs with one");
+    let (brief, note) = readable(ctx, *brief);
     let mut out = json!({
         "kind": brief.kind.as_str(),
         "day": brief.day.to_string(),
@@ -790,6 +764,51 @@ fn run_get_brief(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         map.insert("note".into(), json!(note));
     }
     Ok(out)
+}
+
+/// `brief` as this caller may read it, and what is said of whatever is left out.
+///
+/// What needs them names who wrote and about what, and the headline and the day are
+/// worded beside it, so none of them reaches a caller that could not read that mail
+/// itself -- a model the person has not shared their mail with, or an MCP client
+/// without mail. What comes from Money and Health reaches no caller this way: each has
+/// tools of its own, with its own rules.
+fn readable(ctx: &ToolContext<'_>, brief: Brief) -> (Brief, Option<&'static str>) {
+    let mut brief = brief.for_a_model();
+    let may_read_mail = super::mail::offered_to(
+        ctx.vault,
+        "read_thread",
+        ctx.caller.as_ref(),
+        ctx.assistant_provider.as_deref(),
+    );
+    if may_read_mail {
+        return (brief, None);
+    }
+    // The podcast has no mail section: its newsletters are told among the
+    // rest, so a caller that may not read mail gets its headline and nothing
+    // of what it says when any of it came from there.
+    if let Some(podcast) = &brief.digest.podcast {
+        let newsletter = |s: &PodcastStory| s.from == jatayu_core::brief::ExcerptFrom::Newsletter;
+        if !podcast.stories.iter().any(newsletter) {
+            return (brief, None);
+        }
+        brief.parts.clear();
+        return (
+            brief,
+            Some(
+                "Its topics are left out: it draws on newsletters from mail, which is not \
+                 shared with you.",
+            ),
+        );
+    }
+    if !brief.draws_on_mail() {
+        return (brief, None);
+    }
+    use BriefSection::*;
+    brief.parts.retain(|p| matches!(p.section, Some(Goals | Tidbit | Reading | Weather | Growth)));
+    brief.headline = brief.kind.name().to_string();
+    let note = "What needs them is left out: it draws on mail, which is not shared with you.";
+    (brief, Some(note))
 }
 
 fn run_list_runs(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -816,8 +835,12 @@ fn run_list_runs(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                     "outcome": r.outcome.as_str(),
                 });
                 let map = out.as_object_mut().expect("built as an object");
-                if !withheld && !r.summary.trim().is_empty() {
-                    map.insert("said".into(), json!(r.summary));
+                let said = match &r.brief {
+                    Some(brief) => readable(ctx, (**brief).clone()).0.markdown(),
+                    None => r.summary.trim().to_string(),
+                };
+                if !withheld && !said.is_empty() {
+                    map.insert("said".into(), json!(said));
                 }
                 if !withheld && !r.reason.trim().is_empty() {
                     map.insert("reason".into(), json!(r.reason));

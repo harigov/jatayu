@@ -167,7 +167,7 @@ onPage('skills-new', 'Skills', async ({ page, settle }) => {
   await settle()
 })
 onPage('templates-edit', 'Templates', async ({ page, settle }) => {
-  await press(page.getByRole('button', { name: 'Edit', exact: true }).first())
+  await press(page.locator('.thing button.words').first())
   await settle()
 })
 onPage('about-you-area-menu', 'About you', async ({ page, settle }) => {

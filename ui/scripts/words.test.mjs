@@ -48,8 +48,12 @@ const EXCEPT = {
     'lib/shell/screen.svelte.ts': 'told to the assistant, not to a person',
     'lib/practice/practice.svelte.ts': 'told to the assistant, not to a person',
     'lib/ui/pull-refresh.ts': 'a drawing, as markup',
+    'components/mail/MailFollowUpBanner.svelte': 'told to the model, not to a person',
   },
-  spelling: { 'lib/mail/mailbody.ts': 'the names of web colors' },
+  spelling: {
+    'lib/mail/mailbody.ts': 'the names of web colors',
+    'components/mail/MailFollowUpBanner.svelte': 'told to the model, not to a person',
+  },
   overview: { 'components/settings/pages/MoneySettingsPanel.svelte': 'Plaid’s own name for it' },
   retired: { 'components/health/HealthSleep.svelte': 'what sleepers do' },
 }

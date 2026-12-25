@@ -20,7 +20,7 @@ import type {
   Shown,
 } from '../types'
 import { TASK_STATUSES, VaultError } from '../types'
-import type { AgentEvent, AgentMessage, Attachment } from '../types'
+import type { AgentEvent, AgentMessage, Attachment, OtherVault } from '../types'
 import { addDays } from '../time'
 import { sitesCover } from '../assistant/agent'
 import { speechEndpointOf } from '../accounts/accounts'
@@ -77,6 +77,7 @@ import { COVERS } from './mock-library'
 import { trackerDaysOf, mockKarma } from './mock-tracking'
 import { agentMessages, mockPending, mockPendingSite, mockRunning } from './mock-assistant'
 import type { MockAnswer } from './mock-assistant'
+import { mockRestored } from './mock-backup'
 
 /** Only `create_vault` changes it. */
 let mockPassword = 'jatayu'
@@ -239,12 +240,18 @@ function mockConnection(user: string): Connection {
   }
 }
 
-/** A recovery code for the page to show; random-looking, and worth nothing. */
+/** Where the mock's vault is, and the ones a restore took the place of. */
+const MOCK_PATH = '/Users/you/Library/Application Support/Jatayu'
+let mockOpen = MOCK_PATH
+let mockLeft: OtherVault[] = []
+
+/** A recovery code in the real one's shape (`core/src/vault/recovery.rs`): 32
+ *  letters and digits in groups of four. Random-looking, and worth nothing. */
 function mockRecoveryCode(): string {
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789'
-  let out = ''
-  for (let i = 0; i < 24; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)]
-  return out
+  const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+  const group = () =>
+    Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
+  return Array.from({ length: 8 }, group).join('-')
 }
 
 function status(): VaultStatus {
@@ -256,7 +263,7 @@ function status(): VaultStatus {
     encrypted: true,
     autoLockSeconds: 900,
     forgetKeySeconds: 0,
-    path: '/Users/you/Library/Application Support/Jatayu',
+    path: mockOpen,
     // `?readonly=1` to review the read-only banner without a second process.
     writable: !new URLSearchParams(location.search).has('readonly'),
     stats: unlocked
@@ -450,6 +457,8 @@ export const mockInvoke = async <T>(
   // rest -- are listed in `mock-registry.ts`: each says which of its
   // commands want the vault open and answers them itself. `pick_folder`,
   // `screentime_*` and `health_import_apple` are the shell's, answered locked or not.
+  if (cmd === 'restore_backup' && args.password && args.password !== mockPassword)
+    throw new VaultError('bad_password', 'incorrect password')
   const domain = mockDomainFor(cmd)
   if (domain) {
     if (domain.needsVault(cmd)) requireUnlocked()
@@ -517,6 +526,8 @@ export const mockInvoke = async <T>(
         // do is allowed. Otherwise it answers as a desktop, which can do
         // everything.
         local: true,
+        // A phone does not tell apps who owns it.
+        personName: new URLSearchParams(location.search).has('mobile') ? undefined : 'Alma Reyes',
         capabilities: new URLSearchParams(location.search).has('mobile')
           ? {
               runPrograms: false,
@@ -548,6 +559,22 @@ export const mockInvoke = async <T>(
       calendars.length = 0
       unlocked = true
       return status() as T
+
+    case 'switch_vault':
+      mockLeft = [
+        { path: mockOpen, name: 'My Journal', until: new Date().toISOString() },
+        ...mockLeft.filter((v) => v.path !== mockOpen),
+      ]
+      mockOpen = String(args.path)
+      mockRecoverySet = true
+      unlocked = false
+      return status() as T
+
+    case 'other_vaults':
+      return [
+        ...mockLeft,
+        ...mockRestored.filter((v) => !mockLeft.some((left) => left.path === v.path)),
+      ].filter((v) => v.path !== mockOpen) as T
 
     case 'open_vault':
     case 'status':
@@ -614,6 +641,7 @@ export const mockInvoke = async <T>(
 
     case 'reset_password_with_recovery':
       if (!mockRecoverySet) throw new VaultError('bad_code', 'no recovery code is set')
+      if (typeof args.next === 'string') mockPassword = args.next
       return { code: mockRecoveryCode() } as T
 
     case 'model_sources':

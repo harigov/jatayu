@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  // The line to add a thing by, in the panel or sheet the shelf's + opens.
+
   import { files } from '../../lib/files/files.svelte'
   import { article } from '../../lib/format'
   import { library } from '../../lib/library/library.svelte'
@@ -9,22 +11,32 @@
   import { onOffPref } from '../../lib/prefs'
   import { app } from '../../lib/state.svelte'
   import { looksThingsUp, web, type LiveOutcome } from '../../lib/library/websearch'
-  import type { FileEntry, KindInfo, SearchResult } from '../../lib/types'
+  import { focusOnMount } from '../../lib/ui/focus'
+  import type { KindInfo, SearchResult } from '../../lib/types'
   import Cover from './Cover.svelte'
-  import FilePicker from '../files/FilePicker.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Rating from '../ui/Rating.svelte'
 
   let {
     kind,
-    holding = $bindable(false),
+    choosing = $bindable(false),
+    onclose,
+    onfromfile,
   }: {
     /** The shelf a new thing goes on. Never null: the view guarantees one. */
     kind: KindInfo
-    /** Something is in the line or open from it, so a phone keeps it drawn. */
-    holding?: boolean
+    /** The shelf menu was opened from here, and is still open. */
+    choosing?: boolean
+    onclose: () => void
+    /** A document in the files folder is to be the new thing. The view picks
+     *  it, so the panel holding this line can be put away first. */
+    onfromfile: () => void
   } = $props()
+
+  export function focus() {
+    field?.focus()
+  }
 
   // "Add a book", "Add an album" -- the shelf names its own singular, so the
   // article cannot be hard-coded either way.
@@ -56,8 +68,6 @@
   }
 
   let draft = $state('')
-  /** The shelf menu was opened from here, and is still open. */
-  let choosing = $state(false)
   let field = $state<HTMLInputElement | null>(null)
   let busy = $state(false)
   const enrichPref = onOffPref('jatayu.library.enrich')
@@ -105,21 +115,6 @@
   $effect(() => {
     if (menu.at === null) choosing = false
   })
-  $effect(() => {
-    holding =
-      draft.trim() !== '' ||
-      picking ||
-      choosing ||
-      (open && (searching || hits.length > 0 || !!searchError))
-  })
-
-  // The store holds the focus hook so a quick action from the menu bar can
-  // reach it. Same arrangement as the todo app's capture line.
-  $effect(() => {
-    library.bindCapture(() => field?.focus())
-    return () => library.bindCapture(null)
-  })
-
   function onInput(value: string) {
     draft = value
     open = value.trim().length > 1
@@ -185,39 +180,18 @@
     }
   }
 
-  // ── from a file ──────────────────────────────────────────────────────
-  //
-  // A document in the files folder -- a paper's PDF, a book's EPUB -- is a
-  // thing to put on a shelf as it is: the item is made from what the file
-  // says about itself, and holds the file as its reading copy. On the
-  // Articles shelf this is the natural way in; a journal article has no
-  // title worth searching for until it has been read.
-
-  let picking = $state(false)
-
-  async function addFromFile(picked: FileEntry[]) {
-    picking = false
-    const file = picked[0]
-    if (!file || busy) return
-    busy = true
-    try {
-      // The store opens what it makes, so that what the file said about
-      // itself can be seen and put right.
-      await library.createFromFile(file.id, kind.id)
-    } finally {
-      busy = false
-      field?.focus()
-    }
-  }
-
   function onKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
+      // One step at a time: the suggestions, what was typed, then the panel.
+      event.stopPropagation()
+      event.preventDefault()
       if (open) {
-        event.stopPropagation()
         open = false
         cursor = -1
-      } else {
+      } else if (draft) {
         draft = ''
+      } else {
+        onclose()
       }
       return
     }
@@ -238,7 +212,18 @@
   }
 </script>
 
-<div class="add">
+<!-- Escape from any control in the panel closes it, and goes no further; the
+     text field takes its own steps first. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="add"
+  onkeydown={(e) => {
+    if (e.key !== 'Escape' || menu.at) return
+    e.preventDefault()
+    e.stopPropagation()
+    onclose()
+  }}
+>
   <div class="line" class:busy>
     {#if choosable}
       <!-- The shelf, as a button, at the head of the line it decides. It is
@@ -265,6 +250,7 @@
       <span class="lead" aria-hidden="true">{kind.icon}</span>
     {/if}
     <input
+      use:focusOnMount
       bind:this={field}
       class="field"
       type="text"
@@ -295,7 +281,7 @@
         label="Add from a file in Files"
         size={phone.on ? 'medium' : 'small'}
         disabled={busy}
-        onclick={() => (picking = true)}
+        onclick={onfromfile}
       />
     {/if}
 
@@ -307,15 +293,6 @@
       onclick={addTyped}
     />
   </div>
-
-  {#if picking}
-    <FilePicker
-      title="Add from a file"
-      note="Pick a document from Files. It goes on the {kind.name} shelf, with its title and author filled in."
-      onchoose={addFromFile}
-      onclose={() => (picking = false)}
-    />
-  {/if}
 
   {#if open && (searching || hits.length > 0 || searchError)}
     <div class="results" role="listbox" aria-label="Suggestions">
@@ -441,17 +418,9 @@
     color: var(--wing-ink);
   }
 
+  /* In the panel's own flow, which grows to hold them. */
   .results {
-    position: absolute;
-    z-index: 30;
-    top: calc(100% + 6px);
-    left: 0;
-    right: 0;
-    padding: var(--sp-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--float);
-    box-shadow: var(--shadow-lg);
+    margin-top: var(--sp-2);
     max-height: 340px;
     overflow-y: auto;
   }

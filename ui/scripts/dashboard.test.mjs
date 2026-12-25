@@ -84,7 +84,8 @@ for (const type of WIDGET_TYPES) {
     `${type} offers only real sizes`,
     spec.sizes.every((s) => WIDGET_SIZES.includes(s)),
   )
-  ok(`${type} needs something`, spec.needs.length > 0)
+  // But for a card somebody wrote, which reads nothing of the vault's.
+  ok(`${type} needs something`, spec.needs.length > 0 || type === 'custom')
   ok(`${type} says what it answers`, spec.note.length > 0 && spec.note.endsWith('.'))
   // A window with no widget behaviour behind it is a menu that does nothing.
   if (spec.windows) ok(`${type}'s windows are ascending`, isAscending(spec.windows))
@@ -870,9 +871,11 @@ check('an empty list means nobody has arranged one', parseLayout('[]'), null)
   for (const app of BOARD_APPS) {
     const offered = types.filter((type) => offeredOn(type, app))
     ok(
-      `${app}'s page offers only ${app}'s cards`,
-      offered.length > 0 && offered.every((type) => WIDGETS[type].app === app),
+      `${app}'s page offers only ${app}'s cards, and the ones for every page`,
+      offered.length > 1 &&
+        offered.every((type) => WIDGETS[type].app === app || WIDGETS[type].everyPage),
     )
+    ok(`${app}'s page offers a custom card`, offered.includes('custom'))
     ok(
       `and leaves out only those for the Overview`,
       types.every(

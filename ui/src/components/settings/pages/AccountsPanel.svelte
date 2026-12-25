@@ -58,10 +58,10 @@
   title="Accounts"
   info="Sign in once and both Mail and Calendar can use the account."
 >
-  <!-- The button up here, and solid: below the list it read as a stray line
-       of text, and a long list pushed it out of sight. -->
+  <!-- The button up here: below the list it read as a stray line of text,
+       and a long list pushed it out of sight. -->
   {#snippet aside()}
-    <button class="btn btn-primary btn-sm add" disabled={!writable} onclick={() => (adding = true)}>
+    <button class="btn btn-outline btn-sm add" disabled={!writable} onclick={() => (adding = true)}>
       <Icon name="plus" size={13} /> Add account
     </button>
   {/snippet}

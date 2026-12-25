@@ -160,6 +160,13 @@ pub fn run() {
             // A vault this phone keeps itself. See `phone::local`.
             commands::vault::create_vault,
             commands::vault::open_vault,
+            // Bringing a vault back from a backup, and opening it here.
+            commands::restore::look_at_backup,
+            commands::restore::restore_backup,
+            commands::restore::restore_progress,
+            commands::restore::cancel_restore,
+            commands::restore::switch_vault,
+            commands::restore::other_vaults,
             commands::call,
             commands::list_remotes,
             commands::connect_remote,
@@ -227,6 +234,10 @@ pub fn run() {
             phone::commands::phone_health_reset,
             phone::commands::phone_pick_apps,
             phone::commands::phone_set_device,
+            // The calendars already on this phone. See `phone::calendars`.
+            phone::calendars_shell::phone_calendars,
+            phone::calendars_shell::phone_calendars_allow,
+            phone::calendars_shell::phone_calendars_choose,
             // The camera, for the code another computer shows to pair with.
             phone::commands::phone_scan_code,
             // A folder on this phone for backups. See `phone::folders`.

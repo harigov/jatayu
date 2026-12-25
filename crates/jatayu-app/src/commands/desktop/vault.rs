@@ -208,6 +208,14 @@ async fn force_remote(
     attach(app, state, client).await
 }
 
+/// The name on this computer's account, off this thread and not waited for
+/// long: the account may be kept on a directory server that is out of reach,
+/// and the window opens without a name as well as with one.
+async fn person_name() -> Option<String> {
+    let asked = blocking(|| Ok(jatayu_os::account::full_name()));
+    tokio::time::timeout(std::time::Duration::from_secs(1), asked).await.ok()?.ok()?
+}
+
 /// [`bootstrap`] for a window on this computer's own vault: open the one last
 /// opened, unlock it if this machine holds its key, and resume serving it
 /// wherever that was on.
@@ -394,6 +402,7 @@ pub(in crate::commands) async fn bootstrap_local(
         mobile: false,
         local: true,
         capabilities: jatayu_service::host::capabilities(),
+        person_name: person_name().await,
     })
 }
 

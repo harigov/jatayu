@@ -43,7 +43,7 @@ is a desktop app for macOS, Windows and Linux, built from a Rust core, a
   iCalendar, CSV and OPML.
 - **Free and open source,** under the [MIT licence](#licence).
 
-> **Status: alpha.** Expect rough edges, and expect things to change between
+> **Status: beta.** Expect rough edges, and expect things to change between
 > releases. **Back up your vault**
 > before you rely on it, with Settings → Backup (see
 > [Backups and restore](#backups-and-restore)).
@@ -88,7 +88,7 @@ for a vault.
 
 | App | What it does |
 |---|---|
-| Home | A page of cards you pick from every app: priorities, tasks for today, where the week went, mail to follow up, money this month, health today and more |
+| Home | A page of cards you pick from every app: priorities, tasks for today, where the week went, mail to follow up, money this month, health today and more, and cards you make yourself |
 | Notes | Named notes with tags and pins. They export as Markdown with YAML front matter, which drops into Obsidian |
 | Tasks | Projects, tasks and subtasks, as a list or a board by status (Backlog, To do, Doing, Blocked, Done, plus Canceled once a task is canceled). Capture takes one line: `Book the flights #travel !high ~1h30 @fri @16:30` |
 | Calendar | Day, week and month views of your own time blocks, read-only iCalendar subscriptions, and writable Google, Microsoft and CalDAV calendars |
@@ -256,7 +256,8 @@ AppIndicator extension).
 
 The desktop app opens the vault named in `last-vault` if it still exists, or
 else the default folder. The setup screen shows the path but does not let you
-change it. The `jatayu` CLI takes `--vault DIR` (`-C`) or `JATAYU_VAULT`.
+change it. The `jatayu` CLI uses the same vault as the app, unless
+`--vault DIR` (`-C`) or `JATAYU_VAULT` names another.
 
 ## Updating and uninstalling
 
@@ -880,21 +881,18 @@ jatayu backups verify [FROM] [--read]       # --read downloads and opens the new
 jatayu restore FROM INTO [--snapshot NAME] [--config] [--files-to DIR] [--unencrypted]
 ```
 
-**Restoring needs the `jatayu` CLI**, which the installers do not include (see
-[Get the binary](#get-the-jatayu-binary)). `INTO` must be empty or not exist
-yet. `--config` puts the settings back without overwriting existing files, and
-`--files-to` puts the Files folder somewhere else. A backup whose header says
-"not encrypted" is refused without `--unencrypted`, because anyone who can
-write to the destination could have replaced that header.
+**To restore**, choose **I already use Jatayu → In a backup** on a new
+computer (**Restore from a backup** on a phone), or Settings → Backup → Copies
+→ **Restore…** on one that has a vault. The app puts the copy in a new folder,
+opens it, and keeps the vault it replaced.
 
-The desktop app opens only the default folder or the one named in
-`last-vault`. To open a restored vault, quit the app, then either move the
-restored folder to the default location or point `last-vault` in the settings
-folder at it:
-
-```sh
-printf '%s' "$HOME/jatayu-restored" > ~/.config/jatayu/last-vault   # Linux; elsewhere, the settings folder above
-```
+The CLI's `restore` is for servers and scripts. `INTO` must be empty or not
+exist yet. `--config` puts the settings back without overwriting existing
+files, and `--files-to` puts the Files folder somewhere else. A backup whose
+header says "not encrypted" is refused without `--unencrypted`, because anyone
+who can write to the destination could have replaced that header. To open the
+result in the desktop app, quit it and point `last-vault` in the settings
+folder at the restored folder.
 
 Two other commands look similar but do different jobs. `jatayu backup DIR`
 makes a one-off plain copy of the vault folder, still sealed. `jatayu export`
@@ -1086,6 +1084,10 @@ afterwards:
 - **Real models:** tests that need them are `#[ignore]`d *and* gated on
   variables such as `JATAYU_TEST_SPEECH=1`. The first run downloads close to
   1 GB.
+- **How good the drafts, briefs and sorting are:** twelve made-up people with a
+  mailbox, a life and an answer key each, played through the real application
+  and marked. [`scripts/evals/README.md`](scripts/evals/README.md) says how to
+  run them, with or without a key.
 - **Phones:** `scripts/phone-test-vault.sh` serves a throwaway demo vault with
   a pairing link.
 
@@ -1128,6 +1130,7 @@ single quotes, width 100) and ESLint for correctness only.
 |---|---|---|
 | `check.yml` | every push to `main`, every PR | **Rust:** fmt, clippy, `cargo test` and `cargo test -p jatayu-app` with a Postgres service. **Rust (local models):** fmt, clippy and test of `jatayu-service` with `speech,decisions`. **Interface:** `npm run check`, a release build, a check that the generated client is current, the browser-extension tests and a package check |
 | `platforms.yml` | every push to `main`, every PR, and by hand on a branch | Compiles and lints the app for macOS, Windows, iOS and Android |
+| `retry-runners.yml` | when `platforms.yml` or `release.yml` fails, and by hand | Runs the jobs again that GitHub had no computer for, which with Macs is often. A run with a job that failed on its own is left as it is |
 | `audit.yml` | weekly, and when lockfiles change | `cargo audit` and `npm audit --omit=dev` |
 | `release.yml` | by hand only | Builds installers and extensions, and optionally a draft or published release |
 | `pages.yml` | pushes to `main` touching `site/`, and the `launch-film` release | Publishes `site/` to GitHub Pages |
@@ -1207,7 +1210,8 @@ what it is named, and which test tells you it is not finished.
 - **Platform code** goes in a module per platform (`mod.rs` with `linux.rs`,
   `macos.rs` and `windows.rs`), chosen in one place.
 - **No personal data** in tests, fixtures, prompts, docs or screenshots. Use
-  the fictional persona, Sam Weatherby, an illustrator in Lisbon.
+  the fictional persona, Sam Weatherby, an illustrator in Lisbon. The twelve people
+  the evals run on (`scripts/evals/README.md`) are made up too.
 - **Design notes** go in `docs/plans/`: write one for a new feature, and add
   its line to [the index](docs/plans/README.md). Most
   existing notes say "Delivered" and are kept as written, as the reasoning
@@ -1259,6 +1263,7 @@ service uses it.
 | `ui/` | The Svelte 5 + TipTap interface. Vite builds four pages (the app, writing help, the corner panel, voice typing). `src/lib/api.ts` is the single boundary to Rust (its parts are in `src/lib/api/`, with the plain calls generated), `src/lib/types.ts` mirrors the Rust types by hand (in `src/lib/types/`), `src/lib/apps.ts` is the table of apps, `src/lib/mock/mock*.ts` is the mock backend, and tests are in `scripts/*.test.mjs` |
 | `extensions/` | The browser extension (plain MV3 JavaScript, no build step; `make extension` packages it) and the GNOME Shell screen-time extension |
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
+| `data/` | Made-up data the app is tried and tuned on: [`personas/`](data/README.md), twelve people with a life, their mail and the answers |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |
 | `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
 | `site/` | The project website, published by `pages.yml` |

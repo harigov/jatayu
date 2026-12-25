@@ -18,6 +18,8 @@
   } from '../../lib/assistant/memory-topics'
   import { app } from '../../lib/state.svelte'
   import type { Memory } from '../../lib/types'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import IconButton from '../ui/IconButton.svelte'
 
   let {
@@ -62,9 +64,40 @@
     editing = false
     void assistant.rewrite(memory, draft)
   }
+
+  function items(): MenuItem[] {
+    const places: MenuItem[] = [
+      ...(memory.topicId
+        ? [{ label: 'Not yet filed', run: () => void assistant.file(memory.id, null) }]
+        : []),
+      ...rows
+        .filter((row) => row.topic.id !== memory.topicId)
+        .map((row) => ({
+          label: row.path,
+          run: () => void assistant.file(memory.id, row.topic.id),
+        })),
+    ]
+    return tidyMenu([
+      { label: 'Edit', icon: 'pencil', run: begin },
+      { label: 'Move to', icon: 'folder', disabled: places.length === 0, items: places },
+      {
+        label: memory.pinned ? 'Unpin' : 'Pin to keep',
+        icon: 'pin',
+        run: () => void assistant.togglePinned(memory),
+      },
+      SEP,
+      { label: 'Forget', icon: 'trash', danger: true, run: () => onforget(memory) },
+    ])
+  }
 </script>
 
-<div class="memory" class:noticed class:struck>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="memory"
+  class:noticed
+  class:struck
+  oncontextmenu={struck ? undefined : (e) => menu.show(e, items())}
+>
   <div class="line">
     {#if editing}
       <input
@@ -86,17 +119,18 @@
 
     {#if !editing && !struck}
       <IconButton
-        icon="pin"
-        label={memory.pinned ? 'Pinned: Jatayu keeps this' : 'Pin to keep'}
+        icon="more"
+        label="More, for this memory"
         size="small"
-        on={memory.pinned}
-        onclick={() => void assistant.togglePinned(memory)}
+        menu
+        onclick={(e: MouseEvent) => menu.show(e, items())}
       />
     {/if}
   </div>
 
   <div class="meta">
     <span class="kind">{MEMORY_KIND_LABELS[kind]}</span>
+    {#if memory.pinned && !struck}<span class="dim">Pinned: Jatayu keeps this</span>{/if}
     {#if source}<span class="dim">{source}</span>{/if}
     {#if noticed && memory.lastSupported}
       <span class="dim">last seen {relativeTime(memory.lastSupported)}</span>
@@ -122,7 +156,7 @@
     </div>
   {/if}
 
-  {#if !editing}
+  {#if !editing && (struck || noticed)}
     <div class="actions">
       {#if struck}
         <button class="btn btn-sm btn-outline" onclick={() => void assistant.restore(memory.id)}
@@ -130,41 +164,18 @@
         >
         <button class="btn btn-sm btn-ghost-danger" onclick={() => onforget(memory)}>Delete</button>
       {:else}
-        {#if noticed}
-          <button
-            class="btn btn-sm btn-outline"
-            onclick={() => void assistant.answerNoticed(memory.id, 'confirmed')}
-          >
-            That’s right
-          </button>
-          <button
-            class="btn btn-sm btn-outline"
-            onclick={() => void assistant.answerNoticed(memory.id, 'rejected')}
-          >
-            That’s wrong
-          </button>
-        {/if}
-        <button class="btn btn-sm btn-outline" onclick={begin}>Edit</button>
-        <select
-          class="field move"
-          aria-label="Move to another topic"
-          value=""
-          onchange={(e) => {
-            const to = e.currentTarget.value
-            e.currentTarget.value = ''
-            if (to === '') return
-            void assistant.file(memory.id, to === '__inbox' ? null : to)
-          }}
+        <button
+          class="btn btn-sm btn-outline"
+          onclick={() => void assistant.answerNoticed(memory.id, 'confirmed')}
         >
-          <option value="">Move to…</option>
-          {#if memory.topicId}<option value="__inbox">Not yet filed</option>{/if}
-          {#each rows as row (row.topic.id)}
-            {#if row.topic.id !== memory.topicId}
-              <option value={row.topic.id}>{row.path}</option>
-            {/if}
-          {/each}
-        </select>
-        <button class="btn btn-sm btn-ghost-danger" onclick={() => onforget(memory)}>Forget</button>
+          That’s right
+        </button>
+        <button
+          class="btn btn-sm btn-outline"
+          onclick={() => void assistant.answerNoticed(memory.id, 'rejected')}
+        >
+          That’s wrong
+        </button>
       {/if}
     </div>
   {/if}
@@ -252,22 +263,13 @@
     padding-left: var(--sp-4);
   }
 
-  .field.move {
-    width: auto;
-    max-width: 11rem;
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-2);
-    font-size: var(--text-sm);
-  }
-
   :global([data-phone]) .meta .link {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
     font-size: var(--text-base);
   }
-  :global([data-phone]) .actions .btn,
-  :global([data-phone]) .field.move {
+  :global([data-phone]) .actions .btn {
     min-height: 44px;
   }
   :global([data-phone]) .memtext {

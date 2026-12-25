@@ -1,5 +1,13 @@
 import { call, invoke } from './transport'
-import type { Destination } from '../types'
+import type {
+  BackupAccessKey,
+  BackupLook,
+  BackupProgress,
+  BroughtBack,
+  Destination,
+  OtherVault,
+  VaultStatus,
+} from '../types'
 
 export const backupsApi = {
   // ── Backups ──────────────────────────────────────────────────────────
@@ -46,4 +54,34 @@ export const backupsApi = {
    * path comes back; nothing is read or written there.
    */
   pickFolder: (title: string) => invoke<string | null>('pick_folder', { title }),
+
+  // ── Restoring ────────────────────────────────────────────────────────
+  //
+  // The shell's, not the service's: they put a different vault in front of
+  // this window, on a computer or phone that may not have one yet. See
+  // `commands/restore.rs`; `lib/settings/restore.svelte.ts` is the caller.
+
+  /** What the backups at a place are of, and which copies there are. */
+  lookAtBackup: (destination: Destination, accessKey: BackupAccessKey | null) =>
+    invoke<BackupLook>('look_at_backup', { destination, accessKey }),
+  /** Copy a vault out of a backup into a folder of its own. Takes as long as
+   *  the download does; the vault open now stays open. */
+  restoreBackup: (opts: {
+    destination: Destination
+    accessKey: BackupAccessKey | null
+    /** `null` for the newest. */
+    snapshot: string | null
+    password: string | null
+    recoveryCode: string | null
+    allowUnencrypted: boolean
+  }) => invoke<BroughtBack>('restore_backup', opts),
+  /** How far it is, or `null` when none is going on. */
+  restoreProgress: () => invoke<BackupProgress | null>('restore_progress'),
+  /** Stop it. `restoreBackup` then rejects, with nothing left behind. */
+  cancelRestore: () => invoke<void>('cancel_restore'),
+  /** Open the vault at `path` in place of this one, which is remembered. */
+  switchVault: (path: string) => invoke<VaultStatus>('switch_vault', { path }),
+  /** The vaults here that are not the one open: those a restore took the place
+   *  of, and any restored and not opened yet. The last one left is first. */
+  otherVaults: () => invoke<OtherVault[]>('other_vaults'),
 }

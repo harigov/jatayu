@@ -184,8 +184,10 @@ const scenarios = [
     name: 'editor-toolbar-end',
     run: async (ctx) => {
       await openFirst(ctx)
+      // A phone's toolbar is there while the caret is in the text.
+      await typeInto(ctx, ' ')
       await ctx.page.evaluate(() => {
-        const bar = document.querySelector('[role=toolbar]')
+        const bar = document.querySelector('[role=toolbar][aria-label=Formatting]')
         if (bar) bar.scrollLeft = bar.scrollWidth
       })
       await ctx.settle()
@@ -195,6 +197,7 @@ const scenarios = [
     name: 'editor-link',
     run: async (ctx) => {
       await openFirst(ctx)
+      await typeInto(ctx, ' ')
       await press(ctx.page.getByRole('button', { name: 'Link', exact: true }))
       await ctx.settle()
     },

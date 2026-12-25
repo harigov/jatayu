@@ -17,6 +17,7 @@
     onremove,
     item: row,
     form,
+    nested = false,
   }: {
     /** What the list is of, for a screen reader: "Safe websites". */
     label: string
@@ -36,12 +37,19 @@
     item?: Snippet<[T]>
     /** A form of its own, for an item of more than one part. */
     form?: Snippet
+    /** Inside another form: Enter adds here and does not send that one. */
+    nested?: boolean
   } = $props()
 
   const id = $props.id()
   let typed = $state('')
   let problem = $state<string | null>(null)
   let adding = $state(false)
+
+  function enter(e: KeyboardEvent) {
+    if (!nested || e.key !== 'Enter' || e.isComposing) return
+    void submit(e)
+  }
 
   async function submit(e: Event) {
     e.preventDefault()
@@ -78,7 +86,12 @@
 {/if}
 {#if form}{@render form()}{:else if onadd}
   <div class="set-pad">
-    <form class="set-inline" onsubmit={submit}>
+    <svelte:element
+      this={nested ? 'div' : 'form'}
+      role={nested ? 'group' : undefined}
+      class="set-inline"
+      onsubmit={submit}
+    >
       <input
         class="field"
         type="text"
@@ -89,11 +102,17 @@
         spellcheck="false"
         bind:value={typed}
         oninput={() => (problem = null)}
+        onkeydown={enter}
       />
-      <button class="btn btn-outline" type="submit" disabled={busy || adding || !typed.trim()}>
+      <button
+        class="btn btn-outline"
+        type={nested ? 'button' : 'submit'}
+        disabled={busy || adding || !typed.trim()}
+        onclick={nested ? submit : undefined}
+      >
         {add}
       </button>
-    </form>
+    </svelte:element>
     {#if problem}<p class="set-problem" {id} role="alert">{problem}</p>{/if}
   </div>
 {/if}

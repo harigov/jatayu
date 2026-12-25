@@ -51,6 +51,8 @@ const {
   redactSecret,
   shiftMonth,
   shownPayee,
+  payeeName,
+  readablePayee,
   sortCategories,
   syncNote,
   thisMonth,
@@ -252,7 +254,8 @@ assert.equal(accountLabel({ name: 'Checking', mask: '4821' }), 'Checking ••4
 assert.equal(accountLabel({ name: 'Wallet', mask: ' ' }), 'Wallet')
 
 const acct = (currency, kind, balance, hidden = false) => ({ currency, kind, balance, hidden })
-assert.equal(mainCurrencyOf([]), 'USD', 'nothing yet is dollars')
+assert.equal(mainCurrencyOf([], 'USD'), 'USD', 'nothing yet is the fallback')
+assert.equal(mainCurrencyOf([], 'INR'), 'INR', 'which is where this computer is')
 assert.equal(
   mainCurrencyOf([acct('EUR', 'cash', 1), acct('USD', 'cash', 1), acct('EUR', 'cash', 1)]),
   'EUR',
@@ -263,7 +266,7 @@ assert.equal(
   'a tie goes to the first alphabetically, as the core decides it',
 )
 assert.equal(
-  mainCurrencyOf([acct('EUR', 'cash', 1, true), acct('USD', 'cash', 1)]),
+  mainCurrencyOf([acct('EUR', 'cash', 1, true), acct('USD', 'cash', 1)], 'GBP'),
   'USD',
   'a hidden account does not count',
 )
@@ -290,6 +293,26 @@ assert.equal(shownPayee(t('NETFLIX.COM', 'Netflix')), 'Netflix', 'the person’s
 assert.equal(shownPayee(t('NETFLIX.COM', '  ')), 'NETFLIX.COM')
 assert.equal(shownPayee(t('', '', 'POS 4821 CORNER SHOP')), 'POS 4821 CORNER SHOP')
 assert.equal(shownPayee(t('', '', '')), 'No payee')
+
+// A bank's line shouted in capitals is read as a name; anything else is left.
+for (const [raw, name] of [
+  ['AMAZON MKTPL*4OT', 'Amazon Marketplace'],
+  ['AMZN MKTP US*2K4AB', 'Amazon Marketplace'],
+  ['POS 4821 CORNER SHOP', 'Corner Shop'],
+  ['UBER *TRIP', 'Uber Trip'],
+  ['SHELL OIL 57392', 'Shell Oil'],
+  ['SPOTIFY USA', 'Spotify'],
+  ['TOYS R US', 'Toys R Us'],
+  ['STARBUCKS SEATTLE WA US', 'Starbucks Seattle Wa'],
+  ['ATM WITHDRAWAL', 'ATM Withdrawal'],
+  ["LUCIA'S TRATTORIA", "Lucia's Trattoria"],
+  ['Haircut', 'Haircut'],
+  ['4821', '4821'],
+]) {
+  assert.equal(readablePayee(raw), name, raw)
+}
+assert.equal(payeeName(t('NETFLIX.COM', '')), 'Netflix.com')
+assert.equal(payeeName(t('IKEA', 'IKEA')), 'IKEA', 'the person’s own name as typed')
 
 // ── What repeats ────────────────────────────────────────────────────────
 

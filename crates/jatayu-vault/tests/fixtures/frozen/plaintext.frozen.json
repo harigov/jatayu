@@ -476,6 +476,25 @@
     }
   },
   {
+    "id": "singleton",
+    "kind": "brief_book",
+    "record": {
+      "inHand": [],
+      "notThem": [],
+      "quiet": [],
+      "rules": {
+        "connections": false,
+        "daysOff": [
+          "sat",
+          "sun"
+        ],
+        "evenings": [],
+        "festivals": [],
+        "first": []
+      }
+    }
+  },
+  {
     "id": "00000000-0000-0000-0000-000000000010",
     "kind": "calendar",
     "record": {
@@ -2686,7 +2705,7 @@
           "treatAs": "important"
         },
         {
-          "description": "Invitations to meetings and events, their updates and cancellations, and replies to them.",
+          "description": "Sent by a calendar app: an invitation to an event, its update or cancellation, or somebody's yes or no to it. Not: a person writing in their own words about when to meet.",
           "id": "calendar",
           "name": "Calendar",
           "settings": {

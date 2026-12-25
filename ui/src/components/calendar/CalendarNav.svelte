@@ -11,7 +11,7 @@
   // click on empty time does, and a setting that changes a gesture has to
   // be where the gesture's results are looked at, not three screens away.
 
-  import { calendar } from '../../lib/calendar/calendar.svelte'
+  import { calendar, canRefetch } from '../../lib/calendar/calendar.svelte'
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { addMonths, todayIso } from '../../lib/time'
   import { plural, relativeTime } from '../../lib/format'
@@ -29,11 +29,11 @@
   import { sidebar } from '../../lib/shell/sidebar.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import SideHead from '../ui/sidebar/SideHead.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import AddCalendar from './AddCalendar.svelte'
-  import MiniMonth from './MiniMonth.svelte'
+  import MiniMonth from '../ui/MiniMonth.svelte'
   import type { AccountId, CalendarInfo } from '../../lib/types'
 
   // Account calendars need the account list for the address each group is
@@ -42,13 +42,6 @@
   // Settings → Accounts, the tab that otherwise loads it, may never have
   // been.
   void accounts.load()
-
-  /** Move `node` to the page while `on`, and take it away with the component. */
-  function portal(node: HTMLElement, on: boolean) {
-    if (!on) return
-    document.body.appendChild(node)
-    return { destroy: () => node.remove() }
-  }
 
   let adding = $state(false)
   let pendingDelete = $state<CalendarInfo | null>(null)
@@ -96,13 +89,17 @@
   function originLabel(cal: CalendarInfo): string {
     if (cal.origin.type === 'file') return cal.origin.label
     if (cal.lastError) return cal.lastError
+    if (cal.origin.type === 'device') {
+      const from = cal.origin.account ? `From a phone, ${cal.origin.account}` : 'From a phone'
+      return cal.lastSyncedAt ? `${from}. Refreshed ${relativeTime(cal.lastSyncedAt)}` : from
+    }
     if (cal.lastSyncedAt) return `Refreshed ${relativeTime(cal.lastSyncedAt)}`
     return 'Not refreshed yet'
   }
 
-  /** The row's tooltip: where it came from, and what it can take. */
+  /** The row's tooltip: where it came from, what it holds and can take. */
   function rowTitle(cal: CalendarInfo): string {
-    const origin = originLabel(cal)
+    const origin = `${plural(cal.events, 'event')}. ${originLabel(cal)}`
     if (cal.lastError) return `${origin}. Its earlier events are still here.`
     if (cal.access === 'needsSignIn') {
       return `${origin}. Sign in to ${accountLabel(cal) ?? 'its account'} again to add events here.`
@@ -166,9 +163,7 @@
     if (doomed) await calendar.unsubscribe(doomed.id)
   }
 
-  // A calendar with somewhere to refetch from -- a feed's URL, or an
-  // account -- as opposed to a `.ics` file, which has nowhere to.
-  const anySubscribed = $derived(calendar.calendars.some((c) => c.origin.type !== 'file'))
+  const anySubscribed = $derived(calendar.calendars.some(canRefetch))
 
   /**
    * Whether new events made without choosing a calendar go here: no account
@@ -177,7 +172,7 @@
    */
   const localDefault = $derived(calendar.thisComputerOn && calendar.defaultCalendar === null)
 
-  /** Feeds and imported files: the flat list, exactly as before phase 6. */
+  /** Feeds, imported files and a phone's own calendars: the flat list. */
   const plainCalendars = $derived(calendar.calendars.filter((c) => c.origin.type !== 'account'))
 
   /**
@@ -218,7 +213,7 @@
         icon: cal.visible ? 'hidden' : 'calendar',
         run: () => calendar.toggleVisible(cal.id),
       },
-      cal.origin.type !== 'file' && {
+      canRefetch(cal) && {
         label: 'Refresh now',
         icon: 'refresh',
         disabled: calendar.syncing,
@@ -378,25 +373,23 @@
         title={rowTitle(cal)}
         onclick={() => calendar.toggleVisible(cal.id)}
       >
-        <span class="cname">{cal.name}</span>
-        <span class="cmeta">
-          {#if cal.lastError}
-            <span class="warn"><Icon name="alert" size={11} weight={2} /></span>
-          {:else if cal.access === 'needsSignIn'}
-            <span class="lockmark"><Icon name="lock" size={10} weight={2} /></span>
-          {/if}
-          {cal.events}
-          {cal.events === 1 ? 'event' : 'events'}
+        <span class="cline">
+          <span class="cname">{cal.name}</span>
           {#if cal.isDefault && cal.access === 'writable'}
             <span class="deftag">Default</span>
           {/if}
         </span>
+        <!-- A second line only for trouble, said on the row as well as in the
+             tooltip: a phone has no hover. -->
         {#if cal.lastError}
-          <!-- Said on the row as well as in the tooltip: a phone has no hover. -->
-          <span class="reason">Couldn’t refresh</span>
+          <span class="reason"><Icon name="alert" size={11} weight={2} />Couldn’t refresh</span>
+        {:else if cal.access === 'needsSignIn'}
+          <span class="reason"><Icon name="lock" size={11} weight={2} />Sign in again</span>
         {/if}
       </button>
-      {#if cal.origin.type !== 'file'}
+      <!-- In the tooltip beside a pointer; a phone has none. -->
+      {#if phone.on}<span class="side-count">{cal.events}</span>{/if}
+      {#if canRefetch(cal)}
         <IconButton
           class="mini-action"
           icon="refresh"
@@ -433,9 +426,8 @@
       title={localDefault ? 'Your own time blocks. New events go here.' : 'Your own time blocks'}
       onclick={() => calendar.setThisComputerVisible(!calendar.thisComputerVisible)}
     >
-      <span class="cname">Jatayu</span>
-      <span class="cmeta">
-        Your own time
+      <span class="cline">
+        <span class="cname">Jatayu</span>
         {#if localDefault}
           <span class="deftag">Default</span>
         {/if}
@@ -506,33 +498,28 @@
   {/if}
 </nav>
 
-<!-- A phone's sidebar is a drawer, and anything fixed inside a drawer is placed
-     by the drawer, not the screen, and goes away with it. The dialogs are
-     moved out to the page there. -->
-<div class="dialogs" use:portal={phone.on}>
-  {#if adding}
-    <AddCalendar onclose={() => (adding = false)} />
-  {/if}
+{#if adding}
+  <AddCalendar onclose={() => (adding = false)} />
+{/if}
 
-  {#if pendingDelete}
-    <ConfirmDialog
-      title={'Unsubscribe from “' + pendingDelete.name + '”?'}
-      detail="{plural(
-        pendingDelete.events,
-        'event',
-      )} will be removed from Jatayu. The original calendar doesn’t change, and you can add it again."
-      confirmLabel="Unsubscribe"
-      onconfirm={remove}
-      oncancel={() => (pendingDelete = null)}
-    />
-  {/if}
-</div>
+{#if pendingDelete}
+  <ConfirmDialog
+    title={'Unsubscribe from “' + pendingDelete.name + '”?'}
+    detail="{plural(
+      pendingDelete.events,
+      'event',
+    )} will be removed from Jatayu. The original calendar doesn’t change, and you can add it again."
+    confirmLabel="Unsubscribe"
+    onconfirm={remove}
+    oncancel={() => (pendingDelete = null)}
+  />
+{/if}
 
 <style>
   /* The rows, the heading and its buttons are the shared sidebar's -- see
      "Sidebars" in app.css: one sidebar, many apps, and a row that changed
      height when you switched would read as three programs. What is the
-     calendar's own: a row two lines tall, its colour swatch, the refresh
+     calendar's own: a second line for trouble, its colour swatch, the refresh
      that spins, and the address heading over an account's calendars. */
 
   /* The small month itself is `MiniMonth.svelte`'s own styling now; see
@@ -563,12 +550,11 @@
     }
   }
 
-  /* Two lines tall -- the name, and under it how many events or why it
-     could not be refreshed -- so the shared row's fixed height gives way to
-     a minimum. Both ends are buttons whose glyphs sit inset in their own
-     hit areas, so the row's padding is trimmed by about that much: the
-     swatch and the refresh icon then line up with the other sidebars'
-     icons and counts, and the name with their names. */
+  /* One line, and a second under it only for trouble, so the shared row's
+     fixed height gives way to a minimum. Both ends are buttons whose glyphs
+     sit inset in their own hit areas, so the row's padding is trimmed by
+     about that much: the swatch and the refresh icon then line up with the
+     other sidebars' icons and counts, and the name with their names. */
   .side-row {
     height: auto;
     min-height: var(--side-row-h);
@@ -599,43 +585,38 @@
     background: transparent;
   }
 
-  /* The name takes the row's own size and colour, hover included; the line
-     under it is quieter. */
+  /* The name takes the row's own size and colour, hover included. */
   .side-text {
     display: flex;
     flex-direction: column;
     padding: 3px 0;
     text-align: left;
   }
+  .cline {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
   .cname {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .cmeta {
+  .reason {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--sp-1);
+    font-size: var(--text-xs);
+    color: var(--danger);
+  }
+  /* The calendar new events go to: a word after its name, so it can be found
+     in a list of six without competing with them. */
+  .deftag {
+    flex: none;
     font-size: var(--text-xs);
     color: var(--fg-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-  .reason {
-    white-space: normal;
-    font-size: var(--text-xs);
-    color: var(--danger);
-  }
-  .warn {
-    color: var(--danger);
-    display: flex;
-  }
-  .lockmark {
-    display: flex;
-  }
-  /* The calendar new events go to: a word after its count, so it can be
-     found in a list of six without competing with the names. */
-  .deftag::before {
-    content: '· ';
   }
 
   /* "New events go to [Work]" -- the sentence in the sidebar's quiet voice,
@@ -744,7 +725,7 @@
   :global([data-phone]) .textlink {
     min-height: 32px;
   }
-  :global([data-phone]) .cmeta,
+  :global([data-phone]) .deftag,
   :global([data-phone]) .reason,
   :global([data-phone]) .blank.quiet {
     font-size: var(--text-sm);
