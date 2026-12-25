@@ -17624,7 +17624,7 @@
           },
           "needs": {
             "default": [],
-            "description": "What needs them, the most pressing first. Chosen in code, and worded by the\nmodel.",
+            "description": "What needs them, the most important first. The app ranks the list, and the model\npicks from it and words what it picked; until it has, this is the app's own pick.",
             "items": {
               "$ref": "#/$defs/BriefEntry"
             },
