@@ -555,6 +555,23 @@ fn a_category_name_is_unique_among_those_in_use_and_a_budget_is_for_spending() {
 // ---- listing and changing transactions -----------------------------------
 
 #[test]
+fn a_search_finds_the_name_a_banks_line_is_drawn_as() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    vault.ensure_money_defaults().unwrap();
+    let cash = vault.create_manual_account("Cash", AccountKind::Cash, "USD").unwrap();
+    vault.add_manual_transaction(&typed(&cash, 1, -8_864, "AMZN MKTP US*4OT")).unwrap();
+    vault.add_manual_transaction(&typed(&cash, 2, -1_840, "UBER *TRIP")).unwrap();
+    let found = |text: &str| {
+        vault.transactions(&TxnQuery { text: text.into(), ..Default::default() }).unwrap().total
+    };
+    assert_eq!(found("Amazon Marketplace"), 1);
+    assert_eq!(found("uber trip"), 1);
+    assert_eq!(found("AMZN MKTP"), 1, "and the bank's own words still");
+    assert_eq!(found("ebay"), 0);
+}
+
+#[test]
 fn transactions_filter_sum_and_page() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());

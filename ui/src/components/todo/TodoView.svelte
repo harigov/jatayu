@@ -19,7 +19,7 @@
   import { PRIORITY_LABELS } from '../../lib/todo/labels'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
-  import { formatMinutes } from '../../lib/format'
+  import { dayHeading, formatMinutes } from '../../lib/format'
   import { api } from '../../lib/api'
   import { handle } from '../../lib/state.svelte'
   import ListBar from '../ui/ListBar.svelte'
@@ -154,18 +154,30 @@
       run: () => todo.setStatusFilter(f),
     }))
 
+  const overdue = $derived(todo.tasks.filter((t) => todo.overdue(t)).length)
+  /** A list cut by due date has an Overdue heading, which says it already. */
+  const headed = $derived(
+    !(todo.effectiveView === 'board' && todo.boardable) && todo.groupBy === 'due',
+  )
+
   /** The one-line summary in the header: what is left, and what it cost. */
-  const left = $derived.by(() => {
-    const open = todo.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled').length
-    const overdue = todo.tasks.filter((t) => todo.overdue(t)).length
-    return overdue > 0 ? [`${open} open`, `${overdue} overdue`] : [`${open} open`]
-  })
   const summary = $derived.by(() => {
-    const bits = [...left]
+    // Beside a pointer the tabs count what is open, and a group by due date
+    // what is overdue: the line says what neither does.
+    const open = todo.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled').length
+    const bits = phone.on
+      ? [`${open} open`]
+      : todo.scope.kind === 'today'
+        ? [dayHeading(new Date())]
+        : []
+    if (overdue > 0 && (phone.on || !headed)) bits.push(`${overdue} overdue`)
     const estimated = todo.tasks
       .filter((t) => t.status !== 'done' && t.status !== 'cancelled')
       .reduce((sum, t) => sum + (t.estimateMinutes ?? 0), 0)
-    if (estimated > 0) bits.push(`${formatMinutes(estimated)} estimated`)
+    // A phone's line has no room for it after two counts; each row has its own.
+    if (estimated > 0 && !(phone.on && overdue > 0)) {
+      bits.push(`${formatMinutes(estimated)} estimated`)
+    }
     return bits.join(' · ')
   })
 
@@ -256,9 +268,10 @@
 
   const listSpec = $derived<ListBarSpec>({
     title: heading,
-    detail: [summary, ...(counted > 0 && todo.project ? [`${done}/${counted} done`] : [])].join(
-      ' · ',
-    ),
+    detail:
+      [summary, counted > 0 && todo.project ? `${done}/${counted} done` : '']
+        .filter(Boolean)
+        .join(' · ') || undefined,
     views: MAIN_FILTERS.map((f) => ({
       id: f,
       label: FILTER_LABELS[f],
@@ -348,7 +361,8 @@
   <main class="todo"><GoalProjects id={todo.goal} /></main>
 {:else}
   <main class="todo" class:layered={phone.on && details.isOpen('todo')}>
-    <div class="pane">
+    <!-- A board fills the pane; a list is one column under its title. -->
+    <div class="pane" class:column-page={!(todo.effectiveView === 'board' && todo.boardable)}>
       <!-- A phone has this as its top bar: `inTopBar`, above. -->
       <ListBar spec={deskSpec} />
 
@@ -428,9 +442,7 @@
   }
 
   .bar {
-    box-sizing: border-box;
-    max-width: calc(var(--page-w) + 2 * var(--sp-4));
-    padding: 0 var(--sp-4) var(--sp-1);
+    padding: 0 var(--page-pad) var(--sp-1);
     flex: none;
   }
 
@@ -492,7 +504,7 @@
     align-items: center;
     gap: var(--sp-2);
     margin: 0;
-    padding: var(--sp-1) var(--sp-4);
+    padding: var(--sp-1) var(--page-pad);
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }

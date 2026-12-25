@@ -1,12 +1,11 @@
 <script lang="ts">
   // The Photos pane: every picture and film, in the order they were taken,
   // under month and day headings; the years, people, places, tags and cameras
-  // down the side to narrow it to.
+  // to narrow it to, as menus over the grid.
   //
   // The Files toolbar above it supplies the action pane of a selection. This
-  // is what is under it: the facet column (`PhotosFacets`), the list bar
-  // (`PhotosBar`, which is also a phone's top bar here), and the timeline
-  // (`PhotosTimeline`).
+  // is what is under it: the list bar (`PhotosBar`, which is also a phone's top
+  // bar here), the facets (`PhotosFacets`) and the timeline (`PhotosTimeline`).
   //
   // The store lists Photos itself -- images and films only, a stack's top
   // alone, newest first -- and pages it; this asks for the next page as the
@@ -16,31 +15,20 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import { remembered, type Zoom } from '../../lib/files/photos'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import PhotosBar from './PhotosBar.svelte'
   import PhotosFacets from './PhotosFacets.svelte'
   import PhotosTimeline from './PhotosTimeline.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
-  /** The narrowest pane that has room for the facet column beside the tiles. */
-  const ROOM_FOR_FACETS = 640
-
   let zoom = $state(remembered.zoom)
-  let facetsOpen = $state(remembered.facets)
-  let paneWidth = $state(0)
 
   function setZoom(next: Zoom) {
     zoom = next
     remembered.zoom = next
   }
 
-  function toggleFacets() {
-    facetsOpen = !facetsOpen
-    remembered.facets = facetsOpen
-  }
-
-  // A phone has no room for the column: the years, people and places are a
+  // A phone has no room for the menus: the years, people and places are a
   // sheet, shut until asked for, that back puts away and a choice closes.
   let sheet = $state(false)
   $effect(() => {
@@ -55,21 +43,11 @@
   )
 </script>
 
-<!-- Measured here, not asked of a container query: a `container-type` would
-     make this box the containing block of the viewer and the album dialog,
-     which are `position: fixed` and belong to the window. -->
-<div class="photos" style="--tint: {files.accent}" bind:clientWidth={paneWidth}>
-  {#if facetsOpen && paneWidth >= ROOM_FOR_FACETS && !phone.on}
-    <div class="side"><PhotosFacets /></div>
-  {/if}
-
+<div class="photos" style="--tint: {files.accent}">
   <div class="main">
-    <PhotosBar
-      {zoom}
-      onzoom={setZoom}
-      facetsOpen={phone.on ? sheet : facetsOpen}
-      ontoggleFacets={phone.on ? () => (sheet = !sheet) : toggleFacets}
-    />
+    <PhotosBar {zoom} onzoom={setZoom} facetsOpen={sheet} ontoggleFacets={() => (sheet = !sheet)} />
+
+    {#if !phone.on}<PhotosFacets />{/if}
 
     <PhotosTimeline
       items={files.visibleFiles}
@@ -105,7 +83,6 @@
           </EmptyState>
         {:else}
           <EmptyState lead="No photos yet.">
-            {#snippet icon()}<Icon name="image" size={28} weight={1.2} />{/snippet}
             {#snippet note()}
               Photos and videos in your files folder appear here by date.
             {/snippet}
@@ -127,17 +104,11 @@
 
 <style>
   /* No background of its own: it stands on the raised surface the shell lays
-     under every app. A row, so the facet column and the timeline each get a
-     definite height from it. */
+     under every app. A row, so the timeline gets a definite height from it. */
   .photos {
     display: flex;
     flex: 1;
     min-width: 0;
-    min-height: 0;
-  }
-  .side {
-    display: flex;
-    flex: none;
     min-height: 0;
   }
   .main {

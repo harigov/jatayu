@@ -249,7 +249,7 @@ export function draftDocument(inner: string): string {
     `<!DOCTYPE html><html><head><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src jatayu: http://jatayu.localhost data: blob:; style-src 'unsafe-inline'">` +
     `<base target="_blank">` +
-    `<style>body{margin:0;padding:16px;font-family:sans-serif;font-size:15px;line-height:1.45}` +
+    `<style>body{margin:0;padding:16px;${READING_TYPE}}` +
     `p,ul,ol{margin:0}[data-signature]{margin-top:1em}` +
     `img{max-width:100%;height:auto}</style>` +
     `</head><body>${inner.replace(/<p><\/p>/g, '<p><br></p>')}</body></html>`
@@ -304,8 +304,7 @@ export function quoteDocument(quotedHtml: string, dark: boolean, frame?: Frame):
       `<base target="_blank">` +
       `<style>:root{color-scheme:${paper ? 'light' : 'dark'}}` +
       `html{background:transparent}body{margin:0;${card}color:${fg};` +
-      `font-family:'Source Sans 3 Variable','Source Sans Pro','Segoe UI',system-ui,sans-serif;` +
-      `font-size:14px;line-height:1.45;overflow-wrap:break-word}` +
+      `${READING_TYPE};overflow-wrap:break-word}` +
       `body>p:first-child{margin:0 0 6px;color:${muted}}` +
       `blockquote[type=cite],body>blockquote{margin:0;padding-left:12px;border-left:2px solid ${rule}}` +
       `a{color:inherit}img{max-width:100%;height:auto}table{max-width:100%}` +
@@ -389,6 +388,16 @@ const WAITING_PICTURES = `img[src*="/mail/img/"]{display:none!important}`
 function withoutDarkRules(inner: string): string {
   return inner.replace(/prefers-color-scheme\s*:\s*dark/gi, 'prefers-color-scheme: none')
 }
+
+/** The app's reading face (`--font-read` in theme.css), by name: a frame is
+ *  a document of its own and takes no token from the window, and its CSP
+ *  lets it load no font, so these are what the machine has. */
+const READING_FACE =
+  "'Source Sans 3 Variable','Source Sans Pro','Seravek','Ubuntu','Segoe UI Variable Text'," +
+  "'Segoe UI',-apple-system,BlinkMacSystemFont,system-ui,'Noto Sans',sans-serif"
+
+/** How words with no design of their own are set. */
+const READING_TYPE = `font-family:${READING_FACE};font-size:15px;line-height:1.5;text-rendering:geometricPrecision`
 
 /** A message body as it is about to be read -- see {@link renderBody}. */
 export interface RenderedBody {
@@ -477,7 +486,7 @@ function readForTheme(html: string, options: RenderOptions): RenderedBody {
   const style =
     `:root{color-scheme:${dark ? 'dark' : 'light'}}` +
     `html{background:transparent}` +
-    `body{color:${page.text};background:transparent;padding:0}` +
+    `body{color:${page.text};background:transparent;padding:0;${READING_TYPE}}` +
     `body>:first-child,body>style:first-child+*,body>:first-child>:first-child{margin-top:0}` +
     `body>:last-child,body>:last-child>:last-child{margin-bottom:0}` +
     `details>summary{display:none}` +
@@ -541,7 +550,10 @@ function themedDocument(html: string, dark: boolean, frame?: Frame, bare = false
   const summary = frame?.subtle ?? (dark ? '#7d7a86' : '#8b857c')
   const style =
     `:root{color-scheme:${dark ? 'dark' : 'light'}}` +
-    `body{color:${text};background:${bare ? 'transparent' : background}}` +
+    // A story's document says its own face (`--read-font`, the reader's
+    // choice); mail's says none, and gets the reading face.
+    `body{color:${text};background:${bare ? 'transparent' : background};` +
+    `font-family:var(--read-font,${READING_FACE});text-rendering:geometricPrecision}` +
     `summary{color:${summary}}`
   return `${parts.head}<style>${style}</style>${bodyTag(parts, adaptToPage(parts.inner, { background, text }))}`
 }

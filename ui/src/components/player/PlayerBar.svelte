@@ -6,13 +6,11 @@
   while somebody moves between apps, and the sound goes on.
 
   While an ad plays in an episode whose ads are known (`topics`), the pill
-  offers to skip it, with the time it has left -- after how far it is on the
-  desktop, and in place of the title on a phone, where the title is the only
-  room there is; an ad stepped over by itself offers itself back the same
-  way for a few seconds. On a phone the pill is the picture, with a hairline
-  along its foot for how far it has got, and pause beside it while it plays:
-  the bar is the open app's header there (`topbar.svelte.ts`), and something
-  paused, which may be for days, does not keep two buttons of it.
+  offers to skip it, with the time it has left, after how far it is; an ad
+  stepped over by itself offers itself back the same
+  way for a few seconds. On a phone it is a strip over the bar at the foot of
+  the screen (`PhoneStrip`): its picture and name, which open the panel, and
+  play or pause, with a hairline along its foot for how far it has got.
 
   This only draws the player and passes the buttons on; the store (`player`)
   owns what is loaded, and the one media element is `PlayerHost`'s. When
@@ -109,8 +107,11 @@
           <Icon name={glyph} size={14} />
         {/if}
       </span>
-      <span class="resumes" aria-hidden="true"><Icon name="play" size={8} filled /></span>
-      <span class="title">{current.title}</span>
+      <span class="words">
+        <span class="title">{current.title}</span>
+        <!-- A phone's strip has the room for a second line. -->
+        <span class="by">{player.error ?? current.source ?? ''}</span>
+      </span>
     </button>
     {#if player.error}
       <!-- Why it would not play, while the pill stays to say what it was.
@@ -206,7 +207,7 @@
     >
       <Icon name="list" size={15} weight={1.6} />
     </button>
-    <button class="ctl" aria-label="Stop" onclick={() => player.stop()}>
+    <button class="ctl stop" aria-label="Stop" onclick={() => player.stop()}>
       <Icon name="close" size={14} weight={1.6} />
     </button>
     <!-- How far, along a phone's pill, which has no room for the words. -->
@@ -273,7 +274,14 @@
     height: 100%;
     object-fit: cover;
   }
+  .words {
+    min-width: 0;
+  }
+  .by {
+    display: none;
+  }
   .title {
+    display: block;
     min-width: 0;
     max-width: 150px;
     overflow: hidden;
@@ -427,93 +435,88 @@
     }
   }
 
-  .resumes {
-    display: none;
-  }
-
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* The top bar is narrow, and a pill of nine buttons would leave
-     nothing beside it. What is playing is two round controls there -- its
-     picture, which opens the player, and pause; only the picture, marked as
-     paused, once it is -- and everything
-     else (skip, speed, asking about it, stopping it, Up Next) is in the
-     player's panel, one press away and with room for a finger. */
+  /* A strip the width of the screen: the picture and the name, which open the
+     player, and play or pause. Everything else (skip, speed, asking about it,
+     Up Next) is in the panel, one press away and with room for a finger.
+     Paused, which may be for days, it can also be put away from here. */
   :global([data-phone]) .player {
     position: relative;
-    height: 44px;
-    gap: 2px;
-    margin-right: 0;
-    padding: 0;
+    gap: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0 var(--sp-1) 0 6px;
+    border-radius: 0;
     background: none;
+    font-size: var(--text-sm);
   }
   :global([data-phone])
     .player:not(.trouble)
-    > :not(.what):not(.ctl.main):not(.skip-ad):not(.line) {
+    > :not(.what):not(.ctl.main):not(.skip-ad):not(.line):not(.stop),
+  :global([data-phone]) .player:not(.resting):not(.trouble) > .stop {
     display: none;
   }
   :global([data-phone]) .what {
-    justify-content: center;
-    min-width: 44px;
-    height: 44px;
-    padding: 0;
-    border-radius: 50%;
+    flex: 1;
+    gap: var(--sp-3);
+    height: 100%;
+    padding: 0 var(--sp-2) 0 0;
+    border-radius: 0;
+    text-align: left;
   }
-  :global([data-phone]) .what .title {
-    display: none;
-  }
-  :global([data-phone]) .player.resting:not(.trouble) > .ctl.main {
-    display: none;
-  }
-  :global([data-phone]) .player.resting .resumes {
-    position: absolute;
-    right: 0;
-    bottom: 3px;
-    display: grid;
-    place-items: center;
-    width: 17px;
-    height: 17px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: var(--fg-on-accent);
+  :global([data-phone]) .what:hover {
+    background: none;
   }
   :global([data-phone]) .glyph {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
     background: var(--bg-hover);
   }
-  :global([data-phone]) .player.problem .glyph {
-    box-shadow: 0 0 0 2px var(--danger);
+  :global([data-phone]) .player .title {
+    display: block;
+    max-width: none;
   }
-  :global([data-phone]) .ctl.main {
-    order: 2;
+  :global([data-phone]) .by {
+    display: block;
+    overflow: hidden;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :global([data-phone]) .problem .by {
+    color: var(--danger);
+  }
+  :global([data-phone]) .ctl {
     width: 44px;
     height: 44px;
-    background: var(--bg-active);
+    background: none;
   }
-  /* While an ad plays, Skip ad in the title's place, between the picture
-     and play: the one thing worth a press just then. */
+  /* While an ad plays, Skip ad before play: the one thing worth a press just
+     then. */
   :global([data-phone]) .skip-ad {
     order: 1;
     height: 34px;
-    margin: 0 var(--sp-1);
+    margin: 0;
     padding: 0 var(--sp-3);
     font-size: var(--text-sm);
   }
-  :global([data-phone]) .player.ad .what .title {
-    display: none;
+  :global([data-phone]) .ctl.main {
+    order: 2;
   }
-  /* How far, as a hairline along the foot of the pill. */
+  :global([data-phone]) .ctl.stop {
+    order: 3;
+    color: var(--fg-subtle);
+  }
+  /* How far, as a hairline along the foot of the strip. */
   :global([data-phone]) .line {
     position: absolute;
-    left: var(--sp-1);
-    right: var(--sp-1);
-    bottom: 1px;
+    inset: auto 0 0;
     display: block;
     height: 2px;
-    border-radius: 1px;
-    background: var(--border-strong);
+    background: var(--border);
     overflow: hidden;
     pointer-events: none;
   }
@@ -524,17 +527,8 @@
   }
   /* Said alone, with nothing loaded: a short line and a way to put it away. */
   :global([data-phone]) .player.trouble {
-    display: flex;
-    max-width: 52vw;
-    padding: 0 0 0 var(--sp-3);
+    justify-content: space-between;
+    padding-left: var(--sp-4);
     background: color-mix(in oklab, var(--danger) 12%, transparent);
-  }
-  :global([data-phone]) .player.trouble .title {
-    display: block;
-    max-width: none;
-  }
-  :global([data-phone]) .player.trouble .ctl {
-    width: 44px;
-    height: 44px;
   }
 </style>

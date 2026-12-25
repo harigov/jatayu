@@ -15,7 +15,7 @@
   // (drawn by the window, not here) on the right. It stands in the place of
   // whatever app is open; the sidebar stays.
   //
-  // This is the frame and the bar. What is drawn is one of two things: a PDF,
+  // This is the frame, its one row and the page controls. What is drawn is one of two things: a PDF,
   // by `PdfView` (pdf.js, the pages as the file made them), or anything else
   // -- an EPUB, Markdown, text, a web page -- by `ReaderFlow`, block by block
   // from what the service parsed. Either way what they report (the page and
@@ -36,6 +36,8 @@
   import { previewOf } from '../../lib/files/files'
   import { isTyping, keysLabel } from '../../lib/ui/keys'
   import { menu } from '../../lib/ui/menu.svelte'
+  import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import { focusOnMount } from '../../lib/ui/focus'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import { formatSpan } from '../../lib/player/podcast'
   import { reader } from '../../lib/reader/reader.svelte'
@@ -50,6 +52,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
+  import Sheet from '../ui/Sheet.svelte'
   import { PDF_ZOOMS as ZOOMS, sectionOfBlock } from '../../lib/files/documents'
   import PdfView from './PdfView.svelte'
   import ReaderFlow from './ReaderFlow.svelte'
@@ -319,15 +322,50 @@
     searchPane?.focus()
   }
 
-  // A phone's header is its top bar: the way out and the document's name.
-  // What to do with it -- the two panes and the assistant -- is the action
-  // pane's, and the page and the zoom are a bar under the document
-  // (`controls`).
+  // A phone's header is its top bar: the way out, the document's name and
+  // under it where one is. What to do with it -- the two panes and the
+  // assistant -- is the action pane's, and so are going to a page and zooming,
+  // in its ⋯: a bar of their own under the document was a second one over the
+  // foot of the screen.
+  const place = $derived(
+    pages > 0 ? `${isPdf ? 'Page' : 'Section'} ${reader.page} of ${pages}` : '',
+  )
+
   inTopBar(() => ({
     title,
-    detail: subline,
+    detail: [place, subline].filter(Boolean).join(' · '),
     back: { label: '', run: () => reader.close() },
   }))
+
+  /** The sheet a phone types a page into. */
+  let going = $state(false)
+
+  function openGo() {
+    pageText = String(reader.page)
+    editing = true
+    going = true
+  }
+
+  function closeGo() {
+    going = false
+    editing = false
+    if (!jumped) pageText = String(reader.page)
+  }
+
+  function goThere() {
+    commitPage()
+    closeGo()
+  }
+
+  const phoneRows = $derived<MenuItem[]>(
+    tidyMenu([
+      pages > 0 && {
+        label: isPdf ? 'Go to page…' : 'Go to section…',
+        icon: 'chevron',
+        run: openGo,
+      },
+    ]),
+  )
 
   /** The action keeps what was selected when it was drawn: see `picked`. */
   function keepAction(at: typeof picked) {
@@ -341,6 +379,8 @@
   }
 
   const actionSpec = $derived<ActionPaneSpec>({
+    title,
+    detail: subline || undefined,
     back: phone.on ? undefined : { label: 'Close the document', run: () => reader.close() },
     voice: askByVoice(),
     actions: [
@@ -367,6 +407,7 @@
         },
       outline && app.canShow('practice') && keepAction(picked),
     ],
+    more: phone.on && phoneRows.length > 0 ? () => phoneRows : undefined,
   })
 
   // ── Warnings ────────────────────────────────────────────────────────
@@ -441,24 +482,10 @@
 <svelte:window onkeydowncapture={onkeydown} />
 
 <div class="reader" bind:this={root}>
-  <!-- A phone has the name in its top bar: `inTopBar`, above; its pane floats
-       at the foot of the page, below. -->
+  <!-- The pane is the one row over the document: its way out, its name and
+       what can be done. A phone has the name in its top bar (`inTopBar`,
+       above), and its pane floats at the foot of the page. -->
   <DetailShell spec={actionSpec} label="Actions for this document">
-    {#if !phone.on}
-      <header class="bar">
-        <div class="pane-titles">
-          <span class="pane-title" {title}>{title}</span>
-          {#if subline}<span class="pane-sub">{subline}</span>{/if}
-        </div>
-
-        {#if outline}
-          {@render jumper()}
-
-          {@render zoomer()}
-        {/if}
-      </header>
-    {/if}
-
     <div class="body">
       {#if outline && reader.panel}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -520,7 +547,7 @@
                 bind:this={pdfView}
                 bind:zoom
                 data={pdfData}
-                controls={false}
+                controls={phone.on}
                 target={pdfTarget}
                 onfail={(message: string) => (pdfError = message)}
                 onview={viewed}
@@ -535,7 +562,7 @@
       </div>
     </div>
 
-    {#if phone.on && outline && (pages > 0 || (isPdf && pdfData))}
+    {#if !phone.on && outline && (pages > 0 || (isPdf && pdfData))}
       <div class="controls">
         {@render jumper()}
         {@render zoomer()}
@@ -544,8 +571,37 @@
   </DetailShell>
 </div>
 
-<!-- The page to go to and the zoom: in the bar on a desktop, under the
-     document on a phone. -->
+{#if going}
+  <Sheet title={isPdf ? 'Go to page' : 'Go to section'} onclose={closeGo} onsubmit={goThere}>
+    <form
+      id="reader-go"
+      onsubmit={(e) => {
+        e.preventDefault()
+        goThere()
+      }}
+    >
+      <label class="field-label" for="reader-page">
+        {isPdf ? 'Page' : 'Section'}, of {pages}
+      </label>
+      <input
+        id="reader-page"
+        class="field"
+        inputmode="numeric"
+        autocomplete="off"
+        bind:value={pageText}
+        onfocus={(e) => e.currentTarget.select()}
+        use:focusOnMount
+      />
+    </form>
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button type="button" class="btn" onclick={closeGo}>Cancel</button>
+      <button type="submit" form="reader-go" class="btn btn-primary">Go</button>
+    {/snippet}
+  </Sheet>
+{/if}
+
+<!-- The page to go to and the zoom, under the document: beside a pointer. -->
 {#snippet jumper()}
   {#if pages > 0}
     <form
@@ -610,21 +666,6 @@
     flex-direction: column;
   }
 
-  /* Wraps rather than clips: on a narrow window the later controls drop to a
-     second line instead of falling off the edge. */
-  .bar {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px var(--sp-2);
-    min-height: var(--header-h);
-    padding: var(--sp-2) var(--sp-4);
-    border-bottom: 1px solid var(--border);
-  }
-  .bar .pane-titles {
-    min-width: 8em;
-  }
   .jump {
     display: flex;
     flex: none;
@@ -708,24 +749,31 @@
     min-width: 0;
   }
 
-  /* ── On a phone ──────────────────────────────────────────────────────── */
-
-  /* The page and the zoom, under the document and clear of the pane that
-     floats at the foot. */
+  /* The page and the zoom, under the document. */
   .controls {
     display: flex;
     flex: none;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    padding: var(--sp-1) var(--sp-3) calc(var(--sp-1) + var(--bar-clear));
+    justify-content: center;
+    gap: var(--sp-6);
+    padding: var(--sp-1) var(--sp-3);
     border-top: 1px solid var(--border);
   }
-  :global([data-phone]) .percent {
-    height: 44px;
+
+  /* ── On a phone ──────────────────────────────────────────────────────── */
+
+  /* The document runs under the pane that floats at the foot, and ends clear
+     of it. */
+  :global([data-phone]) .doc :global(.pdf .pages) {
+    padding-bottom: calc(72px + var(--bar-clear));
   }
-  :global([data-phone]) .jump .field {
-    height: 40px;
+  /* The zoom is a finger's pill over the pages, clear of the bar. The page is
+     in the title's second line, so the pill does not count. */
+  :global([data-phone]) .doc :global(.pdf .controls) {
+    bottom: calc(var(--sp-3) + var(--bar-clear));
+  }
+  :global([data-phone]) .doc :global(.pdf .controls .count) {
+    display: none;
   }
 
   /* The contents and the search are a page over the document, not a column
@@ -740,6 +788,7 @@
     width: auto;
     border-right: 0;
     background: var(--stage);
+    padding-bottom: var(--bar-clear);
   }
   :global([data-phone]) .pane .side-head {
     padding-top: var(--sp-2);

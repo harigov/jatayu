@@ -29,7 +29,7 @@
   } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
@@ -346,9 +346,7 @@
       {/each}
     </ul>
 
-    <label class="field-label spaced" for="follow-points">
-      Only stories above <span class="opt">{list === 'top' ? 'points' : 'points'}</span>
-    </label>
+    <label class="field-label spaced" for="follow-points"> Fewest points </label>
     <input
       id="follow-points"
       class="field points"
@@ -515,12 +513,18 @@
     margin-bottom: var(--sp-4);
   }
 
+  /* One height whichever tab is open: the sheet is centred, so a shorter tab
+     would move the tabs from under the pointer. */
+  :global(.sheet.add-sheet) {
+    height: min(600px, calc(100dvh - var(--sp-10)));
+  }
+  /* A phone's sheet hangs from the top, so nothing moves there. */
+  :global([data-phone] .sheet.add-sheet) {
+    height: auto;
+  }
+
   .spaced {
     margin-top: var(--sp-4);
-  }
-  .opt {
-    font-weight: 400;
-    color: var(--fg-subtle);
   }
   .under {
     margin-top: var(--sp-2);
@@ -677,8 +681,17 @@
     height: 20px;
     margin-top: 0;
   }
+  /* The counts are what a sender is chosen by, so they wrap rather than be cut. */
+  :global([data-phone]) .who small {
+    white-space: normal;
+  }
   :global([data-phone]) .sender {
     min-height: 52px;
+  }
+  /* These are not a dialog's answers, which sit at the right: they start where
+     the words above them do. */
+  :global([data-phone]) .sheet-row.top {
+    justify-content: flex-start;
   }
   :global([data-phone]) .find {
     flex-wrap: wrap;

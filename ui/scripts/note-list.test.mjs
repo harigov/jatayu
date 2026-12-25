@@ -20,6 +20,7 @@ const {
   noteOrigin,
   originLabel,
   originLine,
+  rowExcerpt,
   TOP_TAGS,
 } = noteList
 
@@ -203,6 +204,22 @@ assert.equal(originLabel('web', 'Sakha'), 'From the web')
 assert.equal(originLine('web', 'Sakha'), 'Saved from the web')
 assert.equal(originLine('own', 'Sakha'), null, 'the person’s own notes say nothing about it')
 assert.equal(originLine('assistant', 'Sakha'), 'Written by Sakha')
+
+// ── The row's line of text ─────────────────────────────────────────────
+
+assert.equal(rowExcerpt('Buy oat milk', 'Buy oat milk.'), '', 'the title over again')
+assert.equal(rowExcerpt('Buy oat milk today', 'Buy oat milk'), '', 'nothing more to say')
+assert.equal(
+  rowExcerpt('Café Plans', 'café plans: Book THE Crème table'),
+  'Book THE Crème table',
+  'what follows the title, as it was written',
+)
+assert.equal(rowExcerpt('Run', 'Running felt great'), 'Running felt great', 'only inside a word')
+assert.equal(rowExcerpt('Don', 'Don’t forget'), 'Don’t forget', 'an apostrophe is in its word')
+assert.equal(rowExcerpt('A long first li…', 'A long first line, and on'), '', 'a title cut short')
+assert.equal(rowExcerpt('A long first line', 'A long first li…'), '', 'an excerpt cut short')
+assert.equal(rowExcerpt('', 'Anything'), 'Anything')
+assert.equal(rowExcerpt('Shopping', 'Oat milk'), 'Oat milk')
 
 await close()
 console.log('note-list: all checks passed')

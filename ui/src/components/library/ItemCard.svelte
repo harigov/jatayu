@@ -1,17 +1,19 @@
 <script lang="ts">
   import { isContactShelf, lateness } from '../../lib/library/keepintouch'
   import { library } from '../../lib/library/library.svelte'
+  import { ratingLabel, ratingTitle } from '../../lib/ui/rating'
   import type { Item, KindInfo } from '../../lib/types'
+  import Avatar from '../ui/Avatar.svelte'
   import Cover from './Cover.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import Rating from '../ui/Rating.svelte'
 
   let {
     item,
     kind,
     ratio,
     drawn,
+    cell,
     selected = false,
     onopen,
     onmenu,
@@ -29,6 +31,8 @@
     /** The cover's longer side on screen, in CSS pixels, so a scaled-down
      *  copy can be drawn: see `Cover`'s own `drawn`. */
     drawn?: number
+    /** The card's width, which a person's round picture is sized by. */
+    cell: number
     selected?: boolean
     onopen: () => void
     /**
@@ -55,15 +59,33 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="card" class:selected style="--tint: {color}; --ratio: {ratio}" oncontextmenu={onmenu}>
+<div
+  class="card"
+  class:selected
+  class:person
+  style="--tint: {color}; --ratio: {ratio}"
+  oncontextmenu={onmenu}
+>
   <button class="hit" data-row={item.id} onclick={onopen} aria-label={item.title}>
     <div class="art">
-      <Cover blob={item.cover} title={item.title} creator={item.creator} {color} {ratio} {drawn} />
+      {#if person}
+        <span class="face">
+          {#if item.cover}
+            <span class="photo">
+              <Cover blob={item.cover} title={item.title} {color} ratio="1 / 1" {drawn} />
+            </span>
+          {:else}
+            <Avatar name={item.title} size={Math.round(cell * 0.72)} />
+          {/if}
+        </span>
+      {:else}
+        <Cover blob={item.cover} title={item.title} symbol={kind?.icon} {color} {ratio} {drawn} />
+      {/if}
 
-      {#if item.status !== 'wishlist'}
-        <!-- The status rides on the cover rather than under the title,
-             because on a shelf of forty the question is "which of these am I
-             in the middle of" and that has to be answerable without reading. -->
+      {#if item.status === 'active' && !person}
+        <!-- Only what is under way says so on its cover: on a shelf of forty
+             the question is "which of these am I in the middle of", and that
+             has to be answerable without reading. -->
         <span class="chip">
           {library.label(kind, item.status)}
         </span>
@@ -100,13 +122,17 @@
     {#if person}
       <!-- A person is not rated; any stars left on the card stay stored. -->
     {:else if item.rating !== null && item.rating !== undefined}
-      <Rating value={item.rating} size={11} readonly />
+      <!-- Out of five, and no star beside it: on a card the star is a
+           favorite. -->
+      <span class="score" role="img" aria-label={ratingTitle(item.rating)}
+        >{ratingLabel(item.rating)}<span class="of"> / 5</span></span
+      >
     {:else if item.external.length > 0}
       <!-- Somebody else's score, drawn faintly, so an unrated card is not a
            blank row -- and so the two are never mistaken for each other. -->
-      <span class="external" title="Rating from {item.external[0]!.source}">
-        <Rating value={item.external[0]!.score} size={11} readonly muted />
-      </span>
+      <span class="score external" title="Rating from {item.external[0]!.source}"
+        >{ratingLabel(item.external[0]!.score)}<span class="of"> / 5</span></span
+      >
     {/if}
     <span class="spacer"></span>
     <IconButton
@@ -176,9 +202,12 @@
       box-shadow var(--med) var(--ease);
     border-radius: var(--radius-sm);
   }
-  .card:hover .art {
+  .card:not(.person):hover .art {
     transform: translateY(-3px);
     box-shadow: var(--shadow);
+  }
+  .person:hover .art {
+    background: var(--bg-hover);
   }
   .selected .art {
     box-shadow:
@@ -274,9 +303,41 @@
   .spacer {
     flex: 1;
   }
-  .external {
+  .score {
     display: inline-flex;
-    opacity: 0.75;
+    align-items: center;
+    gap: 3px;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-muted);
+  }
+  .external,
+  .of {
+    color: var(--fg-subtle);
+    font-weight: 400;
+  }
+
+  /* A person: a round picture in the middle of the card's frame. */
+  .face {
+    display: grid;
+    place-items: center;
+    aspect-ratio: var(--ratio);
+  }
+  .photo {
+    display: block;
+    width: 72%;
+    overflow: hidden;
+    border-radius: 50%;
+  }
+  .person .text {
+    text-align: center;
+  }
+  .person .foot {
+    justify-content: center;
+  }
+  .person .foot .spacer {
+    display: none;
   }
 
   /* The margins keep the card's foot the height of its stars: the grid's
@@ -299,13 +360,15 @@
     color: var(--star);
   }
 
-  /* A phone has no hover, so the star is always there -- as quiet as it is
-     on a card not yet picked up -- and answers to a finger, at the foot of
-     the card where the thumb already is. The lift on hover would stick to
+  /* A phone has no hover, and a hollow star on every card would be forty
+     things to read: only a favorite has one, and the rest are starred from
+     the item's page or its long-press menu. The lift on hover would stick to
      whichever card was pressed last. */
   :global([data-phone]) .card :global(.fave) {
     margin: -5px -5px -5px 0;
-    opacity: 1;
+  }
+  :global([data-phone]) .card :global(.fave:not(.on)) {
+    display: none;
   }
   :global([data-phone]) .card {
     --byline-line: 18px;
@@ -319,8 +382,21 @@
     transform: none;
   }
 
+  /* A person's ring goes round them, not round the square they stand in. */
+  .person.selected .art {
+    box-shadow: none;
+  }
+  .person.selected .face > :global(*) {
+    border-radius: 50%;
+    outline: 2px solid var(--fg-muted);
+    outline-offset: 3px;
+  }
+
   /* And no ring left on the card last opened. */
   :global([data-phone]) .selected .art {
     box-shadow: none;
+  }
+  :global([data-phone]) .person.selected .face > :global(*) {
+    outline: 0;
   }
 </style>

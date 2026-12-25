@@ -18,9 +18,10 @@
   import { docKindName } from '../../lib/health/health'
   import { dateFormat, humanBytes, plural } from '../../lib/format'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
-  import { startOfDay } from '../../lib/time'
+  import { startOfDay, todayIso } from '../../lib/time'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { DocKind, HealthDocument } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import HealthDocumentView from './HealthDocumentView.svelte'
   import HealthLabTrends from './HealthLabTrends.svelte'
@@ -259,127 +260,132 @@
       }}
       ondrop={onDrop}
     >
-      {#if adding}
-        <form
-          class="add"
-          onsubmit={(e) => {
-            e.preventDefault()
-            void submit()
-          }}
-        >
-          <span class="eyebrow">Add a document</span>
+      <div class="page-column narrow docs-page">
+        {#if adding}
+          <form
+            class="add page-card"
+            onsubmit={(e) => {
+              e.preventDefault()
+              void submit()
+            }}
+          >
+            <span class="eyebrow">Add a document</span>
 
-          <div class="drop">
-            <button type="button" class="btn btn-outline" onclick={() => picker?.click()}>
-              <Icon name="upload" size={14} />
-              {files.length === 0 ? 'Choose files' : 'Add more files'}
-            </button>
-            <span class="hint">or drop PDFs and pictures here. A scan can be several pages.</span>
-          </div>
-          <input
-            bind:this={picker}
-            type="file"
-            multiple
-            accept="application/pdf,image/*"
-            hidden
-            onchange={onPick}
-          />
+            <div class="drop">
+              <button type="button" class="btn btn-outline" onclick={() => picker?.click()}>
+                <Icon name="upload" size={14} />
+                {files.length === 0 ? 'Choose files' : 'Add more files'}
+              </button>
+              <span class="hint">or drop PDFs and pictures here. A scan can be several pages.</span>
+            </div>
+            <input
+              bind:this={picker}
+              type="file"
+              multiple
+              accept="application/pdf,image/*"
+              hidden
+              onchange={onPick}
+            />
 
-          {#if files.length > 0}
-            <ul class="chosen" aria-label="Files chosen">
-              {#each files as f (`${f.name}/${f.size}/${f.lastModified}`)}
+            {#if files.length > 0}
+              <ul class="chosen" aria-label="Files chosen">
+                {#each files as f (`${f.name}/${f.size}/${f.lastModified}`)}
+                  <li>
+                    <Icon name="paperclip" size={13} />
+                    <span class="chosen-name">{f.name}</span>
+                    <span class="chosen-size">{humanBytes(f.size)}</span>
+                    <IconButton
+                      icon="close"
+                      size="small"
+                      label="Leave out {f.name}"
+                      onclick={() => (files = files.filter((g) => !same(f, g)))}
+                    />
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+
+            <div class="fields">
+              <label class="grow">
+                <span class="field-label">Title</span>
+                <input
+                  class="field"
+                  bind:value={title}
+                  placeholder="What it is, in your words"
+                  autocomplete="off"
+                />
+              </label>
+              <label>
+                <span class="field-label">Kind</span>
+                <select class="field" bind:value={kind}>
+                  {#each KINDS as k (k)}
+                    <option value={k}>{docKindName(k)}</option>
+                  {/each}
+                </select>
+              </label>
+              <div class="on-it">
+                <span class="field-label">Date on it</span>
+                <DateField bind:value={date} max={todayIso()} label="Date on it" />
+              </div>
+            </div>
+
+            {#if problem && !phone.on}<p class="error" role="alert">{problem}</p>{/if}
+
+            {#if !phone.on}
+              <div class="add-foot">
+                <button type="button" class="btn" disabled={saving} onclick={cancel}>Cancel</button>
+                <button
+                  class="btn btn-primary"
+                  type="submit"
+                  disabled={saving || files.length === 0}
+                >
+                  {saving ? 'Adding…' : 'Add'}
+                </button>
+              </div>
+            {/if}
+          </form>
+        {/if}
+
+        {#if documents.length === 0 && !adding}
+          <EmptyState lead="No documents yet.">
+            {#snippet note()}
+              Lab reports, visit notes and scans, encrypted in your vault. Drop a PDF or picture
+              here, or add one.
+            {/snippet}
+            {#snippet action()}
+              <button class="btn btn-outline" onclick={openForm}>Add a document</button>
+            {/snippet}
+          </EmptyState>
+        {:else if documents.length > 0}
+          <div>
+            {#if problem && !adding}<p class="error" role="alert">{problem}</p>{/if}
+            <ul class="docs" aria-label="Documents, newest first">
+              {#each documents as doc (doc.id)}
+                {@const review = toReview(doc)}
                 <li>
-                  <Icon name="paperclip" size={13} />
-                  <span class="chosen-name">{f.name}</span>
-                  <span class="chosen-size">{humanBytes(f.size)}</span>
-                  <IconButton
-                    icon="close"
-                    size="small"
-                    label="Leave out {f.name}"
-                    onclick={() => (files = files.filter((g) => !same(f, g)))}
-                  />
+                  <button class="list-row doc" onclick={() => health.openDocument(doc.id)}>
+                    <span class="doc-mark" aria-hidden="true">
+                      <Icon name="paperclip" size={16} />
+                    </span>
+                    <span class="doc-main">
+                      <span class="doc-title">{doc.title || 'Untitled document'}</span>
+                      <span class="doc-meta">
+                        {docKindName(doc.kind)} · {dateText(doc.date)}{#if doc.provider}&nbsp;·
+                          {doc.provider}{/if}
+                      </span>
+                    </span>
+                    {#if review > 0}
+                      <span class="badge">{plural(review, 'result')} to review</span>
+                    {:else if doc.extraction === 'running'}
+                      <span class="badge quiet">Reading…</span>
+                    {/if}
+                  </button>
                 </li>
               {/each}
             </ul>
-          {/if}
-
-          <div class="fields">
-            <label class="grow">
-              <span class="field-label">Title</span>
-              <input
-                class="field"
-                bind:value={title}
-                placeholder="What it is, in your words"
-                autocomplete="off"
-              />
-            </label>
-            <label>
-              <span class="field-label">Kind</span>
-              <select class="field" bind:value={kind}>
-                {#each KINDS as k (k)}
-                  <option value={k}>{docKindName(k)}</option>
-                {/each}
-              </select>
-            </label>
-            <label>
-              <span class="field-label">Date on it</span>
-              <input class="field" type="date" bind:value={date} />
-            </label>
           </div>
-
-          {#if problem && !phone.on}<p class="error" role="alert">{problem}</p>{/if}
-
-          {#if !phone.on}
-            <div class="add-foot">
-              <button type="button" class="btn" disabled={saving} onclick={cancel}>Cancel</button>
-              <button class="btn btn-primary" type="submit" disabled={saving || files.length === 0}>
-                {saving ? 'Adding…' : 'Add'}
-              </button>
-            </div>
-          {/if}
-        </form>
-      {/if}
-
-      {#if documents.length === 0 && !adding}
-        <EmptyState lead="No documents yet.">
-          {#snippet icon()}<Icon name="paperclip" size={30} weight={1.3} />{/snippet}
-          {#snippet note()}
-            Lab reports, visit notes and scans, encrypted in your vault. Drop a PDF or picture here,
-            or add one.
-          {/snippet}
-          {#snippet action()}
-            <button class="btn btn-primary" onclick={openForm}>Add a document</button>
-          {/snippet}
-        </EmptyState>
-      {:else if documents.length > 0}
-        <div class="page">
-          {#if problem && !adding}<p class="error" role="alert">{problem}</p>{/if}
-          <ul class="docs" aria-label="Documents, newest first">
-            {#each documents as doc (doc.id)}
-              {@const review = toReview(doc)}
-              <li>
-                <button class="list-row doc" onclick={() => health.openDocument(doc.id)}>
-                  <span class="doc-mark" aria-hidden="true">
-                    <Icon name="paperclip" size={16} />
-                  </span>
-                  <span class="doc-main">
-                    <span class="doc-title">{doc.title || 'Untitled document'}</span>
-                    <span class="doc-meta">
-                      {docKindName(doc.kind)} · {dateText(doc.date)}{#if doc.provider}&nbsp;·
-                        {doc.provider}{/if}
-                    </span>
-                  </span>
-                  {#if review > 0}
-                    <span class="badge">{plural(review, 'result')} to review</span>
-                  {:else if doc.extraction === 'running'}
-                    <span class="badge quiet">Reading…</span>
-                  {/if}
-                </button>
-              </li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
+        {/if}
+      </div>
     </section>
   {:else}
     <HealthLabTrends />
@@ -406,26 +412,16 @@
   .body {
     flex: 1;
     min-height: 0;
-    display: flex;
-    flex-direction: column;
     overflow-y: auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
   }
   .body.dropping {
     outline: 2px dashed color-mix(in oklab, var(--accent) 60%, transparent);
     outline-offset: -6px;
   }
-  .page {
-    width: 100%;
-    max-width: var(--page-w);
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-  }
-
+  /* The rows hang their own padding outside the page's edge, so their words
+     stand on it. */
   .docs {
-    margin: 0;
+    margin: 0 calc(-1 * var(--sp-3));
     padding: 0;
     list-style: none;
     display: flex;
@@ -433,6 +429,8 @@
     gap: 2px;
   }
   .doc {
+    width: 100%;
+    margin: 0;
     display: flex;
     align-items: center;
     gap: var(--sp-3);
@@ -494,16 +492,9 @@
   }
 
   .add {
-    width: 100%;
-    max-width: var(--page-w);
-    margin: 0 auto var(--sp-4);
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--bg-raised);
   }
   /* Dashed: a place to drop something. */
   .drop {
@@ -548,11 +539,11 @@
     flex-wrap: wrap;
     gap: var(--sp-3);
   }
-  .fields label {
+  .fields > :global(*) {
     flex: 0 1 11rem;
     min-width: 0;
   }
-  .fields label.grow {
+  .fields > .grow {
     flex: 1 1 16rem;
   }
   .add-foot {
@@ -565,12 +556,6 @@
      A document is a row with its status under its name instead of
      squeezing the name out; the fields stack and what is chosen can be
      taken back out with a finger. */
-  :global([data-phone]) .body {
-    padding-inline: var(--sp-3);
-  }
-  :global([data-phone]) .body > .page {
-    padding-inline: 0;
-  }
   :global([data-phone]) .doc {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -585,14 +570,10 @@
     grid-column: 2;
     justify-self: start;
   }
-  :global([data-phone]) .fields label,
-  :global([data-phone]) .fields label.grow {
+  :global([data-phone]) .fields > :global(*) {
     flex: 1 1 100%;
   }
   :global([data-phone]) .chosen li {
     min-height: 40px;
-  }
-  :global([data-phone]) .add {
-    padding: var(--sp-3);
   }
 </style>

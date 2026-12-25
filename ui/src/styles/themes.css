@@ -19,7 +19,10 @@
  *   the content does. Light glass keeps the content nearly opaque white; dark
  *   glass tints it with the backdrop's own hue at about half strength, which
  *   the backdrop can afford because it is smooth -- there is nothing behind
- *   the text to read through it. Menus, popovers and toasts sit over text,
+ *   the text to read through it. A dark card is told from its page by its
+ *   fill alone, seven or eight points of L* lighter, with one line of light
+ *   along its top and no border round it (`--card-line`, `--card-edge`): a
+ *   box drawn round a lighter box is what makes a dark page look busy. Menus, popovers and toasts sit over text,
  *   so their `--float` stays nearly opaque in every theme (themes.test holds
  *   it at 0.97 or more): the blur under them only tints, and where a webview
  *   draws no `backdrop-filter` the words beneath must not show through.
@@ -54,7 +57,7 @@
   --sidebar: #f6f5f2;
   --surface: #fffefd;
   --stage: #fffefd;
-  --shell-gap: 0;
+  --shell-gap: 0px;
   --shell-radius: 0;
   --shell-rule: 1px solid var(--border);
   --shell-shadow: 0 0 #0000;
@@ -68,6 +71,9 @@
   --bg-selected: color-mix(in oklab, var(--fg) 7%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 2.5%, transparent);
   --card: #fffefd;
+  --card-line: var(--border);
+  --card-edge: 0 0 #0000;
+  --well: rgb(40 34 24 / 0.05);
 
   --float: #fffefd;
   --glass-blur: none;
@@ -100,6 +106,12 @@
   --aqi-5: #7a4a9c;
   --aqi-6: #6b1f2e;
 
+  --sky-high: 270;
+  --sky-mid: 290;
+  --sky-low: 338;
+  --sky-noon: 252;
+  --sky-chroma: 1;
+
   --shadow-sm: 0 1px 2px rgb(40 34 24 / 0.06), 0 0 1px rgb(40 34 24 / 0.08);
   --shadow: 0 6px 20px -6px rgb(40 34 24 / 0.14), 0 2px 6px -2px rgb(40 34 24 / 0.06);
   --shadow-lg: 0 28px 64px -20px rgb(40 34 24 / 0.28), 0 8px 20px -10px rgb(40 34 24 / 0.12);
@@ -115,22 +127,25 @@
   --sidebar: #131318;
   --surface: #1b1b21;
   --stage: #1b1b21;
-  --shell-gap: 0;
+  --shell-gap: 0px;
   --shell-radius: 0;
   --shell-rule: 1px solid var(--border);
   --shell-shadow: 0 0 #0000;
 
   --bg: #17171c;
   --bg-sunken: #111115;
-  --bg-raised: #222229;
+  --bg-raised: #24242b;
   --bg-panel: #1e1e24;
   --bg-hover: rgb(255 255 255 / 0.045);
   --bg-active: rgb(255 255 255 / 0.085);
   --bg-selected: color-mix(in oklab, var(--fg) 10%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 4%, transparent);
-  --card: #1b1b21;
+  --card: #24242b;
+  --card-line: transparent;
+  --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.055);
+  --well: rgb(255 255 255 / 0.075);
 
-  --float: #26262e;
+  --float: #2a2a32;
   --glass-blur: none;
   --edge: 0 0 #0000;
   --scrim: rgb(0 0 0 / 0.45);
@@ -160,6 +175,12 @@
   --aqi-2: #d4b84a;
   --aqi-5: #b48ad6;
   --aqi-6: #c2566b;
+
+  --sky-high: 272;
+  --sky-mid: 292;
+  --sky-low: 338;
+  --sky-noon: 256;
+  --sky-chroma: 0.9;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow: 0 8px 24px -6px rgb(0 0 0 / 0.5);
@@ -196,6 +217,9 @@
   --bg-selected: color-mix(in oklab, var(--fg) 7%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 2.5%, transparent);
   --card: #f4f7fb;
+  --card-line: var(--border);
+  --card-edge: 0 0 #0000;
+  --well: rgb(255 255 255 / 0.62);
 
   --float: rgb(255 255 255 / 0.98);
   --glass-blur: blur(28px) saturate(1.5);
@@ -227,6 +251,12 @@
   --aqi-2: #a68b17;
   --aqi-5: #7a4a9c;
   --aqi-6: #6b1f2e;
+
+  --sky-high: 254;
+  --sky-mid: 262;
+  --sky-low: 302;
+  --sky-noon: 244;
+  --sky-chroma: 1;
 
   --shadow-sm: 0 1px 2px rgb(22 48 92 / 0.06), 0 0 1px rgb(22 48 92 / 0.08);
   --shadow: 0 6px 20px -6px rgb(22 48 92 / 0.14), 0 2px 6px -2px rgb(22 48 92 / 0.06);
@@ -263,6 +293,9 @@
   --bg-selected: color-mix(in oklab, var(--fg) 7%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 2.5%, transparent);
   --card: #fbf6f8;
+  --card-line: var(--border);
+  --card-edge: 0 0 #0000;
+  --well: rgb(255 255 255 / 0.62);
 
   --float: rgb(255 255 255 / 0.98);
   --glass-blur: blur(28px) saturate(1.5);
@@ -294,6 +327,12 @@
   --aqi-2: #a68b17;
   --aqi-5: #7a4a9c;
   --aqi-6: #6b1f2e;
+
+  --sky-high: 300;
+  --sky-mid: 326;
+  --sky-low: 354;
+  --sky-noon: 268;
+  --sky-chroma: 1;
 
   --shadow-sm: 0 1px 2px rgb(92 32 58 / 0.06), 0 0 1px rgb(92 32 58 / 0.08);
   --shadow: 0 6px 20px -6px rgb(92 32 58 / 0.14), 0 2px 6px -2px rgb(92 32 58 / 0.06);
@@ -330,6 +369,9 @@
   --bg-selected: color-mix(in oklab, var(--fg) 7%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 2.5%, transparent);
   --card: #f5f9f6;
+  --card-line: var(--border);
+  --card-edge: 0 0 #0000;
+  --well: rgb(255 255 255 / 0.62);
 
   --float: rgb(255 255 255 / 0.98);
   --glass-blur: blur(28px) saturate(1.5);
@@ -361,6 +403,12 @@
   --aqi-2: #a68b17;
   --aqi-5: #7a4a9c;
   --aqi-6: #6b1f2e;
+
+  --sky-high: 222;
+  --sky-mid: 196;
+  --sky-low: 160;
+  --sky-noon: 214;
+  --sky-chroma: 0.72;
 
   --shadow-sm: 0 1px 2px rgb(26 62 42 / 0.06), 0 0 1px rgb(26 62 42 / 0.08);
   --shadow: 0 6px 20px -6px rgb(26 62 42 / 0.14), 0 2px 6px -2px rgb(26 62 42 / 0.06);
@@ -397,6 +445,9 @@
   --bg-selected: color-mix(in oklab, var(--fg) 7%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 2.5%, transparent);
   --card: #faf6f0;
+  --card-line: var(--border);
+  --card-edge: 0 0 #0000;
+  --well: rgb(255 255 255 / 0.62);
 
   --float: rgb(255 255 255 / 0.98);
   --glass-blur: blur(28px) saturate(1.5);
@@ -428,6 +479,12 @@
   --aqi-2: #a68b17;
   --aqi-5: #7a4a9c;
   --aqi-6: #6b1f2e;
+
+  --sky-high: 318;
+  --sky-mid: 350;
+  --sky-low: 20;
+  --sky-noon: 240;
+  --sky-chroma: 0.78;
 
   --shadow-sm: 0 1px 2px rgb(78 52 26 / 0.06), 0 0 1px rgb(78 52 26 / 0.08);
   --shadow: 0 6px 20px -6px rgb(78 52 26 / 0.14), 0 2px 6px -2px rgb(78 52 26 / 0.06);
@@ -465,6 +522,9 @@
   --bg-selected: color-mix(in oklab, var(--fg) 7%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 2.5%, transparent);
   --card: #fbfbfb;
+  --card-line: var(--border);
+  --card-edge: 0 0 #0000;
+  --well: rgb(255 255 255 / 0.62);
 
   --float: rgb(250 250 250 / 0.985);
   --glass-blur: blur(30px) saturate(1.25);
@@ -497,6 +557,12 @@
   --aqi-5: #7a4a9c;
   --aqi-6: #6b1f2e;
 
+  --sky-high: 260;
+  --sky-mid: 268;
+  --sky-low: 304;
+  --sky-noon: 250;
+  --sky-chroma: 0.72;
+
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06), 0 0 1px rgb(0 0 0 / 0.08);
   --shadow: 0 6px 20px -6px rgb(0 0 0 / 0.14), 0 2px 6px -2px rgb(0 0 0 / 0.06);
   --shadow-lg: 0 28px 64px -20px rgb(0 0 0 / 0.28), 0 8px 20px -10px rgb(0 0 0 / 0.12);
@@ -508,33 +574,36 @@
   --face: 'Inter Variable';
 
   --backdrop:
-    radial-gradient(60% 60% at 0% 0%, #4a2a94 0%, transparent 70%),
-    radial-gradient(55% 55% at 100% 10%, #14606b 0%, transparent 70%),
-    radial-gradient(60% 55% at 95% 100%, #6b2350 0%, transparent 70%),
-    radial-gradient(50% 50% at 0% 100%, #28357c 0%, transparent 70%),
+    radial-gradient(60% 60% at 0% 0%, #3d2678 0%, transparent 70%),
+    radial-gradient(55% 55% at 100% 10%, #144e5b 0%, transparent 70%),
+    radial-gradient(60% 55% at 95% 100%, #54203f 0%, transparent 70%),
+    radial-gradient(50% 50% at 0% 100%, #232e66 0%, transparent 70%),
     linear-gradient(155deg, #1d1440 0%, #171338 45%, #10203a 100%);
   --chrome: rgb(255 255 255 / 0.02);
-  --sidebar: rgb(24 20 44 / 0.55);
-  --surface: rgb(24 20 44 / 0.8);
-  --stage: #17142e;
+  --sidebar: rgb(26 22 52 / 0.6);
+  --surface: rgb(26 22 52 / 0.88);
+  --stage: #1a1634;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
   --shell-shadow: 0 20px 40px -48px rgb(0 0 0 / 0.75);
 
-  --bg: rgb(0 0 0 / 0.14);
-  --bg-sunken: rgb(0 0 0 / 0.24);
-  --bg-raised: rgb(44 38 74 / 0.95);
-  --bg-panel: rgb(24 20 44 / 0.5);
+  --bg: rgb(0 0 0 / 0.08);
+  --bg-sunken: rgb(0 0 0 / 0.2);
+  --bg-raised: rgb(43 37 73 / 0.94);
+  --bg-panel: rgb(26 22 52 / 0.5);
   --bg-hover: rgb(255 255 255 / 0.055);
   --bg-active: rgb(255 255 255 / 0.1);
   --bg-selected: color-mix(in oklab, var(--fg) 10%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 4%, transparent);
-  --card: #262040;
+  --card: #2a2447;
+  --card-line: transparent;
+  --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.055);
+  --well: rgb(255 255 255 / 0.075);
 
-  --float: rgb(44 38 74 / 0.985);
+  --float: rgb(46 40 77 / 0.985);
   --glass-blur: blur(28px) saturate(1.4);
-  --edge: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(190 170 255 / 0.1);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(190 170 255 / 0.07);
   --scrim: rgb(0 0 0 / 0.42);
 
   --fg: #f1effb;
@@ -543,8 +612,8 @@
   --fg-faint: #736c94;
   --fg-on-accent: #170f33;
   --fg-on-danger: #170f33;
-  --border: rgb(190 170 255 / 0.11);
-  --border-strong: rgb(190 170 255 / 0.22);
+  --border: rgb(190 170 255 / 0.09);
+  --border-strong: rgb(190 170 255 / 0.18);
 
   --accent: #b5a3ff;
   --accent-hover: #c6b8ff;
@@ -563,6 +632,12 @@
   --aqi-5: #b48ad6;
   --aqi-6: #c2566b;
 
+  --sky-high: 284;
+  --sky-mid: 302;
+  --sky-low: 338;
+  --sky-noon: 262;
+  --sky-chroma: 1;
+
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow: 0 8px 24px -6px rgb(0 0 0 / 0.45);
   --shadow-lg: 0 28px 64px -16px rgb(0 0 0 / 0.6);
@@ -574,33 +649,36 @@
   --face: 'Inter Variable';
 
   --backdrop:
-    radial-gradient(60% 60% at 0% 0%, #7a3218 0%, transparent 70%),
-    radial-gradient(55% 55% at 100% 10%, #7b5418 0%, transparent 70%),
-    radial-gradient(60% 55% at 95% 100%, #522a63 0%, transparent 70%),
-    radial-gradient(50% 50% at 0% 100%, #6b1f33 0%, transparent 70%),
-    linear-gradient(155deg, #2b1412 0%, #2c1614 40%, #211426 100%);
+    radial-gradient(60% 60% at 0% 0%, #5c2a19 0%, transparent 70%),
+    radial-gradient(55% 55% at 100% 10%, #5a431c 0%, transparent 70%),
+    radial-gradient(60% 55% at 95% 100%, #412650 0%, transparent 70%),
+    radial-gradient(50% 50% at 0% 100%, #521d2d 0%, transparent 70%),
+    linear-gradient(155deg, #261413 0%, #271615 40%, #1e1422 100%);
   --chrome: rgb(255 255 255 / 0.02);
-  --sidebar: rgb(32 20 20 / 0.55);
-  --surface: rgb(32 20 20 / 0.8);
-  --stage: #221416;
+  --sidebar: rgb(33 25 24 / 0.6);
+  --surface: rgb(33 25 24 / 0.88);
+  --stage: #221a19;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
   --shell-shadow: 0 20px 40px -48px rgb(0 0 0 / 0.75);
 
-  --bg: rgb(0 0 0 / 0.14);
-  --bg-sunken: rgb(0 0 0 / 0.24);
-  --bg-raised: rgb(58 38 34 / 0.95);
-  --bg-panel: rgb(32 20 20 / 0.5);
+  --bg: rgb(0 0 0 / 0.08);
+  --bg-sunken: rgb(0 0 0 / 0.2);
+  --bg-raised: rgb(50 40 38 / 0.94);
+  --bg-panel: rgb(33 25 24 / 0.5);
   --bg-hover: rgb(255 255 255 / 0.055);
   --bg-active: rgb(255 255 255 / 0.1);
   --bg-selected: color-mix(in oklab, var(--fg) 10%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 4%, transparent);
-  --card: #34211e;
+  --card: #312725;
+  --card-line: transparent;
+  --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.055);
+  --well: rgb(255 255 255 / 0.075);
 
-  --float: rgb(58 38 34 / 0.985);
+  --float: rgb(53 43 40 / 0.985);
   --glass-blur: blur(28px) saturate(1.4);
-  --edge: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(255 196 164 / 0.1);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(255 214 190 / 0.07);
   --scrim: rgb(0 0 0 / 0.42);
 
   --fg: #faf1ec;
@@ -609,8 +687,8 @@
   --fg-faint: #86706a;
   --fg-on-accent: #2a1206;
   --fg-on-danger: #2a1206;
-  --border: rgb(255 196 164 / 0.11);
-  --border-strong: rgb(255 196 164 / 0.22);
+  --border: rgb(255 214 190 / 0.09);
+  --border-strong: rgb(255 214 190 / 0.18);
 
   --accent: #ffab6e;
   --accent-hover: #ffbd8a;
@@ -629,6 +707,12 @@
   --aqi-5: #b48ad6;
   --aqi-6: #c2566b;
 
+  --sky-high: 330;
+  --sky-mid: 350;
+  --sky-low: 12;
+  --sky-noon: 262;
+  --sky-chroma: 0.78;
+
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow: 0 8px 24px -6px rgb(0 0 0 / 0.45);
   --shadow-lg: 0 28px 64px -16px rgb(0 0 0 / 0.6);
@@ -640,33 +724,36 @@
   --face: 'Inter Variable';
 
   --backdrop:
-    radial-gradient(65% 60% at 0% 85%, #6a2b56 0%, transparent 70%),
-    radial-gradient(60% 55% at 100% 20%, #2c4690 0%, transparent 70%),
-    radial-gradient(55% 50% at 100% 100%, #283c78 0%, transparent 70%),
-    radial-gradient(55% 45% at 25% 0%, #3a3176 0%, transparent 70%),
-    linear-gradient(160deg, #191a3c 0%, #1b1f45 45%, #171c3a 100%);
+    radial-gradient(65% 60% at 0% 85%, #54274b 0%, transparent 70%),
+    radial-gradient(60% 55% at 100% 20%, #263c7a 0%, transparent 70%),
+    radial-gradient(55% 50% at 100% 100%, #233468 0%, transparent 70%),
+    radial-gradient(55% 45% at 25% 0%, #302a63 0%, transparent 70%),
+    linear-gradient(160deg, #171836 0%, #191c3f 45%, #151a35 100%);
   --chrome: rgb(255 255 255 / 0.02);
-  --sidebar: rgb(22 24 46 / 0.55);
-  --surface: rgb(22 24 46 / 0.8);
-  --stage: #181933;
+  --sidebar: rgb(27 29 58 / 0.6);
+  --surface: rgb(27 29 58 / 0.88);
+  --stage: #1b1d3a;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
   --shell-shadow: 0 20px 40px -48px rgb(0 0 0 / 0.75);
 
-  --bg: rgb(0 0 0 / 0.14);
-  --bg-sunken: rgb(0 0 0 / 0.24);
-  --bg-raised: rgb(42 45 76 / 0.95);
-  --bg-panel: rgb(22 24 46 / 0.5);
+  --bg: rgb(0 0 0 / 0.08);
+  --bg-sunken: rgb(0 0 0 / 0.2);
+  --bg-raised: rgb(43 46 82 / 0.94);
+  --bg-panel: rgb(27 29 58 / 0.5);
   --bg-hover: rgb(255 255 255 / 0.055);
   --bg-active: rgb(255 255 255 / 0.1);
   --bg-selected: color-mix(in oklab, var(--fg) 10%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 4%, transparent);
-  --card: #25284a;
+  --card: #2a2d51;
+  --card-line: transparent;
+  --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.055);
+  --well: rgb(255 255 255 / 0.075);
 
-  --float: rgb(42 45 76 / 0.985);
+  --float: rgb(45 48 84 / 0.985);
   --glass-blur: blur(28px) saturate(1.4);
-  --edge: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(168 186 255 / 0.1);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(168 186 255 / 0.07);
   --scrim: rgb(0 0 0 / 0.42);
 
   --fg: #f1f2fb;
@@ -675,8 +762,8 @@
   --fg-faint: #6e7596;
   --fg-on-accent: #2a1305;
   --fg-on-danger: #2a1305;
-  --border: rgb(168 186 255 / 0.11);
-  --border-strong: rgb(168 186 255 / 0.22);
+  --border: rgb(168 186 255 / 0.09);
+  --border-strong: rgb(168 186 255 / 0.18);
 
   --accent: #ffa866;
   --accent-hover: #ffba85;
@@ -695,6 +782,12 @@
   --aqi-5: #b48ad6;
   --aqi-6: #c2566b;
 
+  --sky-high: 264;
+  --sky-mid: 276;
+  --sky-low: 322;
+  --sky-noon: 258;
+  --sky-chroma: 0.95;
+
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow: 0 8px 24px -6px rgb(0 0 0 / 0.45);
   --shadow-lg: 0 28px 64px -16px rgb(0 0 0 / 0.6);
@@ -706,33 +799,36 @@
   --face: 'Inter Variable';
 
   --backdrop:
-    radial-gradient(60% 55% at 100% 0%, #13697a 0%, transparent 70%),
-    radial-gradient(65% 60% at 0% 95%, #14564f 0%, transparent 70%),
-    radial-gradient(55% 50% at 95% 100%, #234474 0%, transparent 70%),
-    radial-gradient(50% 45% at 10% 0%, #134a66 0%, transparent 70%),
+    radial-gradient(60% 55% at 100% 0%, #125564 0%, transparent 70%),
+    radial-gradient(65% 60% at 0% 95%, #124843 0%, transparent 70%),
+    radial-gradient(55% 50% at 95% 100%, #1e395f 0%, transparent 70%),
+    radial-gradient(50% 45% at 10% 0%, #123e55 0%, transparent 70%),
     linear-gradient(160deg, #0a2130 0%, #0c2a3c 45%, #0e2338 100%);
   --chrome: rgb(255 255 255 / 0.02);
-  --sidebar: rgb(13 32 46 / 0.55);
-  --surface: rgb(13 32 46 / 0.8);
-  --stage: #0c2231;
+  --sidebar: rgb(14 37 53 / 0.6);
+  --surface: rgb(14 37 53 / 0.88);
+  --stage: #0f2636;
   --shell-gap: 10px;
   --shell-radius: 16px;
   --shell-rule: none;
   --shell-shadow: 0 20px 40px -48px rgb(0 0 0 / 0.75);
 
-  --bg: rgb(0 0 0 / 0.14);
-  --bg-sunken: rgb(0 0 0 / 0.24);
-  --bg-raised: rgb(28 56 76 / 0.95);
-  --bg-panel: rgb(13 32 46 / 0.5);
+  --bg: rgb(0 0 0 / 0.08);
+  --bg-sunken: rgb(0 0 0 / 0.2);
+  --bg-raised: rgb(29 58 77 / 0.94);
+  --bg-panel: rgb(14 37 53 / 0.5);
   --bg-hover: rgb(255 255 255 / 0.055);
   --bg-active: rgb(255 255 255 / 0.1);
   --bg-selected: color-mix(in oklab, var(--fg) 10%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 4%, transparent);
-  --card: #1a3546;
+  --card: #1c394b;
+  --card-line: transparent;
+  --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.055);
+  --well: rgb(255 255 255 / 0.075);
 
-  --float: rgb(28 56 76 / 0.985);
+  --float: rgb(31 60 80 / 0.985);
   --glass-blur: blur(28px) saturate(1.4);
-  --edge: inset 0 1px 0 rgb(255 255 255 / 0.1), inset 0 0 0 1px rgb(150 220 245 / 0.1);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(150 220 245 / 0.07);
   --scrim: rgb(0 0 0 / 0.42);
 
   --fg: #eef7fa;
@@ -741,8 +837,8 @@
   --fg-faint: #66828f;
   --fg-on-accent: #04222a;
   --fg-on-danger: #04222a;
-  --border: rgb(150 220 245 / 0.11);
-  --border-strong: rgb(150 220 245 / 0.22);
+  --border: rgb(150 220 245 / 0.09);
+  --border-strong: rgb(150 220 245 / 0.18);
 
   --accent: #6fd3df;
   --accent-hover: #8bdfe9;
@@ -760,6 +856,12 @@
   --aqi-2: #d4b84a;
   --aqi-5: #b48ad6;
   --aqi-6: #c2566b;
+
+  --sky-high: 238;
+  --sky-mid: 222;
+  --sky-low: 200;
+  --sky-noon: 230;
+  --sky-chroma: 0.82;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow: 0 8px 24px -6px rgb(0 0 0 / 0.45);
@@ -789,15 +891,18 @@
 
   --bg: rgb(255 255 255 / 0.02);
   --bg-sunken: rgb(0 0 0 / 0.2);
-  --bg-raised: rgb(44 44 44 / 0.96);
+  --bg-raised: rgb(48 48 48 / 0.96);
   --bg-panel: rgb(45 45 45 / 0.5);
   --bg-hover: rgb(255 255 255 / 0.06);
   --bg-active: rgb(255 255 255 / 0.1);
   --bg-selected: color-mix(in oklab, var(--fg) 10%, transparent);
   --section-tint: color-mix(in oklab, var(--fg) 4%, transparent);
-  --card: #2b2b2b;
+  --card: #2f2f2f;
+  --card-line: transparent;
+  --card-edge: inset 0 1px 0 rgb(255 255 255 / 0.055);
+  --well: rgb(255 255 255 / 0.075);
 
-  --float: rgb(44 44 44 / 0.985);
+  --float: rgb(48 48 48 / 0.985);
   --glass-blur: blur(30px) saturate(1.2);
   --edge: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(255 255 255 / 0.06);
   --scrim: rgb(0 0 0 / 0.42);
@@ -827,6 +932,12 @@
   --aqi-2: #d4b84a;
   --aqi-5: #b48ad6;
   --aqi-6: #c2566b;
+
+  --sky-high: 260;
+  --sky-mid: 268;
+  --sky-low: 302;
+  --sky-noon: 252;
+  --sky-chroma: 0.62;
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow: 0 8px 16px rgb(0 0 0 / 0.36), 0 0 2px rgb(0 0 0 / 0.3);

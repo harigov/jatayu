@@ -27,7 +27,6 @@
   import { models } from '../../lib/models/models.svelte'
   import { lookOf } from '../../lib/assistant/companion'
   import { panels } from '../../lib/ui/panels.svelte'
-  import { phone } from '../../lib/phone/phone.svelte'
   import { pref } from '../../lib/prefs'
   import { app } from '../../lib/state.svelte'
   import type { ConversationSummary } from '../../lib/types'
@@ -35,7 +34,6 @@
   import ChatThread from './ChatThread.svelte'
   import RenameConversation from './RenameConversation.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   let showHistory = $state(false)
@@ -57,10 +55,10 @@
   /** No model to run on: the fix is under Models, not the Assistant's page. */
   const noModel = $derived(!models.usable('medium'))
   /** The bird's canvas, in CSS pixels. */
-  const BIRD_W = 104
-  const BIRD_H = 88
+  const BIRD_W = 80
+  const BIRD_H = 68
   /** How far down the conversation starts: below the bird and its name. */
-  const STAGE_H = 108
+  const STAGE_H = 96
 
   // ── How wide the rail is ─────────────────────────────────────────────
   //
@@ -167,13 +165,11 @@
      preference being rewritten: see `width` and `applied`. -->
 <svelte:window onresize={() => (viewport = window.innerWidth)} />
 
-{#snippet sparkle()}<Icon name="sparkle" size={28} weight={1.4} />{/snippet}
-
 <aside
   class="panel shell-card"
   class:dragging
   class:floating={bird}
-  style="--panel-w: {applied}px; --thread-top: {bird ? (phone.on ? 98 : STAGE_H) : 0}px"
+  style="--panel-w: {applied}px; --thread-top: {bird ? STAGE_H : 0}px"
   aria-label={agent.displayName}
 >
   <!-- The rail's own left edge, as a control. `separator` with an
@@ -206,7 +202,7 @@
     />
     {#if bird}
       <div class="stage">
-        <AssistantCompanion width={phone.on ? 88 : BIRD_W} height={phone.on ? 74 : BIRD_H} />
+        <AssistantCompanion width={BIRD_W} height={BIRD_H} />
         <span class="pill">{agent.displayName}</span>
       </div>
       <span class="spacer"></span>
@@ -280,10 +276,10 @@
          what is missing and where to fix it, rather than presenting a box
          that fails on the first message. -->
     <div class="unset">
-      <!-- No sparkle under a bird: the bird, asleep, is the picture. -->
+      <!-- No mark under a bird: the bird, asleep, is the picture. -->
       <EmptyState
         lead={noModel ? `Set up ${agent.displayName}` : 'Assistant is off'}
-        icon={bird ? undefined : sparkle}
+        symbol={bird ? null : 'wing'}
       >
         {#snippet note()}
           {#if noModel}
@@ -406,9 +402,11 @@
     inset: 0 0 auto;
     z-index: 3;
     align-items: flex-start;
-    height: calc(var(--thread-top) + var(--sp-3));
+    height: calc(var(--thread-top) + var(--sp-4));
     border-bottom: 0;
-    background: linear-gradient(var(--stage) calc(100% - 12px), transparent);
+    /* Solid down to where the thread starts, then a fade as deep as the gap
+       above its first line: nothing at rest is under it. */
+    background: linear-gradient(var(--stage) calc(100% - var(--sp-4)), transparent);
     pointer-events: none;
   }
   /* Not scoped: the buttons are `IconButton`'s, so this component's own class
@@ -418,7 +416,7 @@
   }
   .stage {
     position: absolute;
-    top: 0;
+    top: var(--sp-2);
     left: 50%;
     display: flex;
     flex-direction: column;

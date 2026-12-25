@@ -202,6 +202,20 @@
   const stats = $derived(summarize(series))
   const statsSecond = $derived(summarize(second))
 
+  /** One reading has no average, no spread and no line: the latest says it all. */
+  const lone = $derived(stats?.readings === 1)
+  const loneWords = $derived.by(() => {
+    if (!stats) return ''
+    if (health.atPresent) return 'One reading so far.'
+    const value =
+      isPressure && statsSecond
+        ? pressure(stats.mean, statsSecond.mean)
+        : health.display(metric, stats.mean)
+    return `One reading in this time: ${value}.`
+  })
+  /** Figures in the row, so that they are set out evenly. */
+  const figures = $derived(!stats || lone ? 1 : isPressure ? (statsSecond ? 2 : 1) : 4)
+
   // ── acts ───────────────────────────────────────────────────────────────
 
   /** Measurements put on the Overview in this visit, so the button says so. */
@@ -279,7 +293,7 @@
 </script>
 
 <div class="vitals scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
-  <div class="page">
+  <div class="page page-column">
     {#if groups.length === 0}
       <section class="card page-card">
         <p class="quiet">
@@ -345,7 +359,7 @@
 
             {#if ABOUT[metric]}<p class="foot">{ABOUT[metric]}</p>{/if}
 
-            <div class="tiles">
+            <div class="tiles" style:--figures={figures}>
               <StatTile
                 units
                 aligned
@@ -353,7 +367,7 @@
                 value={latest ? valueText(latest) : '—'}
                 note={latestNote}
               />
-              {#if stats}
+              {#if stats && !lone}
                 {#if isPressure && statsSecond}
                   <StatTile
                     units
@@ -370,8 +384,6 @@
                     value={health.display(metric, stats.mean)}
                     note="Average of each day’s value"
                   />
-                {/if}
-                {#if !isPressure}
                   <StatTile units aligned label="Lowest" value={health.display(metric, stats.lo)} />
                   <StatTile
                     units
@@ -380,19 +392,17 @@
                     value={health.display(metric, stats.hi)}
                   />
                 {/if}
-                <StatTile
-                  units
-                  aligned
-                  label="Readings"
-                  value={String(stats.readings)}
-                  note={health.rangeLabel}
-                />
               {/if}
             </div>
 
-            {#if isPressure}
-              <section class="card page-card" aria-labelledby="hv-top">
-                <h2 class="eyebrow" id="hv-top">Top number (systolic), {health.rangeLabel}</h2>
+            {#if lone}
+              <p class="quiet">{loneWords}</p>
+            {:else if isPressure}
+              <section
+                class="card page-card"
+                aria-label="Top number (systolic), {health.rangeLabel}"
+              >
+                <h2 class="eyebrow">Top number</h2>
                 <HealthLine
                   series={line}
                   {unit}
@@ -401,11 +411,13 @@
                   to={health.to}
                   height={line.length < 3 ? 100 : 160}
                 />
+                {#if stats}<p class="foot">{plural(stats.readings, 'reading')}</p>{/if}
               </section>
-              <section class="card page-card" aria-labelledby="hv-bottom">
-                <h2 class="eyebrow" id="hv-bottom">
-                  Bottom number (diastolic), {health.rangeLabel}
-                </h2>
+              <section
+                class="card page-card"
+                aria-label="Bottom number (diastolic), {health.rangeLabel}"
+              >
+                <h2 class="eyebrow">Bottom number</h2>
                 <HealthLine
                   series={lineSecond}
                   {unit}
@@ -415,8 +427,7 @@
                 />
               </section>
             {:else}
-              <section class="card page-card" aria-labelledby="hv-line">
-                <h2 class="eyebrow" id="hv-line">{name}, {health.rangeLabel}</h2>
+              <section class="card page-card" aria-label="{name}, {health.rangeLabel}">
                 <HealthLine
                   series={line}
                   {band}
@@ -481,15 +492,6 @@
     min-height: 0;
     overflow-y: auto;
   }
-  .page {
-    max-width: var(--page-w-wide);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-5);
-  }
-
   /* The list beside what it opens: a column that stays its own width, and a
      detail that takes the rest. They wrap, list first, when the pane is
      narrow. */
@@ -506,7 +508,7 @@
     gap: 2px;
     min-width: 0;
     /* The rows' own inset, taken back, so the names start under the title. */
-    margin-left: calc(-1 * var(--sp-3));
+    margin-left: calc(-1 * (var(--sp-2) + var(--sp-3)));
   }
   .detail {
     flex: 1 1 420px;
@@ -514,10 +516,12 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-4);
+    /* Its own width decides how the figures are set out. */
+    container: vital / inline-size;
   }
 
   .group {
-    padding: var(--sp-4) var(--sp-3) var(--sp-1);
+    padding: var(--sp-4) calc(var(--sp-2) + var(--sp-3)) var(--sp-1);
   }
   .group:first-child {
     padding-top: 0;
@@ -579,9 +583,16 @@
   /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
      labels, which are narrower than capitals. */
   .tiles {
+    --unit-size: 0.6em;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+    grid-template-columns: repeat(var(--figures), minmax(0, 1fr));
     gap: var(--sp-4) var(--sp-5);
+  }
+  /* Four go two and two before any is left on a line alone. */
+  @container vital (max-width: 36rem) {
+    .tiles {
+      grid-template-columns: repeat(min(var(--figures), 2), minmax(0, 1fr));
+    }
   }
 
   .card {
@@ -607,6 +618,8 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-2);
+    /* Their words start under the figures, not inside their padding. */
+    margin-left: calc(-1 * var(--sp-3));
   }
 
   /* A phone: the list is a page (see `details`), each measurement a row
@@ -624,7 +637,6 @@
   }
 
   :global([data-phone]) .tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-3) var(--sp-4);
   }
 </style>

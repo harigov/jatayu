@@ -18,8 +18,19 @@
  */
 export function focusOnMount(node: HTMLElement, enabled: boolean = true) {
   if (!enabled) return
-  const id = requestAnimationFrame(() => node.focus())
+  const id = requestAnimationFrame(() => quietly(node))
   return { destroy: () => cancelAnimationFrame(id) }
+}
+
+/**
+ * Focus given by the app, not by a key. Under a finger it draws no ring: round
+ * the one button of a dialog that has just opened, it looks like something
+ * already chosen. (A field that is typed in shows it whatever is asked.)
+ */
+export function quietly(node: HTMLElement) {
+  const options: FocusOptions & { focusVisible?: boolean } = {}
+  if (document.documentElement.hasAttribute('data-phone')) options.focusVisible = false
+  node.focus(options)
 }
 
 /**
@@ -71,7 +82,7 @@ export function trapFocus(node: HTMLElement) {
       // Not the close button in a sheet's heading: what it is about comes first.
       const stops = tabbable(node)
       const first = stops.find((el) => !el.closest('.sheet-head')) ?? stops[0]
-      if (first) first.focus()
+      if (first) quietly(first)
       else {
         node.tabIndex = -1
         node.focus()

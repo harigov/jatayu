@@ -5,7 +5,8 @@
 // drifts back fastest is refused: a tooltip that repeats a button's name or
 // types out a key, an icon button nobody can name, a dialog that is not a
 // `Sheet`, a segmented control that is not `Segmented`, a sidebar row or
-// heading written out by hand, a popover or a picker's list of its own, a
+// heading written out by hand, a popover or a picker's list of its own, the
+// browser's own date or time picker, a page that says its own width, a
 // local copy of a shared control, a size, a weight or a colour that is not one
 // of the theme's, words set in capitals, a wash or a gradient behind content, a
 // layer over the page that the page shows through, and a dashed edge round
@@ -82,6 +83,16 @@ const EXCEPT = {
     'components/shell/CommandBar.svelte': 'the search of the whole app',
     'components/ui/SearchList.svelte': 'the list itself',
     'components/ui/TagEditor.svelte': 'suggestions under the tag being typed',
+    'components/ui/TimeField.svelte': 'times under the field being typed in',
+  },
+  native: {
+    'components/ui/DateField.svelte': "a phone's own wheel, opened by the field",
+    'components/ui/TimeField.svelte': "a phone's own wheel, opened by the field",
+  },
+  column: {
+    'components/assistant/ChatComposer.svelte': 'a conversation is centred on its page',
+    'components/assistant/ChatThread.svelte': 'a conversation is centred on its page',
+    'components/health/HealthDocumentView.svelte': 'a report with its results beside it',
   },
   size: {},
   weight: {},
@@ -96,12 +107,11 @@ const EXCEPT = {
     'components/todo/TaskRow.svelte': 'where a dragged task will land',
   },
   gradient: {
-    'components/assistant/AssistantView.svelte': 'the words fading out under its header',
     'components/assistant/ChatPanel.svelte': 'the words fading out under its header',
     'components/brief/BriefFigure.svelte': 'cold to warm: the colour is the value',
-    'components/calendar/RepeatField.svelte': "a select's chevron, drawn",
     'components/feed/EpisodeActions.svelte': 'how much is downloaded, as a ring',
     'components/health/HealthBody.svelte': 'the dark console the body stands on',
+    'components/library/Cover.svelte': 'the cloth of a cover with no picture',
     'components/health/HealthCheckinDialog.svelte': 'the picked stretch of a slider',
     'components/mail/MailQuickReplies.svelte': 'a shimmer while the replies are written',
     'components/player/Scrubber.svelte': 'an ad is hatched on the bar',
@@ -121,6 +131,7 @@ const EXCEPT = {
     'components/reader/PdfView.svelte': 'pale on the dark of its zoom pill, in every theme',
     'components/health/HealthBody.svelte':
       'the glass body on its dark console, the same in every theme',
+    'components/library/Cover.svelte': 'the cloth of a cover with no picture, in every theme',
     'components/ui/WingPulse.svelte': 'the mark, in its own colour',
     'components/trackers/KarmaHeatmap.svelte': 'fallbacks for two hues the theme names',
   },
@@ -227,6 +238,12 @@ for (const path of files) {
         say('popover', a.start, 'a popover of its own: use Popover')
     if (el.type === 'RegularElement' && fixed(attr('role')) === 'listbox')
       say('listbox', el.start, "a picker's list of its own: use SearchList")
+    if (
+      el.type === 'RegularElement' &&
+      el.name === 'input' &&
+      /^(?:date|time|datetime-local|month|week)$/.test(fixed(attr('type')) ?? '')
+    )
+      say('native', el.start, "the browser's own picker: use DateField, TimeField or DateTimeField")
     if (el.type === 'RegularElement' && attr('aria-modal'))
       say('dialog', el.start, 'a dialog of its own: use Sheet')
     if (el.type === 'Component' && el.name === 'Sheet' && !attr('title'))
@@ -250,6 +267,8 @@ for (const path of files) {
   if (/<(IconButton|EmptyState|Loading)\b/.test(source.slice(0, ast.css.start)))
     for (const m of bare.matchAll(/>\s*\*(?=\s*[{,:])/g))
       say('reach', at(m.index), '> * misses the shared parts in there: use > :global(*)')
+  for (const m of bare.matchAll(/var\(--page-w\b|var\(--page-narrow\b/g))
+    say('column', at(m.index), 'a width of its own: put `page-column` on it (app.css)')
   for (const m of bare.matchAll(/font(?:-size)?:\s*[^;{}]*?\b(\d+(?:\.\d+)?)px/g))
     if (Number(m[1]) <= 34) say('size', at(m.index), `${m[1]}px: use a --text token`)
   // Black and white are let be: ink on a photo or a cover, and masks.

@@ -43,12 +43,11 @@
   } from '../../lib/brief/brief'
   import { briefs } from '../../lib/brief/brief.svelte'
   import { formatClock, friendlyDate, timeOfDay } from '../../lib/format'
-  import type { IconName } from '../../lib/icons'
   import { listening } from '../../lib/player/listen.svelte'
   import { renderMarkdown } from '../../lib/editor/markdown'
   import { openEntryLink } from '../../lib/goals/plan-actions'
   import { panels } from '../../lib/ui/panels.svelte'
-  import { details } from '../../lib/phone/phone.svelte'
+  import { details, phone } from '../../lib/phone/phone.svelte'
   import { player } from '../../lib/player/player.svelte'
   import { app, handle } from '../../lib/state.svelte'
   import { isoDate, todayIso } from '../../lib/time'
@@ -57,6 +56,7 @@
   import { mail } from '../../lib/mail/mail.svelte'
   import { todo } from '../../lib/todo/todo.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
+  import { SEP, tidyMenu } from '../../lib/ui/menu'
   import { openExternal } from '../../lib/shell/open-external'
   import {
     BRIEF_KINDS,
@@ -101,6 +101,21 @@
     evening: 'Evening',
     weekly: 'Weekly',
     podcast: 'Podcast',
+  }
+
+  /** What each section's fold holds, for the line that opens it. Only the
+   *  sections that have a picture are here. */
+  const FOLD_NAMES: Partial<Record<BriefSection, string>> = {
+    review: 'In numbers',
+    week: 'Day by day',
+    schedule: 'Timeline',
+    people: 'Who you’re meeting',
+    tasks: 'The list',
+    mail: 'Waiting mail',
+    weather: 'Forecast',
+    goals: 'Where they stand',
+    occasions: 'Dates coming up',
+    reading: 'Stories',
   }
 
   /**
@@ -224,16 +239,46 @@
     if (quietDay) void briefs.tap({ what: 'quiet', day: quietDay, on })
   }
 
+  /** The ⋯. A phone has one row of controls, so what a desktop spells out
+   *  beside Listen is in here. */
   function more(e: MouseEvent) {
     const at = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    menu.showAt(at.left, at.bottom + 4, [
-      {
-        label: 'Keep this day quiet',
-        icon: 'moon',
-        checked: keptQuiet,
-        run: () => setQuiet(!keptQuiet),
-      },
-    ])
+    menu.showAt(
+      at.left,
+      at.bottom + 4,
+      tidyMenu([
+        ...(phone.on
+          ? [
+              !!audioRef && {
+                label: queued ? 'In Up Next' : 'Play next',
+                icon: 'queue-add' as const,
+                disabled: queued,
+                run: queuePodcast,
+              },
+              {
+                label: making ? 'Making it…' : 'Make one now',
+                icon: 'sparkle' as const,
+                disabled: making,
+                run: () => makeNow(),
+              },
+              !!askVoice && {
+                label: 'Ask',
+                icon: 'mic' as const,
+                disabled: askVoice.disabled,
+                run: () => askVoice.run?.(),
+              },
+              { label: 'Brief settings', icon: 'settings' as const, run: openSettings },
+              SEP,
+            ]
+          : []),
+        !!quietDay && {
+          label: 'Keep this day quiet',
+          icon: 'moon' as const,
+          checked: keptQuiet,
+          run: () => setQuiet(!keptQuiet),
+        },
+      ]),
+    )
   }
 
   // ── The daily podcast ────────────────────────────────────────────────
@@ -274,11 +319,6 @@
     if (speakers.length < 2) return ''
     return speakers.find((s) => s.id === speaker)?.name || speaker
   }
-
-  /** The mark on the page for a kind that has no brief yet. */
-  const emptyIcon = $derived<IconName>(
-    kind === 'podcast' ? 'podcast' : kind === 'evening' ? 'clock' : 'sun',
-  )
 
   /** About how many minutes the podcast takes to hear. */
   const podcastMinutes = $derived(
@@ -372,6 +412,30 @@
   </span>
 {/snippet}
 
+{#snippet stepper()}
+  <div class="step" role="group" aria-label="Brief history">
+    <IconButton
+      icon="chevron"
+      label="Previous brief"
+      size="small"
+      class="back"
+      disabled={!older}
+      onclick={() => older && (picked = older.id)}
+    />
+    <span class="when">{brief ? friendlyDate(brief.day) : ''}</span>
+    <IconButton
+      icon="chevron"
+      label="Next brief"
+      size="small"
+      disabled={!newer}
+      onclick={() => newer && (picked = newer.id)}
+    />
+    {#if newer}
+      <button class="btn btn-sm" onclick={() => (picked = null)}>Latest</button>
+    {/if}
+  </div>
+{/snippet}
+
 <div class="briefs">
   <div class="scroll body">
     {#if briefs.enabled && briefs.loaded}
@@ -391,79 +455,82 @@
             {/each}
           </div>
         {/if}
-        {#if run}
-          <div class="step" role="group" aria-label="Brief history">
-            <IconButton
-              icon="chevron"
-              label="Previous brief"
-              size="small"
-              class="back"
-              disabled={!older}
-              onclick={() => older && (picked = older.id)}
-            />
-            <span class="when">{brief ? friendlyDate(brief.day) : ''}</span>
-            <IconButton
-              icon="chevron"
-              label="Next brief"
-              size="small"
-              disabled={!newer}
-              onclick={() => newer && (picked = newer.id)}
-            />
-            {#if newer}
-              <button class="btn btn-sm" onclick={() => (picked = null)}>Latest</button>
-            {/if}
-          </div>
-        {/if}
+        {#if run && !phone.on}{@render stepper()}{/if}
         <div class="tools">
-          {#if run && !podcast}
-            <button
-              class="btn btn-outline btn-sm"
-              aria-pressed={hearing}
-              disabled={!listening.available}
-              title={listening.available
-                ? hearing
-                  ? 'Stop reading it aloud'
-                  : 'Hear this brief read aloud'
-                : 'You can’t listen in this window.'}
-              onclick={listen}
-            >
-              <Icon name={hearing ? 'stop' : 'play'} size={13} />
-              {hearing ? 'Stop' : 'Listen'}
+          {#if phone.on}
+            {#if run && !podcast}
+              <IconButton
+                icon={hearing ? 'stop' : 'play'}
+                label={hearing ? 'Stop reading it aloud' : 'Hear this brief read aloud'}
+                disabled={!listening.available}
+                on={hearing}
+                onclick={listen}
+              />
+            {:else if podcast && audioRef}
+              <IconButton
+                icon={playing ? 'pause' : 'play'}
+                label={playing ? 'Pause' : current ? 'Resume' : 'Play'}
+                onclick={playPodcast}
+              />
+            {/if}
+            <IconButton icon="more" label="More for this brief" menu onclick={more} />
+          {:else}
+            {#if run && !podcast}
+              <button
+                class="btn btn-outline btn-sm"
+                aria-pressed={hearing}
+                disabled={!listening.available}
+                title={listening.available
+                  ? hearing
+                    ? 'Stop reading it aloud'
+                    : 'Hear this brief read aloud'
+                  : 'You can’t listen in this window.'}
+                onclick={listen}
+              >
+                <Icon name={hearing ? 'stop' : 'play'} size={13} />
+                {hearing ? 'Stop' : 'Listen'}
+              </button>
+            {:else if podcast && audioRef}
+              <button class="btn btn-outline btn-sm" onclick={playPodcast}>
+                <Icon name={playing ? 'pause' : 'play'} size={13} />
+                {playing ? 'Pause' : current ? 'Resume' : 'Play'}
+              </button>
+              <button class="btn btn-sm" disabled={queued} onclick={queuePodcast}>
+                <Icon name="queue-add" size={13} />
+                {queued ? 'In Up Next' : 'Play next'}
+              </button>
+            {/if}
+            <button class="btn btn-sm" disabled={making} onclick={() => makeNow()}>
+              {#if making}<span class="spinner" aria-hidden="true"></span>{/if}
+              {making ? 'Making it…' : 'Make one now'}
             </button>
-          {:else if podcast && audioRef}
-            <button class="btn btn-outline btn-sm" onclick={playPodcast}>
-              <Icon name={playing ? 'pause' : 'play'} size={13} />
-              {playing ? 'Pause' : current ? 'Resume' : 'Play'}
+            {#if askVoice}
+              <button
+                class="btn btn-sm"
+                disabled={askVoice.disabled}
+                title={askVoice.label}
+                aria-label="Ask"
+                onclick={() => {
+                  if (askVoice) askVoice.run?.()
+                }}
+              >
+                <Icon name="mic" size={13} />
+                <span class="word">Ask</span>
+              </button>
+            {/if}
+            <button class="btn btn-sm" aria-label="Brief settings" onclick={openSettings}>
+              <Icon name="settings" size={13} />
+              <span class="word">Settings</span>
             </button>
-            <button class="btn btn-sm" disabled={queued} onclick={queuePodcast}>
-              <Icon name="queue-add" size={13} />
-              {queued ? 'In Up Next' : 'Play next'}
-            </button>
-          {/if}
-          <button class="btn btn-sm" disabled={making} onclick={() => makeNow()}>
-            {#if making}<span class="spinner" aria-hidden="true"></span>{/if}
-            {making ? 'Making it…' : 'Make one now'}
-          </button>
-          {#if askVoice}
-            <button
-              class="btn btn-sm"
-              disabled={askVoice.disabled}
-              title={askVoice.label}
-              aria-label="Ask"
-              onclick={() => {
-                if (askVoice) askVoice.run?.()
-              }}
-            >
-              <Icon name="mic" size={13} />
-              <span class="word">Ask</span>
-            </button>
-          {/if}
-          <button class="btn btn-sm" aria-label="Brief settings" onclick={openSettings}>
-            <Icon name="settings" size={13} />
-            <span class="word">Settings</span>
-          </button>
-          {#if quietDay}
-            <IconButton icon="more" label="More for this brief" size="small" menu onclick={more} />
+            {#if quietDay}
+              <IconButton
+                icon="more"
+                label="More for this brief"
+                size="small"
+                menu
+                onclick={more}
+              />
+            {/if}
           {/if}
         </div>
       </div>
@@ -498,9 +565,7 @@
     {/if}
 
     {#if !briefs.enabled}
-      <EmptyState lead="Briefs aren’t available on this device">
-        {#snippet icon()}<Icon name="sun" size={28} />{/snippet}
-      </EmptyState>
+      <EmptyState lead="Briefs aren’t available on this device"></EmptyState>
     {:else if !briefs.loaded}
       <Loading label="Loading your briefs…" centred />
     {:else if run && brief && digest}
@@ -519,7 +584,15 @@
       {#key run.id}
         <article class="page" aria-labelledby={`${prefix}-headline`} use:entryLinks>
           <header class="hero text">
-            <p class="kicker">{KIND_INFO[brief.kind].name} · {briefDay(brief.day)}</p>
+            {#if phone.on}
+              <!-- The way through older ones stands beside the date it changes. -->
+              <div class="dated">
+                <p class="kicker">{KIND_INFO[brief.kind].name}</p>
+                {@render stepper()}
+              </div>
+            {:else}
+              <p class="kicker">{KIND_INFO[brief.kind].name} · {briefDay(brief.day)}</p>
+            {/if}
             {#if greetingLine}<p class="greet">{greetingLine}</p>{/if}
             <h1 class="headline" id={`${prefix}-headline`}>
               <!-- Safe by construction: `renderMarkdown` escapes its input
@@ -632,17 +705,15 @@
               {#if (section === 'schedule' || section === 'week') && weatherUnderDay}
                 <!-- The forecast has no part of its own now: it goes under the day. -->
                 <details class="fold figure-fold wide">
-                  <summary>At a glance: Weather</summary>
+                  <summary>{FOLD_NAMES.weather}</summary>
                   <div class="figure"><BriefFigure section="weather" {digest} /></div>
                 </details>
               {/if}
 
               {#if section && hasFigure(section, digest)}
                 <details class="fold figure-fold wide">
-                  <summary
-                    >At a glance: {part.title ||
-                      (section ? sectionTitle(section, brief.kind) : '')}</summary
-                  >
+                  <!-- Named by what is in it: the heading above says the rest. -->
+                  <summary>{FOLD_NAMES[section] ?? 'Details'}</summary>
                   <div class="figure">
                     {#if section === 'schedule'}
                       <BriefTimeline {digest} />
@@ -709,7 +780,6 @@
       {/key}
     {:else if !anyRoutine}
       <EmptyState lead="A brief is your day on one page, ready before it starts.">
-        {#snippet icon()}<Icon name="sun" size={28} />{/snippet}
         {#snippet note()}
           Each morning Jatayu writes what matters from your calendar, tasks, mail, goals and the
           weather. Your AI provider reads them to write it, unless the model runs on your computer.
@@ -737,7 +807,6 @@
               ? `The ${KIND_INFO[kind].name.toLowerCase()} is turned off.`
               : `There is no ${KIND_INFO[kind].name.toLowerCase()} yet.`}
       >
-        {#snippet icon()}<Icon name={emptyIcon} size={28} />{/snippet}
         {#snippet note()}
           {#if making}
             It appears here in a minute or two.
@@ -958,6 +1027,14 @@
     cursor: pointer;
     list-style: none;
   }
+  /* The part spaces its own folds: no margin under one, and one after a
+     closed one sits close, as two lines of a list. */
+  .part > .fold.figure-fold {
+    margin-bottom: 0;
+  }
+  .part > .figure-fold:not([open]) + .figure-fold {
+    margin-top: calc(var(--sp-1) - var(--sp-4));
+  }
   .fold > summary::-webkit-details-marker {
     display: none;
   }
@@ -1009,14 +1086,26 @@
     gap: var(--sp-4);
   }
   .part + .part {
+    position: relative;
     margin-top: var(--sp-8);
     padding-top: var(--sp-8);
+  }
+  /* The rule is as wide as the words, as the one under the headline is, and
+     not as wide as a fold's picture. */
+  .part + .part::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: max(0px, calc((100% - var(--text-w)) / 2));
+    width: min(100%, var(--text-w));
     border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
   }
   .part.intro + .part {
     margin-top: var(--sp-6);
     padding-top: 0;
-    border-top: 0;
+  }
+  .part.intro + .part::before {
+    content: none;
   }
 
   /* In the reading column, as the words under it are (`.text`): only the
@@ -1264,26 +1353,37 @@
     flex-direction: column;
     gap: 0;
   }
-  :global([data-phone]) .kind,
-  :global([data-phone]) .controls .btn,
   :global([data-phone]) .fold > summary {
     min-height: 40px;
   }
+  /* One row: the kinds, which scroll if there are many, then Listen and ⋯. */
+  :global([data-phone]) .controls {
+    flex-wrap: nowrap;
+    margin-bottom: var(--sp-4);
+  }
+  :global([data-phone]) .kinds {
+    flex: 1;
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+  }
   :global([data-phone]) .kind {
-    height: auto;
-    padding: 0 var(--sp-4);
+    flex: none;
+    height: 44px;
+    padding: 0 var(--sp-3);
   }
-  /* One row of actions: Ask and Settings are their icons. */
   :global([data-phone]) .tools {
-    width: 100%;
-    margin-left: 0;
+    flex: none;
   }
-  :global([data-phone]) .tools .word {
-    display: none;
+  .dated {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
   }
-  :global([data-phone]) .tools .btn[aria-label] {
-    min-width: 40px;
-    padding: 0;
+  :global([data-phone]) .step .btn {
+    min-height: 44px;
   }
   :global([data-phone]) .fold {
     margin-bottom: var(--sp-6);

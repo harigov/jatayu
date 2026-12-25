@@ -47,6 +47,8 @@
   import { goalPage, talkAbout, talkMessage, type GoalTab } from './goalpage.svelte'
   import type { GoalRow } from '../../lib/goals/purpose.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
+  import Prop from '../ui/Prop.svelte'
+  import DateField from '../ui/DateField.svelte'
 
   let newGoal = $state<Record<string, string>>({})
   let pendingDelete = $state<{ id: string; title: string } | null>(null)
@@ -339,16 +341,21 @@
           disabled: !writable,
           run: () => (pendingDelete = { id: now.id, title: now.title }),
         },
-        quick.enabled('purpose.backfill') &&
-          backfillChips.length === 0 && {
-            id: 'find-work',
-            label: 'Find work this already covers',
-            icon: 'sparkle',
-            run: () => void backfill(now.id),
-          },
         { id: 'edit', label: 'Rename', icon: 'pencil', run: () => startRename(now) },
       ],
-      more: () => goalMenu(now).filter((row) => row.kind || !IN_PANE.has(row.label)),
+      more: () => [
+        ...(quick.enabled('purpose.backfill') && backfillChips.length === 0
+          ? [
+              {
+                label: 'Find work this already covers',
+                icon: 'search' as const,
+                run: () => void backfill(now.id),
+              },
+              SEP,
+            ]
+          : []),
+        ...goalMenu(now).filter((row) => row.kind || !IN_PANE.has(row.label)),
+      ],
     }
   })
 
@@ -391,199 +398,212 @@
   }
 </script>
 
-<div class="pane">
+<div class="pane column-page">
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   <PaneHeader heading title="Goals" sub={plural(purpose.openGoals.length, 'open goal')} />
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="scroll goals" oncontextmenu={(e) => menu.show(e, paneMenu())}>
-    {#if purpose.areas.filter((r) => !r.archived).length === 0}
-      <!-- Areas are never written for somebody. A list of what a life is made
+    <div class="page-column goalscol">
+      {#if purpose.areas.filter((r) => !r.archived).length === 0}
+        <!-- Areas are never written for somebody. A list of what a life is made
          of is a claim, and an application that filled it in would be telling
          its owner who they are. -->
-      <EmptyState lead="Set goals for each part of your life">
-        {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
-        {#snippet note()}
-          An <em>area</em> is a part of your life, such as Work or Family. A <em>goal</em> is something
-          you want in one. Set up your areas to start.
-        {/snippet}
-        {#snippet action()}
-          <button class="btn btn-primary" onclick={() => panels.openSettings('profile')}>
-            Set up your areas
-          </button>
-        {/snippet}
-      </EmptyState>
-    {:else}
-      <div
-        class="topadd tucked"
-        class:out={topTitle.trim() !== '' || finding || asking !== null || !!placedGoal}
-      >
-        <div class="adder">
-          <Icon name="plus" size={14} />
-          <input
-            bind:this={topField}
-            class="newgoal topnew"
-            data-newgoal-top
-            placeholder="New goal…"
-            aria-label="New goal, in whichever area fits"
-            disabled={finding}
-            bind:value={topTitle}
-            oninput={() => {
-              clearPlaced()
-              asking = null
-            }}
-            onkeydown={(e) => {
-              if (e.key === 'Enter') void addTop()
-              if (e.key === 'Escape') asking = null
-            }}
-          />
-        </div>
-        {#if finding}
-          <p class="note" role="status">Choosing an area…</p>
-        {:else if asking}
-          <div class="ask" role="group" aria-label="Where this goal goes">
-            {#if asking.newArea}
-              <p class="note">
-                None of your areas fits. Make a new area, “{asking.newArea}”, for it?
-              </p>
-            {:else}
-              <p class="note">
-                Which area is this for?{#if asking.why}
-                  <span class="why">{asking.why}</span>{/if}
-              </p>
-            {/if}
-            <div class="asked">
-              {#if asking.newArea}
-                <button
-                  class="btn btn-sm btn-outline"
-                  onclick={() => asking && void makeAreaFor(asking.newArea ?? '', asking.title)}
-                  >Make area</button
-                >
-              {/if}
-              <button
-                class={asking.newArea ? 'btn btn-sm' : 'btn btn-sm btn-outline'}
-                onclick={(e) => asking && chooseAreaFor(e, asking.title)}>Choose an area</button
-              >
-              <button class="btn btn-sm" onclick={() => (asking = null)}>Cancel</button>
-            </div>
+        <EmptyState lead="Set goals for each part of your life">
+          {#snippet note()}
+            An <em>area</em> is a part of your life, such as Work or Family. A <em>goal</em> is something
+            you want in one. Set up your areas to start.
+          {/snippet}
+          {#snippet action()}
+            <button class="btn btn-primary" onclick={() => panels.openSettings('profile')}>
+              Set up your areas
+            </button>
+          {/snippet}
+        </EmptyState>
+      {:else}
+        <div
+          class="topadd tucked"
+          class:out={topTitle.trim() !== '' || finding || asking !== null || !!placedGoal}
+        >
+          <div class="adder">
+            <Icon name="plus" size={14} />
+            <input
+              bind:this={topField}
+              class="newgoal topnew"
+              data-newgoal-top
+              placeholder="New goal…"
+              aria-label="New goal, in whichever area fits"
+              disabled={finding}
+              bind:value={topTitle}
+              oninput={() => {
+                clearPlaced()
+                asking = null
+              }}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') void addTop()
+                if (e.key === 'Escape') asking = null
+              }}
+            />
           </div>
-        {:else if placedGoal}
-          <p class="note" role="status">
-            Added to {placedArea?.icon ?? ''}
-            {placedArea?.name ?? 'an area'}.
-            <button class="linkbtn" onclick={moveMenu}>Move</button>
-          </p>
-        {/if}
-      </div>
-      {#snippet goalRow(row: GoalRow)}
-        <li>
-          <button
-            class="goalrow"
-            class:sel={purpose.selected === row.goal.id}
-            class:closed={row.goal.status === 'done' || row.goal.status === 'dropped'}
-            aria-current={purpose.selected === row.goal.id ? 'true' : undefined}
-            oncontextmenu={(e) => menu.show(e, goalMenu(row.goal))}
-            onclick={() => openRow(row.goal.id)}
-          >
-            <Icon name="target" size={14} />
-            <span class="gname">{row.goal.title}</span>
-            {#if row.goal.status !== 'active'}
-              <span class="state">{STATUS_LABELS[row.goal.status]}</span>
-            {/if}
-            {#if (row.goal.attention ?? 'quiet') !== 'quiet'}
-              {@const forecast = row.goal.reviews?.at(-1)?.forecast}
-              <span
-                class="drivemark {forecast ?? ''}"
-                title={forecast
-                  ? `${attentionLabel(row.goal.attention ?? 'quiet')}: ${FORECAST_LABELS[forecast].toLowerCase()}`
-                  : `Jatayu helps with this goal: ${attentionLabel(row.goal.attention ?? 'quiet')}`}
-              >
-                <Icon name="wing" size={11} />
-                {forecast
-                  ? FORECAST_LABELS[forecast]
-                  : attentionLabel(row.goal.attention ?? 'quiet')}
-              </span>
-            {/if}
-            {#if row.goal.horizon}
-              <span class="num">by {friendlyDate(row.goal.horizon)}</span>
-            {/if}
-            {#if row.activity}
-              <span class="num">
-                {#if row.activity.actualMinutes > 0}
-                  {formatMinutes(row.activity.actualMinutes)}
-                {/if}
-                {#if row.activity.openTasks > 0}
-                  · {row.activity.openTasks} open
-                {/if}
-              </span>
-              <span class="when" class:never={!row.activity.lastTouched}>
-                {row.activity.lastTouched
-                  ? friendlyDate(row.activity.lastTouched.slice(0, 10))
-                  : 'no activity yet'}
-              </span>
-            {/if}
-          </button>
-        </li>
-      {/snippet}
-
-      {#each SHELVES as shelf (shelf.id)}
-        {@const groups = shelf.id === 'reaching' ? reaching : keeping}
-        {#if groups.length > 0}
-          <section class="shelf" aria-labelledby="shelf-{shelf.id}">
-            <h2 class="shelfhead" id="shelf-{shelf.id}">
-              {shelf.label}
-              <span class="shelfnote">{shelf.note}</span>
-            </h2>
-            {#each groups as group (group.area.id)}
-              <div class="areagroup">
-                <button
-                  class="areahead"
-                  aria-expanded={!purpose.collapsed.has(group.area.id)}
-                  onclick={() => purpose.toggleArea(group.area.id)}
-                >
-                  <span
-                    class="disclose"
-                    class:shut={purpose.collapsed.has(group.area.id)}
-                    aria-hidden="true"><Icon name="chevron" size={12} /></span
+          {#if finding}
+            <p class="note" role="status">Choosing an area…</p>
+          {:else if asking}
+            <div class="ask" role="group" aria-label="Where this goal goes">
+              {#if asking.newArea}
+                <p class="note">
+                  None of your areas fits. Make a new area, “{asking.newArea}”, for it?
+                </p>
+              {:else}
+                <p class="note">
+                  Which area is this for?{#if asking.why}
+                    <span class="why">{asking.why}</span>{/if}
+                </p>
+              {/if}
+              <div class="asked">
+                {#if asking.newArea}
+                  <button
+                    class="btn btn-sm btn-outline"
+                    onclick={() => asking && void makeAreaFor(asking.newArea ?? '', asking.title)}
+                    >Make area</button
                   >
-                  <span class="dot" style="background: {group.area.color}"></span>
-                  <span class="glyph">{group.area.icon}</span>
-                  <span class="rname">{group.area.name}</span>
-                  <span class="num">{plural(group.goals.length, 'goal')}</span>
-                </button>
-
-                {#if !purpose.collapsed.has(group.area.id)}
-                  <ul class="plain">
-                    {#each group.goals as row (row.goal.id)}
-                      {@render goalRow(row)}
-                    {/each}
-                  </ul>
-
-                  <!-- A goal written here has no date yet, so it starts on the
-                       Keeping up shelf; a date moves it. -->
-                  {#if shelf.id === 'keeping'}
-                    <div class="adder">
-                      <Icon name="plus" size={14} />
-                      <input
-                        class="newgoal"
-                        data-newgoal={group.area.id}
-                        placeholder="Something you want under {group.area.name}…"
-                        value={newGoal[group.area.id] ?? ''}
-                        oninput={(e) =>
-                          (newGoal = { ...newGoal, [group.area.id]: e.currentTarget.value })}
-                        onkeydown={(e) => {
-                          if (e.key === 'Enter') void add(group.area.id)
-                        }}
-                      />
-                    </div>
-                  {/if}
                 {/if}
+                <button
+                  class={asking.newArea ? 'btn btn-sm' : 'btn btn-sm btn-outline'}
+                  onclick={(e) => asking && chooseAreaFor(e, asking.title)}>Choose an area</button
+                >
+                <button class="btn btn-sm" onclick={() => (asking = null)}>Cancel</button>
               </div>
-            {/each}
-          </section>
-        {/if}
-      {/each}
-    {/if}
+            </div>
+          {:else if placedGoal}
+            <p class="note" role="status">
+              Added to {placedArea?.icon ?? ''}
+              {placedArea?.name ?? 'an area'}.
+              <button class="linkbtn" onclick={moveMenu}>Move</button>
+            </p>
+          {/if}
+        </div>
+        {#snippet goalRow(row: GoalRow)}
+          <li>
+            <button
+              class="goalrow"
+              class:sel={purpose.selected === row.goal.id}
+              class:closed={row.goal.status === 'done' || row.goal.status === 'dropped'}
+              aria-current={purpose.selected === row.goal.id ? 'true' : undefined}
+              oncontextmenu={(e) => menu.show(e, goalMenu(row.goal))}
+              onclick={() => openRow(row.goal.id)}
+            >
+              <Icon name="target" size={14} />
+              <span class="gname">{row.goal.title}</span>
+              {#if row.goal.status !== 'active'}
+                <span class="state">{STATUS_LABELS[row.goal.status]}</span>
+              {/if}
+              {#if (row.goal.attention ?? 'quiet') !== 'quiet'}
+                {@const forecast = row.goal.reviews?.at(-1)?.forecast}
+                <span
+                  class="drivemark {forecast ?? ''}"
+                  title={forecast
+                    ? `${attentionLabel(row.goal.attention ?? 'quiet')}: ${FORECAST_LABELS[forecast].toLowerCase()}`
+                    : `Jatayu helps with this goal: ${attentionLabel(row.goal.attention ?? 'quiet')}`}
+                >
+                  <Icon name="wing" size={11} />
+                  {forecast
+                    ? FORECAST_LABELS[forecast]
+                    : attentionLabel(row.goal.attention ?? 'quiet')}
+                </span>
+              {/if}
+              {#if row.goal.horizon}
+                <span class="num">by {friendlyDate(row.goal.horizon)}</span>
+              {/if}
+              {#if row.activity}
+                <!-- Not drawn empty: its gap would push this row's date out of
+                   line with the others. -->
+                {#if row.activity.actualMinutes > 0 || row.activity.openTasks > 0}
+                  <span class="num">
+                    {#if row.activity.actualMinutes > 0}
+                      {formatMinutes(row.activity.actualMinutes)}
+                    {/if}
+                    {#if row.activity.openTasks > 0}
+                      · {row.activity.openTasks} open
+                    {/if}
+                  </span>
+                {/if}
+                <!-- Drawn for a goal nothing has happened to as well, so the
+                   dates stay in one column. -->
+                {#if row.activity.lastTouched}
+                  <span class="when">{friendlyDate(row.activity.lastTouched.slice(0, 10))}</span>
+                {:else}
+                  <span class="when" title="No activity yet">
+                    <span aria-hidden="true">–</span>
+                    <span class="sr-only">No activity yet</span>
+                  </span>
+                {/if}
+              {/if}
+            </button>
+          </li>
+        {/snippet}
+
+        {#each SHELVES as shelf (shelf.id)}
+          {@const groups = shelf.id === 'reaching' ? reaching : keeping}
+          {#if groups.length > 0}
+            <section class="shelf" aria-labelledby="shelf-{shelf.id}">
+              <h2 class="shelfhead" id="shelf-{shelf.id}">
+                {shelf.label}
+                <span class="shelfnote">{shelf.note}</span>
+              </h2>
+              {#each groups as group (group.area.id)}
+                <div class="areagroup">
+                  <button
+                    class="areahead"
+                    aria-expanded={!purpose.collapsed.has(group.area.id)}
+                    onclick={() => purpose.toggleArea(group.area.id)}
+                  >
+                    <span
+                      class="disclose"
+                      class:shut={purpose.collapsed.has(group.area.id)}
+                      aria-hidden="true"><Icon name="chevron" size={12} /></span
+                    >
+                    {#if group.area.icon}
+                      <span class="glyph">{group.area.icon}</span>
+                    {:else}
+                      <span class="dot" style="background: {group.area.color}"></span>
+                    {/if}
+                    <span class="rname">{group.area.name}</span>
+                    <span class="num">{plural(group.goals.length, 'goal')}</span>
+                  </button>
+
+                  {#if !purpose.collapsed.has(group.area.id)}
+                    <ul class="plain">
+                      {#each group.goals as row (row.goal.id)}
+                        {@render goalRow(row)}
+                      {/each}
+                    </ul>
+
+                    <!-- A goal written here has no date yet, so it starts on the
+                       Keeping up shelf; a date moves it. -->
+                    {#if shelf.id === 'keeping'}
+                      <div class="adder under" class:filled={!!newGoal[group.area.id]}>
+                        <Icon name="plus" size={14} />
+                        <input
+                          class="newgoal"
+                          data-newgoal={group.area.id}
+                          placeholder="Something you want under {group.area.name}…"
+                          value={newGoal[group.area.id] ?? ''}
+                          oninput={(e) =>
+                            (newGoal = { ...newGoal, [group.area.id]: e.currentTarget.value })}
+                          onkeydown={(e) => {
+                            if (e.key === 'Enter') void add(group.area.id)
+                          }}
+                        />
+                      </div>
+                    {/if}
+                  {/if}
+                </div>
+              {/each}
+            </section>
+          {/if}
+        {/each}
+      {/if}
+    </div>
   </div>
 </div>
 
@@ -645,6 +665,61 @@
             ondismiss={() => backfillSlot.dismiss(() => (backfillChips = []))}
           />
 
+          <div class="props">
+            <!-- Which part of a life it sits under. A goal is moved here, or from
+               its menu anywhere it is listed; nothing filed under it moves with
+               it or needs to, since everything points at the goal. -->
+            <Prop label="Area" for="g-area">
+              <select
+                id="g-area"
+                class="field-quiet"
+                value={goal.areaId}
+                disabled={!app.status?.writable}
+                onchange={(e) => moveGoal(e.currentTarget)}
+              >
+                {#if !purpose.area(goal.areaId)}
+                  <!-- An area that has gone: said, rather than shown as the first one. -->
+                  <option value={goal.areaId} disabled>No area</option>
+                {/if}
+                {#each areaChoices as a (a.id)}
+                  <option value={a.id}>{a.icon} {a.name}{a.archived ? ' (retired)' : ''}</option>
+                {/each}
+              </select>
+            </Prop>
+
+            <Prop label="Status" for="g-status">
+              <select
+                id="g-status"
+                class="field-quiet"
+                value={goal.status}
+                onchange={(e) =>
+                  purpose.saveGoal({
+                    ...$state.snapshot(goal),
+                    status: e.currentTarget.value as GoalStatus,
+                  })}
+              >
+                {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
+                  <option value={id}>{label}</option>
+                {/each}
+              </select>
+            </Prop>
+
+            <Prop
+              label="By when"
+              for="g-horizon"
+              tip="With a date it’s under Reaching for, without one under Keeping up."
+            >
+              <DateField
+                id="g-horizon"
+                class="field-quiet"
+                label="By when"
+                value={goal.horizon ?? ''}
+                onchange={(iso: string) =>
+                  purpose.saveGoal({ ...$state.snapshot(goal), horizon: iso || null })}
+              />
+            </Prop>
+          </div>
+
           <!-- In their own words, and the one thing the assistant is told about
          the goal before anything else. -->
           <label class="eyebrow lab" for="g-why">Why it matters</label>
@@ -658,58 +733,6 @@
             onchange={(e) =>
               purpose.saveGoal({ ...$state.snapshot(goal), why: e.currentTarget.value.trim() })}
           ></textarea>
-
-          <!-- Which part of a life it sits under. A goal is moved here, or from
-         its menu anywhere it is listed; nothing filed under it moves with it
-         or needs to, since everything points at the goal. -->
-          <label class="eyebrow lab" for="g-area">Area</label>
-          <select
-            id="g-area"
-            class="field-quiet"
-            value={goal.areaId}
-            disabled={!app.status?.writable}
-            onchange={(e) => moveGoal(e.currentTarget)}
-          >
-            {#if !purpose.area(goal.areaId)}
-              <!-- An area that has gone: said, rather than shown as the first one. -->
-              <option value={goal.areaId} disabled>No area</option>
-            {/if}
-            {#each areaChoices as a (a.id)}
-              <option value={a.id}>{a.icon} {a.name}{a.archived ? ' (retired)' : ''}</option>
-            {/each}
-          </select>
-
-          <label class="eyebrow lab" for="g-status">Status</label>
-          <select
-            id="g-status"
-            class="field-quiet"
-            value={goal.status}
-            onchange={(e) =>
-              purpose.saveGoal({
-                ...$state.snapshot(goal),
-                status: e.currentTarget.value as GoalStatus,
-              })}
-          >
-            {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
-              <option value={id}>{label}</option>
-            {/each}
-          </select>
-
-          <label class="eyebrow lab" for="g-horizon">By when</label>
-          <input
-            id="g-horizon"
-            class="field-quiet"
-            type="date"
-            value={goal.horizon ?? ''}
-            onchange={(e) =>
-              purpose.saveGoal({
-                ...$state.snapshot(goal),
-                horizon: e.currentTarget.value || null,
-              })}
-          />
-          <p class="dim small">
-            With a date it’s under Reaching for, without one under Keeping up.
-          </p>
 
           <label class="eyebrow lab" for="g-notes">What done looks like</label>
           <textarea
@@ -790,14 +813,12 @@
   .goals {
     flex: 1;
     min-width: 0;
-    padding: var(--sp-4);
+  }
+  .page-column.goalscol {
+    gap: 0;
   }
 
-  .topadd {
-    max-width: var(--page-w);
-  }
   .shelf {
-    max-width: var(--page-w);
     margin-bottom: var(--sp-8);
   }
   .shelfhead {
@@ -816,6 +837,7 @@
   }
 
   .areagroup {
+    position: relative;
     margin-bottom: var(--sp-5);
   }
 
@@ -836,10 +858,11 @@
     display: grid;
     flex: none;
     color: var(--fg-subtle);
+    rotate: 90deg;
     transition: rotate var(--fast) var(--ease);
   }
   .disclose.shut {
-    rotate: -90deg;
+    rotate: 0deg;
   }
 
   .dot {
@@ -998,6 +1021,31 @@
     border-color: var(--accent);
     background: var(--bg-raised);
   }
+  /* An area's own line waits for the pointer or the keyboard to be in its
+     group: one on every group at once said more than the goals did. */
+  /* It lies in the gap under its group and takes no height, or every group
+     that has one would stand further from the next. */
+  .adder.under {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    opacity: 0;
+    transition: opacity var(--fast) var(--ease);
+  }
+  .adder.under .newgoal {
+    height: var(--ctl-sm);
+  }
+  .areagroup:hover .adder.under,
+  .adder.under:focus-within,
+  .adder.under.filled {
+    opacity: 1;
+  }
+  :global([data-phone]) .adder.under {
+    position: relative;
+    top: auto;
+    opacity: 1;
+  }
 
   /* ── The rail ───────────────────────────────────────────────────── */
 
@@ -1082,13 +1130,16 @@
     margin: var(--sp-4) 0 var(--sp-1);
   }
 
-  /* The rail's values stand on the labels' left edge; their fields reach past
+  .props select,
+  .props :global(.datefield) {
+    width: 100%;
+    min-width: 0;
+  }
+  /* What is written stands on the labels' left edge; its field reaches past
      it when pointed at. */
-  .detail .field-quiet {
+  .detail textarea.field-quiet {
     width: calc(100% + var(--sp-4));
     margin-inline: calc(-1 * var(--sp-2));
-  }
-  .detail textarea.field-quiet {
     resize: vertical;
     line-height: var(--leading-normal);
   }
@@ -1145,17 +1196,14 @@
     margin: 0 0 var(--sp-2);
     padding: var(--sp-1) 0;
   }
-  :global([data-phone]) .detail .field-quiet {
-    width: 100%;
-    margin-inline: 0;
-    min-height: 44px;
-    font-size: var(--text-md);
-  }
   :global([data-phone]) .small {
     font-size: var(--text-sm);
   }
   :global([data-phone]) .detail textarea.field-quiet {
+    width: 100%;
+    margin-inline: 0;
     min-height: 96px;
+    font-size: var(--text-md);
   }
   :global([data-phone]) .titlebtn {
     min-height: 44px;
@@ -1171,9 +1219,6 @@
 
   /* The list of goals: a row is a finger tall and may take two lines -- its
      name, and under it what has been done against it. */
-  :global([data-phone]) .goals {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-  }
   :global([data-phone]) .areahead {
     min-height: 44px;
   }
@@ -1200,11 +1245,8 @@
   :global([data-phone]) .goalrow .when {
     min-width: 0;
   }
-  /* "never touched" is noise on every goal nobody has started. */
-  :global([data-phone]) .goalrow .when.never {
-    display: none;
-  }
-  :global([data-phone]) .newgoal {
+  :global([data-phone]) .newgoal,
+  :global([data-phone]) .adder.under .newgoal {
     height: 44px;
   }
 </style>

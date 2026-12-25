@@ -41,18 +41,18 @@ export const DAY_H = 38
 /** How big the tiles are asked to be; `gridMetrics` rounds it to fit a row. */
 export const ZOOMS = [
   { id: 'small', label: 'Small', target: 108 },
-  { id: 'medium', label: 'Medium', target: 156 },
+  { id: 'medium', label: 'Medium', target: 180 },
   { id: 'large', label: 'Large', target: 228 },
 ] as const
 export type Zoom = (typeof ZOOMS)[number]['id']
 
 /** What was chosen this session, kept across views and mounts so leaving
  *  Photos and coming back finds the tiles as large as they were left. */
-export const remembered: { zoom: Zoom; facets: boolean } = { zoom: 'medium', facets: true }
+export const remembered: { zoom: Zoom } = { zoom: 'medium' }
 
 /** The tile size a zoom asks for. */
 export function zoomTarget(zoom: Zoom): number {
-  return ZOOMS.find((z) => z.id === zoom)?.target ?? 156
+  return ZOOMS.find((z) => z.id === zoom)?.target ?? 180
 }
 
 // ---- Days and months -----------------------------------------------------
@@ -107,6 +107,9 @@ export type Line =
       first: number
       /** One past its last. */
       end: number
+      /** The column of the row under it that its first item is in: short days
+       *  share a row, each heading over its own first tile. */
+      col: number
     }
   | {
       kind: 'row'
@@ -152,6 +155,10 @@ export function gridMetrics(
  * Cut `items` -- already in the order to show them -- into month headings,
  * day headings and rows of square tiles, with every line's offset.
  *
+ * A day that fits in what the row before has left goes on that row, so a run
+ * of days with a picture or two each does not leave the page mostly empty.
+ * Its heading is over its first tile, in the same band as the row's others.
+ *
  * Items are grouped as they come: a heading is drawn when the day changes
  * from the one before, so a list sorted some other way shows a heading
  * wherever the day changes rather than gathering days that are not together.
@@ -188,11 +195,21 @@ export function layoutTimeline(
   let y = 0
   let month: string | null = null
   let monthLine: (Line & { kind: 'month' }) | null = null
+  /** The row with room left on it. Held back until it is full, so that the
+   *  headings over it come before it, as the lines' order in the page. */
+  let open: (Line & { kind: 'row' }) | null = null
+  const close = () => {
+    if (!open) return
+    rows.push(lines.length)
+    lines.push(open)
+    open = null
+  }
   for (const group of groups) {
     const count = group.end - group.start
     if (headings) {
       const m = monthKey(group.day)
       if (m !== month || !monthLine) {
+        close()
         month = m
         monthLine = {
           kind: 'month',
@@ -206,25 +223,43 @@ export function layoutTimeline(
         y += MONTH_H
       }
       monthLine.count += count
+    }
+    const heading = (top: number, col: number) =>
       lines.push({
         kind: 'day',
         key: `d${group.start}`,
-        top: y,
+        top,
         height: DAY_H,
         label: dayLabel(group.day),
         count,
         first: group.start,
         end: group.end,
+        col,
       })
+    if (open && count <= cols - (open.end - open.start)) {
+      heading(open.top - DAY_H, open.end - open.start)
+      open.end = group.end
+      continue
+    }
+    close()
+    if (headings) {
+      heading(y, 0)
       y += DAY_H
     }
     for (let start = group.start; start < group.end; start += cols) {
       const end = Math.min(start + cols, group.end)
-      rows.push(lines.length)
-      lines.push({ kind: 'row', key: `r${start}`, top: y, height: cell + GAP, start, end })
+      const row = { kind: 'row' as const, key: `r${start}`, top: y, height: cell + GAP, start, end }
       y += cell + GAP
+      // Only a day that is all on one row has room beside it: the next day's
+      // heading has no band above the last row of a longer one.
+      if (headings && count <= cols) open = row
+      else {
+        rows.push(lines.length)
+        lines.push(row)
+      }
     }
   }
+  close()
   return { lines, height: y, cols, cell, rows }
 }
 

@@ -20,7 +20,16 @@
   import type { BriefDigest } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
 
-  let { digest, compact = false }: { digest: BriefDigest; compact?: boolean } = $props()
+  let {
+    digest,
+    compact = false,
+    clashes = true,
+  }: {
+    digest: BriefDigest
+    compact?: boolean
+    /** Off where the day is drawn under the figures: the clash is marked on it. */
+    clashes?: boolean
+  } = $props()
 
   const stats = $derived(statsOf(digest))
 
@@ -66,7 +75,8 @@
   <div class="stats" class:compact>
     <ul class="band" aria-label="At a glance">
       {#each stats as stat (stat.id)}
-        <li class="tile" class:warn={stat.warn}>
+        {@const warns = stat.warn && (clashes || stat.id !== 'meetings')}
+        <li class="tile" class:warn={warns}>
           <span class="value">
             {#if !compact}
               <span class="glyph" aria-hidden="true"><Icon name={iconOf(stat)} size={15} /></span>
@@ -74,14 +84,14 @@
             {stat.value}
           </span>
           <span class="label">
-            {#if stat.warn && !warning(stat)}
+            {#if warns && !warning(stat)}
               <span class="alert" aria-hidden="true"
                 ><Icon name="alert" size={12} weight={1.8} /></span
               >
             {/if}
             {stat.label}
           </span>
-          {#if warning(stat)}
+          {#if warns && warning(stat)}
             <span class="label flag">
               <span class="alert" aria-hidden="true"
                 ><Icon name="alert" size={12} weight={1.8} /></span
@@ -184,11 +194,14 @@
   }
 
   /* A phone: two to a row, so a label is not cut across two lines, and an odd
-     last one takes the row. */
+     last one takes the row, its figure and its words on one line. */
   :global([data-phone]) .band {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   :global([data-phone]) .tile:last-child:nth-child(odd) {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: 2px var(--sp-2);
     grid-column: span 2;
   }
 </style>

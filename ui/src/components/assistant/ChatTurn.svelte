@@ -260,14 +260,23 @@
          under it. -->
     {@const [first = '', ...rest] = turn.text.trim().split('\n')}
     {@const detail = rest.join('\n').trim()}
+    <!-- What a job calls itself ("Watch: …", "Research finished: …") stands
+         over the news rather than running into it. -->
+    {@const said = /^((?:Watch|Project|Research)[^:«]{0,20}):\s*(.+)$/.exec(first)}
     <div class="sysline">
-      <p>{first}</p>
-      {#if detail}
-        <details>
-          <summary>Details</summary>
-          <p class="detail">{detail}</p>
-        </details>
-      {/if}
+      <span class="spark" aria-hidden="true"><Icon name="sparkle" size={14} /></span>
+      <div class="news">
+        {#if said}<p class="from">{said[1]}</p>{/if}
+        <!-- Safe by the same construction as the reply below. -->
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+        <div class="md" use:chips>{@html renderMarkdown(said?.[2] ?? first)}</div>
+        {#if detail}
+          <details>
+            <summary>Details</summary>
+            <p class="detail">{detail}</p>
+          </details>
+        {/if}
+      </div>
     </div>
   {:else}
     {@const plan = planOf(turn)}
@@ -290,9 +299,7 @@
            than the answer, and kept only for as long as the window
            is open -- the vault does not store it. -->
       <details class="reasoning">
-        <summary>
-          {turn.phase === 'thinking' && !turn.text ? 'Thinking…' : 'Show thinking'}
-        </summary>
+        <summary>Show thinking</summary>
         <p>{turn.thinking}</p>
       </details>
     {/if}
@@ -630,22 +637,42 @@
      side of the conversation. */
   .sysline {
     display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    color: var(--fg-subtle);
+    gap: var(--sp-2);
+    color: var(--fg-muted);
     font-size: var(--text-sm);
-  }
-  .sysline > p {
-    margin: 0;
     line-height: var(--leading-snug);
     overflow-wrap: anywhere;
+  }
+  /* News from a job belongs to the card above it, so it stands close. */
+  :global(.turn.assistant) + .turn.system {
+    margin-top: calc(-1 * var(--sp-3));
+  }
+  .spark {
+    display: flex;
+    flex: none;
+    margin-top: 2px;
+    color: var(--wing-ink);
+  }
+  .news {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .news p {
+    margin: 0;
+  }
+  .from {
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
   .sysline summary {
     cursor: pointer;
     user-select: none;
   }
   .sysline summary:hover {
-    color: var(--fg-muted);
+    color: var(--fg);
   }
   .sysline .detail {
     margin: var(--sp-1) 0 0;
@@ -709,9 +736,10 @@
     gap: 6px;
     margin: 0;
     padding: var(--sp-3);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
     list-style: none;
     font-size: var(--text-sm);
   }

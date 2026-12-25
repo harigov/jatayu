@@ -13,6 +13,7 @@
   // in a trash folder inside the copy for thirty days, and a pass that would
   // remove a great many at once holds them back and asks.
 
+  import Fold from '../Fold.svelte'
   import { onMount } from 'svelte'
   import { humanBytes, plural } from '../../../lib/format'
   import {
@@ -161,12 +162,11 @@
           </div>
         {/if}
         {#if report?.errors && report.errors.length > 0}
-          <details class="set-pad">
-            <summary>{plural(report.errors.length, 'file')} couldn’t be synced</summary>
+          <Fold label="{plural(report.errors.length, 'file')} couldn’t be synced" class="set-pad">
             <ul>
               {#each report.errors.slice(0, 20) as problem, i (i)}<li>{problem}</li>{/each}
             </ul>
-          </details>
+          </Fold>
         {/if}
 
         {#if kept.length > 0}

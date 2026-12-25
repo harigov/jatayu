@@ -26,6 +26,14 @@
   // app's search is one row among the rest. An app with nothing to search
   // -- the calendar, the Overview -- only ever has this mode.
   //
+  // # Ask, at its end
+  //
+  // The assistant's way in, about whatever is on screen, is the last segment
+  // of this field: search, do, ask, in one place. It was a round button
+  // floating over the corner of every app, which hid whatever was under it
+  // and cost every page an empty strip at its foot. A phone keeps the round
+  // button, beside its bar, where a thumb is.
+  //
   // The list itself is the one action table in `shortcuts.svelte.ts`, the
   // same rows the keyboard dispatches and the tray offers, filtered by
   // whether each applies right now; and the captures are the apps' own
@@ -61,6 +69,8 @@
   import { tracking } from '../../lib/trackers/tracking.svelte'
   import Icon from '../ui/Icon.svelte'
   import Kbd from '../ui/Kbd.svelte'
+  import Symbol from '../ui/Symbol.svelte'
+  import { pinned } from '../../lib/shell/appwindow'
 
   /**
    * On a phone the bar is a round button at the end of the top bar until it
@@ -114,6 +124,20 @@
   const value = $derived(commanding ? (mode === null ? '' : text) : search!.query)
   const needle = $derived(value.trim())
   const appName = $derived(panels.settings !== null ? 'Settings' : APPS[app.section].label)
+
+  /**
+   * Ask, at the field's end. Not while it is being typed in, when the words
+   * need the room and asking is a row of the list; not on a phone, which has
+   * the round button; and not where there is nothing on screen to ask about.
+   */
+  const asks = $derived(
+    !phone.on &&
+      !pinned &&
+      mode === null &&
+      agent.supported &&
+      app.section !== 'assistant' &&
+      panels.settings === null,
+  )
 
   /**
    * Folded away on a phone: nobody is typing in it, and no search is in
@@ -553,6 +577,19 @@
     {:else if mode === null && !phone.on}
       <span class="hint" aria-hidden="true"><Kbd keys="mod+k" /></span>
     {/if}
+    {#if asks}
+      <button
+        class="ask"
+        class:on={agent.open}
+        aria-pressed={agent.open}
+        aria-label="Ask {agent.displayName} about this"
+        data-shortcut="assistant:open"
+        onclick={() => void agent.toggle()}
+      >
+        <Symbol name="wing" size={17} />
+        <span class="ask-word">Ask</span>
+      </button>
+    {/if}
   </div>
   {#if phone.on && !shut}
     <button class="cancel" onmousedown={(e) => e.preventDefault()} onclick={cancel}>
@@ -632,14 +669,14 @@
     height: 30px;
     border: 1px solid transparent;
     border-radius: var(--radius);
-    background: var(--bg-hover);
+    background: var(--well);
     color: var(--fg-subtle);
     transition:
       border-color var(--fast) var(--ease),
       box-shadow var(--fast) var(--ease);
   }
   .field:hover {
-    background: var(--bg-active);
+    border-color: var(--border);
   }
   .bar.active .field {
     background: var(--bg-raised);
@@ -692,13 +729,47 @@
     margin-right: var(--sp-2);
   }
 
+  /* Fused into the field: its fill, its height and its corners, and a rule
+     between. The gold is the one colour in the strip. */
+  .ask {
+    flex: none;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 0 10px;
+    border-left: 1px solid var(--border);
+    border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0;
+    color: var(--wing-ink);
+    transition: background var(--fast) var(--ease);
+  }
+  .ask-word {
+    color: var(--fg);
+    font-size: var(--text-base);
+    font-weight: 500;
+  }
+  .ask:hover {
+    background: var(--bg-hover);
+  }
+  .ask.on {
+    background: var(--bg-active);
+  }
+  @media (max-width: 1040px) {
+    .ask {
+      padding: 0 9px;
+    }
+    .ask-word {
+      display: none;
+    }
+  }
+
   .rows {
     position: absolute;
     top: calc(100% + 6px);
     left: 0;
     right: 0;
     z-index: 60;
-    max-height: min(60vh, 460px);
+    max-height: min(72vh, 640px);
     margin: 0;
     padding: 4px;
     list-style: none;

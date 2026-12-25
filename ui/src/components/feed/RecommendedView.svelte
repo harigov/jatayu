@@ -17,8 +17,9 @@
   // lined up.
   //
   // Under it, when the Feed has noticed something about what was finished and
-  // what was dropped, phrases it would like to rank by: each says what it was
-  // drawn from, and is added (it becomes a criterion) or turned down for good.
+  // what was dropped, a phrase it would like to rank by, one at a time: it
+  // says what it was drawn from, and is added (it becomes a criterion) or
+  // turned down for good. How much each counts is for Settings.
   //
   // The line under the heading says how the order was made, and when it is
   // only newest-first -- no criteria, or no model to judge with -- says that
@@ -42,15 +43,21 @@
   import EpisodeActions from './EpisodeActions.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import ListBar from '../ui/ListBar.svelte'
   import Loading from '../ui/Loading.svelte'
+  import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import PaneResizer from '../ui/PaneResizer.svelte'
-  import PhoneHomeRow from '../ui/PhoneHomeRow.svelte'
   import SourceIcon from './SourceIcon.svelte'
   import StoryRow from './StoryRow.svelte'
 
   /** A phone shows a story, or the Feed's home (`onhome`), over the list,
-   *  which stays as it was beneath it. */
-  let { under = false, onhome }: { under?: boolean; onhome: () => void } = $props()
+   *  which stays as it was beneath it. `alone` is a window too narrow to
+   *  keep the home beside it, where the list has the width. */
+  let {
+    under = false,
+    alone = false,
+    onhome,
+  }: { under?: boolean; alone?: boolean; onhome: () => void } = $props()
 
   onMount(() => {
     void upnext.loadRecommended()
@@ -60,11 +67,7 @@
 
   const recs = $derived(upnext.recommended)
   const ranking = $derived(rankingNote(upnext.ranking, upnext.settings))
-  const suggestions = $derived(upnext.settings?.suggestions ?? [])
-  /** "+2", "−1": a criterion's weight as it is said in Settings. */
-  function signed(weight: number): string {
-    return weight > 0 ? `+${weight}` : weight < 0 ? `−${-weight}` : '0'
-  }
+  const suggestion = $derived(upnext.settings?.suggestions?.[0] ?? null)
   /** Where the note's own words lead: settings can put these right. */
   const fixable = $derived(
     ranking?.kind === 'off' || ranking?.kind === 'criteria' || ranking?.kind === 'judge',
@@ -85,12 +88,8 @@
     return [...bylineParts(rec.story, name), relativeTime(rec.story.publishedAt)].join(' · ')
   }
 
-  /** -1 to 1 as a share of a bar: 0 is half, which is "neither". */
-  const fit = (score: number) => Math.min(1, Math.max(0, (score + 1) / 2))
-
-  function scoreWord(score: number): string {
-    return `Match with your interests: ${Math.round(fit(score) * 100)}%`
-  }
+  /** -1 to 1 as a percentage: 50 is "neither". */
+  const match = (score: number) => Math.round(Math.min(1, Math.max(0, (score + 1) / 2)) * 100)
 
   // How many reasons a row has room to show; the rest are counted.
   const REASONS = 1
@@ -156,41 +155,35 @@
     all[at + (e.key === 'ArrowUp' ? -1 : 1)]?.focus()
   }
 
-  // A phone's header is its top bar.
-  inTopBar(() => ({
+  const listSpec = $derived<ListBarSpec>({
     title: 'Recommended',
     detail: upnext.recommendedLoading
       ? 'Looking…'
       : recs.length > 0
         ? plural(recs.length, 'story', 'stories')
-        : '',
-    // Pulling the list down looks again; this is the other way.
-    more: () => [{ label: 'Refresh', icon: 'refresh', run: () => void upnext.loadRecommended() }],
+        : undefined,
+    // Pulling the list down looks again on a phone; this is the other way.
+    actions: [
+      {
+        id: 'refresh',
+        label: upnext.recommendedLoading ? 'Refreshing' : 'Refresh',
+        icon: 'refresh',
+        busy: upnext.recommendedLoading,
+        run: () => void upnext.loadRecommended(),
+      },
+    ],
+    more: alone ? () => [{ label: 'Overview', icon: 'grid', run: onhome }] : undefined,
+  })
+
+  /** The overview is a row of the title's menu on a phone, as on the other lists. */
+  inTopBar(() => ({
+    ...toTopBar(listSpec),
+    views: () => [{ label: 'Overview', icon: 'grid', run: onhome }],
   }))
 </script>
 
-<section class="list" class:under style:--tint={feed.accent}>
-  <!-- A phone has these in its top bar: `inTopBar`, above. -->
-  {#if !phone.on}
-    <div class="top">
-      <div class="pane-titles">
-        <span class="pane-title">Recommended</span>
-        {#if recs.length > 0}
-          <span class="pane-sub">{plural(recs.length, 'story', 'stories')}</span>
-        {/if}
-      </div>
-      <IconButton
-        icon="refresh"
-        label={upnext.recommendedLoading ? 'Refreshing' : 'Refresh'}
-        size="large"
-        busy={upnext.recommendedLoading}
-        aria-busy={upnext.recommendedLoading}
-        onclick={() => void upnext.loadRecommended()}
-      />
-    </div>
-  {/if}
-
-  <PhoneHomeRow onopen={onhome} />
+<section class="list" class:under class:alone style:--tint={feed.accent}>
+  <ListBar spec={listSpec} />
 
   {#if ranking}
     <p class="ranking" class:problem={ranking.kind === 'problem'} role="status">
@@ -201,35 +194,24 @@
     </p>
   {/if}
 
-  {#if suggestions.length > 0}
-    <div class="suggested">
-      <span class="suggested-lead">Suggested from what you finish:</span>
-      <span>Add one to see more like it. +2 counts for more than +1.</span>
-      {#each suggestions as suggestion (suggestion.id)}
-        <div class="suggestion" title={suggestion.because}>
-          <span class="suggestion-words">
-            <span class="suggestion-text">{suggestion.text}</span>
-            <span class="suggestion-weight">{signed(suggestion.weight)}</span>
-          </span>
-          <span class="suggestion-actions">
-            <button
-              class="btn btn-sm"
-              title={suggestion.because || 'Show me more like this'}
-              aria-label="Add “{suggestion.text}” to your interests"
-              onclick={() => void upnext.answerSuggestion(suggestion.id, true)}
-            >
-              Add
-            </button>
-            <button
-              class="btn btn-sm"
-              aria-label="Never suggest “{suggestion.text}” again"
-              onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
-            >
-              Dismiss
-            </button>
-          </span>
-        </div>
-      {/each}
+  {#if suggestion}
+    <div class="suggestion">
+      <span class="spark" aria-hidden="true"><Icon name="sparkle" size={14} /></span>
+      <span class="suggestion-words">
+        <span class="suggestion-text">{suggestion.text}</span>
+        <span class="suggestion-why">{suggestion.because || 'Suggested from what you finish.'}</span
+        >
+      </span>
+      <IconButton
+        icon="tick"
+        label="Add “{suggestion.text}” to your interests"
+        onclick={() => void upnext.answerSuggestion(suggestion.id, true)}
+      />
+      <IconButton
+        icon="close"
+        label="Never suggest “{suggestion.text}” again"
+        onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
+      />
     </div>
   {/if}
 
@@ -278,7 +260,7 @@
     <p class="note" role="status">{feed.note}</p>
   {/if}
 
-  {#if !phone.on}
+  {#if !phone.on && !alone}
     <PaneResizer
       cssVar="--feed-list-w"
       storageKey="pane-w:feed-list"
@@ -292,7 +274,7 @@
 <!-- One recommendation. Laid out as a story's row is -- the unread dot, the
      source's mark, a loud title, a quiet line, two lines of what it says -- so
      that moving between this column and any other is not learning a second
-     list. What is its own: a bar for the score, the reasons as chips, and at
+     list. What is its own: the reasons it is here, in words, and at
      its end the controls, beside the row's button and not in it (a button
      holding a button is not two buttons to a screen reader). -->
 {#snippet recRow(rec: Recommendation)}
@@ -321,18 +303,15 @@
       <div class="body">
         <div class="line1">
           <span class="title">{storyTitle(rec)}</span>
+        </div>
+        <div class="meta">
+          <span class="byline">{meta(rec)}</span>
           {#if rec.score !== null && rec.score !== undefined}
-            <span
-              class="score"
-              role="img"
-              aria-label={scoreWord(rec.score)}
-              style:--fit={fit(rec.score)}
+            <span class="match" title="How well this story matches your interests"
+              >· {match(rec.score)}% match</span
             >
-              <i></i>
-            </span>
           {/if}
         </div>
-        <div class="meta">{meta(rec)}</div>
         {#if story.media}
           <div class="facts">
             {#if length}<span>{formatDuration(length)}</span>{/if}
@@ -391,13 +370,9 @@
     flex-direction: column;
     border-right: 1px solid var(--border);
   }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-height: var(--header-h);
-    padding: var(--sp-2) var(--sp-3) var(--sp-1) var(--sp-5);
-    flex: none;
+  .list.alone {
+    flex: 1;
+    border-right: 0;
   }
   /* How the order was made: one quiet paragraph, in the danger colour only
      when something is wrong and not merely missing. */
@@ -409,52 +384,34 @@
     line-height: var(--leading-normal);
     color: var(--fg-subtle);
   }
-  /* What the Feed would like to rank by: a short list under the note, each a
-     row with its phrase and weight on the left and its two answers on the
-     right, dropping under the text when the pane is narrow. */
-  .suggested {
+  /* What the Feed would like to rank by: one row, the phrase over what it was
+     drawn from, and its two answers at the end. */
+  .suggestion {
     flex: none;
     display: flex;
-    flex-direction: column;
-    padding: 0 var(--sp-5) var(--sp-3);
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-  }
-  .suggestion {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-2) var(--sp-3);
-    min-width: 0;
-    padding: var(--sp-2) 0;
-    border-top: 1px solid var(--border);
+    gap: var(--sp-2);
+    margin: 0 var(--sp-4) var(--sp-2);
+  }
+  .spark {
+    flex: none;
+    display: grid;
+    color: var(--wing-ink);
   }
   .suggestion-words {
-    flex: 1 1 12rem;
-    display: flex;
-    align-items: baseline;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  .suggestion-text {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .suggestion-text {
     color: var(--fg);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
-  .suggestion-weight {
-    flex: none;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
+  .suggestion-why {
     color: var(--fg-subtle);
-  }
-  .suggestion-actions {
-    flex: none;
-    display: flex;
-    gap: var(--sp-2);
-    margin-left: auto;
+    font-size: var(--text-xs);
   }
   .ranking.problem {
     color: var(--danger);
@@ -550,30 +507,21 @@
   .row.unread .title {
     font-weight: 600;
   }
-  /* The score, as a short grey bar: how full it is says how well the
-     story answered. Quiet on purpose -- it is a hint at the order, not a
-     grade. */
-  .score {
-    flex: none;
-    width: 26px;
-    height: 4px;
-    margin-top: 8px;
-    border-radius: 2px;
-    background: var(--border);
-    overflow: hidden;
-  }
-  .score > i {
-    display: block;
-    width: calc(var(--fit) * 100%);
-    height: 100%;
-    background: var(--fg-subtle);
-  }
   .meta {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: flex;
+    gap: var(--sp-1);
     white-space: nowrap;
     font-size: var(--text-sm);
     color: var(--fg-subtle);
+  }
+  /* The byline gives way, so the match is always read. */
+  .byline {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .match {
+    flex: none;
   }
   .facts {
     display: flex;

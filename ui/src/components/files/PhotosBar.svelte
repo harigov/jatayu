@@ -1,12 +1,13 @@
 <script module lang="ts">
   // The list bar over the pictures: what the Files toolbar has no place for.
-  // The size of the tiles, the way to show or hide the facets, and the facet
+  // The size of the tiles, a phone's way to the facets, and the facet
   // the timeline is narrowed to (with the way out of it). What can be done to
   // the selected pictures is the Files toolbar's action pane. Photos also say
   // their own title, because the Files toolbar draws nothing over them.
 
   import { files, type PhotoFacet } from '../../lib/files/files.svelte'
   import type { ListBarSpec } from '../../lib/ui/list-bar'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { tidyMenu } from '../../lib/ui/menu'
   import { plural } from '../../lib/format'
   import { ZOOMS, type Zoom } from '../../lib/files/photos'
@@ -58,8 +59,9 @@
         shortcut: 'app:new',
         run: () => files.create(),
       },
+      // Beside a pointer the facets are on the page.
       actions: [
-        {
+        phone.on && {
           id: 'browse',
           label: 'Browse by',
           icon: 'filter',
@@ -96,7 +98,7 @@
   }: {
     zoom: Zoom
     onzoom: (zoom: Zoom) => void
-    /** The facet column is showing. */
+    /** The facets' sheet is out. */
     facetsOpen?: boolean
     ontoggleFacets: () => void
   } = $props()
@@ -106,7 +108,24 @@
   // A phone has the same spec as its top bar, while no pictures are selected
   // (the Files toolbar's bar is the one shown then).
   inTopBar(() => (files.selection.length === 0 ? toTopBar(spec) : null))
+
+  /** The selection has a row of its own, over this one: see `picked` in
+   *  `FilesToolbar`. */
+  const covered = $derived(
+    !phone.on &&
+      files.selection.length > 0 &&
+      (files.selection.length > 1 || files.focused !== files.selection[0]),
+  )
 </script>
 
 <!-- A phone has these in its top bar: `PhotosView` and `FilesToolbar`. -->
-<ListBar {spec} />
+<!-- Under the selection's row nothing is to be pressed or tabbed to. -->
+<div class="bar" inert={covered || undefined}>
+  <ListBar {spec} />
+</div>
+
+<style>
+  .bar {
+    flex: none;
+  }
+</style>

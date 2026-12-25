@@ -17,8 +17,8 @@
   // what the Feed would pick from everything unread; and History, what has
   // been read, heard and watched, by day.
   //
-  // There is one list of what is followed, and two ways to narrow it, both over
-  // everything at the top. The chips choose a kind, and with one on All is
+  // There is one list of what is followed, and two ways to narrow it. A menu
+  // on its heading chooses a kind, and with one on All is
   // only that kind's stories: that is the store's, and is remembered on this
   // device. The search field is this sidebar's alone: it finds a row by its
   // name and leaves the stories as they are.
@@ -181,22 +181,6 @@
   // Leaving the Feed is leaving what was being picked in it.
   onDestroy(() => feed.stopSelecting())
 
-  /**
-   * Draw the dialogs over the window rather than inside the sidebar. On a
-   * phone the sidebar is a drawer, and on the desktop it can be folded and
-   * peeking out; either way it is moved with `translate`, which makes it the
-   * box `position: fixed` is measured against -- and a folded one is hidden
-   * outright, which would hide what unsubscribing left to do with it.
-   */
-  function portal(node: HTMLElement) {
-    document.body.append(node)
-    return {
-      destroy() {
-        node.remove()
-      },
-    }
-  }
-
   // ── What a right-click offers ─────────────────────────────────────────
 
   /**
@@ -292,6 +276,36 @@
     ])
   }
 
+  /** Which kind of feed is listed: rows of the heading's ⋯ and of its chip. */
+  function kindMenu(): MenuItem[] {
+    return FEED_KINDS.map((kind) => ({
+      label: KIND_LABELS[kind],
+      checked: feed.kind === kind,
+      run: () => void feed.setKind(kind),
+    }))
+  }
+
+  /** What the heading's ⋯ holds: which kind of feed is listed, where to find
+   *  another, and picking several to act on. */
+  function followingMenu(): MenuItem[] {
+    return tidyMenu([
+      { kind: 'heading', label: 'Show' },
+      ...kindMenu(),
+      SEP,
+      {
+        label: 'Browse podcasts and feeds…',
+        icon: 'compass',
+        run: () => {
+          // A phone's drawer goes with the choice it was opened for.
+          if (phone.on) sidebar.hide()
+          feed.openDirectory()
+        },
+      },
+      canPick &&
+        !feed.selecting && { label: 'Select sources', icon: 'check', run: toggleSelecting },
+    ])
+  }
+
   /** The blank space, and the heading: nothing in either is about one source. */
   function navMenu(): MenuItem[] {
     // What the list on screen holds, which is what "all articles" means there.
@@ -328,22 +342,6 @@
 </script>
 
 <nav class="scroll side-nav" oncontextmenu={(e: MouseEvent) => menu.show(e, navMenu())}>
-  <!-- The shared filter bar, with every kind named: there are only four, and
-       each is a word. Over All, which it narrows, and over the rows. -->
-  <div class="filters kinds" role="tablist" aria-label="Show">
-    {#each FEED_KINDS as kind (kind)}
-      <button
-        class="filter"
-        class:on={feed.kind === kind}
-        role="tab"
-        aria-selected={feed.kind === kind}
-        onclick={() => void feed.setKind(kind)}
-      >
-        {KIND_LABELS[kind]}
-      </button>
-    {/each}
-  </div>
-
   {#if showFind}
     <input
       class="field find"
@@ -411,28 +409,27 @@
       },
     }}
   >
-    {#if canPick || feed.selecting}
+    <!-- What All and the rows are narrowed to, in words while it is, and
+         "Done" while sources are being picked: both put it back. -->
+    {#if feed.selecting}
+      <button class="side-pick on" title="Done selecting" onclick={toggleSelecting}>Done</button>
+    {:else if feed.kind !== 'all'}
       <button
-        class="side-pick"
-        class:on={feed.selecting}
-        title={feed.selecting
-          ? 'Done selecting'
-          : 'Select sources to unsubscribe, sort or delete stories'}
-        onclick={toggleSelecting}
+        class="side-pick on"
+        aria-label="Show: {KIND_LABELS[feed.kind]}"
+        aria-haspopup="menu"
+        onclick={(e) => (menu.at ? menu.close() : menu.show(e, kindMenu()))}
       >
-        {feed.selecting ? 'Done' : 'Select'}
+        {KIND_LABELS[feed.kind]}
       </button>
     {/if}
     <button
       class="side-add"
-      aria-label="Browse podcasts and feeds"
-      onclick={() => {
-        // A phone's drawer goes with the choice it was opened for.
-        if (phone.on) sidebar.hide()
-        feed.openDirectory()
-      }}
+      aria-label="More for what you follow"
+      aria-haspopup="menu"
+      onclick={(e) => (menu.at ? menu.close() : menu.show(e, followingMenu()))}
     >
-      <Icon name="compass" size={15} />
+      <Icon name="more" size={15} />
     </button>
   </SideHead>
 
@@ -576,111 +573,87 @@
   <SourceSettings source={editing.source} onclose={() => (editing = null)} />
 {/if}
 
-<div class="portal" use:portal>
-  {#if pendingUnfollow}
-    <ConfirmDialog
-      title={'Unfollow “' + sourceLabel(pendingUnfollow.source) + '”?'}
-      detail={unfollowDetail(pendingUnfollow.source)}
-      confirmLabel="Unfollow"
-      onconfirm={() => {
-        const doomed = pendingUnfollow
-        pendingUnfollow = null
-        if (doomed) void feed.deleteSource(doomed.source.id)
-      }}
-      oncancel={() => (pendingUnfollow = null)}
-    />
-  {/if}
+{#if pendingUnfollow}
+  <ConfirmDialog
+    title={'Unfollow “' + sourceLabel(pendingUnfollow.source) + '”?'}
+    detail={unfollowDetail(pendingUnfollow.source)}
+    confirmLabel="Unfollow"
+    onconfirm={() => {
+      const doomed = pendingUnfollow
+      pendingUnfollow = null
+      if (doomed) void feed.deleteSource(doomed.source.id)
+    }}
+    oncancel={() => (pendingUnfollow = null)}
+  />
+{/if}
 
-  {#if pendingUnsubscribe}
-    {@const doomed = pendingUnsubscribe}
-    <!-- Not drawn as a danger: nothing is lost that Mail does not keep, and a
-         sender who is asked is the point. -->
-    <ConfirmDialog
-      title={unsubscribeTitle(doomed)}
-      detail={unsubscribeDetail(doomed)}
-      confirmLabel={unsubscribeVerb(doomed)}
-      danger={false}
-      onconfirm={() => unsubscribe(doomed)}
-      oncancel={() => (pendingUnsubscribe = null)}
-    />
-  {/if}
+{#if pendingUnsubscribe}
+  {@const doomed = pendingUnsubscribe}
+  <!-- Not drawn as a danger: nothing is lost that Mail does not keep, and a
+       sender who is asked is the point. -->
+  <ConfirmDialog
+    title={unsubscribeTitle(doomed)}
+    detail={unsubscribeDetail(doomed)}
+    confirmLabel={unsubscribeVerb(doomed)}
+    danger={false}
+    onconfirm={() => unsubscribe(doomed)}
+    oncancel={() => (pendingUnsubscribe = null)}
+  />
+{/if}
 
-  {#if pendingNotNewsletters}
-    {@const doomed = pendingNotNewsletters}
-    <!-- Where their emails go is the answer: out of Mail's Newsletters, or
-         left where they are. The service remembers each was said not to be
-         one, so it is not found again. -->
-    <ChoiceDialog
-      title={notNewslettersTitle(doomed.map((s) => sourceLabel(s)))}
-      detail={notNewslettersDetail(doomed.length)}
-      options={notNewsletterChoices(doomed.length).map((choice) => ({
-        label: choice.label,
-        run: () => notNewsletters(doomed, choice.category),
-      }))}
-      oncancel={() => (pendingNotNewsletters = null)}
-    />
-  {/if}
+{#if pendingNotNewsletters}
+  {@const doomed = pendingNotNewsletters}
+  <!-- Where their emails go is the answer: out of Mail's Newsletters, or
+       left where they are. The service remembers each was said not to be
+       one, so it is not found again. -->
+  <ChoiceDialog
+    title={notNewslettersTitle(doomed.map((s) => sourceLabel(s)))}
+    detail={notNewslettersDetail(doomed.length)}
+    options={notNewsletterChoices(doomed.length).map((choice) => ({
+      label: choice.label,
+      run: () => notNewsletters(doomed, choice.category),
+    }))}
+    oncancel={() => (pendingNotNewsletters = null)}
+  />
+{/if}
 
-  {#if pendingClear}
-    {@const target = pendingClear}
-    <ConfirmDialog
-      title={clearTitle(target.names, target.label)}
-      detail={clearDetail(target.articles, target.letters)}
-      confirmLabel="Delete stories"
-      onconfirm={() => clearArticles(target)}
-      oncancel={() => (pendingClear = null)}
-    />
-  {/if}
+{#if pendingClear}
+  {@const target = pendingClear}
+  <ConfirmDialog
+    title={clearTitle(target.names, target.label)}
+    detail={clearDetail(target.articles, target.letters)}
+    confirmLabel="Delete stories"
+    onconfirm={() => clearArticles(target)}
+    oncancel={() => (pendingClear = null)}
+  />
+{/if}
 
-  {#if pendingUnfollowMany}
-    {@const doomed = pendingUnfollowMany}
-    <ConfirmDialog
-      title={doomed.length === 1 ? 'Unfollow 1 source?' : `Unfollow ${doomed.length} sources?`}
-      detail={unfollowManyDetail(doomed)}
-      confirmLabel="Unfollow"
-      onconfirm={() => unfollowMany(doomed)}
-      oncancel={() => (pendingUnfollowMany = null)}
-    />
-  {/if}
+{#if pendingUnfollowMany}
+  {@const doomed = pendingUnfollowMany}
+  <ConfirmDialog
+    title={doomed.length === 1 ? 'Unfollow 1 source?' : `Unfollow ${doomed.length} sources?`}
+    detail={unfollowManyDetail(doomed)}
+    confirmLabel="Unfollow"
+    onconfirm={() => unfollowMany(doomed)}
+    oncancel={() => (pendingUnfollowMany = null)}
+  />
+{/if}
 
-  {#if feed.resort}
-    <FeedResort ids={feed.resort} />
-  {/if}
+{#if feed.resort}
+  <FeedResort ids={feed.resort} />
+{/if}
 
-  {#if feed.unsubscribeResults}
-    <UnsubscribeResults
-      outcomes={feed.unsubscribeResults}
-      send={(o: UnsubscribeOutcome) => feed.sendUnsubscribe(o)}
-      onclose={() => feed.dismissUnsubscribeResults()}
-    />
-  {/if}
-</div>
+{#if feed.unsubscribeResults}
+  <UnsubscribeResults
+    outcomes={feed.unsubscribeResults}
+    send={(o: UnsubscribeOutcome) => feed.sendUnsubscribe(o)}
+    onclose={() => feed.dismissUnsubscribeResults()}
+  />
+{/if}
 
 <style>
   /* The rows, headings and counts are the shared sidebar's -- see app.css's
      "Sidebars". What is the Feed's own: a source that is paused. */
-
-  /* The kind chips are four, set as two rows of two: at the sidebar's width
-     they used to wrap with the last one alone on a row of its own. No track
-     under them, or the two rows read as a slab. */
-  .kinds {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 2px;
-    margin: var(--sp-1) 0 var(--sp-2);
-    padding: 0;
-    background: none;
-  }
-  .kinds .filter {
-    justify-content: center;
-    padding: 0 6px;
-    font-size: var(--text-xs);
-  }
-
-  .kinds .filter.on {
-    background: var(--bg-active);
-    box-shadow: none;
-  }
 
   /* The shared field, one row high like the rows it finds. */
   .find {
@@ -798,10 +771,6 @@
   .pick-row.picked {
     background: var(--bg-selected);
     color: var(--fg);
-  }
-
-  .portal {
-    display: contents;
   }
 
   /* A word, a box and a clear button to hit with a finger. */

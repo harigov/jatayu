@@ -315,7 +315,7 @@
 
   const panel = $derived(hearing || opening || stuck !== null)
   $effect(() => {
-    if (panel) return actionPanes.out(true)
+    if (panel) return actionPanes.out()
   })
 </script>
 

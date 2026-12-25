@@ -11,6 +11,7 @@
   // leaves the pair: saving after the first would fill the second with a 0
   // while somebody is about to type in it.
 
+  import DateField from '../../ui/DateField.svelte'
   import { health } from '../../../lib/health/health.svelte'
   import Loading from '../../ui/Loading.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
@@ -132,13 +133,11 @@
       onchange={(sex: string) => saveProfile({ sex: (sex || null) as Sex | null })}
     />
     <SettingRow label="Birth date" for="hs-birth">
-      <input
+      <DateField
         id="hs-birth"
-        class="field"
-        type="date"
         max={todayIso()}
         value={profile?.birthDate ?? ''}
-        onchange={(e) => saveProfile({ birthDate: e.currentTarget.value || null })}
+        onchange={(birthDate: string) => saveProfile({ birthDate: birthDate || null })}
       />
     </SettingRow>
     {#if imperial}

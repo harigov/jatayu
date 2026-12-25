@@ -6,6 +6,7 @@ import { mobileShell } from './lib/api'
 import { appLock, guardKeys } from './lib/phone/applock.svelte'
 import { putKeyboardAwayOnTap } from './lib/ui/keyboard-away'
 import { installLongPress } from './lib/ui/longpress'
+import { measureScrollbar } from './lib/ui/scrollbar'
 import { isIOS } from './lib/platform'
 
 // "ResizeObserver loop completed with undelivered notifications": a list that
@@ -20,6 +21,8 @@ window.addEventListener('error', (e) => {
     e.stopImmediatePropagation()
   }
 })
+
+measureScrollbar()
 
 // iOS raises no `contextmenu` for a long press, which is how a phone opens
 // every row's menu. See `lib/ui/longpress.ts`.

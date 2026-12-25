@@ -2003,18 +2003,18 @@
     ],
     "money": [
       {
-        "id": "moneyGlance:1",
-        "type": "moneyGlance",
-        "size": "large",
-        "subject": null,
-        "days": null
-      },
-      {
         "id": "moneyNetWorth:1",
         "type": "moneyNetWorth",
         "size": "large",
         "subject": null,
         "days": 365
+      },
+      {
+        "id": "moneyGlance:1",
+        "type": "moneyGlance",
+        "size": "large",
+        "subject": null,
+        "days": null
       },
       {
         "id": "moneyPace:1",

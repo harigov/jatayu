@@ -215,14 +215,12 @@
     {@const trouble = phoneCalendars.error ?? phoneCalendars.status?.lastError}
     {#if trouble}<p class="error">{trouble}</p>{/if}
   {:else if mode === 'address'}
-    <Segmented
-      value={provider}
-      options={providers.map((p) => ({ value: p.id, label: p.label }))}
-      onchange={(id: CalendarProvider) => (provider = id)}
-      label="Where from"
-      class="providers"
-      optionClass="provider"
-    />
+    <label class="field-label" for="cal-provider">Where from</label>
+    <select id="cal-provider" class="field" bind:value={provider}>
+      {#each providers as p (p.id)}
+        <option value={p.id}>{p.label}</option>
+      {/each}
+    </select>
 
     {#if hint}
       <p class="hint where">{hint}</p>
@@ -288,14 +286,18 @@
       onchange={pickFile}
     />
   {:else}
-    <Segmented
-      value={selectedAccount}
-      options={calendarAccounts.map((a) => ({ value: a.id, label: a.address }))}
-      onchange={(id: AccountId | null) => pickAccount(id!)}
-      label="Which account"
-      class="providers"
-      optionClass="provider"
-    />
+    <label class="field-label" for="cal-account">Which account</label>
+    <select
+      id="cal-account"
+      class="field"
+      value={selectedAccount ?? ''}
+      onchange={(e) => pickAccount(e.currentTarget.value)}
+    >
+      <option value="" disabled>Choose an account</option>
+      {#each calendarAccounts as a (a.id)}
+        <option value={a.id}>{a.address}</option>
+      {/each}
+    </select>
 
     {#if loadingRemote}
       <Loading label="Looking…" />
@@ -324,7 +326,7 @@
         </ul>
       {/if}
     {:else}
-      <p class="hint">Choose an account to see its calendars.</p>
+      <p class="hint where">Its calendars are listed here.</p>
     {/if}
 
     {#if problem}<p class="error">{problem}</p>{/if}
@@ -332,17 +334,12 @@
 </Sheet>
 
 <style>
-  :global(.seg-group.ways),
-  :global(.seg-group.providers) {
-    margin-bottom: var(--sp-2);
-  }
-  /* "Google Calendar" on one line, each as wide as its words need. */
-  :global(.seg-opt.provider) {
-    flex: 1 1 auto;
-    white-space: nowrap;
+  :global(.seg-group.ways) {
+    margin-bottom: var(--sp-3);
   }
 
   .where {
+    margin-top: var(--sp-2);
     margin-bottom: var(--sp-3);
   }
 
@@ -449,14 +446,6 @@
 
   /* Its choices are fingertip-sized, its two fields stack, and the import
      button takes a line of the foot to itself. */
-  /* Four providers do not fit a row at a readable size: two and two. */
-  :global([data-phone] .seg-group.providers) {
-    flex-wrap: wrap;
-  }
-  :global([data-phone] .seg-opt.provider) {
-    flex: 1 1 calc(50% - 2px);
-    font-size: var(--text-base);
-  }
   :global([data-phone]) .row {
     flex-direction: column;
     gap: var(--sp-3);

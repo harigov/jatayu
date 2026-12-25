@@ -6,7 +6,7 @@
   // so a choice that was refused is not shown as made.
 
   import type { Snippet } from 'svelte'
-  import InfoTip from './InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   let {
     group,

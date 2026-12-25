@@ -6,6 +6,7 @@
 
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { accountColor } from '../../lib/ui/avatar'
+  import { phone } from '../../lib/phone/phone.svelte'
   import {
     followUpPill,
     inviteRowWhen,
@@ -28,7 +29,7 @@
     followUp = null,
     invite = false,
     unified,
-    accountIds,
+    dots = null,
     rows,
   }: {
     thread: Thread
@@ -38,7 +39,9 @@
     invite?: boolean
     /** Every account's mail in one list, so a row says whose it is. */
     unified: boolean
-    accountIds: AccountId[]
+    /** Every mail account, for their colors, where the list holds more than
+     *  one account's mail; else no dot. */
+    dots?: readonly AccountId[] | null
     rows: {
       swipeRight: (t: Thread) => SwipeAction[]
       swipeLeft: (t: Thread) => SwipeAction[]
@@ -85,7 +88,7 @@
     class:sel={mail.selectedThread === t.id}
     class:checked={picked}
     class:unread={t.unreadCount > 0}
-    class:follow={followUp !== null}
+    class:follow={followUp !== null && !phone.on}
     class:invite
     aria-current={mail.selectedThread === t.id ? 'true' : undefined}
     aria-pressed={picked ? true : undefined}
@@ -108,18 +111,21 @@
         <span class="subject">{t.subject || '(no subject)'}</span>
         {#if preview}<span class="snippet">{preview}</span>{/if}
       </span>
-      {#if followUp && t.followUp}
-        <span class="sorted waiting" title={WAITING[followUp]}>{followUpPill(t.followUp)}</span>
-      {/if}
-      {#if sorted}
-        <span class="sorted" title="Sorted as {sorted.name}">{sorted.name}</span>
-      {/if}
-      {#if mail.searchQuery.trim()}
-        {@const place = searchPlace(mail.searchPlaces[t.id])}
-        {#if place}<span class="sorted place" title="Where this conversation is">{place}</span>{/if}
-      {/if}
     </span>
     <span class="side">
+      <!-- One word of where it stands, by the date: why a follow-up is at the
+         top, else where a search found it. The category is the tab it is
+         filed under, so it is only said where the row has room to spare, and
+         not beside the flag that already says Priority. -->
+      {#if followUp && t.followUp}
+        <span class="sorted waiting" title={WAITING[followUp]}>{followUpPill(t.followUp)}</span>
+      {:else if mail.searchQuery.trim() && searchPlace(mail.searchPlaces[t.id])}
+        <span class="sorted place" title="Where this conversation is"
+          >{searchPlace(mail.searchPlaces[t.id])}</span
+        >
+      {:else if sorted && !(t.category === 'priority' && sorted.treatAs === 'priority')}
+        <span class="sorted filed" title="Sorted as {sorted.name}">{sorted.name}</span>
+      {/if}
       {#if t.category === 'priority'}
         <span class="mark priority" title="Priority"
           ><Icon name="flag" size={12} /><span class="sr-only">Priority</span></span
@@ -135,16 +141,21 @@
           ><Icon name="paperclip" size={12} /><span class="sr-only">Has an attachment</span></span
         >
       {/if}
+      <!-- Which account, where the list mixes them: at this end, away from the
+         unread dot. -->
+      {#if dots}
+        <span
+          class="acct"
+          style:background={accountColor(t.accountId, dots)}
+          title={rows.accountLabel(t.accountId)}
+          aria-hidden="true"
+        ></span>
+      {/if}
       <span class="date">
         {#if invite && t.invite}{inviteRowWhen(t.invite)}{:else}{rows.date(t)}{/if}
       </span>
       {#if unified}
-        <span
-          class="acct"
-          style:background={accountColor(t.accountId, accountIds)}
-          title={rows.accountLabel(t.accountId)}
-          ><span class="sr-only">{rows.accountLabel(t.accountId)}</span></span
-        >
+        <span class="sr-only">{rows.accountLabel(t.accountId)}</span>
       {/if}
     </span>
   </button>
@@ -200,13 +211,16 @@
   >
     <div class="follow-row">
       {@render threadButton(followUp)}
-      <IconButton
-        icon="close"
-        label="Remove from follow-ups"
-        size="small"
-        class="follow-done"
-        onclick={() => void mail.dismissFollowUp(t.id)}
-      />
+      <!-- A phone has it in the row's menu, on a long press. -->
+      {#if !phone.on}
+        <IconButton
+          icon="close"
+          label="Remove from follow-ups"
+          size="small"
+          class="follow-done"
+          onclick={() => void mail.dismissFollowUp(t.id)}
+        />
+      {/if}
     </div>
   </SwipeRow>
 {:else}
@@ -311,20 +325,33 @@
     line-height: 18px;
   }
   /* The subject with the start of the message running on after it, on the one
-     line, so a short subject shows more and a long one simply hides the rest. */
+     line. Where there is not room for eight characters of the message, it
+     wraps under the clipped line rather than showing as a letter or two. */
   .words {
+    display: flex;
     flex: 1;
+    flex-wrap: wrap;
+    column-gap: var(--sp-2);
     min-width: 0;
+    height: 18px;
+    overflow: hidden;
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+  .subject,
+  .snippet {
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-sm);
   }
   .subject {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
     color: var(--fg);
   }
   .snippet {
-    margin-left: var(--sp-2);
+    flex: 1 1 8ch;
+    min-width: 8ch;
     color: var(--fg-subtle);
   }
   /* Unread is the dot and the heavier words. */
@@ -353,31 +380,37 @@
   .mark.starred {
     color: var(--star);
   }
-  .date {
-    flex: none;
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-  /* Which account, in the unified Inbox: a small dot at the far edge, away
-     from the unread one. */
   .acct {
     flex: none;
     width: 6px;
     height: 6px;
     border-radius: 50%;
   }
+  .date {
+    flex: none;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
   /* The category a decision model sorted the thread into: a quiet word -- the
      tab it is filed under already says what kind of mail it is; this says which
      of the person's own names for it. */
   .sorted {
     flex: none;
-    max-width: 40%;
+    max-width: 9rem;
     overflow: hidden;
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .sorted.filed {
+    display: none;
+  }
+  @container (min-width: 560px) {
+    .sorted.filed {
+      display: inline;
+    }
   }
   /* Why a follow-up is at the top: a step stronger than a category. */
   .sorted.waiting {
@@ -386,12 +419,9 @@
   }
 
   /* A follow-up row and its cross, which is beside the row button and not in
-     it. Where nothing can be pointed at, the row leaves it a gutter. */
+     it. */
   .follow-row {
     position: relative;
-  }
-  .row.follow {
-    padding-right: calc(var(--sp-3) + 28px);
   }
   /* Hovering the cross is still hovering the row it belongs to. */
   .follow-row:hover .row:not(.sel):not(.checked) {
@@ -399,19 +429,13 @@
   }
   .follow-row :global(.icon-button.follow-done) {
     position: absolute;
-    top: 50%;
+    top: 4px;
     right: var(--sp-2);
-    translate: 0 -50%;
   }
   /* Beside a pointer the cross shows in the date's place, so every row's date
      stands on one edge. */
   @media (hover: hover) {
-    .row.follow {
-      padding-right: var(--sp-3);
-    }
     .follow-row :global(.icon-button.follow-done) {
-      top: 4px;
-      translate: none;
       opacity: 0;
     }
     .follow-row:hover :global(.icon-button.follow-done),
@@ -421,6 +445,13 @@
     .follow-row:hover .side,
     .follow-row:has(:global(.follow-done:focus-visible)) .side {
       visibility: hidden;
+    }
+  }
+  /* A touch screen on a desktop has nothing to hover, so the cross keeps a
+     gutter of its own. */
+  @media (hover: none) {
+    .row.follow {
+      padding-right: calc(var(--sp-3) + 28px);
     }
   }
 
@@ -459,22 +490,6 @@
 
   /* ── On a phone ───────────────────────────────────────────────────── */
 
-  /* "Not needed" on a follow-up, in a gutter wide enough to hit, on the
-     sender's line. */
-  :global([data-phone]) .row.follow {
-    padding-right: calc(var(--sp-2) + 44px);
-  }
-  :global([data-phone]) .follow-row :global(.icon-button.follow-done) {
-    width: 44px;
-    height: 44px;
-    top: 0;
-    right: 0;
-    translate: none;
-    opacity: 1;
-  }
-  :global([data-phone]) .follow-row .side {
-    visibility: inherit;
-  }
   :global([data-phone]) .row.invite {
     padding-bottom: calc(var(--sp-2) + 40px + var(--sp-1));
   }
@@ -484,32 +499,21 @@
   }
 
   /* A phone's row is three lines, not the desktop's two squeezed: who and
-     when, then the subject, then the start of the message, with a category
-     or follow-up word wrapping under rather than taking width from them. */
-  :global([data-phone]) .gist {
-    flex-wrap: wrap;
-  }
+     when, then the subject, then the start of the message. */
   :global([data-phone]) .words {
-    display: flex;
-    flex: 1 1 100%;
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: 1px;
-    overflow: visible;
-    white-space: normal;
+    height: auto;
   }
   :global([data-phone]) .subject,
   :global([data-phone]) .snippet {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    flex: none;
+    min-width: 0;
   }
   :global([data-phone]) .subject {
     font-size: var(--text-base);
     line-height: 20px;
-  }
-  :global([data-phone]) .snippet {
-    margin-left: 0;
   }
   :global([data-phone]) .sorted {
     font-size: var(--text-sm);

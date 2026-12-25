@@ -43,6 +43,7 @@ import {
   netWorthOf,
   redactSecret,
   shiftMonth as stepMonth,
+  payeeName,
   shownPayee,
   sortCategories,
   syncNote,
@@ -206,6 +207,8 @@ class MoneyState {
   openId = $state<TxnId | null>(null)
   /** Ticked rows, for acting on many at once. */
   selected = $state<TxnId[]>([])
+  /** A phone shows the tick boxes before anything is ticked: "Select" in ⋯. */
+  selecting = $state(false)
 
   // -- reports --------------------------------------------------------------
   summary = $state<MonthSummary | null>(null)
@@ -365,6 +368,7 @@ class MoneyState {
     this.loading = false
     this.openId = null
     this.selected = []
+    this.selecting = false
     this.summary = null
     this.cashFlow = []
     this.netWorth = []
@@ -615,6 +619,7 @@ class MoneyState {
 
   clearSelection(): void {
     this.selected = []
+    this.selecting = false
     this.#anchor = null
   }
 
@@ -691,7 +696,7 @@ class MoneyState {
     }
     const only = rows.length === 1 ? rows[0] : undefined
     const yes = await this.#ask(
-      only ? `Delete “${shownPayee(only)}”?` : `Delete ${plural(ids.length, 'transaction')}?`,
+      only ? `Delete “${payeeName(only)}”?` : `Delete ${plural(ids.length, 'transaction')}?`,
       'Deleted forever. Importing the same file again brings imported ones back.',
       'Delete',
     )
@@ -1576,6 +1581,7 @@ class MoneyState {
 
   /** The detail pane and the ticks, which belong to one list. */
   #closeList(): void {
+    this.selecting = false
     this.openId = null
     this.selected = []
     this.#anchor = null

@@ -26,10 +26,14 @@
   // bottom right, Back is bottom left. The bar never moves as the middle
   // changes, and on a phone it stays above the keyboard.
   //
+  // The first screen of all (`sky`) stands on a dawn, with the way on under its
+  // words: there is nothing to decide on it, so there is no bar to look for.
+  //
   // Enter goes on, as in any form. See docs/plans/onboarding.md.
 
   import type { Snippet } from 'svelte'
   import { back as backs, phone } from '../../lib/phone/phone.svelte'
+  import { windowSky } from '../../lib/shell/window-sky.svelte'
   import Logo from '../ui/Logo.svelte'
   import Symbol from '../ui/Symbol.svelte'
 
@@ -38,6 +42,7 @@
     title,
     line = null,
     wide = false,
+    sky = false,
     next = null,
     later = null,
     onback = null,
@@ -52,6 +57,8 @@
     line?: string | null
     /** For a grid of choices, which needs the room. */
     wide?: boolean
+    /** The hello: on a dawn, `next` under the words. */
+    sky?: boolean
     next?: Next | null
     later?: Later | null
     onback?: (() => unknown) | null
@@ -73,6 +80,10 @@
     if (!heading?.closest('form')?.querySelector('[data-first]')) heading?.focus()
   })
 
+  $effect(() => {
+    if (sky) return windowSky.raise('dawn')
+  })
+
   // Android's back button is this Back.
   $effect(() => {
     if (!phone.on || !onback) return
@@ -86,25 +97,37 @@
   }
 </script>
 
-<form class="stage" onsubmit={submit} novalidate>
+<form
+  class="stage"
+  class:sky
+  data-scene={sky ? 'sky' : undefined}
+  data-sky={sky ? 'dawn' : undefined}
+  onsubmit={submit}
+  novalidate
+>
   <div class="scroll middle">
     <div class="column" class:wide class:alone={mark === 'bird'}>
       <div class="mark" aria-hidden="true">
         {#if mark === 'bird' || mark === 'wing'}
-          <Logo size={mark === 'bird' ? 64 : 48} tile />
+          <Logo size={sky ? 84 : mark === 'bird' ? 64 : 48} tile />
         {:else}
           <span class="tile" style:--tint={mark.tint}><Symbol name={mark.app} size={28} /></span>
         {/if}
       </div>
       <h1 tabindex="-1" bind:this={heading}>{title}</h1>
       {#if line}<p class="line">{line}</p>{/if}
+      {#if sky && next}
+        <button type="submit" class="btn btn-primary hello" disabled={next.disabled || next.busy}>
+          {next.label}
+        </button>
+      {/if}
       <div class="choice">{@render children?.()}</div>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       {#if under}<div class="under">{@render under()}</div>{/if}
     </div>
   </div>
 
-  {#if next || later || onback}
+  {#if !sky && (next || later || onback)}
     <footer>
       <div class="side">
         {#if onback}<button type="button" class="btn" onclick={() => void onback?.()}>Back</button
@@ -212,6 +235,57 @@
     text-align: center;
   }
 
+  .stage.sky {
+    background: var(--scene);
+  }
+  .sky .column.alone {
+    width: min(520px, 100%);
+  }
+  .sky h1 {
+    margin-top: var(--sp-6);
+    font-size: var(--text-3xl);
+    letter-spacing: -0.025em;
+  }
+  .sky .line {
+    max-width: 40ch;
+    font-size: var(--text-prose);
+    line-height: 1.5;
+  }
+  .hello {
+    display: flex;
+    margin: var(--sp-8) auto 0;
+    height: 44px;
+    padding: 0 var(--sp-6);
+    border-radius: var(--radius-lg);
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .hello ~ .choice {
+    margin-top: var(--sp-4);
+  }
+  /* The one entrance in the app that is more than a fade: each line a little
+     after the one above it, once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .sky .column > :global(*) {
+      animation: arrive 520ms var(--ease) backwards;
+    }
+    .sky .column > :global(:nth-child(2)) {
+      animation-delay: 90ms;
+    }
+    .sky .column > :global(:nth-child(3)) {
+      animation-delay: 160ms;
+    }
+    .sky .column > :global(:nth-child(n + 4)) {
+      animation-delay: 230ms;
+    }
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
+
   footer {
     display: flex;
     flex: none;
@@ -262,6 +336,14 @@
   }
   :global([data-phone]) h1 {
     font-size: var(--text-xl);
+  }
+  :global([data-phone]) .sky h1 {
+    font-size: var(--text-2xl);
+  }
+  :global([data-phone]) .hello {
+    width: 100%;
+    height: 50px;
+    justify-content: center;
   }
   :global([data-phone]) .choice {
     margin-top: var(--sp-6);

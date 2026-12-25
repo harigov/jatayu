@@ -45,6 +45,7 @@
   import { panels } from './lib/ui/panels.svelte'
   import { shortcuts } from './lib/shell/shortcuts.svelte'
   import { sidebar } from './lib/shell/sidebar.svelte'
+  import { windowSky } from './lib/shell/window-sky.svelte'
   import { tray } from './lib/shell/tray.svelte'
   import { updates } from './lib/shell/updates.svelte'
   import { badge } from './lib/shell/badge.svelte'
@@ -89,6 +90,7 @@
   import Symbol from './components/ui/Symbol.svelte'
   import MeetingOfferBanner from './components/meetings/MeetingOfferBanner.svelte'
   import PhoneNotifyOffer from './components/shell/PhoneNotifyOffer.svelte'
+  import PhoneStrip from './components/player/PhoneStrip.svelte'
   import PlayerHost from './components/player/PlayerHost.svelte'
   import TopBar from './components/shell/TopBar.svelte'
   import HelpButton from './components/help/HelpButton.svelte'
@@ -226,6 +228,18 @@
     if (isWeb) void app.flushAll().then(() => location.reload())
     else views.retry(key)
   }
+
+  // Unlocked: the page comes up under the fading sky (`data-landing`, app.css).
+  let landing = $state(false)
+  let locked = false
+  $effect(() => {
+    if (app.screen === 'locked') locked = true
+    if (!locked || app.screen !== 'main') return
+    locked = false
+    landing = true
+    const over = setTimeout(() => (landing = false), 900)
+    return () => clearTimeout(over)
+  })
 
   // A document being read, Settings and the shortcut sheet are loaded the
   // first time they are asked for, like the apps.
@@ -385,19 +399,22 @@
     sidebar.hide()
   })
 
-  // Whether the round assistant button is out, which is also what the toasts
-  // need to know so they can stand above it rather than on it. Kept on a
-  // phone even with the Assistant in the bottom bar: the tab opens the
-  // Assistant app, the button a conversation about what is on screen here,
-  // and that is the one way to ask about it. Scrolling lists leave room for
-  // it at their end (`--fab-clear`).
+  // Whether the round assistant button is out, which is also what makes a
+  // phone's floating bar leave room for it (`data-fab`, app.css). A phone's
+  // only: a window has Ask at the end of its command field. Kept there even
+  // with the Assistant in the bottom bar: the tab opens the Assistant app,
+  // the button a conversation about what is on screen here, and that is the
+  // one way to ask about it. Not over something opened from a list, whose
+  // own bar has the width of the screen. Scrolling lists leave room for it
+  // at their end (`--fab-clear`).
   const fabShown = $derived(
-    !pinned &&
+    phone.on &&
+      !pinned &&
       app.screen === 'main' &&
       agent.supported &&
       !agent.open &&
       app.section !== 'assistant' &&
-      !(phone.on && actionPanes.wide) &&
+      actionPanes.count === 0 &&
       panels.settings === null,
   )
   $effect(() => {
@@ -632,7 +649,12 @@
     <!-- The window's title bar on the screens that have no top bar. Off
          macOS the window has none of its own, so without this strip the
          lock screen could be neither moved nor closed. -->
-    <div class="titlebar" data-tauri-drag-region>
+    <div
+      class="titlebar"
+      data-scene={windowSky.now ? 'sky' : undefined}
+      data-sky={windowSky.now ?? undefined}
+      data-tauri-drag-region
+    >
       {#if app.screen !== 'loading'}<HelpButton />{/if}
       <WindowControls />
     </div>
@@ -673,7 +695,7 @@
     <!-- Above the panes, not inside one: a conflict or a read-only vault is
          a fact about the whole window, and it must be visible whichever app
          is open. -->
-    <div class="shell">
+    <div class="shell" data-landing={landing || undefined}>
       <!-- First, above the notices: it is the window's title bar as well as
            the bar that searches it: the window controls sit over its
            left end on macOS, and are drawn at its right end elsewhere. -->
@@ -775,19 +797,11 @@
           <ChatPanel />
         {/if}
 
-        <!-- The way in, in the corner of whatever is open.
-             It was a button at the foot of the app bar, filed with Settings
-             and Lock, and that put it with the vault's controls -- which is
-             the one thing it is not. It acts on the app you are looking at,
-             about the thing you have selected in it, so it belongs over that
-             app rather than in the column that switches between them. In the
-             corner it is also findable without being read: a round button in
-             the bottom right of a window is the most conventional gesture in
-             software, and this is the feature least likely to be discovered
-             by anybody hunting through a bar of grey labels. -->
-        <!-- Not over Settings either: its corner is where a tab's Save is
-             pinned (see `SettingsView.svelte`'s `.save` rule), and there is
-             nothing selected on a settings page for it to ask about. -->
+        <!-- The way in on a phone, at the side of its bar: about whatever is
+             open. In a window it is Ask, in the top bar's field. Not over
+             Settings: its corner is where a tab's Save is pinned (see
+             `SettingsView.svelte`'s `.save` rule), and there is nothing
+             selected on a settings page for it to ask about. -->
         {#if fabShown}
           <button
             class="float"
@@ -797,13 +811,14 @@
           >
             <!-- The assistant is Jatayu: its wing, filled, reads at this size where
                  the line drawing reads as a leaf. -->
-            <Symbol name="wing" size={24} />
+            <Symbol name="wing" size={29} />
           </button>
         {/if}
       </div>
       {#if !pinned && phone.on && actionPanes.count === 0}
         <BottomBar />
       {/if}
+      {#if !pinned && phone.on}<PhoneStrip />{/if}
     </div>
 
     <!-- The window's one media element, and the player's panel: outside the
@@ -915,19 +930,21 @@
     flex: 1;
   }
 
-  /* Above the panes and clear of the window's edge. `fixed` rather than
-     absolute inside a pane: every one of the panes scrolls, and a button that
-     scrolled away with the list would not be the standing offer it is meant
-     to be. */
+  /* At the side of a phone's floating bar, clear of the pages under it.
+     `fixed` rather than absolute inside a pane: every one of the panes
+     scrolls, and a button that scrolled away with the list would not be the
+     standing offer it is meant to be. */
   .float {
     position: fixed;
-    right: var(--sp-6);
-    bottom: var(--sp-6);
-    z-index: 30;
+    right: calc(var(--floatbar-in) + var(--safe-right));
+    bottom: calc(
+      var(--floatbar-in) + (var(--floatbar-h) - var(--floatbar-fab)) / 2 + var(--safe-bottom)
+    );
+    z-index: 62;
     display: grid;
     place-items: center;
-    width: var(--fab-size);
-    height: var(--fab-size);
+    width: var(--floatbar-fab);
+    height: var(--floatbar-fab);
     border-radius: 50%;
     /* The app's own mark, gold on midnight, in every theme: it is Jatayu,
        not one more filled button beside the screen's own. */
@@ -939,31 +956,12 @@
     box-shadow:
       inset 0 0 0 1px rgb(255 255 255 / 0.1),
       0 2px 8px rgb(18 22 40 / 0.18);
-    transition:
-      scale var(--fast) var(--ease),
-      box-shadow var(--fast) var(--ease);
+    transition: scale var(--fast) var(--ease);
   }
   /* With the keyboard up the room above it is for what is being typed, and
      the corner is where an editor's last line and its tools are. */
   :global(:root[data-keyboard]) .float {
     display: none;
-  }
-  /* At the side of a phone's floating bar. */
-  :global([data-phone]) .float {
-    right: calc(var(--floatbar-in) + var(--safe-right));
-    bottom: calc(
-      var(--floatbar-in) + (var(--floatbar-h) - var(--floatbar-fab)) / 2 + var(--safe-bottom)
-    );
-    width: var(--floatbar-fab);
-    height: var(--floatbar-fab);
-    z-index: 62;
-  }
-  :global([data-phone]) .float :global(svg) {
-    width: 29px;
-    height: 29px;
-  }
-  .float:hover {
-    scale: 1.06;
   }
   .float:active {
     scale: 0.97;

@@ -1578,8 +1578,8 @@ export function defaultBoard(app: BoardApp): Widget[] {
     mail: ['mailCounts', 'mailArrivals', 'mailNoisy', 'mailSuggestions', 'mailWorthALook'],
     feed: ['feedGlance', 'feedActivity', 'feedTopSources', 'feedBacklog'],
     money: [
-      'moneyGlance',
       'moneyNetWorth',
+      'moneyGlance',
       'moneyPace',
       'moneyCategories',
       'moneyFlow',

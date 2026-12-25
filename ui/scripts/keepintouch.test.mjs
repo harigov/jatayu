@@ -8,10 +8,10 @@ const { lateness, every, lastLine, span, choose, catchUpSource, isContactShelf }
 const { check, finish } = makeCheck()
 
 check('due today', lateness({ daysOver: 0 }), 'Due today')
-check('days late', lateness({ daysOver: 3 }), '3 days overdue')
-check('one day late is singular', lateness({ daysOver: 1 }), '1 day overdue')
-check('weeks late', lateness({ daysOver: 21 }), '3 weeks overdue')
-check('months late', lateness({ daysOver: 95 }), '3 months overdue')
+check('days late', lateness({ daysOver: 3 }), '3 days late')
+check('one day late is singular', lateness({ daysOver: 1 }), '1 day late')
+check('weeks late', lateness({ daysOver: 21 }), '3 weeks late')
+check('months late', lateness({ daysOver: 95 }), '3 months late')
 check('still in time', lateness({ daysOver: -4 }), 'Due in 4 days')
 check('a fortnight is weeks', span(14), '2 weeks')
 

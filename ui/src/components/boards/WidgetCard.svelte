@@ -17,6 +17,8 @@
   // makes this reachable without a pointer at all.
 
   import { APPS } from '../../lib/apps'
+  import { KIND_INFO } from '../../lib/brief/brief'
+  import { briefs } from '../../lib/brief/brief.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { Board } from '../../lib/boards/board.svelte'
@@ -64,7 +66,9 @@
   }: Props = $props()
 
   const spec = $derived(specOf(widget.type))
-  const name = $derived(cardName(widget))
+  /** The brief is called what it is: this morning's, or the week's. */
+  const brief = $derived(widget.type === 'brief' ? briefs.latest?.brief : null)
+  const name = $derived(brief ? KIND_INFO[brief.kind].name : cardName(widget))
 
   // A card of somebody's own: it runs to the edges, under a heading only when
   // it was given one. While the page is being arranged it has one all the same,
@@ -166,6 +170,19 @@
     menu.showAt(box.left, box.bottom + 4, windowItems())
   }
 
+  function widthItems(): MenuItem[] {
+    return WIDGET_SIZES.filter((s) => spec.sizes.includes(s)).map((size) => ({
+      label: SIZE_LABELS[size],
+      checked: widget.size === size,
+      run: () => board.resize(widget.id, size),
+    }))
+  }
+
+  function pickWidth(e: MouseEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    menu.showAt(box.left, box.bottom + 4, widthItems())
+  }
+
   function cardMenu(): MenuItem[] {
     return tidyMenu([
       {
@@ -185,11 +202,7 @@
         spec.sizes.length > 1 && {
           label: 'Width',
           icon: 'grid',
-          items: WIDGET_SIZES.filter((s) => spec.sizes.includes(s)).map((size) => ({
-            label: SIZE_LABELS[size],
-            checked: widget.size === size,
-            run: () => board.resize(widget.id, size),
-          })),
+          items: widthItems(),
         },
       spec.subject === 'tracker' && {
         label: 'Which tracker',
@@ -324,7 +337,15 @@
             disabled={index === count - 1}
             onclick={() => move(widget.id, 1)}
           />
-          {#if spec.sizes.length > 1}
+          {#if spec.sizes.length > 1 && widget.size === 'small'}
+            <!-- A narrow card has no room for three words beside its name. -->
+            <button
+              class="handle on desktop-only"
+              title="Width"
+              aria-haspopup="menu"
+              onclick={pickWidth}>{SIZE_LABELS[widget.size]}</button
+            >
+          {:else if spec.sizes.length > 1}
             <div class="sizes desktop-only" role="group" aria-label="Width">
               {#each WIDGET_SIZES.filter((s) => spec.sizes.includes(s)) as size (size)}
                 <button
@@ -380,6 +401,8 @@
        out to them (`.viz-bleed`) asks. */
     --card-x: var(--sp-5);
     --card-b: var(--sp-5);
+    /* From the heading to what is under it. */
+    --card-gap: var(--sp-4);
     /* Never a layer of its own (`isolation`, a `z-index`, a transform): the
        dialogs and lists opened from a card are drawn in it, and would be
        under the cards that come after. */
@@ -391,7 +414,7 @@
     flex: 1;
     min-width: 0;
     padding: var(--sp-4) var(--card-x) var(--card-b);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     /* Raised off the page and nothing more, but for the few cards that are
        painted: `--scene` is theirs (`scenes.css`). Every card once wore a wash
@@ -406,7 +429,7 @@
        theme. Inset and unblurred on purpose: a blurred shadow on each of a
        page of cards is redrawn for every frame of a scroll in WebKitGTK
        (see `ItemCard`'s covers). */
-    box-shadow: var(--edge);
+    box-shadow: var(--card-edge);
   }
 
   .card[data-scene] {
@@ -451,13 +474,17 @@
        be picked up rather than as the finished page. */
     border-color: var(--border-strong);
   }
-  /* The handles take a line of their own before the name is cut to a few
-     letters for them. */
+  /* The handles take a line of their own before the name is cut for them:
+     the line breaks by the name's whole length. */
   .card.editing header {
     flex-wrap: wrap;
   }
   .card.editing h2 {
-    flex: 1 1 8rem;
+    flex: 1 1 auto;
+    max-width: 100%;
+  }
+  .card.editing .handles {
+    margin-left: auto;
   }
   .card.editing .spacer {
     display: none;
@@ -468,7 +495,7 @@
   .card.over {
     box-shadow:
       inset 0 0 0 2px var(--accent),
-      var(--edge);
+      var(--card-edge);
   }
 
   header {
@@ -476,7 +503,7 @@
     align-items: center;
     gap: var(--sp-2);
     min-height: 28px;
-    margin-bottom: var(--sp-4);
+    margin-bottom: var(--card-gap);
   }
 
   /* The card's mark: its icon in its app's colour, bare. */
@@ -636,10 +663,8 @@
   :global([data-phone]) .card {
     --card-x: var(--sp-4);
     --card-b: var(--sp-4);
+    --card-gap: var(--sp-3);
     padding-top: var(--sp-4);
-  }
-  :global([data-phone]) header {
-    margin-bottom: var(--sp-3);
   }
   :global([data-phone]) .window {
     height: 32px;

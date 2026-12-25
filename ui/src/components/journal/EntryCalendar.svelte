@@ -25,7 +25,7 @@
   import { addMonths, localeWeekStart, monthGrid, startOfDay, todayIso } from '../../lib/time'
   import { dateFormat } from '../../lib/format'
   import { app } from '../../lib/state.svelte'
-  import MiniMonth from '../calendar/MiniMonth.svelte'
+  import MiniMonth from '../ui/MiniMonth.svelte'
 
   const weekStart = localeWeekStart()
 

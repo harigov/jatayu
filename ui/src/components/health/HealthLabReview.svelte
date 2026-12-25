@@ -25,6 +25,8 @@
   import { plural } from '../../lib/format'
   import type { HealthDocument, LabFlag, LabResult } from '../../lib/types'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import { todayIso } from '../../lib/time'
+  import DateField from '../ui/DateField.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
@@ -242,7 +244,7 @@
       <li class="row">
         <div class="row-head">
           <input
-            class="name"
+            class="field name"
             bind:value={row.name}
             aria-label="Test name"
             aria-invalid={row.name.trim() === ''}
@@ -267,6 +269,7 @@
           <label class="f wide">
             <span>Result</span>
             <input
+              class="field"
               bind:value={row.result}
               aria-invalid={row.result.trim() === ''}
               autocomplete="off"
@@ -275,11 +278,11 @@
           </label>
           <label class="f">
             <span>Unit</span>
-            <input bind:value={row.unit} autocomplete="off" />
+            <input class="field" bind:value={row.unit} autocomplete="off" />
           </label>
           <label class="f">
             <span>Flag</span>
-            <select bind:value={row.flag}>
+            <select class="field" bind:value={row.flag}>
               {#each FLAGS as f (f.value)}
                 <option value={f.value}>{f.label}</option>
               {/each}
@@ -287,23 +290,33 @@
           </label>
           <label class="f">
             <span>Range low</span>
-            <input bind:value={row.refLow} autocomplete="off" inputmode="decimal" />
+            <input class="field" bind:value={row.refLow} autocomplete="off" inputmode="decimal" />
           </label>
           <label class="f">
             <span>Range high</span>
-            <input bind:value={row.refHigh} autocomplete="off" inputmode="decimal" />
+            <input class="field" bind:value={row.refHigh} autocomplete="off" inputmode="decimal" />
           </label>
           <label class="f wide">
             <span>Range as printed</span>
-            <input bind:value={row.refText} autocomplete="off" placeholder="e.g. 3.5 – 5.0" />
+            <input
+              class="field"
+              bind:value={row.refText}
+              autocomplete="off"
+              placeholder="e.g. 3.5 – 5.0"
+            />
           </label>
-          <label class="f">
+          <div class="f">
             <span>Collected</span>
-            <input type="date" bind:value={row.collected} />
-          </label>
+            <DateField bind:value={row.collected} max={todayIso()} required label="Collected" />
+          </div>
           <label class="f wider">
             <span>Test code</span>
-            <input bind:value={row.code} autocomplete="off" placeholder="If the page prints one" />
+            <input
+              class="field"
+              bind:value={row.code}
+              autocomplete="off"
+              placeholder="If the page prints one"
+            />
           </label>
         </div>
 
@@ -434,29 +447,15 @@
     color: var(--fg-subtle);
   }
 
-  input,
-  select {
-    width: 100%;
+  .row :global(.field) {
     min-width: 0;
-    padding: 5px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font: inherit;
+    height: var(--ctl);
     font-size: var(--text-sm);
-    user-select: text;
   }
-  input:focus,
-  select:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  input[aria-invalid='true'] {
+  .row .field[aria-invalid='true'] {
     border-color: var(--danger);
   }
-  .name {
+  .row .name {
     flex: 1;
     font-weight: 500;
     font-size: var(--text-base);
@@ -499,9 +498,8 @@
   /* A phone: every field a finger tall (the text is 16 px already), the
      button that leaves a result out a finger wide, and the foot's two
      buttons side by side. */
-  :global([data-phone]) input,
-  :global([data-phone]) select {
-    min-height: 40px;
+  :global([data-phone]) .row :global(.field) {
+    height: 44px;
   }
   :global([data-phone]) .row-head {
     flex-wrap: wrap;

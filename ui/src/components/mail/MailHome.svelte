@@ -16,7 +16,13 @@
   import { handle } from '../../lib/state.svelte'
   import BoardGrid from '../boards/BoardGrid.svelte'
   import BoardTools from '../boards/BoardTools.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import PaneHeader from '../ui/PaneHeader.svelte'
   import Loading from '../ui/Loading.svelte'
+
+  /** Where the overview was asked for, the way to put it away. */
+  const { onclose }: { onclose?: () => void } = $props()
 
   const data = $derived(mailHome.data)
   const tidied = $derived(data?.tidied ?? null)
@@ -64,38 +70,51 @@
   }
 </script>
 
-<div class="mail-home scroll">
-  <div class="page">
-    {#if !data}
-      {#if mailHome.error}
-        <div class="state">
-          <p class="quiet">Couldn’t load your mail overview. {mailHome.error}</p>
-          <button class="btn btn-outline" onclick={() => void mailHome.refresh()}>Try again</button>
-        </div>
-      {:else}
-        <Loading label="Loading your mail…" centred />
-      {/if}
-    {:else}
-      <BoardTools board={mailBoard} bind:adding />
-      <BoardGrid
-        board={mailBoard}
-        bind:adding
-        visible={(w: Widget) => mailPanelHasContent(w.type, data)}
-      />
-
-      {#if tidied && tidied.today > 0}
-        {@const runId = tidied.lastRun}
-        <div class="tidied" role="status">
-          <span>{tidiedLine(tidied)}</span>
-          {#if runId}
-            <span aria-hidden="true">·</span>
-            <button class="link" disabled={busy} onclick={() => void undoLastTidy(runId)}
-              >Undo</button
+<div class="mail-home column-page">
+  {#if !phone.on}
+    <PaneHeader title="Overview">
+      <div class="tools">
+        {#if data}<BoardTools board={mailBoard} bind:adding />{/if}
+        {#if onclose}<IconButton icon="close" label="Close the overview" onclick={onclose} />{/if}
+      </div>
+    </PaneHeader>
+  {/if}
+  <div class="scroll">
+    <div class="page-column">
+      {#if !data}
+        {#if mailHome.error}
+          <div class="state">
+            <p class="quiet">Couldn’t load your mail overview. {mailHome.error}</p>
+            <button class="btn btn-outline" onclick={() => void mailHome.refresh()}
+              >Try again</button
             >
-          {/if}
-        </div>
+          </div>
+        {:else}
+          <Loading label="Loading your mail…" centred />
+        {/if}
+      {:else}
+        <!-- A phone's are rows of its top bar's ⋯. -->
+        {#if phone.on}<BoardTools board={mailBoard} bind:adding />{/if}
+        <BoardGrid
+          board={mailBoard}
+          bind:adding
+          visible={(w: Widget) => mailPanelHasContent(w.type, data)}
+        />
+
+        {#if tidied && tidied.today > 0}
+          {@const runId = tidied.lastRun}
+          <div class="tidied" role="status">
+            <span>{tidiedLine(tidied)}</span>
+            {#if runId}
+              <span aria-hidden="true">·</span>
+              <button class="link" disabled={busy} onclick={() => void undoLastTidy(runId)}
+                >Undo</button
+              >
+            {/if}
+          </div>
+        {/if}
       {/if}
-    {/if}
+    </div>
   </div>
 </div>
 
@@ -103,16 +122,23 @@
   .mail-home {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
-    background: var(--bg);
-  }
-  .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-4) var(--sp-6) var(--fab-clear);
     display: flex;
     flex-direction: column;
-    gap: var(--sp-5);
+    background: var(--bg);
+  }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    margin-left: auto;
+  }
+  .tools :global(.board-tools) {
+    margin: 0;
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
   }
   .state {
     display: flex;
@@ -134,9 +160,5 @@
   }
   .tidied .link:hover {
     text-decoration: underline;
-  }
-  :global([data-phone]) .page {
-    padding: var(--sp-3) var(--sp-3) var(--fab-clear);
-    gap: var(--sp-4);
   }
 </style>

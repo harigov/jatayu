@@ -107,9 +107,13 @@
     border-radius: var(--radius);
     background: var(--float);
     box-shadow: var(--shadow-lg);
+    /* It comes from the button it belongs to. */
+    transform-origin: 24px 0;
+    animation: ky-grow-in 130ms var(--ease);
   }
   .pop.up {
     top: auto;
     bottom: calc(100% + 4px);
+    transform-origin: 24px 100%;
   }
 </style>

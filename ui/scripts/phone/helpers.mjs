@@ -31,6 +31,15 @@ export async function barAction(page, id, label, desktop) {
   await menuRow(page, label)
 }
 
+/** The same from the bar over a list or a page beside a pointer (`ListBar`):
+ *  its button, or its row in the ⋯. What to pass `barAction` as `desktop`. */
+export async function listAction(page, id, label) {
+  const button = page.locator(`.listbar [data-action="${id}"]`)
+  if ((await button.count()) > 0) return press(button.first())
+  await press(page.locator('.listbar [data-action="more"]').first())
+  await menuRow(page, label)
+}
+
 /** Press the top bar's title, and choose `label` from the other ways to look
  *  at this place that it opens. `desktop` as for `barAction`. */
 export async function barView(page, label, desktop) {

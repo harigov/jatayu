@@ -18,6 +18,7 @@
   import * as mailApi from '../../lib/mail/mail-api'
   import { mail } from '../../lib/mail/mail.svelte'
   import { joinQuoted, splitQuoted, withOwnWords } from '../../lib/mail/mailwrite'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { handle } from '../../lib/state.svelte'
   import type { ThreadDetail } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
@@ -104,9 +105,12 @@
         {drafting ? 'Writing a follow-up…' : 'Write a follow-up'}
       </button>
     {/if}
-    <button class="link quiet" onclick={() => void mail.dismissFollowUp(detail.thread.id)}>
-      Remove from follow-ups
-    </button>
+    <!-- A phone has it in the thread's ⋯, so the line stays one line. -->
+    {#if !phone.on}
+      <button class="link quiet" onclick={() => void mail.dismissFollowUp(detail.thread.id)}>
+        Remove from follow-ups
+      </button>
+    {/if}
   </span>
 {/if}
 

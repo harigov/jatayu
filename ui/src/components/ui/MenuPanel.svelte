@@ -5,18 +5,34 @@
   // The panel measures itself and then places itself, rather than being told
   // where to go: what it does near the edge of the window depends on how big
   // it is, and only it knows that. `placeMenu` decides the rest.
+  //
+  // On a phone there is no room beside a menu for a submenu, so one opens in
+  // its place, under the name of the row it came from and a way back. And a
+  // menu too long to stand beside the button it came from comes up from the
+  // foot of the screen instead, where the thumb is.
 
   import { dismissable } from '../../lib/ui/dismiss'
   import { keysFor } from '../../lib/ui/key-hints'
-  import { placeMenu, placeSubmenu, type MenuAction, type MenuItem } from '../../lib/ui/menu'
+  import {
+    placeMenu,
+    placeSubmenu,
+    placeUnder,
+    type Box,
+    type MenuAction,
+    type MenuItem,
+  } from '../../lib/ui/menu'
   import { phone } from '../../lib/phone/phone.svelte'
   import Icon from './Icon.svelte'
   import Kbd from './Kbd.svelte'
   import Self from './MenuPanel.svelte'
 
+  /** More rows than this on a phone and the menu is a sheet at its foot. */
+  const LONG = 7
+
   let {
-    items,
+    items: given,
     at = null,
+    under = null,
     anchor = null,
     autofocus = false,
     onclose,
@@ -26,6 +42,8 @@
     items: MenuItem[]
     /** Root panel: where the menu was raised, in client coordinates. */
     at?: { x: number; y: number } | null
+    /** Root panel: the button it was raised from, to hang under. */
+    under?: Box | null
     /** Submenu: the panel it opens out of, and the top of its own row. */
     anchor?: { left: number; right: number; top: number } | null
     /** Take focus on open. Set when the keyboard opened this panel. */
@@ -49,6 +67,17 @@
   let panel = $state<HTMLElement | null>(null)
   let rows = $state<(HTMLButtonElement | null)[]>([])
   let pos = $state<{ x: number; y: number } | null>(null)
+  let origin = $state('top left')
+
+  /** A phone: the submenus gone into, the one on show last. */
+  let within = $state<{ label: string; items: MenuItem[] }[]>([])
+  const inner = $derived(within.at(-1))
+  const items = $derived(inner?.items ?? given)
+  const asSheet = $derived(
+    phone.on &&
+      !anchor &&
+      given.filter((i) => i.kind !== 'separator' && i.kind !== 'heading').length > LONG,
+  )
 
   /** The item whose submenu is open, and whether a key opened it. */
   let openIndex = $state<number | null>(null)
@@ -90,9 +119,14 @@
   // Which is the exact failure `fit()` exists to prevent. At `left: 0` the
   // whole viewport is available, so what is measured is the natural width.
   $effect(() => {
+    void items
     if (!panel) return
-    const box = panel.getBoundingClientRect()
-    const size = { width: box.width, height: box.height }
+    if (asSheet) {
+      pos = { x: 0, y: 0 }
+      panel.focus({ preventScroll: true })
+      return
+    }
+    const size = { width: panel.offsetWidth, height: panel.offsetHeight }
     const edges = phone.on ? clearOfEdges() : { top: 0, right: 0, bottom: 0, left: 0 }
     const viewport = {
       width: window.innerWidth - edges.left - edges.right,
@@ -109,10 +143,28 @@
           size,
           viewport,
         )
-      : at
-        ? placeMenu({ x: at.x - edges.left, y: at.y - edges.top }, size, viewport)
-        : null
-    pos = placed && { x: placed.x + edges.left, y: placed.y + edges.top }
+      : under
+        ? placeUnder(
+            {
+              left: under.left - edges.left,
+              right: under.right - edges.left,
+              top: under.top - edges.top,
+              bottom: under.bottom - edges.top,
+            },
+            size,
+            viewport,
+          )
+        : at
+          ? placeMenu({ x: at.x - edges.left, y: at.y - edges.top }, size, viewport)
+          : null
+    const put = placed && { x: placed.x + edges.left, y: placed.y + edges.top }
+    pos = put
+    // It grows out of what raised it.
+    if (put && at) {
+      const x = at.x > put.x + size.width / 2 ? 'right' : 'left'
+      const y = at.y > put.y + size.height / 2 ? 'bottom' : 'top'
+      origin = `${y} ${x}`
+    }
     // A panel opened by the keyboard puts the caret on its first item. The
     // root panel opened by the mouse takes focus itself, so Escape and the
     // arrow keys work without a row being highlighted under a pointer that
@@ -155,6 +207,11 @@
   }
 
   function openSub(i: number, byKey: boolean) {
+    const item = items[i]
+    if (phone.on && item && isAction(item) && item.items) {
+      within = [...within, { label: item.label, items: item.items }]
+      return
+    }
     const row = rows[i]
     if (!panel || !row) return
     const box = panel.getBoundingClientRect()
@@ -228,7 +285,8 @@
         if (anchor) onclose()
         break
       case 'Escape':
-        onclose()
+        if (inner) within = within.slice(0, -1)
+        else onclose()
         break
       case 'Enter':
       case ' ':
@@ -262,9 +320,12 @@
   bind:this={panel}
   class="menu frost"
   class:placed={!!pos}
+  class:sheet-menu={asSheet}
   role="menu"
   tabindex="-1"
-  style="left: {pos?.x ?? 0}px; top: {pos?.y ?? 0}px"
+  style={asSheet
+    ? undefined
+    : `left: ${pos?.x ?? 0}px; top: ${pos?.y ?? 0}px; transform-origin: ${origin}`}
   onkeydown={onKeydown}
   use:dismissable={{
     onaway: () => ondismiss?.(),
@@ -281,6 +342,17 @@
   <!-- The rows scroll here rather than the panel itself: the panel is
        frosted (`.frost`), and its blurring layer would scroll away with the
        first screenful. -->
+  {#if inner}
+    <button
+      class="item up"
+      role="menuitem"
+      tabindex="-1"
+      onclick={() => (within = within.slice(0, -1))}
+    >
+      <span class="mark back" aria-hidden="true"><Icon name="chevron" size={16} /></span>
+      <span class="label">{inner.label}</span>
+    </button>
+  {/if}
   <div class="items">
     {#each items as item, i (i)}
       {#if item.kind === 'separator'}
@@ -363,6 +435,13 @@
   .menu.placed {
     opacity: 1;
     pointer-events: auto;
+    animation: grow 120ms var(--ease);
+  }
+  @keyframes grow {
+    from {
+      opacity: 0;
+      scale: 0.97;
+    }
   }
   .menu:focus {
     outline: none;
@@ -476,5 +555,41 @@
   }
   :global([data-phone]) .mark {
     width: 18px;
+  }
+  /* Where a submenu came from, and the way back to it. */
+  .up {
+    flex: none;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .mark.back {
+    rotate: 180deg;
+  }
+  /* The whole width at the foot of the screen, the page behind it dimmed by
+     the menu's own shadow so there is no scrim to eat the press beside it. */
+  .menu.sheet-menu {
+    inset: auto calc(var(--safe-right) + var(--sp-2)) calc(var(--safe-bottom) + var(--sp-2))
+      calc(var(--safe-left) + var(--sp-2));
+    max-width: none;
+    max-height: min(88dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 2 * var(--sp-4)));
+    border-radius: calc(var(--radius-lg) + 6px);
+    box-shadow: 0 0 0 100vmax rgb(12 14 24 / 0.28);
+  }
+  .menu.sheet-menu .items {
+    padding: var(--sp-2);
+  }
+  .menu.sheet-menu .item {
+    height: 48px;
+  }
+  .menu.sheet-menu.placed {
+    animation: rise 200ms var(--ease);
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 24px;
+    }
   }
 </style>

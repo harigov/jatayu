@@ -34,7 +34,7 @@
   import HealthLoadChart from './HealthLoadChart.svelte'
   import HealthWorkoutLogger from './HealthWorkoutLogger.svelte'
   import HealthWorkoutSummary from './HealthWorkoutSummary.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'

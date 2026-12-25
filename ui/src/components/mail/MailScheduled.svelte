@@ -11,7 +11,11 @@
   import { toLocalInputValue } from '../../lib/format'
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import type { AccountId, ScheduledSend } from '../../lib/types'
+  import DateTimeField from '../ui/DateTimeField.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import Sheet from '../ui/Sheet.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
 
   /** One account’s Scheduled list, or every account’s (`null`). */
   let { accountId }: { accountId: AccountId | null } = $props()
@@ -23,7 +27,7 @@
   /** The row whose reschedule picker is open, or `null`. Component-local,
    *  unlike `mail.wantsSnooze`: nothing but this component ever needs to
    *  know which row's own picker is open. */
-  let reschedulingId = $state<string | null>(null)
+  let rescheduling = $state<ScheduledSend | null>(null)
   let customAt = $state('')
 
   function recipientsOf(s: ScheduledSend): string {
@@ -31,18 +35,31 @@
   }
 
   function openReschedule(s: ScheduledSend) {
-    reschedulingId = reschedulingId === s.draft.id ? null : s.draft.id
+    rescheduling = s
     customAt = toLocalInputValue(new Date(s.sendAt))
   }
 
   function reschedule(s: ScheduledSend, at: Date) {
-    reschedulingId = null
+    rescheduling = null
     void mail.rescheduleScheduled(s.draft.id, at)
   }
 
-  function rescheduleCustom(s: ScheduledSend) {
-    if (!customAt) return
-    reschedule(s, new Date(customAt))
+  function rescheduleCustom() {
+    if (!rescheduling || !customAt) return
+    reschedule(rescheduling, new Date(customAt))
+  }
+
+  function more(e: MouseEvent, s: ScheduledSend) {
+    if (menu.at) return menu.close()
+    menu.show(e, [
+      { label: 'Send now', icon: 'arrow-up', run: () => void mail.sendScheduledNow(s.draft.id) },
+      {
+        label: 'Cancel send',
+        icon: 'close',
+        danger: true,
+        run: () => void mail.cancelScheduled(s.draft.id),
+      },
+    ])
   }
 </script>
 
@@ -66,34 +83,47 @@
           </div>
           <div class="when">{scheduledSendLabel(s.sendAt)}</div>
           <div class="actions">
-            <button class="link" onclick={() => void mail.editScheduled(s.draft.id)}>Edit</button>
-            <button class="link" onclick={() => openReschedule(s)}>Reschedule</button>
-            <button class="link" onclick={() => void mail.sendScheduledNow(s.draft.id)}>
-              Send now
+            <button
+              class="btn btn-sm btn-outline"
+              onclick={() => void mail.editScheduled(s.draft.id)}>Edit</button
+            >
+            <button class="btn btn-sm btn-outline" onclick={() => openReschedule(s)}>
+              Reschedule
             </button>
-            <button class="link danger" onclick={() => void mail.cancelScheduled(s.draft.id)}>
-              Cancel send
-            </button>
+            <IconButton icon="more" label="More" menu onclick={(e: MouseEvent) => more(e, s)} />
           </div>
-          {#if reschedulingId === s.draft.id}
-            <div class="reschedule">
-              {#each sendLaterChoices() as choice (choice.key)}
-                <button class="choice" onclick={() => reschedule(s, choice.at)}>
-                  {choice.label}
-                </button>
-              {/each}
-              <div class="custom">
-                <input type="datetime-local" bind:value={customAt} aria-label="Send at" />
-                <button class="btn" disabled={!customAt} onclick={() => rescheduleCustom(s)}>
-                  Reschedule
-                </button>
-              </div>
-            </div>
-          {/if}
         </div>
       </div>
     {/each}
   </div>
+{/if}
+
+{#if rescheduling}
+  {@const s = rescheduling}
+  <Sheet
+    title="Reschedule"
+    label="Reschedule this message"
+    onclose={() => (rescheduling = null)}
+    onsubmit={rescheduleCustom}
+  >
+    <div class="choices">
+      {#each sendLaterChoices() as choice (choice.key)}
+        <button class="btn btn-sm btn-outline" onclick={() => reschedule(s, choice.at)}>
+          {choice.label}
+        </button>
+      {/each}
+    </div>
+    <div class="custom">
+      <DateTimeField bind:value={customAt} label="Send at" />
+    </div>
+    {#snippet footer()}
+      <span class="spacer"></span>
+      <button class="btn" onclick={() => (rescheduling = null)}>Cancel</button>
+      <button class="btn btn-primary" disabled={!customAt} onclick={rescheduleCustom}>
+        Reschedule
+      </button>
+    {/snippet}
+  </Sheet>
 {/if}
 
 <style>
@@ -150,50 +180,21 @@
   }
   .actions {
     display: flex;
-    gap: var(--sp-3);
-    margin-top: 2px;
-  }
-  .link {
-    font-size: var(--text-sm);
-    color: var(--accent);
-    font-weight: 500;
-  }
-  .link.danger {
-    color: var(--danger);
-  }
-  .reschedule {
-    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    margin-top: var(--sp-2);
-    padding-top: var(--sp-2);
-    border-top: 1px solid var(--border);
+    margin-top: var(--sp-1);
   }
-  .choice {
-    height: var(--ctl-sm);
-    padding: 0 var(--sp-3);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--fg);
-  }
-  .choice:hover {
-    background: var(--bg-active);
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
   }
   .custom {
     display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-  }
-  .custom input {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 3px var(--sp-1);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font-size: var(--text-xs);
+    margin-top: var(--sp-3);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
   }
 
   /* ── On a phone ─────────────────────────────────────────────────────
@@ -210,36 +211,13 @@
     font-size: var(--text-sm);
   }
   :global([data-phone]) .actions {
-    flex-wrap: wrap;
-    gap: 0 var(--sp-1);
-    margin: var(--sp-1) calc(-1 * var(--sp-2)) 0;
+    margin-bottom: var(--sp-2);
   }
-  :global([data-phone]) .link {
+  :global([data-phone]) .actions .btn,
+  :global([data-phone]) .choices .btn {
     min-height: 44px;
-    padding: 0 var(--sp-2);
-    font-size: var(--text-sm);
   }
   :global([data-phone]) .scheduled-rows {
     padding-bottom: var(--fab-clear);
-  }
-  :global([data-phone]) .reschedule {
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) .choice {
-    min-height: 40px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
-  }
-  :global([data-phone]) .custom {
-    flex: 1 1 100%;
-    min-width: 0;
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) .custom input {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    padding: 0 var(--sp-2);
-    font-size: var(--text-md);
   }
 </style>

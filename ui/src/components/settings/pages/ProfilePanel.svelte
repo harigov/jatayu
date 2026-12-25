@@ -16,12 +16,14 @@
   // their age, not which city's weather matters, and none of that is something
   // a model should be inferring from the contents of somebody's journal.
 
+  import DateField from '../../ui/DateField.svelte'
   import { api } from '../../../lib/api'
   import { settingsParts } from '../../../lib/settings/settings-map'
   import { settingsPartShown } from '../../../lib/settings/settings-shown'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
   import { app } from '../../../lib/state.svelte'
   import { shownTab } from '../../../lib/ui/subtabs'
+  import { todayIso } from '../../../lib/time'
   import AreasPanel from '../parts/AreasPanel.svelte'
   import WhatMatters from '../parts/WhatMatters.svelte'
   import GrowthSettings from '../parts/GrowthSettings.svelte'
@@ -135,17 +137,17 @@
           touched()
         }}
       />
-      <TextRow
-        label="Born"
-        type="date"
-        autocomplete="bday"
-        hint="Used to work out your age."
-        value={draft.born ?? ''}
-        oninput={(v: string) => {
-          draft!.born = v || null
-          touched()
-        }}
-      />
+      <SettingRow label="Born" for="profile-born" hint="Used to work out your age.">
+        <DateField
+          id="profile-born"
+          max={todayIso()}
+          value={draft.born ?? ''}
+          onchange={(v: string) => {
+            draft!.born = v || null
+            touched()
+          }}
+        />
+      </SettingRow>
       <TextRow
         label="Gender"
         hint="Write it your way. It only helps Jatayu address you."

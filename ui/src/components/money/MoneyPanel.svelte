@@ -21,6 +21,7 @@
     monthLabel,
     monthShort,
     netWorthOf,
+    readablePayee,
     shiftMonth,
   } from '../../lib/money/money'
   import {
@@ -62,6 +63,9 @@
   const size = $derived(widget.size)
   const small = $derived(size === 'small')
   const large = $derived(size === 'large')
+  /** Net worth has a card of its own on this page, so the month's figures
+   *  leave it to that one. */
+  const worthCarded = $derived(board.widgets.some((w) => w.type === 'moneyNetWorth'))
 
   // ── reading ──────────────────────────────────────────────────────────
 
@@ -310,7 +314,7 @@
   dot: boolean,
 )}
   <button class="ranked" class:keyed={dot} style="--c: {color}" onclick={onpick}>
-    <span class="back viz-back" style="width: {fill * 100}%" aria-hidden="true"></span>
+    <span class="back" style="width: {fill * 100}%" aria-hidden="true"></span>
     {#if dot}<i></i>{/if}
     <span class="name" title={name}>{name}</span>
     {#if aside}<span class="aside">{aside}</span>{/if}
@@ -341,15 +345,17 @@
 {:else if type === 'moneyGlance'}
   <div class="stack">
     <div class="figures">
-      <div class="four">
-        <div>
-          <StatTile
-            label="Net worth"
-            value={fmt(worthNow)}
-            note={worthChange === null ? '' : `${signed(worthChange)} in 30 days`}
-            onpick={() => void view('reports')}
-          />
-        </div>
+      <div class="four" class:three={worthCarded}>
+        {#if !worthCarded}
+          <div>
+            <StatTile
+              label="Net worth"
+              value={fmt(worthNow)}
+              note={worthChange === null ? '' : `${signed(worthChange)} in 30 days`}
+              onpick={() => void view('reports')}
+            />
+          </div>
+        {/if}
         <div>
           <StatTile
             label="In this month"
@@ -370,7 +376,9 @@
           <StatTile
             label={summary!.net < 0 ? 'Overspent' : 'Left over'}
             value={fmt(Math.abs(summary!.net))}
-            note={savedNow !== null && savedNow > 0 ? `${percent(savedNow)} of what came in` : ''}
+            note={!large && savedNow !== null && savedNow > 0
+              ? `${percent(savedNow)} of what came in`
+              : ''}
             onpick={() => void view('budget')}
           />
         </div>
@@ -427,9 +435,11 @@
         {#if worthChange !== null}
           <span class="sub">
             {#if worthChange !== 0}
-              <span class="way" aria-hidden="true">{worthChange < 0 ? '▼' : '▲'}</span>
+              <span class="way" role="img" aria-label={worthChange < 0 ? 'Down' : 'Up'}
+                >{worthChange < 0 ? '▼' : '▲'}</span
+              >
             {/if}
-            {signed(worthChange)} since {shortDate(worth[0]!.day)}
+            {fmt(Math.abs(worthChange))} since {shortDate(worth[0]!.day)}
           </span>
         {/if}
       </div>
@@ -549,7 +559,7 @@
     <div class="rows payees">
       {#each payees as p (p.payee)}
         {@render ranked(
-          p.payee || 'No payee',
+          readablePayee(p.payee) || 'No payee',
           small ? '' : plural(p.count, 'payment'),
           fmt(p.spent),
           'var(--app-money)',
@@ -635,7 +645,7 @@
             <!-- All of it is what was spent: up to the budget, then past it. -->
             <span class="meter over" aria-hidden="true">
               {#if b.budget > 0}<span class="viz-bar" style="flex: {b.budget}"></span>{/if}
-              <span class="viz-bar past-it" style="flex: {-b.left}"></span>
+              <span class="viz-bar" style="flex: {-b.left}"></span>
             </span>
           {:else}
             <span class="meter viz-track" aria-hidden="true">
@@ -690,7 +700,7 @@
             <span class="day">{dateFormat({ day: 'numeric' }).format(due)}</span>
           </time>
           <span class="who">
-            <span class="name">{r.payee || 'No payee'}</span>
+            <span class="name">{readablePayee(r.payee) || 'No payee'}</span>
             {#if !small}<span class="note">{CADENCE_LABELS[r.cadence]}</span>{/if}
           </span>
           <span class="figure">{formatMoney(r.amount, r.currency, { sign: r.amount > 0 })}</span>
@@ -715,7 +725,7 @@
         <div class="rows">
           {#each subsShown as { sub, flag } (sub.key)}
             {@render row(
-              sub.payee,
+              readablePayee(sub.payee),
               formatMoney(sub.amount, sub.currency),
               flag === 'up' && sub.previousAmount !== null
                 ? `${FLAGS.up} from ${formatMoney(sub.previousAmount, sub.currency)}`
@@ -798,6 +808,29 @@
     .four :global(.tile .value) {
       font-size: clamp(var(--text-md), 3.4cqi, var(--text-xl));
     }
+  }
+  /* Three go in one line or one under another, never two and one. */
+  .four.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .four.three > div {
+    padding: 0;
+    border-left: 0;
+  }
+  @container (min-width: 440px) {
+    .four.three {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .four.three > div + div {
+      padding-left: var(--sp-4);
+      border-left: 1px solid var(--border);
+    }
+    .four.three :global(.tile .value) {
+      font-size: clamp(var(--text-md), 4.6cqi, var(--text-xl));
+    }
+  }
+  .month .split {
+    height: 8px;
   }
   .month {
     display: flex;
@@ -914,20 +947,21 @@
   }
   .ranked {
     position: relative;
-    isolation: isolate;
     display: flex;
     align-items: center;
     gap: var(--sp-2);
     min-height: 34px;
-    padding: 0 var(--sp-3);
-    border-radius: var(--radius);
+    padding: 0;
   }
+  /* The share as a line under the row, so it never cuts through the words. */
   .back {
     position: absolute;
-    inset: 0 auto 0 0;
-    z-index: -1;
+    bottom: 0;
+    left: 0;
+    height: 3px;
     min-width: 4px;
-    border-radius: var(--radius);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--c) 55%, transparent);
   }
   /* A payee's count follows the name; a category's share stands by its
      amount. */
@@ -967,9 +1001,6 @@
   /* The gap is where the budget was. */
   .meter.over {
     gap: 2px;
-  }
-  .past-it {
-    --c: var(--danger);
   }
   .due {
     display: flex;

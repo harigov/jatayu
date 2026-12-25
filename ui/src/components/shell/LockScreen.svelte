@@ -1,10 +1,16 @@
 <script lang="ts">
+  // The first thing seen every day: the sky at this hour, a greeting, and one
+  // field. Once it opens, the sky fades off the app already drawn behind it.
   import { app } from '../../lib/state.svelte'
   import { onMount } from 'svelte'
+  import { fade } from 'svelte/transition'
   import { api, isMock, isWeb, webAsksName } from '../../lib/api'
   import { errorMessage } from '../../lib/errors'
   import { otherVaultNote } from '../../lib/settings/backup'
   import { VaultError, type OtherVault } from '../../lib/types'
+  import { skyAt } from '../../lib/boards/scenes'
+  import { greetingAt, windowSky } from '../../lib/shell/window-sky.svelte'
+  import Icon from '../ui/Icon.svelte'
   import Logo from '../ui/Logo.svelte'
   import RecoveryCodeField from './RecoveryCodeField.svelte'
   import VersionGap from './VersionGap.svelte'
@@ -19,6 +25,17 @@
   let failure = $state<string | null>(null)
   let busy = $state(false)
   let shake = $state(false)
+  let field = $state<HTMLInputElement>()
+
+  const hour = new Date().getHours()
+  const sky = skyAt(hour)
+  $effect(() => windowSky.raise(sky))
+
+  /** A wrong password is felt as well as read. */
+  function nudge() {
+    shake = true
+    setTimeout(() => (shake = false), 420)
+  }
 
   // Whose vault it is, on a server holding several people's: the name they
   // signed in with. A personal computer's vault has no name but its own.
@@ -64,8 +81,7 @@
         err instanceof VaultError && (err.code === 'bad_password' || err.code === 'bad_code')
           ? 'That recovery code didn’t work. Check it and try again.'
           : `Couldn’t set the new password. ${errorMessage(err)}`
-      shake = true
-      setTimeout(() => (shake = false), 420)
+      nudge()
     } finally {
       fresh = again = ''
       busy = false
@@ -84,31 +100,32 @@
       // The raw message is in `app.error`; the screen words it for a person.
       failure =
         err instanceof VaultError && err.code === 'bad_password'
-          ? 'That password didn’t work. Try again.'
+          ? 'That’s not the password.'
           : `Couldn’t unlock. ${errorMessage(err)}`
-      // Nudge the form so the failure is felt as well as read.
-      shake = true
-      setTimeout(() => (shake = false), 420)
-      password = ''
+      nudge()
+      // Selected rather than cleared: typing starts it again, and a slip at
+      // the end of a long one can still be put right.
+      queueMicrotask(() => field?.select())
     } finally {
       busy = false
     }
   }
 </script>
 
-<div class="lock">
-  <form class="card" class:shake onsubmit={forgot ? reset : submit}>
-    <div class="mark"><Logo size={46} tile /></div>
-    <h1>{forgot ? 'Choose a new password' : 'Jatayu is locked'}</h1>
-    <p class="sub">
-      {#if forgot}
-        Enter the recovery code you saved, then a new password.
-      {:else if app.screenOnly}
-        Jatayu is still running. Enter your password to come back.
-      {:else}
-        Enter your password to open it.
-      {/if}
-    </p>
+<!-- Going, it lets presses through: the app under it is ready. -->
+<div
+  class="lock"
+  data-scene="sky"
+  data-sky={sky}
+  out:fade|global={{ duration: 260 }}
+  onoutrostart={(e: Event) => (e.currentTarget as HTMLElement).classList.add('going')}
+>
+  <form class="card" class:shake aria-label="Jatayu is locked" onsubmit={forgot ? reset : submit}>
+    <div class="mark"><Logo size={60} tile /></div>
+    <h1>{forgot ? 'Choose a new password' : `${greetingAt(hour)}.`}</h1>
+    {#if forgot}
+      <p class="sub">Enter the recovery code you saved, then a new password.</p>
+    {/if}
     {#if whose}<p class="whose">Signed in as <b>{whose}</b></p>{/if}
 
     {#if forgot}
@@ -162,18 +179,29 @@
           disabled={busy}
         />
       {/if}
-      <!-- svelte-ignore a11y_autofocus -->
-      <input
-        class="field pw"
-        class:gap={asksName}
-        type="password"
-        placeholder="Password"
-        aria-label="Password"
-        bind:value={password}
-        autofocus={!asksName}
-        autocomplete="current-password"
-        disabled={busy}
-      />
+      <div class="open" class:gap={asksName}>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input
+          class="field pw"
+          type="password"
+          placeholder="Password"
+          aria-label="Password"
+          bind:value={password}
+          bind:this={field}
+          autofocus={!asksName}
+          autocomplete="current-password"
+          readonly={busy}
+        />
+        <button
+          class="go"
+          class:busy
+          type="submit"
+          aria-label={busy ? 'Unlocking…' : 'Unlock'}
+          disabled={busy || !password || (asksName && !name.trim())}
+        >
+          <Icon name={busy ? 'refresh' : 'arrow-up'} size={16} weight={2} />
+        </button>
+      </div>
 
       {#if app.gap}<VersionGap gap={app.gap} />{:else if failure ?? app.error}<p
           class="error"
@@ -181,20 +209,6 @@
         >
           {failure ?? app.error}
         </p>{/if}
-
-      <button
-        class="btn wide"
-        class:btn-primary={!app.gap}
-        class:btn-outline={app.gap}
-        type="submit"
-        disabled={busy || !password || (asksName && !name.trim())}
-      >
-        {#if busy}
-          Unlocking…
-        {:else}
-          Unlock
-        {/if}
-      </button>
 
       {#if canReset}
         <button
@@ -231,19 +245,26 @@
 </div>
 
 <style>
+  /* Over the window rather than in it, so that the app can be drawn under it
+     while it fades. */
   .lock {
+    position: fixed;
+    inset: 0;
+    z-index: 39;
     display: flex;
-    height: 100%;
     overflow-y: auto;
-    background: var(--bg);
+    background: var(--scene);
+  }
+  .lock:global(.going) {
+    pointer-events: none;
   }
 
   /* In the middle while it fits and scrolled to when it does not: an update
      offered on it makes it taller than a small window. */
   .card {
-    width: min(440px, 100%);
+    width: min(328px, 100%);
     margin: auto;
-    padding: var(--sp-8) var(--sp-6) var(--sp-6);
+    padding: var(--sp-8) var(--sp-6) 9vh;
     text-align: center;
   }
 
@@ -255,9 +276,13 @@
   }
 
   h1 {
+    margin-bottom: var(--sp-6);
     font-size: var(--text-2xl);
     font-weight: 600;
     letter-spacing: var(--track-title);
+  }
+  h1:has(+ .sub) {
+    margin-bottom: 0;
   }
   .sub {
     margin-top: var(--sp-1);
@@ -267,7 +292,7 @@
   }
 
   .whose {
-    margin: calc(-1 * var(--sp-4)) 0 var(--sp-4);
+    margin: calc(-1 * var(--sp-5)) 0 var(--sp-5);
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
@@ -309,16 +334,57 @@
     white-space: normal;
   }
 
-  .pw {
-    text-align: center;
-    letter-spacing: 0.14em;
+  /* Glass on the sky: the rim and the fill are the light through it. */
+  .lock :global(.field) {
+    height: 40px;
+    border: 1px solid rgb(255 255 255 / 0.2);
+    background: rgb(255 255 255 / 0.14);
+    color: #fff;
   }
-  .pw::placeholder {
-    letter-spacing: normal;
+  .lock :global(.field::placeholder) {
+    color: rgb(255 255 255 / 0.72);
+  }
+  .lock :global(.field:focus) {
+    border-color: rgb(255 255 255 / 0.5);
+    background: rgb(255 255 255 / 0.18);
+    box-shadow: none;
+  }
+  .open {
+    position: relative;
+  }
+  .open .pw {
+    padding-right: 44px;
+  }
+  .go {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    background: #fff;
+    color: var(--deep);
+    transition:
+      opacity var(--fast) var(--ease),
+      background var(--fast) var(--ease);
+  }
+  .go:disabled:not(.busy) {
+    background: rgb(255 255 255 / 0.16);
+    color: rgb(255 255 255 / 0.7);
+  }
+  .go:not(.busy) :global(svg) {
+    rotate: 90deg;
+  }
+  .go.busy :global(svg) {
+    animation: ky-spin 0.9s linear infinite;
   }
 
   .error {
     margin-top: var(--sp-3);
+    color: #fff;
+    font-weight: 500;
   }
   .wide {
     width: 100%;
@@ -332,7 +398,7 @@
   .demo code {
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    background: var(--bg-sunken);
+    background: rgb(255 255 255 / 0.14);
     padding: 1px 5px;
     border-radius: 4px;
   }
@@ -352,8 +418,14 @@
   :global([data-phone]) .wide {
     height: 44px;
   }
-  :global([data-phone]) .pw {
-    height: 44px;
+  :global([data-phone]) .lock :global(.field) {
+    height: 48px;
+  }
+  :global([data-phone]) .go {
+    top: 6px;
+    right: 6px;
+    width: 36px;
+    height: 36px;
   }
   :global([data-phone]) .forgot {
     min-height: 40px;

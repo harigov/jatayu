@@ -30,6 +30,7 @@
   import { todayIso } from '../../lib/time'
   import { inTopBar, topbar } from '../../lib/ui/topbar.svelte'
   import { RANGE_LABELS, timeBar } from '../../lib/health/healthbar'
+  import { labPage } from '../../lib/health/lab-page.svelte'
   import { fromTopBar, toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import ListBar from '../ui/ListBar.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -45,7 +46,6 @@
   import HealthToday from './HealthToday.svelte'
   import HealthTraining from './HealthTraining.svelte'
   import HealthVitals from './HealthVitals.svelte'
-  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   // Loaded when the view appears, so a vault whose owner never opens Health
@@ -162,14 +162,16 @@
     return listSpec.step ? { ...bar, detail: timeBar(view === 'today').detail } : bar
   })
 
-  /** Something opened from this pane's list is showing in its place. */
+  /** Something opened from this pane's list is showing in its place. Its
+   *  action pane is then the page's one row, with its way back and its name. */
   const opened = $derived(
     (view === 'activity' && health.workoutId !== null) ||
       (view === 'conditions' && health.conditionId !== null) ||
-      (view === 'records' && health.documentId !== null),
+      (view === 'records' && (health.documentId !== null || labPage.open)),
   )
+  // A lab test closes itself (`HealthLabTrends`).
   closesOnBack(
-    () => phone.on && opened,
+    () => phone.on && opened && !(view === 'records' && health.documentId === null),
     () => {
       if (view === 'activity') health.openWorkout(null)
       else if (view === 'conditions') health.openCondition(null)
@@ -178,8 +180,12 @@
   )
 </script>
 
-<main class="health" class:card-page={view !== 'records'} style:--tint="var(--app-health)">
-  {#if !phone.on}
+<main
+  class="health column-page"
+  class:card-page={view !== 'records'}
+  style:--tint="var(--app-health)"
+>
+  {#if !phone.on && !opened}
     <ListBar spec={listSpec} />
   {/if}
 
@@ -192,7 +198,6 @@
 
   {#if !app.supportsHealth}
     <EmptyState lead="Health isn’t available here.">
-      {#snippet icon()}<Icon name="info" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         This vault can’t keep health data. Open a vault on your computer, or ask whoever runs this
         server to turn Health on.
@@ -200,7 +205,6 @@
     </EmptyState>
   {:else if blank}
     <EmptyState lead="No health data yet.">
-      {#snippet icon()}<Icon name="info" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         See your sleep, activity, medications and test results in one place. Connect your phone or
         import a file.
@@ -262,7 +266,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-    margin: 0 var(--sp-6) var(--sp-2);
+    margin: 0 var(--page-pad) var(--sp-2);
     overflow-wrap: anywhere;
   }
   .problem span {

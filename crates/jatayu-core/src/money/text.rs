@@ -33,9 +33,33 @@ pub fn mask(text: &str) -> String {
     chars[chars.len().saturating_sub(MASK_CHARS)..].iter().collect()
 }
 
+/// A bank's line, already lower-cased, with its stars as spaces and its short
+/// forms spelt out. The app draws `AMZN MKTP US*4OT` as Amazon Marketplace
+/// (`readablePayee` in `ui/src/lib/money/money.ts`, with the same short
+/// forms), and a search has to find the name somebody can see.
+pub fn spelt_out(line: &str) -> String {
+    let words: Vec<&str> = line
+        .split(|c: char| c == '*' || c.is_whitespace())
+        .filter(|word| !word.is_empty())
+        .map(|word| match word {
+            "amzn" => "amazon",
+            "mktp" | "mktpl" => "marketplace",
+            word => word,
+        })
+        .collect();
+    words.join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_banks_line_is_spelt_out_as_the_app_draws_it() {
+        assert_eq!(spelt_out("amzn mktp us*4ot"), "amazon marketplace us 4ot");
+        assert_eq!(spelt_out("uber   *trip"), "uber trip");
+        assert_eq!(spelt_out("blue bottle"), "blue bottle");
+    }
 
     #[test]
     fn the_invisible_list_covers_overrides_isolates_and_marks() {

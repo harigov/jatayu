@@ -15,6 +15,8 @@
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import DetailShell from '../ui/DetailShell.svelte'
   import Icon from '../ui/Icon.svelte'
+  import Prop from '../ui/Prop.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import type { DeclineReason, Proposal, TimeBlock } from '../../lib/types'
 
   let { proposal }: { proposal: Proposal } = $props()
@@ -46,8 +48,10 @@
   }
 
   /** Move a clock field, holding the day the proposal already names. */
-  function setClock(field: 'start' | 'end', value: string) {
-    if (!draft) return
+  function setClock(id: string | null, field: 'start' | 'end', value: string) {
+    // `id` is the proposal the field was drawn for: a time still being typed
+    // when another is opened is not that one's.
+    if (!draft || id !== openId || id !== proposal.id) return
     const [h, m] = value.split(':').map(Number)
     if (h === undefined || m === undefined) return
     patch({ [field]: instantAt(draft.localDate, h * 60 + m) })
@@ -108,53 +112,56 @@
 
       <input
         class="titlefield"
+        class:named={draft.subject.type !== 'adhoc'}
+        aria-label="Title"
         placeholder={calendar.titleOfBlock(draft)}
         value={draft.title}
         oninput={(e) => patch({ title: e.currentTarget.value })}
       />
 
-      <p class="when">
-        {dayHeading(new Date(draft.start))}
-        <span class="dot">·</span>
-        {formatMinutes(minutesBetween(draft.start, draft.end))}
-      </p>
-
-      <div class="times">
-        <label class="timefield">
-          <span class="lbl">From</span>
-          <input
-            class="field"
-            type="time"
-            step="900"
-            value={clockValue(draft.start)}
-            onchange={(e) => setClock('start', e.currentTarget.value)}
-          />
-        </label>
-        <label class="timefield">
-          <span class="lbl">To</span>
-          <input
-            class="field"
-            type="time"
-            step="900"
-            value={clockValue(draft.end)}
-            onchange={(e) => setClock('end', e.currentTarget.value)}
-          />
-        </label>
+      <div class="props">
+        <Prop label="Date">
+          <!-- The length is one word to the wrap: "1h 30m" is not split. -->
+          <span class="date"
+            >{dayHeading(new Date(draft.start))} · {formatMinutes(
+              minutesBetween(draft.start, draft.end),
+            ).replace(/ /g, '\u00a0')}</span
+          >
+        </Prop>
+        <!-- Fields of their own for each proposal, so that what is half typed
+             in one is never carried to the next. -->
+        {#each [openId] as drawn (drawn)}
+          <Prop label="From" for="from-{drawn}">
+            <TimeField
+              id="from-{drawn}"
+              class="field-quiet"
+              step={15}
+              required
+              value={clockValue(draft.start)}
+              onchange={(v: string) => setClock(drawn, 'start', v)}
+            />
+          </Prop>
+          <Prop label="To" for="to-{drawn}">
+            <TimeField
+              id="to-{drawn}"
+              class="field-quiet"
+              step={15}
+              required
+              value={clockValue(draft.end)}
+              onchange={(v: string) => setClock(drawn, 'end', v)}
+            />
+          </Prop>
+        {/each}
+        {#if draft.subject.type === 'task'}
+          {@const task = calendar.taskOf(draft.subject.id)}
+          <Prop label="Task"><span>{task?.title ?? 'A task'}</span></Prop>
+        {:else if draft.subject.type === 'project'}
+          {@const project = calendar.projectOf(draft.subject.id)}
+          <Prop label="Project">
+            <span>{project?.icon ?? ''} {project?.name ?? 'A project'}</span>
+          </Prop>
+        {/if}
       </div>
-
-      {#if draft.subject.type === 'task'}
-        {@const task = calendar.taskOf(draft.subject.id)}
-        <div class="subject">
-          <Icon name="check" size={14} weight={1.6} />
-          <span class="stitle">{task?.title ?? 'A task'}</span>
-        </div>
-      {:else if draft.subject.type === 'project'}
-        {@const project = calendar.projectOf(draft.subject.id)}
-        <div class="subject">
-          <span class="pmark">{project?.icon ?? '•'}</span>
-          <span class="stitle">{project?.name ?? 'A project'}</span>
-        </div>
-      {/if}
 
       <textarea
         class="field notes"
@@ -194,6 +201,10 @@
   .badge :global(svg) {
     color: var(--wing-ink);
   }
+  /* A block, so a second line starts where the first did. */
+  .date {
+    display: block;
+  }
   .why {
     margin: 0;
     color: var(--fg-subtle);
@@ -218,57 +229,21 @@
   .titlefield:focus {
     outline: none;
   }
-
-  .when {
-    font-size: var(--text-base);
+  /* The task's or project's name, shown until another is typed: it is the
+     title, not a prompt. */
+  .titlefield.named::placeholder {
     color: var(--fg);
+    font-weight: 600;
   }
-  .when .dot {
-    color: var(--fg-subtle);
-    margin: 0 3px;
+  :global([data-phone]) input.titlefield {
+    font-size: var(--text-lg);
   }
-
-  .times {
-    display: flex;
-    gap: var(--sp-2);
-  }
-  .timefield {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .lbl {
-    font-size: var(--text-sm);
-    font-weight: 500;
-    color: var(--fg-subtle);
-  }
-  .timefield input {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .subject {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-base);
-    color: var(--fg);
-    min-width: 0;
-  }
-  .pmark {
-    font-size: var(--text-sm);
-    line-height: 1;
-  }
-  .stitle {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  :global([data-phone]) input.titlefield:placeholder-shown:not(.named) {
+    border-bottom: 1px solid var(--border-strong);
   }
 
   .notes {
     line-height: var(--leading-normal);
-    resize: vertical;
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -277,10 +252,6 @@
      so the header is only the badge. Fields a finger can hit. */
   :global([data-phone]) .titlefield {
     min-height: 44px;
-  }
-  :global([data-phone]) .timefield input {
-    height: 44px;
-    font-size: var(--text-md);
   }
   :global([data-phone]) .notes {
     font-size: var(--text-md);

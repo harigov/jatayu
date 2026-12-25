@@ -51,6 +51,19 @@
           <span class="badge"><Icon name="sparkle" size={12} /> Suggested note</span>
           <h1 class="title">{note.title || 'Untitled note'}</h1>
           {#if proposal.why}<p class="why">{proposal.why}</p>{/if}
+          <div class="answers">
+            <button class="btn btn-outline btn-sm" disabled={busy} onclick={accept}>Accept</button>
+            <button
+              class="btn btn-sm"
+              disabled={busy}
+              data-menu-trigger
+              aria-haspopup="menu"
+              aria-expanded={choosing}
+              onclick={toggleReasons}
+            >
+              Dismiss
+            </button>
+          </div>
           {#if note.tags.length > 0}
             <div class="tags">
               {#each note.tags as tag (tag)}<span class="chip">{tag}</span>{/each}
@@ -68,24 +81,8 @@
           <p class="body">Nothing written yet.</p>
         {/each}
         <p class="wordcount">{plural(text.split(/\s+/).filter(Boolean).length, 'word')}</p>
-        <p class="accepts">Accept to save it. You can edit it after.</p>
       </div>
     </div>
-
-    <footer class="status">
-      <span class="spacer"></span>
-      <button
-        class="btn"
-        disabled={busy}
-        data-menu-trigger
-        aria-haspopup="menu"
-        aria-expanded={choosing}
-        onclick={toggleReasons}
-      >
-        Dismiss
-      </button>
-      <button class="btn btn-outline" disabled={busy} onclick={accept}>Accept</button>
-    </footer>
   </div>
 {/if}
 
@@ -101,10 +98,10 @@
   .canvas {
     flex: 1;
   }
+  /* On the same edge as the note it would become. */
   .page {
-    max-width: calc(var(--measure) + var(--sp-8) * 2);
-    margin: 0 auto;
-    padding: var(--sp-10) var(--sp-8) 30vh;
+    max-width: calc(var(--measure) + var(--sp-4) * 2);
+    padding: var(--sp-6) var(--sp-4) 30vh;
   }
 
   .head {
@@ -160,27 +157,15 @@
   .body + .body {
     margin-top: var(--sp-3);
   }
-  .accepts {
-    margin-top: var(--sp-1);
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
+  .answers {
+    display: flex;
+    gap: var(--sp-2);
+    margin-top: var(--sp-3);
   }
   .wordcount {
     margin-top: var(--sp-4);
     font-size: var(--text-xs);
     color: var(--fg-subtle);
-  }
-
-  .status {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    height: 52px;
-    padding: 0 var(--fab-clear) 0 var(--sp-4);
-    flex: none;
-  }
-  .status .spacer {
-    flex: 1;
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
@@ -189,17 +174,10 @@
     padding: var(--sp-3) var(--sp-4) var(--sp-8);
   }
   :global([data-phone]) .badge,
-  :global([data-phone]) .accepts,
   :global([data-phone]) .wordcount {
     font-size: var(--text-sm);
   }
-  /* The bar of apps floats over the foot of the page, and the two answers
-     have to stand clear of it. */
-  :global([data-phone]) .status {
-    height: auto;
-    padding: var(--sp-2) var(--sp-4) var(--bar-clear);
-  }
-  :global([data-phone]) .status .btn {
+  :global([data-phone]) .answers .btn {
     height: 44px;
   }
 </style>

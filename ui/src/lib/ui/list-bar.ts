@@ -22,8 +22,11 @@ export interface ListBarView {
   icon?: IconName
   /** How many are under it. A string is drawn as it is ("99+"). */
   count?: number | string
-  /** The count in the accent: something under it is new. */
+  /** The count in the accent: something under it is new. With no count, a
+   *  dot on a view that is not open. */
   fresh?: boolean
+  /** Said on hover and to a screen reader in place of the label. */
+  title?: string
   /** Something for this view is being made (a brief being written). */
   busy?: boolean
   /** A colour of its own, as a dot before the label: a shelf's. */
@@ -157,7 +160,8 @@ export function barActions(spec: ListBarSpec): TopBarAction[] {
  *  filters in force said under it. */
 export function toTopBar(spec: ListBarSpec): TopBarSpec {
   const views = spec.views && spec.views.length > 1 ? spec.views : null
-  const active = spec.active?.map((a) => a.label) ?? []
+  // A filter the title already says (Favorites) is not said again.
+  const active = spec.active?.map((a) => a.label).filter((label) => label !== spec.title) ?? []
   const today = spec.step?.today
   return {
     title: spec.title,

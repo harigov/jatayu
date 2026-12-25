@@ -92,15 +92,19 @@
     PropValue,
   } from '../../lib/types'
   import FileThumb from './FileThumb.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import PhoneBack from '../ui/PhoneBack.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { asMenuItem, type TopBarAction } from '../../lib/ui/topbar'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import DetailShell from '../ui/DetailShell.svelte'
+  import DateField from '../ui/DateField.svelte'
+  import Prop from '../ui/Prop.svelte'
+  import { stackSize } from '../../lib/files/photos'
 
   interface Props {
     /** Closes the panel; absent, closing stops describing the file. */
@@ -132,8 +136,8 @@
   inTopBar(() =>
     bar && file
       ? {
-          title: KIND_LABELS[file.kind],
-          detail: formatSize(file.size),
+          title: file.name,
+          detail: `${KIND_LABELS[file.kind]} · ${formatSize(file.size)}`,
           back: { label: 'the list', run: close },
         }
       : null,
@@ -220,29 +224,36 @@
   let naming = $state(false)
   let albumName = $state('')
 
+  /** The albums it is not in, and a new one. */
+  function albumItems(f: FileEntry): MenuItem[] {
+    const inside = new Set((detail?.albums ?? []).map((a) => a.id))
+    return tidyMenu([
+      ...files.albums
+        .filter((a) => !inside.has(a.album.id))
+        .map((a): MenuItem => ({
+          label: a.album.name,
+          run: () => files.addToAlbum(a.album.id, [f.id]),
+        })),
+      files.albums.some((a) => !inside.has(a.album.id)) && SEP,
+      {
+        label: 'New album…',
+        run: () => {
+          albumName = ''
+          naming = true
+        },
+      },
+    ])
+  }
+
+  // Wanted before the pane's menu is raised, which is made at once.
+  $effect(() => {
+    if (file?.id) void filesUi.ensureAlbums()
+  })
+
   async function albumMenu(e: MouseEvent, f: FileEntry) {
     const button = e.currentTarget as HTMLElement
-    const inside = new Set((detail?.albums ?? []).map((a) => a.id))
     await filesUi.ensureAlbums()
-    menuUnder(
-      button,
-      tidyMenu([
-        ...files.albums
-          .filter((a) => !inside.has(a.album.id))
-          .map((a): MenuItem => ({
-            label: a.album.name,
-            run: () => files.addToAlbum(a.album.id, [f.id]),
-          })),
-        files.albums.some((a) => !inside.has(a.album.id)) && SEP,
-        {
-          label: 'New album…',
-          run: () => {
-            albumName = ''
-            naming = true
-          },
-        },
-      ]),
-    )
+    menuUnder(button, albumItems(f))
   }
 
   function makeAlbum(f: FileEntry) {
@@ -713,6 +724,13 @@
         icon: 'download',
         run: () => void files.exportFiles([f.id]),
       },
+      !locked && { id: 'tag', label: 'Tag…', icon: 'tag', run: tag },
+      !locked && {
+        id: 'album',
+        label: 'Add to album',
+        icon: 'image',
+        menu: () => albumItems(f),
+      },
     ]
     const more: (TopBarAction | false)[] = [
       readable &&
@@ -739,13 +757,51 @@
           icon: 'lock' as const,
           run: () => void files.setEncrypted(f.id, f.storage.kind !== 'sealed'),
         },
+      !locked &&
+        openAlbum !== null && {
+          id: 'cover',
+          label: 'Set as the album’s cover',
+          icon: 'pin' as const,
+          run: () => void files.setAlbumCover(openAlbum, f.id),
+        },
+      !locked &&
+        (files.view === 'photos' || files.view === 'albums') &&
+        (!!f.stack || stackSize(f, files.page?.stackCounts) > 0) && {
+          id: 'unstack',
+          label: 'Unstack',
+          icon: 'layers' as const,
+          run: () => void files.unstack([f.id]),
+        },
     ]
     return { main, actions, more: more.filter((a): a is TopBarAction => a !== false) }
   })
 
+  /** The album on screen, when the file is being looked at in one. */
+  const openAlbum = $derived(
+    files.view === 'albums' && files.album !== null
+      ? (files.albums.find((v) => v.album.id === files.album)?.album ?? null)
+      : null,
+  )
+
+  function tag(): void {
+    if (!file) return
+    const id = file.id
+    filesUi.askName({
+      title: 'Tag this file',
+      label: 'Tags, separated by commas',
+      confirm: 'Add',
+      run: (text) => files.update([id], { addTags: parseWords(text) }),
+    })
+  }
+
+  // The rail's pane is its one row: the way to close it and what can be done.
+  // It names nothing, because the name is the first field under it and a rail
+  // has no room for both. The viewer's panel and a phone's page have their own
+  // head.
   const paneSpec = $derived<ActionPaneSpec | null>(
-    kit
+    kit && file
       ? {
+          back: bar || phone.on ? undefined : { label: 'Close the details', run: close },
           main: kit.main,
           voice: askByVoice(),
           actions: kit.actions,
@@ -754,13 +810,15 @@
       : null,
   )
 
+  /** Actions the viewer's panel has another place for. */
+  const elsewhere = ['favourite', 'move', 'rename', 'open', 'share', 'export', 'tag', 'album']
   /** What the viewer's panel draws as buttons: all but what its own dock,
-   *  its name field or its being open already do. */
+   *  its fields or its being open already do. Its albums and tags are fields
+   *  there too, and a dialog asked from a button would open under the viewer. */
   const viewerActions = $derived(
     kit
       ? [...kit.actions, ...kit.more, kit.main.id === 'read' && kit.main].filter(
-          (a): a is TopBarAction =>
-            !!a && !['favourite', 'move', 'rename', 'open', 'share', 'export'].includes(a.id),
+          (a): a is TopBarAction => !!a && !elsewhere.includes(a.id),
         )
       : [],
   )
@@ -769,7 +827,7 @@
 {#if detail && file}
   {@const f = file}
   <aside class="detail" aria-label="File">
-    {#if !bar}
+    {#if !bar && (inViewer || phone.on)}
       <div class="top">
         <PhoneBack onclick={close} />
         <span class="when">{KIND_LABELS[f.kind]} · {formatSize(f.size)}</span>
@@ -830,6 +888,7 @@
             <div
               class="stars"
               role="radiogroup"
+              tabindex="-1"
               aria-labelledby="{uid}-rating"
               onmouseleave={() => (hovered = 0)}
             >
@@ -1034,7 +1093,7 @@
           <section>
             <span class="field-label">Custom fields</span>
             {#if properties.length > 0}
-              <ul class="props">
+              <ul class="custom">
                 {#each properties as [key, value] (key)}
                   {@const own = key.startsWith('user.')}
                   <li>
@@ -1048,18 +1107,23 @@
                             aria-label={key}
                             onchange={(e) => editProperty(f, key, value, e.currentTarget)}
                           />
+                        {:else if value.type === 'date'}
+                          <DateField
+                            class="field"
+                            label={key}
+                            value={value.value.slice(0, 10)}
+                            required
+                            onchange={(iso: string) => {
+                              const next = propFromText('date', iso)
+                              if (next) setProperty(f, key, next)
+                            }}
+                          />
                         {:else}
                           <input
                             class="field small"
-                            type={value.type === 'number'
-                              ? 'number'
-                              : value.type === 'date'
-                                ? 'date'
-                                : 'text'}
+                            type={value.type === 'number' ? 'number' : 'text'}
                             step={value.type === 'number' ? 'any' : undefined}
-                            value={value.type === 'date'
-                              ? value.value.slice(0, 10)
-                              : propText(value)}
+                            value={propText(value)}
                             placeholder={value.type === 'list' ? 'a, b, c' : ''}
                             aria-label={key}
                             autocomplete="off"
@@ -1068,7 +1132,7 @@
                           />
                         {/if}
                         <select
-                          class="ptype"
+                          class="field small ptype"
                           aria-label="Type of {key}"
                           value={value.type}
                           onchange={(e) =>
@@ -1115,7 +1179,16 @@
                     autocomplete="off"
                     spellcheck="false"
                   />
-                  <select class="ptype" bind:value={newType} aria-label="Type">
+                  <select
+                    class="field small ptype"
+                    bind:value={newType}
+                    aria-label="Type"
+                    onchange={(e) => {
+                      // What was typed for the old type must not come along unseen.
+                      const type = e.currentTarget.value as PropValue['type']
+                      if (type === 'bool' || !propFromText(type, newText)) newText = ''
+                    }}
+                  >
                     {#each PROP_TYPES as t (t.id)}
                       <option value={t.id}>{t.label}</option>
                     {/each}
@@ -1126,12 +1199,15 @@
                     <input type="checkbox" bind:checked={newFlag} />
                     <span><b>Yes</b></span>
                   </label>
+                {:else if newType === 'date'}
+                  <DateField class="field" label="Property value" bind:value={newText} />
                 {:else}
                   <input
                     class="field small"
-                    type={newType === 'number' ? 'number' : newType === 'date' ? 'date' : 'text'}
+                    type={newType === 'number' ? 'number' : 'text'}
                     step={newType === 'number' ? 'any' : undefined}
-                    bind:value={newText}
+                    value={newText}
+                    oninput={(e) => (newText = e.currentTarget.value)}
                     placeholder={newType === 'list' ? 'a, b, c' : 'Value'}
                     aria-label="Property value"
                     autocomplete="off"
@@ -1154,63 +1230,61 @@
 
           <section>
             <span class="field-label">Details</span>
-            <dl class="facts">
-              <dt>Type</dt>
-              <dd>{KIND_LABELS[f.kind]}<span class="faint"> · {f.mime || 'unknown'}</span></dd>
-              <dt>Size</dt>
-              <dd title="{f.size.toLocaleString()} bytes">{formatSize(f.size)}</dd>
+            <div class="props">
+              <Prop label="Type">
+                <span>{KIND_LABELS[f.kind]}<span class="faint"> · {f.mime || 'unknown'}</span></span
+                >
+              </Prop>
+              <Prop label="Size">
+                <span title="{f.size.toLocaleString()} bytes">{formatSize(f.size)}</span>
+              </Prop>
               {#if f.media.width && f.media.height}
-                <dt>Dimensions</dt>
-                <dd>{f.media.width} × {f.media.height}</dd>
+                <Prop label="Dimensions"><span>{f.media.width} × {f.media.height}</span></Prop>
               {/if}
               {#if f.media.durationMs}
-                <dt>Length</dt>
-                <dd>{formatDuration(f.media.durationMs)}</dd>
+                <Prop label="Length"><span>{formatDuration(f.media.durationMs)}</span></Prop>
               {/if}
               {#if f.media.pages}
-                <dt>Pages</dt>
-                <dd>{f.media.pages}</dd>
+                <Prop label="Pages"><span>{f.media.pages}</span></Prop>
               {/if}
               {#if f.media.codec}
-                <dt>Format</dt>
-                <dd>{f.media.codec}</dd>
+                <Prop label="Format"><span>{f.media.codec}</span></Prop>
               {/if}
               {#if taken(f.media)}
-                <dt>Taken</dt>
-                <dd>{taken(f.media)}</dd>
+                <Prop label="Taken"><span>{taken(f.media)}</span></Prop>
               {/if}
-              <dt>Modified</dt>
-              <dd title={new Date(f.modifiedAt).toLocaleString()}>{relativeTime(f.modifiedAt)}</dd>
-              <dt>Added</dt>
-              <dd title={new Date(f.addedAt).toLocaleString()}>{relativeTime(f.addedAt)}</dd>
-              <dt>From</dt>
-              <dd>{ORIGIN_LABELS[f.origin]}</dd>
-              <dt>Where</dt>
-              <dd class="path">{where(f)}</dd>
-            </dl>
+              <Prop label="Modified">
+                <span title={new Date(f.modifiedAt).toLocaleString()}
+                  >{relativeTime(f.modifiedAt)}</span
+                >
+              </Prop>
+              <Prop label="Added">
+                <span title={new Date(f.addedAt).toLocaleString()}>{relativeTime(f.addedAt)}</span>
+              </Prop>
+              <Prop label="From"><span>{ORIGIN_LABELS[f.origin]}</span></Prop>
+              <Prop label="Where"><span class="path">{where(f)}</span></Prop>
+            </div>
           </section>
 
           {#if camera(f.media) || f.media.lens || exposure(f.media) || f.media.focalLengthMm}
             <section>
               <span class="field-label">Camera</span>
-              <dl class="facts">
+              <div class="props">
                 {#if camera(f.media)}
-                  <dt>Camera</dt>
-                  <dd>{camera(f.media)}</dd>
+                  <Prop label="Camera"><span>{camera(f.media)}</span></Prop>
                 {/if}
                 {#if f.media.lens}
-                  <dt>Lens</dt>
-                  <dd>{f.media.lens}</dd>
+                  <Prop label="Lens"><span>{f.media.lens}</span></Prop>
                 {/if}
                 {#if exposure(f.media)}
-                  <dt>Exposure</dt>
-                  <dd>{exposure(f.media)}</dd>
+                  <Prop label="Exposure"><span>{exposure(f.media)}</span></Prop>
                 {/if}
                 {#if f.media.focalLengthMm}
-                  <dt>Focal length</dt>
-                  <dd>{+f.media.focalLengthMm.toFixed(1)} mm</dd>
+                  <Prop label="Focal length">
+                    <span>{+f.media.focalLengthMm.toFixed(1)} mm</span>
+                  </Prop>
                 {/if}
-              </dl>
+              </div>
             </section>
           {/if}
 
@@ -1218,7 +1292,9 @@
             <section>
               <span class="field-label">Location</span>
               <p class="gps">{gpsText(f.media.gps)}</p>
-              <button class="link" onclick={() => void showMap(f)}>Open in OpenStreetMap</button>
+              <button class="btn btn-sm btn-outline map" onclick={() => void showMap(f)}>
+                Open in OpenStreetMap
+              </button>
             </section>
           {/if}
 
@@ -1417,7 +1493,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 var(--sp-4) calc(var(--sp-8) + var(--fab-clear));
+    padding: var(--sp-4) var(--sp-4) calc(var(--sp-8) + var(--fab-clear));
     display: flex;
     flex-direction: column;
     gap: var(--sp-5);
@@ -1469,7 +1545,6 @@
   }
   .note-field {
     font-size: var(--text-sm);
-    resize: vertical;
   }
   .hint {
     margin: 2px 0 0;
@@ -1668,7 +1743,7 @@
     min-width: 0;
   }
 
-  .props {
+  .custom {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
@@ -1676,7 +1751,7 @@
     padding: 0;
     list-style: none;
   }
-  .props li {
+  .custom li {
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -1710,15 +1785,9 @@
     flex: none;
     accent-color: var(--accent);
   }
-  .ptype {
+  .field.ptype {
     flex: none;
-    height: var(--ctl);
-    padding: 0 var(--sp-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
-    font-size: var(--text-xs);
-    color: var(--fg-muted);
+    width: auto;
   }
   .newprop {
     display: flex;
@@ -1748,28 +1817,17 @@
     margin: 0;
   }
 
-  .facts {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    gap: 4px var(--sp-3);
-    margin: 0;
-    font-size: var(--text-sm);
-  }
-  .facts dt {
-    color: var(--fg-subtle);
-  }
-  .facts dd {
-    margin: 0;
-    color: var(--fg);
-    overflow-wrap: anywhere;
-    user-select: text;
-  }
   .faint {
     color: var(--fg-subtle);
   }
   .path {
+    overflow-wrap: anywhere;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
+    user-select: text;
+  }
+  .map {
+    align-self: flex-start;
   }
   .gps {
     margin: 0;
@@ -1843,8 +1901,7 @@
   :global([data-phone]) .body {
     padding: var(--sp-2) var(--sp-4) calc(var(--safe-bottom) + var(--fab-clear));
   }
-  :global([data-phone]) .field.small,
-  :global([data-phone]) .ptype {
+  :global([data-phone]) .field.small {
     height: 44px;
   }
   /* The five stars, a finger each, are a line of their own on a narrow one. */

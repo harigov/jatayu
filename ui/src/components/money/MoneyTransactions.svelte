@@ -3,7 +3,7 @@
   // searched from the bar at the top of the window.
   //
   // Rows are calm and dense, because a month is a couple of hundred of them:
-  // the date, who it was, its category as a small chip, the account when the
+  // a heading for each day, then who it was, its category, the account when the
   // list is not already one account's, and the amount on the right in
   // tabular figures so the column reads down. A pending one says so; one left
   // out of reports is dimmed and its amount struck through.
@@ -22,9 +22,8 @@
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { untrack } from 'svelte'
   import { money } from '../../lib/money/money.svelte'
-  import { formatMoney, parseMoney, shownPayee } from '../../lib/money/money'
-  import { dateFormat } from '../../lib/format'
-  import { todayIso } from '../../lib/time'
+  import { formatMoney, parseMoney, payeeName } from '../../lib/money/money'
+  import { friendlyDate } from '../../lib/format'
   import { focusOnMount } from '../../lib/ui/focus'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
@@ -34,6 +33,7 @@
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { MoneyCategoryId, NewTxn, Txn } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import DetailShell from '../ui/DetailShell.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -74,26 +74,30 @@
 
   // ── Rows ────────────────────────────────────────────────────────────
 
-  const dayFormat = dateFormat({ month: 'short', day: 'numeric' })
-  const yearFormat = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' })
-  const thisYear = $derived(todayIso().slice(0, 4))
+  type Line = { id: string; day: string } | { id: string; txn: Txn }
 
-  function rowDate(t: Txn): string {
-    // Over every month, "Dec 15" is not a day: last year's says its year.
-    const format = money.everyMonth && t.date.slice(0, 4) !== thisYear ? yearFormat : dayFormat
-    return format.format(new Date(`${t.date}T00:00:00`))
-  }
+  /** The rows as they are drawn: each day's under its name. */
+  const lines = $derived.by(() => {
+    const out: Line[] = []
+    let day = ''
+    for (const t of rows) {
+      if (t.date !== day) {
+        day = t.date
+        out.push({ id: `day:${day}`, day })
+      }
+      out.push({ id: t.id, txn: t })
+    }
+    return out
+  })
 
-  function rowKey(t: Txn): string {
-    return t.id
-  }
+  const picking = $derived(money.selected.length > 0 || money.selecting)
 
   function clickRow(e: MouseEvent, t: Txn) {
     if (e.shiftKey) money.toggleSelect(t.id, true)
     else if (e.ctrlKey || e.metaKey) money.toggleSelect(t.id)
     // Once anything is ticked a tap ticks another, as in any list of things
     // to choose; with nothing ticked it opens the row over the list.
-    else if (phone.on && money.selected.length > 0) money.toggleSelect(t.id)
+    else if (phone.on && picking) money.toggleSelect(t.id)
     else {
       money.open(money.openId === t.id ? null : t.id)
       if (money.openId !== null) details.open('money')
@@ -205,10 +209,11 @@
   })
 
   inTopBar(() =>
-    money.selected.length === 0
+    !picking
       ? null
       : {
-          title: `${money.selected.length} selected`,
+          title:
+            money.selected.length > 0 ? `${money.selected.length} selected` : 'Select transactions',
           back: { label: 'Transactions', run: () => money.clearSelection() },
         },
   )
@@ -282,7 +287,7 @@
   }
 </script>
 
-<section class="list" style:--tint={money.accent}>
+<section class="list" class:picking style:--tint={money.accent}>
   <!-- A phone has this in its top bar: `MoneyView`. -->
   <ListBar {spec} />
   <DetailShell spec={money.selected.length > 0 && ticked} label="Actions for selected transactions">
@@ -316,13 +321,17 @@
         use:pullToRefresh={{ refresh: () => money.syncNow() }}
       >
         <VirtualList
-          items={rows}
-          getKey={rowKey}
+          items={lines}
+          getKey={(line: Line) => line.id}
           selectedId={money.openId}
           onEndReached={() => void money.loadMore()}
         >
-          {#snippet children(t: Txn)}
-            {@render txnRow(t)}
+          {#snippet children(line: Line)}
+            {#if 'txn' in line}
+              {@render txnRow(line.txn)}
+            {:else if 'day' in line}
+              <h2 class="day">{friendlyDate(line.day)}</h2>
+            {/if}
           {/snippet}
         </VirtualList>
         {#if money.page?.nextOffset != null}
@@ -339,7 +348,7 @@
   {@const isPicked = picked.has(t.id)}
   {@const category = money.categoryById(t.category)}
   {@const account = money.accountFilter ? null : money.accountById(t.accountId)}
-  {@const name = shownPayee(t) || 'No payee'}
+  {@const name = payeeName(t)}
   <div
     class="row list-row"
     class:sel={money.openId === t.id}
@@ -364,7 +373,6 @@
       onclick={(e) => clickRow(e, t)}
       oncontextmenu={(e) => menu.show(e, rowMenu(t))}
     >
-      <span class="date" class:dated={money.everyMonth}>{rowDate(t)}</span>
       <span class="who">
         <span class="payee">{name}</span>
         {#if t.pending}<span class="pending">Pending</span>{/if}
@@ -373,12 +381,11 @@
       </span>
       {#if category}
         <span class="chip" title={category.name}>
-          <span class="dot" style:background={category.color || 'var(--fg-faint)'}></span>
+          {#if category.color}<span class="dot" style:background={category.color}></span>{/if}
           <span class="chip-name">{category.name}</span>
         </span>
       {:else}
         <span class="chip none">
-          <span class="dot empty"></span>
           <span class="chip-name">No category</span>
         </span>
       {/if}
@@ -431,7 +438,12 @@
       <div class="pair">
         <div>
           <label class="field-label" for="new-date">Date</label>
-          <input id="new-date" class="field" type="date" bind:value={newDate} />
+          <DateField
+            id="new-date"
+            value={newDate}
+            onchange={(day: string) => (newDate = day)}
+            required
+          />
         </div>
         <div>
           <label class="field-label" for="new-amount">Amount</label>
@@ -512,7 +524,15 @@
   .txn-rows {
     flex: 1;
     min-height: 0;
-    padding-bottom: var(--sp-6);
+    padding-bottom: var(--fab-clear);
+  }
+  /* Under the title, at the pane's own margin. */
+  .day {
+    margin: 0;
+    padding: var(--sp-4) var(--sp-4) var(--sp-1);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
   }
   .load-more {
     width: 100%;
@@ -548,7 +568,7 @@
     place-items: center;
     width: 16px;
     height: 16px;
-    margin-left: var(--sp-3);
+    margin-left: var(--sp-2);
     border: 1px solid var(--border-strong);
     border-radius: 4px;
     color: var(--fg-on-accent);
@@ -562,7 +582,7 @@
   .row:hover .tickbox,
   .row.picked .tickbox,
   .tickbox:focus-visible,
-  .list:has(.row.picked) .tickbox {
+  .list.picking .tickbox {
     opacity: 1;
   }
   .row.picked .tickbox {
@@ -576,21 +596,10 @@
     display: flex;
     align-items: center;
     gap: var(--sp-3);
-    padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-3);
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
     text-align: left;
     color: var(--fg);
     font-size: var(--text-base);
-  }
-  .date {
-    flex: none;
-    width: 3.6em;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    font-variant-numeric: tabular-nums;
-  }
-  /* Room for a year. */
-  .date.dated {
-    width: 6.6em;
   }
   .who {
     flex: 1 1 0;
@@ -642,13 +651,9 @@
     height: 8px;
     border-radius: 50%;
   }
-  .dot.empty {
-    border: 1px solid var(--border-strong);
-  }
   .acct {
     flex: none;
-    /* Grows with the row where there is room, as the list is a container. */
-    max-width: clamp(120px, 14cqw, 220px);
+    max-width: 220px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -661,9 +666,9 @@
     text-align: right;
   }
 
-  /* A narrow pane keeps the date, the payee and the amount; the chip and the
-     account are what can be read in the rail. */
-  @container (max-width: 520px) {
+  /* A narrow pane keeps the payee, the category and the amount; the account
+     can be read in the rail. */
+  @container (max-width: 640px) {
     .acct {
       display: none;
     }
@@ -702,19 +707,16 @@
     color: var(--fg-muted);
     cursor: pointer;
   }
-  .direction input {
-    accent-color: var(--accent);
-  }
   .error {
     margin-top: var(--sp-3);
   }
 
   /* ── A phone ──────────────────────────────────────────────────────────
      A row is two lines: who it was, with the amount at the far end, and
-     under that the day, the category and the account. The box that ticks it
-     is a finger's size, always shown. */
-  :global([data-phone]) .txn-rows {
-    padding-bottom: var(--fab-clear);
+     under that the category. The box that ticks it is a finger's size, and is
+     there only while picking. */
+  :global([data-phone]) .list:not(.picking) .tickbox {
+    display: none;
   }
   :global([data-phone]) .row {
     min-height: 64px;
@@ -752,34 +754,27 @@
 
   :global([data-phone]) .main {
     display: grid;
-    grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      'who  who  who  amt'
-      'date chip acct amt';
+      'who  amt'
+      'chip amt';
     align-items: center;
-    gap: 2px var(--sp-2);
-    padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-1);
+    gap: 2px var(--sp-3);
+    padding: var(--sp-2);
   }
   :global([data-phone]) .who {
     grid-area: who;
     font-weight: 500;
   }
-  :global([data-phone]) .date {
-    grid-area: date;
-    width: auto;
-  }
   :global([data-phone]) .chip {
     grid-area: chip;
+    justify-self: start;
     max-width: 100%;
     min-width: 0;
     font-size: var(--text-sm);
   }
   :global([data-phone]) .acct {
-    display: block;
-    grid-area: acct;
-    max-width: none;
-    min-width: 0;
-    font-size: var(--text-sm);
+    display: none;
   }
   :global([data-phone]) .pending {
     font-size: var(--text-sm);

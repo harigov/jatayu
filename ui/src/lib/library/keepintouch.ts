@@ -42,10 +42,10 @@ export function span(days: number): string {
   return unit(Math.floor(n / 30), 'month')
 }
 
-/** Where somebody stands: "Due today", "2 weeks overdue", "Due in 4 days". */
+/** Where somebody stands: "Due today", "2 weeks late", "Due in 4 days". */
 export function lateness(p: Pick<PersonDue, 'daysOver'>): string {
   if (p.daysOver === 0) return 'Due today'
-  if (p.daysOver > 0) return `${span(p.daysOver)} overdue`
+  if (p.daysOver > 0) return `${span(p.daysOver)} late`
   return `Due in ${span(-p.daysOver)}`
 }
 

@@ -16,7 +16,7 @@
 
   import { PERMISSIONS } from '../../lib/accounts/accounts'
   import type { AgentCallerKind, AgentMailAccess } from '../../lib/types'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
 
   let {
     assistantAccess,

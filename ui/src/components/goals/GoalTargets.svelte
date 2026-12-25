@@ -560,7 +560,7 @@
     </div>
   </div>
 {:else if mine.length > 0 && tracking.enabled && !editing}
-  <button class="more" disabled={!writable} onclick={startAdding}>
+  <button class="btn btn-sm more" disabled={!writable} onclick={startAdding}>
     <Icon name="plus" size={13} /> Add a target
   </button>
 {/if}
@@ -633,15 +633,7 @@
     gap: var(--sp-2);
   }
   .more {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    height: var(--ctl-sm);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  .more:hover {
-    color: var(--fg);
+    align-self: flex-start;
   }
 
   :global([data-phone]) .field {

@@ -16,6 +16,9 @@
   import DetailShell from '../ui/DetailShell.svelte'
   import Icon from '../ui/Icon.svelte'
   import PurposeField from '../goals/PurposeField.svelte'
+  import Prop from '../ui/Prop.svelte'
+  import DateField from '../ui/DateField.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import { PRIORITIES, TASK_STATUSES } from '../../lib/types'
   import type { DeclineReason, Priority, Purpose, Task, TaskStatus } from '../../lib/types'
   import { STATUS_LABELS, PRIORITY_LABELS } from '../../lib/todo/labels'
@@ -124,85 +127,85 @@
           oninput={(e) => patch({ title: e.currentTarget.value })}
         ></textarea>
 
-        <div class="grid">
-          <label class="lab" for="pd-status">Status</label>
-          <select
-            id="pd-status"
-            class="pick field-quiet"
-            value={draft.status}
-            onchange={(e) => patch({ status: e.currentTarget.value as TaskStatus })}
-          >
-            {#each TASK_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
-          </select>
+        <div class="props">
+          <Prop label="Status" for="pd-status">
+            <select
+              id="pd-status"
+              class="field-quiet"
+              value={draft.status}
+              onchange={(e) => patch({ status: e.currentTarget.value as TaskStatus })}
+            >
+              {#each TASK_STATUSES as s (s)}<option value={s}>{STATUS_LABELS[s]}</option>{/each}
+            </select>
+          </Prop>
 
-          <label class="lab" for="pd-priority">Priority</label>
-          <select
-            id="pd-priority"
-            class="pick field-quiet"
-            value={draft.priority}
-            onchange={(e) => patch({ priority: e.currentTarget.value as Priority })}
-          >
-            {#each PRIORITIES as p (p)}
-              <option value={p}>{PRIORITY_LABELS[p]}</option>
-            {/each}
-          </select>
+          <Prop label="Priority" for="pd-priority">
+            <select
+              id="pd-priority"
+              class="field-quiet"
+              value={draft.priority}
+              onchange={(e) => patch({ priority: e.currentTarget.value as Priority })}
+            >
+              {#each PRIORITIES as p (p)}
+                <option value={p}>{PRIORITY_LABELS[p]}</option>
+              {/each}
+            </select>
+          </Prop>
 
-          <label class="lab" for="pd-project">Project</label>
-          <select
-            id="pd-project"
-            class="pick field-quiet"
-            value={draft.projectId ?? ''}
-            onchange={(e) => patch({ projectId: e.currentTarget.value || null })}
-          >
-            <option value="">Inbox</option>
-            {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-          </select>
+          <Prop label="Project" for="pd-project">
+            <select
+              id="pd-project"
+              class="field-quiet"
+              value={draft.projectId ?? ''}
+              onchange={(e) => patch({ projectId: e.currentTarget.value || null })}
+            >
+              <option value="">Inbox</option>
+              {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+            </select>
+          </Prop>
 
-          <label class="lab" for="pd-due">Due</label>
-          <div class="pair">
-            <input
-              id="pd-due"
-              class="pick field-quiet"
-              type="date"
-              value={draft.dueDate ?? ''}
-              onchange={(e) =>
-                patch({
-                  dueDate: e.currentTarget.value || null,
-                  dueTime: e.currentTarget.value ? draft?.dueTime : null,
-                })}
-            />
-            <input
-              class="pick time field-quiet"
-              type="time"
-              aria-label="Due time"
-              disabled={!draft.dueDate}
-              value={draft.dueTime?.slice(0, 5) ?? ''}
-              onchange={(e) =>
-                patch({ dueTime: e.currentTarget.value ? `${e.currentTarget.value}:00` : null })}
-            />
-          </div>
+          <Prop label="Due" for="pd-due">
+            <div class="pair">
+              <DateField
+                id="pd-due"
+                class="field-quiet"
+                label="Due date"
+                value={draft.dueDate ?? ''}
+                onchange={(iso: string) =>
+                  patch({ dueDate: iso || null, dueTime: iso ? draft?.dueTime : null })}
+              />
+              {#if draft.dueDate}
+                <div class="time">
+                  <TimeField
+                    class="field-quiet"
+                    label="Due time"
+                    value={draft.dueTime?.slice(0, 5) ?? ''}
+                    onchange={(hhmm) => patch({ dueTime: hhmm ? `${hhmm}:00` : null })}
+                  />
+                </div>
+              {/if}
+            </div>
+          </Prop>
 
-          <label class="lab" for="pd-estimate">Estimate</label>
-          <div class="pair">
-            <input
-              id="pd-estimate"
-              class="pick field-quiet"
-              type="number"
-              min="0"
-              step="15"
-              placeholder="Minutes"
-              value={draft.estimateMinutes ?? ''}
-              onchange={(e) => patch({ estimateMinutes: minutesFrom(e.currentTarget.value) })}
-            />
-            <span class="unit">
-              {draft.estimateMinutes ? formatMinutes(draft.estimateMinutes) : 'minutes'}
-            </span>
-          </div>
+          <Prop label="Estimate" for="pd-estimate">
+            <div class="pair">
+              <input
+                id="pd-estimate"
+                class="field-quiet minutes"
+                type="number"
+                min="0"
+                step="15"
+                placeholder="Minutes"
+                value={draft.estimateMinutes ?? ''}
+                onchange={(e) => patch({ estimateMinutes: minutesFrom(e.currentTarget.value) })}
+              />
+              <span class="unit">
+                {(draft.estimateMinutes ?? 0) < 60 ? 'min' : formatMinutes(draft.estimateMinutes!)}
+              </span>
+            </div>
+          </Prop>
 
-          <label class="lab" for="pd-purpose" title="The goal or area this is for"
-            >Goal or area</label
-          >
-          <div id="pd-purpose">
+          <Prop label="Goal or area">
             <PurposeField
               value={draft.purpose}
               onchange={(purpose: Purpose | null) => patch({ purpose })}
@@ -210,30 +213,29 @@
                 ? 'Same as the project'
                 : 'No goal or area'}
             />
-          </div>
+          </Prop>
 
           <!-- What a proposal can carry that this pane has no field for. Shown
              as read, when set, so accepting is never a surprise: it is
              carried over exactly as proposed. -->
           {#if draft.startDate}
-            <span class="lab">Start</span>
-            <span class="ro">{friendlyDate(draft.startDate)}</span>
+            <Prop label="Start"><span>{friendlyDate(draft.startDate)}</span></Prop>
           {/if}
           {#if draft.assignee === 'assistant'}
-            <span class="lab">Done by</span>
-            <span class="ro">Jatayu</span>
+            <Prop label="Done by"><span>Jatayu</span></Prop>
           {/if}
           {#if draft.remindAt}
-            <span class="lab">{draft.assignee === 'assistant' ? 'Do at' : 'Remind'}</span>
-            <span class="ro">{reminderLabel(draft.remindAt)}</span>
+            <Prop label={draft.assignee === 'assistant' ? 'Do at' : 'Remind'}>
+              <span>{reminderLabel(draft.remindAt)}</span>
+            </Prop>
           {/if}
           {#if draft.tags.length > 0}
-            <span class="lab">Tags</span>
-            <span class="ro">{draft.tags.join(', ')}</span>
+            <Prop label="Tags"><span>{draft.tags.join(', ')}</span></Prop>
           {/if}
           {#if draft.raiseWith?.length}
-            <span class="lab">Raise with</span>
-            <span class="ro">{draft.raiseWith.map((p) => p.name).join(', ')}</span>
+            <Prop label="Raise with">
+              <span>{draft.raiseWith.map((p) => p.name).join(', ')}</span>
+            </Prop>
           {/if}
         </div>
 
@@ -309,45 +311,33 @@
     outline: none;
   }
 
-  .grid {
-    display: grid;
-    grid-template-columns: 88px 1fr;
-    align-items: center;
-    gap: var(--sp-2) var(--sp-2);
+  .props {
     margin-top: var(--sp-4);
   }
-  .lab {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-  .pick {
+  .props select,
+  .props :global(.datefield) {
+    width: 100%;
     min-width: 0;
-    height: var(--ctl-sm);
-    font-size: var(--text-sm);
-  }
-  .pick:disabled {
-    opacity: 0.45;
   }
   .pair {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: var(--sp-1);
     min-width: 0;
-    align-items: center;
   }
-  /* A date and a time side by side, or one under the other when the rail is
-     too narrow to show both whole. */
-  .pair input[type='date'] {
-    flex: 1 1 140px;
+  .pair > :global(.datefield) {
+    flex: 1 1 0;
   }
-  .pair .time {
-    flex: 0 0 112px;
+  .time {
+    flex: 0 0 5rem;
   }
-  .ro {
+  .time :global(input.field-quiet) {
+    width: 100%;
     min-width: 0;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-    overflow-wrap: anywhere;
+  }
+  .minutes {
+    width: 6.5rem;
+    flex: none;
   }
   .unit {
     font-size: var(--text-xs);
@@ -382,23 +372,19 @@
     border-left: 0;
     background: var(--stage);
   }
-  :global([data-phone]) .grid {
-    grid-template-columns: 96px minmax(0, 1fr);
-    gap: var(--sp-3) var(--sp-2);
-  }
-  :global([data-phone]) .lab {
-    font-size: var(--text-base);
-  }
-  :global([data-phone]) .pick {
-    height: 44px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-md);
-  }
-  :global([data-phone]) .pair .time {
-    flex: 0 0 140px;
-  }
   :global([data-phone]) .unit {
     font-size: var(--text-sm);
+  }
+  /* A phone's values stand at the right of their rows. */
+  :global([data-phone]) .pair {
+    justify-content: flex-end;
+  }
+  :global([data-phone]) .pair > :global(.datefield) {
+    flex: 0 1 auto;
+    width: auto;
+  }
+  :global([data-phone]) .time {
+    flex: none;
   }
   :global([data-phone]) .notes {
     width: 100%;

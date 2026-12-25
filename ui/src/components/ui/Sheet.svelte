@@ -23,6 +23,7 @@
   import type { Snippet } from 'svelte'
   import { trapFocus } from '../../lib/ui/focus'
   import { closesOnBack } from '../../lib/phone/phone.svelte'
+  import { outOfSidebar } from '../../lib/ui/portal'
   import IconButton from './IconButton.svelte'
 
   let {
@@ -103,12 +104,14 @@
 <div
   class={['scrim', asks && 'asks']}
   onclick={() => scrimCloses && !locked && void onclose()}
+  use:outOfSidebar
 ></div>
 <div
   class={['sheet', size !== 'small' && size, title && 'framed', asks && 'asks', sheetClass]}
   {role}
   aria-modal="true"
   aria-label={label}
+  use:outOfSidebar
   use:trapFocus
 >
   {#if title}

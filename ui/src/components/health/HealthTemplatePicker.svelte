@@ -28,6 +28,7 @@
     TemplateChoice,
     TemplateInfo,
   } from '../../lib/types'
+  import DateField from '../ui/DateField.svelte'
   import Icon from '../ui/Icon.svelte'
 
   interface Props {
@@ -311,13 +312,9 @@
     {/if}
 
     <label class="field-label diag" for="tp-diagnosed">Diagnosed (optional)</label>
-    <input
-      id="tp-diagnosed"
-      class="field diag-field"
-      type="date"
-      max={todayIso()}
-      bind:value={diagnosed}
-    />
+    <div class="diag-field">
+      <DateField id="tp-diagnosed" max={todayIso()} bind:value={diagnosed} />
+    </div>
 
     <!-- Targets -->
     {#if targets.length > 0}
@@ -362,7 +359,8 @@
                     aria-label="At most, for {t.label}"
                   />
                 </label>
-                {#if unitOf(t)}<span class="unit">{unitOf(t)}</span>{/if}
+                <!-- Held open when empty, so the two boxes make columns. -->
+                <span class="unit of">{unitOf(t)}</span>
               </span>
             {/if}
           </li>
@@ -467,7 +465,6 @@
     {#if !phone.on}
       <div class="foot">
         <span class="grow"></span>
-        <button class="btn" onclick={back}>Back</button>
         <button class="btn btn-primary" disabled={busy} onclick={() => void add()}>
           <Icon name="plus" size={14} />
           {busy ? 'Adding…' : 'Add this condition'}
@@ -505,32 +502,28 @@
     color: var(--fg-subtle);
   }
 
+  /* Rows of the card, not cards in it: their words stand under the
+     heading's and the hover fill hangs outside. */
   .cards {
-    margin: var(--sp-2) 0 0;
+    margin: var(--sp-2) calc(-1 * var(--sp-3)) 0;
     padding: 0;
     list-style: none;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: var(--sp-3);
+  }
+  .cards li + li {
+    border-top: 1px solid var(--border);
   }
   .tcard {
     width: 100%;
-    height: 100%;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: var(--sp-1);
-    padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    padding: var(--sp-3);
+    border-radius: var(--radius-sm);
     text-align: left;
-    background: var(--bg-raised);
-    transition:
-      border-color var(--fast) var(--ease),
-      background var(--fast) var(--ease);
+    transition: background var(--fast) var(--ease);
   }
   .tcard:hover {
-    border-color: var(--border-strong);
     background: var(--bg-hover);
   }
   .tname {
@@ -544,8 +537,6 @@
     color: var(--fg-muted);
   }
   .tmeta {
-    margin-top: auto;
-    padding-top: var(--sp-2);
     font-size: var(--text-xs);
     color: var(--fg-subtle);
   }
@@ -603,7 +594,6 @@
   }
   .check input {
     margin-top: 3px;
-    accent-color: var(--accent);
   }
   .check.inline {
     flex: none;
@@ -656,6 +646,11 @@
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
+  .unit.of {
+    width: 3.5em;
+    align-self: flex-end;
+    line-height: 30px;
+  }
   .field.small {
     width: 5.5em;
     height: 30px;
@@ -704,6 +699,9 @@
   }
   :global([data-phone]) .field.small {
     height: 40px;
+  }
+  :global([data-phone]) .unit.of {
+    line-height: 40px;
   }
   :global([data-phone]) .diag-field {
     width: 100%;

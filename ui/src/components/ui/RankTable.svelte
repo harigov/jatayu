@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A ranked list, as a table: who or what, on a bar for the figure it is
+  // A ranked list, as a table: who or what, over a bar for the figure it is
   // ranked by, and the figures themselves in columns beside it.
   //
   // A table rather than a bar chart, because every row here is a name worth
@@ -105,7 +105,7 @@
               {#if row.detail}<span class="detail" title={row.detail}>{row.detail}</span>{/if}
               <!-- Decorative: the same figure is in the first column. -->
               <span
-                class="bar viz-back"
+                class="viz-rank"
                 style="width: {(row.value / ceiling) * 100}%"
                 aria-hidden="true"
               ></span>
@@ -154,7 +154,7 @@
     font-weight: 500;
   }
 
-  /* The rows stand apart by space: each has its bar behind it. */
+  /* The rows stand apart by space: each has its bar under it. */
   tbody th,
   tbody td {
     padding-bottom: 6px;
@@ -186,7 +186,6 @@
 
   .name-cell {
     position: relative;
-    isolation: isolate;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -194,7 +193,7 @@
     width: 100%;
     min-width: 0;
     min-height: 34px;
-    padding: 6px var(--sp-3);
+    padding: 6px 0 9px;
     text-align: left;
     color: inherit;
     font: inherit;
@@ -245,16 +244,6 @@
     flex: none;
     color: var(--fg-subtle);
     font-size: var(--text-xs);
-  }
-
-  /* Behind the name, from the row's left edge: a tint the words are read on,
-     never a fill they would have to be white on. */
-  .bar {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: -1;
-    min-width: 4px;
-    border-radius: var(--radius);
   }
 
   .more {

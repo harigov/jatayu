@@ -409,7 +409,9 @@ export default {
         await openAddCalendar(ctx)
         await press(ctx.page.getByRole('radio', { name: 'From an account' }))
         await ctx.settle()
-        await press(ctx.page.getByRole('radio', { name: /@gmail\.com/ }).first())
+        const account = ctx.page.getByLabel('Which account')
+        const gmail = account.locator('option', { hasText: '@gmail.com' }).first()
+        await account.selectOption((await gmail.getAttribute('value')) ?? '')
         await ctx.settle()
       },
     },

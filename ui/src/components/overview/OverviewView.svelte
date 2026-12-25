@@ -24,7 +24,8 @@
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { boardActions } from '../../lib/boards/boardbar'
   import { specOf } from '../../lib/boards/dashboard'
-  import { friendlyDate } from '../../lib/format'
+  import { dayHeading, friendlyDate } from '../../lib/format'
+  import { startOfDay } from '../../lib/time'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { overview } from '../../lib/overview/overview.svelte'
@@ -39,7 +40,6 @@
   import { currentDay } from '../../lib/today.svelte'
   import BoardGrid from '../boards/BoardGrid.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import LogReading from '../trackers/LogReading.svelte'
   import Popover from '../ui/Popover.svelte'
@@ -147,11 +147,14 @@
     ])
   }
 
+  /** The day the page is about, or the week where a card asks which. */
+  const detail = $derived(weekly && !overview.thisWeek ? weekLabel : dayHeading(startOfDay(today)))
+
   /** The bar over the grid. The week's arrows are there where a card cares
    *  which week it is. */
   const listSpec = $derived<ListBarSpec>({
     title: 'Home',
-    detail: weekly ? weekLabel : undefined,
+    detail,
     step: weekly
       ? {
           prev: { label: 'Previous week', run: () => overview.goWeek(-1) },
@@ -162,6 +165,7 @@
     main: {
       id: 'log',
       label: 'Log a habit',
+      word: 'Log',
       icon: 'check',
       shortcut: 'app:new',
       run: (e?: MouseEvent) => {
@@ -197,7 +201,13 @@
   })
 </script>
 
-<div class="overview">
+{#snippet aside()}
+  <NeedsAttention />
+  <GetMore />
+  <RecoveryOffer />
+{/snippet}
+
+<div class="overview column-page">
   <!-- A phone has this in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
     <ListBar spec={listSpec} />
@@ -225,13 +235,9 @@
     use:pullToRefresh={{ refresh }}
     oncontextmenu={(e) => menu.show(e, pageMenu())}
   >
-    <RecoveryOffer />
-    <GetMore />
-    <NeedsAttention />
-    <BoardGrid board={overview} bind:adding menu={pageMenu}>
+    <BoardGrid board={overview} bind:adding menu={pageMenu} {aside}>
       {#snippet empty()}
         <EmptyState lead="Your day on one page. Add the cards you want to see.">
-          {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
           {#snippet note()}
             Start with two or three: your brief, today’s events, tasks, mail or habits.
           {/snippet}
@@ -274,7 +280,8 @@
   .body {
     flex: 1;
     /* The cards' outer edge stands on the title's left edge (`ListBar`). */
-    padding: var(--sp-4) var(--sp-4) var(--fab-clear);
+    padding: var(--sp-2) calc(var(--page-pad) - var(--scrollbar-w)) var(--fab-clear) var(--page-pad);
+    scrollbar-gutter: stable;
   }
 
   .overview :global(.logpop) {

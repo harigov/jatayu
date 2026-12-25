@@ -15,6 +15,7 @@
   // have on screen.
 
   import type { MailProvider } from '../../lib/types'
+  import Fold from '../settings/Fold.svelte'
 
   let {
     provider,
@@ -27,9 +28,7 @@
   } = $props()
 </script>
 
-<details class="guide">
-  <summary>How to get a client ID for {provider === 'google' ? 'Google' : 'Microsoft'}</summary>
-
+<Fold label="How to get a client ID for {provider === 'google' ? 'Google' : 'Microsoft'}">
   {#if provider === 'google'}
     <ol>
       <li>
@@ -101,25 +100,9 @@
       </li>
     </ol>
   {/if}
-</details>
+</Fold>
 
 <style>
-  .guide {
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-  }
-
-  summary {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--fg-muted);
-    cursor: pointer;
-  }
-  summary:hover {
-    color: var(--fg);
-  }
-
   ol {
     display: flex;
     flex-direction: column;

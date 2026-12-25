@@ -21,7 +21,7 @@
   import { locale, startOfDay } from '../../lib/time'
   import type { SleepNight, SleepStage } from '../../lib/types'
   import Figure from '../ui/Figure.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import StatTile from '../ui/StatTile.svelte'
   import ChartTip from '../ui/charts/ChartTip.svelte'
 

@@ -77,9 +77,15 @@ const openFirst = async (ctx) => {
   await ctx.settle(600)
 }
 
-/** A transaction to tick: its box, which a desktop shows on hover. */
+/** A transaction to tick: its box, which a desktop shows on hover and a phone
+ *  once "Select" is chosen from the ⋯. */
 const tick = async (ctx, n) => {
   const box = ctx.page.getByRole('checkbox', { name: /^Select / }).nth(n)
+  if (!desktop() && (await box.count()) === 0) {
+    await press(ctx.page.locator('[data-action="more"]').first())
+    await menuRow(ctx.page, 'Select')
+    await ctx.settle()
+  }
   if (desktop()) await box.click({ force: true })
   else await press(box)
   await ctx.settle()
@@ -425,12 +431,8 @@ export default {
       name: 'accounts-rename',
       run: async (ctx) => {
         await goTo('Accounts')(ctx)
-        if (desktop()) {
-          await press(ctx.page.getByRole('button', { name: /^Rename / }).first())
-        } else {
-          await press(ctx.page.getByRole('button', { name: /^Actions for / }).first())
-          await menuRow(ctx.page, 'Rename')
-        }
+        await press(ctx.page.getByRole('button', { name: /^Actions for / }).first())
+        await menuRow(ctx.page, 'Rename')
         await ctx.settle()
       },
     },

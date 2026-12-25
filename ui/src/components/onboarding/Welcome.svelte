@@ -78,6 +78,7 @@
 {#if showing === 'welcome'}
   <Stage
     mark="bird"
+    sky
     title="Welcome to Jatayu"
     line="Your mail, calendar, tasks and notes in one private place, with an assistant that works across all of them."
     next={mobileShell ? null : { label: 'Get started', run: start }}
@@ -236,6 +237,14 @@
     border-radius: var(--radius-lg);
     background: var(--card);
     text-align: left;
+  }
+  /* On the welcome's sky. */
+  :global(.sky) .way {
+    border-color: rgb(255 255 255 / 0.18);
+    background: rgb(255 255 255 / 0.12);
+  }
+  :global(.sky) .way small {
+    color: rgb(255 255 255 / 0.85);
   }
   .way b {
     display: block;

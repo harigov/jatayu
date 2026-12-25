@@ -204,11 +204,11 @@
       },
       {
         key: 'medicines',
-        label: 'Medications due',
+        label: 'Medications',
         value: String(waiting),
         note:
           waiting > 0
-            ? `${waiting === 1 ? 'dose' : 'doses'} to take`
+            ? `${waiting === 1 ? 'dose' : 'doses'} due`
             : dueList.length > 0
               ? 'All logged'
               : 'Nothing due',
@@ -809,7 +809,7 @@
               : plural(glucose.readings, 'reading')}
           </p>
         </div>
-        <ShareBar slices={bands} />
+        <ShareBar slices={bands} keepOrder />
       {:else}
         <p class="quiet">No glucose readings for this day.</p>
       {/if}

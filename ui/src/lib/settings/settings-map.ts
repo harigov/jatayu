@@ -648,7 +648,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   ),
   e('ai', 'apps', 'Filing', 'File new tasks and projects', 'project area automatic'),
   e('ai', 'apps', 'As you work', 'As you work', 'quick asks suggestions fast small model'),
-  e('assistant', null, null, 'Use Assistant', 'turn off ai disable'),
+  e('assistant', 'who', null, 'Use Assistant', 'turn off ai disable'),
   e('assistant', 'who', 'Personality', 'Personality', 'soul prompt instructions tone custom'),
   e('assistant', 'behaviour', 'Permissions', 'Ask before deleting anything', 'confirm safety'),
   e('assistant', 'behaviour', 'Limits', 'Most steps per request', 'tool calls max'),

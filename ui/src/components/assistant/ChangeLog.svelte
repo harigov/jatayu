@@ -10,14 +10,14 @@
   import { assistant } from '../../lib/assistant/assistant.svelte'
   import { friendlyDate, relativeTime } from '../../lib/format'
   import { isoDate } from '../../lib/time'
+  import { menu } from '../../lib/ui/menu.svelte'
   import type { AssistantChange, ChangeArea } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
-  import Choice from '../settings/Choice.svelte'
   import SettingsSection from '../settings/SettingsSection.svelte'
 
   const AREAS: { value: ChangeArea | null; label: string }[] = [
-    { value: null, label: 'All' },
+    { value: null, label: 'All changes' },
     { value: 'schedule', label: 'Schedule' },
     { value: 'memory', label: 'Memory' },
     { value: 'goal', label: 'Goals' },
@@ -43,6 +43,19 @@
     return out
   })
 
+  const areaLabel = $derived(AREAS.find((a) => a.value === area)?.label ?? '')
+
+  function chooseArea(e: MouseEvent) {
+    menu.show(
+      e,
+      AREAS.map((a) => ({
+        label: a.label,
+        checked: a.value === area,
+        run: () => (assistant.changeArea = a.value),
+      })),
+    )
+  }
+
   let errors = $state<Record<string, string>>({})
   let busy = $state<string | null>(null)
 
@@ -58,18 +71,24 @@
 <div class="log">
   <p class="lead">Undo anything Jatayu changed and it won’t do it again. Kept for 30 days.</p>
 
-  <div class="showing">
-    <Choice
-      label="Show changes to"
-      value={area}
-      options={AREAS}
-      onchange={(v: ChangeArea | null) => (assistant.changeArea = v)}
-    />
-  </div>
+  {#snippet filter()}
+    <button
+      class="btn btn-sm filter"
+      aria-haspopup="menu"
+      aria-label="Show changes to: {areaLabel}"
+      onclick={chooseArea}
+    >
+      {areaLabel}
+      <span class="down"><Icon name="chevron" size={12} /></span>
+    </button>
+  {/snippet}
 
   {#if shown.length === 0}
-    <EmptyState lead="Jatayu hasn’t changed anything yet">
-      {#snippet icon()}<Icon name="tick" size={34} weight={1.4} />{/snippet}
+    <!-- With no group to stand beside, the filter still has to be reachable. -->
+    {#if area !== null}<div class="alone">{@render filter()}</div>{/if}
+    <EmptyState
+      lead={area === null ? 'Jatayu hasn’t changed anything yet' : 'No changes of this kind'}
+    >
       {#snippet note()}
         When Jatayu moves a task, blocks time or updates a memory, you’ll see it here and why.
       {/snippet}
@@ -77,8 +96,8 @@
   {/if}
 
   <div>
-    {#each days as day (day.key)}
-      <SettingsSection title={day.label}>
+    {#each days as day, i (day.key)}
+      <SettingsSection title={day.label} aside={i === 0 ? filter : undefined}>
         {#each day.rows as change (change.id)}
           <div class="set-row" class:undone={!!change.undoneAt}>
             <div class="set-words">
@@ -120,9 +139,17 @@
     line-height: 1.55;
   }
 
-  /* As wide as its words, as every other segmented control is. */
-  .showing {
-    justify-self: start;
+  .alone {
+    justify-self: end;
+  }
+
+  .filter {
+    color: var(--fg-muted);
+  }
+
+  .down {
+    display: inline-flex;
+    transform: rotate(90deg);
   }
 
   .summary {

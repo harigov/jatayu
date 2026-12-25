@@ -53,6 +53,7 @@
     class="body"
     class:pressable={!!onopen}
     type={onopen ? 'button' : undefined}
+    role={onopen ? 'button' : undefined}
     title={file.name}
     onclick={onopen ? () => onopen?.(file) : undefined}
   >

@@ -966,7 +966,7 @@ export const ACTIONS: Row[] = [
   {
     id: 'calendar:rail',
     keys: 'mod+shift+b',
-    label: 'Show or hide the side panel',
+    label: 'Show or hide tasks to schedule',
     group: 'Calendar',
     keywords: ['fold', 'collapse', 'expand', 'panel', 'rail', 'tasks'],
     icon: 'sidebarRight',
@@ -999,7 +999,7 @@ export const ACTIONS: Row[] = [
     () => library.selected,
     (id) => library.open(id),
   ),
-  ...pressKeys('library', ['e'], 'status', 'Start it or mark it done'),
+  ...pressKeys('library', ['e'], 'status', 'Start, finish or mark caught up'),
   {
     id: 'library:favourite',
     keys: 's',

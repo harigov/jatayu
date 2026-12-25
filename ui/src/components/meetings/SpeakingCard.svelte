@@ -218,13 +218,19 @@
 {:else}
   {#if !tracker}
     <div class="choices">
-      <select aria-label="What to show" value={key} onchange={(e) => choose(e.currentTarget.value)}>
+      <select
+        class="field"
+        aria-label="What to show"
+        value={key}
+        onchange={(e) => choose(e.currentTarget.value)}
+      >
         {#each offered as p (p.measure)}
           <option value={p.measure}>{p.name}</option>
         {/each}
       </select>
       {#if loud && microphones.length > 0}
         <select
+          class="field"
           aria-label="Microphone"
           value={onMic}
           onchange={(e) => (mic = e.currentTarget.value)}
@@ -235,7 +241,7 @@
         </select>
       {/if}
       {#if conditions.length > 0}
-        <select aria-label="Which meetings" bind:value={condition}>
+        <select class="field" aria-label="Which meetings" bind:value={condition}>
           <option value="">All meetings</option>
           {#each conditions as c (JSON.stringify(c.only))}
             <option value={JSON.stringify(c.only)}>{c.label}</option>
@@ -281,15 +287,10 @@
     margin-bottom: var(--sp-2);
   }
   .choices select {
+    width: auto;
     min-width: 0;
     max-width: 100%;
     height: var(--ctl);
-    padding: 0 var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg-raised);
-    color: var(--fg);
-    font: inherit;
     font-size: var(--text-sm);
   }
   .dim {

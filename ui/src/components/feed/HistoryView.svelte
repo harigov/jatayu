@@ -38,7 +38,6 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
@@ -116,7 +115,7 @@
   inTopBar(() => ({ title: 'History', detail: sub }))
 </script>
 
-<main class="page" style:--tint={feed.accent}>
+<main class="page column-page" style:--tint={feed.accent}>
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
     <PaneHeader title="History" {sub} />
@@ -128,7 +127,6 @@
     <Loading label="Loading your history…" centred />
   {:else if upnext.history.length === 0}
     <EmptyState lead="No history yet.">
-      {#snippet icon()}<Icon name="clock" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         What you read, play and watch is listed here by day.
       {/snippet}
@@ -139,11 +137,11 @@
     </EmptyState>
   {:else}
     <div class="scroll body" use:pullToRefresh={{ refresh: () => upnext.loadHistory(true) }}>
-      <div class="days">
+      <div class="page-column days">
         {#each days as day (day.day || day.label)}
           <section class="day" aria-label={day.label}>
             <h2 class="eyebrow day-head">{day.label}</h2>
-            <ul class="records">
+            <ul class="hung-rows">
               {#each day.items as record (record.id)}
                 {@const progress = historyProgress(record)}
                 {@const at = when(record)}
@@ -256,36 +254,15 @@
     font-size: var(--text-sm);
   }
 
-  /* The title stands over the rows, not at the far edge of a wide window. */
-  .page > :global(.top) {
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 780px;
-    margin: 0 auto;
-  }
-
   .body {
     flex: 1;
     min-height: 0;
-    padding: var(--sp-2) 0 var(--sp-6);
   }
-  :global([data-phone]) .body {
-    padding-bottom: var(--fab-clear);
-  }
-  /* A measure to read the record at: a title across a wide window is a long
-     way from the buttons that belong to it. */
   .days {
-    max-width: 780px;
-    margin: 0 auto;
+    gap: 0;
   }
   .day-head {
     margin: var(--sp-4) 0 var(--sp-1);
-    padding: 0 var(--sp-4);
-  }
-  .records {
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .meta {
     display: flex;

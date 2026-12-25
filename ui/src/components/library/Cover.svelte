@@ -4,7 +4,7 @@
   let {
     blob = null,
     title = '',
-    creator = '',
+    symbol = '',
     color = 'var(--accent)',
     ratio = '2 / 3',
     rounded = true,
@@ -13,8 +13,9 @@
     /** A blob id. Covers live in the vault; nothing here loads a remote URL. */
     blob?: string | null
     title?: string
-    /** Who made it, lettered under the title when there is no picture. */
-    creator?: string
+    /** The shelf's emoji, the one mark on a cover with no picture. The title
+     *  is under the cover wherever it is drawn, so it is not said twice. */
+    symbol?: string
     color?: string
     /**
      * Aspect ratio. `2 / 3` is a book jacket and a film poster; a shelf of
@@ -78,11 +79,7 @@
     />
   {:else}
     <div class="blank" aria-hidden="true">
-      <span class="initial">{initial}</span>
-      <span class="lettering">
-        <span class="name">{title}</span>
-        {#if creator}<span class="by">{creator}</span>{/if}
-      </span>
+      <span class="mark">{symbol || initial}</span>
     </div>
   {/if}
 </div>
@@ -91,7 +88,7 @@
   .cover {
     position: relative;
     aspect-ratio: var(--ratio);
-    /* So that a cover knows whether it is wide enough to be lettered. */
+    /* So that the mark on a bare cover is sized by the cover. */
     container-type: inline-size;
     overflow: hidden;
     background: var(--bg-sunken);
@@ -113,61 +110,25 @@
     object-fit: cover;
   }
 
-  /* A cover with no picture is bound like a cloth one: the shelf's colour,
-     flat, with the title lettered at its foot. */
+  /* A cover with no picture is bound like a cloth one: a dark cloth with a
+     breath of the shelf's colour, and one small mark in the middle. The books
+     that have a picture are the ones to look at. */
   .blank {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
+    display: grid;
+    place-items: center;
     width: 100%;
     height: 100%;
-    padding: var(--sp-3);
-    background: color-mix(in oklab, var(--tint) 14%, var(--bg-raised));
-    text-align: left;
+    background: linear-gradient(
+      155deg,
+      color-mix(in oklab, var(--tint) 34%, #4a4f58),
+      color-mix(in oklab, var(--tint) 22%, #23262c)
+    );
     user-select: none;
   }
-  .initial {
-    display: none;
-  }
-  .lettering {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .name {
-    display: -webkit-box;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    font-family: var(--font-read);
-    font-size: var(--text-base);
+  .mark {
+    color: #fff;
+    font-size: clamp(var(--text-sm), 20cqw, 40px);
     font-weight: 600;
-    line-height: 20px;
-    color: var(--fg);
-  }
-  .by {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-xs);
-    color: var(--fg-muted);
-  }
-  /* A thumbnail: one small letter, which is all there is room for. */
-  @container (max-width: 90px) {
-    .blank {
-      justify-content: center;
-      align-items: center;
-      padding: 0;
-    }
-    .initial {
-      display: block;
-      font-size: var(--text-sm);
-      font-weight: 600;
-      color: var(--fg-muted);
-    }
-    .lettering {
-      display: none;
-    }
+    line-height: 1;
   }
 </style>

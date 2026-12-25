@@ -5,6 +5,9 @@
   // review's business. Prefilled from `answers`, so asking again starts from
   // what was said last time.
 
+  import { todayIso } from '../../lib/time'
+  import DateField from '../ui/DateField.svelte'
+  import TimeField from '../ui/TimeField.svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { lookOf } from '../../lib/assistant/companion'
   import { workingDays } from '../../lib/locale'
@@ -190,14 +193,14 @@
       </label>
     {:else if at === 3}
       <div class="times">
-        <label class="q">
+        <div class="q">
           <span class="field-label">You wake up around</span>
-          <input class="field" type="time" bind:value={a.wake} />
-        </label>
-        <label class="q">
+          <TimeField label="You wake up around" bind:value={a.wake} />
+        </div>
+        <div class="q">
           <span class="field-label">You go to bed around</span>
-          <input class="field" type="time" bind:value={a.sleep} />
-        </label>
+          <TimeField label="You go to bed around" bind:value={a.sleep} />
+        </div>
       </div>
       <div class="q">
         <span class="field-label" id="q-days">You work on</span>
@@ -214,14 +217,14 @@
         </div>
       </div>
       <div class="times">
-        <label class="q">
+        <div class="q">
           <span class="field-label">From</span>
-          <input class="field" type="time" bind:value={a.workStart} />
-        </label>
-        <label class="q">
+          <TimeField label="Work from" bind:value={a.workStart} />
+        </div>
+        <div class="q">
           <span class="field-label">Until</span>
-          <input class="field" type="time" bind:value={a.workEnd} />
-        </label>
+          <TimeField label="Work until" bind:value={a.workEnd} />
+        </div>
       </div>
       <label class="q">
         <span class="field-label">Anything else about your week</span>
@@ -248,15 +251,14 @@
               placeholder="Partner, daughter, friend"
               aria-label="How you know person {i + 1}"
             />
-            <label class="m-birth">
+            <div class="m-birth">
               <span class="m-birth-label">Birthday (optional)</span>
-              <input
-                class="field"
-                type="date"
+              <DateField
                 bind:value={f.birthday}
-                aria-label="Birthday of person {i + 1}"
+                max={todayIso()}
+                label="Birthday of person {i + 1}"
               />
-            </label>
+            </div>
             <button
               class="btn btn-sm m-remove"
               aria-label="Remove person {i + 1}"
@@ -373,9 +375,6 @@
     display: block;
     margin-top: var(--sp-1);
   }
-  textarea.field {
-    resize: vertical;
-  }
   .times {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -443,13 +442,13 @@
     padding: 0 var(--sp-4);
     font-size: var(--text-base);
   }
-  :global([data-phone]) .field {
+  :global([data-phone]) .body :global(.field) {
     font-size: var(--text-md);
   }
   :global([data-phone]) .times {
     grid-template-columns: 1fr 1fr;
   }
-  :global([data-phone]) .times .field {
+  :global([data-phone]) .times :global(.field) {
     width: 100%;
     min-width: 0;
     min-height: 44px;
@@ -465,7 +464,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
   }
-  :global([data-phone]) .member .field {
+  :global([data-phone]) .member :global(.field) {
     width: 100%;
     min-height: 44px;
   }

@@ -123,30 +123,60 @@
 
 /* ── The sky ────────────────────────────────────────────────────────── */
 
+/* The hour is in how light it is and where the light comes from; which theme
+   it is in, in the hues (`--sky-*`, themes.css), so a violet morning does not
+   stand on a page of sage or sand. The amber at the horizon is the same in
+   every one of them. */
 [data-sky='dawn'] {
-  --deep: #2b2a66;
+  --deep: oklch(0.31 calc(0.1 * var(--sky-chroma)) var(--sky-high));
   --scene:
-    radial-gradient(46% 70% at 88% 112%, oklch(0.62 0.13 60 / 0.85), transparent 70%),
-    radial-gradient(80% 110% at 100% 108%, oklch(0.54 0.16 24 / 0.85), transparent 72%),
-    linear-gradient(168deg, oklch(0.34 0.11 274), oklch(0.43 0.14 292) 62%, oklch(0.47 0.14 340));
+    radial-gradient(46% 70% at 88% 112%, oklch(0.63 0.13 62 / 0.88), transparent 70%),
+    radial-gradient(80% 110% at 100% 108%, oklch(0.54 0.15 28 / 0.84), transparent 72%),
+    linear-gradient(
+      168deg,
+      oklch(0.35 calc(0.11 * var(--sky-chroma)) var(--sky-high)),
+      oklch(0.43 calc(0.14 * var(--sky-chroma)) var(--sky-mid)) 62%,
+      oklch(0.47 calc(0.14 * var(--sky-chroma)) var(--sky-low))
+    );
 }
 [data-sky='day'] {
-  --deep: #123a72;
+  --deep: oklch(0.35 calc(0.1 * var(--sky-chroma)) var(--sky-noon));
   --scene:
-    radial-gradient(60% 90% at 100% -14%, oklch(0.7 0.1 225 / 0.9), transparent 68%),
-    linear-gradient(170deg, oklch(0.41 0.13 256), oklch(0.5 0.11 240));
+    radial-gradient(
+      60% 90% at 100% -14%,
+      oklch(0.7 0.1 calc(var(--sky-noon) - 24) / 0.9),
+      transparent 68%
+    ),
+    linear-gradient(
+      170deg,
+      oklch(0.41 calc(0.13 * var(--sky-chroma)) calc(var(--sky-noon) + 4)),
+      oklch(0.5 calc(0.11 * var(--sky-chroma)) calc(var(--sky-noon) - 12))
+    );
 }
 [data-sky='dusk'] {
-  --deep: #35204f;
+  --deep: oklch(0.29 calc(0.09 * var(--sky-chroma)) calc(var(--sky-mid) + 6));
   --scene:
-    radial-gradient(60% 80% at 90% 112%, oklch(0.6 0.16 32 / 0.8), transparent 70%),
-    linear-gradient(168deg, oklch(0.27 0.09 282), oklch(0.36 0.13 312) 58%, oklch(0.44 0.15 356));
+    radial-gradient(60% 80% at 90% 112%, oklch(0.6 0.16 36 / 0.82), transparent 70%),
+    linear-gradient(
+      168deg,
+      oklch(0.27 calc(0.09 * var(--sky-chroma)) calc(var(--sky-high) + 10)),
+      oklch(0.36 calc(0.13 * var(--sky-chroma)) calc(var(--sky-mid) + 18)) 58%,
+      oklch(0.44 calc(0.15 * var(--sky-chroma)) calc(var(--sky-low) + 16))
+    );
 }
 [data-sky='night'] {
-  --deep: #1a2047;
+  --deep: oklch(0.26 calc(0.08 * var(--sky-chroma)) var(--sky-high));
   --scene:
-    radial-gradient(70% 90% at 92% -12%, oklch(0.5 0.1 285 / 0.6), transparent 66%),
-    linear-gradient(180deg, oklch(0.22 0.06 276), oklch(0.33 0.09 266));
+    radial-gradient(
+      70% 90% at 92% -12%,
+      oklch(0.5 calc(0.1 * var(--sky-chroma)) calc(var(--sky-high) + 14) / 0.6),
+      transparent 66%
+    ),
+    linear-gradient(
+      180deg,
+      oklch(0.22 calc(0.06 * var(--sky-chroma)) calc(var(--sky-high) + 4)),
+      oklch(0.33 calc(0.09 * var(--sky-chroma)) calc(var(--sky-high) - 6))
+    );
 }
 [data-sky='cloud'] {
   --deep: #3b4657;

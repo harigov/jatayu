@@ -677,16 +677,17 @@ const lengthOf = (e) => (Date.parse(e.end) - Date.parse(e.start)) / 60_000
 }
 
 {
-  assert.equal(calendar.railFolded, false, 'the side panel starts open')
+  calendar.selection = null
+  assert.equal(calendar.railFolded, true, 'the list of what is not scheduled starts away')
   calendar.toggleRail()
-  assert.equal(calendar.railFolded, true, 'and folds away')
+  assert.equal(calendar.railFolded, false, 'and comes out')
   calendar.toggleRail()
-  assert.equal(calendar.railFolded, false, 'and comes back')
+  assert.equal(calendar.railFolded, true, 'and goes away')
 }
 
 {
-  // Selecting something — even the same thing again — asks a folded rail to
-  // come back, so the view can tell a new click from a remount.
+  // Selecting something — even the same thing again — asks for the pane to
+  // come out, so the view can tell a new click from a remount.
   const block = await calendar.book({
     subject: { type: 'adhoc' },
     day: calendar.anchor,

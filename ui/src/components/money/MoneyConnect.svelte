@@ -187,9 +187,10 @@
     flex-wrap: wrap;
     gap: var(--sp-3);
     padding: var(--sp-4);
-    border: 1px solid var(--border);
+    border: 1px solid var(--card-line);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
+    box-shadow: var(--card-edge);
     text-align: left;
   }
   .keys-mark {

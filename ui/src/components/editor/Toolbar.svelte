@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, tick as rendered } from 'svelte'
   import type { Editor } from '@tiptap/core'
   import Icon from '../ui/Icon.svelte'
   import Sheet from '../ui/Sheet.svelte'
@@ -48,12 +48,19 @@
 
   const offered = $derived(templateFor ? templates.for(templateFor) : [])
 
+  const templateMenu = Symbol('templates')
+
   function pickTemplate(e: MouseEvent) {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    menu.showAt(box.left, box.bottom + 4, [
-      { kind: 'heading', label: 'Insert template' },
-      ...offered.map((t) => ({ label: t.name, run: () => oninsert?.(t) })),
-    ])
+    menu.showAt(
+      box.left,
+      box.bottom + 4,
+      [
+        { kind: 'heading', label: 'Insert template' },
+        ...offered.map((t) => ({ label: t.name, run: () => oninsert?.(t) })),
+      ],
+      templateMenu,
+    )
   }
 
   // Re-read the editor's mark/node state after a transaction, so the buttons
@@ -220,6 +227,69 @@
     if (phone.on) e.preventDefault()
   }
 
+  // ── A phone: only while writing ────────────────────────────────────────
+  //
+  // There the strip is a second bar under the title, over a page that is
+  // mostly being read. So it is there while the caret is in the text, and
+  // while something of its own has taken the caret for a moment: the list of
+  // templates, the link's sheet. Beside a pointer it always stands.
+
+  let writing = $state(false)
+  /** The link's sheet is up. */
+  let linkOpen = $state(false)
+  const borrowed = $derived(linkOpen || menu.owner === templateMenu)
+
+  $effect(() => {
+    const page = editor
+    // Read, so that the look is taken again once the caret is given back.
+    const held = borrowed
+    if (!page || !phone.on) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const look = () => {
+      if (timer) clearTimeout(timer)
+      // Not at once. The press that brings the caret is still under way, and
+      // a strip pushed in above the words would put it on another line.
+      timer = setTimeout(() => {
+        if (held || page.isDestroyed || writing === page.isFocused) return
+        writing = page.isFocused
+        // The strip took its height from the page: bring the caret along.
+        if (writing) void rendered().then(() => page.commands.scrollIntoView())
+      }, 150)
+    }
+    look()
+    page.on('focus', look)
+    page.on('blur', look)
+    return () => {
+      if (timer) clearTimeout(timer)
+      page.off('focus', look)
+      page.off('blur', look)
+    }
+  })
+
+  // Which side of a strip too narrow for its tools has more to scroll to, so
+  // that side fades out rather than slicing a button in half unexplained.
+  let before = $state(false)
+  let after = $state(false)
+
+  function edges(node: HTMLElement, _tools: number) {
+    const measure = () => {
+      before = node.scrollLeft > 1
+      after = node.scrollLeft + node.clientWidth < node.scrollWidth - 1
+    }
+    node.addEventListener('scroll', measure, { passive: true })
+    const resized = new ResizeObserver(measure)
+    resized.observe(node)
+    measure()
+    return {
+      // Once the new buttons are in the page.
+      update: () => void rendered().then(measure),
+      destroy: () => {
+        resized.disconnect()
+        node.removeEventListener('scroll', measure)
+      },
+    }
+  }
+
   // ── Copy as Markdown ───────────────────────────────────────────────────
 
   /** Whether the button is showing its tick, for a moment after a copy. */
@@ -260,7 +330,6 @@
   // the whole webview while it is up, and is titled by the embedder -- which
   // in a Tauri window on Linux means the user is asked for a link address by
   // something calling itself "javascript tauri host".
-  let linkOpen = $state(false)
   let linkDraft = $state('')
 
   function promptLink() {
@@ -321,7 +390,16 @@
 
 <!-- The press is only kept from taking the focus; the buttons are what act. -->
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div class="bar" role="toolbar" aria-label="Formatting" onmousedown={keepFocus}>
+<div
+  class="bar"
+  class:away={phone.on && !writing && !borrowed}
+  class:before
+  class:after={after && !selected}
+  role="toolbar"
+  aria-label="Formatting"
+  onmousedown={keepFocus}
+  use:edges={offered.length}
+>
   {#each groups() as group, g (g)}
     {#if g > 0}<span class="sep" aria-hidden="true"></span>{/if}
     <div class="group">
@@ -409,8 +487,7 @@
 {/if}
 
 <style>
-  /* Centred, so the row sits over the page column rather than trailing off
-     to the left of it on a wide window. */
+  /* From the left, on the page's own edge. */
   .bar {
     display: flex;
     align-items: center;
@@ -425,12 +502,24 @@
   .bar::-webkit-scrollbar {
     display: none;
   }
-  /* In the middle where there is room. Not `justify-content`, which puts the
-     first tools out of reach of the scroll where there is not. */
-  .bar::before,
-  .bar::after {
-    content: '';
-    flex: 1 1 0;
+  /* Hidden, not taken down: the link's sheet is this component's. */
+  .bar.away {
+    display: none;
+  }
+  .bar.before {
+    mask-image: linear-gradient(to right, transparent, #000 24px);
+  }
+  .bar.after {
+    mask-image: linear-gradient(to left, transparent, #000 24px);
+  }
+  .bar.before.after {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 24px,
+      #000 calc(100% - 24px),
+      transparent
+    );
   }
 
   .group {
@@ -478,12 +567,7 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* A strip that scrolls sideways, from its left end: centred, as above, the
-     part of a row wider than the screen is cut off on both sides and the
-     left half of it can never be scrolled to. */
-  :global([data-phone]) .bar::before {
-    content: none;
-  }
+  /* A strip that scrolls sideways. */
   :global([data-phone]) .bar {
     /* The boundary of what is absolutely placed in it -- the live region at
        its end -- so that a strip wider than the screen does not carry that

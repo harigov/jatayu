@@ -39,13 +39,28 @@
   background: linear-gradient(90deg, #8fd0ff, #c9e6c8 45%, #ffd56a 72%, #ffa968) no-repeat;
 }
 
-/* The bar behind a ranked row: how much of the first it is. */
-.viz-back {
-  background: linear-gradient(
-    90deg,
-    color-mix(in oklab, var(--c) 11%, transparent),
-    color-mix(in oklab, var(--c) 24%, transparent)
-  );
+/* The bar under a ranked row, on its foot: how much of the first it is. The
+   words stay on the card's own colour. The row is `position: relative`. */
+.viz-rank {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  min-width: 4px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--c) 62%, transparent);
+}
+/* What the bar is a part of: the whole width, faintly, so that a short bar
+   reads as a small share and not as a stray line. */
+:has(> .viz-rank)::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--c) 14%, transparent);
 }
 
 /* A line over time, and where it has got to. */

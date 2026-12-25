@@ -20,8 +20,8 @@ When Jatayu has a suggestion or a question, **Needs you** appears above the card
 
 - The check accepts. The cross opens a menu: **Just dismiss**, **Not now**, **Wrong time** or **Never suggest this**.
 - Select a row to open it in its app.
-- Under **What Jatayu noticed about you**, say whether each line is true.
-- **Show all** opens the rest. **Recently answered** takes you to [Settings → Activity](settings:activity).
+- A line marked **Noticed about you. Is it true?** takes a check or a cross.
+- **Show all** opens the rest. **Handled** takes you to [Settings → Activity](settings:activity).
 
 Suggestions expire after a week at most.
 
@@ -35,7 +35,7 @@ You can add the same card twice, for example to follow two trackers.
 
 ## Arranging cards
 
-Press **Arrange this page**. On a computer, drag cards, set each one’s width to **Narrow**, **Half** or **Full width**, or remove it. Press **Done arranging** when you’re finished. On a phone, move cards with the up and down buttons, then tap **Done**.
+Press **Arrange this page**. On a computer, drag cards, set each one’s width to **Narrow**, **Half** or **Full width**, or remove it. Press **Done** when you’re finished. On a phone, move cards with the up and down buttons, then tap **Done**.
 
 Right-click a card, or press and hold it, to change which tracker or stock it shows, its **Time range**, or to **Remove from this page**. The title of a card about another app opens that app.
 

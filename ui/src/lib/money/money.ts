@@ -151,6 +151,8 @@ export interface MoneyFormatOptions {
   sign?: boolean
   /** Short, for a chart's axis: `$1.2K`. */
   compact?: boolean
+  /** No cents, where a line is too narrow for them: a phone's top bar. */
+  whole?: boolean
 }
 
 /** One formatter per locale, currency and shape, made once. */
@@ -158,7 +160,7 @@ const formats = new Map<string, Intl.NumberFormat | null>()
 
 function moneyFormat(currency: string, opts: MoneyFormatOptions): Intl.NumberFormat | null {
   const exp = minorExponent(currency)
-  const key = `${locale()}|${currency}|${opts.sign ? 1 : 0}|${opts.compact ? 1 : 0}`
+  const key = `${locale()}|${currency}|${opts.sign ? 1 : 0}|${opts.compact ? 1 : 0}|${opts.whole ? 1 : 0}`
   if (formats.has(key)) return formats.get(key) ?? null
   const options: Intl.NumberFormatOptions = {
     style: 'currency',
@@ -166,6 +168,10 @@ function moneyFormat(currency: string, opts: MoneyFormatOptions): Intl.NumberFor
     signDisplay: opts.sign ? 'exceptZero' : 'auto',
     minimumFractionDigits: exp,
     maximumFractionDigits: exp,
+  }
+  if (opts.whole) {
+    options.minimumFractionDigits = 0
+    options.maximumFractionDigits = 0
   }
   if (opts.compact) {
     // The minimum has to come down with the maximum: a currency's own
@@ -437,6 +443,61 @@ export function redactSecret(text: string, secret: string): string {
  */
 export function shownPayee(txn: Pick<Txn, 'payee' | 'payeeOverride' | 'description'>): string {
   return txn.payeeOverride.trim() || txn.payee.trim() || txn.description.trim() || 'No payee'
+}
+
+/** What banks put in front of a name to say how it was paid. */
+const PAID_BY =
+  /^(?:(?:SQ|TST|PAYPAL|PP|SP|PY|IC)\s*\*\s*|(?:POS|CHECKCARD|CHECK CARD|DEBIT CARD|DEBIT)(?:\s+(?:PURCHASE|\d+))*\s+)/
+
+/** Short forms worth spelling out. */
+const SPELT: Record<string, string> = {
+  AMZN: 'Amazon',
+  MKTP: 'Marketplace',
+  MKTPL: 'Marketplace',
+}
+
+/** Words that stay in capitals. */
+const CAPITALS = new Set(['ACH', 'ATM', 'BP', 'CVS', 'HBO', 'IRS', 'KFC', 'REI', 'TV', 'USAA'])
+
+/**
+ * A bank's raw line as a name somebody would say: `AMAZON MKTPL*4OT` is
+ * Amazon Marketplace. Only a line written all in capitals is touched, as one
+ * with a small letter in it was written by a person.
+ */
+export function readablePayee(raw: string): string {
+  const line = raw.trim()
+  if (!/\p{Lu}/u.test(line) || /\p{Ll}/u.test(line)) return line
+  const words = line
+    .replace(PAID_BY, '')
+    // After a star is a reference, unless it is a word: `UBER *TRIP`.
+    // A country before it goes with it.
+    .replace(/(?:\s+US)?\s*\*\s*(?=\S*\d).*$/, '')
+    .replace(/\s*\*\s*/g, ' ')
+    // A shop's number and the country say nothing about who it was. A bare
+    // US is the country only after a state: TOYS R US keeps its own.
+    .replace(/(\s[A-Z]{2})\s+US$/, '$1')
+    .replace(/(?:\s+(?:#\s*\d+|\d{3,}|USA))+$/, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(
+      (w) =>
+        SPELT[w] ??
+        (CAPITALS.has(w) || w.includes('&')
+          ? w
+          : w
+              .toLowerCase()
+              .replace(/(^|[-/(])(\p{Ll})/gu, (_, at: string, c: string) => at + c.toUpperCase())),
+    )
+  return words.join(' ') || line
+}
+
+/** `shownPayee` as it is drawn: the bank's line made readable. A name the
+ *  person typed stays as they typed it. */
+export function payeeName(
+  txn: Pick<Txn, 'payee' | 'payeeOverride' | 'description'> & Partial<Pick<Txn, 'origin'>>,
+): string {
+  const shown = shownPayee(txn)
+  return txn.payeeOverride.trim() || txn.origin === 'manual' ? shown : readablePayee(shown)
 }
 
 // ── Months ───────────────────────────────────────────────────────────────

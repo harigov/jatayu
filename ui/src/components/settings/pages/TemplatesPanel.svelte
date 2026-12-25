@@ -6,10 +6,11 @@
   // elsewhere: a journal's settings (a default, and rules for days), the
   // Meetings tab (the default for a recording), the notes app's New menu.
   //
-  // The shape is Skills': a list of cards, and an explicit editor with Save
+  // The shape is Skills': a list of rows, and an explicit editor with Save
   // and Cancel rather than an autosaving form, because a half-typed template
   // that a journal picked up mid-edit would start somebody's day with it.
 
+  import DateField from '../../ui/DateField.svelte'
   import { notify } from '../../../lib/ui/notify.svelte'
   import { renderMarkdown } from '../../../lib/editor/markdown'
   import { sliceToMarkdown, type PMNode } from '../../../lib/editor/markdown-copy'
@@ -24,6 +25,8 @@
   import Icon from '../../ui/Icon.svelte'
   import Advanced from '../Advanced.svelte'
   import LinkRow from '../LinkRow.svelte'
+  import ThingRow from '../ThingRow.svelte'
+  import { SEP, tidyMenu, type MenuItem } from '../../../lib/ui/menu'
   import SettingRow from '../SettingRow.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import TextRow from '../TextRow.svelte'
@@ -223,6 +226,26 @@
     return out.join(' ')
   })
 
+  /** Where a new page starts from it, in words; empty when nowhere does. */
+  function whereUsed(t: Template): string {
+    const journals = journalUse.get(t.id)
+    return [
+      journals ? `Starts days in ${journals.join(', ')}.` : '',
+      meetingDefault === t.id ? 'The default for meeting notes.' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+  }
+
+  function rowMenu(t: Template): MenuItem[] {
+    return tidyMenu([
+      { label: 'Edit', icon: 'pencil', run: () => edit(t) },
+      { label: 'Duplicate', icon: 'copy', run: () => void duplicate(t) },
+      SEP,
+      { label: 'Delete…', icon: 'trash', danger: true, run: () => (pendingDelete = t) },
+    ])
+  }
+
   const forWriting = $derived(
     editing ? editing.uses.includes('journal') || editing.uses.includes('notes') : false,
   )
@@ -338,7 +361,7 @@
     <div class="set-pad">
       <div class="preview-bar">
         {#if forWriting}
-          <input class="field" type="date" bind:value={previewDate} aria-label="Preview day" />
+          <DateField bind:value={previewDate} required label="Preview day" />
           {#if editing.uses.includes('journal') && app.ownJournals.length > 0}
             <select class="field" bind:value={previewJournal} aria-label="Preview journal">
               <option value={null}>No journal</option>
@@ -399,17 +422,15 @@
 {:else}
   <SettingsSection
     title="Your templates"
-    plain
     note="Choose a journal’s template from its menu in the sidebar."
     info="A template is the page a journal entry, a note or meeting notes start with."
   >
     {#snippet aside()}
-      <button class="btn btn-primary btn-sm new" onclick={() => void draft()}>New template</button>
+      <button class="btn btn-outline btn-sm new" onclick={() => void draft()}>New template</button>
     {/snippet}
 
     {#if templates.loaded && templates.all.length === 0}
       <EmptyState lead="No templates yet">
-        {#snippet icon()}<Icon name="layers" size={34} weight={1.4} />{/snippet}
         {#snippet note()}
           A page to start from, like a daily check-in or a Sunday review. Placeholders like
           {'{{weekday}}'} fill in for the day.
@@ -419,39 +440,18 @@
         {/snippet}
       </EmptyState>
     {:else}
-      <div class="cards">
+      <ul class="set-list">
         {#each templates.all as t (t.id)}
-          <article class="set-card" class:off={t.uses.length === 0}>
-            <div class="set-pad">
-              <header class="cardhead">
-                <span class="name">{t.name}</span>
-                <span class="spacer"></span>
-                {#each t.uses as place (place)}
-                  <span class="tag">{USE_LABELS[place]}</span>
-                {/each}
-                {#if t.uses.length === 0}<span class="tag">Not in use</span>{/if}
-              </header>
-              {#if outline(t.body)}<p class="said">{outline(t.body)}</p>{/if}
-              {#if journalUse.get(t.id) || meetingDefault === t.id}
-                <p class="where">
-                  {#if journalUse.get(t.id)}Starts days in {journalUse.get(t.id)!.join(', ')}.{/if}
-                  {#if meetingDefault === t.id}The default for meeting notes.{/if}
-                </p>
-              {/if}
-            </div>
-            <div class="set-pad set-buttons">
-              <button class="btn btn-sm btn-outline" onclick={() => edit(t)}>Edit</button>
-              <button class="btn btn-sm btn-outline" onclick={() => void duplicate(t)}>
-                Duplicate
-              </button>
-              <span class="spacer"></span>
-              <button class="btn btn-sm btn-ghost-danger" onclick={() => (pendingDelete = t)}>
-                Delete
-              </button>
-            </div>
-          </article>
+          <ThingRow
+            name={t.name}
+            hint={whereUsed(t) || outline(t.body)}
+            meta={t.uses.map((place) => USE_LABELS[place]).join(', ') || 'Not in use'}
+            off={t.uses.length === 0}
+            onopen={() => edit(t)}
+            items={() => rowMenu(t)}
+          />
         {/each}
-      </div>
+      </ul>
     {/if}
   </SettingsSection>
 
@@ -478,41 +478,13 @@
 {/if}
 
 <style>
-  .spacer {
-    flex: 1;
-  }
-  .cards {
-    display: grid;
-    gap: var(--sp-3);
-    min-width: 0;
-  }
-  .set-card.off .name {
-    color: var(--fg-subtle);
-  }
-  .cardhead {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .name {
-    font-size: var(--text-base);
-    font-weight: 600;
-    color: var(--fg);
-  }
-  .said,
-  .where,
   .after {
     margin-top: var(--sp-2);
-  }
-  .where {
-    color: var(--fg-subtle);
   }
   .links {
     margin-top: var(--sp-6);
   }
   .area {
-    resize: vertical;
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     line-height: 1.5;
@@ -556,7 +528,7 @@
     align-items: center;
     gap: var(--sp-2);
   }
-  .preview-bar .field {
+  .preview-bar :global(:is(select, .datefield)) {
     width: auto;
   }
   .preview {

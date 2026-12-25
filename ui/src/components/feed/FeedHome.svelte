@@ -15,13 +15,26 @@
   import { upnext } from '../../lib/feed/upnext.svelte'
   import BoardGrid from '../boards/BoardGrid.svelte'
   import BoardTools from '../boards/BoardTools.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import PaneHeader from '../ui/PaneHeader.svelte'
 
-  const { onback }: { onback?: () => void } = $props()
+  const {
+    onback,
+    onclose,
+  }: {
+    onback?: () => void
+    /** Where the overview was asked for beside the list, the way to put it away. */
+    onclose?: () => void
+  } = $props()
 
   // A phone's way back to the list, in its top bar.
   inTopBar(() =>
     onback
-      ? { back: { label: scopeTitle(feed.scope, feed.sources, feed.kind), run: onback } }
+      ? {
+          title: 'Overview',
+          back: { label: scopeTitle(feed.scope, feed.sources, feed.kind), run: onback },
+        }
       : null,
   )
 
@@ -51,10 +64,21 @@
   })
 </script>
 
-<div class="feed-home scroll">
-  <div class="page">
-    <BoardTools board={feedBoard} bind:adding />
-    <BoardGrid board={feedBoard} bind:adding />
+<div class="feed-home column-page">
+  {#if !phone.on}
+    <PaneHeader title="Overview">
+      <div class="tools">
+        <BoardTools board={feedBoard} bind:adding />
+        {#if onclose}<IconButton icon="close" label="Close the overview" onclick={onclose} />{/if}
+      </div>
+    </PaneHeader>
+  {/if}
+  <div class="scroll">
+    <div class="page-column">
+      <!-- A phone's are rows of its top bar's ⋯. -->
+      {#if phone.on}<BoardTools board={feedBoard} bind:adding />{/if}
+      <BoardGrid board={feedBoard} bind:adding />
+    </div>
   </div>
 </div>
 
@@ -62,18 +86,22 @@
   .feed-home {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
-    background: var(--bg);
-  }
-  .page {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-3) var(--sp-6) var(--fab-clear);
     display: flex;
     flex-direction: column;
-    gap: var(--sp-4);
+    background: var(--bg);
   }
-  :global([data-phone]) .page {
-    padding: var(--sp-3) var(--sp-3) var(--fab-clear);
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+    margin-left: auto;
+  }
+  .tools :global(.board-tools) {
+    margin: 0;
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
   }
 </style>

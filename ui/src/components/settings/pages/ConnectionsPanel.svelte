@@ -223,7 +223,7 @@
       {/key}
     {:else}
       {#snippet addButton()}
-        <button class="btn btn-sm btn-primary" onclick={() => (screen = { kind: 'add' })}>
+        <button class="btn btn-sm btn-outline" onclick={() => (screen = { kind: 'add' })}>
           <Icon name="plus" size={13} /> Add connection
         </button>
       {/snippet}
@@ -243,7 +243,7 @@
               Connect a service so Jatayu can look things up and act there.
             {/snippet}
             {#snippet action()}
-              <button class="btn btn-primary" onclick={() => (screen = { kind: 'add' })}>
+              <button class="btn btn-outline" onclick={() => (screen = { kind: 'add' })}>
                 <Icon name="plus" size={13} /> Add connection
               </button>
             {/snippet}

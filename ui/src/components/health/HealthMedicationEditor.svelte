@@ -48,10 +48,12 @@
     Supply,
   } from '../../lib/types'
   import { NUMBERED_WEEK } from '../../lib/ui/week'
+  import DateField from '../ui/DateField.svelte'
   import DayPicker from '../ui/DayPicker.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import TimeField from '../ui/TimeField.svelte'
 
   const KINDS: { value: MedKind; label: string }[] = [
     { value: 'prescription', label: 'Prescription' },
@@ -766,12 +768,12 @@
         oninput={(e) => setEvery(e.currentTarget.valueAsNumber)}
       />
       <span class="inline-label">days, starting</span>
-      <input
+      <DateField
         class="field small"
-        type="date"
-        aria-label="First day"
+        label="First day"
+        required
         value={sched.from}
-        onchange={(e) => setEveryFrom(e.currentTarget.value)}
+        onchange={setEveryFrom}
       />
     </div>
   {/if}
@@ -780,12 +782,12 @@
     <ul class="times">
       {#each sched.times as t, i (i)}
         <li>
-          <input
+          <TimeField
             class="field small"
-            type="time"
-            aria-label="Time {i + 1}"
+            label="Time {i + 1}"
+            required
             value={t.slice(0, 5)}
-            onchange={(e) => changeTime(i, e.currentTarget.value)}
+            onchange={(v: string) => changeTime(i, v)}
           />
           <IconButton
             icon="close"
@@ -941,13 +943,11 @@
     </div>
     <div>
       <label class="field-label" for="med-started">Started</label>
-      <input
+      <DateField
         id="med-started"
-        class="field"
-        type="date"
         max={todayIso()}
         value={med.started ?? ''}
-        onchange={(e) => (med.started = e.currentTarget.value || null)}
+        onchange={(v: string) => (med.started = v || null)}
       />
     </div>
     {#if med.status !== 'active'}
@@ -967,13 +967,11 @@
     {#if med.status === 'stopped'}
       <div>
         <label class="field-label" for="med-stopped">Stopped on</label>
-        <input
+        <DateField
           id="med-stopped"
-          class="field"
-          type="date"
           max={todayIso()}
           value={med.stopped ?? ''}
-          onchange={(e) => (med.stopped = e.currentTarget.value || null)}
+          onchange={(v: string) => (med.stopped = v || null)}
         />
       </div>
     {/if}
@@ -1018,12 +1016,12 @@
         <li class="step">
           <div class="stepline">
             <label class="sr" for="step-on-{i}">Date of change {i + 1}</label>
-            <input
+            <DateField
               id="step-on-{i}"
               class="field small"
-              type="date"
+              required
               value={st.on}
-              onchange={(e) => setStep(i, { on: e.currentTarget.value })}
+              onchange={(v: string) => setStep(i, { on: v })}
             />
             <label class="sr" for="step-dose-{i}">Amount</label>
             <input
@@ -1117,13 +1115,11 @@
       </div>
       <div>
         <label class="field-label" for="sup-refill">Last refilled</label>
-        <input
+        <DateField
           id="sup-refill"
-          class="field"
-          type="date"
           max={todayIso()}
           value={med.supply.lastRefill ?? ''}
-          onchange={(e) => setSupply({ lastRefill: e.currentTarget.value || null })}
+          onchange={(v: string) => setSupply({ lastRefill: v || null })}
         />
       </div>
     </div>
@@ -1314,15 +1310,23 @@
     font-size: var(--text-sm);
     width: auto;
   }
+  /* The date and time fields are components' own elements. */
+  .every :global(.field.small),
+  .times :global(.field.small),
+  .stepline :global(.field.small) {
+    width: auto;
+    height: 32px;
+    font-size: var(--text-sm);
+  }
+  .times :global(.field.small) {
+    width: 7.5em;
+  }
   .field.num {
     width: 5.5em;
   }
   .field.grow {
     flex: 1;
     min-width: 0;
-  }
-  textarea.field {
-    resize: vertical;
   }
 
   .hint.small {
@@ -1394,9 +1398,6 @@
     font-size: var(--text-sm);
     color: var(--fg-muted);
     cursor: pointer;
-  }
-  .check input {
-    accent-color: var(--accent);
   }
   .conditions {
     display: flex;
@@ -1526,7 +1527,10 @@
   :global([data-phone]) .grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  :global([data-phone]) .field.small {
+  :global([data-phone]) .field.small,
+  :global([data-phone]) .every :global(.field.small),
+  :global([data-phone]) .times :global(.field.small),
+  :global([data-phone]) .stepline :global(.field.small) {
     height: 40px;
   }
   :global([data-phone]) .chip {

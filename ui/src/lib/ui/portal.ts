@@ -11,3 +11,12 @@ export function portal(node: HTMLElement) {
     },
   }
 }
+
+/**
+ * The same, for something that stands in a sidebar: a sidebar slides (a
+ * phone's drawer, a folded one on a desktop), so what is `fixed` in it is
+ * placed by the sidebar and goes away with it.
+ */
+export function outOfSidebar(node: HTMLElement) {
+  if (node.closest('[data-sidebar]')) return portal(node)
+}

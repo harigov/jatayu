@@ -34,8 +34,8 @@
   import type { ConversationId, FileEntry, FileId, Job } from '../../lib/types'
   import { voice } from '../../lib/voice/voice.svelte'
   import ChatComposer from './ChatComposer.svelte'
+  import AssistantCompanion from './AssistantCompanion.svelte'
   import ChatTurn from './ChatTurn.svelte'
-  import EmptyState from '../ui/EmptyState.svelte'
   import FileViewer from '../files/FileViewer.svelte'
   import Icon from '../ui/Icon.svelte'
 
@@ -391,7 +391,7 @@
     const asks = agent.settings?.confirmDestructive !== false ? ' It asks before deleting.' : ''
     return `${agent.displayName} can read and change your ${list}${web ? ', and search the web' : ''}.${asks}`
   })
-  /** Chips for the open app, in the rail; the page has its own, larger set. */
+  /** Starters for the open app, in the rail; the page has its own set. */
   const railStarts = $derived(askExamples(app.section))
 
   /** A bird floats over the top of the thread, and is its face: no sparkle. */
@@ -417,11 +417,11 @@
           'Which goals haven’t I touched this month?',
         ],
   )
+
+  const starts = $derived(variant === 'page' ? suggestions : railStarts)
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
-
-{#snippet sparkle()}<Icon name="sparkle" size={28} weight={1.4} />{/snippet}
 
 <div class="thread {variant}">
   <!-- A log, so a reply is read out when it arrives; busy while it is still
@@ -438,47 +438,34 @@
   >
     <div class="column">
       {#if agent.turns.length === 0}
-        {#if variant === 'page'}
-          <div class="hello">
-            {#if !bird}
-              <span class="glyph"><Icon name="sparkle" size={30} weight={1.4} /></span>
-            {/if}
-            <h2>What can I do for you?</h2>
-            <p>{reachNote}</p>
+        <div class="hello">
+          {#if !bird}
+            <span class="glyph"><Icon name="sparkle" size={30} weight={1.4} /></span>
+          {:else if variant === 'page'}
+            <!-- The rail's bird floats over its thread; the page's greets from
+                 here, while there is nothing said to stand over. -->
+            <AssistantCompanion width={76} height={64} />
+          {/if}
+          <h2>{variant === 'page' ? 'What can I do for you?' : 'Ask about anything in Jatayu'}</h2>
+          <p>{reachNote}</p>
+          {#if starts.length > 0}
             <div class="starts">
-              {#each suggestions as s (s)}
+              {#each starts as s (s)}
                 <button class="start" disabled={voice.active} onclick={() => void send(s)}
                   >{s}</button
                 >
               {/each}
             </div>
-            {#if !web}
-              <p class="aside">
-                Web access is off, so no searches, web pages or weather.
-                <button class="link" onclick={() => panels.openSettings('web', 'access')}>
-                  Turn it on
-                </button>
-              </p>
-            {/if}
-          </div>
-        {:else}
-          <EmptyState lead="Ask about anything in Jatayu" icon={bird ? undefined : sparkle}>
-            {#snippet note()}
-              {reachNote}
-            {/snippet}
-            {#snippet action()}
-              {#if railStarts.length > 0}
-                <div class="chips">
-                  {#each railStarts as s (s)}
-                    <button class="filter" disabled={voice.active} onclick={() => void send(s)}
-                      >{s}</button
-                    >
-                  {/each}
-                </div>
-              {/if}
-            {/snippet}
-          </EmptyState>
-        {/if}
+          {/if}
+          {#if variant === 'page' && !web}
+            <p class="aside">
+              Web access is off, so no searches, web pages or weather.
+              <button class="link" onclick={() => panels.openSettings('web', 'access')}>
+                Turn it on
+              </button>
+            </p>
+          {/if}
+        </div>
       {/if}
 
       {#if first > 0}
@@ -564,22 +551,21 @@
      line of prose 1400px long is a line nobody can find the start of the
      next one from. */
   .page .column {
-    max-width: 760px;
+    width: 100%;
+    max-width: calc(var(--page-narrow) + var(--sp-6) * 2);
     margin: 0 auto;
-    padding: calc(var(--thread-top, 0px) + var(--sp-8)) var(--sp-6) var(--sp-10);
+    padding: var(--sp-8) var(--sp-6) var(--sp-10);
     gap: var(--sp-6);
   }
 
-  /* ── Empty, on the page ───────────────────────────────────────────── */
+  /* ── Empty ───────────────────────────────────────────── */
 
   .hello {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--sp-3);
-    /* The same drop from the top of the page with a bird over it or not: the
-       bird's room counts towards it, so the greeting sits under the bird. */
-    margin-top: max(var(--sp-4), calc(12vh - var(--thread-top, 0px)));
+    margin-top: var(--sp-4);
     text-align: center;
   }
   /* The assistant's own spark, where the bird would be. */
@@ -600,12 +586,18 @@
     line-height: var(--leading-normal);
     text-wrap: balance;
   }
+  .page .hello {
+    margin-top: 8vh;
+  }
   .starts {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-2);
     width: 100%;
     margin-top: var(--sp-4);
+  }
+  .page .starts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .start {
     padding: var(--sp-3);
@@ -622,12 +614,6 @@
   .start:hover {
     background: var(--bg-active);
     color: var(--fg);
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--sp-2);
   }
   .hello .aside {
     font-size: var(--text-sm);
@@ -670,12 +656,12 @@
      A column the width of the screen less a margin. */
   :global([data-phone]) .page .column {
     gap: var(--sp-5);
-    padding: calc(var(--thread-top, 0px) + var(--sp-4)) var(--sp-4) var(--sp-6);
+    padding: var(--sp-4) var(--sp-4) var(--sp-6);
   }
-  :global([data-phone]) .hello {
+  :global([data-phone]) .page .hello {
     margin-top: var(--sp-6);
   }
-  :global([data-phone]) .starts {
+  :global([data-phone]) .thread .starts {
     grid-template-columns: minmax(0, 1fr);
   }
   :global([data-phone]) .start {

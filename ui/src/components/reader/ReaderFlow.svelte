@@ -834,7 +834,7 @@
   /* The page is the screen's width: the measure is already short, and the
      margins of a desktop's reading column would take a fifth of it. */
   :global([data-phone]) .flow {
-    padding: var(--sp-4) var(--sp-4) var(--sp-12);
+    padding: var(--sp-4) var(--sp-4) calc(var(--sp-12) + var(--bar-clear));
   }
   :global([data-phone]) h1 {
     font-size: var(--text-xl);

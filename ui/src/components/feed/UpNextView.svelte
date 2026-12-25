@@ -373,7 +373,7 @@
   }))
 </script>
 
-<main class="page" style:--tint={feed.accent}>
+<main class="page column-page" style:--tint={feed.accent}>
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
     <PaneHeader title="Up Next" {sub}>
@@ -388,9 +388,10 @@
   {#if upnext.loading && items.length === 0}
     <Loading label="Loading Up Next" centred />
   {:else if items.length === 0}
-    {#if hasContinue}<div class="continue-wrap">{@render continueStrip()}</div>{/if}
+    {#if hasContinue}
+      <div class="continue-wrap page-column">{@render continueStrip()}</div>
+    {/if}
     <EmptyState lead="Nothing in Up Next.">
-      {#snippet icon()}<Icon name="queue-add" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         Your listening queue. Add episodes or articles and they play in order.
       {/snippet}
@@ -407,136 +408,138 @@
     </EmptyState>
   {:else}
     <div class="scroll body" use:pullToRefresh={{ refresh: () => upnext.load() }}>
-      {#if hasContinue}{@render continueStrip()}{/if}
-      <ol
-        class="queue"
-        aria-label="Up Next, in order"
-        bind:this={list}
-        ondragleave={(e) => {
-          // Out of the list altogether, not just from one row to the next.
-          if (!list?.contains(e.relatedTarget as Node | null)) over = null
-        }}
-      >
-        {#each items as item, i (item.entry.id)}
-          {@const now = isNow(item)}
-          {@const note = downloadNote(item)}
-          {@const pct = percent(item)}
-          {@const progress = episodeProgress(item.consumption, item.entry.durationMs)}
-          {@const icon = primaryIcon(item)}
-          <!-- Draggable by the whole row: a handle is the one place a drag would
+      <div class="page-column">
+        {#if hasContinue}{@render continueStrip()}{/if}
+        <ol
+          class="queue hung-rows"
+          aria-label="Up Next, in order"
+          bind:this={list}
+          ondragleave={(e) => {
+            // Out of the list altogether, not just from one row to the next.
+            if (!list?.contains(e.relatedTarget as Node | null)) over = null
+          }}
+        >
+          {#each items as item, i (item.entry.id)}
+            {@const now = isNow(item)}
+            {@const note = downloadNote(item)}
+            {@const pct = percent(item)}
+            {@const progress = episodeProgress(item.consumption, item.entry.durationMs)}
+            {@const icon = primaryIcon(item)}
+            <!-- Draggable by the whole row: a handle is the one place a drag would
                have to be found, and the arrows beside it are for whoever
                cannot or would rather not. -->
-          <MediaRow
-            icon={markIcon(item, now)}
-            kind={modeWord(item)}
-            title={titleOf(item)}
-            tip={titleOf(item)}
-            titleClass={!!item.consumption?.finished && 'read'}
-            onopen={() => void open(item)}
-            ontitlekey={(e: KeyboardEvent) => titleKeys(e, item)}
-            class={[
-              now && 'sel',
-              dragging === item.entry.id && 'dragging',
-              over?.id === item.entry.id && !over.after && 'before',
-              over?.id === item.entry.id && over.after && 'after',
-            ]}
-            data-entry={item.entry.id}
-            draggable={!phone.on}
-            oncontextmenu={phone.on
-              ? (e: MouseEvent) => menu.show(e, entryMenu(item, i))
-              : undefined}
-            ondragstart={(e: DragEvent) => dragStart(e, item)}
-            ondragover={(e: DragEvent) => dragOver(e, item)}
-            ondrop={drop}
-            ondragend={dragEnd}
-          >
-            {#snippet lead()}
-              <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
-            {/snippet}
-            {#snippet under()}
-              <div class="meta" title={whenAdded(item)}>
-                {#each facts(item) as fact, n (n)}
-                  {#if n > 0}<span class="dotsep" aria-hidden="true">·</span>{/if}
-                  <span>{fact}</span>
-                {/each}
-                {#if note}
-                  <span class="dotsep" aria-hidden="true">·</span>
-                  <span class="note">{note}</span>
+            <MediaRow
+              icon={markIcon(item, now)}
+              kind={modeWord(item)}
+              title={titleOf(item)}
+              tip={titleOf(item)}
+              titleClass={!!item.consumption?.finished && 'read'}
+              onopen={() => void open(item)}
+              ontitlekey={(e: KeyboardEvent) => titleKeys(e, item)}
+              class={[
+                now && 'sel',
+                dragging === item.entry.id && 'dragging',
+                over?.id === item.entry.id && !over.after && 'before',
+                over?.id === item.entry.id && over.after && 'after',
+              ]}
+              data-entry={item.entry.id}
+              draggable={!phone.on}
+              oncontextmenu={phone.on
+                ? (e: MouseEvent) => menu.show(e, entryMenu(item, i))
+                : undefined}
+              ondragstart={(e: DragEvent) => dragStart(e, item)}
+              ondragover={(e: DragEvent) => dragOver(e, item)}
+              ondrop={drop}
+              ondragend={dragEnd}
+            >
+              {#snippet lead()}
+                <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
+              {/snippet}
+              {#snippet under()}
+                <div class="meta" title={whenAdded(item)}>
+                  {#each facts(item) as fact, n (n)}
+                    {#if n > 0}<span class="dotsep" aria-hidden="true">·</span>{/if}
+                    <span>{fact}</span>
+                  {/each}
+                  {#if note}
+                    <span class="dotsep" aria-hidden="true">·</span>
+                    <span class="note">{note}</span>
+                  {/if}
+                </div>
+                {#if progress && !progress.finished}
+                  <div
+                    class="bar"
+                    role="progressbar"
+                    aria-label="How much has been played"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow={Math.round(progress.fraction * 100)}
+                  >
+                    <span style:width="{progress.fraction * 100}%"></span>
+                  </div>
+                {:else if pct !== null}
+                  <div
+                    class="bar"
+                    role="progressbar"
+                    aria-label="How much has been downloaded"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow={pct}
+                  >
+                    <span style:width="{pct}%"></span>
+                  </div>
                 {/if}
-              </div>
-              {#if progress && !progress.finished}
-                <div
-                  class="bar"
-                  role="progressbar"
-                  aria-label="How much has been played"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  aria-valuenow={Math.round(progress.fraction * 100)}
+              {/snippet}
+              {#snippet controls()}
+                <button
+                  class="round"
+                  class:go={!needsDownload(item) && modeOf(item) !== 'read'}
+                  class:now
+                  aria-label={primaryLabel(item)}
+                  onclick={() => primary(item)}
                 >
-                  <span style:width="{progress.fraction * 100}%"></span>
-                </div>
-              {:else if pct !== null}
-                <div
-                  class="bar"
-                  role="progressbar"
-                  aria-label="How much has been downloaded"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                  aria-valuenow={pct}
-                >
-                  <span style:width="{pct}%"></span>
-                </div>
-              {/if}
-            {/snippet}
-            {#snippet controls()}
-              <button
-                class="round"
-                class:go={!needsDownload(item) && modeOf(item) !== 'read'}
-                class:now
-                aria-label={primaryLabel(item)}
-                onclick={() => primary(item)}
-              >
-                <Icon name={icon} size={15} filled={icon === 'play' || icon === 'pause'} />
-              </button>
-              <IconButton
-                icon="more"
-                label="More for “{titleOf(item)}”"
-                class="more phone-only"
-                menu
-                data-menu-trigger
-                aria-expanded={menu.at !== null}
-                onclick={(e: MouseEvent) =>
-                  menu.at ? menu.close() : menu.show(e, entryMenu(item, i))}
-              />
-              <IconButton
-                icon="chevron"
-                label="Move “{titleOf(item)}” up"
-                size="small"
-                class="move move-up"
-                shortcut="upnext:up"
-                disabled={i === 0}
-                onclick={() => void shift(item, -1)}
-              />
-              <IconButton
-                icon="chevron"
-                label="Move “{titleOf(item)}” down"
-                size="small"
-                class="move move-down"
-                shortcut="upnext:down"
-                disabled={i === items.length - 1}
-                onclick={() => void shift(item, 1)}
-              />
-              <IconButton
-                icon="close"
-                label="Remove “{titleOf(item)}” from Up Next"
-                size="small"
-                class="take"
-                onclick={() => void upnext.remove(item.entry.id)}
-              />
-            {/snippet}
-          </MediaRow>
-        {/each}
-      </ol>
+                  <Icon name={icon} size={15} filled={icon === 'play' || icon === 'pause'} />
+                </button>
+                <IconButton
+                  icon="more"
+                  label="More for “{titleOf(item)}”"
+                  class="more phone-only"
+                  menu
+                  data-menu-trigger
+                  aria-expanded={menu.at !== null}
+                  onclick={(e: MouseEvent) =>
+                    menu.at ? menu.close() : menu.show(e, entryMenu(item, i))}
+                />
+                <IconButton
+                  icon="chevron"
+                  label="Move “{titleOf(item)}” up"
+                  size="small"
+                  class="move move-up"
+                  shortcut="upnext:up"
+                  disabled={i === 0}
+                  onclick={() => void shift(item, -1)}
+                />
+                <IconButton
+                  icon="chevron"
+                  label="Move “{titleOf(item)}” down"
+                  size="small"
+                  class="move move-down"
+                  shortcut="upnext:down"
+                  disabled={i === items.length - 1}
+                  onclick={() => void shift(item, 1)}
+                />
+                <IconButton
+                  icon="close"
+                  label="Remove “{titleOf(item)}” from Up Next"
+                  size="small"
+                  class="take"
+                  onclick={() => void upnext.remove(item.entry.id)}
+                />
+              {/snippet}
+            </MediaRow>
+          {/each}
+        </ol>
+      </div>
     </div>
   {/if}
 </main>
@@ -590,21 +593,21 @@
     flex: none;
   }
   .continue {
-    max-width: var(--page-w);
-    margin: 0 auto var(--sp-5);
     padding: 0;
   }
   .continue-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    padding: var(--sp-2) var(--sp-4) var(--sp-1);
+    padding: var(--sp-2) 0 var(--sp-1);
   }
   .continue .link {
     font-size: var(--text-xs);
     color: var(--fg-subtle);
   }
   .crow {
+    width: calc(100% + var(--sp-2) + var(--sp-4));
+    margin-inline: calc(-1 * var(--sp-3));
     display: flex;
     align-items: center;
     gap: var(--sp-3);
@@ -653,14 +656,6 @@
     display: flex;
     flex-direction: column;
   }
-  /* The same column as the queue below, so Play all sits over the end of
-     the rows it plays and not at the far edge of a wide window. */
-  .page > :global(.top) {
-    box-sizing: border-box;
-    width: 100%;
-    max-width: var(--page-w);
-    margin: 0 auto;
-  }
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -671,15 +666,9 @@
   .body {
     flex: 1;
     min-height: 0;
-    padding: var(--sp-2) 0 var(--sp-6);
   }
-  /* A measure to read the queue at: a title across a wide window is a long
-     way from the buttons that belong to it. */
   .queue {
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: 0;
-    list-style: none;
+    margin-left: calc(-1 * var(--sp-2));
   }
 
   /* What a queue row has beside `MediaRow`'s: a handle at the left edge, so

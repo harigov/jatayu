@@ -13,6 +13,7 @@
   import { plural } from '../../lib/format'
   import { formatMoney } from '../../lib/money/money'
   import { money } from '../../lib/money/money.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { app } from '../../lib/state.svelte'
   import {
     ARROWS,
@@ -134,7 +135,7 @@
                 <Sparkline
                   values={r.spark}
                   color={colorFor(r.stock.id, rows)}
-                  width={96}
+                  width={phone.on ? 56 : 96}
                   height={30}
                   label="{r.stock.symbol}, the last month"
                 />

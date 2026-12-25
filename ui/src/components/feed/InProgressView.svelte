@@ -123,7 +123,7 @@
   inTopBar(() => ({ title: 'In progress', detail: sub }))
 </script>
 
-<main class="page" style:--tint={feed.accent}>
+<main class="page column-page" style:--tint={feed.accent}>
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
     <PaneHeader title="In progress" {sub} />
@@ -133,7 +133,6 @@
     <Loading label="Loading…" centred />
   {:else if inProgress.items.length === 0}
     <EmptyState lead="Nothing in progress.">
-      {#snippet icon()}<Icon name="hourglass" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
         Anything you start reading, playing or watching waits here until you finish.
       {/snippet}
@@ -144,55 +143,57 @@
     </EmptyState>
   {:else}
     <div class="scroll body" use:pullToRefresh={{ refresh: () => inProgress.load() }}>
-      <ul class="records">
-        {#each entries as entry (key(entry))}
-          {@const line = inProgressLine(entry)}
-          {@const kind = inProgressKind(entry)}
-          <MediaRow
-            icon={IN_PROGRESS_ICONS[kind]}
-            {kind}
-            title={titleOf(entry)}
-            tip={titleOf(entry)}
-            onopen={() => resume(entry)}
-            oncontextmenu={(e: MouseEvent) => menu.show(e, menuFor(entry))}
-          >
-            {#snippet under()}
-              <div class="meta">{meta(entry)}</div>
-              <div class="meta">
-                {#if line.fraction > 0 && line.fraction < 1}
-                  <div
-                    class="bar"
-                    role="progressbar"
-                    aria-label="How far along"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-valuenow={Math.round(line.fraction * 100)}
-                  >
-                    <span style:width="{line.fraction * 100}%"></span>
-                  </div>
-                {/if}
-                {#if line.label}<span>{line.label}</span>{/if}
-              </div>
-            {/snippet}
-            {#snippet controls()}
-              <IconButton
-                icon="more"
-                label="More about “{titleOf(entry)}”"
-                size="small"
-                menu
-                onclick={(e: MouseEvent) => raise(e, entry)}
-              />
-              <button
-                class="round"
-                aria-label="Resume “{titleOf(entry)}”"
-                onclick={() => resume(entry)}
-              >
-                <Icon name={resumeIcon(entry)} size={14} filled={resumeIcon(entry) === 'play'} />
-              </button>
-            {/snippet}
-          </MediaRow>
-        {/each}
-      </ul>
+      <div class="page-column">
+        <ul class="records hung-rows">
+          {#each entries as entry (key(entry))}
+            {@const line = inProgressLine(entry)}
+            {@const kind = inProgressKind(entry)}
+            <MediaRow
+              icon={IN_PROGRESS_ICONS[kind]}
+              {kind}
+              title={titleOf(entry)}
+              tip={titleOf(entry)}
+              onopen={() => resume(entry)}
+              oncontextmenu={(e: MouseEvent) => menu.show(e, menuFor(entry))}
+            >
+              {#snippet under()}
+                <div class="meta">{meta(entry)}</div>
+                <div class="meta">
+                  {#if line.fraction > 0 && line.fraction < 1}
+                    <div
+                      class="bar"
+                      role="progressbar"
+                      aria-label="How far along"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      aria-valuenow={Math.round(line.fraction * 100)}
+                    >
+                      <span style:width="{line.fraction * 100}%"></span>
+                    </div>
+                  {/if}
+                  {#if line.label}<span>{line.label}</span>{/if}
+                </div>
+              {/snippet}
+              {#snippet controls()}
+                <IconButton
+                  icon="more"
+                  label="More about “{titleOf(entry)}”"
+                  size="small"
+                  menu
+                  onclick={(e: MouseEvent) => raise(e, entry)}
+                />
+                <button
+                  class="round"
+                  aria-label="Resume “{titleOf(entry)}”"
+                  onclick={() => resume(entry)}
+                >
+                  <Icon name={resumeIcon(entry)} size={14} filled={resumeIcon(entry) === 'play'} />
+                </button>
+              {/snippet}
+            </MediaRow>
+          {/each}
+        </ul>
+      </div>
     </div>
   {/if}
 
@@ -212,29 +213,9 @@
     flex-direction: column;
   }
 
-  /* The title stands over the rows, not at the far edge of a wide window. */
-  .page > :global(.top) {
-    box-sizing: border-box;
-    width: 100%;
-    max-width: 780px;
-    margin: 0 auto;
-  }
-
   .body {
     flex: 1;
     min-height: 0;
-    padding: var(--sp-2) 0 var(--sp-6);
-  }
-  :global([data-phone]) .body {
-    padding-bottom: var(--fab-clear);
-  }
-  /* A measure to read the list at: a title across a wide window is a long way
-     from the buttons that belong to it. */
-  .records {
-    max-width: 780px;
-    margin: 0 auto;
-    padding: 0;
-    list-style: none;
   }
   .meta {
     display: flex;

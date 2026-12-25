@@ -4,7 +4,7 @@
   // has had their go -- compared by a model, or simply shown -- and the grade
   // is theirs to settle either way.
 
-  import { untrack, type Snippet } from 'svelte'
+  import { untrack } from 'svelte'
   import { focusOnMount } from '../../lib/ui/focus'
   import { GRADES, gradeLabel } from '../../lib/practice/practice'
   import { practice, type Answering } from '../../lib/practice/practice.svelte'
@@ -25,7 +25,6 @@
     onshow,
     onsettle,
     onask,
-    actions,
   }: {
     question: PracticeQuestion
     /** What the person has done with it so far, kept by the store. */
@@ -41,8 +40,6 @@
     onsettle: () => unknown
     /** Ask about the answer. Left out where nothing can be asked. */
     onask?: () => unknown
-    /** What else can be done with the card. */
-    actions?: Snippet
   } = $props()
 
   const told = $derived(answering.stage === 'told')
@@ -182,16 +179,14 @@
       <p class="error" role="alert">{practice.problem}</p>
     {/if}
 
-    {#if told && (onask || actions)}
-      <div class="row">
-        {#if onask && !asking}
+    {#if told && onask}
+      {#if !asking}
+        <div class="row">
           <button type="button" class="btn btn-sm btn-outline" onclick={() => (opened = true)}>
             Ask about this
           </button>
-        {/if}
-        {@render actions?.()}
-      </div>
-      {#if onask && asking}
+        </div>
+      {:else}
         <PracticeTurns
           turns={answering.turns}
           them="Reply"
@@ -220,8 +215,6 @@
           </button>
         </div>
       {/if}
-    {:else if actions}
-      <div class="row">{@render actions()}</div>
     {/if}
   {/key}
 </div>

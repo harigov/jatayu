@@ -26,6 +26,7 @@
   // standing request ends, when somebody away is back. Bound as an instant,
   // so what is saved is a moment and not a wall-clock reading.
 
+  import TimeField from '../../ui/TimeField.svelte'
   import { toLocalTimeValue } from '../../../lib/format'
 
   let {
@@ -51,17 +52,4 @@
   }
 </script>
 
-<input
-  class="field time"
-  type="time"
-  aria-label={label}
-  {disabled}
-  value={shown}
-  onchange={(e) => picked(e.currentTarget.value)}
-/>
-
-<style>
-  .time {
-    width: 140px;
-  }
-</style>
+<TimeField value={shown} {label} {disabled} onchange={picked} />

@@ -9,7 +9,7 @@
   // it.
 
   import { money } from '../../lib/money/money.svelte'
-  import { formatMoney } from '../../lib/money/money'
+  import { formatMoney, readablePayee } from '../../lib/money/money'
   import { moneyHome } from '../../lib/money/moneyhome.svelte'
   import {
     answeredWords,
@@ -25,7 +25,7 @@
   import { plural } from '../../lib/format'
   import type { Subscription, SubscriptionVerdict } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
-  import InfoTip from '../settings/InfoTip.svelte'
+  import InfoTip from '../ui/InfoTip.svelte'
   import Loading from '../ui/Loading.svelte'
   import StatTile from '../ui/StatTile.svelte'
 
@@ -74,7 +74,7 @@
     const kept = await moneyHome.mark(s.key, verdict)
     if (!kept) {
       forget(s.key)
-      failed = `Couldn’t save that change to ${s.payee}. Try again.`
+      failed = `Couldn’t save that change to ${readablePayee(s.payee)}. Try again.`
     }
     busy = null
   }
@@ -89,7 +89,7 @@
     busy = s.key
     failed = null
     if (await moneyHome.mark(s.key, a.was, a.on)) forget(s.key)
-    else failed = `Couldn’t restore ${s.payee}. Try again.`
+    else failed = `Couldn’t restore ${readablePayee(s.payee)}. Try again.`
     busy = null
   }
 
@@ -99,7 +99,7 @@
 </script>
 
 <div class="subs scroll">
-  <div class="page">
+  <div class="page page-column">
     {#if report === null}
       {#if moneyHome.error}
         <p class="error" role="alert">{moneyHome.error}</p>
@@ -142,7 +142,15 @@
           <ul>
             {#each look as w (w.id)}
               <li class="look">
-                <p>{worthSentence(w)}</p>
+                <p>
+                  {worthSentence({
+                    ...w,
+                    subscription: {
+                      ...w.subscription,
+                      payee: readablePayee(w.subscription.payee),
+                    },
+                  })}
+                </p>
                 <div class="buttons">
                   <button class="btn btn-sm btn-outline" onclick={() => charges(w.subscription)}>
                     See charges
@@ -185,7 +193,9 @@
   {@const a = answered[s.key]}
   <li class="row">
     <div class="main">
-      <button class="payee" title="Show charges" onclick={() => charges(s)}>{s.payee}</button>
+      <button class="payee" title="Show charges" onclick={() => charges(s)}
+        >{readablePayee(s.payee)}</button
+      >
       <span class="meta">
         {whenWords(s)} · {formatMoney(s.yearly, s.currency)} a year
       </span>
@@ -219,7 +229,7 @@
   <button
     class="btn btn-sm"
     class:btn-outline={verdict === 'confirmed' || verdict === null}
-    aria-label="{label}: {s.payee}"
+    aria-label="{label}: {readablePayee(s.payee)}"
     disabled={busy !== null}
     onclick={() => void answer(s, verdict)}
   >
@@ -236,12 +246,6 @@
   }
   .page {
     container-type: inline-size;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-    max-width: var(--page-w);
-    margin: 0 auto;
-    padding: var(--sp-2) var(--sp-6) var(--fab-clear);
   }
   .totals {
     display: grid;
@@ -329,9 +333,6 @@
     align-self: flex-start;
   }
 
-  :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
-  }
   :global([data-phone]) .buttons .btn {
     height: 40px;
   }

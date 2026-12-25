@@ -15,10 +15,9 @@
   //
   // Three things keep a long list readable, each a rule in `note-list.ts`:
   // the list is cut into sections by date, as the journal's and the mail
-  // list are; a note the assistant wrote or a call produced carries a mark in
-  // the row's gutter, and a filter over the list picks one kind; and only
-  // the most used tags get a chip, with how many notes carry each, the rest
-  // in a menu.
+  // list are; a note the assistant wrote or a call produced carries a mark on
+  // its row, and a filter over the list picks one kind; and a row says two
+  // things under its title, never three.
 
   import { untrack } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
@@ -42,6 +41,7 @@
     ORIGINS,
     originLabel,
     originLine,
+    rowExcerpt,
     rowWhen,
     sameTag,
     toNoteRows,
@@ -59,16 +59,15 @@
   import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
-  import RecordingCard from '../meetings/RecordingCard.svelte'
+  import RecordingRows from './RecordingRows.svelte'
   import Sheet from '../ui/Sheet.svelte'
-  import SideHead from '../ui/sidebar/SideHead.svelte'
   import SideRow from '../ui/sidebar/SideRow.svelte'
 
   // On a phone this is drawn twice, and each draws half of it. The list of
-  // notes is the app's home, in the stage (`home`, from `NotesView`), and
-  // what narrows it -- the kind filter, the tags, the order -- is in the
-  // sidebar's drawer, where every other app keeps its navigation. On a desktop
-  // it is one component in the sidebar, as it always was.
+  // notes is the app's home, in the stage (`home`, from `NotesView`), with
+  // its filter and order in its top bar; the sidebar's drawer has the kinds,
+  // where every other app keeps its places. On a desktop it is one component
+  // in the sidebar, as it always was.
   let { home = false }: { home?: boolean } = $props()
   const phoneHome = $derived(phone.on && home)
   const phoneDrawer = $derived(phone.on && !home)
@@ -146,17 +145,6 @@
 
   /** Which kind each note is, for the search results -- a hit carries none. */
   const originOf = $derived(new Map(notes.list.map((n) => [n.id, n.origin])))
-
-  /**
-   * Whether the rows keep a gutter for the mark. Only when something in view
-   * carries one: a list of nothing but the person's own notes would
-   * otherwise give every row an empty column for nothing.
-   */
-  const marked = $derived(
-    searching
-      ? notes.results.some((h) => (originOf.get(h.id) ?? 'own') !== 'own')
-      : notes.visible.some((n) => n.origin !== 'own'),
-  )
 
   /**
    * The areas the loaded notes are filed under, with how many each holds --
@@ -291,8 +279,7 @@
   // ── The list's bar ────────────────────────────────────────────────────
   //
   // Beside a pointer it is drawn at the top of the sidebar; on a phone it is
-  // the top bar of the home list. The drawer is this component too, and has
-  // only the order, as rows.
+  // the top bar of the home list.
 
   /** The tag and the goal or area narrowing the list, as the person would
    *  name them. The kind is a view. */
@@ -449,40 +436,45 @@
   oncontextmenu={(e) => menu.show(e, navMenu())}
   use:pullToRefresh={{ refresh: () => notes.refresh(), disabled: searching }}
 >
-  {#if phoneDrawer}
-    <SideHead label={searching ? plural(notes.results.length, 'result') : heading} />
-  {:else if !phoneHome}
+  {#if !phoneDrawer && !phoneHome}
     <ListBar spec={listSpec} />
   {/if}
 
-  {#if !phoneHome && !searching && meetings.recordingsError}
-    <p class="error recordings-error">
-      Couldn’t refresh call recordings: {meetings.recordingsError}
-    </p>
-  {/if}
-
-  {#if !phoneHome && !searching && meetings.recordings.length > 0}
-    <div class="recordings">
-      {#each meetings.recordings as r (r.id)}
-        <RecordingCard recording={r} />
-      {/each}
-    </div>
+  {#if !phoneDrawer && !searching}
+    {#if meetings.recordingsError}
+      <p class="error recordings-error">
+        Couldn’t refresh call recordings: {meetings.recordingsError}
+      </p>
+    {/if}
+    {#if meetings.recordings.length > 0}
+      <RecordingRows />
+    {/if}
   {/if}
 
   {#if phoneDrawer}
-    <!-- The order, which on a desktop is in the menu a right-click raises. A
-         row, so choosing one puts the drawer away. -->
-    <SideHead label="Sort by" />
-    {#each SORTS as sort (sort.value)}
+    <!-- The places, as every app's drawer has them: the kinds the title's
+         menu offers. The order is in the list's ⋯. A row, so choosing one puts
+         the drawer away. -->
+    {#each notes.mixed || notes.origin ? kinds : kinds.slice(0, 1) as kind (kind.key ?? 'all')}
       <SideRow
-        label={sort.label}
-        selected={notes.sort === sort.value}
-        aria-pressed={notes.sort === sort.value}
-        onclick={() => void notes.setSort(sort.value)}
+        label={kind.key ? kind.label : 'All notes'}
+        selected={notes.origin === kind.key}
+        current={notes.origin === kind.key}
+        count={kind.count.toLocaleString()}
+        onclick={() => notes.setOrigin(kind.key)}
       >
-        {#if notes.sort === sort.value}<Icon name="check" size={15} weight={2} />{/if}
+        {#snippet leading()}
+          <span class="side-icon">
+            <Icon name={kind.key ? ORIGIN_ICONS[kind.key] : 'list'} size={17} />
+          </span>
+        {/snippet}
       </SideRow>
     {/each}
+    <SideRow label="Recently deleted" onclick={() => (showDeleted = true)}>
+      {#snippet leading()}
+        <span class="side-icon"><Icon name="trash" size={17} /></span>
+      {/snippet}
+    </SideRow>
   {:else if searching}
     {#if notes.searching && notes.results.length === 0}
       <Loading label="Searching…" />
@@ -505,14 +497,12 @@
           onclick={() => void open(hit.id)}
           oncontextmenu={(e) => menu.show(e, hitMenu(hit))}
         >
-          {#if marked}
-            <span class="mark {origin}">
-              {#if origin !== 'own'}<Icon name={ORIGIN_ICONS[origin]} size={12} />{/if}
-            </span>
-          {/if}
           <span class="text">
             <span class="title">{hit.title || 'Untitled note'}</span>
             <span class="sub snippet">
+              {#if origin !== 'own'}
+                <span class="mark {origin}"><Icon name={ORIGIN_ICONS[origin]} size={12} /></span>
+              {/if}
               {#each pieces(hit.snippet, hit.highlights) as p, i (i)}
                 {#if p.hit}<mark>{p.text}</mark>{:else}{p.text}{/if}
               {/each}
@@ -575,25 +565,26 @@
           oncontextmenu={(e) => menu.show(e, noteMenu(note))}
         >
           <button class="rowbody" data-row={note.id} onclick={() => void open(note.id)}>
-            {#if marked}
-              <span
-                class="mark {note.origin}"
-                title={originLine(note.origin, agent.displayName) ?? undefined}
-              >
-                {#if note.origin !== 'own'}
-                  <Icon name={ORIGIN_ICONS[note.origin]} size={12} />
-                {/if}
-              </span>
-            {/if}
-            <!-- The date opens the second line rather than closing the first,
-                 as Apple Notes has it: in a sidebar this narrow a date beside
-                 the title took a third of the room the title had. -->
+            <!-- The second line opens with where the note came from and its
+                 date, then its first tag, or else a line of its text: more
+                 than that was cut off in a sidebar this narrow. -->
             <span class="text">
               <span class="title">{note.title || 'Untitled note'}</span>
               <span class="sub">
+                {#if note.origin !== 'own'}
+                  <span
+                    class="mark {note.origin}"
+                    title={originLine(note.origin, agent.displayName) ?? undefined}
+                  >
+                    <Icon name={ORIGIN_ICONS[note.origin]} size={12} />
+                  </span>
+                {/if}
                 <span class="when">{rowWhen(note, notes.sort)}</span>
-                {#if note.tags[0]}<span class="rtag">#{note.tags[0]}</span>{/if}
-                {note.excerpt}
+                {#if note.tags[0]}
+                  <span class="rtag">#{note.tags[0]}</span>
+                {:else if rowExcerpt(note.title, note.excerpt)}
+                  <span class="excerpt">{rowExcerpt(note.title, note.excerpt)}</span>
+                {/if}
               </span>
             </span>
             {#if note.cover}
@@ -688,18 +679,18 @@
 <style>
   /* The heading, its buttons and the rows' hover and selection are the
      shared sidebar's -- see app.css's "Sidebars" -- and the kind filter is
-     the shared filter bar. What is the notes app's own: the tag chips, the
-     section headings, rows two lines tall with a gutter for the mark, the
-     proposed-deletion chip on a row, and the record-a-call sheet. */
+     the shared filter bar. What is the notes app's own: the section headings,
+     rows of two lines, the proposed-deletion chip on a row, and the
+     record-a-call sheet. */
 
-  /* Narrower sides than the shared sidebar's, so that the rows' words and
-     their marks start under the bar's title while a row's fill reaches a
-     little further left. */
+  /* Narrower sides than the shared sidebar's, so that the rows' words start
+     under the bar's title while a row's fill reaches a little further left. */
   .side-nav:not(.home) {
     padding-inline: var(--sp-2);
   }
   /* The list's bar has sides of its own: it takes the sidebar's back. */
   .side-nav :global(.listbar) {
+    margin-top: calc(var(--sp-1) * -1);
     margin-inline: calc(var(--sp-2) * -1);
     padding-inline: var(--sp-4);
   }
@@ -709,6 +700,39 @@
   }
   .record-form {
     margin-top: var(--sp-3);
+  }
+
+  /* A suggestion is a row of the list: its words where every row's are, and
+     its spark at the head of the second line, where a row says what it came
+     from. */
+  .side-nav :global(.ghost:not(.compact)) {
+    padding-left: var(--sp-2);
+  }
+  /* A grid, so the spark stands beside the reason however many lines the
+     title takes, and the title takes two, as every other row's does. */
+  .side-nav :global(.ghost:not(.compact)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .side-nav :global(.ghost:not(.compact) .body) {
+    display: contents;
+  }
+  .side-nav :global(.ghost:not(.compact) .open) {
+    grid-area: 1 / 1;
+  }
+  .side-nav :global(.ghost:not(.compact) .why) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .side-nav :global(.ghost:not(.compact) .spark) {
+    grid-area: 2 / 1;
+    justify-self: start;
+  }
+  .side-nav :global(.ghost:not(.compact) .answers) {
+    grid-area: 1 / 2;
+  }
+  .side-nav :global(.ghost:not(.compact) .why) {
+    text-indent: 20px;
   }
 
   /* A heading over a run of rows -- Pinned, Today, a month. Never a button
@@ -762,16 +786,13 @@
     padding-right: var(--sp-3);
   }
 
-  /* The gutter the mark sits in, kept on every row once any row in view has
-     one so the titles stay in one column. Each mark in the colour of where
-     the note came from -- the assistant's own, the calendar's for a call --
-     which is the colour that app's icon has in the app bar. */
+  /* Where a note came from, at the start of its second line, in the colour of
+     that app's icon in the app bar: the assistant's own, the calendar's for a
+     call. */
   .mark {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 14px;
-    height: 19px;
+    display: inline-block;
+    margin-right: 4px;
+    vertical-align: -2px;
   }
   .mark.assistant {
     color: color-mix(in oklab, var(--app-assistant) 70%, var(--fg));
@@ -802,7 +823,8 @@
     color: inherit;
   }
   /* In the sidebar a title has room for only a few words on one line. */
-  .side-nav:not(.home) .rowbody .title {
+  .side-nav:not(.home) .rowbody .title,
+  .side-nav:not(.home) :global(.ghost .title) {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -810,10 +832,8 @@
     white-space: normal;
   }
 
-  .rtag {
-    margin-right: 6px;
-  }
-  .rtag::before {
+  .rtag::before,
+  .excerpt::before {
     content: '·';
     margin-right: 5px;
   }
@@ -847,13 +867,6 @@
     font-weight: 400;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-
-  .recordings {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    padding-top: var(--sp-2);
   }
 
   .error {

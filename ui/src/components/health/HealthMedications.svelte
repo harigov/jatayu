@@ -20,12 +20,15 @@
   import { formatInstantTime, friendlyDate, plural } from '../../lib/format'
   import type { Dose, DueDose, Medication, MedStatus } from '../../lib/types'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import HealthAllergies from './HealthAllergies.svelte'
   import HealthMedicationEditor from './HealthMedicationEditor.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Meter from '../ui/Meter.svelte'
+  import TimeField from '../ui/TimeField.svelte'
 
   const accent = 'var(--app-health, var(--accent))'
   const STATUS_NAMES: Record<MedStatus, string> = {
@@ -58,6 +61,9 @@
   }
   function skip(d: DueDose) {
     void health.logDose(d.medicationId, { status: 'skipped', scheduledAt: d.dueAt })
+  }
+  function undo(d: DueDose) {
+    if (d.dose) void health.deleteDose(d.dose)
   }
   function askOther(d: DueDose) {
     other = rowKey(d)
@@ -233,7 +239,7 @@
 {/snippet}
 
 <div class="meds scroll">
-  <div class="page page-column">
+  <div class="page page-column narrow">
     <!-- Due today -->
     {#if due.length > 0}
       <section class="card page-card" aria-labelledby="med-due">
@@ -251,14 +257,18 @@
                   {DOSE_WORDS[d.dose.status]}
                   {formatInstantTime(d.dose.at)}
                 </span>
-                <button
-                  class="link"
-                  onclick={() => {
-                    if (d.dose) void health.deleteDose(d.dose)
-                  }}
-                >
-                  Undo
-                </button>
+                {#if phone.on}
+                  <IconButton
+                    icon="more"
+                    size="small"
+                    menu
+                    label="Change the answer for {d.name}"
+                    onclick={(e: MouseEvent) =>
+                      menu.show(e, [{ label: 'Undo', run: () => undo(d) }])}
+                  />
+                {:else}
+                  <button class="btn btn-sm" onclick={() => undo(d)}>Undo</button>
+                {/if}
               {:else if other === rowKey(d)}
                 <form
                   class="other"
@@ -268,12 +278,7 @@
                   }}
                 >
                   <label class="sr" for="other-{rowKey(d)}">Time it was taken</label>
-                  <input
-                    id="other-{rowKey(d)}"
-                    class="field small"
-                    type="time"
-                    bind:value={otherTime}
-                  />
+                  <TimeField id="other-{rowKey(d)}" class="field small" bind:value={otherTime} />
                   <button class="btn btn-sm btn-outline" type="submit">Save</button>
                   <button class="btn btn-sm" type="button" onclick={() => (other = null)}>
                     Cancel
@@ -283,8 +288,17 @@
                 {#if d.overdue}<span class="overdue">Overdue</span>{/if}
                 <span class="due-actions">
                   <button class="btn btn-sm btn-outline" onclick={() => take(d)}>Taken</button>
-                  <button class="btn btn-sm" onclick={() => skip(d)}>Skip</button>
-                  <button class="link" onclick={() => askOther(d)}>At another time</button>
+                  <IconButton
+                    icon="more"
+                    size="small"
+                    menu
+                    label="Other answers for {d.name}"
+                    onclick={(e: MouseEvent) =>
+                      menu.show(e, [
+                        { label: 'Skip', icon: 'minus', run: () => skip(d) },
+                        { label: 'At another time…', icon: 'clock', run: () => askOther(d) },
+                      ])}
+                  />
                 </span>
               {/if}
             </li>
@@ -307,7 +321,7 @@
           {/each}
         </ul>
         {#if stopped.length > 0}
-          <button class="link toggle" onclick={() => (showStopped = !showStopped)}>
+          <button class="btn btn-sm toggle" onclick={() => (showStopped = !showStopped)}>
             {showStopped ? 'Hide' : 'Show'}
             {stopped.length} stopped
           </button>
@@ -380,7 +394,7 @@
           </div>
         {/each}
         {#if history.length > 7}
-          <button class="link toggle" onclick={() => (allHistory = !allHistory)}>
+          <button class="btn btn-sm toggle" onclick={() => (allHistory = !allHistory)}>
             {allHistory ? 'Show fewer days' : `Show all ${history.length} days`}
           </button>
         {/if}
@@ -443,16 +457,10 @@
     font-size: var(--text-xs);
     color: var(--fg-subtle);
   }
-  .link {
-    color: var(--accent);
-    font-size: var(--text-sm);
-    font-weight: 500;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
+  /* The word stands under the heading, its fill hanging outside. */
   .toggle {
     align-self: flex-start;
+    margin-left: calc(-1 * var(--sp-3));
   }
   .sr {
     position: absolute;
@@ -487,7 +495,7 @@
     font-variant-numeric: tabular-nums;
   }
   .due-name {
-    flex: 1 1 140px;
+    flex: 1 1 8rem;
     min-width: 0;
     font-weight: 500;
     color: var(--fg);
@@ -498,6 +506,7 @@
     color: var(--danger);
   }
   .due-actions {
+    flex: none;
     display: flex;
     align-items: center;
     gap: var(--sp-2);
@@ -514,9 +523,9 @@
     align-items: center;
     gap: var(--sp-2);
   }
-  .field.small {
-    width: auto;
-    height: 28px;
+  .other :global(.field.small) {
+    width: 7em;
+    height: 30px;
     font-size: var(--text-sm);
   }
 
@@ -541,7 +550,10 @@
   .med.off .med-name {
     color: var(--fg-subtle);
   }
+  /* The row's fill hangs outside the card's text edge. */
   .med-main {
+    width: calc(100% + var(--sp-3));
+    margin: 0 0 0 calc(-1 * var(--sp-3));
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -592,9 +604,6 @@
   @media (max-width: 640px) {
     .med {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .med-side {
-      padding-left: calc(var(--sp-2) + var(--sp-3));
     }
   }
 
@@ -648,6 +657,13 @@
     padding: 0;
     list-style: none;
   }
+  .dose :global(.icon-button) {
+    opacity: 0;
+  }
+  .dose:hover :global(.icon-button),
+  .dose:focus-within :global(.icon-button) {
+    opacity: 1;
+  }
   .dose {
     display: flex;
     align-items: center;
@@ -676,31 +692,32 @@
     font-size: var(--text-xs);
   }
   /* ── A phone ────────────────────────────────────────────────────────
-     The links and the delete buttons a finger has to hit are a finger's
-     size without making their rows any taller than the text beside them
-     (a negative margin takes back what the extra height gave); the time
-     for a dose taken at another time wraps with its buttons. */
-  :global([data-phone]) .link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-    margin-block: -8px;
+     Time, name, Taken and the ⋯ on one line; what a finger has to hit is a
+     finger's size, and nothing waits for a hover. */
+  :global([data-phone]) .due {
+    gap: var(--sp-1) var(--sp-2);
+  }
+  :global([data-phone]) .due-time {
+    width: 4.75em;
+  }
+  :global([data-phone]) .due-name {
+    flex-basis: 5rem;
   }
   :global([data-phone]) .toggle {
     margin-block: 0;
   }
-  :global([data-phone]) .due-actions {
-    flex-wrap: wrap;
-  }
   :global([data-phone]) .other {
     flex-wrap: wrap;
   }
-  :global([data-phone]) .field.small {
+  :global([data-phone]) .other :global(.field.small) {
     height: 40px;
   }
   :global([data-phone]) .dose {
     min-height: 44px;
     gap: var(--sp-2);
+  }
+  :global([data-phone]) .dose :global(.icon-button) {
+    opacity: 1;
   }
   :global([data-phone]) .dose-time {
     width: 5em;
