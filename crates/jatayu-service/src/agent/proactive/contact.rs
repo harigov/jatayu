@@ -547,7 +547,7 @@ async fn send_to_phone(
         title: contact_title(contact),
         body: Some(open.into()),
         tag: format!("contact-{thread}"),
-        url: format!("/?conversation={thread}"),
+        url: jatayu_core::notice::chat_address(thread),
         call: None,
         token: None,
         conversation: Some(thread),

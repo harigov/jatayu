@@ -386,4 +386,13 @@ export interface PhoneContactsReport {
   updated: number
   unchanged: number
   skipped: number
+  /** How often the cards nobody touched have been taken away: when it moves,
+   *  every phone sends its contacts again. */
+  cleared: number
+}
+
+/** What `remove_phone_contacts` did. */
+export interface RemovedContacts {
+  /** The cards taken off the shelf: the ones nobody had touched. */
+  removed: number
 }

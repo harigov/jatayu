@@ -281,7 +281,7 @@ impl Service {
                 tag: format!("call-{id}"),
                 url: from.conversation.map_or_else(
                     || jatayu_core::notice::RECENT.to_string(),
-                    |conversation| format!("/?conversation={conversation}"),
+                    jatayu_core::notice::chat_address,
                 ),
                 call: Some(id.clone()),
                 token: None,

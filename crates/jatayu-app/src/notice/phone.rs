@@ -33,7 +33,7 @@ pub(super) async fn deliver(
         id: jatayu_service::push::collapse_id(key),
         title,
         body: Some(body).filter(|b| !b.is_empty()),
-        url: Some(tap_address(url, key, None)),
+        url: Some(tap_address(url, key)),
         quiet: false,
     };
     let shown =

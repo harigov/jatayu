@@ -269,12 +269,12 @@ pub(crate) fn clean_url(url: &str) -> Option<String> {
 }
 
 /// Where a tap on a notification this shell posts goes: `url` when it is one
-/// of the app's, else what `key` or `domain` names, else the list of recent
+/// of the app's, else what `key` names, else the list of recent
 /// notifications, so that no tap opens the app on whatever was there before
 /// (`docs/plans/notifications-that-open.md`).
-pub(crate) fn tap_address(url: Option<&str>, key: &str, domain: Option<&str>) -> String {
+pub(crate) fn tap_address(url: Option<&str>, key: &str) -> String {
     url.and_then(clean_url)
-        .or_else(|| address_for_key(Some(key), domain))
+        .or_else(|| address_for_key(Some(key), None))
         .unwrap_or_else(|| RECENT.to_string())
 }
 
@@ -392,10 +392,10 @@ mod tests {
 
     #[test]
     fn a_tap_always_has_somewhere_to_go() {
-        assert_eq!(tap_address(Some("/?notice=n_1"), "reminder:t1", None), "/?notice=n_1");
-        assert_eq!(tap_address(None, "reminder:t1", None), "/?app=todo&item=t1");
-        assert_eq!(tap_address(Some("/"), "shell:1", Some("mail")), "/?app=mail");
-        assert_eq!(tap_address(None, "plain:0", None), RECENT);
+        assert_eq!(tap_address(Some("/?notice=n_1"), "reminder:t1"), "/?notice=n_1");
+        assert_eq!(tap_address(None, "reminder:t1"), "/?app=todo&item=t1");
+        assert_eq!(tap_address(Some("/"), "mail:m1"), "/?app=mail&item=message%3Am1");
+        assert_eq!(tap_address(None, "plain:0"), RECENT);
     }
 
     #[test]

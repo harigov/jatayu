@@ -39,7 +39,7 @@ mod asking;
 mod route;
 mod sources;
 mod words;
-pub use address::{CHANGES, RECENT, address_for_key, app_address, item_address};
+pub use address::{CHANGES, RECENT, address_for_key, app_address, chat_address, item_address};
 pub use asking::{ask_title, question_title};
 pub use route::{
     Hold, PersonNow, Plan, auto_channel, end_of_day, matching_named_request, matching_request,

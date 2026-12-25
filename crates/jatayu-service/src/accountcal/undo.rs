@@ -5,101 +5,125 @@
 //! server, so it is put back there first, the way every other change to one
 //! is made, and the vault's copy follows from the sync.
 //!
-//! It is refused when the event is no longer as the change left it: one the
-//! person moved again, or invited somebody to, is theirs now.
+//! It is refused when the event is no longer as the change left it
+//! ([`EventChange::after`]), as its server has it now: one the person has
+//! moved, renamed, written in or invited somebody to since is theirs.
 
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
-use jatayu_core::agent::changes::{Before, Change, RecordRef};
-use jatayu_core::calendar::{Event, EventScope};
-use jatayu_core::id::EventId;
+use jatayu_core::Vault;
+use jatayu_core::agent::changes::{Change, EventChange};
+use jatayu_core::calendar::{Event, EventDraft, EventScope};
+use jatayu_core::recurrence::Recurrence;
 use std::sync::Arc;
 
-/// What a change did to an event, read back from its record.
-#[derive(Debug, PartialEq)]
-enum Undoing<'a> {
-    /// It made this one: take it off the calendar.
-    Remove(EventId),
-    /// It moved this one, which looked like this before: put it back.
-    PutBack(EventId, &'a Event),
+fn refuse(why: &str) -> CommandError {
+    CommandError::new(codes::INVALID, why)
 }
 
-/// Read what to undo. A moved event may have a new id (iCloud's are known by
-/// when they start), and then the change names both: `before` as it was,
-/// `created` as it is now.
-fn read(change: &Change) -> Option<Undoing<'_>> {
-    let before = change.before.iter().find_map(|b| match b {
-        Before::Event(e) => Some(&**e),
-        _ => None,
-    });
-    let made = change.created.iter().find_map(|r| match r {
-        RecordRef::Event(id) => Some(*id),
-        _ => None,
-    });
-    match (before, made) {
-        (Some(was), made) => Some(Undoing::PutBack(made.unwrap_or(was.id), was)),
-        (None, Some(id)) => Some(Undoing::Remove(id)),
-        (None, None) => None,
+/// Whether two descriptions say the same. A server may end lines its own way
+/// or drop the space at the end.
+fn same_words(a: &str, b: &str) -> bool {
+    a.split_whitespace().eq(b.split_whitespace())
+}
+
+/// Whether two drafts are at the same time. An all-day event is the days it is
+/// on, which each server writes in a zone of its own.
+fn same_time(a: &EventDraft, b: &EventDraft) -> bool {
+    a.all_day == b.all_day
+        && if a.all_day {
+            a.start_date() == b.start_date() && a.end_date_exclusive() == b.end_date_exclusive()
+        } else {
+            a.start == b.start && a.end == b.end
+        }
+}
+
+/// Whether two rules repeat alike, going by what every server keeps as it was
+/// written.
+fn same_rule(a: Option<&Recurrence>, b: Option<&Recurrence>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => (a.frequency, a.interval) == (b.frequency, b.interval),
+        _ => false,
     }
 }
 
-/// The event as it is now, when it is still as the change left it; else why
-/// it cannot be undone.
-fn as_left<'a>(change: &Change, id: EventId, now: Option<&'a Event>) -> CommandResult<&'a Event> {
-    let refuse = |why: &str| CommandError::new(codes::INVALID, why);
-    let Some(event) = now else {
-        return Err(refuse("this event has been moved or deleted since, so it was left alone"));
-    };
-    let left = change.after.iter().find(|s| s.record == RecordRef::Event(id));
-    if left.and_then(|s| s.updated_at) != Some(event.start) {
-        return Err(refuse("this event has been moved since, so it was left where it is"));
-    }
-    if !event.attendees.is_empty() || !event.guests.is_empty() {
+/// Refuses an event that is not as the change left it.
+fn as_left(left: &EventDraft, now: &EventDraft) -> CommandResult<()> {
+    if !now.attendees.is_empty() {
         return Err(refuse(
             "somebody has been invited to this event since, and undoing it would write to them. \
              Change it in Calendar instead",
         ));
     }
-    Ok(event)
+    if !same_time(left, now) {
+        return Err(refuse("this event has been moved since, so it was left where it is"));
+    }
+    let same = left.title.trim() == now.title.trim()
+        && left.location.trim() == now.location.trim()
+        && same_words(&left.description, &now.description)
+        && same_rule(left.recurrence.as_ref(), now.recurrence.as_ref());
+    if !same {
+        return Err(refuse("this event has been changed since, so it was left as it is"));
+    }
+    Ok(())
+}
+
+/// Refuses what cannot be put back from here, whatever the event is like now.
+fn can_put_back(done: &EventChange) -> CommandResult<()> {
+    let Some(was) = &done.before else { return Ok(()) };
+    if done.scope == EventScope::Series {
+        // The times of a series are its first occurrence's, and the one that
+        // was picked may be any of them.
+        return Err(refuse(
+            "this changed every time the event repeats. Change it back in Calendar",
+        ));
+    }
+    if !was.attendees.is_empty() {
+        return Err(refuse(
+            "undoing this would write to the people invited. Change it back in Calendar",
+        ));
+    }
+    Ok(())
+}
+
+/// The vault's copy of the event a change made or moved: by the id it had, or
+/// by what it was left as, for one that was not back from its server yet or
+/// has another id since.
+fn copy_of(vault: &Vault, done: &EventChange) -> jatayu_core::Result<Option<Event>> {
+    if let Some(event) = done.event_id.and_then(|id| vault.event(id).ok()) {
+        return Ok(Some(event));
+    }
+    vault.event_starting(done.calendar_id, done.after.start, &done.after.title)
 }
 
 /// Undo `change` on the calendar its event is on, then mark it undone.
 pub(crate) async fn undo_event_change(svc: &Arc<Service>, change: Change) -> CommandResult<Change> {
     if change.undone_at.is_some() {
-        return Err(CommandError::new(codes::INVALID, "this has already been undone"));
+        return Err(refuse("this has already been undone"));
     }
-    let undoing = read(&change)
-        .ok_or_else(|| CommandError::new(codes::INVALID, "this change names no event"))?;
-    let (Undoing::Remove(id) | Undoing::PutBack(id, _)) = undoing;
+    let Some(done) = change.event else { return Err(refuse("this change names no event")) };
+    can_put_back(&done)?;
     let vault = svc.require()?;
-    let now = {
-        let vault = vault.clone();
-        blocking(move || Ok(vault.event(id).ok())).await?
+    let look = || {
+        let (vault, done) = (vault.clone(), done.clone());
+        blocking(move || Ok(copy_of(&vault, &done)?))
     };
-    let event = as_left(&change, id, now.as_ref())?;
-    match undoing {
-        Undoing::Remove(_) => {
-            super::restore::delete_event_keeping(svc, &vault, event, EventScope::Occurrence)
-                .await?;
-        }
-        Undoing::PutBack(_, was) => {
-            // Against what the server has now, so nothing else about it is
-            // undone with its time.
-            let mut draft = super::load_event(svc, &vault, event).await?.draft;
-            if !draft.attendees.is_empty() {
-                return Err(CommandError::new(
-                    codes::INVALID,
-                    "somebody has been invited to this event since. Change it in Calendar instead",
-                ));
-            }
-            draft.start = was.start;
-            draft.end = was.end;
-            draft.all_day = was.all_day;
-            if !was.tz.is_empty() {
-                draft.tz = was.tz.clone();
-            }
-            super::update_event(svc, &vault, event, &draft, EventScope::Occurrence).await?;
-        }
+    let mut event = look().await?;
+    if event.is_none() {
+        super::resync_after_write(svc, &vault, done.calendar_id).await;
+        event = look().await?;
+    }
+    let event = event.ok_or_else(|| {
+        refuse("this event has been moved or deleted since, so there is nothing to undo")
+    })?;
+    // Against what the server has now, not the vault's copy of it, which may
+    // be from before the change.
+    let now = super::load_event(svc, &vault, &event).await?.draft;
+    as_left(&done.after, &now)?;
+    match &done.before {
+        None => super::restore::delete_event_keeping(svc, &vault, &event, done.scope).await?,
+        Some(was) => super::update_event(svc, &vault, &event, was, done.scope).await?,
     }
     let id = change.id;
     svc.on_vault(move |vault| vault.mark_change_undone(id)).await
@@ -108,92 +132,101 @@ pub(crate) async fn undo_event_change(svc: &Arc<Service>, change: Change) -> Com
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::agent::changes::{ChangeArea, Stamp};
-    use jatayu_core::id::{CalendarId, ChangeId};
+    use jatayu_core::calendar::Attendee;
+    use jatayu_core::id::CalendarId;
+    use jatayu_core::recurrence::Frequency;
 
-    fn event(uid: &str, start: &str) -> Event {
-        let calendar_id = CalendarId::new();
+    fn draft(start: &str) -> EventDraft {
         let start: jiff::Timestamp = start.parse().unwrap();
-        let day = start.to_zoned(jiff::tz::TimeZone::UTC).date();
-        Event {
-            id: super::super::deterministic_event_id(calendar_id, uid),
-            calendar_id,
-            uid: uid.into(),
+        EventDraft {
             title: "Gym".into(),
-            description: String::new(),
-            location: String::new(),
+            description: "Bring the shoes.\nLocker 12".into(),
+            location: "Main St".into(),
             start,
             end: start + jiff::SignedDuration::from_hours(1),
-            local_date: day,
-            end_date: day,
-            tz: "UTC".into(),
             all_day: false,
-            status: Default::default(),
-            organizer: String::new(),
+            tz: "UTC".into(),
             attendees: Vec::new(),
-            guests: Vec::new(),
-            url: String::new(),
-            busy: true,
-            series: None,
-            own: Some(true),
-            alerts: None,
-            updated_at: start,
+            recurrence: None,
         }
     }
 
-    fn change(before: Vec<Before>, created: Vec<RecordRef>, left: &Event) -> Change {
-        Change {
-            id: ChangeId::new(),
-            at: jiff::Timestamp::UNIX_EPOCH,
-            run_id: None,
-            tool: "update_event".into(),
-            area: ChangeArea::Schedule,
-            summary: "Moved it".into(),
-            why: String::new(),
-            before,
-            created,
-            after: vec![Stamp { record: RecordRef::Event(left.id), updated_at: Some(left.start) }],
-            undone_at: None,
-        }
+    fn weekly() -> Recurrence {
+        serde_json::from_value(serde_json::json!({ "frequency": "weekly" })).unwrap()
     }
 
     #[test]
-    fn a_made_event_is_removed_and_a_moved_one_is_put_back() {
-        let made = event("a", "2026-12-28T09:00:00Z");
-        let c = change(Vec::new(), vec![RecordRef::Event(made.id)], &made);
-        assert_eq!(read(&c), Some(Undoing::Remove(made.id)));
+    fn an_event_is_as_it_was_left_however_its_server_writes_it() {
+        let left = draft("2026-12-28T09:00:00Z");
+        assert!(as_left(&left, &left).is_ok());
+        let wire = EventDraft {
+            description: "Bring the shoes.\r\nLocker 12\r\n".into(),
+            tz: "Etc/UTC".into(),
+            ..left.clone()
+        };
+        assert!(as_left(&left, &wire).is_ok());
 
-        let c = change(vec![Before::Event(Box::new(made.clone()))], Vec::new(), &made);
-        assert_eq!(read(&c), Some(Undoing::PutBack(made.id, &made)));
+        // The same day, from midnight in another zone.
+        let day = EventDraft {
+            all_day: true,
+            start: "2026-12-28T00:00:00Z".parse().unwrap(),
+            end: "2026-12-29T00:00:00Z".parse().unwrap(),
+            ..left.clone()
+        };
+        let there = EventDraft {
+            start: "2026-12-28T08:00:00Z".parse().unwrap(),
+            end: "2026-12-29T08:00:00Z".parse().unwrap(),
+            tz: "America/Los_Angeles".into(),
+            ..day.clone()
+        };
+        assert!(as_left(&day, &there).is_ok());
 
-        // iCloud: a new id once it starts at another time.
-        let moved = event("a#later", "2026-12-28T15:00:00Z");
-        let c = change(
-            vec![Before::Event(Box::new(made.clone()))],
-            vec![RecordRef::Event(moved.id)],
-            &moved,
-        );
-        assert_eq!(read(&c), Some(Undoing::PutBack(moved.id, &made)));
-        assert!(as_left(&c, moved.id, Some(&moved)).is_ok());
-
-        assert_eq!(read(&change(Vec::new(), Vec::new(), &made)), None);
+        // A server may write out the day a weekly event is on.
+        let mut spelled = weekly();
+        assert_eq!(spelled.frequency, Frequency::Weekly);
+        spelled.weekdays = vec![jatayu_core::recurrence::Weekday::Monday];
+        let repeats = EventDraft { recurrence: Some(weekly()), ..left.clone() };
+        let back = EventDraft { recurrence: Some(spelled), ..left };
+        assert!(as_left(&repeats, &back).is_ok());
     }
 
     #[test]
     fn one_the_person_changed_since_is_left_alone() {
-        let made = event("a", "2026-12-28T09:00:00Z");
-        let c = change(Vec::new(), vec![RecordRef::Event(made.id)], &made);
-        assert!(as_left(&c, made.id, Some(&made)).is_ok());
-        assert!(as_left(&c, made.id, None).is_err());
+        let left = draft("2026-12-28T09:00:00Z");
+        let said = |now: EventDraft| as_left(&left, &now).unwrap_err().message;
+        assert!(said(draft("2026-12-29T09:00:00Z")).contains("moved since"));
+        let longer = EventDraft { end: "2026-12-28T11:00:00Z".parse().unwrap(), ..left.clone() };
+        assert!(said(longer).contains("moved since"));
+        for now in [
+            EventDraft { title: "Swim".into(), ..left.clone() },
+            EventDraft { location: String::new(), ..left.clone() },
+            EventDraft { description: "Bring the shoes. Locker 14".into(), ..left.clone() },
+            EventDraft { recurrence: Some(weekly()), ..left.clone() },
+        ] {
+            assert!(said(now).contains("changed since"));
+        }
+        let invited =
+            EventDraft { attendees: vec![Attendee::new("sam@example.com")], ..left.clone() };
+        assert!(said(invited).contains("invited"));
+    }
 
-        let mut moved = made.clone();
-        moved.start = "2026-12-29T09:00:00Z".parse().unwrap();
-        let said = as_left(&c, made.id, Some(&moved)).unwrap_err().message;
-        assert!(said.contains("moved since"), "{said}");
-
-        let mut invited = made.clone();
-        invited.attendees.push("sam@example.com".into());
-        let said = as_left(&c, made.id, Some(&invited)).unwrap_err().message;
-        assert!(said.contains("invited"), "{said}");
+    #[test]
+    fn a_series_is_taken_away_whole_but_not_moved_back() {
+        let after = EventDraft { recurrence: Some(weekly()), ..draft("2026-12-28T09:00:00Z") };
+        let mut done = EventChange {
+            calendar_id: CalendarId::new(),
+            event_id: None,
+            before: None,
+            after: after.clone(),
+            scope: EventScope::Series,
+        };
+        assert!(can_put_back(&done).is_ok());
+        done.before = Some(after.clone());
+        assert!(can_put_back(&done).unwrap_err().message.contains("every time"));
+        done.scope = EventScope::Occurrence;
+        assert!(can_put_back(&done).is_ok());
+        let with = EventDraft { attendees: vec![Attendee::new("sam@example.com")], ..after };
+        done.before = Some(with);
+        assert!(can_put_back(&done).unwrap_err().message.contains("invited"));
     }
 }

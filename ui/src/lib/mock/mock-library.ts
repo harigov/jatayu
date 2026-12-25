@@ -282,7 +282,7 @@ function untouched(item: Item): boolean {
 /** As `record_phone_contacts` does, without the matching of somebody already
  *  on the shelf. */
 function recordPhoneContacts(contacts: PhoneContact[]): PhoneContactsReport {
-  const report = { added: 0, updated: 0, unchanged: 0, skipped: 0 }
+  const report = { added: 0, updated: 0, unchanged: 0, skipped: 0, cleared: 0 }
   for (const c of contacts) {
     const id = phoneBook.get(c.id)
     if (id && items.some((i) => i.id === id)) {

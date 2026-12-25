@@ -97,6 +97,9 @@ export const threadsListed = (
   threads: ThreadId[],
 ): Promise<ThreadId[]> => api.threadsListed(mailboxes, filter, threads)
 export const getThread = (id: ThreadId): Promise<ThreadDetail> => api.thread(id)
+/** The conversation a message is in: what a notification about new mail
+ *  names is the message. */
+export const threadOfMessage = (id: MailMessageId): Promise<ThreadId> => api.threadOfMessage(id)
 /** How many of `mailbox`'s threads carry each category -- what the inbox's
  *  tabs show beside their names. */
 export const categoryCounts = (mailbox: MailboxId): Promise<CategoryCount[]> =>

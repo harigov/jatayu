@@ -12,7 +12,7 @@
 
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
-use jatayu_core::agent::changes::{Before, Change, ChangeArea, ChangeQuery, RecordRef};
+use jatayu_core::agent::changes::{Change, ChangeArea, ChangeQuery, RecordRef};
 use jatayu_core::id::RoutineRunId;
 use jatayu_core::notice::{CHANGES, Notice, Urgency, item_address};
 use jiff::{SignedDuration, Timestamp};
@@ -103,15 +103,9 @@ fn untold(
     ))
 }
 
-/// The record a change is about, as it is now: the one it made, or the one
-/// it changed. A moved event may be both, and the made one is where it is.
-fn record(change: &Change) -> Option<RecordRef> {
-    change.created.first().copied().or_else(|| change.before.first().map(Before::record))
-}
-
 /// Where a tap goes for one change: what it is about.
 fn opens(change: &Change) -> String {
-    match record(change) {
+    match change.records().first() {
         Some(RecordRef::Task(id)) => item_address("todo", &id.to_string()),
         Some(RecordRef::Block(id)) => item_address("calendar", &format!("block:{id}")),
         Some(RecordRef::Event(id)) => item_address("calendar", &format!("event:{id}")),
@@ -134,8 +128,7 @@ fn domain(made: &[Change]) -> &'static str {
 fn telling(run: RoutineRunId, made: &[Change], now: Timestamp) -> Notice {
     let (title, text, opens) = match made {
         [one] => {
-            let title =
-                if one.before.is_empty() { "Scheduled for you" } else { "Rescheduled for you" };
+            let title = if one.only_made() { "Scheduled for you" } else { "Rescheduled for you" };
             (title.to_string(), one.summary.clone(), opens(one))
         }
         many => {
@@ -175,8 +168,9 @@ fn telling(run: RoutineRunId, made: &[Change], now: Timestamp) -> Notice {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::agent::changes::ChangeDraft;
-    use jatayu_core::id::{BlockId, ChangeId, EventId, TaskId};
+    use jatayu_core::agent::changes::{Before, ChangeDraft, EventChange};
+    use jatayu_core::calendar::{EventDraft, EventScope};
+    use jatayu_core::id::{BlockId, CalendarId, ChangeId, EventId, TaskId};
     use jatayu_core::routine::{Outcome, Routine, RoutineRun, Trigger};
     use jatayu_core::task::Task;
 
@@ -192,8 +186,32 @@ mod tests {
             before,
             created,
             after: Vec::new(),
+            event: None,
             undone_at: None,
         }
+    }
+
+    /// An event added to a calendar, or moved on it.
+    fn on_a_calendar(id: Option<EventId>, moved: bool) -> Change {
+        let after = EventDraft {
+            title: "Gym".into(),
+            description: String::new(),
+            location: String::new(),
+            start: Timestamp::UNIX_EPOCH,
+            end: Timestamp::UNIX_EPOCH + SignedDuration::from_hours(1),
+            all_day: false,
+            tz: "UTC".into(),
+            attendees: Vec::new(),
+            recurrence: None,
+        };
+        let event = EventChange {
+            calendar_id: CalendarId::new(),
+            event_id: id,
+            before: moved.then(|| after.clone()),
+            after,
+            scope: EventScope::Occurrence,
+        };
+        Change { event: Some(Box::new(event)), ..made("Gym", Vec::new(), Vec::new()) }
     }
 
     #[test]
@@ -228,18 +246,25 @@ mod tests {
         let event = EventId(uuid::Uuid::now_v7());
         let n = telling(
             RoutineRunId::new(),
-            &[made("Added it", Vec::new(), vec![RecordRef::Event(event)])],
+            &[on_a_calendar(Some(event), false)],
             Timestamp::UNIX_EPOCH,
         );
+        assert_eq!(n.title, "Scheduled for you");
         assert_eq!(n.domain.as_deref(), Some("calendars"));
         assert_eq!(n.address(), item_address("calendar", &format!("event:{event}")));
+
+        // Not back from its calendar yet: still the calendar's, and there is
+        // the list to open.
+        let n = telling(RoutineRunId::new(), &[on_a_calendar(None, true)], Timestamp::UNIX_EPOCH);
+        assert_eq!(n.title, "Rescheduled for you");
+        assert_eq!(n.domain.as_deref(), Some("calendars"));
+        assert_eq!(n.address(), CHANGES);
     }
 
     #[test]
     fn only_a_reader_of_both_hears_of_a_task_and_an_event_together() {
         let task = made("Moved it", Vec::new(), vec![RecordRef::Task(TaskId::new())]);
-        let event = RecordRef::Event(EventId(uuid::Uuid::now_v7()));
-        let event = made("Added it", Vec::new(), vec![event]);
+        let event = on_a_calendar(Some(EventId(uuid::Uuid::now_v7())), false);
         assert_eq!(domain(std::slice::from_ref(&task)), "tasks");
         assert_eq!(domain(std::slice::from_ref(&event)), "calendars");
         assert_eq!(domain(&[task, event]), "all");
@@ -272,6 +297,7 @@ mod tests {
                 why: String::new(),
                 before: vec![Before::Task(Box::new(task))],
                 created: Vec::new(),
+                event: None,
             };
             vault.record_change(run, draft).unwrap()
         };

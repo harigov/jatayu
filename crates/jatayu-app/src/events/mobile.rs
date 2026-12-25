@@ -27,7 +27,7 @@ impl WindowSink {
                     &notice.title,
                     &body,
                     notice.private,
-                    notice.domain.map(|scope| scope.as_str()),
+                    notice.opens.as_deref(),
                 )
                 .await;
             });

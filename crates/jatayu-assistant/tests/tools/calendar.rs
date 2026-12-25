@@ -808,7 +808,11 @@ fn a_run_moves_an_event_nobody_else_is_in_and_writes_down_what_it_was() {
         "Moved \u{201c}Planning\u{201d} from Monday 3 June at 09:00 to Tuesday 4 June at 14:00"
     );
     assert_eq!(change.why, "Clash");
-    assert!(change.touches_events(), "undone on its calendar's server, not in the vault");
+    // Whole, as it was and as it was left: undo goes by its server's copy.
+    let kept = change.event.as_deref().expect("undone on its calendar's server, not in the vault");
+    assert_eq!((kept.calendar_id, kept.event_id), (work.id, Some(event.id)));
+    assert_eq!(kept.before.as_ref(), Some(&as_loaded(&event, false).draft));
+    assert_eq!(kept.after, *draft);
 }
 
 #[test]
@@ -890,5 +894,7 @@ fn a_move_that_gives_the_event_a_new_id_is_written_down_under_it() {
     tools::dispatch(&ctx, "update_event", &args).unwrap();
     let changes =
         vault.changes(&ChangeQuery { run_id: Some(run_id), ..Default::default() }).unwrap();
-    assert_eq!(changes[0].created, [RecordRef::Event(server.moved)]);
+    let kept = changes[0].event.as_deref().unwrap();
+    assert_eq!(kept.event_id, Some(server.moved));
+    assert_eq!(changes[0].records(), [RecordRef::Event(server.moved)]);
 }

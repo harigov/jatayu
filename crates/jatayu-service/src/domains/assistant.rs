@@ -673,11 +673,8 @@ async fn undo_change(
         svc.on_vault(move |vault| vault.undo_change(args.id)).await?
     };
     let mut touched: Vec<(Kind, String)> = Vec::new();
-    for before in &change.before {
-        touched.push(kind_of(&before.record()));
-    }
-    for created in &change.created {
-        touched.push(kind_of(created));
+    for record in change.records() {
+        touched.push(kind_of(&record));
     }
     let mut kinds: Vec<Kind> = touched.iter().map(|(k, _)| *k).collect();
     kinds.sort_by_key(|k| format!("{k:?}"));

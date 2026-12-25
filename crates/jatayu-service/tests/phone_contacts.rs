@@ -227,8 +227,13 @@ async fn turning_contacts_off_removes_only_what_nobody_has_touched() {
     let trash = svc.call(Ctx::local(), "list_trash", json!({})).await.unwrap();
     let trashed = trash.as_array().unwrap().iter().find(|t| t["title"] == "Rafa Kumar").unwrap();
     svc.call(Ctx::local(), "restore_trash", json!({ "id": trashed["id"] })).await.unwrap();
-    assert_eq!(counts(&send(&svc, everybody).await)[0], 0);
+    let report = send(&svc, everybody).await;
+    assert_eq!(counts(&report)[0], 0);
     assert_eq!(people(&svc).await.len(), 5);
+    // Another phone that has nothing new asks with nothing, and hears that
+    // cards were taken away since it last sent its own.
+    assert_eq!(report["cleared"], 2);
+    assert_eq!(send(&svc, json!([])).await["cleared"], 2);
 }
 
 #[tokio::test]

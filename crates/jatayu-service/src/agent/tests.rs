@@ -3247,6 +3247,43 @@ fn moving_the_event_they_named_is_not_asked_about_again() {
     assert_eq!(asks(&gate(None, offered), &to_friday(&lunch)), Some("outward"));
 }
 
+/// A word that says when, or that two events share, does not say which: what a
+/// stranger's words could do with "move my dentist to January 5" is move the
+/// January planning instead.
+#[test]
+fn moving_an_event_they_may_not_have_meant_is_asked_about() {
+    let (vault, _dir) = test_vault();
+    let dentist = an_event_with_a_guest(&vault, "Dentist", "Dr Patel").to_string();
+    let planning = an_event_with_a_guest(&vault, "January planning", "Pat Doe").to_string();
+    let lunch = an_event_with_a_guest(&vault, "Lunch", "Sam Lee").to_string();
+    let other = an_event_with_a_guest(&vault, "Lunch and a walk", "Ada Roe").to_string();
+    let asks = |asked: &str, id: &str| {
+        let gate = ConfirmGate {
+            move_request: Some(asked.to_string()),
+            // The day the events are on, so that each is one they could mean.
+            today: jiff::civil::date(2030, 6, 1),
+            ..test_gate(vault.clone(), ConversationId::new())
+        };
+        gate.mail_read_this_turn.store(true, Ordering::Release);
+        gate.confirmation(
+            "update_event",
+            &serde_json::json!({ "event_id": id, "date": "2030-06-07" }),
+        )
+    };
+    let said = "Move my dentist appointment to January 5";
+    assert_eq!(asks(said, &dentist), None);
+    assert_eq!(asks(said, &planning), Some("outward"));
+    // Two lunches: "lunch" is either, and a guest's name says which.
+    assert_eq!(asks("move lunch to friday", &lunch), Some("outward"));
+    assert_eq!(asks("move lunch to friday", &other), Some("outward"));
+    assert_eq!(asks("move lunch with Sam to friday", &lunch), None);
+    assert_eq!(asks("move lunch with Sam to friday", &other), Some("outward"));
+    // Every guest's address ends the same way, and where they work is not them.
+    assert_eq!(asks("move the example thing to friday", &dentist), Some("outward"));
+    // Calling it off is not asking for another time.
+    assert_eq!(asks("cancel the dentist", &dentist), Some("outward"));
+}
+
 /// A request spoken clearly at this computer approves; a call's words, typed
 /// words and a job's prompt approve nothing, except that typed words may name
 /// an event to move.

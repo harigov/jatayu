@@ -2013,6 +2013,24 @@ pub(crate) fn log_change(
     before: Vec<jatayu_core::agent::changes::Before>,
     created: Vec<jatayu_core::agent::changes::RecordRef>,
 ) -> Result<Option<jatayu_core::agent::changes::Change>> {
+    let draft = jatayu_core::agent::changes::ChangeDraft {
+        tool: args.tool().to_string(),
+        area,
+        summary,
+        why: String::new(),
+        before,
+        created,
+        event: None,
+    };
+    log_draft(ctx, args, draft)
+}
+
+/// [`log_change`] for a whole draft, whose `why` is read from the call here.
+pub(crate) fn log_draft(
+    ctx: &ToolContext<'_>,
+    args: &Args<'_>,
+    draft: jatayu_core::agent::changes::ChangeDraft,
+) -> Result<Option<jatayu_core::agent::changes::Change>> {
     if ctx.drafting.is_none() && !ctx.unattended {
         return Ok(None);
     }
@@ -2024,14 +2042,7 @@ pub(crate) fn log_change(
         .opt_str(WHY_ARG)
         .map(|w| truncate_chars(w.trim(), jatayu_core::proposal::MAX_WHY_CHARS))
         .unwrap_or_default();
-    let draft = jatayu_core::agent::changes::ChangeDraft {
-        tool: args.tool().to_string(),
-        area,
-        summary,
-        why,
-        before,
-        created,
-    };
+    let draft = jatayu_core::agent::changes::ChangeDraft { why, ..draft };
     ctx.vault.record_change(run_id, draft).map(Some)
 }
 

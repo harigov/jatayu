@@ -213,10 +213,6 @@ const UNDO_GRACE = 2
 /** The longest the server holds a move -- `UNDO_SEND_MAX_SECONDS`. */
 const UNDO_HOLD_MAX = 30
 
-/** How many of the newest conversations are read to find a notification's
- *  message: see `openMessage`. */
-const MESSAGE_SEARCH = 25
-
 /** Out of the Inbox, and where to. */
 export type MailMove = 'archive' | 'trash' | 'spam'
 
@@ -1414,32 +1410,13 @@ class MailState {
 
   /**
    * Open the conversation one message is in, as a notification about new mail
-   * asks: it is named by the message, and no command says which conversation
-   * that is, so the newest of every inbox are read until one has it. A new
-   * message is near the top. False when none of them do, with the inbox left
-   * on screen.
+   * asks: it is named by the message. A message that has gone is the caller's
+   * to say so about.
    */
-  async openMessage(id: MailMessageId): Promise<boolean> {
-    if (!(await app.goTo('mail'))) return true
-    if (this.openThread?.messages.some((m) => m.id === id)) return true
-    const accounts = await this.#everyAccount()
-    const boxes = (
-      await Promise.all(
-        accounts.map(async (a) => promoteGmailInbox(await mailApi.listMailboxes(a))),
-      )
-    ).flat()
-    const inboxes = boxes.filter((m) => m.role === 'inbox').map((m) => m.id)
-    if (inboxes.length === 0) return false
-    const { threads } = await mailApi.listThreadsAcross(inboxes, undefined, null, MESSAGE_SEARCH)
-    for (const thread of threads) {
-      const detail = await mailApi.getThread(thread.id)
-      if (detail.messages.some((m) => m.id === id)) {
-        await this.openThreadById(thread.id)
-        return true
-      }
-    }
-    await this.#showInbox()
-    return false
+  async openMessage(id: MailMessageId) {
+    if (!this.openThread?.messages.some((m) => m.id === id)) {
+      await this.openFromElsewhere(await mailApi.threadOfMessage(id))
+    } else await app.goTo('mail')
   }
 
   /**
@@ -1466,15 +1443,6 @@ class MailState {
   async #everyAccount(): Promise<AccountId[]> {
     const list = await mailApi.listAccounts()
     return list.filter((a) => a.services.mail).map((a) => a.id)
-  }
-
-  /** The inbox of every account, or the one there is. */
-  async #showInbox() {
-    await this.refreshMailboxes()
-    const inbox =
-      this.unifiedMailboxes.find((m) => m.id === unifiedMailboxId('inbox')) ??
-      this.mailboxes.find((m) => m.role === 'inbox')
-    if (inbox) await this.selectMailbox(inbox.id)
   }
 
   /**

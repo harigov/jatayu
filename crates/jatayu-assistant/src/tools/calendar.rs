@@ -31,9 +31,9 @@ use serde_json::{Value, json};
 use super::tasks::{direct_moves_left, long_day, only_args};
 use super::{
     Args, CalendarWriter, Hears, Keeps, Recoverable, Tool, ToolContext, WHY_ARG, day, flag, list,
-    log_change, one_line, one_of, schema, text,
+    log_change, log_draft, one_line, one_of, schema, text,
 };
-use jatayu_core::agent::changes::{Before, ChangeArea, RecordRef};
+use jatayu_core::agent::changes::{ChangeArea, ChangeDraft, EventChange, RecordRef};
 use jatayu_core::calendar::{
     Attendee, Calendar, CalendarAccess, CalendarOrigin, EditableEvent, Event, EventDraft,
     EventScope,
@@ -41,7 +41,6 @@ use jatayu_core::calendar::{
 use jatayu_core::error::{Error, Result};
 use jatayu_core::id::{CalendarId, EventId};
 use jatayu_core::recurrence::{Frequency, Recurrence, Weekday};
-use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::task::{BlockSubject, TimeBlock};
 use jatayu_core::zone::zone_of;
 
@@ -622,15 +621,23 @@ fn creates_directly(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
 }
 
 /// Record an event the run made or moved, so it can be read and undone; see
-/// [`log_change`], which keeps nothing for a call made in a conversation.
+/// [`log_draft`], which keeps nothing for a call made in a conversation.
 fn log_event(
     ctx: &ToolContext<'_>,
     args: &Args<'_>,
     summary: String,
-    before: Vec<Before>,
-    created: Vec<RecordRef>,
+    event: EventChange,
 ) -> Result<()> {
-    log_change(ctx, args, ChangeArea::Schedule, summary, before, created).map(|_| ())
+    let draft = ChangeDraft {
+        tool: args.tool().to_string(),
+        area: ChangeArea::Schedule,
+        summary,
+        why: String::new(),
+        before: Vec::new(),
+        created: Vec::new(),
+        event: Some(event),
+    };
+    log_draft(ctx, args, draft).map(|_| ())
 }
 
 /// "Thursday 26 November at 07:00", or the day alone for a whole-day event.
@@ -710,9 +717,10 @@ fn run_create_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                     vec![block.clone()]
                 }
             };
-            log_event(
+            log_change(
                 ctx,
                 args,
+                ChangeArea::Schedule,
                 format!(
                     "Added \u{201c}{}\u{201d} on {}",
                     one_line(&draft.title),
@@ -747,10 +755,17 @@ fn run_create_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                     calendar.name,
                     long_when(ctx, draft.start, draft.all_day)
                 ),
-                Vec::new(),
-                // Not synced back yet: there is no id to undo it by, and undo
-                // says so.
-                created.iter().map(|e| RecordRef::Event(e.id)).collect(),
+                EventChange {
+                    calendar_id: calendar.id,
+                    event_id: created.as_ref().map(|e| e.id),
+                    before: None,
+                    after: draft.clone(),
+                    scope: if draft.recurrence.is_some() {
+                        EventScope::Series
+                    } else {
+                        EventScope::Occurrence
+                    },
+                },
             )?;
             Ok(json!({
                 "ok": true,
@@ -808,24 +823,20 @@ fn moves_directly(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
         && direct_moves_left(ctx)
 }
 
-/// The id a changed event has now, when it is no longer the one it had.
-/// `None` when it kept its id, or has not been synced back yet.
-fn moved_id(ctx: &ToolContext<'_>, was: &Event, draft: &EventDraft) -> Option<EventId> {
-    if ctx.vault.event(was.id).is_ok() {
-        return None;
+/// The id a changed event has now: iCloud's are known by when they start, so
+/// one that was moved is a new record there. The one it had, when it kept it
+/// or has not been synced back yet.
+fn id_now(
+    ctx: &ToolContext<'_>,
+    was: EventId,
+    calendar: CalendarId,
+    draft: &EventDraft,
+) -> EventId {
+    if ctx.vault.event(was).is_ok() {
+        return was;
     }
-    let day = draft.start.to_zoned(ctx.zone()).date();
-    ctx.vault
-        .events(&EventQuery {
-            calendar_id: Some(was.calendar_id),
-            from: Some(day.yesterday().unwrap_or(day)),
-            to: Some(day.tomorrow().unwrap_or(day)),
-            ..Default::default()
-        })
-        .ok()?
-        .into_iter()
-        .find(|e| e.start == draft.start && e.title == draft.title)
-        .map(|e| e.id)
+    let found = ctx.vault.event_starting(calendar, draft.start, &draft.title);
+    found.ok().flatten().map_or(was, |e| e.id)
 }
 
 /// Whether nobody but the person is in `event`, as it is stored here.
@@ -1139,7 +1150,6 @@ fn run_update_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             return Err(args.bad("that time has passed: move it to one still to come"));
         }
     }
-    let was = ctx.vault.event(id).ok();
     // An invitation, a change to a guest list and a change an invited guest is
     // told of all go out by the server in the person's name.
     if notifies_anybody(ctx, args)
@@ -1148,22 +1158,25 @@ fn run_update_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         require_send(ctx, event.calendar_id, "update_event")?;
     }
     writer(ctx)?.update(id, &draft, scope)?;
-    if let Some(was) = was {
-        let title = one_line(&draft.title);
-        let summary = if was.start == draft.start && was.end == draft.end {
-            format!("Changed \u{201c}{title}\u{201d}")
-        } else {
-            format!(
-                "Moved \u{201c}{title}\u{201d} from {} to {}",
-                long_when(ctx, was.start, was.all_day),
-                long_when(ctx, draft.start, draft.all_day)
-            )
-        };
-        // iCloud's events are known by when they start, so one that was moved
-        // is a new record there: undo needs the id it has now.
-        let moved = moved_id(ctx, &was, &draft).map(RecordRef::Event);
-        log_event(ctx, args, summary, vec![Before::Event(Box::new(was))], Vec::from_iter(moved))?;
-    }
+    let was = &editable.draft;
+    let title = one_line(&draft.title);
+    let summary = if was.start == draft.start && was.end == draft.end {
+        format!("Changed \u{201c}{title}\u{201d}")
+    } else {
+        format!(
+            "Moved \u{201c}{title}\u{201d} from {} to {}",
+            long_when(ctx, was.start, was.all_day),
+            long_when(ctx, draft.start, draft.all_day)
+        )
+    };
+    let change = EventChange {
+        calendar_id: editable.calendar_id,
+        event_id: Some(id_now(ctx, id, editable.calendar_id, &draft)),
+        before: Some(editable.draft.clone()),
+        after: draft.clone(),
+        scope,
+    };
+    log_event(ctx, args, summary, change)?;
     Ok(json!({
         "ok": true,
         "action": "updated",

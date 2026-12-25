@@ -84,7 +84,8 @@ pub(crate) fn may_show_words(domain: Option<&str>) -> bool {
 pub(crate) fn notification_for(notice: &Notice) -> Notification {
     let mut notification = Notification::new(Level::Info, notice.title.clone())
         .for_user()
-        .key(format!("{}{}", super::sink::OWN_KEY_PREFIX, notice.id));
+        .key(format!("{}{}", super::sink::OWN_KEY_PREFIX, notice.id))
+        .opens(notice.address());
     if may_show_words(notice.domain.as_deref()) {
         notification = notification.body(notice.text.clone());
     }

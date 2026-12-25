@@ -29,6 +29,9 @@ pub(crate) struct ContactsConfig {
     pub sent: Option<String>,
     /// How many there were.
     pub count: u32,
+    /// How many times the vault said cards were taken away
+    /// (`PhoneBook::cleared`) when it took them.
+    pub cleared: u32,
     /// What became of the last sync.
     pub last: Outcome,
 }
@@ -45,10 +48,13 @@ impl ContactsConfig {
         (self.sent.as_ref() != Some(&digest)).then_some(digest)
     }
 
-    /// The vault took all `count` contacts that `digest` says.
-    pub(crate) fn took(&mut self, digest: String, count: usize) {
+    /// The vault took all `count` contacts that `digest` says. `cleared` is
+    /// what it answered to the first of the calls: cards taken away on
+    /// another phone between two calls are sent again next time.
+    pub(crate) fn took(&mut self, digest: String, count: usize, cleared: u32) {
         self.sent = Some(digest);
         self.count = u32::try_from(count).unwrap_or(u32::MAX);
+        self.cleared = cleared;
     }
 }
 
@@ -121,8 +127,8 @@ mod tests {
         let mut config = ContactsConfig::default();
         let one = [someone("1", "Ann")];
         let digest = config.to_send(&one).expect("never sent");
-        config.took(digest, one.len());
-        assert_eq!(config.count, 1);
+        config.took(digest, one.len(), 2);
+        assert_eq!((config.count, config.cleared), (1, 2));
         assert_eq!(config.to_send(&one), None);
         assert!(config.to_send(&[someone("1", "Anne")]).is_some());
         assert_eq!(config.to_send(&[]), None);
@@ -135,6 +141,7 @@ mod tests {
             on: true,
             sent: Some("d1".into()),
             count: 3,
+            cleared: 0,
             last: Outcome {
                 at: Some("2026-12-25T10:00:00Z".parse().unwrap()),
                 error: String::new(),

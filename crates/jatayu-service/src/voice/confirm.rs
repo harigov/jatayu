@@ -42,6 +42,8 @@
 //! message fits in one short line, and a long or many-line message waits for
 //! the card or a tap, as a long search does.
 
+use std::collections::HashSet;
+
 /// What somebody said to a yes-or-no question.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpokenAnswer {
@@ -219,6 +221,21 @@ const RESCHEDULING: &[&str] = &[
     "remove",
 ];
 
+/// The part of [`RESCHEDULING`] that asks for another time and nothing else:
+/// "cancel lunch" is no request to move it, nor is "schedule lunch".
+const MOVING: &[&str] = &[
+    "reschedule",
+    "rescheduling",
+    "move",
+    "moving",
+    "push",
+    "shift",
+    "postpone",
+    "delay",
+    "bring",
+    "change",
+];
+
 /// Words that begin a question about something rather than a request to do
 /// it: "what did I cancel?", "did you delete it?". "Can you", "could you" and
 /// the like are requests, and are not here.
@@ -274,6 +291,7 @@ fn words_for(kind: &str) -> Option<&'static [&'static str]> {
     match kind {
         "destructive" => Some(REMOVING),
         "outward" => Some(RESCHEDULING),
+        "move" => Some(MOVING),
         _ => None,
     }
 }
@@ -287,74 +305,110 @@ pub enum WhoAsked {
 }
 
 /// Words that say nothing about *which* event is meant: what one is called in
-/// general, when it is, and the small words around it.
+/// general, when it is, which way it goes, and the small words around it. A
+/// word with a digit in front is one of these too ([`own_words`]). A name that
+/// is also a month -- May, June -- is only a month here: that move is asked
+/// about, which costs a tap.
+#[rustfmt::skip]
 const NOT_A_NAME: &[&str] = &[
-    "meeting",
-    "event",
-    "appointment",
-    "call",
-    "calendar",
-    "today",
-    "tomorrow",
-    "tonight",
-    "morning",
-    "afternoon",
-    "evening",
-    "week",
-    "month",
-    "monday",
-    "tuesday",
-    "wednesday",
-    "thursday",
-    "friday",
-    "saturday",
-    "sunday",
-    "with",
-    "from",
-    "the",
-    "and",
-    "for",
-    "our",
-    "your",
-    "this",
-    "that",
-    "next",
-    "about",
-    "please",
-    "time",
-    "hour",
-    "minutes",
-    "com",
-    "org",
+    // What it is.
+    "meeting", "meetings", "event", "events", "appointment", "appointments", "call", "calls",
+    "calendar", "session", "invite", "invitation", "schedule", "scheduled", "booking", "slot",
+    "thing", "one", "ones", "plan", "plans", "mail", "gmail", "outlook", "icloud", "com", "org",
     "net",
-    "gmail",
-    "outlook",
-    "icloud",
-    "mail",
-    "yes",
-    "can",
-    "you",
-    "could",
-    "would",
-    "should",
-    "shall",
-    "want",
-    "like",
-    "not",
-    "all",
-    "day",
+    // When it is.
+    "today", "tomorrow", "tonight", "yesterday", "morning", "noon", "midday", "afternoon",
+    "evening", "night", "midnight", "day", "days", "date", "week", "weeks", "weekend", "weekday",
+    "month", "months", "year", "hour", "hours", "half", "quarter", "minute", "minutes", "min",
+    "mins", "time", "times", "clock", "now", "soon",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+    "mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun",
+    "january", "february", "march", "april", "may", "june", "july", "august", "september",
+    "october", "november", "december",
+    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+    "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    "fifteen", "twenty", "thirty", "forty", "fifty",
+    "first", "second", "third", "fourth", "fifth", "last",
+    // Which way it goes.
+    "back", "forward", "ahead", "early", "earlier", "earliest", "late", "later", "latest",
+    "sooner", "before", "after", "until", "till", "past", "around", "between", "instead", "out",
+    "off", "over", "into", "onto", "start", "starting", "end", "ending", "free", "open",
+    // Around it.
+    "the", "and", "but", "for", "with", "from", "about", "this", "that", "these", "those", "next",
+    "then", "than", "not", "all", "any", "some", "both", "other", "another", "same", "new", "our",
+    "your", "his", "her", "its", "it's", "their", "him", "them", "they", "she", "you", "are",
+    "was", "has", "have", "had", "can", "could", "would", "should", "shall", "will", "want",
+    "need", "like", "let", "let's", "make", "get", "put", "set", "just", "also", "please", "yes",
+    "thanks", "what", "when", "where", "who", "how", "why", "there", "here",
 ];
 
-/// Whether `text` names one of `names` -- an event's title, somebody in it --
-/// by a word of its own: three letters or more, and not a word any event
-/// might be spoken of with, nor one that asks for the change.
-pub fn names_one_of(text: &str, names: &[String]) -> bool {
-    let said = words(text);
-    names.iter().flat_map(|name| words(name)).any(|word| {
-        word.chars().count() >= 3
-            && !NOT_A_NAME.contains(&word.as_str())
-            && !RESCHEDULING.contains(&word.as_str())
-            && said.iter().any(|s| *s == word || s.strip_suffix("'s") == Some(&word))
+/// The words of `text` that could tell one event from another: three letters
+/// or more, not a number, not a word any event might be spoken of with
+/// ([`NOT_A_NAME`]) nor one that asks for the change. "Sam's" is "sam".
+fn own_words(text: &str) -> HashSet<String> {
+    words(text)
+        .into_iter()
+        .map(|word| word.strip_suffix("'s").map(str::to_string).unwrap_or(word))
+        .filter(|word| {
+            word.chars().count() >= 3
+                && !word.starts_with(|c: char| c.is_numeric())
+                && !NOT_A_NAME.contains(&word.as_str())
+                && !RESCHEDULING.contains(&word.as_str())
+        })
+        .collect()
+}
+
+/// What `text` calls an event by, out of `names`: its title, and who is in it.
+fn called_by(text: &HashSet<String>, names: &[String]) -> HashSet<String> {
+    names.iter().flat_map(|name| own_words(name)).filter(|word| text.contains(word)).collect()
+}
+
+/// Whether `text`, which asks for an event to move or offers to move one,
+/// means the event called `mine` and could not mean any of `others`: it names
+/// this one by a word of its own ([`own_words`]), and names another only by
+/// some of the same words. "Move my lunch with Sam" means that lunch though
+/// there is a lunch with Pat as well; "move lunch before the review" could be
+/// either, and "move the lunch" is no answer where there are two.
+///
+/// The sentence that asks is what counts, so an answer may talk about the
+/// rest of the day around it. Where that sentence names nothing ("Lunch with
+/// Sam clashes. Shall I move it?"), all of the text does.
+pub fn names_only(text: &str, mine: &[String], others: &[Vec<String>]) -> bool {
+    let asking: HashSet<String> = sentences(text)
+        .filter(|sentence| text_asks(sentence, MOVING, WhoAsked::Assistant))
+        .flat_map(own_words)
+        .collect();
+    let means = |said: &HashSet<String>| {
+        let named = called_by(said, mine);
+        let elsewhere: Vec<_> = others
+            .iter()
+            .map(|names| called_by(said, names))
+            .filter(|words| !words.is_empty())
+            .collect();
+        if named.is_empty() && elsewhere.is_empty() {
+            return None;
+        }
+        // A smaller part of this one's own words, and never none of them.
+        Some(elsewhere.iter().all(|words| words.is_subset(&named) && words.len() < named.len()))
+    };
+    means(&asking).or_else(|| means(&own_words(text))).unwrap_or(false)
+}
+
+/// `text` a sentence at a time: up to a stop with a space after it, so that
+/// "3.30" is one word's worth, or to the end of a line.
+fn sentences(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().flat_map(|line| {
+        line.split_inclusive(['.', '?', '!', ';']).fold(Vec::<&str>::new(), |mut all, piece| {
+            // Joined to the piece before when no space came between them.
+            match all.last_mut() {
+                Some(last) if !piece.starts_with(char::is_whitespace) => {
+                    let start = last.as_ptr() as usize - line.as_ptr() as usize;
+                    *last = &line[start..start + last.len() + piece.len()];
+                }
+                _ => all.push(piece),
+            }
+            all
+        })
     })
 }
 
@@ -673,18 +727,69 @@ mod tests {
         );
     }
 
+    fn called(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
     #[test]
     fn an_event_is_named_by_a_word_of_its_own() {
-        let lunch = ["Lunch at Cedar".to_string(), "Sam Lee".to_string()];
+        let lunch = called(&["Lunch at Cedar", "Sam Lee"]);
         for said in ["move lunch to Friday", "push Sam's to four", "reschedule the Cedar one"] {
-            assert!(names_one_of(said, &lunch), "{said}");
+            assert!(names_only(said, &lunch, &[]), "{said}");
         }
         // What any event might be spoken of with says nothing about which.
-        let sync = ["Move the team meeting to Friday".to_string(), "Al".to_string()];
+        let sync = called(&["Move the team meeting to Friday", "Al"]);
         for said in ["move the meeting to Friday", "move al's to four", "reschedule that", ""] {
-            assert!(!names_one_of(said, &sync), "{said}");
+            assert!(!names_only(said, &sync, &[]), "{said}");
         }
-        assert!(names_one_of("move the team one", &sync));
+        assert!(names_only("move the team one", &sync, &[]));
+        // Nor does when it goes to, however the title happens to read.
+        for (said, title) in [
+            ("Move my dentist appointment to January 5", "January planning"),
+            ("push the dentist back to noon", "Noon run back home"),
+            ("move the dentist half an hour earlier", "Half marathon, early start"),
+            ("move the dentist to the 5th at 3pm", "5th grade recital 3pm"),
+            ("move the dentist to 2027", "2027 budget"),
+        ] {
+            assert!(!names_only(said, &called(&[title]), &[]), "{said}");
+            assert!(names_only(said, &called(&["Dentist"]), &[called(&[title])]), "{said}");
+        }
+    }
+
+    #[test]
+    fn an_event_is_not_named_where_another_could_be_meant() {
+        let sam = called(&["Lunch", "Sam Lee"]);
+        let pat = called(&["Lunch", "Pat Doe"]);
+        let review = called(&["Quarterly review", "Pat Doe"]);
+        let others = [pat.clone(), review.clone()];
+
+        // Two lunches, and nothing to say which; then something to.
+        assert!(!names_only("move lunch to Friday", &sam, &others));
+        assert!(names_only("move lunch with Sam to Friday", &sam, &others));
+        assert!(!names_only("move lunch with Sam to Friday", &pat, &[sam.clone(), review.clone()]));
+        // Another event in the same breath, however well this one is named.
+        let said = "move lunch with Sam to before the quarterly review";
+        assert!(!names_only(said, &sam, &others));
+        assert!(!names_only(said, &review, &[sam.clone(), pat.clone()]));
+
+        // The sentence that offers is the one that counts...
+        let offer = "You have the quarterly review at 3.30. Shall I move lunch with Sam to Friday?";
+        assert!(names_only(offer, &sam, &others));
+        assert!(!names_only(offer, &review, &[sam.clone(), pat.clone()]));
+        // ... or all of it, where that one names nothing.
+        assert!(names_only("Lunch with Sam clashes. Shall I move it?", &sam, &others));
+        let both = "Lunch with Sam clashes with the quarterly review. Shall I move it?";
+        assert!(!names_only(both, &sam, &others));
+        assert!(!names_only(both, &review, &[sam.clone(), pat.clone()]));
+        assert!(names_only("Move Dr. Patel to Friday", &called(&["Check-up", "Patel"]), &others));
+    }
+
+    #[test]
+    fn only_a_word_for_another_time_asks_for_a_move() {
+        assert!(request_asks_for("move", "push lunch to four"));
+        for said in ["cancel lunch", "schedule lunch with Sam", "don't move lunch", "delete it"] {
+            assert!(!request_asks_for("move", said), "{said}");
+        }
     }
 
     #[test]

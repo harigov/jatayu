@@ -790,6 +790,27 @@ pub(super) fn only_when(name: &str, arguments: &Value) -> bool {
         })
 }
 
+/// How far either side of today an event somebody asks to move could be, when
+/// the question is which one they meant: last night's, still on their mind,
+/// to about three months on.
+pub(super) const MEANT_DAYS_BACK: i64 = 1;
+pub(super) const MEANT_DAYS_AHEAD: i64 = 92;
+
+/// What somebody could call an event by: its title and the people in it. An
+/// address stands for the name before its `@`; what is after it is where they
+/// work, which is no name for a meeting.
+pub(super) fn names_of(event: &jatayu_core::Event) -> Vec<String> {
+    let person = |name: &str| name.split('@').next().unwrap_or_default().to_string();
+    let guests = event.guests.iter().map(|g| if g.name.is_empty() { &g.email } else { &g.name });
+    let mut people: Vec<String> =
+        event.attendees.iter().chain(guests).map(|name| person(name)).collect();
+    people.sort();
+    people.dedup();
+    let mut names = vec![event.title.clone()];
+    names.extend(people);
+    names
+}
+
 pub(super) fn must_confirm(effect: Option<Effect>, enabled: bool) -> Option<&'static str> {
     match effect {
         // A destructive call is gated on the person's own setting, and an

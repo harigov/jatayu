@@ -60,6 +60,7 @@ impl Vault {
             before: draft.before,
             created: draft.created,
             after,
+            event: draft.event.map(Box::new),
             undone_at: None,
         };
         self.with_agent(|a| a.put_change(&change))?;
@@ -162,8 +163,6 @@ impl Vault {
                 // Not `save_goal`, which keeps the stored drive: the drive is
                 // most of what the assistant changes on a goal.
                 Before::Goal(g) => self.put_back_goal(g)?,
-                // Refused above: its server has it, not the vault.
-                Before::Event(_) => {}
             }
         }
 
@@ -252,7 +251,8 @@ impl Vault {
             RecordRef::Block(id) => found(self.block(id))?.map(|b| b.updated_at),
             RecordRef::Note(id) => found(self.note(id))?.map(|n| n.updated_at),
             RecordRef::Goal(id) => found(self.goal(id))?.map(|g| g.updated_at),
-            RecordRef::Event(id) => found(self.event(id))?.map(|e| e.start),
+            // On its account's server: `Change::event` has it.
+            RecordRef::Event(_) => None,
         })
     }
 

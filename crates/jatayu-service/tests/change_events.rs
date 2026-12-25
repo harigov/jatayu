@@ -2289,6 +2289,7 @@ async fn every_write() {
                     why: "Seen on three days.".into(),
                     before: Vec::new(),
                     created: vec![jatayu_core::agent::changes::RecordRef::Memory(made.id)],
+                    event: None,
                 },
             )
             .unwrap();

@@ -29,7 +29,7 @@ the Library, as the start of keeping in touch.
   - the same whole name is not enough when both have an email or a number and
     none of them is the same;
   - telephone numbers of nine digits or more match on their last nine; a shorter
-    one must match digit for digit.
+    one must match digit for digit, and one under six (an extension) matches nobody.
 - **A value taken off the phone stays on the card.** It may be the only place it
   is written down.
 - **Somebody they deleted stays deleted.** The list keeps the phone id of a card
@@ -53,6 +53,13 @@ the Library, as the start of keeping in touch.
 - **Turning it off keeps the cards**, and offers to remove the ones it added that
   nobody has touched: no circle, no history, nothing changed. They go to Recently
   deleted, and turning it on again brings them back.
+- **Two phones, one list.** Removing takes away every phone's untouched cards, since
+  two phones may both have a person. The list counts the times (`cleared`), every report
+  says the count, and a phone that is still on sends its people again when it has moved.
+- **A new name is not a new person.** Android writes the name of a contact kept only
+  on the phone into its `LOOKUP_KEY`, so that part is left off and the phone's own id
+  put in front. Linking two contacts still changes the key; then an email, a number or
+  the name finds the card.
 
 ## The shape of it
 
@@ -64,7 +71,7 @@ text at most 500 characters a field, 20 values a list.
 
 ```ts
 interface PhoneContact {
-  id: string            // CNContact.identifier | LOOKUP_KEY
+  id: string            // CNContact.identifier | LOOKUP_KEY, or {ANDROID_ID}:{account}r{contact}
   name: string          // the whole name, as the phone shows it. Never empty
   nicknames: string[]
   emails: string[]
@@ -80,7 +87,8 @@ interface PhoneContact {
 Service, scope Library, refused to anything but a phone (`phonecal::phone_of`):
 
 - `record_phone_contacts { contacts: PhoneContact[] }` →
-  `PhoneContactsReport { added, updated, unchanged, skipped }`. At most 500 a call; `idle`.
+  `PhoneContactsReport { added, updated, unchanged, skipped, cleared }`. At most 500 a
+  call; an empty one only asks for `cleared`; `idle`.
   `NOT_FOUND` when there is no Contacts shelf.
 - `remove_phone_contacts {}` → `{ removed }`: the untouched ones, and forgets them.
 
@@ -93,8 +101,9 @@ App shell (`phone/contacts.rs`, `phone/contacts_shell.rs`, `phone.json`'s `conta
 
 - `phone_contacts()`, `phone_contacts_allow()`, `phone_contacts_keep(on, remove)`,
   each → `PhoneContactsStatus { available, access, on, count, lastAt, lastError }`.
-- `ContactsConfig { on, sent, count, last }`: `sent` is a digest of everything
-  last accepted. A sync reads, and sends only when the digest differs, in calls of 500.
+- `ContactsConfig { on, sent, count, cleared, last }`: `sent` is a digest of everything
+  last accepted. A sync reads, and sends only when the digest or `cleared` differs, in calls
+  of 500.
 - A new pairing turns it off and says so, like calendars. A restored copy clears `sent`.
 
 Facts: `email` and `phone` hold several, separated by `, `; `aliases` and

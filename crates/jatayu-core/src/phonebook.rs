@@ -37,8 +37,9 @@
 //!
 //! Only the digits count. Two numbers of nine digits or more are one when
 //! their last nine are, which sees past a country code or a leading zero.
-//! A shorter one must match digit for digit: seven digits are a number in
-//! every area there is.
+//! A shorter one must match digit for digit, since seven digits are a number in
+//! every area there is; and one of fewer than six is an extension or a
+//! service's, which any two people may have, and says nothing.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -65,6 +66,9 @@ const MAX_VALUES: usize = 20;
 /// How many digits two telephone numbers are compared on, and the fewest a
 /// number needs for a part of it to be enough.
 const PHONE_DIGITS: usize = 9;
+
+/// The fewest digits that are somebody's own number.
+const MIN_PHONE_DIGITS: usize = 6;
 
 /// One contact as the phone has it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,6 +111,9 @@ pub struct PhoneContactsReport {
     pub unchanged: u32,
     /// Deleted in Jatayu before, or with no name to go on a card.
     pub skipped: u32,
+    /// [`PhoneBook::cleared`]. When it is not what a phone was last told,
+    /// another has taken cards away, and this one's go again.
+    pub cleared: u32,
 }
 
 /// The one record of which of the phone's contacts went where.
@@ -119,6 +126,10 @@ pub struct PhoneContactsReport {
 pub struct PhoneBook {
     /// By the phone's contact id.
     pub contacts: BTreeMap<String, Remembered>,
+    /// How many times the cards nobody touched were taken away. There is one
+    /// book for every phone, so a phone still sending its contacts has to hear
+    /// that its people went with another's.
+    pub cleared: u32,
 }
 
 /// One of the phone's contacts, as last sent.
@@ -226,11 +237,22 @@ fn card_of(contact: &PhoneContact) -> Option<Card> {
     Some(Card { name, facts })
 }
 
-/// What a telephone number is compared by. None when it has no digits.
+/// What a telephone number is compared by. None when it has too few digits to
+/// be one person's.
 fn phone_key(number: &str) -> Option<String> {
     let digits: String = number.chars().filter(char::is_ascii_digit).collect();
     let from = digits.len().saturating_sub(PHONE_DIGITS);
-    (!digits.is_empty()).then(|| digits[from..].to_string())
+    (digits.len() >= MIN_PHONE_DIGITS).then(|| digits[from..].to_string())
+}
+
+/// The numbers in a card's one line. A `/` between two whole numbers parts
+/// them; one after an area code ("0711/123456") is part of the number, or that
+/// code would be a number half a city has.
+fn phone_keys(line: &str) -> impl Iterator<Item = String> {
+    line.split([',', ';', '\n']).flat_map(|part| {
+        let parts: Option<Vec<String>> = part.split('/').map(phone_key).collect();
+        parts.unwrap_or_else(|| phone_key(part).into_iter().collect())
+    })
 }
 
 /// The emails and telephone numbers among some fields, as they are compared.
@@ -249,7 +271,7 @@ impl Details {
                 .filter(|a| !a.is_empty())
                 .map(str::to_lowercase)
                 .collect(),
-            phones: field(FACT_PHONE).split([',', ';', '\n', '/']).filter_map(phone_key).collect(),
+            phones: phone_keys(field(FACT_PHONE)).collect(),
         }
     }
 
@@ -623,6 +645,22 @@ mod tests {
         assert_ne!(phone_key("+1 415 555 0100"), phone_key("555 0100"));
         assert_eq!(phone_key("555-0100"), phone_key("5550100"));
         assert_eq!(phone_key("ask Sam"), None);
+        assert_eq!(phone_key("ext. 4021"), None, "anybody's extension");
+    }
+
+    #[test]
+    fn a_slash_parts_two_numbers_and_not_an_area_code_from_its_number() {
+        let keys = |line: &str| phone_keys(line).collect::<Vec<_>>();
+        assert_eq!(keys("0711/123456"), ["711123456"]);
+        assert_eq!(keys("+1 415 555 0100 / 415 555 0101"), ["155550100", "155550101"]);
+        assert_eq!(keys("0711/123456, 030 1234567"), ["711123456", "301234567"]);
+
+        let (mut book, mut cards) = (PhoneBook::default(), Vec::new());
+        let both = [
+            reached(contact("1", "Anna Schmidt"), "a@example.com", "0711/123456"),
+            reached(contact("2", "Anna Muller"), "b@example.com", "0711/987654"),
+        ];
+        assert_eq!(take(&mut book, &mut cards, &both).added, 2);
     }
 
     #[test]
@@ -663,7 +701,7 @@ mod tests {
     #[test]
     fn a_card_is_untouched_until_anything_is_done_to_it() {
         let (mut book, mut cards) = (PhoneBook::default(), Vec::new());
-        take(&mut book, &mut cards, &[reached(contact("1", "Sam"), "s@example.com", "1")]);
+        take(&mut book, &mut cards, &[reached(contact("1", "Sam"), "s@example.com", "911111111")]);
         let sent: Vec<&Remembered> = book.contacts.values().collect();
         assert!(untouched(&cards[0], &sent));
         let mut circled = cards[0].clone();

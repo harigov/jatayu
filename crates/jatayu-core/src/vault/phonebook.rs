@@ -36,7 +36,8 @@ impl Vault {
         let cards = self.items(&ItemQuery::on_shelf(shelf.id))?;
         let before = self.with_library(|l| l.phone_book())?;
         let mut book = before.clone();
-        let (save, report) = take_in(&mut book, shelf.id, cards, contacts, now);
+        let (save, mut report) = take_in(&mut book, shelf.id, cards, contacts, now);
+        report.cleared = book.cleared;
         // The cards first: should the book not be written, the next time finds
         // them by what they say.
         if !save.is_empty() {
@@ -51,6 +52,10 @@ impl Vault {
     /// Take away the cards a phone added that nobody has touched, into Recently
     /// deleted, and forget them, so that turning contacts on again adds them
     /// again. Returns how many.
+    ///
+    /// Every phone's, since the vault does not know whose a card is when two
+    /// have the same person. [`PhoneBook::cleared`] is how a phone still
+    /// sending its own hears of it, and sends them again.
     ///
     /// What is remembered of a card the person deleted themselves stays.
     pub fn remove_phone_contacts(&self) -> Result<u32> {
@@ -87,6 +92,7 @@ impl Vault {
         // would be taken for one the person deleted.
         if !removed.is_empty() {
             book.contacts.retain(|_, last| !removed.contains(&last.item));
+            book.cleared = book.cleared.wrapping_add(1);
             self.with_library(|l| l.put_phone_book(&book))?;
         }
         outcome?;

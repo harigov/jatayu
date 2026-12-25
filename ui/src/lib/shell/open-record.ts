@@ -103,10 +103,8 @@ const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>
 
   async mail(kind, id) {
     if (kind === 'thread') return mail.openFromElsewhere(id)
-    if (kind === 'message') {
-      if (!(await mail.openMessage(id))) notify.info('That message isn’t in your inbox.')
-      return
-    }
+    if (kind === 'message')
+      return void (await found('mail', 'That message', () => mail.openMessage(id)))
     if (kind === 'draft') {
       const draft = await mail.openSavedDraft(id)
       if (draft === 'sent') notify.info('That message has been sent.')
@@ -126,21 +124,28 @@ const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>
       calendar.selection = { kind: 'event', id }
       return
     }
-    const from = isoDate(new Date(Date.now() - DAY_MS))
-    const to = isoDate(new Date(Date.now() + 366 * DAY_MS))
     if (kind === 'uid') {
       // The calendar's id, then a uid that may hold colons of its own.
       const colon = id.indexOf(':')
       const calendarId = id.slice(0, colon)
       const uid = id.slice(colon + 1)
-      const events = colon < 0 ? [] : await api.events({ calendarId, from, to })
-      const event = events.find((e) => e.uid === uid)
+      const find = async (days: { from?: string; to?: string }) =>
+        (await api.events({ calendarId, ...days })).find((e) => e.uid === uid)
+      const near = {
+        from: isoDate(new Date(Date.now() - DAY_MS)),
+        to: isoDate(new Date(Date.now() + 366 * DAY_MS)),
+      }
+      // Nearly always in the year ahead, and the whole calendar when it is
+      // not: a tap on last week's notification, or an event moved to a later
+      // year.
+      const event = colon < 0 ? undefined : ((await find(near)) ?? (await find({})))
       if (!event) return missing('calendar', 'That event')
       return OPEN.calendar!('event', event.id)
     }
     if (kind === 'block') {
-      const since = isoDate(new Date(Date.now() - 30 * DAY_MS))
-      const block = (await api.blocks({ from: since, to })).find((b) => b.id === id)
+      const from = isoDate(new Date(Date.now() - 30 * DAY_MS))
+      const to = isoDate(new Date(Date.now() + 366 * DAY_MS))
+      const block = (await api.blocks({ from, to })).find((b) => b.id === id)
       if (!block) return missing('calendar', 'That time block')
       if (!(await app.goTo('calendar'))) return
       calendar.goto(block.localDate)

@@ -33,10 +33,19 @@ It still asks before anything that:
   still does.
 - **Moving an event with guests** when the person has just asked for that event to
   be moved does not ask again, even after the calendar was read, when their
-  message names it. Only a move: an invitation, new words or a cancellation ask.
+  message names it and could mean no other: a word of its title or of somebody in
+  it, not a day, a month, a time or a direction, and no word that fits another
+  event as well (`voice/confirm.rs`, `names_only`). "Move my dentist appointment
+  to January 5" does not let the January planning move. Only a move: an
+  invitation, new words or a cancellation ask.
 - **On its own** (the nightly review, a look during the day), it can now create and
   move events with nobody else in them, not only time blocks, within the same
-  twelve changes a run. Each is in **What Jatayu did** with **Undo**.
+  twelve changes a run. Each is in **What Jatayu did** with **Undo**. An event is
+  on its account's server, where anybody may change it, so the change keeps the
+  event as it was and as it was left (`EventChange`): Undo looks at the server's
+  copy, refuses when it has been changed since, and otherwise deletes what was
+  made or puts back what was there. It says what it cannot take back: a series
+  that was moved, or an event that had guests.
 - **Nudge moves sessions too.** Nudge used to suggest a move of a session it had
   written itself. Now both Nudge and Push move it. Push also chases.
 - **It tells them.** When a run changed their schedule, one notification says so:

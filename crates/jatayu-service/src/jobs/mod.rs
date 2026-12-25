@@ -79,7 +79,7 @@ use crate::ctx::Scope;
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::reach::Update;
 use crate::service::{Service, blocking};
-use jatayu_core::notice::Channel;
+use jatayu_core::notice::chat_address;
 use jatayu_core::{Conversation, ConversationId, Job, JobId, JobKind, JobQuery, JobStatus, Vault};
 use jiff::Timestamp;
 use std::collections::HashSet;
@@ -1251,7 +1251,7 @@ fn announce(service: &Arc<Service>, job: &Job) {
         return;
     }
     let key = format!("job:{}", job.id);
-    let notification = match job.status {
+    let mut notification = match job.status {
         JobStatus::Done => Notification::new(Level::Info, format!("{} is ready", job.kind.label()))
             .body(job.title()),
         JobStatus::Failed => {
@@ -1265,15 +1265,11 @@ fn announce(service: &Arc<Service>, job: &Job) {
     .domain(Scope::Agent)
     .for_user()
     .key(key);
-    service.events().notify(notification.clone());
-    // A job asked for in a chat answers there, so a tap opens the chat. The
-    // record, made after the notification, replaces the one the router's
-    // sink made of it, as a routine's does.
+    // A job asked for in a chat answers there, so a tap opens the chat.
     if let Some(conversation) = job.asked_in {
-        let notice = crate::notices::sink::notice_of(&notification, service.now())
-            .with_conversation(Some(conversation));
-        service.notice_delivered(notice, &[Channel::Desktop]);
+        notification = notification.opens(chat_address(conversation));
     }
+    service.events().notify(notification);
 }
 
 /// One line for a card saying what the job has just started doing.

@@ -5,10 +5,10 @@
 use jatayu_phone::{ContactsAccess, PhoneExt};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use jiff::Timestamp;
-use serde_json::json;
+use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
-use super::contacts::{CHUNK, PhoneContactsStatus};
+use super::contacts::{CHUNK, PhoneContactsStatus, digest};
 use super::native::{NATIVE_LIMIT, ask, native_error};
 use super::platform;
 use super::sync::{self, Holder, Shell};
@@ -134,22 +134,44 @@ async fn send(
     let read = ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().contacts_read().await })
         .await
         .map_err(|e| e.to_string())?;
-    let Some(digest) = shell.snapshot().contacts.to_send(&read) else { return Ok(Sent::Whole) };
+    if read.is_empty() {
+        return Ok(Sent::Whole);
+    }
+    let had = shell.snapshot().contacts;
+    // The same as last time: an empty call says whether the vault still has
+    // them, since another phone may have taken the cards away.
+    if had.to_send(&read).is_none() && record(shell, holder, &[]).await? == had.cleared {
+        return Ok(Sent::Whole);
+    }
+    let mut cleared = None;
     for chunk in read.chunks(CHUNK) {
         if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
             return Ok(Sent::OutOfTime);
         }
-        match holder.call("record_phone_contacts", json!({ "contacts": chunk })).await {
-            Ok(_) => {}
-            Err(e) if e.code == codes::NOT_FOUND => {
-                shell.change_quietly(|c| c.contacts.on = false);
-                return Err(NO_SHELF.to_string());
-            }
-            Err(e) => return Err(holder.said(&e)),
-        }
+        let said = record(shell, holder, chunk).await?;
+        cleared.get_or_insert(said);
     }
-    shell.change_quietly(|c| c.contacts.took(digest, read.len()));
+    let cleared = cleared.unwrap_or_default();
+    shell.change_quietly(|c| c.contacts.took(digest(&read), read.len(), cleared));
     Ok(Sent::Whole)
+}
+
+/// One `record_phone_contacts` call. Answers how many times the vault has had
+/// cards taken away; turns contacts off when it has nowhere to put them.
+async fn record(shell: &Shell, holder: &Holder, contacts: &[Value]) -> Result<u32, String> {
+    match holder.call("record_phone_contacts", json!({ "contacts": contacts })).await {
+        Ok(report) => Ok(cleared_in(&report)),
+        Err(e) if e.code == codes::NOT_FOUND => {
+            shell.change_quietly(|c| c.contacts.on = false);
+            Err(NO_SHELF.to_string())
+        }
+        Err(e) => Err(holder.said(&e)),
+    }
+}
+
+/// `cleared` in a `PhoneContactsReport`.
+fn cleared_in(report: &Value) -> u32 {
+    report["cleared"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or_default()
 }
 
 async fn access(app: &AppHandle) -> CommandResult<ContactsAccess> {

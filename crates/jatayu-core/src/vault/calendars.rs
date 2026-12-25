@@ -18,6 +18,7 @@ use crate::id::{AccountId, CalendarId, EventId};
 use crate::record::RecordKind;
 use crate::store::calendars::{CalendarStore, EventQuery};
 use crate::timestamped::Timestamped;
+use jiff::Timestamp;
 
 impl Vault {
     /// Does this vault's backend store subscribed calendars?
@@ -224,6 +225,25 @@ impl Vault {
 
     pub fn event(&self, id: EventId) -> Result<Event> {
         self.with_calendars(|c| c.get_event(id))
+    }
+
+    /// The event on `calendar` that starts then and is called that: how one just
+    /// written to its server is found once the sync brings it back.
+    pub fn event_starting(
+        &self,
+        calendar: CalendarId,
+        start: Timestamp,
+        title: &str,
+    ) -> Result<Option<Event>> {
+        // A day either side: which day it is on depends on whose zone.
+        let day = start.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let found = self.events(&EventQuery {
+            calendar_id: Some(calendar),
+            from: Some(day.yesterday().unwrap_or(day)),
+            to: Some(day.tomorrow().unwrap_or(day)),
+            ..Default::default()
+        })?;
+        Ok(found.into_iter().find(|e| e.start == start && e.title.trim() == title.trim()))
     }
 
     /// Write one event back to its calendar under its own id, for Recently

@@ -55,9 +55,17 @@ opens the app, as before. The words an `item` can be are in the docs of
   cannot, `RECENT`.
 - **Android** (`Notifications.kt`): a tap with no address opens `RECENT`.
 - **The web app** (`web.ts`, `sw.js`): its own notifications carry an address too.
+- **What the page is sent** (`Notification::opens`, filled in by `notices/sink.rs`):
+  a page posts a notification of its own from the title, the body and the key,
+  and the key of a job is the job, not the chat it was asked for in. So where a
+  tap goes is said by the computer, and the page's table is for what it raises
+  itself.
 - **The page** (`open-address.ts`, `calls.svelte.ts`): reads the address, closes
   Settings when it goes elsewhere, opens the record, and reads a chat again even
   when it is the one open. If it cannot open it, it says so, and shows Recent.
+  Mail is named by its message, however old by the time it is tapped, so
+  `thread_of_message` says which conversation that is; an event outside the year
+  ahead is looked for in its whole calendar.
 - **Settings → Activity**: a row has **Open** when there is somewhere to go.
 
 ## Titles

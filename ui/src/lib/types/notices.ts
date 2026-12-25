@@ -20,6 +20,9 @@ export interface ShellNotification {
   body?: string | null
   /** Identity for a condition that recurs; replaces rather than stacks. */
   key?: string | null
+  /** Where a tap goes in the app, for the notification this page posts. An
+   *  address `openedBy` reads; none from an older computer. */
+  opens?: string | null
   /** The body is not for a lock screen. */
   private?: boolean
   /** What the notice is about, structured, for the panel in the corner of

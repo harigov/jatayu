@@ -65,7 +65,7 @@ use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::push::CallDelivered;
 use crate::service::{Service, blocking};
 use crate::voice::VoiceInput;
-use jatayu_core::notice::{Channel, MAX_TEXT_CHARS, Notice, Urgency, plain};
+use jatayu_core::notice::{Channel, MAX_TEXT_CHARS, Notice, Urgency, chat_address, plain};
 use jatayu_core::{AgentSettings, ConversationId, Error, JobId, Message};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::{UnboundedSender, WeakUnboundedSender};
@@ -202,12 +202,15 @@ impl Service {
         let notification = !(call || phone || voice);
         let whose = update.job.map_or_else(|| update.from.clone(), |job| job.to_string());
         if notification {
-            self.events().notify(
-                Notification::new(Level::Info, update_title(&update.from))
-                    .domain(Scope::Agent)
-                    .for_user()
-                    .key(format!("update:{whose}")),
-            );
+            let mut notification = Notification::new(Level::Info, update_title(&update.from))
+                .domain(Scope::Agent)
+                .for_user()
+                .key(format!("update:{whose}"));
+            // Its words are in the chat it was asked for in, when they went in.
+            if let Some(conversation) = update.conversation.filter(|_| thread) {
+                notification = notification.opens(chat_address(conversation));
+            }
+            self.events().notify(notification);
         }
 
         let mut sent_to = Vec::new();

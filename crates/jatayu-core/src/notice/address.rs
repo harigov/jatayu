@@ -63,6 +63,11 @@ fn encode(text: &str) -> String {
     out
 }
 
+/// A chat, at its newest message.
+pub fn chat_address(conversation: crate::ConversationId) -> String {
+    format!("/?conversation={conversation}")
+}
+
 /// An app, by its section id.
 pub fn app_address(app: &str) -> String {
     format!("/?app={app}")
@@ -161,7 +166,7 @@ impl Notice {
                 return opens.clone();
             }
             if let Some(conversation) = self.conversation {
-                return format!("/?conversation={conversation}");
+                return chat_address(conversation);
             }
             if let Some(address) = address_for_key(self.key.as_deref(), self.domain.as_deref()) {
                 return address;

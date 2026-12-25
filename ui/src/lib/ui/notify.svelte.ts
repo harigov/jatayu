@@ -115,18 +115,18 @@ export function usePhoneGate(gate: PhoneGate) {
   phoneGate = gate
 }
 
+/** Where a tap on a notification goes: what it says, else what its key names,
+ *  else the list of them, so that no tap opens the app on nothing. */
+function tapAddress(toast: Toast): string {
+  return toast.opens ?? addressForKey(toast.key) ?? RECENT
+}
+
 function phoneChannel(): OsChannel {
   return {
     ready: () => (phoneGate ? phoneGate.ready() : Promise.resolve(false)),
     // Never without an address: a tap on it opens something.
     send: (toast) =>
-      api.postNotification(
-        toast.title,
-        toast.body,
-        toast.key,
-        addressForKey(toast.key) ?? RECENT,
-        toast.private,
-      ),
+      api.postNotification(toast.title, toast.body, toast.key, tapAddress(toast), toast.private),
   }
 }
 
@@ -146,7 +146,7 @@ function webChannel(): OsChannel {
     // an iPhone's home-screen app have no other way -- and tagged with the
     // key, so a push about the same thing is the same notification.
     send(toast) {
-      void showWebNotification(toast.title, toast.body ?? '', toast.key ?? '')
+      void showWebNotification(toast.title, toast.body ?? '', toast.key ?? '', tapAddress(toast))
     },
   }
 }
@@ -343,6 +343,7 @@ class Notifications {
         level: n.level,
         reach: n.reach,
         key: n.key ?? undefined,
+        opens: n.opens ?? undefined,
         private: n.private,
         action: n.key ? actionFor(n.key) : undefined,
       }),

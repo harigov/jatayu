@@ -1,5 +1,6 @@
 package app.jatayu.phone
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
@@ -10,6 +11,7 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import android.provider.ContactsContract.CommonDataKinds.Website
+import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DateTimeException
@@ -60,6 +62,7 @@ class ContactsReader(private val context: Context) {
    * number is left out. Throws rather than answer empty when the phone gives
    * nothing to read.
    */
+  @SuppressLint("HardwareIds") // Kept in the person's own vault, to tell two phones apart.
   fun read(): JSONArray {
     val kinds = arrayOf(
       StructuredName.CONTENT_ITEM_TYPE,
@@ -80,6 +83,7 @@ class ContactsReader(private val context: Context) {
       ContactsContract.Data.DATA2,
       ContactsContract.Data.DATA3,
     )
+    val phone = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: ""
     val people = LinkedHashMap<String, Person>()
     val cursor = context.contentResolver.query(
       ContactsContract.Data.CONTENT_URI,
@@ -97,7 +101,7 @@ class ContactsReader(private val context: Context) {
         ) {
           continue
         }
-        val id = it.getString(0) ?: continue
+        val id = ContactValues.personId(it.getString(0) ?: continue, phone)
         val name = ContactValues.clip(it.getString(1))
         if (name.isEmpty()) continue
         val person = people[id]
@@ -146,6 +150,20 @@ object ContactValues {
 
   private val WITH_YEAR = Regex("""^(\d{4})-?(\d{2})-?(\d{2})(?:[T ].*)?$""")
   private val NO_YEAR = Regex("""^--(\d{2})-?(\d{2})$""")
+
+  /** The lookup key of a contact kept only on the phone: its number, then its name. */
+  private val ONLY_HERE = Regex("""^(\d+r\d+)-[0-9A-Fa-f]*$""")
+
+  /**
+   * What a contact is known by from one reading to the next: its lookup key.
+   * One kept only on this phone has its name in there, so that a new name
+   * would be a new person. That part is left off, and `phone`, which is this
+   * phone's own, put in front: another phone counts its contacts from 1 too.
+   */
+  fun personId(lookupKey: String, phone: String): String {
+    val here = ONLY_HERE.find(lookupKey) ?: return lookupKey
+    return "$phone:${here.groupValues[1]}"
+  }
 
   /** Trimmed, and cut by code points, which is how the computer counts. */
   fun clip(text: String?): String {

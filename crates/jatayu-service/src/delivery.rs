@@ -261,7 +261,7 @@ async fn push_result(
                 jatayu_core::notice::address_for_key(Some(&key), None)
                     .unwrap_or_else(|| jatayu_core::notice::RECENT.to_string())
             },
-            |c| format!("/?conversation={c}"),
+            jatayu_core::notice::chat_address,
         ),
         call: None,
         token: None,
