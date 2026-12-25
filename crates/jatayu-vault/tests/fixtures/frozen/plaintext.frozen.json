@@ -4224,6 +4224,13 @@
     }
   },
   {
+    "id": "singleton",
+    "kind": "video_book",
+    "record": {
+      "videos": []
+    }
+  },
+  {
     "id": "00000000-0000-0000-0000-000000000022",
     "kind": "voiceprint",
     "record": {

@@ -140,6 +140,20 @@ async fn a_device_off_the_tailnet_is_not_even_handed_the_page() {
     }
 }
 
+/// The page a video plays in holds nothing of anybody's, so it is answered
+/// before the sign-in, to a device that may ask at all; and it is the one page
+/// here that may frame a website.
+#[tokio::test]
+async fn the_page_a_video_plays_in_is_the_same_for_everybody() {
+    let rig = rig(Some(PASSWORD), Config::default());
+    let page = send(&rig, get("/web/video").body(Body::empty()).unwrap(), PEER).await;
+    assert_eq!(page.status(), StatusCode::OK);
+    let policy = page.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+    assert_eq!(policy, crate::routes::VIDEO_PAGE_POLICY);
+    assert!(policy.contains("frame-src https://getjatayu.app/watch/;"), "{policy}");
+    assert_eq!(page.headers()["x-frame-options"], "SAMEORIGIN");
+}
+
 #[tokio::test]
 async fn the_page_and_its_files_are_served_to_a_device_on_the_tailnet() {
     let rig = rig(Some(PASSWORD), Config::default());
@@ -619,19 +633,15 @@ fn media_may_only_come_from_here_and_the_website() {
             policy.split_whitespace().filter(|s| s.starts_with("https:") || *s == "*").collect();
         assert_eq!(far, ["https://getjatayu.app"], "{policy}");
     }
-    // Here, and the player `frames_may_only_go_to_this_origin_and_the_player`
-    // is about.
-    assert_eq!(CSP.matches("https://").count(), 2);
+    assert_eq!(CSP.matches("https://").count(), 1);
 }
 
 /// An infographic's page may run scripts, and nothing of its own can stop it
 /// navigating its frame elsewhere with what it holds; the interface's
-/// `frame-src` is what does, by naming only itself and one page of ours that
-/// keeps nothing and tells nobody (see `routes::FILE_PAGE_POLICY`). Same for
-/// the app's window.
+/// `frame-src` naming only itself is what does (see
+/// `routes::FILE_PAGE_POLICY`). Same for the app's window.
 #[test]
-fn frames_may_only_go_to_this_origin_and_the_player() {
-    const PLAYER: &str = "https://getjatayu.app/watch/";
+fn frames_may_only_go_to_this_origin() {
     let frame_src = |policy: &str| {
         policy
             .split(';')
@@ -639,14 +649,13 @@ fn frames_may_only_go_to_this_origin_and_the_player() {
             .find_map(|d| d.strip_prefix("frame-src "))
             .map(str::to_string)
     };
-    assert_eq!(frame_src(CSP), Some(format!("'self' {PLAYER}")));
+    assert_eq!(frame_src(CSP).as_deref(), Some("'self'"));
     let conf: serde_json::Value =
         serde_json::from_str(include_str!("../../../../jatayu-app/tauri.conf.json")).unwrap();
     let app = conf["app"]["security"]["csp"]["frame-src"].as_str().unwrap();
     assert!(
         app.split_whitespace()
-            .all(|s| matches!(s, "'self'" | "jatayu:" | "http://jatayu.localhost" | PLAYER)),
+            .all(|s| matches!(s, "'self'" | "jatayu:" | "http://jatayu.localhost")),
         "{app}"
     );
-    assert!(app.contains(PLAYER), "{app}");
 }

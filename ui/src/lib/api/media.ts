@@ -65,6 +65,17 @@ export function fileUrl(id: string, version = ''): string {
   return `${schemeOrigin('files')}/file/${id}${v}`
 }
 
+/**
+ * The page a video from YouTube plays in: `jatayu://video/` in the app's
+ * windows, `/web/video` over web access (`jatayu-server/src/routes/video.rs`).
+ * With no app behind it, the page of the website's that it would frame.
+ */
+export function videoPageUrl(): string {
+  if (MOCK) return 'https://getjatayu.app/watch/'
+  if (WEB) return '/web/video'
+  return `${schemeOrigin('video')}/`
+}
+
 /** The most one ranged read asks for: as much as the server answers a range
  *  with (`media::MAX_CHUNK`). */
 const WHOLE_PIECE = 8 * 1024 * 1024

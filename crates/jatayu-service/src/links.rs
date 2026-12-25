@@ -133,7 +133,11 @@ pub(crate) fn cards_of(name: &str, result: &Value) -> Vec<LinkCard> {
 ///
 /// Less than the cards hold. It has no use for a picture's id, and one it
 /// was given would find its way into a reply.
-pub(crate) fn for_model(result: &Value) -> Value {
+///
+/// `spoken` is whether this is being talked, where there may be no window
+/// with the conversation in it in front of them: the corner's card shows no
+/// links, and a phone may be at an ear.
+pub(crate) fn for_model(result: &Value, spoken: bool) -> Value {
     let shown = Shown::deserialize(result).unwrap_or_default();
     let links: Vec<Value> = shown
         .links
@@ -155,11 +159,15 @@ pub(crate) fn for_model(result: &Value) -> Value {
             line
         })
         .collect();
-    let mut answer = serde_json::json!({
-        "shown": links,
-        "note": "These are on their screen with your reply, in this order. Do not repeat their \
-                 addresses or list them again; say what matters about them.",
-    });
+    let note = if spoken {
+        "These are in this conversation in the app, in this order, for when they look at it: they \
+         may have only your voice now. So say what they would learn from them, and that they are \
+         there."
+    } else {
+        "These are on their screen with your reply, in this order. Do not repeat their addresses \
+         or list them again; say what matters about them."
+    };
+    let mut answer = serde_json::json!({ "shown": links, "note": note });
     if !shown.missed.is_empty() {
         answer["not_shown"] = serde_json::json!(shown.missed);
     }
@@ -266,8 +274,19 @@ async fn show(vault: &Arc<Vault>, found: &FoundVideos, asked: Vec<Asked>) -> Sho
             Err(missed) => shown.missed.push(missed),
         }
     }
-    shown.links.sort_by_key(|card| card.video.is_none());
+    shown.links = as_drawn(shown.links);
     shown
+}
+
+/// `cards` in the order they are on the screen, whatever order they were
+/// shown in: videos first and then pages, the same address once. The other
+/// half of `shownLinks` and `sortLinks` in the interface: "the second one"
+/// has to be the second to both.
+pub(crate) fn as_drawn<C: std::borrow::Borrow<LinkCard>>(mut cards: Vec<C>) -> Vec<C> {
+    let mut seen = std::collections::HashSet::new();
+    cards.retain(|card| seen.insert(card.borrow().url.clone()));
+    cards.sort_by_key(|card| card.borrow().video.is_none());
+    cards
 }
 
 async fn card(
@@ -310,7 +329,10 @@ impl Asking {
     fn read(status: u16, body: &str) -> Self {
         match status {
             200 => videos::parse_details(body).map_or(Self::Unknown, Self::Plays),
-            401 | 403 => Self::OnlyThere,
+            // The answer for a video with playing elsewhere switched off. Not
+            // 403, which is also what a refusal of *us* looks like: a network
+            // that is kept out, or too many questions.
+            401 => Self::OnlyThere,
             // A malformed id is "bad request" and one nobody has is "not
             // found". The id's shape was checked, so both mean the same.
             400 | 404 => Self::Missing,
@@ -616,7 +638,7 @@ mod tests {
         assert_eq!(Asking::read(200, there), Asking::Plays(details()));
         assert_eq!(Asking::read(200, "<html>"), Asking::Unknown);
         assert_eq!(Asking::read(401, "Unauthorized"), Asking::OnlyThere);
-        assert_eq!(Asking::read(403, ""), Asking::OnlyThere);
+        assert_eq!(Asking::read(403, ""), Asking::Unknown, "it may be us it will not answer");
         assert_eq!(Asking::read(404, "Not Found"), Asking::Missing);
         assert_eq!(Asking::read(503, ""), Asking::Unknown);
     }
@@ -634,7 +656,10 @@ mod tests {
         assert!(cards_of("web_search", &result).is_empty());
         assert_eq!(shown_line(SHOW_LINKS, &result), "1 video");
 
-        let told = for_model(&result);
+        let told = for_model(&result, false);
+        assert!(told["note"].as_str().unwrap().contains("on their screen"));
+        let talked = for_model(&result, true);
+        assert!(!talked["note"].as_str().unwrap().contains("on their screen"));
         assert_eq!(told["shown"][0]["title"], "How to Tie a Bowline");
         assert_eq!(told["shown"][0]["length"], "1:18");
         assert_eq!(told["shown"][0]["plays_here"], true);
@@ -741,6 +766,6 @@ mod tests {
         }
         let shown = show(&vault, &videos, wanted).await;
         println!("{shown:#?}");
-        println!("{:#}", for_model(&serde_json::to_value(&shown).unwrap()));
+        println!("{:#}", for_model(&serde_json::to_value(&shown).unwrap(), false));
     }
 }

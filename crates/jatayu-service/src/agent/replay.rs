@@ -221,7 +221,7 @@ pub(super) fn links_before(thread: &[VaultMessage]) -> HashMap<MessageId, Vec<&L
     for message in thread {
         shown.extend(&message.links);
         if message.role == Role::User && !shown.is_empty() {
-            before.insert(message.id, std::mem::take(&mut shown));
+            before.insert(message.id, crate::links::as_drawn(std::mem::take(&mut shown)));
         }
     }
     before

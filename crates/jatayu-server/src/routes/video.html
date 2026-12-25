@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Video</title>
+<meta name="color-scheme" content="dark">
+<style>
+  html, body { height: 100%; margin: 0; background: #000 }
+  iframe { display: block; width: 100%; height: 100%; border: 0 }
+</style>
+<body>
+<script>
+// One video, named after the # in this page's address, in the player at
+// getjatayu.app/watch/. See `video.rs` for why a page stands between them.
+(function () {
+  'use strict'
+  // A page the assistant wrote runs in a frame with no origin, and may send
+  // its frame anywhere the window may frame -- here included, with something
+  // it wants to tell after the #. This page is of no use to it.
+  if (self.origin === 'null' || parent === self) return
+  var asked = /^#(youtube=[A-Za-z0-9_-]{11}(?:&start=[1-9][0-9]{0,5})?)$/.exec(location.hash)
+  if (!asked) return
+
+  var player = document.createElement('iframe')
+  player.title = 'Video player'
+  player.referrerPolicy = 'strict-origin-when-cross-origin'
+  player.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture'
+  player.allowFullscreen = true
+  player.src = 'https://getjatayu.app/watch/#' + asked[1]
+  document.body.appendChild(player)
+
+  // The window asks for quiet, and that is all it can ask.
+  addEventListener('message', function (event) {
+    if (event.source !== parent || event.data !== 'jatayu-pause') return
+    player.contentWindow.postMessage('jatayu-pause', 'https://getjatayu.app')
+  })
+})()
+</script>
+</body>
+</html>

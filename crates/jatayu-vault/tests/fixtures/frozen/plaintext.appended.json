@@ -7476,6 +7476,22 @@
     }
   },
   {
+    "id": "singleton",
+    "kind": "video_book",
+    "record": {
+      "videos": [
+        {
+          "by": "Fixture channel",
+          "id": "Q9NqGd7464U",
+          "picture": null,
+          "plays": true,
+          "seconds": 78,
+          "title": "Fixture video f4240"
+        }
+      ]
+    }
+  },
+  {
     "id": "00000000-0000-0000-0000-000000000022",
     "kind": "voiceprint",
     "record": {

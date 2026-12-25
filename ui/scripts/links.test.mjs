@@ -3,7 +3,17 @@
 // address is one: `video.test.mjs`.
 
 import assert from 'node:assert/strict'
-import { load } from './harness.mjs'
+import { load, stubBrowser } from './harness.mjs'
+
+globalThis.addEventListener ??= () => {}
+stubBrowser({
+  window: globalThis,
+  localStorage: true,
+  matchMedia: true,
+  document: true,
+  navigator: true,
+  location: true,
+})
 
 const {
   modules: [links],

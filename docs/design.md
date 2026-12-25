@@ -2934,7 +2934,10 @@ playing.
 YouTube only plays on a page that says which website it is, and an app's
 window cannot, so the player sits in a small page of Jatayu's website,
 `getjatayu.app/watch/`. The video is named after the `#` in that address, a
-part browsers do not send, so the website is not told what you watch.
+part browsers do not send, so the website is not told what you watch. The
+window may not open that page itself, or a page the assistant drew could go
+there too: a page of the app's own stands between them, and only passes on
+which video.
 
 **A card is made once and kept.** Showing a page asks its site for it, and for
 its one picture, as `read_web_page` would. A shop that answers a program with

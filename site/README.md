@@ -70,8 +70,9 @@ back 404 in the console, which is expected. To see them, put the files in
 
 ## The player
 
-`watch/` is not a page to visit. When somebody presses Play on a video the
-assistant put in a conversation, the app frames this page, and this page frames
+`watch/` is not a page to visit. When somebody presses Play on a video, in a
+conversation or where they linked to it, a page of the app’s own frames this
+one (`crates/jatayu-server/src/routes/video.html`), and this one frames
 YouTube’s player. It exists because YouTube plays only on a page that says
 which site it is, and the app’s windows on Linux, a Mac and an iPhone have no
 address YouTube accepts.
@@ -82,9 +83,7 @@ address YouTube accepts.
 - The video is named after the `#` because that part of an address stays in the
   browser. The site is not told what anybody watches.
 - It loads one script of its own and one site’s player, and its policy lets it
-  load nothing else. Keep it that way: the app lets this one page be framed by
-  windows that also hold pages the assistant wrote, and may do so only because
-  all it ever passes on is a video’s id, to YouTube.
+  load nothing else. Keep it that way: it is open inside the app’s windows.
 
 ## The Learn page
 

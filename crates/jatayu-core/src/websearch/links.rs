@@ -44,7 +44,9 @@ pub fn site_of(address: &str) -> Option<String> {
 /// schema.org asks for a plain decimal, and most pages give one. A comma is
 /// read only where it can mean one thing, between groups of three with a
 /// decimal point after them: "1,299" is thirteen hundred to one reader and
-/// one and a third to another, and a wrong price is worse than none.
+/// one and a third to another, and a wrong price is worse than none. So is
+/// "1.299", which a German shop writes for the thirteen hundred, unless it is
+/// in a currency with three decimals.
 pub(crate) fn price_of(amount: Option<&Value>, currency: &str) -> Option<LinkPrice> {
     let currency = crate::money::text::currency_code(currency)?;
     let written = match amount? {
@@ -67,6 +69,10 @@ pub(crate) fn price_of(amount: Option<&Value>, currency: &str) -> Option<LinkPri
     let (whole, cents) = plain.split_once('.').unwrap_or((&plain, ""));
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if whole.is_empty() || whole.len() > 9 || cents.len() > 4 || !digits(whole) || !digits(cents) {
+        return None;
+    }
+    const THREE_DECIMALS: [&str; 7] = ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"];
+    if cents.len() == 3 && !THREE_DECIMALS.contains(&currency.as_str()) {
         return None;
     }
     if plain.bytes().all(|b| matches!(b, b'0' | b'.')) {
@@ -125,11 +131,25 @@ fn telling(url: &Url) -> Vec<(String, String)> {
 }
 
 /// Eight or more letters and digits with a digit among them and nothing
-/// else: a number a shop files something under, and not a word in a title.
+/// else: a number a shop files something under, and not a word in a title --
+/// nor a day, which a newspaper files every story of that day under.
 fn is_catalogue_number(segment: &str) -> bool {
     segment.len() >= 8
         && segment.bytes().all(|b| b.is_ascii_alphanumeric())
         && segment.bytes().any(|b| b.is_ascii_digit())
+        && !is_day(segment)
+}
+
+/// `20261225`, or `25122026` as some write it.
+fn is_day(segment: &str) -> bool {
+    let part = |from: usize, to: usize| segment.get(from..to).and_then(|p| p.parse::<u16>().ok());
+    let is = |y: Option<u16>, m: Option<u16>, d: Option<u16>| {
+        y.is_some_and(|y| (1900..2100).contains(&y))
+            && m.is_some_and(|m| (1..=12).contains(&m))
+            && d.is_some_and(|d| (1..=31).contains(&d))
+    };
+    segment.len() == 8
+        && (is(part(0, 4), part(4, 6), part(6, 8)) || is(part(4, 8), part(2, 4), part(0, 2)))
 }
 
 #[cfg(test)]
@@ -154,11 +174,13 @@ mod tests {
         ] {
             assert_eq!(price_of(Some(&given), "usd"), price(kept, "USD"), "{given}");
         }
-        for given in
-            ["", "0", "0.00", "1,299", "29,95", "$29.95", "from 20", "-5", "1e9", "12,34.00", "."]
-        {
+        for given in [
+            "", "0", "0.00", "1,299", "1.299", "1.200", "29,95", "$29.95", "from 20", "-5", "1e9",
+            "12,34.00", ".",
+        ] {
             assert_eq!(price_of(Some(&json!(given)), "USD"), None, "{given}");
         }
+        assert_eq!(price_of(Some(&json!("4.250")), "KWD"), price("4.25", "KWD"));
         assert_eq!(price_of(Some(&json!("29.95")), ""), None, "no currency, no price");
         assert_eq!(price_of(None, "USD"), None);
     }
@@ -203,6 +225,30 @@ mod tests {
     }
 
     #[test]
+    fn a_page_about_several_things_has_the_price_of_none_of_them() {
+        let product = |name: &str, price: &str| {
+            json!({ "@type": "Product", "name": name,
+                "offers": { "price": price, "priceCurrency": "USD" } })
+        };
+        let of = |data: serde_json::Value| {
+            let html = format!(
+                r#"<meta property="og:title" content="A page">
+                   <script type="application/ld+json">{data}</script>"#
+            );
+            page_card(&html, "https://shop.example/x").price
+        };
+        let list = json!({ "@type": "ItemList", "itemListElement": [
+            { "@type": "ListItem", "item": product("Skillet", "24.90") },
+            { "@type": "ListItem", "item": product("Griddle", "39.00") },
+        ]});
+        assert_eq!(of(list), None, "a review of two pans");
+        let mut one = product("Skillet", "24.90");
+        assert_eq!(of(json!([one, one])), price("24.90", "USD"), "said twice is said once");
+        one["isRelatedTo"] = json!([product("Griddle", "39.00")]);
+        assert_eq!(of(one), price("24.90", "USD"), "what goes with it is not another");
+    }
+
+    #[test]
     fn a_page_that_says_nothing_about_itself_is_an_empty_card() {
         assert_eq!(page_card("", "https://example.com/"), PageCard::default());
         assert_eq!(page_card("<p>hello", "nonsense"), PageCard::default());
@@ -242,6 +288,11 @@ mod tests {
                 "https://example.com/cast-iron-skillets/a",
                 "https://example.com/cast-iron-skillets/b",
             ),
+            (
+                "https://news.example/20261225/storm-hits-coast",
+                "https://news.example/20261225/election-result",
+            ),
+            ("https://news.example/25122026/a", "https://news.example/25122026/b"),
             ("nonsense", "nonsense"),
         ] {
             assert!(!same_page(a, b), "{a} {b}");

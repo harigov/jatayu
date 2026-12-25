@@ -1169,6 +1169,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         // a job's follow-up was not asked for by anybody who is.
         confirm_web: settings.confirm_web || nobody_to_ask || follow_up.is_some(),
         watched: !nobody_to_ask && follow_up.is_none(),
+        spoken,
         spoken_request: said.spoken_request,
         chat_request: said.chat_request,
         earlier_reply,

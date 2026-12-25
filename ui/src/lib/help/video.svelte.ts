@@ -5,7 +5,7 @@ class VideoPlaying {
   /** Its id, or none. */
   id = $state<string | null>(null)
 
-  /** How to pause each video there is, this one or one in a conversation: its
+  /** How to pause each video there is, this one or one linked to: its
    *  player's to say for as long as it is on the screen. */
   #pauses = new Set<() => void>()
 

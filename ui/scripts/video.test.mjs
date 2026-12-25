@@ -7,7 +7,22 @@
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { load } from './harness.mjs'
+import { load, stubBrowser } from './harness.mjs'
+
+globalThis.addEventListener ??= () => {}
+stubBrowser({
+  window: globalThis,
+  localStorage: true,
+  matchMedia: true,
+  document: true,
+  navigator: true,
+  location: true,
+})
+// As in the app's own window, whose addresses these are.
+globalThis.__TAURI_INTERNALS__ = {
+  invoke: async () => null,
+  metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+}
 
 const {
   modules: [youtube, page, lines],
@@ -18,7 +33,7 @@ const {
   '/src/lib/editor/video-links.ts',
 ])
 const { MAX_VIDEOS, videoAt, videosIn, watchUrl } = youtube
-const { PLAYER, lengthOf, playerUrl } = page
+const { lengthOf, playerUrl } = page
 const ID = 'Q9NqGd7464U'
 
 // ── a video's address ───────────────────────────────────────────────
@@ -55,12 +70,22 @@ assert.equal(videosIn(many).length, MAX_VIDEOS)
 
 const video = (id, more = {}) => ({ provider: 'youtube', id, ...more })
 
-// The page every window's policy lets be framed, and the video after the `#`,
-// which a browser never sends.
-assert.equal(PLAYER, 'https://getjatayu.app/watch/')
+// The app's own page, which its policy lets it frame, and the video after the
+// `#`, which a browser never sends. The page takes that much and no more.
+const [PLAYER, asked] = playerUrl(video(ID, { start: 90 })).split('#')
+assert.equal(PLAYER, 'jatayu://video/')
+assert.equal(asked, `youtube=${ID}&start=90`)
 assert.equal(playerUrl(video(ID)), `${PLAYER}#youtube=${ID}`)
-assert.equal(playerUrl(video(ID, { start: 90 })), `${PLAYER}#youtube=${ID}&start=90`)
 assert.equal(playerUrl(video(ID, { start: 0 })), `${PLAYER}#youtube=${ID}`)
+const served = readFileSync(
+  new URL('../../crates/jatayu-server/src/routes/video.html', import.meta.url),
+  'utf8',
+)
+const takes = new RegExp(/= \/(\^#.*\$)\/\.exec\(location\.hash\)/.exec(served)[1])
+assert.ok(takes.test(`#${asked}`) && takes.test(`#youtube=${ID}`))
+for (const more of [`${asked}&said=more`, `youtube=${ID}x`, `youtube=${ID}&start=0`, 'youtube=']) {
+  assert.ok(!takes.test(`#${more}`), more)
+}
 for (const bad of [
   '',
   'short',
@@ -121,4 +146,29 @@ for (const [why, node] of [
 }
 
 await close()
+
+// ── what is asked about a video ─────────────────────────────────────
+
+const cards = await load(['/src/lib/video/cards.svelte.ts', '/src/lib/api.ts'], {
+  svelte: true,
+})
+const [{ videoCards }, { api }] = cards.modules
+const at = { id: ID, start: 30 }
+const tried = []
+api.videoCard = async (url) => {
+  tried.push(url)
+  throw new Error('too many questions')
+}
+await videoCards.ask(at)
+await videoCards.ask({ ...at })
+assert.deepEqual(tried, [`https://www.youtube.com/watch?v=${ID}`], 'not again with the next key')
+assert.equal(videoCards.of(at, 'The bowline').title, 'The bowline', 'and it plays all the same')
+assert.equal(videoCards.of(at).video.start, 30)
+
+const kept = { id: other, start: null }
+api.videoCard = async (url) => ({ url, title: 'A knot', site: 'YouTube', by: '', note: '' })
+await videoCards.ask(kept)
+assert.equal(videoCards.of(kept), null, 'one its owner keeps on YouTube has no player here')
+
+await cards.close()
 console.log('video: all checks passed')

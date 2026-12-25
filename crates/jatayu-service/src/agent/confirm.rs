@@ -375,6 +375,9 @@ pub(super) struct ConfirmGate {
     /// model put together itself be opened without asking; see
     /// [`must_confirm_fetch`].
     pub(super) watched: bool,
+    /// Whether this turn is talked, so that a call that puts something on the
+    /// screen does not tell the model it is being looked at.
+    pub(super) spoken: bool,
     /// What the person said, when it may approve the changes it asks for: a
     /// spoken request at this computer to change tasks, events, the library
     /// or notes is its own go-ahead. `None` for anything typed, and for words

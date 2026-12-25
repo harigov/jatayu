@@ -110,12 +110,13 @@
 //! -- the sandbox attribute, the child's own CSP, or `frame-src` itself --
 //! still leaves the other two standing.
 //!
-//! One page from elsewhere has been named since: `https://getjatayu.app/watch/`,
-//! the project's own, which plays a video the assistant put in a conversation
-//! (`ui/src/lib/assistant/links.ts`). It is a page rather than YouTube itself
-//! because YouTube plays only on a page that sends its address, and a page at
-//! `tauri://localhost` sends none. The path is part of the grant, so no other
-//! page of that site can be framed, and none of any other.
+//! # `jatayu://video/`
+//!
+//! One page, the same for everybody and with no vault behind it: the frame a
+//! video from YouTube plays in ([`jatayu_server::routes::VIDEO_PAGE`]), or
+//! `http://jatayu.localhost/video/`. It frames the player on the project's
+//! website, which the windows' own `frame-src` does not name -- see that
+//! module for why a page stands between them.
 //!
 //! # `jatayu://files/…`
 //!
@@ -207,6 +208,12 @@ pub fn handle<R: Runtime>(
         return;
     }
 
+    // `jatayu://video/`, the one page here that is not out of a vault.
+    if is_video_page(&request) {
+        responder.respond(video_page());
+        return;
+    }
+
     // `jatayu://files/…`, a file in the catalog, likewise. A page the
     // assistant wrote is answered under a policy of its own.
     if files_path(&request).is_some() {
@@ -283,13 +290,39 @@ fn harden(mut response: Response<Vec<u8>>) -> Response<Vec<u8>> {
 /// it ([`jatayu_server::routes::FILE_PAGE_POLICY`]) with the windows that may
 /// frame it named instead of `'self'`, which here would be this scheme.
 fn page_policy() -> &'static str {
-    static POLICY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        jatayu_server::routes::FILE_PAGE_POLICY.replace(
-            "frame-ancestors 'self'",
-            "frame-ancestors tauri://localhost http://tauri.localhost https://tauri.localhost",
-        )
-    });
+    static POLICY: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| framed_by_a_window(jatayu_server::routes::FILE_PAGE_POLICY));
     &POLICY
+}
+
+/// A policy the server frames a page under, for a page of this scheme.
+fn framed_by_a_window(policy: &str) -> String {
+    policy.replace(
+        "frame-ancestors 'self'",
+        "frame-ancestors tauri://localhost http://tauri.localhost https://tauri.localhost",
+    )
+}
+
+/// Whether `request` is for the page a video plays in, in either of the two
+/// shapes its address takes (see [`mail_path`]).
+fn is_video_page(request: &Request<Vec<u8>>) -> bool {
+    let path = request.uri().path().trim_matches('/');
+    match request.uri().host() {
+        Some("video") => path.is_empty(),
+        _ => path == "video",
+    }
+}
+
+fn video_page() -> Response<Vec<u8>> {
+    use jatayu_server::routes::{VIDEO_PAGE, VIDEO_PAGE_POLICY};
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CONTENT_SECURITY_POLICY, framed_by_a_window(VIDEO_PAGE_POLICY))
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(VIDEO_PAGE.as_bytes().to_vec())
+        .expect("a static response is always well formed")
 }
 
 /// [`harden`] for a page: the same `nosniff`, the page's own policy in place
@@ -317,6 +350,30 @@ fn error(status: StatusCode, message: &str) -> Response<Vec<u8>> {
 #[cfg(test)]
 mod policy_tests {
     use super::*;
+
+    /// The page a video plays in is found at both of its addresses and at no
+    /// blob's, may be framed by the app's windows alone, and is the only one
+    /// here that may frame a website.
+    #[test]
+    fn the_page_a_video_plays_in_is_one_page() {
+        let at = |uri: &str| Request::builder().uri(uri).body(Vec::new()).unwrap();
+        for ok in ["jatayu://video/", "http://jatayu.localhost/video/"] {
+            assert!(is_video_page(&at(ok)), "{ok}");
+        }
+        for other in [
+            "jatayu://video/page",
+            "jatayu://localhost/0f3c",
+            "http://jatayu.localhost/0f3c",
+            "jatayu://files/video",
+        ] {
+            assert!(!is_video_page(&at(other)), "{other}");
+        }
+        let page = video_page();
+        let policy = page.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+        assert!(policy.contains("frame-src https://getjatayu.app/watch/;"), "{policy}");
+        assert!(policy.contains("frame-ancestors tauri://localhost "), "{policy}");
+        assert!(!DOCUMENT_POLICY.contains("https:") && !page_policy().contains("https://getj"));
+    }
 
     /// A blob that is an SVG -- the shape a mail attachment can take at an
     /// address its sender can predict -- still answers as one, for an

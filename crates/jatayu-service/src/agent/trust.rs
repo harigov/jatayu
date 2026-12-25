@@ -45,6 +45,13 @@ pub(super) fn learn_addresses(provenance: &mut Provenance, tool: &str, result: &
                 }
             }
         }
+        // What was shown: the model is told its title, its maker and its
+        // price, which are a stranger's words whoever gave the address.
+        SHOW_LINKS => {
+            for card in crate::links::cards_of(tool, result) {
+                provenance.found(&card.url);
+            }
+        }
         // The route on openstreetmap.org, for them to open: an address this
         // app built, from the coordinates the geocoder answered.
         GET_DIRECTIONS => {

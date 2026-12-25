@@ -142,7 +142,7 @@ pub(crate) fn card(html: &str, landed: &str) -> PageCard {
     let meta = meta_tags(html);
     let blocks = ld_json(html);
     let typed = |wanted: &str| blocks.iter().find_map(|block| find_typed(block, wanted, 0));
-    let product = typed("Product");
+    let product = only_product(&blocks);
     let described = product.or_else(|| {
         ["Recipe", "NewsArticle", "Article", "BlogPosting"].iter().find_map(|t| typed(t))
     });
@@ -326,6 +326,30 @@ fn ld_json(html: &str) -> Vec<Value> {
         }
     }
     out
+}
+
+/// The product a page is about: the one it describes, or `None` when it
+/// describes several, as a review, a shelf of a shop and a page with "you may
+/// also like" on it do. The price of one of them is not the page's. The same
+/// one described twice is one; what is inside a product (its sizes, what goes
+/// with it) is not looked at.
+fn only_product(blocks: &[Value]) -> Option<&Value> {
+    fn gather<'a>(value: &'a Value, found: &mut Vec<&'a Value>, depth: u8) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        match value {
+            Value::Array(items) => items.iter().for_each(|v| gather(v, found, depth + 1)),
+            Value::Object(_) if is_type(value.get("@type"), "Product") => found.push(value),
+            Value::Object(map) => map.values().for_each(|v| gather(v, found, depth + 1)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    blocks.iter().for_each(|block| gather(block, &mut found, 0));
+    let (first, rest) = found.split_first()?;
+    let name = |p: &Value| clean(&str_at(p, "name")).to_lowercase();
+    rest.iter().all(|p| name(p) == name(first)).then_some(*first)
 }
 
 /// The first object of schema.org type `wanted`, wherever it is: at the top,

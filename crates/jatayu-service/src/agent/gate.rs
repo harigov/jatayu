@@ -1024,9 +1024,8 @@ impl ConfirmGate {
             && event.tool_name == SHOW_LINKS
             && let Some(shown) = event.raw_result.output().as_json()
         {
-            return ToolResultAction::rewrite_output(ToolOutput::json(crate::links::for_model(
-                shown,
-            )));
+            let told = crate::links::for_model(shown, self.spoken);
+            return ToolResultAction::rewrite_output(ToolOutput::json(told));
         }
 
         // A research job is not shown the page it read. This is the hook that

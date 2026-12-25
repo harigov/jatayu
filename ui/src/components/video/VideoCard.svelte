@@ -4,9 +4,10 @@
   //
   // Until Play is pressed this is a picture out of the vault, and nobody has
   // been asked for anything. Pressing it puts the player in the picture's
-  // place: a page of the website's that frames YouTube's own (see
-  // `playerUrl`). The frame may run the player and open a video's page on
-  // YouTube when that is clicked, and may not navigate this window.
+  // place: a page of the app's, holding one of the website's, holding
+  // YouTube's own (see `playerUrl`). The frame may run the player and open a
+  // video's page on YouTube when that is clicked, and may not navigate this
+  // window.
 
   import { tick } from 'svelte'
   import { mediaUrl } from '../../lib/api'
@@ -15,7 +16,8 @@
   import { player } from '../../lib/player/player.svelte'
   import { openExternal } from '../../lib/shell/open-external'
   import type { LinkCard } from '../../lib/types'
-  import { lengthOf, PAUSE, PLAYER, playerUrl } from '../../lib/video/player-page'
+  import { lengthOf, PAUSE, playerUrl } from '../../lib/video/player-page'
+  import { dictation } from '../../lib/voice/dictation.svelte'
   import { voice } from '../../lib/voice/voice.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -30,16 +32,25 @@
   let frame = $state<HTMLIFrameElement>()
   let still = $state<HTMLButtonElement>()
 
+  /** The player is there to be told things. */
+  let loaded = false
+
+  /** Quiet. A player still on its way hears nothing, and would begin when it
+   *  arrived, so it is sent back: the picture and its Play button return. */
   function pause() {
-    frame?.contentWindow?.postMessage(PAUSE, new URL(PLAYER).origin)
+    if (loaded) frame?.contentWindow?.postMessage(PAUSE, '*')
+    else playing = false
   }
 
   async function play() {
-    // A conversation out loud is over: its microphone would hear the video as
-    // the person. Whatever else is being heard is paused, another video too.
+    // A conversation out loud is over, and so is dictation: the microphone
+    // would hear the video as the person. Whatever else is being heard is
+    // paused, another video too.
     if (voice.active) void voice.stop()
+    if (dictation.active) dictation.stop()
     video.pause()
     player.makeWayForVideo()
+    loaded = false
     playing = true
     // The button that had the keyboard is gone; the player takes it, so that
     // Space pauses. It is larger than the picture was, so its top may now be
@@ -75,6 +86,7 @@
       allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
       allowfullscreen
       referrerpolicy="strict-origin-when-cross-origin"
+      onload={() => (loaded = true)}
     ></iframe>
   {:else}
     <button

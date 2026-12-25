@@ -744,7 +744,7 @@
             onchange={(e) =>
               purpose.saveGoal({ ...$state.snapshot(goal), notes: e.currentTarget.value })}
           ></textarea>
-          <VideoLinks text="{goal.why ?? ''}\n{goal.notes}" />
+          <VideoLinks text={[goal.why, goal.notes].join('\n')} />
 
           <GoalAttention {goal} disabled={!app.status?.writable} />
 

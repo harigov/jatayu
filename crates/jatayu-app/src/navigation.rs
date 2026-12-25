@@ -31,10 +31,10 @@
 //! * `jatayu:` -- a file attached to a note is a plain `<a>` to its blob,
 //!   which opens or downloads it. That response carries the `sandbox` policy,
 //!   so whatever the bytes are, nothing in them runs;
-//! * the player for a video in a conversation -- the project's own page at
-//!   `https://getjatayu.app/watch/`, and YouTube's player inside it -- because
-//!   WebKit asks about a frame's navigations here as well, without saying that
-//!   they are a frame's. Should something steer the *window* to one of them,
+//! * the player for a video -- the project's own page at
+//!   `https://getjatayu.app/watch/`, framed by `jatayu://video/`, and
+//!   YouTube's player inside it -- because WebKit asks about a frame's
+//!   navigations here as well, without saying that they are a frame's. Should something steer the *window* to one of them,
 //!   what is there is a video: neither is local to Tauri, so neither can call a
 //!   command, and neither says anything of an address's choosing. What else
 //!   YouTube's player would load in frames of its own (advertisements, a sign-in)
@@ -125,13 +125,14 @@ fn allowed(url: &Url, dev: Option<&Url>) -> bool {
     }
 }
 
-/// The page a video in a conversation plays in, or the player inside it. The
-/// folder is part of the match, as it is in `tauri.conf.json`'s `frame-src`.
+/// The page a video plays in, or the player inside it. The path is part of the
+/// match, and the page takes nothing that its server would be sent: which
+/// video it is comes after the `#`.
 fn plays_video(url: &Url) -> bool {
     url.scheme() == "https"
         && url.port().is_none()
         && match url.host_str() {
-            Some("getjatayu.app") => url.path().starts_with("/watch/"),
+            Some("getjatayu.app") => url.path() == "/watch/" && url.query().is_none(),
             Some("www.youtube-nocookie.com") => url.path().starts_with("/embed/"),
             _ => false,
         }
@@ -235,6 +236,7 @@ mod tests {
         for bad in [
             "https://getjatayu.app/",
             "https://getjatayu.app/watching",
+            "https://getjatayu.app/watch/?said=what-the-page-holds",
             "https://getjatayu.app/watch/../learn/",
             "http://getjatayu.app/watch/",
             "https://getjatayu.app:8443/watch/",

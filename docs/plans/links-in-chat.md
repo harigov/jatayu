@@ -41,11 +41,11 @@ Two tools, and one kind of card:
 | `ui/src/components/video/VideoLinks.svelte`         | the players for whatever a plain text links to: `<VideoLinks {text} />` under any field                   |
 | `ui/src/lib/editor/video-links.ts`                  | the same in the editor, under a link on its own line                                                      |
 | `ui/src/lib/assistant/links.ts`, `LinkCards.svelte` | the cards in a conversation, and their line of facts                                                      |
-| `site/watch/`                                       | the page on the website that a video plays in                                                             |
+| `jatayu-server/src/routes/video.rs`, `site/watch/`  | the two pages a video plays in, below                                                                     |
 
 **Adding another kind of player** (Vimeo, a podcast) is a `provider`: an
 address rule beside `videos::video_at`, a branch in `links::card`, one in
-`playerUrl`, and one in `site/watch/watch.js`. A version of the app that does
+`playerUrl`, one in `video.html`, and one in `site/watch/watch.js`. A version of the app that does
 not know a provider draws an ordinary link.
 
 ## Videos in what you write
@@ -81,9 +81,24 @@ the browser as they always have.
 YouTube has refused, since late 2025, to play in a page that does not say
 which site it is on ("error 153"), and [its rules](https://developers.google.com/youtube/terms/required-minimum-functionality)
 ask for that. The app's windows on Linux, a Mac and an iPhone are at
-`tauri://localhost`, which a browser never puts in a `Referer`. So the window
-frames `https://getjatayu.app/watch/`, which frames YouTube's own player. Tried
-and left out:
+`tauri://localhost`, which a browser never puts in a `Referer`. So the player
+is inside `https://getjatayu.app/watch/`, which is a website.
+
+The window does not frame that page itself. Whatever a window's `frame-src`
+names, any frame in it may go to, and an infographic is a frame holding a page
+the model wrote: it could have sent itself to `getjatayu.app/watch/?` followed
+by everything it was drawn from. So there is one more page, the app's own
+(`jatayu://video/`, or `/web/video` over web access), whose policy is the only
+one that names the website. It passes on a video's id and where to start, and
+does nothing in a frame without an origin, which is what an infographic's is.
+
+| Page                                  | Whose       | May frame                                 |
+| ------------------------------------- | ----------- | ----------------------------------------- |
+| the window                            | the app     | the app's own pages                       |
+| `jatayu-server/src/routes/video.html` | the app     | `https://getjatayu.app/watch/`            |
+| `site/watch/`                         | the website | `https://www.youtube-nocookie.com/embed/` |
+
+Tried and left out:
 
 - _Framing YouTube directly._ It works on Windows, Android and the web app, and
   shows error 153 everywhere else.
@@ -93,8 +108,7 @@ and left out:
   every few weeks.
 
 The video is named after the `#`, which no browser sends, so the website is
-never told what anybody watched. The windows' policies allow that one path to
-be framed and nothing else of the website or of YouTube.
+never told what anybody watched.
 
 ## What leaves the computer
 
@@ -125,7 +139,9 @@ earlier reply: a model copies what it sees itself having written.
 ## Where it is not offered
 
 Jobs, whose answer is a note; replies the panel draws on their own; the
-browser extension's drawer, which draws only words.
+browser extension's drawer, which draws only words. In a spoken conversation
+it is offered, and the model is told that the cards are in the conversation for
+later and that the person may have only its voice.
 
 ## Not done
 

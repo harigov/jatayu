@@ -23,6 +23,7 @@
 import { api, hasShell, isMock, isWeb, listenStart } from '../api'
 import { resumeSentence } from './listen-stream'
 import { app, errorMessage, isLocked, quietly } from '../state.svelte'
+import { video } from '../help/video.svelte'
 import { sleep } from './sleep.svelte'
 import type { ListenEvent, ListenSource, ListenState, StoryId } from '../types'
 import { upnext } from '../feed/upnext.svelte'
@@ -328,6 +329,7 @@ class Listening {
     if (run !== this.#run || !this.active) return
     switch (event.type) {
       case 'state':
+        if (event.state === 'playing' && this.state !== 'playing') video.pause()
         this.state = event.state
         break
       case 'saying':
