@@ -78,14 +78,14 @@ mod tests {
     #[test]
     fn a_video_asked_about_again_keeps_what_only_the_first_answer_had() {
         let mut book = VideoBook::default();
-        let picture = Some(BlobId::of(b"a picture"));
-        book.keep(KnownVideo { seconds: Some(78), picture, ..video("a") });
+        let picture = BlobId::of(b"a picture");
+        book.keep(KnownVideo { seconds: Some(78), picture: Some(picture), ..video("a") });
         book.keep(video("b"));
         book.keep(KnownVideo { title: "Renamed".into(), ..video("a") });
         assert_eq!(book.videos.len(), 2);
         let again = book.find("a").unwrap();
         assert_eq!((again.title.as_str(), again.seconds), ("Renamed", Some(78)));
-        assert_eq!(book.blob_refs().collect::<Vec<_>>(), [picture.unwrap()]);
+        assert_eq!(book.blob_refs().collect::<Vec<_>>(), [picture]);
         assert_eq!(book.find("c"), None);
     }
 

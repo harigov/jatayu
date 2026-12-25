@@ -304,12 +304,15 @@ fn framed_by_a_window(policy: &str) -> String {
 }
 
 /// Whether `request` is for the page a video plays in, in either of the two
-/// shapes its address takes (see [`mail_path`]).
+/// shapes its address takes (see [`mail_path`]). Where there is no custom
+/// scheme, wry hands `http://jatayu.localhost/video/` on as
+/// `jatayu://localhost/video/`.
 fn is_video_page(request: &Request<Vec<u8>>) -> bool {
     let path = request.uri().path().trim_matches('/');
     match request.uri().host() {
         Some("video") => path.is_empty(),
-        _ => path == "video",
+        Some("localhost" | "jatayu.localhost") => path == "video",
+        _ => false,
     }
 }
 
@@ -357,7 +360,8 @@ mod policy_tests {
     #[test]
     fn the_page_a_video_plays_in_is_one_page() {
         let at = |uri: &str| Request::builder().uri(uri).body(Vec::new()).unwrap();
-        for ok in ["jatayu://video/", "http://jatayu.localhost/video/"] {
+        for ok in ["jatayu://video/", "jatayu://localhost/video/", "http://jatayu.localhost/video/"]
+        {
             assert!(is_video_page(&at(ok)), "{ok}");
         }
         for other in [
