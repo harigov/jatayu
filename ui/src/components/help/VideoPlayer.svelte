@@ -5,11 +5,12 @@
   import { tick, untrack } from 'svelte'
   import { clock, fileOf, pageUrlOf, videoAfter, videoOf } from '../../lib/help/videos'
   import { video } from '../../lib/help/video.svelte'
-  import { listening } from '../../lib/player/listen.svelte'
   import { player } from '../../lib/player/player.svelte'
   import { appLock } from '../../lib/phone/applock.svelte'
   import { openExternal } from '../../lib/shell/open-external'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { dictation } from '../../lib/voice/dictation.svelte'
+  import { voice } from '../../lib/voice/voice.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
@@ -26,14 +27,18 @@
   /** The part it is in. */
   const part = $derived((v?.chapters.filter((c) => c.at <= at + 0.25).length ?? 0) - 1)
 
+  /** Whether it starts by itself. Not while somebody is talking to Jatayu or
+   *  dictating: the open microphone would hear it as them. */
+  let starts = $state(true)
+
   // A new one starts over, and quiets whatever else is being heard.
-  $effect(() => {
+  $effect.pre(() => {
     void v
     untrack(() => {
       stage = 'loading'
       at = 0
-      if (player.playing) player.pause()
-      if (listening.active) listening.stop()
+      starts = !voice.active && !dictation.active
+      if (starts) player.makeWayForVideo()
     })
   })
 
@@ -100,6 +105,8 @@
       {onkeydown}
     >
       {#if stage !== 'failed'}
+        <!-- Ready as soon as its length is known: Safari on a phone fetches
+             nothing more until Play is pressed, which it has to be there. -->
         {#key v.id}
           <video
             bind:this={element}
@@ -107,9 +114,10 @@
             src={fileOf(v.id, 'mp4')}
             crossorigin="anonymous"
             controls
-            autoplay
+            autoplay={starts}
             playsinline
-            onloadeddata={() => (stage = 'ready')}
+            onplay={() => player.makeWayForVideo()}
+            onloadedmetadata={() => (stage = 'ready')}
             onerror={() => (stage = 'failed')}
           >
             <track kind="captions" src={fileOf(v.id, 'vtt')} srclang="en" label="English" />

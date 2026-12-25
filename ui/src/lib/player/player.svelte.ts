@@ -2132,6 +2132,17 @@ class Player {
     if (reading && listening.isReading(reading) && listening.state === 'paused') listening.resume()
   }
 
+  /**
+   * A video in help is playing: nothing else is heard over it, and what was
+   * put down for a conversation is not picked up on top of it when that ends.
+   */
+  makeWayForVideo(): void {
+    this.#held = null
+    this.#heldForDictation = false
+    if (this.playing) this.pause()
+    if (listening.active) listening.stop()
+  }
+
   // ── lifetime ─────────────────────────────────────────────────────────
 
   /** Write down where it is, and wait for every report on its way. */

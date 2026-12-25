@@ -50,6 +50,9 @@ Money and Practice have none yet.
 - Press a card and it opens over the page and plays. Space plays and pauses, the
   arrow keys go five seconds back or on, Esc closes it, and closing gives the
   keyboard back to the card.
+- Opened during a conversation or dictation, it waits for its Play button: the
+  open microphone would hear it. While it plays, nothing that was put down for a
+  conversation is picked up over it.
 - It stops for a voice conversation and for dictation, as the audio player does,
   and under a phone's app lock. It closes when the vault locks.
 - When it can't play it says so, with **Try again** and **Watch on our
