@@ -217,7 +217,8 @@ const GOES_TO: [&str; 6] =
     ["http://*", "https://*", "about:*", "blob:*", "data:*", "chrome-extension://*"];
 
 /// Settings a new profile starts with: the lists an administrator would block
-/// addresses with, so that a page can open no other program.
+/// addresses with, so that a page can open no other program. Most never get
+/// this far (`page::STAY_ON_PAGES`).
 fn set_up(profile: &Path) -> std::io::Result<()> {
     let settings = serde_json::json!({
         "policy": { "url_blocklist": ["*"], "url_allowlist": GOES_TO },

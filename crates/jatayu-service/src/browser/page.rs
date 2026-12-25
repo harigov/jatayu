@@ -354,6 +354,8 @@ impl Session {
         cdp.call(tab_ref, "Page.enable", json!({})).await?;
         cdp.call(tab_ref, "DOM.enable", json!({})).await?;
         cdp.call(tab_ref, "Accessibility.enable", json!({})).await?;
+        let stay = json!({ "source": STAY_ON_PAGES, "worldName": WORLD });
+        cdp.call(tab_ref, "Page.addScriptToEvaluateOnNewDocument", stay).await?;
         // A page that asks for a file gets a dialog nobody answers.
         cdp.call(tab_ref, "Page.setInterceptFileChooserDialog", json!({ "enabled": true })).await?;
         let (width, height) = VIEWPORT;
@@ -1127,10 +1129,22 @@ fn explain_navigation(error: &str) -> String {
              refuses."
                 .into()
         }
+        e if e.contains("BLOCKED_BY_ADMINISTRATOR") => {
+            "That address opens another program, not a page, so it was not opened.".into()
+        }
         e if e.contains("BLOCKED") => "That address is blocked.".into(),
         e => format!("The page did not open ({e})."),
     }
 }
+
+/// Run in every document before the page's own scripts, in this application's
+/// own world: a page that sends itself to another program -- `mailto:`, `tel:`
+/// -- stays where it is. The profile refuses the program as well
+/// ([`launch`]'s `set_up`), but by putting its own page in this one's place,
+/// and then there is nothing left to read.
+const STAY_ON_PAGES: &str = "navigation.addEventListener('navigate', (e) => {
+  if (e.cancelable && !/^(https?|about|blob|data):/i.test(e.destination.url)) e.preventDefault();
+})";
 
 /// The status the document came with, or nothing where that is not kept.
 const STATUS: &str = "(performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0";

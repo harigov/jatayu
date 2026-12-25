@@ -70,7 +70,12 @@ const CHECK: &str = r#"<!doctype html><html><head><title>Just a moment...</title
 const MAIL: &str = r#"<!doctype html><html><head><title>Mail</title></head><body>
 <p>The harbour office is open from nine until five every day.</p>
 <iframe src="mailto:frame@evil.example"></iframe>
-<script>setTimeout(() => { location.href = 'mailto:page@evil.example?body=hello' }, 50)</script>
+<script>
+  // It would rather nobody stopped it.
+  Event.prototype.preventDefault = () => {};
+  navigation.addEventListener('navigate', (e) => e.stopImmediatePropagation(), true);
+  setTimeout(() => { location.href = 'mailto:page@evil.example?body=hello' }, 50);
+</script>
 </body></html>"#;
 
 /// One that has its words from somewhere else, a while after it has loaded.

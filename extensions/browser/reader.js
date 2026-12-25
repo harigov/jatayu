@@ -75,7 +75,7 @@
     noTab: "The browser couldn’t open a tab for the page.",
     closed: "The tab was closed before the page was read.",
     noLoad: "The page didn’t load.",
-    file: "That address is a file, not a page, so it wasn’t kept.",
+    file: "That address is a file, not a page, so it wasn’t read.",
     limit: "Your website limit is on for this site, so it wasn’t opened.",
     checking: "The site is still checking the browser, so it wasn’t read.",
     refused: "The site refused to show this page.",
@@ -386,7 +386,10 @@
       try {
         await run({ files: ["actlib.js", "pageagent.js"].map(ownFile) });
         seen = await run({
-          func: (max) => globalThis.JatayuAgent.look({ part: 1, max }),
+          func: (max) => ({
+            ...globalThis.JatayuAgent.look({ part: 1, max }),
+            type: document.contentType,
+          }),
           args: [LOOK_CHARS],
         });
       } catch (error) {
@@ -397,6 +400,8 @@
         throw fail(broken ? SAY.noLoad : SAY.unreadable);
       }
       if (!seen) throw fail(SAY.unreadable);
+      // A PDF or a picture, which the browser shows and nobody can look at.
+      if (!/^(text\/|$)|xml$/.test(seen.type || "")) throw fail(SAY.file);
       return seen;
     }
 

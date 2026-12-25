@@ -110,6 +110,23 @@ const PHRASES: &[&str] = &[
     "you've been blocked",
 ];
 
+/// Where the checking services keep the checks they put in a frame. A page may
+/// have one beside a form of its own, so a frame from here is a check only
+/// where there is next to nothing else ([`LONGEST_ROUND_A_FRAME`]).
+const FRAMES: &[&str] = &[
+    "arkoselabs.com",
+    "awswaf.com",
+    "captcha-delivery.com",
+    "challenges.cloudflare.com",
+    "hcaptcha.com",
+    "perimeterx.net",
+    "px-cloud.net",
+    "recaptcha.net",
+];
+
+/// The most a page says besides the check in its frame, in characters.
+const LONGEST_ROUND_A_FRAME: usize = 200;
+
 /// Whether a status is a site saying no to who is asking, rather than that
 /// the page is not there or that the site is in trouble. 405 and 418 are how
 /// two of the checking services say it, and 999 is LinkedIn's own.
@@ -127,6 +144,8 @@ pub fn is_check(title: &str, text: &str) -> bool {
     is_passing(&title)
         || TITLES.iter().any(|t| title.starts_with(t))
         || PHRASES.iter().any(|p| text.contains(p))
+        || (text.chars().count() <= LONGEST_ROUND_A_FRAME
+            && FRAMES.iter().any(|service| text.contains(service)))
 }
 
 /// Whether a page called `title` is a check still making up its mind.
@@ -169,6 +188,7 @@ mod tests {
             ),
             ("Reddit - Prove your humanity", "Verify you are human by completing this."),
             ("Pardon Our Interruption", "As you were browsing something about your browser"),
+            ("reuters.com", "(a frame from geo.captcha-delivery.com, not shown)"),
         ] {
             assert!(is_check(title, text), "{title}: {text}");
         }
@@ -181,6 +201,9 @@ mod tests {
         assert!(!is_check("Just a moment - a novel", &article));
         assert!(!is_check("Example Domain", "This domain is for use in examples."));
         assert!(!is_check("Moments", "Just a moment of your time"));
+        let form = "Tell the harbour office what you need and somebody will write back. ".repeat(4);
+        let form = form + "(a frame from challenges.cloudflare.com, not shown)";
+        assert!(!is_check("Write to us", &form), "a form with a check beside it");
     }
 
     #[test]

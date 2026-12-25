@@ -507,6 +507,14 @@ test("an address that is a file leaves nothing in the downloads", async () => {
   assert.deepEqual(b.downloads, [], "nobody listens once it is read");
 });
 
+test("a PDF the browser shows is a file too", async () => {
+  const { look } = b;
+  b.look = async (tab) => ({ ...(await look(tab)), type: "application/pdf" });
+  b.answers = [want()];
+  await reader.wake();
+  assert.match(b.posted[0].error, /is a file/);
+});
+
 test("a file a page starts down is stopped and the page still read", async () => {
   const { look } = b;
   b.look = async (tab) => {
