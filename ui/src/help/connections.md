@@ -75,7 +75,7 @@ Some sites only show their pages to a browser they know. Yours can read those fo
 1. Connect the browser extension with **Ask Jatayu about pages** on.
 2. In the extension’s options, turn on **Let Jatayu read pages that refuse it**, and allow it when the browser asks.
 
-When a page won’t open any other way, Jatayu asks you the first time for each site. The page opens in a tab behind yours, signed in if you are. Jatayu reads it, closes it and clicks nothing. After that it asks again only for an address that might change something, like cancelling an order. To be asked about a site again, remove the site under **Sites read in your browser** in [Settings → Web search](settings:web).
+When a page won’t open any other way, Jatayu asks you the first time for each site. The page opens in a tab behind yours, signed in if you are. Jatayu reads it, closes it and clicks nothing. After that it asks again only for an address that might change something, like canceling an order. To be asked about a site again, remove the site under **Sites read in your browser** in [Settings → Web search](settings:web).
 
 ## What Jatayu does here
 

@@ -12,8 +12,8 @@ check for robots and a page with nothing on it all came back looking like a page
 
 | | Way | What the site sees | Read, of the 32 |
 | --- | --- | --- | --- |
-| 1 | Asking for the page (`webpage::attempt`) | a program that says it is Jatayu | 12 |
-| 2 | A browser nobody sees (`browser::reader`) | an ordinary Chrome, signed out, that says it is driven by a program | 25 with the first |
+| 1 | Asking for the page (`webpage::attempt`) | a program that says it is Jatayu | 14 |
+| 2 | A browser nobody sees (`browser::reader`) | an ordinary Chrome, signed out, that says it is driven by a program | 22 with the first |
 | 3 | The person's own browser (`browser::own`) | the browser it already knows | 31 |
 
 `webpage::ways::read` tries the first, and the second when the first is
@@ -22,9 +22,11 @@ person may have to be asked first. When all of it fails the model is told what
 was tried, not to try again, and to look for another source or say plainly that
 the page could not be read.
 
-The count for the second way was taken with an ordinary Chrome window on a
-hidden display, before the code was written. The others are how the code works
-now.
+Counted on one afternoon on a Linux computer at home. The numbers move by two or
+three from one run to the next, since a site also minds how often an address
+has asked. What still refuses the second way: Reddit, Quora, the Wall Street
+Journal, the New York Times, Reuters, the Economist, Yelp, Tripadvisor,
+Glassdoor, and Amazon, which asks for a click first.
 
 ## Decisions
 
@@ -76,6 +78,10 @@ own way to have a window that is not drawn.
   those two are inheritable, and only while Chrome is started
   (`jatayu_os::process::inheritable`). Chrome ends when the pipe closes. This
   also gives Windows the browser it did not have before.
+- **Keys and clicks count from the start** (`--allow-pre-commit-input`). Chrome
+  throws them away until a page's first frame is drawn, and a window that has
+  just started takes a second over that: text was typed and the Enter after it
+  was lost. Headless Chrome does not do this, so only the Linux window did.
 - Each page read this way has a browser and a profile of its own, deleted
   after. Two at once on a computer, a minute each at most.
 - It goes through the same proxy as the other, so it cannot reach this
@@ -83,9 +89,12 @@ own way to have a window that is not drawn.
   of reach (a 502), never a site's refusal.
 - **It can open no other program.** Chrome hands a `mailto:` address to the
   person's mail program without a click, from any page that sends itself to
-  one, headless or not. So each profile starts with the lists an administrator
-  blocks addresses with, set to let pages through and nothing else
-  (`launch::set_up`).
+  one, headless or not. A script of Jatayu's own, in a world the page cannot
+  reach, stops a page from leaving for anything but a page
+  (`page::STAY_ON_PAGES`), so it stays there to be read. Behind it, each
+  profile starts with the lists an administrator blocks addresses with
+  (`launch::set_up`), which also catch what no script sees, a server that
+  answers with such an address.
 - **On a Mac a Chrome icon is in the Dock while a page is read.** No window
   opens and the focus stays where it was. Asking macOS to treat it as a
   background program was tried and changed nothing, and headless Chrome is the
@@ -145,9 +154,10 @@ the last minute. `hello` says `read` when the app can do this.
 
 ## Tried, and not
 
-A person's Linux computer, and GitHub's Mac and Windows with Chrome 159: a
-hidden tab opened, read pages and ended with its pipe, and no window was on the
-screen, not even after a page asked for one. Edge does the same on Windows. The
+A person's Linux computer, and GitHub's Mac and Windows with Chrome 159: the
+tests in `browser::live` passed on all three. A hidden tab opened, read pages
+and ended with its pipe, and no window was on the screen, not even after a page
+asked for one. Edge does the same on Windows. The
 iPhone's rules against local addresses were tried in a Mac's WebKit, which
 without them goes to this computer past the proxy.
 

@@ -51,8 +51,8 @@ impl Refusal {
 /// "Access Denied" is an article.
 const LONGEST_CHECK: usize = 2_000;
 
-/// How a check's page is titled, in lower case: the whole title, or how it
-/// starts.
+/// How a check's page is titled, in lower case: how the title starts, or all
+/// that is left of it once the site's name is off ([`says_check`]).
 const TITLES: &[&str] = &[
     "access denied",
     "access to this page has been denied",
@@ -92,6 +92,7 @@ const PASSING: &[&str] = &[
 const PHRASES: &[&str] = &[
     "bot or not?",
     "checking if the site connection is secure",
+    "click the button below to continue shopping",
     "complete the security check to access",
     "confirm you are a human",
     "enable javascript and cookies to continue",
@@ -142,10 +143,21 @@ pub fn is_check(title: &str, text: &str) -> bool {
     let title = title.trim().to_lowercase();
     let text = text.to_lowercase().replace('\u{2019}', "'");
     is_passing(&title)
-        || TITLES.iter().any(|t| title.starts_with(t))
+        || says_check(&title)
         || PHRASES.iter().any(|p| text.contains(p))
         || (text.chars().count() <= LONGEST_ROUND_A_FRAME
             && FRAMES.iter().any(|service| text.contains(service)))
+}
+
+/// Whether `title`, in lower case, is what a check is called: "Access denied",
+/// or "Reddit - Prove your humanity".
+fn says_check(title: &str) -> bool {
+    TITLES.iter().any(|t| title.starts_with(t))
+        || [" - ", " | "].iter().any(|between| {
+            title
+                .split(between)
+                .any(|part| TITLES.contains(&part.trim().trim_end_matches(['?', '!', '.'])))
+        })
 }
 
 /// Whether a page called `title` is a check still making up its mind.
@@ -186,7 +198,11 @@ mod tests {
                 "Robot or human?",
                 "Activate and hold the button to confirm that you\u{2019}re human.",
             ),
-            ("Reddit - Prove your humanity", "Verify you are human by completing this."),
+            (
+                "Reddit - Prove your humanity",
+                "We\u{2019}re committed to safety and security. But not for bots.",
+            ),
+            ("Amazon.com", "Click the button below to continue shopping"),
             ("Pardon Our Interruption", "As you were browsing something about your browser"),
             ("reuters.com", "(a frame from geo.captcha-delivery.com, not shown)"),
         ] {
@@ -201,6 +217,7 @@ mod tests {
         assert!(!is_check("Just a moment - a novel", &article));
         assert!(!is_check("Example Domain", "This domain is for use in examples."));
         assert!(!is_check("Moments", "Just a moment of your time"));
+        assert!(!is_check("Airport news - Security checks to take longer", "From Monday."));
         let form = "Tell the harbour office what you need and somebody will write back. ".repeat(4);
         let form = form + "(a frame from challenges.cloudflare.com, not shown)";
         assert!(!is_check("Write to us", &form), "a form with a check beside it");

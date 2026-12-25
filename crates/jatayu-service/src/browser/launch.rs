@@ -118,6 +118,9 @@ pub fn switches(profile: &Path, proxy: std::net::SocketAddr, kind: Kind) -> Vec<
             Kind::Windowless => "--no-startup-window".into(),
         },
         format!("--window-size={width},{height}"),
+        // Chrome throws away keys and clicks until it has drawn a page's first
+        // frame, which a window that has just started takes a second over.
+        "--allow-pre-commit-input".into(),
         // No way out but the proxy.
         format!("--proxy-server=http://{proxy}"),
         "--proxy-bypass-list=<-loopback>".into(),
@@ -303,6 +306,7 @@ mod tests {
                 "--proxy-server=http://127.0.0.1:41000",
                 "--proxy-bypass-list=<-loopback>",
                 "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                "--allow-pre-commit-input",
                 "--block-new-web-contents",
                 "--deny-permission-prompts",
                 "--password-store=basic",
