@@ -3912,6 +3912,37 @@
           "CREATE UNIQUE INDEX ops_pkey ON <schema>.ops USING btree (id)"
         ]
       },
+      "phone_book": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX phone_book_pkey ON <schema>.phone_book USING btree (id)"
+        ]
+      },
       "practice_items": {
         "columns": [
           {
