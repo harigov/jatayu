@@ -1610,6 +1610,31 @@
               "source"
             ],
             "type": "object"
+          },
+          {
+            "description": "One of the calendars a phone already has -- its iCloud, Google or\nwork calendars, whatever the person set up in the phone's own\nsettings -- read there and sent here by the Jatayu app on it.\n\nNothing here can fetch it: only that phone holds the way to it, so it\nis as fresh as the phone's last sync. `device` is the phone (the id it\nwas paired under, or one word for a phone that keeps this vault\nitself), `remote_id` what the phone calls the calendar, and `account`\nwhere the phone has it from (\"iCloud\", an address), for the interface\nto say.",
+            "properties": {
+              "account": {
+                "type": "string"
+              },
+              "device": {
+                "type": "string"
+              },
+              "remote_id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "device",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "device",
+              "remote_id",
+              "account"
+            ],
+            "type": "object"
           }
         ]
       },

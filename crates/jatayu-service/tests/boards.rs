@@ -311,7 +311,7 @@ async fn the_assistant_makes_a_custom_card_and_puts_it_on_a_page() {
         } }),
     )
     .await;
-    assert_eq!(made["on"], json!(["Health"]));
+    assert_eq!(made["on"], json!(["Health's overview"]));
     let changes = sink.take();
     assert!(changes.iter().any(|c| c.kind == Kind::CustomCard), "{changes:?}");
 

@@ -119,6 +119,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -407,6 +409,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -707,6 +711,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -1012,6 +1018,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -1298,6 +1306,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -1574,6 +1584,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -1871,6 +1883,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -2090,6 +2104,7 @@ read_conversation
 read_skill
 list_skills
 show_board
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -2213,6 +2228,7 @@ read_conversation
 read_skill
 list_skills
 show_board
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -2400,6 +2416,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -2674,6 +2692,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -2878,6 +2898,7 @@ read_conversation
 read_skill
 list_skills
 show_board
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -3064,7 +3085,9 @@ create_skill 8c7f0dc980b76358
 update_skill d9b632edc25d811c
 delete_skill e503dba6cde5df87
 show_board
-arrange_board 86f2114d9ea134a4
+arrange_board b425da4cffdebb55
+save_custom_card 4a2a2d5e7aeb1bf9
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -3316,7 +3339,9 @@ create_skill 8c7f0dc980b76358
 update_skill d9b632edc25d811c
 delete_skill e503dba6cde5df87
 show_board
-arrange_board 86f2114d9ea134a4
+arrange_board b425da4cffdebb55
+save_custom_card 4a2a2d5e7aeb1bf9
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -3568,7 +3593,9 @@ create_skill 8c7f0dc980b76358
 update_skill d9b632edc25d811c
 delete_skill e503dba6cde5df87
 show_board
-arrange_board 86f2114d9ea134a4
+arrange_board b425da4cffdebb55
+save_custom_card 4a2a2d5e7aeb1bf9
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -3812,6 +3839,7 @@ create_skill
 update_skill
 delete_skill
 arrange_board
+save_custom_card
 list_accounts
 search_mail
 find_address
@@ -4067,6 +4095,7 @@ create_skill
 update_skill
 delete_skill
 arrange_board
+save_custom_card
 list_accounts
 search_mail
 find_address
@@ -4258,6 +4287,7 @@ create_skill
 update_skill
 delete_skill
 arrange_board
+save_custom_card
 list_accounts
 search_mail
 find_address
@@ -4377,6 +4407,7 @@ create_skill
 update_skill
 delete_skill
 arrange_board
+save_custom_card
 write_picture
 set_priority
 set_next_wake
@@ -4773,6 +4804,8 @@ set_away
 end_away
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 read_period_plans
 period_numbers
 write_period_plan
@@ -5162,6 +5195,8 @@ list_deleted
 restore_deleted
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 read_period_plans
 period_numbers
 write_period_plan
@@ -6597,6 +6632,8 @@ use_computer
 load_tools
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 
 == routed: chat, the core and planning ==
 overview
@@ -6854,6 +6891,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -7138,6 +7177,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -7429,6 +7470,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -7717,6 +7760,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -8015,6 +8060,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -8314,6 +8361,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -8601,6 +8650,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_accounts
 search_mail
 find_address
@@ -8879,6 +8930,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_meeting_notes
 get_transcript
 list_news_sources
@@ -9119,6 +9172,8 @@ update_skill
 delete_skill
 show_board
 arrange_board
+save_custom_card
+read_custom_card
 list_meeting_notes
 get_transcript
 list_news_sources
@@ -9265,7 +9320,7 @@ add_to_up_next fb3fb702b8b1215d 68f9068c8c7e87c6
 agree_period_plan ea5fab04dd2bd4aa 41c707f7fc41f770
 answer_notice f029618c2f0fb722
 archive_thread 87b4cc9d46c1a553 ca4b6c8d1c5f53bf
-arrange_board d98461ec14ed12c6 86f2114d9ea134a4
+arrange_board 2efcb07bb671625a b425da4cffdebb55
 ask_owner 0eda2c4a1caf2c72
 body_checkins b62771621c0804c7
 body_composition 3e2e98d3a02e2943
@@ -9448,6 +9503,7 @@ read_aloud 520e97ea64bc642d
 read_attachment 9323df1db577561b
 read_brief 55b067b151905b67
 read_conversation 3739cb8fcaf04f50
+read_custom_card 867e1e4e7bd570ab
 read_document d470d78cf0162199
 read_file ff9f527e9998e2bc
 read_for_editing ae23761b71140979
@@ -9478,6 +9534,7 @@ review_goal 4d2f6ce6e4269548 c3d0a4ea6a92ddd6
 review_period_plan f78bfe7240870a2c 4358b5884f902130
 rewrite_selection fa672b5c23c589bf
 run_routine c2c7f9e169bede81 7496898b8c714252
+save_custom_card 1b0b4426acbaf16d 4a2a2d5e7aeb1bf9
 save_file 637c45d8276bf0fa 1fff18c08784dea9
 save_mail_category ae9abda56172db56 8d358c3a31ab8b73
 save_stock e0efdef79d76cbb5 3dce0f33873ee6b0
@@ -9511,7 +9568,7 @@ set_volume 7013bf3e304e7a5f
 set_week_theme 9ad9f58235991afc 900f9049fb3ec065
 settle_feedback dafd8e387af40c0a 36e33014cd3d9c72
 shelve_file 31e1210a5802bfd8 2bcf71d0537dcdc4
-show_board a29253a82ac6eaf6
+show_board 242353610d89056c
 sleep_report c7d6b8645d734a35
 snooze_thread 87dc3da5b93be7f4 93a698139d3b1399
 spending_by_payee 369bea85088f0cf3
