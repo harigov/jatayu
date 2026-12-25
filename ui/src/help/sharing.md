@@ -40,7 +40,7 @@ The administrator opens [Settings → Server](settings:server) in the desktop ap
 2. Give a sign-in name, a name to show, how many days the code works and the server’s address.
 3. Press **Create invitation** and send them the code, link or QR code. It is shown once.
 
-They install Jatayu, choose **I already use Jatayu** (on a phone, **Connect to my computer**), and paste the link, or pick **join with an invitation** and type the code. They choose a password and get a recovery code.
+They install Jatayu, choose **I already use Jatayu**, then **On another computer** (on a phone, **Connect to my computer**), and paste the link, or pick **join with an invitation** and type the code. They choose a password and get a recovery code.
 
 **Remove…** signs a person out and removes them from the server. Their files stay on disk until somebody deletes the folder.
 

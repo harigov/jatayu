@@ -34,7 +34,7 @@ Anything else stays in the title.
 - **E** or the circle marks it done. Press again if you slipped.
 - **H** moves it to another day.
 - Right-click it to add a subtask or delete it. On a phone, press and hold, or swipe right for done and left to change the date.
-- Open it to set **Status**, **Priority**, **Project**, **Due** and notes. **Add…** adds **Estimate**, **Repeat**, **Goal or area** and the rest. **Break it down** suggests subtasks.
+- Open it to set **Status**, **Priority**, **Project**, **Due** and notes. **Add…** adds **Estimate**, **Repeat**, **Goal or area** and the rest. **Break it down**, in the **⋯** menu, suggests subtasks.
 
 A repeating task makes the next one when you finish this one.
 
@@ -44,7 +44,7 @@ Check **Time-sensitive**, under **Due**, for taxes, a renewal or a payment. It n
 
 ## Setting time aside
 
-In the task, press **Book time** and pick a start and length. The block shows on your [calendar](help:calendar), and the task shows time planned against time logged.
+In the task, choose **Book time**, in the **⋯** menu if you don’t see it, and pick a start and length. The block shows on your [calendar](help:calendar), and the task shows time planned against time logged.
 
 ## Raising something with a person
 
