@@ -66,6 +66,7 @@ import { panels } from '../ui/panels.svelte'
 import { GRADES } from '../practice/practice'
 import { practice } from '../practice/practice.svelte'
 import { reader } from '../reader/reader.svelte'
+import { sessions } from '../sessions/sessions.svelte'
 import { screentime } from '../screentime/screentime.svelte'
 import { files } from '../files/files.svelte'
 import { filesUi, removeSelection } from '../files/files-ui.svelte'
@@ -755,6 +756,28 @@ export const ACTIONS: Row[] = [
     whileTyping: true,
     when: () => anywhere() && agent.supported && (!pinned || app.section === 'assistant'),
     run: () => (app.section === 'assistant' ? agent.focusComposer() : void agent.toggle()),
+  },
+  {
+    id: 'sessions:open',
+    keys: 'mod+shift+l',
+    label: 'Open Sessions',
+    group: 'Everywhere',
+    keywords: ['session', 'workout', 'focus', 'checklist', 'timer', 'start'],
+    icon: 'list',
+    whileTyping: true,
+    when: anywhere,
+    run: () => void sessions.showList(),
+  },
+  {
+    id: 'sessions:done',
+    keys: 'mod+shift+d',
+    label: 'Done with this step',
+    group: 'Everywhere',
+    keywords: ['session', 'next', 'set'],
+    icon: 'tick',
+    whileTyping: true,
+    when: () => anywhere() && sessions.front?.current != null,
+    run: () => sessions.done(),
   },
   {
     id: 'app:settings',

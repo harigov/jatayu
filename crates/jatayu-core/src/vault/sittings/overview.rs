@@ -13,6 +13,8 @@ use crate::store::tasks::TaskQuery;
 use crate::task::{Task, TaskStatus};
 use crate::vault::Vault;
 
+use super::start::Past;
+
 /// The hour, local, up to which yesterday evening's sessions are still listed.
 const SMALL_HOURS: i8 = 4;
 
@@ -56,7 +58,7 @@ impl Vault {
             let row = if workout {
                 Startable {
                     name: kit.name,
-                    ..Startable::of(&self.preview_sitting(&from, now)?)
+                    ..Startable::of(&self.sitting_from(&from, Past::Skip, now)?)
                 }
             } else {
                 let plan = steps_of(&kit.steps, kit.rounds);
@@ -96,15 +98,19 @@ impl Vault {
         tasks.sort_by_key(|t| (t.due_date, t.due_time.is_none(), t.due_time, t.id));
         let mut out = Vec::with_capacity(tasks.len());
         for task in tasks {
-            let Ok(sitting) = self.preview_sitting(&SittingFrom::Task { id: task.id }, now) else {
-                continue;
-            };
+            // A row says the exercises: today's weights, worked out from every
+            // workout so far, are for when it is opened.
+            let from = SittingFrom::Task { id: task.id };
+            let Ok(sitting) = self.sitting_from(&from, Past::Skip, now) else { continue };
+            let under_way = open
+                .iter()
+                .find(|s| s.task_id == Some(task.id) && s.is_clock() == sitting.is_clock());
             let goal = sitting.goal_id.and_then(|id| self.goal(id).ok()).map(|g| g.title);
             out.push(Startable {
                 time: task.due_time,
                 goal,
                 done: task.status == TaskStatus::Done,
-                sitting: open.iter().find(|s| s.task_id == Some(task.id)).map(|s| s.id),
+                sitting: under_way.map(|s| s.id),
                 ..Startable::of(&sitting)
             });
         }

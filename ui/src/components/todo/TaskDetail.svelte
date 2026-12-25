@@ -5,12 +5,15 @@
   // copy of it, so the row behind updates as you type and there is never a
   // moment where the two disagree about what the task says.
 
-  import { tick, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { todo } from '../../lib/todo/todo.svelte'
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
+  import type { TopBarAction } from '../../lib/ui/topbar'
   import { taskMenu } from '../../lib/shell/menus'
+  import { hasSteps, taskStart } from '../../lib/todo/start'
+  import { sessions } from '../../lib/sessions/sessions.svelte'
   import { SEP } from '../../lib/ui/menu'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import PurposeField from '../goals/PurposeField.svelte'
@@ -27,7 +30,7 @@
   import VideoLinks from '../video/VideoLinks.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
-  import { PRIORITIES, TASK_STATUSES } from '../../lib/types'
+  import { PRIORITIES, TASK_STATUSES, isOpen } from '../../lib/types'
   import type {
     Assignee,
     FiledInto,
@@ -105,6 +108,7 @@
     'purpose',
     'tags',
     'raise',
+    'starts',
   ] as const
   type Extra = (typeof EXTRAS)[number]
 
@@ -128,6 +132,8 @@
         return t.tags.length > 0
       case 'raise':
         return (t.raiseWith?.length ?? 0) > 0
+      case 'starts':
+        return !!t.starts
     }
   }
 
@@ -145,9 +151,23 @@
     })
   })
 
-  const shows = (field: Extra) =>
-    // A session comes round by its plan, not by a rule of its own.
-    !(field === 'repeat' && task?.session) && (added.includes(field) || isSet(field))
+  // What a task can be set to start: the saved sessions and saved workouts.
+  onMount(() => void sessions.refresh())
+  const choices = $derived(
+    (sessions.overview?.saved ?? []).flatMap((row) =>
+      row.from.type === 'saved' || row.from.type === 'workout'
+        ? [{ key: `${row.from.type}:${row.from.id}`, name: row.name, starts: row.from }]
+        : [],
+    ),
+  )
+  const startsKey = $derived(task?.starts ? `${task.starts.type}:${task.starts.id}` : '')
+
+  /** A session comes round by its plan, not by a rule of its own, and what its
+   *  items say is what starting it goes through. */
+  const applies = (field: Extra) =>
+    !(task?.session && (field === 'repeat' || field === 'starts'))
+
+  const shows = (field: Extra) => applies(field) && (added.includes(field) || isSet(field))
 
   const extraName = (field: Extra): string =>
     ({
@@ -159,9 +179,14 @@
       purpose: 'Goal or area',
       tags: 'Tags',
       raise: 'Raise with',
+      starts: 'Starts',
     })[field]
 
-  const missing = $derived(EXTRAS.filter((f) => !shows(f) && !(f === 'repeat' && task?.session)))
+  const missing = $derived(
+    EXTRAS.filter(
+      (f) => applies(f) && !shows(f) && !(f === 'starts' && choices.length === 0),
+    ),
+  )
 
   /** Show a fact's row and put the keyboard in it. */
   async function addField(field: Extra) {
@@ -389,18 +414,29 @@
     const t = task
     if (!t) return null
     const done = t.status === 'done'
+    const doneAction: TopBarAction = {
+      id: 'done',
+      label: done ? 'Mark as not done' : 'Mark as done',
+      icon: 'tick',
+      on: done || undefined,
+      run: () => todo.toggleDone(t.id),
+    }
+    // A task with something to go through is opened to start it.
+    const openSubtasks = todo.tasks.some((s) => s.parentId === t.id && isOpen(s.status))
+    const start =
+      isOpen(t.status) && (sessions.forTask(t.id) || hasSteps(t, openSubtasks))
+        ? taskStart(t)
+        : null
+    const main: TopBarAction = start
+      ? { id: 'start', label: start.label, word: start.label, icon: 'play', run: start.run }
+      : doneAction
     return {
       // A phone's way back is in its top bar.
       back: phone.on ? undefined : { label: 'Close', run: () => todo.open(null) },
-      main: {
-        id: 'done',
-        label: done ? 'Mark as not done' : 'Mark as done',
-        icon: 'tick',
-        on: done || undefined,
-        run: () => todo.toggleDone(t.id),
-      },
+      main,
       voice: askByVoice(),
       actions: [
+        main !== doneAction && doneAction,
         { id: 'schedule', label: 'Book time', icon: 'clock', run: openBooking },
         {
           id: 'delete',
@@ -750,6 +786,29 @@
                   value={task.startDate ?? ''}
                   onchange={(iso: string) => todo.patch(task.id, { startDate: iso || null })}
                 />
+              </div>
+            </Prop>
+          {/if}
+
+          {#if shows('starts')}
+            <Prop label="Starts" for="d-starts">
+              <div data-field="starts">
+                <select
+                  id="d-starts"
+                  class="field-quiet"
+                  value={startsKey}
+                  onchange={(e) => {
+                    const chosen = choices.find((c) => c.key === e.currentTarget.value)
+                    todo.patch(task.id, { starts: chosen?.starts ?? null })
+                  }}
+                >
+                  <option value="">Nothing saved</option>
+                  {#each choices as c (c.key)}<option value={c.key}>{c.name}</option>{/each}
+                  <!-- Deleted since it was chosen: the task starts as itself. -->
+                  {#if startsKey && sessions.overview && !choices.some((c) => c.key === startsKey)}
+                    <option value={startsKey}>One that was deleted</option>
+                  {/if}
+                </select>
               </div>
             </Prop>
           {/if}

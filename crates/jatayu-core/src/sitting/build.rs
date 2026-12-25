@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::change::{MAX_SETS, resize};
 use super::{
-    Amount, Exercise, MAX_STEP_SECONDS, SavedStep, SessionLook, Sitting, SittingFrom, Step,
+    Amount, Exercise, MAX_STEP_SECONDS, MAX_WHAT_CHARS, SavedStep, SessionLook, Sitting, SittingFrom, Step,
     StepKind, Why, cut,
 };
 use crate::health::training::{self, Measure};
@@ -93,7 +93,7 @@ impl Blueprint {
                     planned.sets = planned.sets.clamp(1, MAX_SETS);
                     let exercise = Exercise {
                         id: exercises.len() as u32 + 1,
-                        name,
+                        name: cut(&name, MAX_WHAT_CHARS),
                         exercise,
                         measure,
                         planned,
@@ -118,7 +118,8 @@ impl Blueprint {
         }
         Sitting {
             id: SittingId::new(),
-            name: self.name,
+            // A task's title can be longer than a workout's name may be.
+            name: cut(&self.name, MAX_WHAT_CHARS),
             look: self.look,
             from: self.from,
             goal_id: self.goal_id,
@@ -141,6 +142,7 @@ impl Blueprint {
             workout_id: None,
             block_id: None,
             entry_id: None,
+            answered: Vec::new(),
             updated_at: now,
         }
     }
@@ -186,7 +188,7 @@ pub fn steps_of(steps: &[SavedStep], rounds: u32) -> Vec<Planned> {
 /// One step that is only its words, and perhaps a time.
 pub fn one_step(what: &str, how: &str, seconds: Option<u32>) -> Planned {
     Planned::Step(Step {
-        what: cut(what, super::MAX_WHAT_CHARS),
+        what: cut(what, MAX_WHAT_CHARS),
         how: cut(how, super::MAX_HOW_CHARS),
         n: 1,
         of: 1,

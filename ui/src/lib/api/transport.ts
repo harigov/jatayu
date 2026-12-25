@@ -18,6 +18,7 @@ import {
   type RecordingId,
   type Ring,
   type ShellNotification,
+  type Sitting,
   type VoiceEvent,
 } from '../types'
 import type { Section } from '../apps'
@@ -145,6 +146,8 @@ export let onNotificationOpened: (handler: (address: string) => void) => void = 
  * is asked for with `api.phoneTakeCall`.
  */
 export let onPhoneCall: (handler: (event: PhoneCall) => void) => void = () => {}
+/** The phone shell applied what was pressed on the lock screen (`phone-sitting`). */
+export let onPhoneSitting: (handler: (sitting: Sitting) => void) => void = () => {}
 /** What the voice session of a call the phone shell answered says (`phone-call-voice`). */
 export let onPhoneCallVoice: (handler: (event: VoiceEvent) => void) => void = () => {}
 
@@ -450,6 +453,9 @@ if (SHELL) {
   onPhoneCall = (handler) => {
     void listen<PhoneCall>('phone-call', (e) => handler(e.payload))
   }
+  onPhoneSitting = (handler) => {
+    void listen<Sitting>('phone-sitting', (e) => handler(e.payload))
+  }
   onPhoneCallVoice = (handler) => {
     void listen<VoiceEvent>('phone-call-voice', (e) => handler(e.payload))
   }
@@ -728,6 +734,8 @@ const PHONE_SHELL_COMMANDS = new Set([
   // A call this phone rang for and answered natively (CallKit, or Android's
   // ringing notification), which the page may have missed while it loaded.
   'phone_take_call',
+  // The session under way, on the lock screen.
+  'phone_show_sitting',
   // The phone's own audio player. See docs/plans/native-player.md.
   'player_order',
   'player_snapshot',

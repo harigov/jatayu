@@ -1016,16 +1016,10 @@ class OverviewState {
    * not anything is read this time.
    */
   async #keepUp(needs: Set<Need>) {
-    // A card drawing the running timer needs the wall clock ticking, and this
-    // app can be the first one on screen after a launch -- before the calendar
-    // view has mounted and started it for itself. Here rather than in `start`
-    // because `start` runs once per mount and a widget can be *added* to the
-    // page at any point after it; the elapsed figure on a freshly added "On
-    // now" card would otherwise sit frozen, which is the exact failure
-    // `watchClock` exists to prevent.
-    if (needs.has('today')) calendar.watchClock()
-    // "Today's events" dims what is over and picks out what is on, against
-    // the same wall clock -- so it needs it ticking for the same reason.
+    // "Today's events" dims what is over and picks out what is on, against the
+    // calendar's wall clock -- and this app can be the first one on screen
+    // after a launch, before the calendar view has started it. Here rather
+    // than in `start` because a widget can be *added* to the page at any point.
     if (needs.has('todayEvents') && app.supportsCalendar) calendar.watchClock()
     // The Weather widget redraws itself every fifteen minutes on its own,
     // independent of whatever else makes this page refresh -- see

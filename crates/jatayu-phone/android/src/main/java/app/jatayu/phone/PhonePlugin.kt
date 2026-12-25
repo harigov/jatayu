@@ -64,6 +64,11 @@ import java.lang.reflect.InvocationTargetException
  * | `audioHold` | says what the app does with sound (`microphone`, `speaker`), so [AudioService] keeps it going with the screen off | `{started}` |
  * | `liveVoice` | shows the conversation's state (`{live: {phase, muted, sinceMs} \| null}`) in [AudioService]'s notification, a Live Update on Android 16 ([LiveVoice]) | `{}` |
  * | `watchLive` | sends each press on that notification's buttons (`{action: "mute" \| "end"}`) through a channel ([LiveVoiceReceiver]) | `{}` |
+ * | `showSitting` | shows a session's cards (`{cards}`) as an ongoing notification ([Sittings]) | `{}` |
+ * | `hideSitting` | takes it down | `{}` |
+ * | `sittingPresses` | what was pressed on it and not yet acknowledged | `{presses}` |
+ * | `sittingPressesDone` | forgets the presses (`{ops}`) | `{}` |
+ * | `watchSitting` | says (`{}`) through a channel that a press was queued | `{}` |
  * | `lockStatus` | whether the phone can ask who holds it ([AppLock]) | `{method, reason}` |
  * | `lockAsk` | shows the system's prompt for `reason` | `{outcome, why}` |
  * | `lockWatch` | starts or stops noting time away and blanking the recent-apps picture, per `on` | `{}` |
@@ -816,6 +821,51 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun lockAway(invoke: Invoke) {
     invoke.resolve(JSObject().put("ms", appLock.takeAway()))
+  }
+
+  // ----- A session on the Lock Screen ---------------------------------------------
+
+  @Command
+  fun showSitting(invoke: Invoke) {
+    val cards = args(invoke).optJSONObject("cards")
+    if (cards == null) {
+      invoke.reject("A session needs its cards")
+      return
+    }
+    try {
+      Sittings.show(context, cards)
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("The session could not be shown: ${describe(e)}")
+    }
+  }
+
+  @Command
+  fun hideSitting(invoke: Invoke) {
+    Sittings.hide(context)
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun sittingPresses(invoke: Invoke) {
+    invoke.resolve(JSObject().put("presses", Sittings.presses(context)))
+  }
+
+  @Command
+  fun sittingPressesDone(invoke: Invoke) {
+    val ops = args(invoke).optJSONArray("ops")
+    Sittings.pressesDone(context, List(ops?.length() ?: 0) { ops?.optString(it, "") ?: "" }.toSet())
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun watchSitting(invoke: Invoke) {
+    try {
+      Sittings.channel = invoke.parseArgs(WatchArgs::class.java).handler
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("The session's buttons could not be watched: ${describe(e)}")
+    }
   }
 
   // ----- Notifications -----------------------------------------------------------

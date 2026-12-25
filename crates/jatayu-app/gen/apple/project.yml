@@ -48,8 +48,10 @@ targets:
       # The conversation's Live Activity: its attributes and button intents.
       # App Intents reads an intent's metadata only from the app target's own
       # sources, not from the Swift inside libapp.a, so the file is compiled
-      # here as well as into the plugin and into JatayuLive.
+      # here as well as into the plugin and into JatayuLive. So is the file of
+      # a session's activity.
       - path: ../../../jatayu-phone/ios/Sources/LiveVoice.swift
+      - path: ../../../jatayu-phone/ios/Sources/SittingActivity.swift
     info:
       path: jatayu-app_iOS/Info.plist
       properties:
@@ -248,13 +250,14 @@ targets:
         basedOnDependencyAnalysis: false
 
 
-  # ---- the conversation's Live Activity -----------------------------------------
+  # ---- the Live Activities ------------------------------------------------------
   #
   # docs/plans/phone.md, "A conversation shown live". A widget extension that
   # only draws the Dynamic Island and the Lock Screen; the plugin starts and
-  # updates the activity. Same naming rule as NotificationService (no "_iOS").
-  # Its floor is iOS 16.2, which ActivityKit's content API needs; the app runs
-  # on 16.0 and the plugin checks before it starts one. LiveVoice.swift is the
+  # updates the activities, the conversation's and a session's. Same naming
+  # rule as NotificationService (no "_iOS"). Its floor is iOS 16.2, which
+  # ActivityKit's content API needs; the app runs on 16.0 and the plugin checks
+  # before it starts one. LiveVoice.swift and SittingActivity.swift are the
   # plugin's, compiled into the plugin, here and the app target. No
   # entitlements: it reads nothing of the app's, only what the activity is
   # given.
@@ -265,6 +268,7 @@ targets:
     sources:
       - path: JatayuLive
       - path: ../../../jatayu-phone/ios/Sources/LiveVoice.swift
+      - path: ../../../jatayu-phone/ios/Sources/SittingActivity.swift
     info:
       path: JatayuLive/Info.plist
       properties:

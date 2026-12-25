@@ -171,7 +171,7 @@ Which one is decided by the clock, not by you: a block whose end has passed
 is time spent, and goals, Home and a task's logged time add those up.
 The vault settles it on every save and once a minute after
 (`Vault::settle_blocks`). The one exception is a plan that overlaps a record
-of the same thing — the timer's session, say — which stays uncounted so the
+of the same thing — a clock's time, say — which stays uncounted so the
 hour is not counted twice. A block can also point at a project, or at nothing
 (a dentist appointment), which is the shape a calendar needs.
 
@@ -304,10 +304,12 @@ it do not have.)
 **Where the day actually went.** The list's top strip answers "what am I
 doing right now", and once something is running, so does the line under the
 page's title: it offers whatever you planned for this minute, or the
-meeting that is on, or a line you type, and starting it writes an *actual*
-block that grows while you work. Stopping puts an end on it. Two writes for a
-two-hour session — between them the length is read off the wall clock rather
-than from storage, so a running timer is not a write every second.
+meeting that is on, or a line you type, and starting it runs a clock. That
+clock is a [session](#sessions-step-by-step) with one step, kept in the vault,
+so one started on the computer is there on the phone, and it is never ended
+for you. **Stop** writes an *actual* block for the time it ran. It used to be
+kept in one browser's storage; a clock left running by that version is booked
+once and forgotten.
 
 The calendar also knows about the journal: a day you wrote something on
 carries a small mark, in the week header and in the month cell.
@@ -1960,11 +1962,79 @@ deleting a document puts its pages in Recently deleted there. **Read results**
 has the model read the values out for you to check against the page before
 anything is saved.
 
+**Training.** A workout is sets, reps and weights. **Start workout** opens a
+logger that saves as you go. A *saved workout* is started as a
+[session](#sessions-step-by-step) instead, which takes you through it set by
+set and writes the workout when you finish.
+
 **Not a medical device.** Targets and thresholds are yours, alerts are
 notices after the fact, a CGM's own alarms stay the alarm, and the assistant
 never changes a dose. Everything is sealed, including which metrics you
 record: the database names a series only by a keyed hash. See
 `docs/plans/health.md`.
+
+## Sessions, step by step
+
+While somebody is in the middle of something, Jatayu keeps what is next, the
+clock, the count, the place and the result. They do the thing. It began with a
+goal's plan that said "squat 5×5 @ 80 kg" and left somebody in the gym with a
+line of text, and the same shape fits a wind-down, rounds of focus, a weekly
+review, a packing list, or "walk me through descaling the coffee machine".
+
+Three things are kept apart. A **saved session** is a list worth doing again
+(a workout's is Health's saved workout). The doing of it holds which step is
+current, what the clock says and what was done (`Sitting` in code, since
+`task::Session` was taken; the word is never on screen). What came of it goes
+where such a thing already goes: a workout in Health, time on the calendar, a
+line in the journal, a reading on a tracker, a task done.
+
+There are no conditions, no branches, no steps inside steps, and no step that
+does something outside by itself. Every step ends when you say so; only a rest
+moves on. Nothing is logged until the session is over, except that a step
+standing for a subtask checks that subtask as it is done. Finish writes the
+workout first, under an id kept from the first try, so a failure can be tried
+again without a second one. Left alone for four hours, a session ends at the
+last thing pressed, and its task is done only if every step was. A plain clock
+is never ended this way.
+
+**Where one starts.** The Sessions pane (`Ctrl/Cmd Shift L`, or the Tasks
+sidebar) lists what is under way, today's, the saved ones and, for somebody
+with fewer than three, the ready-made ones. A task, a goal's session, a time
+block, an event named exactly like something saved and a saved workout have
+**Start**, and the assistant can start one, including from steps it writes on
+the spot. A task can name what it starts, and repeating the task is how it
+comes round. Under way, the current step is in the pane, a pill in the
+top bar (a strip on a phone) and the phone's lock screen; `Ctrl/Cmd Shift D`
+is Done.
+
+**Today only, and the next weight.** **Change today** makes what is left
+lighter, shorter or different and never touches what is saved. A day lightened
+by choice is not a miss. The weight is read off past workouts each time
+(`sitting/next.rs`), comparing the same sets and reps, so no second record of
+it can disagree with them: every rep made puts a barbell up (2.5 kg, 5 for a
+deadlift; 5 and 10 lb), reps missed keeps it, three misses running says so, a
+plan's changed weight stands but never goes up over a miss. What was on the bar
+is then written into the saved workouts and the goal's sessions still to come
+that asked for the old weight ("5×5 @ 80 kg" becomes 82.5), and what was lifted
+for every rep into a plan's fact about that exercise. An exercise that was
+skipped changes nothing.
+
+**Presses, not records.** The pane, a lock screen and the assistant all write
+to one, so none sends it back whole. Each sends an act with its own time and
+id, the vault applies it to what is there, and sending it twice does it once.
+Presses that arrive after the four hours, from a phone that had no signal, take
+the session up again and finish it as it was done; one for a step the session is
+no longer on is recorded and moves nothing.
+The interface has the same rules in TypeScript, so a press shows at once with
+no signal.
+
+**On the lock screen**, a Live Activity on an iPhone and an ongoing
+notification on Android show the exercise, weight and reps, and count the rest
+down. The page may be asleep, so the cards from the current step on are written
+out beforehand and the phone moves through them itself, queuing each press
+until the vault has answered. A phone set to hide what notifications say shows
+only "Step 3 of 15". See [mobile.md](mobile.md) and
+`docs/plans/step-by-step-sessions.md`.
 
 ## Practice
 
@@ -2474,7 +2544,7 @@ Two rules keep this from becoming a wall of numbers nobody reads. The first
 is editorial and was inherited from the four panes: **nothing is on the
 catalogue that does not change what somebody does next**, and where a card can
 be acted on it is — the habit chips log a reading, the goal meters open the
-goal in the Tasks app, the timer stops. The second is mechanical: every widget
+goal in the Tasks app, the clock stops. The second is mechanical: every widget
 declares what it needs from the vault, the needs of whatever is actually on
 the page are unioned, and nothing else is fetched. A page of three stat tiles
 costs three counts; add a heatmap and it costs four months of readings, and
@@ -4455,6 +4525,7 @@ with what the platform or the webview has already taken.
 | `Ctrl/Cmd \` | show or hide the open app's sidebar |
 | `Ctrl/Cmd ,` | settings |
 | `Ctrl/Cmd L` | lock this screen |
+| `Ctrl/Cmd Shift L`, `Ctrl/Cmd Shift D` | open Sessions; done with this step |
 | `Ctrl/Cmd S` | flush pending edits (it autosaves anyway) |
 | `Ctrl/Cmd Enter` | send, save or add what is being written |
 

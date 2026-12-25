@@ -575,6 +575,12 @@ kinds! {
         /// reads the pages again too. See `jatayu_core::board::custom`.
         // Placed by the same commands the pages are.
         CustomCard { scope: All, record: CustomCard },
+        /// A session under way, or one just ended. See `jatayu_core::sitting`.
+        // Whole copies of the app alone: what is on its steps is from a task, a
+        // goal or Health.
+        Sitting { scope: All, record: Sitting },
+        /// A session saved to be done again.
+        SavedSession { scope: All, record: SavedSession },
         /// The vault's own settings: auto-lock, the assistant's configuration.
         // No scope: entries of every domain, so only a whole copy of the app
         // is told. Not a record: the vault's own settings.

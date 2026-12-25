@@ -202,6 +202,9 @@ export const ICONS = {
   // The sleep timer: a crescent, which every player's timer wears.
   moon: '<path d="M20 14.6A8.5 8.5 0 1 1 9.4 4a6.8 6.8 0 0 0 10.6 10.6z"/>',
 
+  // A workout done step by step.
+  dumbbell: '<path d="M6.5 6v12M17.5 6v12M3 9v6M21 9v6M6.5 12h11"/>',
+
   // Today: a sun over the horizon. Reads at 16px where a calendar with a
   // number in it does not.
   sun:

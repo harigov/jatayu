@@ -55,6 +55,8 @@ Jatayu uses one word for one thing. Here they are, with a link to read more.
 - **Outbox**: mail that couldn’t be sent yet ([Mail](help:mail)).
 - **Event**: something on your calendar ([Calendar](help:calendar)).
 - **Time block**: time set aside for a task ([Calendar](help:calendar)).
+- **Session**: something you go through step by step, such as a workout or a checklist ([Sessions](help:sessions)).
+- **Saved session**: a list worth doing again ([Sessions](help:sessions)).
 - **Invitation**: an event somebody asks you to ([Calendar](help:calendar)).
 - **Area, goal, plan, task**: a part of life, what you want there, how, and the next step ([Goals and plans](help:goals)).
 - **Karma**: one number a day for how much of what you meant to do you did ([Karma](help:karma)).

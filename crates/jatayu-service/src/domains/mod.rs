@@ -69,6 +69,7 @@ pub mod screentime;
 pub mod setup;
 pub mod shellview;
 pub mod signin;
+pub mod sittings;
 pub mod speaking;
 pub mod speech;
 pub mod stocks;
@@ -170,6 +171,7 @@ pub fn catalog() -> &'static [&'static Command] {
             practice::COMMANDS,
             proposals::COMMANDS,
             signin::COMMANDS,
+            sittings::COMMANDS,
             speech::COMMANDS,
             voice::COMMANDS,
             images::COMMANDS,

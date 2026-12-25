@@ -39,6 +39,7 @@ import { connectionsApi } from './api/connections'
 import { mailApi } from './api/mail'
 import { boardsApi } from './api/boards'
 import { practiceApi } from './api/practice'
+import { sittingsApi } from './api/sittings'
 import { feedApi } from './api/feed'
 import { moneyApi } from './api/money'
 import { screentimeApi } from './api/screentime'
@@ -130,6 +131,7 @@ export const api = {
   ...mailApi,
   ...boardsApi,
   ...practiceApi,
+  ...sittingsApi,
   ...feedApi,
   ...moneyApi,
   ...screentimeApi,

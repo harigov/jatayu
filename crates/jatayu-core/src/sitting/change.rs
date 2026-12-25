@@ -5,6 +5,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::act::{MAX_KG, MAX_METRES, could_be};
 use super::{
     Amount, Exercise, MAX_HOW_CHARS, MAX_STEP_SECONDS, MAX_STEPS, MAX_WHAT_CHARS, PlannedSets,
     Sitting, Step, StepAsk, StepKind, cut,
@@ -57,12 +58,11 @@ pub struct TodayExercise {
 
 impl TodayExercise {
     fn amount(&self) -> Amount {
-        let number = |n: Option<f64>| n.filter(|v| v.is_finite() && *v >= 0.0);
         Amount {
             reps: self.reps.map(|r| r.clamp(1, 1000)),
-            weight_kg: number(self.weight_kg),
+            weight_kg: could_be(self.weight_kg, MAX_KG),
             seconds: self.seconds.map(|s| s.clamp(1, MAX_STEP_SECONDS)),
-            metres: number(self.metres),
+            metres: could_be(self.metres, MAX_METRES),
         }
     }
 }

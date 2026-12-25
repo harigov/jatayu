@@ -10,6 +10,7 @@ import type {
   PhonePermission,
   PhoneStatus,
   PushPreview,
+  Sitting,
 } from '../types'
 
 export const phoneApi = {
@@ -89,6 +90,13 @@ export const phoneApi = {
   phoneTakeCall: () => invoke<PhoneCall | null>('phone_take_call'),
   /** Take these notifications off the phone's list, by their keys. */
   clearNotifications: (keys: string[]) => invoke<void>('clear_notifications', { keys }),
+
+  // ── A session on the lock screen ───────────────────────────────────
+  //
+  // Only on the phone app (`mobileShell`). The shell keeps it there and
+  // applies what is pressed on it, hearing `phone-sitting` for that.
+  phoneShowSitting: (sitting: Sitting | null, pounds: boolean) =>
+    invoke<void>('phone_show_sitting', { sitting, pounds }),
 
   // ── The app lock ───────────────────────────────────────────────────
   //

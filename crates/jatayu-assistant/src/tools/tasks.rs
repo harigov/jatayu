@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::sittings::starts_named;
 use super::{
     Args, Built, Hears, Keeps, Recoverable, Tool, ToolContext, day, delete_built, describe_by_id,
     done, flag, limit_arg, list, load_by_id, number, one_of, resolve_purpose, run_delete, schema,
@@ -33,6 +34,7 @@ const ASSIGNEES: &[&str] = &["owner", "assistant"];
 const TIME_SENSITIVE_HELP: &str = "A deadline nobody can move, set by the world rather than by \
      them: taxes, a renewal, a payment, a form, an application. Needs due_date. They are \
      reminded more often as it comes.";
+const STARTS_HELP: &str = "The saved session or workout this task starts, by name.";
 const ASSIGNEE_HELP: &str = "Who does it: owner (them; the default) or assistant (you, as a \
      background job when its reminder comes round).";
 
@@ -92,7 +94,9 @@ fn repeat_schema(desc: &str) -> Value {
 fn session_schema(desc: &str) -> Value {
     json!({
         "type": "object",
-        "description": desc,
+        "description": format!(
+            "{desc} They can go through it step by step in the Sessions pane."
+        ),
         "properties": {
             "goal": {
                 "type": "string",
@@ -111,7 +115,8 @@ fn session_schema(desc: &str) -> Value {
                         },
                         "target": {
                             "type": "string",
-                            "description": "The target for it, e.g. '5x5 @ 140 kg'.",
+                            "description": "For sets or a time, only that: '5×5 @ 80 kg, rest \
+                                3 min', '3 × 45 s', '20 min'.",
                         },
                     },
                     "required": ["what"],
@@ -386,6 +391,7 @@ pub(super) static TOOLS: &[Tool] = &[
                     ("tags", list("Tags to attach.")),
                     ("goal_id", text("File it under this goal, from list_goals.")),
                     ("area_id", text("Or under this area directly, from list_areas.")),
+                    ("starts", text(STARTS_HELP)),
                     (
                         "remind_time",
                         text(
@@ -464,6 +470,8 @@ pub(super) static TOOLS: &[Tool] = &[
                     ("tags", list("Replaces the tags entirely.")),
                     ("goal_id", text("File it under this goal, from list_goals.")),
                     ("area_id", text("Or under this area directly, from list_areas.")),
+                    ("starts", text(STARTS_HELP)),
+                    ("clear_starts", flag("Stop it starting a saved session or workout.")),
                     ("clear_purpose", flag("Unfile it from whatever goal or area it carries.")),
                     (
                         "remind_time",
@@ -1174,6 +1182,9 @@ fn task_from_create_args(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Task>
     t.origin = TaskOrigin::Assistant;
     t.repeat = repeat_from_args(ctx, args)?;
     apply_session_from_args(ctx, args, &mut t)?;
+    if let Some(said) = args.opt_str("starts") {
+        t.starts = Some(starts_named(ctx, args, said)?);
+    }
     Ok(t)
 }
 
@@ -1286,6 +1297,11 @@ fn apply_update_task_args(ctx: &ToolContext<'_>, args: &Args<'_>, mut t: Task) -
         t.repeat = repeat_from_args(ctx, args)?;
     }
     apply_session_from_args(ctx, args, &mut t)?;
+    if args.bool_or("clear_starts", false) {
+        t.starts = None;
+    } else if let Some(said) = args.opt_str("starts") {
+        t.starts = Some(starts_named(ctx, args, said)?);
+    }
     t.touch();
     Ok(t)
 }

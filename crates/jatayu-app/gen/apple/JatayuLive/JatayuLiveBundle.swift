@@ -1,7 +1,8 @@
-// The widget extension that draws the conversation outside the app: the
-// Dynamic Island and the Lock Screen (docs/plans/phone.md, "A conversation
-// shown live"). It has no widget for the Home Screen, only the one Live
-// Activity. The plugin starts and updates the activity; this only draws it.
+// The widget extension that draws what is going on outside the app, in the
+// Dynamic Island and on the Lock Screen: a conversation (docs/plans/phone.md,
+// "A conversation shown live") and a session done step by step. It has no
+// widget for the Home Screen, only the two Live Activities. The plugin starts
+// and updates them; this only draws them.
 
 import SwiftUI
 import WidgetKit
@@ -10,5 +11,6 @@ import WidgetKit
 struct JatayuLiveBundle: WidgetBundle {
   var body: some Widget {
     LiveVoiceWidget()
+    SittingWidget()
   }
 }

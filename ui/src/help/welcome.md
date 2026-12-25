@@ -23,6 +23,8 @@ Each app does one job, and you can use any of them alone. Turn them on and off i
 - [Files](help:files): your documents and photos.
 - [Health](help:health), [Money](help:money), [Screen time](help:screen-time) and [Practice](help:practice): the parts of life with numbers in them.
 
+In any of them you can start a [session](help:sessions): a workout, a wind-down or a list, gone through one step at a time.
+
 ## The assistant
 
 [Ask Jatayu](help:assistant) in your own words: “What’s waiting on me?”, “Move my 3 o’clock to Thursday”, “Find the lease and tell me when it ends.” It looks things up in your apps, and asks before it sends anything.

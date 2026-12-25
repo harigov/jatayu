@@ -11,6 +11,8 @@ mod finish;
 mod overview;
 mod start;
 
+use start::Past;
+
 use std::sync::PoisonError;
 
 use jiff::{SignedDuration, Timestamp};
@@ -99,7 +101,7 @@ impl Vault {
     /// What starting `from` would be, without starting it: what the pane shows
     /// before Start is pressed, and what Change today works from.
     pub fn preview_sitting(&self, from: &SittingFrom, now: Timestamp) -> Result<Sitting> {
-        let mut sitting = self.sitting_from(from, now)?;
+        let mut sitting = self.sitting_from(from, Past::Read, now)?;
         sitting.begin(now);
         Ok(sitting)
     }
@@ -115,9 +117,11 @@ impl Vault {
         self.writable()?;
         let _writing = self.edit_locks.sitting.lock().unwrap_or_else(PoisonError::into_inner);
         let from = self.keep_kit(from, now)?;
-        let mut sitting = self.sitting_from(&from, now)?;
+        let mut sitting = self.sitting_from(&from, Past::Read, now)?;
         if let Some(going) = self.open_sittings()?.into_iter().find(|s| {
-            s.from == sitting.from || (s.task_id.is_some() && s.task_id == sitting.task_id)
+            // A clock on a task is not its workout, nor the other way about.
+            let task = s.task_id.is_some() && s.task_id == sitting.task_id;
+            s.from == sitting.from || (task && s.is_clock() == sitting.is_clock())
         }) {
             return Ok(going);
         }
@@ -159,7 +163,8 @@ impl Vault {
             return Ok(sitting);
         }
         self.check_off_subtasks(&before, &sitting);
-        if before.is_open() && !sitting.is_open() {
+        // Ended now, or taken up again and ended anew.
+        if !sitting.is_open() {
             self.finish_sitting(&mut sitting)?;
         }
         self.put_sitting(&sitting)?;
@@ -204,9 +209,13 @@ impl Vault {
             let last = sitting.last_at;
             sitting.settle(last);
             sitting.end(Outcome::Closed, last);
-            self.finish_sitting(&mut sitting)?;
-            self.put_sitting(&sitting)?;
-            closed += 1;
+            // One that cannot be is tried again later, and holds up no other.
+            let ended =
+                self.finish_sitting(&mut sitting).and_then(|()| self.put_sitting(&sitting));
+            match ended {
+                Ok(()) => closed += 1,
+                Err(error) => tracing::warn!(%error, "ending a session left alone failed"),
+            }
         }
         let old = now
             .checked_sub(SignedDuration::from_hours(KEEP_DAYS * 24))

@@ -16,7 +16,7 @@ use crate::vault::Vault;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 // ---- filing samples ---------------------------------------------------------
 
@@ -340,6 +340,15 @@ pub(super) struct Filing<'a> {
     pub(super) now: Timestamp,
 }
 
+/// What filing a batch's workouts wrote.
+pub(super) struct FiledWorkouts {
+    /// Every workout written or taken away.
+    pub touched: Vec<WorkoutId>,
+    /// The logged workouts that went onto a source's record of the same hour,
+    /// and which.
+    pub moved: HashMap<WorkoutId, WorkoutId>,
+}
+
 impl Filing<'_> {
     /// Upsert workouts by key. A workout already held has the source's
     /// fields rewritten (and is counted updated only if one changed); a new
@@ -348,14 +357,13 @@ impl Filing<'_> {
     /// [`Vault::ingest_health`] -- and its times and source join the
     /// intake's tally. A workout whose end is before its start is counted in
     /// `skipped`. A route is sealed into the blob store only for a workout
-    /// that has none yet, so a re-push never rewrites a blob. Answers the ids
-    /// written.
+    /// that has none yet, so a re-push never rewrites a blob.
     pub(super) fn workouts(
         &self,
         workouts: Vec<RawWorkout>,
         intake: &mut Intake,
         tally: &mut HealthIngestReport,
-    ) -> Result<Vec<WorkoutId>> {
+    ) -> Result<FiledWorkouts> {
         let mut rows: Vec<Workout> = Vec::new();
         // Where in `rows` each key is, for a workout sent twice in one batch.
         let mut at: HashMap<String, usize> = HashMap::new();
@@ -448,7 +456,7 @@ impl Filing<'_> {
         }
         // A session logged here that overlaps a strength-like workout from
         // a source is moved onto it, and the logged row goes.
-        let mut moved: HashSet<WorkoutId> = HashSet::new();
+        let mut moved: HashMap<WorkoutId, WorkoutId> = HashMap::new();
         for row in &mut rows {
             if row.source_id.is_none() || !strength_like(row.activity) {
                 continue;
@@ -462,7 +470,7 @@ impl Filing<'_> {
                     || !candidate.external_id.is_empty()
                     || candidate.exercises.is_empty()
                     || candidate.hidden
-                    || moved.contains(&candidate.id)
+                    || moved.contains_key(&candidate.id)
                     || !overlaps(row.start, row.end, candidate.start, candidate.end)
                 {
                     continue;
@@ -473,12 +481,13 @@ impl Filing<'_> {
                 if row.note.trim().is_empty() {
                     row.note = candidate.note;
                 }
+                row.effort = row.effort.or(candidate.effort);
                 merge_exercises(&mut row.exercises, candidate.exercises);
                 row.updated_at = self.now;
-                moved.insert(candidate.id);
+                moved.insert(candidate.id, row.id);
             }
         }
-        for id in &moved {
+        for id in moved.keys() {
             self.health.delete_workout(*id)?;
         }
         if !rows.is_empty() {
@@ -486,7 +495,8 @@ impl Filing<'_> {
         }
         // The logged rows that went are written too: a window showing one
         // drops it.
-        Ok(rows.into_iter().map(|w| w.id).chain(moved).collect())
+        let touched = rows.iter().map(|w| w.id).chain(moved.keys().copied()).collect();
+        Ok(FiledWorkouts { touched, moved })
     }
 
     /// The workout this source filed before under the same external id, when
@@ -693,7 +703,12 @@ pub(super) fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRout
 /// where one is held add two, so repeated sets are never collapsed.
 pub(super) fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog>) {
     for log in from {
-        match into.iter_mut().find(|held| held.exercise == log.exercise) {
+        // Planned twice in one workout, heavy and then light, it is two logs.
+        let same_plan = |held: &ExerciseLog| match (&held.plan, &log.plan) {
+            (Some(a), Some(b)) => (a.sets, a.reps, a.weight_kg) == (b.sets, b.reps, b.weight_kg),
+            _ => true,
+        };
+        match into.iter_mut().find(|held| held.exercise == log.exercise && same_plan(held)) {
             Some(held) => {
                 let before = held.sets.clone();
                 let mut arriving: Vec<&WorkSet> = Vec::new();

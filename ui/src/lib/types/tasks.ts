@@ -3,6 +3,7 @@ import type { Activity, WorkoutId } from './health'
 import type { AccountId, AreaId, BlockId, GoalId, ItemId, ProjectId, TaskId } from './ids'
 import type { MailMessageId, ThreadId } from './mail'
 import type { Purpose } from './purpose'
+import type { TaskStarts } from './sittings'
 
 // ── The task domain ──────────────────────────────────────────────────────
 //
@@ -122,6 +123,8 @@ export interface Task {
   repeat?: Repeat | null
   /** Set on a session of a goal's plan. Sessions stay out of to-do lists. */
   session?: Session | null
+  /** What starting it goes through, when that is something saved. */
+  starts?: TaskStarts | null
   /** Who wrote it; absent is `user`. Kept by the core. */
   origin?: TaskOrigin
   /** What the owner set by hand, which the assistant leaves alone. Set by

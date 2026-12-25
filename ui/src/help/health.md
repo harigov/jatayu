@@ -5,8 +5,8 @@ group: Apps
 app: health
 settings: health
 order: 12
-related: goals, privacy, files, assistant
-words: apple health, health connect, fitness, steps, apple watch, glucose, diabetes, cgm, libre, calories, food diary, pills, meds, prescriptions, blood test, mood, weight
+related: sessions, goals, privacy, files, assistant
+words: log a workout, apple health, health connect, fitness, steps, apple watch, glucose, diabetes, cgm, libre, calories, food diary, pills, meds, prescriptions, blood test, mood, weight
 ---
 
 Health puts what your watch and phone measure beside what you take, eat and feel, and the papers from your doctors. Open it from the app bar. If it isn’t there, turn it on in [Settings → General](settings:general).
@@ -33,6 +33,8 @@ The other pages are in the sidebar. On Overview and the pages with charts, the l
 ## Workouts and your body
 
 In **Training**, press **Start workout**, add exercises and log each set. Finishing shows your volume and personal bests.
+
+To follow a workout set by set, with rests timed and the next weight worked out, press **Start** under **Saved workouts**. That opens a [session](help:sessions), which is logged when you finish it. The pencil beside a saved workout changes it.
 
 On the body card, **Add photos** opens a body check-in. Your AI provider estimates body fat and sizes from the photos, and you correct them before saving. **Enter it myself** skips the estimate. **Add a scan report** reads a DEXA or similar report.
 

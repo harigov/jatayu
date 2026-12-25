@@ -136,6 +136,8 @@ const KINDS = [
   'notice',
   'board',
   'customCard',
+  'sitting',
+  'savedSession',
 ]
 
 for (const kind of KINDS) {
@@ -247,6 +249,9 @@ assert.equal(RELOAD.files(), undefined, 'no reload before Files is opened')
 assert.deepEqual(targetsFor(['practiceTopic', 'practiceItem']), ['practice'])
 assert.deepEqual(new Set(targetsFor(['practiceItem'], true)), new Set(['practice', 'overview']))
 assert.equal(RELOAD.practice(), undefined, 'no reload before Practice is opened')
+// A session under way and a saved one are one store's, read again wherever it
+// is shown: the bar draws what is under way in every app.
+assert.deepEqual(targetsFor(['sitting', 'savedSession']), ['sessions'])
 // Health: every record it keeps is one reload of what is on screen, so a
 // meal and a dose written together are one call. Samples -- a phone's hourly
 // push, an import's batches, never with an id -- are a target of their own,

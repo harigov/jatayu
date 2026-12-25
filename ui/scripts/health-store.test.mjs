@@ -472,7 +472,7 @@ assert.deepEqual(health.showing.open, [])
   await health.closeSession()
   assert.equal(health.logger, null, 'closing leaves the saved session in the vault')
 
-  // Routines: save one, see it in settings, start from it with placeholders.
+  // Routines: save one, see it in settings, delete it.
   const savedRoutine = await health.saveRoutine({
     id: '',
     name: 'Test routine',
@@ -482,23 +482,12 @@ assert.deepEqual(health.showing.open, [])
   })
   assert.ok(savedRoutine)
   assert.ok(health.settings.routines.some((r) => r.id === savedRoutine.id))
-  const fromRoutine = await health.startSessionFromRoutine(savedRoutine)
-  assert.ok(fromRoutine)
-  assert.equal(health.logger?.id, fromRoutine.id)
-  assert.equal(health.logger?.exercises?.[0]?.exercise, bench.id)
-  assert.equal(health.logger?.exercises?.[0]?.sets.length, 2)
-  assert.equal(health.logger?.exercises?.[0]?.sets[0]?.reps, 8)
-  assert.equal(health.logger?.exercises?.[0]?.sets[0]?.weightKg, 82.5)
-  assert.equal(health.logger?.exercises?.[0]?.sets[0]?.doneAt, null, 'placeholders are not done')
-  await health.closeSession()
-
   health.deleteRoutine(savedRoutine)
   assert.ok(health.question, 'deleting a routine asks first')
   await health.question.run()
   assert.ok(!health.settings.routines.some((r) => r.id === savedRoutine.id))
 
   await api.deleteWorkout(finished.id)
-  await api.deleteWorkout(fromRoutine.id)
 }
 
 // ── sleep ────────────────────────────────────────────────────────────

@@ -16,10 +16,13 @@ use crate::health::{Activity, ExerciseLog, ExercisePlan, OwnExercise, SetKind, W
 use crate::id::{BlockId, EntryId, GoalId, WorkoutId};
 use crate::model::{Entry, Journal, local_date_in};
 use crate::plan::FactEdit;
+use crate::record::RecordKind;
 use crate::richtext::RichDoc;
 use crate::sitting::{
     Exercise, Outcome, PlannedSets, Sitting, SittingFrom, StepAsk, StepKind, StepState, parse_sets,
+    with_weight,
 };
+use crate::store::tasks::TaskQuery;
 use crate::task::{BlockKind, BlockSubject, TaskStarts, TaskStatus, TimeBlock};
 use crate::tracker::Reading;
 
@@ -39,7 +42,7 @@ impl Vault {
         // Left alone half way, a task is not done; it was begun, that is all.
         let done = sitting.outcome == Some(Outcome::Finished) || sitting.all_done();
 
-        let logs = self.exercise_logs(sitting)?;
+        let logs = self.exercise_logs(sitting);
         if !logs.is_empty() {
             let id = *sitting.workout_id.get_or_insert_with(WorkoutId::new);
             self.keep_ids(sitting)?;
@@ -75,7 +78,7 @@ impl Vault {
 
     // ---- the workout --------------------------------------------------------
 
-    fn exercise_logs(&self, sitting: &mut Sitting) -> Result<Vec<ExerciseLog>> {
+    fn exercise_logs(&self, sitting: &mut Sitting) -> Vec<ExerciseLog> {
         let mut logs: Vec<ExerciseLog> = Vec::new();
         let steps = &sitting.steps;
         for exercise in &mut sitting.exercises {
@@ -100,18 +103,7 @@ impl Vault {
                 continue;
             }
             if exercise.exercise.is_empty() {
-                // One neither the library nor they had: theirs from now on, so
-                // that its next weight can be found by it.
-                exercise.exercise = self
-                    .save_own_exercise(&OwnExercise {
-                        id: String::new(),
-                        name: exercise.name.clone(),
-                        primary: Vec::new(),
-                        secondary: Vec::new(),
-                        measure: exercise.measure,
-                        equipment: String::new(),
-                    })?
-                    .id;
+                exercise.exercise = self.own_exercise(&exercise.name, exercise.measure);
             }
             let plan = ExercisePlan {
                 sets: exercise.planned.sets,
@@ -123,18 +115,40 @@ impl Vault {
                 Some(info) => info.name,
                 None => exercise.name.clone(),
             };
-            match logs.iter_mut().find(|l| l.exercise == exercise.exercise) {
-                Some(log) => log.sets.extend(sets),
-                None => logs.push(ExerciseLog {
-                    exercise: exercise.exercise.clone(),
-                    name,
-                    sets,
-                    note: String::new(),
-                    plan: Some(plan),
-                }),
-            }
+            // The same exercise planned twice, five heavy and then three light,
+            // is two logs: what comes next is worked out from each.
+            logs.push(ExerciseLog {
+                exercise: exercise.exercise.clone(),
+                name,
+                sets,
+                note: String::new(),
+                plan: Some(plan),
+            });
         }
-        Ok(logs)
+        logs
+    }
+
+    /// The id of an exercise neither the library nor they had: theirs from now
+    /// on, so that its next weight can be found by it.
+    fn own_exercise(&self, name: &str, measure: Measure) -> String {
+        let named = |e: &OwnExercise| e.name.trim().eq_ignore_ascii_case(name.trim());
+        let kept = self.health_settings().ok().and_then(|s| s.exercises.into_iter().find(named));
+        if let Some(own) = kept {
+            return own.id;
+        }
+        let own = OwnExercise {
+            id: String::new(),
+            name: name.to_string(),
+            primary: Vec::new(),
+            secondary: Vec::new(),
+            measure,
+            equipment: String::new(),
+        };
+        self.save_own_exercise(&own).map(|own| own.id).unwrap_or_else(|error| {
+            // There is a limit to how many are kept. The sets were still done.
+            tracing::warn!(%error, "keeping a session’s exercise failed");
+            format!("own:{}", uuid::Uuid::now_v7())
+        })
     }
 
     fn workout_of(
@@ -179,20 +193,23 @@ impl Vault {
         }
     }
 
-    /// Today's weights become the ones the saved workouts and the goal's plan
-    /// speak of. A lighter day, chosen, changes neither.
+    /// Today's weights become the ones the saved workouts, the goal's sessions
+    /// to come and its plan speak of. A lighter day, chosen, changes none.
     fn raise_weights(&self, sitting: &Sitting, ended: Timestamp) {
-        let lifted: Vec<(&Exercise, f64)> = sitting
+        let lifted: Vec<Lifted> = sitting
             .exercises
             .iter()
             .filter(|e| e.measure == Measure::WeightReps && !e.eased)
-            .filter_map(|e| Some((e, heaviest(sitting, e)?)))
+            .filter_map(|e| Lifted::of(sitting, e))
             .collect();
         if lifted.is_empty() {
             return;
         }
         if let Err(error) = self.raise_routines(sitting, &lifted) {
             tracing::warn!(%error, "keeping today’s weights in the saved workouts failed");
+        }
+        if let Err(error) = self.raise_sessions(sitting, &lifted) {
+            tracing::warn!(%error, "keeping today’s weights in the goal’s sessions failed");
         }
         if let Some(goal) = sitting.goal_id
             && let Err(error) = self.raise_facts(goal, &lifted, ended)
@@ -201,7 +218,48 @@ impl Vault {
         }
     }
 
-    fn raise_routines(&self, sitting: &Sitting, lifted: &[(&Exercise, f64)]) -> Result<()> {
+    /// A goal's sessions say their weights in words, "5×5 @ 80 kg", and the
+    /// next one says today's: this task, whose repeat is made from it, and the
+    /// ones still to come that asked for what this one did. One that asks for
+    /// another weight was given it.
+    fn raise_sessions(&self, sitting: &Sitting, lifted: &[Lifted]) -> Result<()> {
+        let Some(goal) = sitting.goal_id else { return Ok(()) };
+        let pounds = self.health_settings()?.units.weight.starts_with("lb");
+        let sessions = self.tasks(&TaskQuery { sessions: Some(true), ..Default::default() })?;
+        for mut task in sessions {
+            let mine = sitting.task_id == Some(task.id);
+            let Some(session) = task.session.as_mut().filter(|s| s.goal_id == goal) else {
+                continue;
+            };
+            if !mine && !task.status.is_open() {
+                continue;
+            }
+            let mut changed = false;
+            for item in &mut session.items {
+                let Some(written) = parse_sets(&item.target) else { continue };
+                let planned = written.planned;
+                let Some(done) = lifted
+                    .iter()
+                    .filter(|l| l.exercise.name.eq_ignore_ascii_case(item.what.trim()))
+                    .find(|l| l.asked_for(planned.sets, planned.reps, planned.weight_kg))
+                else {
+                    continue;
+                };
+                if let Some(target) = with_weight(&item.target, done.weight, pounds) {
+                    changed |= target != item.target;
+                    item.target = target;
+                }
+            }
+            if changed {
+                task.updated_at = Timestamp::now();
+                self.with_tasks(|t| t.put_task(&task))?;
+                self.wrote(RecordKind::Task, task.id);
+            }
+        }
+        Ok(())
+    }
+
+    fn raise_routines(&self, sitting: &Sitting, lifted: &[Lifted]) -> Result<()> {
         let settings = self.health_settings()?;
         let own = match &sitting.from {
             SittingFrom::Workout { id } => Some(id.clone()),
@@ -215,20 +273,23 @@ impl Vault {
             let mine = own.as_ref() == Some(&routine.id);
             let mut changed = false;
             for item in &mut routine.items {
-                let Some((exercise, weight)) = lifted.iter().find(|(e, _)| {
-                    e.exercise == item.exercise
-                        && e.planned.sets == item.sets
-                        && e.planned.reps == item.reps
-                }) else {
-                    continue;
+                let same = |l: &&Lifted| {
+                    let planned = &l.exercise.planned;
+                    l.exercise.exercise == item.exercise
+                        && planned.sets == item.sets
+                        && planned.reps == item.reps
                 };
                 // Workout A and Workout B both squat, and it is the one bar.
                 // Another workout with a weight of its own keeps it.
-                let shared = item.weight_kg.is_none_or(|held| {
-                    exercise.why.is_some_and(|w| (w.last_kg - held).abs() < 0.3)
-                });
-                if (mine || shared) && item.weight_kg != Some(*weight) {
-                    item.weight_kg = Some(*weight);
+                let asked = lifted
+                    .iter()
+                    .filter(same)
+                    .find(|l| l.asked_for(item.sets, item.reps, item.weight_kg));
+                let Some(done) = asked.or_else(|| lifted.iter().filter(same).find(|_| mine)) else {
+                    continue;
+                };
+                if item.weight_kg != Some(done.weight) {
+                    item.weight_kg = Some(done.weight);
                     changed = true;
                 }
             }
@@ -241,26 +302,25 @@ impl Vault {
 
     /// A plan's fact about an exercise ("squat: 140 kg") says what was lifted.
     /// Only a fact that is there: a plan that keeps none gets none.
-    fn raise_facts(
-        &self,
-        goal: GoalId,
-        lifted: &[(&Exercise, f64)],
-        ended: Timestamp,
-    ) -> Result<()> {
+    fn raise_facts(&self, goal: GoalId, lifted: &[Lifted], ended: Timestamp) -> Result<()> {
         let Some(plan) = self.goal(goal)?.plan else { return Ok(()) };
-        let mut edits = Vec::new();
-        for (exercise, weight) in lifted {
-            let name = exercise.name.to_lowercase();
-            let fact = plan.facts.iter().find(|f| {
-                f.key.to_lowercase().contains(&name)
-                    // The value is a weight and nothing else.
-                    && parse_sets(&format!("1×1 @ {}", f.value)).is_some()
-            });
-            if let Some(fact) = fact {
-                let pounds = fact.value.to_lowercase().contains("lb");
-                let shown = if pounds { weight / 0.453_592_37 } else { *weight };
-                let shown = (shown * 10.0).round() / 10.0;
-                let value = format!("{shown} {}", if pounds { "lb" } else { "kg" });
+        let mut edits: Vec<FactEdit> = Vec::new();
+        for fact in &plan.facts {
+            // The value is a weight and nothing else.
+            if parse_sets(&format!("1×1 @ {}", fact.value)).is_none() {
+                continue;
+            }
+            let made = lifted
+                .iter()
+                .filter(|l| is_about(&fact.key, &l.exercise.name))
+                .filter_map(|l| l.made)
+                .fold(None, heavier);
+            let Some(made) = made else { continue };
+            let pounds = fact.value.to_lowercase().contains("lb");
+            let shown = if pounds { made / 0.453_592_37 } else { made };
+            let shown = (shown * 10.0).round() / 10.0;
+            let value = format!("{shown} {}", if pounds { "lb" } else { "kg" });
+            if value != fact.value {
                 edits.push(FactEdit { key: fact.key.clone(), value: Some(value) });
             }
         }
@@ -362,8 +422,17 @@ impl Vault {
     fn write_answers(&self, sitting: &mut Sitting, ended: Timestamp) {
         let zone = self.zone_name();
         let mut written: Vec<(String, String)> = Vec::new();
+        let kept = std::mem::take(&mut sitting.answered);
         for step in sitting.steps.iter().filter(|s| s.state == StepState::Done) {
             let Some(did) = &step.did else { continue };
+            if step.ask.is_none() {
+                continue;
+            }
+            sitting.answered.push(step.id);
+            // Finished once already, and taken up again.
+            if kept.contains(&step.id) {
+                continue;
+            }
             match &step.ask {
                 Some(StepAsk::Journal) if !did.text.trim().is_empty() => {
                     written.push((step.what.clone(), did.text.trim().to_string()));
@@ -421,20 +490,83 @@ impl Vault {
     }
 }
 
-/// The most that was lifted for a whole set, or what the day was planned at
-/// when no set came to it.
-fn heaviest(sitting: &Sitting, exercise: &Exercise) -> Option<f64> {
-    let PlannedSets { reps, weight_kg, .. } = exercise.planned;
-    let made = sitting
-        .steps
-        .iter()
-        .filter(|s| s.exercise == Some(exercise.id) && s.state == StepState::Done)
-        .filter_map(|s| s.did.as_ref())
-        .filter(|did| did.reps >= reps)
-        .filter_map(|did| did.weight_kg)
-        .fold(None, |most: Option<f64>, w| Some(most.map_or(w, |m| m.max(w))));
-    match (made, weight_kg) {
-        (Some(made), Some(planned)) => Some(made.max(planned)),
-        (made, planned) => made.or(planned),
+/// An exercise that was done today, not made lighter by choice.
+struct Lifted<'a> {
+    exercise: &'a Exercise,
+    /// The most that was lifted for a whole set of what was planned.
+    made: Option<f64>,
+    /// What the bar is at now: that, or what the day was planned at when it
+    /// came to less, which is tried again.
+    weight: f64,
+}
+
+impl<'a> Lifted<'a> {
+    /// `None` for one that was skipped, and one done with no weight.
+    fn of(sitting: &Sitting, exercise: &'a Exercise) -> Option<Self> {
+        let PlannedSets { reps, weight_kg, .. } = exercise.planned;
+        let done: Vec<_> = sitting
+            .steps
+            .iter()
+            .filter(|s| s.exercise == Some(exercise.id) && s.kind == StepKind::Set)
+            .filter(|s| s.state == StepState::Done)
+            .filter_map(|s| s.did.as_ref())
+            .collect();
+        if done.is_empty() {
+            return None;
+        }
+        let made = done
+            .iter()
+            .filter(|did| did.reps >= reps)
+            .filter_map(|did| did.weight_kg)
+            .fold(None, heavier);
+        let weight = made.into_iter().chain(weight_kg).fold(None, heavier)?;
+        Some(Self { exercise, made, weight })
+    }
+
+    /// Whether these sets, at this weight, are what it was before today's
+    /// weight was worked out.
+    fn asked_for(&self, sets: u32, reps: Option<u32>, weight_kg: Option<f64>) -> bool {
+        let planned = &self.exercise.planned;
+        let same = |held: f64, was: Option<f64>| was.is_some_and(|w| (w - held).abs() < 0.3);
+        (planned.sets, planned.reps) == (sets, reps)
+            && weight_kg.is_none_or(|held| {
+                same(held, self.exercise.why.map(|w| w.last_kg)) || same(held, planned.weight_kg)
+            })
+    }
+}
+
+fn heavier(most: Option<f64>, weight: f64) -> Option<f64> {
+    Some(most.map_or(weight, |most| most.max(weight)))
+}
+
+/// Whether a plan's fact is about this exercise: "squat", "Squat working
+/// weight", and not "front squat".
+fn is_about(key: &str, exercise: &str) -> bool {
+    const FILLER: &[&str] =
+        &["working", "weight", "current", "now", "today", "barbell", "5x5", "5×5"];
+    let words = |text: &str| -> Vec<String> {
+        text.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric() && c != '×')
+            .filter(|w| !w.is_empty() && !FILLER.contains(w))
+            .map(str::to_string)
+            .collect()
+    };
+    let key = words(key);
+    !key.is_empty() && key == words(exercise)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_about;
+
+    #[test]
+    fn a_fact_is_about_the_one_exercise_it_names() {
+        assert!(is_about("Squat", "squat"));
+        assert!(is_about("Squat working weight", "Squat"));
+        assert!(is_about("overhead-press (5×5)", "Overhead press"));
+        assert!(is_about("Bench", "Barbell bench"));
+        assert!(!is_about("Front squat", "Squat"));
+        assert!(!is_about("Working weight", "Squat"));
+        assert!(!is_about("Squat", "Front squat"));
     }
 }

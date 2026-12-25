@@ -280,6 +280,82 @@ fn another_weight_on_the_bar_stays_on_it() {
 }
 
 #[test]
+fn undo_keeps_a_weight_chosen_for_today_since() {
+    let mut hand = Hand::on(workout());
+    hand.done(60);
+    let mut change = as_it_is(&hand.sitting);
+    change.exercises[0].weight_kg = Some(60.0);
+    hand.press(70, Act::Change { change });
+    hand.press(80, Act::Undo);
+    let asked: Vec<_> = hand.sitting.steps[..5].iter().filter_map(|s| s.amount?.weight_kg).collect();
+    assert_eq!(asked, [60.0; 3], "the one taken back is lighter too");
+    assert!(hand.sitting.exercises[0].eased);
+}
+
+#[test]
+fn one_done_out_of_turn_leaves_the_session_where_it_is() {
+    let mut hand = Hand::on(workout());
+    hand.press(10, Act::Skip { step: 1 });
+    hand.done(20);
+    let rest = hand.sitting.clock;
+    assert_eq!(hand.at(), ("Rest", StepKind::Rest, 1));
+    // The skipped set, done after all: heard late from a phone.
+    let lighter = Did { weight_kg: Some(40.0), ..Did::default() };
+    assert!(hand.press(30, Act::Done { step: 1, did: Some(lighter) }));
+    assert_eq!((hand.at(), hand.sitting.clock), (("Rest", StepKind::Rest, 1), rest));
+    assert_eq!(hand.sitting.steps[4].amount.unwrap().weight_kg, Some(80.0));
+    // The one straight after the rest ends it, as ever.
+    let next = hand.sitting.steps[4].id;
+    assert!(hand.press(40, Act::Done { step: next, did: None }));
+    assert_eq!(hand.sitting.step(4).unwrap().at, Some(t(40)));
+    // More time meant for a clock that is not running any more.
+    let clock = hand.sitting.clock;
+    assert!(!hand.press(50, Act::More { seconds: 30, step: Some(2) }));
+    assert_eq!(hand.sitting.clock, clock);
+}
+
+#[test]
+fn a_press_that_does_nothing_leaves_a_pause_alone() {
+    let mut hand = Hand::on(workout());
+    hand.done(60);
+    hand.press(100, Act::Pause);
+    let before = hand.sitting.clone();
+    assert!(!hand.press(700, Act::Done { step: 1, did: None }), "done already");
+    assert!(!hand.press(700, Act::Skip { step: 1 }));
+    let after = Sitting { ops: before.ops.clone(), ..hand.sitting.clone() };
+    assert_eq!(after, before);
+}
+
+#[test]
+fn presses_that_come_after_it_was_ended_take_it_up_again() {
+    let mut s = workout();
+    s.end(Outcome::Closed, t(0));
+    let done = |op: &str, at: i64, step: u32| StampedAct::new(op, t(at), Act::Done { step, did: None });
+    assert!(!s.clone().act(&done("a", 4 * 3600, 1)), "another day");
+    assert!(!s.clone().act(&done("a", 60, 99)));
+    assert!(s.act(&done("a", 60, 1)));
+    assert!(s.is_open() && s.ended_at.is_none());
+    assert!(s.act(&done("b", 300, 3)));
+    assert_eq!((s.done(), s.last_at), (2, t(300)));
+    assert!(s.act(&StampedAct::new("c", t(400), Act::Finish { effort: Some(7), felt: String::new() })));
+    assert_eq!((s.outcome, s.ended_at), (Some(Outcome::Finished), Some(t(400))));
+    assert!(!s.act(&done("d", 500, 5)), "somebody finished it");
+}
+
+#[test]
+fn numbers_that_could_not_be_are_not_taken() {
+    let mut hand = Hand::on(workout());
+    let mut change = as_it_is(&hand.sitting);
+    change.exercises[0].weight_kg = Some(1e300);
+    hand.press(10, Act::Change { change });
+    assert_eq!(hand.sitting.steps[0].amount.unwrap().weight_kg, None);
+    hand.done(20);
+    hand.press(30, Act::More { seconds: i32::MAX, step: None });
+    let clock = hand.sitting.clock.unwrap();
+    assert_eq!((clock.ends_at, clock.seconds), (t(20 + 8 * 3600), 8 * 3600));
+}
+
+#[test]
 fn a_pause_holds_the_clock_and_is_not_counted() {
     let mut hand = Hand::on(workout());
     hand.done(60);
@@ -291,7 +367,7 @@ fn a_pause_holds_the_clock_and_is_not_counted() {
     assert_eq!(hand.sitting.seconds(t(1100)), 100);
     // Anything else pressed goes on with it.
     hand.press(1110, Act::Pause);
-    hand.press(1210, Act::More { seconds: 30 });
+    hand.press(1210, Act::More { seconds: 30, step: None });
     assert!(hand.sitting.paused_at.is_none());
     assert_eq!(hand.sitting.clock.unwrap().ends_at, t(1370));
 }
@@ -300,10 +376,10 @@ fn a_pause_holds_the_clock_and_is_not_counted() {
 fn a_rest_can_be_made_longer_or_shorter() {
     let mut hand = Hand::on(workout());
     hand.done(0);
-    hand.press(10, Act::More { seconds: 30 });
+    hand.press(10, Act::More { seconds: 30, step: None });
     let clock = hand.sitting.clock.unwrap();
     assert_eq!((clock.ends_at, clock.seconds), (t(210), 210));
-    assert!(hand.press(200, Act::More { seconds: -30 }));
+    assert!(hand.press(200, Act::More { seconds: -30, step: None }));
     assert_eq!(hand.at(), ("Squat", StepKind::Set, 2), "less than was left of it ends it");
 }
 
@@ -465,7 +541,7 @@ fn a_saved_list_is_checked() {
 fn log(day: i64, weight: f64, reps: &[u32], eased: bool) -> Workout {
     let mut workout: Workout = serde_json::from_value(serde_json::json!({
         "id": crate::id::WorkoutId::new(),
-        "activity": "strengthTraining",
+        "activity": "strength_training",
         "start": t(day * 86400),
         "end": t(day * 86400 + 3600),
     }))
@@ -528,6 +604,14 @@ fn a_miss_keeps_the_weight_and_three_say_so() {
 }
 
 #[test]
+fn an_exercise_planned_twice_is_two_weights() {
+    let mut day = log(1, 60.0, &[5; 5], false);
+    day.exercises.extend(log(1, 80.0, &[5; 5], false).exercises);
+    assert_eq!(next(80.0, std::slice::from_ref(&day)).0, Some(82.5));
+    assert_eq!(next(60.0, &[day]).0, Some(62.5));
+}
+
+#[test]
 fn a_lighter_day_says_nothing_about_the_next() {
     let days = [log(1, 80.0, &[5; 5], false), log(3, 60.0, &[5; 5], true)];
     assert_eq!(next(80.0, &days), (Some(82.5), Some(WhyKind::Up)));
@@ -566,6 +650,21 @@ fn sets_are_read_the_way_people_write_them() {
     for no in ["", "5", "two chapters", "5×5, then stretch", "RPE 8", "0×5", "140 kg", "5x"] {
         assert_eq!(read(no), None, "{no}");
     }
+}
+
+#[test]
+fn another_weight_is_written_into_the_same_words() {
+    let with = |text: &str, kg: f64| with_weight(text, kg, false);
+    let said = |text: &str| Some(text.to_string());
+    assert_eq!(with("5×5 @ 80 kg, rest 3 min", 82.5), said("5×5 @ 82.5 kg, rest 3 min"));
+    assert_eq!(with("3x8-10 each side 60kg", 62.5), said("3x8-10 each side 62.5kg"));
+    assert_eq!(with("5 X 5 At 225 LB", 104.33), said("5 X 5 At 230 LB"));
+    assert_eq!(with("5×5 @ 80 kg.", 80.0), said("5×5 @ 80 kg."), "the same is left alone");
+    assert_eq!(with("5×5", 80.0), said("5×5 @ 80 kg"));
+    assert_eq!(with("5×5, rest 3 min", 80.0), said("5×5 @ 80 kg, rest 3 min"));
+    assert_eq!(with("5×5 rest 3 min", 80.0), said("5×5 @ 80 kg rest 3 min"));
+    assert_eq!(with_weight("5×5", 102.06, true), said("5×5 @ 225 lb"));
+    assert_eq!(with("hips and back", 80.0), None);
 }
 
 #[test]
@@ -686,7 +785,7 @@ fn cases() -> Vec<Case> {
         }),
         case("pauses and longer rests", workout(), |r| {
             r.done(10).act(20, Act::Pause).wait(9000).act(9010, Act::Resume);
-            r.act(9020, Act::More { seconds: 30 }).act(9030, Act::More { seconds: -500 });
+            r.act(9020, Act::More { seconds: 30, step: None }).act(9030, Act::More { seconds: -500, step: None });
             r.act(9040, Act::Pause).act(9050, Act::Done { step: 3, did: None });
             r.act(9000, Act::Drop).act(9100, Act::Resume);
         }),
@@ -718,6 +817,35 @@ fn cases() -> Vec<Case> {
             r.act(30, Act::Clock { step: plank }).wait(500).done(60);
             r.act(70, Act::Clock { step: plank }).done(300).done(400);
         }),
+        case("out of turn, and late", workout(), |r| {
+            r.act(10, Act::Skip { step: 1 }).done(20);
+            r.act(30, Act::Done { step: 1, did: Some(weight(40.0)) });
+            r.act(35, Act::More { seconds: 30, step: Some(2) });
+            r.act(36, Act::More { seconds: i32::MAX, step: Some(4) });
+            r.act(40, Act::Done { step: 5, did: None }).act(50, Act::Pause);
+            r.act(700, Act::Done { step: 5, did: None }).act(710, Act::Skip { step: 1 });
+            r.done(720);
+        }),
+        case("a weight chosen, then undone", workout(), |r| {
+            r.done(10).change(20, |c| c.exercises[0].weight_kg = Some(60.0)).act(30, Act::Undo);
+            r.act(40, Act::Done { step: 1, did: Some(weight(55.0)) }).act(50, Act::Undo);
+            r.change(60, |c| c.exercises[0].weight_kg = Some(1e300));
+        }),
+        case(
+            "ended while the phone had no signal",
+            {
+                let mut left = workout();
+                left.end(Outcome::Closed, t(0));
+                left
+            },
+            |r| {
+                r.act(20_000, Act::Done { step: 1, did: None });
+                r.act(60, Act::Drop).act(60, Act::Done { step: 99, did: None });
+                r.act(60, Act::Done { step: 1, did: None });
+                r.act(300, Act::Done { step: 3, did: None });
+                r.act(400, Act::Finish { effort: Some(7), felt: String::new() }).act(410, Act::Undo);
+            },
+        ),
         case("focus, in rounds", focus(), |r| {
             r.wait(1600).done(1610).wait(1700).wait(2000).done(3600).done(3700);
             r.act(3710, Act::Pause).act(3800, Act::Done { step: 5, did: None });
@@ -741,14 +869,33 @@ fn cases() -> Vec<Case> {
     ]
 }
 
+/// Short enough to keep, and a change to the rules shows where it bites.
+fn a_press_to_a_line(cases: &[Case]) -> String {
+    fn json(value: &impl Serialize) -> String {
+        serde_json::to_string(value).unwrap()
+    }
+    let cases: Vec<String> = cases
+        .iter()
+        .map(|case| {
+            let presses: Vec<String> =
+                case.presses.iter().map(json).collect();
+            format!(
+                "{{\"name\":{},\n\"start\":{},\n\"presses\":[\n{}\n]}}",
+                json(&case.name),
+                json(&case.start),
+                presses.join(",\n")
+            )
+        })
+        .collect();
+    format!("[\n{}\n]\n", cases.join(",\n"))
+}
+
 #[test]
 fn the_fixture_the_interface_is_held_to_is_these_rules() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sittings.json");
     let now = cases();
     if std::env::var_os("UPDATE_SITTINGS").is_some() {
-        let mut text = serde_json::to_string_pretty(&now).unwrap();
-        text.push('\n');
-        std::fs::write(&path, text).unwrap();
+        std::fs::write(&path, a_press_to_a_line(&now)).unwrap();
     }
     let kept: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     for (now, kept) in now.iter().zip(&kept) {

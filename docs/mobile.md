@@ -768,6 +768,37 @@ service's limits (Android 14's, in particular) are the phone's own. Start a
 conversation, a reading and a dictation in turn, lock the phone, wait a
 minute, unlock: the sound went on, and the words dictated are there.
 
+### A session on the lock screen
+
+A workout or any other [session](design.md#sessions-step-by-step) under way is
+on the lock screen: a second Live Activity on an iPhone, an ongoing
+notification on Android (channel "Sessions", with "Rest is over" for the sound
+at the end of a rest). Neither needs the app running or a signal. The shell
+hands over the cards from the current step on, the native side moves through
+them as buttons are pressed and queues each press, and the shell sends the
+queue to the vault at once while it runs, else at the next start, foreground
+or background pass. A press leaves the queue only when the vault has answered.
+Inside the app the strip over the bottom bar stands for the session
+(`SessionStrip.svelte`), and the pane takes the whole screen.
+
+| | Buttons on a set | On a rest | On a timed step |
+|---|---|---|---|
+| iPhone (iOS 17) | reps − and +, Done | +30 s, Skip rest | +1 min, Next step |
+| Android | Done, one rep fewer, Skip | Skip rest, +30 s | Next step, +1 min, Skip |
+
+The end of a rest is the phone's own alarm: the card goes to the next step and
+says so aloud, unless the app is on screen. On an iPhone nothing can run then,
+so the activity goes stale and draws the next card. Android rings it to the
+second because the app may set exact alarms (`USE_EXACT_ALARM`, and
+`SCHEDULE_EXACT_ALARM` up to Android 12), which reminders use too; Google Play
+allows that to apps with a calendar or timers, and asks which it is. The first
+session shown on a phone asks to send notifications, if nothing has yet. With "What notifications
+show" set to hide everything, a card says only "Session in progress" and
+"Step 3 of 15". An iPhone starts the activity only while the app is in front,
+and neither phone can be started on from the computer: that takes a push the
+relay does not carry. A phone's browser has none of this. The plugin's five
+commands are in [plans/phone.md](plans/phone.md).
+
 ### Testing voice
 
 ```sh
@@ -1168,8 +1199,11 @@ cd crates/jatayu-app/gen/apple
 xcodegen generate          # rewrites the pbxproj from project.yml
 ```
 
-and commit the regenerated project with it. The conversation's Live Activity
-is the app extension `JatayuLive` (`gen/apple/JatayuLive`, drawn by WidgetKit;
+and commit the regenerated project with it. The app extension `JatayuLive`
+holds two Live Activities: a session's (`SittingWidget.swift`, sharing
+`jatayu-phone/ios/Sources/SittingActivity.swift` with the plugin and the app
+target, as below) and the conversation's. The conversation's Live Activity
+is (`gen/apple/JatayuLive`, drawn by WidgetKit;
 iOS 16.2 and later), embedded in the app like NotificationService and sharing
 `jatayu-phone/ios/Sources/LiveVoice.swift` with the plugin and the app target.
 `NSSupportsLiveActivities` is in `Info.ios.plist`. Adding it changed

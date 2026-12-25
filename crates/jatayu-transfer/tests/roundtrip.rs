@@ -23,6 +23,7 @@ use jatayu_core::practice::{
 };
 use jatayu_core::purpose::{Area, Goal, Purpose};
 use jatayu_core::richtext::RichDoc;
+use jatayu_core::sitting::{SavedSession, SavedStep, SessionLook};
 use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::library::{ItemQuery, LogQuery};
 use jatayu_core::store::notes::NoteQuery;
@@ -160,6 +161,14 @@ fn fill(vault: &Vault) {
     own.html = "<style>\np { margin: 0 }\n</style>\n<p>Be here.</p>\n".into();
     own.heading = true;
 
+    let mut wind_down = SavedSession::new("Wind down", SessionLook::WindDown, event_start);
+    wind_down.steps = vec![SavedStep {
+        what: "Stretch".into(),
+        how: "Slowly".into(),
+        seconds: Some(300),
+        ..SavedStep::default()
+    }];
+
     vault.save_journal(&journal).unwrap();
     vault
         .with_store(|store| {
@@ -186,6 +195,7 @@ fn fill(vault: &Vault) {
             practice.put_practice_topic(&topic)?;
             practice.put_practice_item(&card)?;
             store.put_custom_card(&own)?;
+            store.put_saved_session(&wind_down)?;
             Ok(())
         })
         .unwrap();
@@ -228,6 +238,7 @@ fn a_vault_comes_back_out_of_its_own_archive() {
         "library",
         "practice",
         "cards",
+        "sessions",
         "trackers",
         "purpose",
     ] {
@@ -345,6 +356,12 @@ fn a_vault_comes_back_out_of_its_own_archive() {
             assert_eq!(cards[0].name, "Quote: morning");
             assert_eq!(cards[0].html, "<style>\np { margin: 0 }\n</style>\n<p>Be here.</p>\n");
             assert!(cards[0].heading);
+
+            let sessions = store.saved_sessions()?;
+            assert_eq!(sessions.len(), 1);
+            assert_eq!(sessions[0].name, "Wind down");
+            assert_eq!(sessions[0].look, SessionLook::WindDown);
+            assert_eq!(sessions[0].steps[0].seconds, Some(300));
             Ok(())
         })
         .unwrap();

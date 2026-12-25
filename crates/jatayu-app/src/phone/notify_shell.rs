@@ -99,7 +99,7 @@ fn word(permission: NotifyPermission) -> &'static str {
     }
 }
 
-async fn permission(app: &AppHandle) -> NotifyPermission {
+pub(super) async fn permission(app: &AppHandle) -> NotifyPermission {
     let asked =
         ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().notify_status().await }).await;
     match asked {
@@ -737,6 +737,8 @@ pub async fn set_phone_preview(app: AppHandle, preview: Preview) -> CommandResul
         c.notify.registered.iter_mut().for_each(|r| r.at = Timestamp::UNIX_EPOCH);
     })?;
     settle(&app, true).await;
+    // The session on the lock screen says as much as was chosen, at once.
+    super::sitting::show(&app).await;
     Ok(view(&app).await)
 }
 

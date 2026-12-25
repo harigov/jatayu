@@ -54,12 +54,13 @@ export const KIND_LABELS: Record<TrashKind, string> = {
   practiceTopic: 'Practice topic',
   practiceItem: 'Practice item',
   customCard: 'Custom card',
+  savedSession: 'Saved session',
 }
 
 /** The kinds each app's own "Recently deleted" shows. */
 export const KINDS_BY_APP = {
   notes: ['note', 'template', 'writingAssist'],
-  todo: ['project', 'task', 'block'],
+  todo: ['project', 'task', 'block', 'savedSession'],
   journal: ['entry', 'journal'],
   library: ['shelf', 'item', 'log'],
   practice: ['practiceTopic', 'practiceItem'],

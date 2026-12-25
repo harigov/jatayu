@@ -63,6 +63,8 @@ Plain words search your mail. You can also narrow it:
 | **Ctrl+\\**          | Show or hide the sidebar                                                                      |
 | **Ctrl+,**           | Settings                                                                                      |
 | **Ctrl+L**           | Lock this screen                                                                              |
+| **Ctrl+Shift+L**     | Open [Sessions](help:sessions)                                                                |
+| **Ctrl+Shift+D**     | Done with this step of a session                                                              |
 
 On a Mac, use **⌘** where this says **Ctrl**. Single letters work only when you’re not typing in a field. Press **Esc** to stop writing first.
 

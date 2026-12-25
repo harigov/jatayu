@@ -33,7 +33,6 @@
     ExerciseInfo,
     ExerciseMeasure,
     Muscle,
-    TrainingRoutine,
     WorkSet,
   } from '../../lib/types'
   import InfoTip from '../ui/InfoTip.svelte'
@@ -84,9 +83,16 @@
   })
 
   // ── the rest timer ───────────────────────────────────────────────────
+  //
+  // Counted from when it ends, not by ticks: a window left in the background
+  // is slowed down, and would come back still resting.
 
-  let restLeft = $state<number | null>(null)
+  let restEndsAt = $state<number | null>(null)
+  let now = $state(Date.now())
   let restTimer: ReturnType<typeof setInterval> | null = null
+  const restLeft = $derived(
+    restEndsAt === null ? null : Math.max(0, Math.ceil((restEndsAt - now) / 1000)),
+  )
 
   function stopTimer() {
     if (restTimer) clearInterval(restTimer)
@@ -95,37 +101,30 @@
 
   function stopRest() {
     stopTimer()
-    restLeft = null
+    restEndsAt = null
   }
 
   function restTick() {
-    if (restLeft === null) return
-    if (restLeft <= 1) {
-      restLeft = 0
-      stopTimer()
-      navigator.vibrate?.(200)
-    } else {
-      restLeft -= 1
-    }
+    now = Date.now()
+    if (restEndsAt === null || now < restEndsAt) return
+    stopTimer()
+    navigator.vibrate?.(200)
+  }
+
+  function restUntil(end: number) {
+    stopTimer()
+    restEndsAt = end
+    restTimer = setInterval(restTick, 250)
+    restTick()
   }
 
   function startRest() {
-    stopRest()
     const seconds = Math.max(1, Math.round(health.settings?.training?.restSeconds ?? 90))
-    restLeft = seconds
-    restTimer = setInterval(restTick, 1000)
+    restUntil(Date.now() + seconds * 1000)
   }
 
   function adjustRest(delta: number) {
-    if (restLeft === null) return
-    const next = Math.max(0, restLeft + delta)
-    restLeft = next
-    if (next === 0) {
-      stopTimer()
-      navigator.vibrate?.(200)
-    } else if (restTimer === null) {
-      restTimer = setInterval(restTick, 1000)
-    }
+    if (restEndsAt !== null) restUntil(restEndsAt + delta * 1000)
   }
 
   function clock(seconds: number): string {
@@ -381,12 +380,6 @@
     }
   }
 
-  async function startRoutine(routine: TrainingRoutine) {
-    pickerOpen = false
-    await health.startSessionFromRoutine(routine)
-    extraOpen = {}
-  }
-
   // ── closing and finishing ────────────────────────────────────────────
 
   let finishing = $state(false)
@@ -481,7 +474,7 @@
     <p class="quiet">No exercises yet. Add one to start logging sets.</p>
   {/if}
 
-  {#each exercises as log (log.exercise)}
+  {#each exercises as log, at (exercises.findIndex((l) => l.exercise === log.exercise) === at ? log.exercise : `${log.exercise}:${at}`)}
     {@const info = health.exerciseFor(log.exercise)}
     {@const measure = info?.measure ?? 'weightReps'}
     {@const previous = health.previousSets(log.exercise)}
@@ -737,19 +730,6 @@
           >
         {/each}
       </div>
-
-      {#if health.settings && health.settings.routines.length > 0}
-        <div class="routine-start">
-          <span class="field-label">Start a saved workout</span>
-          <div class="chips-row">
-            {#each health.settings.routines as routine (routine.id)}
-              <button class="chip outline" onclick={() => void startRoutine(routine)}>
-                {routine.name}
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/if}
 
       {#if creating}
         <form
@@ -1063,14 +1043,6 @@
     background: var(--bg-active);
     color: var(--fg);
     font-weight: 500;
-  }
-  .chips-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-  }
-  .routine-start .field-label {
-    margin-bottom: var(--sp-1);
   }
   .results {
     display: flex;

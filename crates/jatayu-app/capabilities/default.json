@@ -197,6 +197,7 @@
     "allow-take-opened-notification",
     "allow-clear-notifications",
     "allow-phone-take-call",
+    "allow-phone-show-sitting",
     "allow-player-order",
     "allow-player-snapshot",
     "allow-app-lock-status",

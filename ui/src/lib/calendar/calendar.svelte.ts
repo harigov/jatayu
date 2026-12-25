@@ -30,6 +30,7 @@ import { api } from '../api'
 import { SHOW_THIS_COMPUTER } from './calendar-visibility'
 import type { DayMove } from './day-move'
 import { dayHeading, plural, timeOfDay } from '../format'
+import { untrack } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { notify } from '../ui/notify.svelte'
 import { seen, type Showing } from '../shell/onscreen'
@@ -43,6 +44,8 @@ import { latest } from '../store/latest'
 import { optimisticPatch } from '../store/optimistic-patch'
 import { optimisticRemove } from '../store/optimistic-remove'
 import { guardedRefresh } from '../store/refresh'
+import { sessions } from '../sessions/sessions.svelte'
+import { elapsedSeconds } from '../sessions/sessions'
 import { todo } from '../todo/todo.svelte'
 import { durationMinutes, formatValue } from '../trackers/tracker'
 import { tracking } from '../trackers/tracking.svelte'
@@ -95,8 +98,8 @@ import { TASK_STATUSES, isOpen } from '../types'
 
 /** Default length of a block created by a click rather than a drag. */
 export const DEFAULT_BLOCK_MINUTES = 60
-/** Where the running timer is remembered across a reload. */
-const TIMER_KEY = 'jatayu.calendar.timer'
+/** Where an older version kept its running timer. Only read, to book it. */
+const OLD_TIMER_KEY = 'jatayu.calendar.timer'
 /** Statuses with work left in them. Matches `TaskStatus::is_open` in the core. */
 const OPEN_STATUSES = TASK_STATUSES.filter(isOpen)
 
@@ -204,13 +207,8 @@ export type DayItem =
   | { kind: 'slot'; slot: Slot; at: number }
   | { kind: 'mark'; mark: Mark; at: number }
 
-/**
- * What is being tracked at this moment.
- *
- * Held here and in local storage rather than as a record in the vault: see
- * the timer section of the store for why an unfinished block is not written.
- */
-export interface Timer {
+/** What is being tracked at this moment: see the timer section of the store. */
+interface Timer {
   /** RFC 3339 instant the tracking started. */
   since: string
   subject: BlockSubject
@@ -218,10 +216,10 @@ export interface Timer {
   title: string
 }
 
-/** Read the timer back after a reload, ignoring anything malformed. */
-function readTimer(): Timer | null {
+/** The timer an older version left running, ignoring anything malformed. */
+function readOldTimer(): Timer | null {
   try {
-    const raw = localStorage.getItem(TIMER_KEY)
+    const raw = localStorage.getItem(OLD_TIMER_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Timer
     return parsed && typeof parsed.since === 'string' && Number.isFinite(Date.parse(parsed.since))
@@ -439,22 +437,10 @@ class CalendarState {
   /** Set after a manual refresh, cleared on the next navigation. */
   syncNote = $state<string | null>(null)
 
-  /**
-   * What is being tracked right now, if anything.
-   *
-   * Note what this is *not*: a stored record. See the timer section below.
-   */
-  timer = $state<Timer | null>(null)
-  /** Ticks once a second while the timer runs, so the elapsed figure moves. */
+  /** The wall clock, for the "now" line and what is over. */
   now = $state<number>(Date.now())
-  /**
-   * The same clock, rounded down to the minute.
-   *
-   * The grid reads this and the elapsed readout reads `now`, so a running
-   * timer redraws the digits once a second and the week once a minute --
-   * rather than re-packing every lane in seven columns sixty times a minute
-   * for a rectangle that grew by less than a pixel.
-   */
+  /** The same in whole minutes, which is all the grid's layout reads, so that
+   *  seven columns are not re-packed for a box that grew by less than a pixel. */
   tick = $state<number>(Date.now())
 
   /** Blocks edited since the last write, and the timer that writes them. */
@@ -495,14 +481,15 @@ class CalendarState {
   constructor() {
     app.onLock(() => this.reset())
     app.onFlush(() => this.flush())
-    // Read here rather than in `start`, because `start` runs when the
-    // calendar view mounts and the timer is asked about before that: the
-    // tray offers "track time" from launch, and a store that believed
-    // nothing was running would offer to *start* one -- and `startTimer`
-    // stops whatever it thinks is running first, which would drop the
-    // session on disk without ever writing it as a block. Costs a
-    // `localStorage` read; touches no vault and nothing decrypted.
-    this.timer = readTimer()
+    // Booked as soon as the vault is open, whether or not the calendar is ever
+    // looked at, so that nothing timed before an update is lost.
+    if (readOldTimer()) {
+      $effect.root(() => {
+        $effect(() => {
+          if (app.screen === 'main' && app.supportsTasks) untrack(() => void this.#bookOldTimer())
+        })
+      })
+    }
     // This window's own accept does not come back as a change event -- see
     // `proposals.svelte.ts` -- so the store that just gained a block tells
     // itself to reload.
@@ -582,9 +569,6 @@ class CalendarState {
     this.#theirs.clear()
     this.#calendarsKnown = false
     this.#locks += 1
-    // The timer is deliberately *not* cleared: it is a note to self held in
-    // local storage, it names no decrypted content, and a lock taken during
-    // a working session should not silently throw away what you were doing.
   }
 
   // ── lifecycle ────────────────────────────────────────────────────────
@@ -2501,102 +2485,96 @@ class CalendarState {
 
   // ── the timer ────────────────────────────────────────────────────────
   //
-  // "What am I doing right now" is a note in local storage, and *one* time
-  // block written when you stop. Not a block written on start and
-  // closed on stop, which is the obvious design and is wrong in two ways:
-  //
-  //   * closing the window mid-session leaves a zero-length block on disk
-  //     that nothing will ever tidy up, and
-  //   * an unfinished record is a lie about the past. A block that says
-  //     "09:00 to 09:00" is not a shorter version of what happened; it is a
-  //     claim that nothing did.
-  //
-  // While it runs, the block on the grid is synthetic -- drawn from the
-  // wall clock, not from storage -- so a two-hour session costs one write.
+  // "What am I doing right now" is a session that only times something, the
+  // same one the session pane shows. While it runs the block on the grid is
+  // drawn from the wall clock; finishing it writes the one block of time.
 
-  /** Minutes the timer has been running. */
+  get #clockSitting() {
+    return sessions.open.find((s) => s.look === 'clock') ?? null
+  }
+
+  get timer(): Timer | null {
+    const sitting = this.#clockSitting
+    if (!sitting) return null
+    const { from, taskId, name } = sitting
+    const subject: BlockSubject =
+      from.type === 'clock'
+        ? from.subject
+        : taskId
+          ? { type: 'task', id: taskId }
+          : { type: 'adhoc' }
+    // An ad-hoc clock nobody named stays unnamed; anything else has a name,
+    // and its task may not be among those loaded here.
+    const title = from.type === 'clock' && subject.type === 'adhoc' ? (from.title ?? '') : name
+    return { since: sitting.startedAt, subject, title }
+  }
+
+  /** Seconds the timer has run, the time it was paused left out. */
+  get runningSeconds(): number {
+    const sitting = this.#clockSitting
+    return sitting ? elapsedSeconds(sitting, sessions.nowMs) : 0
+  }
+
   get runningMinutes(): number {
-    if (!this.timer) return 0
-    return Math.max(0, Math.round((this.now - Date.parse(this.timer.since)) / 60_000))
+    return Math.round(this.runningSeconds / 60)
   }
 
   /** Start tracking. Anything already running is written out first. */
   async startTimer(subject: BlockSubject, title = '') {
     await this.stopTimer()
-    this.timer = {
-      since: new Date().toISOString(),
-      subject: $state.snapshot(subject),
-      title,
-    }
-    localStorage.setItem(TIMER_KEY, JSON.stringify(this.timer))
     this.now = Date.now()
     this.tick = this.now
-    this.#startClock()
+    await sessions.clockOn($state.snapshot(subject), title || undefined)
   }
 
-  /** Stop tracking, writing what happened as a single actual block. */
+  /** Stop tracking, which writes what happened as a block of time. */
   async stopTimer() {
-    const timer = this.timer
-    this.timer = null
-    localStorage.removeItem(TIMER_KEY)
-    this.#startClock()
-    if (!timer) return
+    if (!this.timer) return
+    await sessions.stopClock()
+    // This window's own write, which no change event brings back.
+    this.#showThisComputer()
+    await this.refreshBlocks()
+    void todo.refreshStats()
+  }
 
-    const since = new Date(timer.since)
-    const minutes = Math.round((Date.now() - since.getTime()) / 60_000)
-    // A timer stopped inside the minute it was started is a misclick, not a
-    // record of anything.
+  /** Book what an older version's timer ran up to now, and forget it. */
+  async #bookOldTimer() {
+    const old = readOldTimer()
+    if (!old) return
+    // Taken away before the write, so that another window does not book it too.
+    localStorage.removeItem(OLD_TIMER_KEY)
+    const since = new Date(old.since)
+    const minutes = Math.floor((Date.now() - since.getTime()) / 60_000)
     if (minutes < 1) return
-
     const written = await this.book({
-      // Filed under the day it *started*: an evening session that runs past
-      // midnight belongs to the evening, and the block's own instants say
-      // where it ended.
-      subject: timer.subject,
+      subject: old.subject,
+      // The day it started: an evening that ran past midnight is the evening's.
       day: isoDate(since),
       startMinutes: since.getHours() * 60 + since.getMinutes(),
       minutes,
-      title: timer.title,
+      title: old.title,
       select: false,
     })
-    if (!written) {
-      // The write failed -- most likely the vault locked itself while the
-      // work was going on. Put the timer back rather than swallowing an
-      // afternoon: pressing stop again after unlocking will save it.
-      this.timer = timer
-      localStorage.setItem(TIMER_KEY, JSON.stringify(timer))
-      this.#startClock()
-    }
+    // Most likely the vault locked in between: the next unlock tries again.
+    if (!written) localStorage.setItem(OLD_TIMER_KEY, JSON.stringify(old))
   }
 
   /**
-   * Keep the elapsed readout moving, without loading a window.
-   *
-   * The Overview can draw the running timer on a card, and can be the first
-   * thing on screen after a launch -- before the calendar view has mounted
-   * and called `start`. The clock is otherwise only started there, so the
-   * figure would sit frozen at whatever the wall clock said when this module
-   * was imported, which reads as a timer that has quietly stopped.
+   * Keep `now` moving without loading a window: the Overview dims what is over
+   * and can be the first thing on screen after a launch.
    */
   watchClock() {
     this.#startClock()
   }
 
-  /**
-   * One second while something is being timed, half a minute otherwise.
-   *
-   * A per-second re-render of the whole grid for the sake of a "now" line
-   * nobody is watching is exactly the sort of thing that turns up in a
-   * battery report.
-   */
+  /** Every half minute: a faster "now" line turns up in a battery report. */
   #startClock() {
     if (this.#clock) clearInterval(this.#clock)
-    const period = this.timer ? 1_000 : 30_000
     this.#clock = setInterval(() => {
       this.now = Date.now()
       // The grid only cares about whole minutes; see `tick`.
       if (this.now - this.tick >= 60_000) this.tick = this.now
-    }, period)
+    }, 30_000)
   }
 
   // ── unscheduled work ─────────────────────────────────────────────────

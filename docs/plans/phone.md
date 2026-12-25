@@ -508,6 +508,32 @@ muted, otherwise the chronometer shows in the chip;
 `POST_PROMOTED_NOTIFICATIONS` in the manifest). The channel stays at
 `IMPORTANCE_LOW`, so it never makes a sound.
 
+### A session on the lock screen (`sitting`)
+
+A session done step by step (`step-by-step-sessions.md`) has a **second Live
+Activity** on an iPhone, beside the conversation's and in the same extension
+`JatayuLive`, and an ongoing notification of its own on Android. Unlike the
+conversation's, it shows words: the exercise, the weight and the reps, unless
+the notification preview is set to hide them.
+
+| command | args | answers |
+|---|---|---|
+| `showSitting` | `{cards: SittingCards}` | `{}`; shows, or replaces what is shown |
+| `hideSitting` | `{}` | `{}`; presses not yet taken stay queued |
+| `sittingPresses` | `{}` | `{presses: [{op, at, sitting, type: "done" \| "skip" \| "more", step, reps?, seconds?}]}` |
+| `sittingPressesDone` | `{ops: string[]}` | `{}` |
+| `watchSitting` | `{handler: Channel}` | `{}`; `{}` is then sent when a press was queued while the app runs |
+
+`SittingCards` is made in Rust (`jatayu-core/src/sitting/cards.rs`): the cards
+from the current step on, as if Done were pressed at each, at most 60. The
+native side only shows them, moves on, and queues. The end of a rest is its own
+alarm (ids starting `sitting-` on an iPhone, so scheduling reminders leaves it
+alone). The shell applies the queue with `act_on_sitting`, each press under its
+own `op`, and acknowledges it when the command answered or answered
+`not_found`. The page hands over the session in front with the shell command
+`phone_show_sitting {sitting, pounds}` and hears `phone-sitting` when presses
+from the lock screen were applied.
+
 ### The shell (`crates/jatayu-app/src/phone`)
 
 `PhoneConfig`, `phone.json` in the app's config directory:
@@ -589,6 +615,7 @@ Shell commands (mobile only; `PHONE_COMMANDS` in `build.rs`, granted in
 | command | args | answers |
 |---|---|---|
 | `phone_status` | -- | `PhoneStatus` |
+| `phone_show_sitting` | `{sitting: Sitting \| null, pounds}` | nothing; puts the session on the lock screen, or takes it off |
 | `phone_enable` | `{feature: 'usage'\|'guard'\|'health', on}` | `PhoneStatus`; turning health on calls `connect_phone_health` (which resumes a paused source) and clears the last error; turning it off by hand clears it too, and pauses the source on the computer with `save_health_source {source: {..., paused: true}}` -- best effort, never failing the command |
 | `phone_permission` | `{kind: Permission}` | `PhoneStatus` |
 | `phone_sync` | -- | `PhoneStatus`, after a sync |

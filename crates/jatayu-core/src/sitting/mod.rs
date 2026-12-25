@@ -21,6 +21,7 @@
 
 mod act;
 mod build;
+mod cards;
 mod change;
 mod kits;
 mod next;
@@ -41,11 +42,12 @@ pub use act::{Act, StampedAct};
 pub use build::{
     Blueprint, Planned, PlannedSets, default_step_kg, measure_of, one_step, steps_of,
 };
+pub use cards::{SittingCard, SittingCards, cards};
 pub use change::{TodayChange, TodayExercise, TodayStep};
 pub use kits::{Kit, kit, kits, workout_kit_routines};
 pub use next::{NextWeight, Why, WhyKind, next_weight};
 pub use overview::{SessionsOverview, Startable};
-pub use written::{Written, parse_sets, sets_words};
+pub use written::{Written, parse_sets, sets_words, with_weight};
 
 pub use crate::record::aad::sittings::{saved_session_aad, sitting_aad};
 
@@ -490,6 +492,9 @@ pub struct Sitting {
     pub block_id: Option<BlockId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry_id: Option<EntryId>,
+    /// The steps whose answers are written down.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answered: Vec<u32>,
     pub updated_at: Timestamp,
 }
 

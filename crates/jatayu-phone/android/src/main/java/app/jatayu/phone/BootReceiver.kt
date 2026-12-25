@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Brings the focus guard and the scheduled notifications back after the phone restarts or the app is
- * updated, when it was on: nothing else would, since the app itself may not
+ * Brings the focus guard, the scheduled notifications and a session under way back after the phone
+ * restarts or the app is updated, when it was on: nothing else would, since the app itself may not
  * be opened for days. Both broadcasts are among the few moments Android
  * lets an app in the background start a foreground service, and `specialUse`
  * is a type it allows from boot.
@@ -19,6 +19,8 @@ class BootReceiver : BroadcastReceiver() {
         // A restart clears every alarm, so the notifications set for later
         // are set again.
         Alarms.rearm(context)
+        // A session under way goes back on the Lock Screen.
+        Sittings.restore(context)
       }
     }
   }

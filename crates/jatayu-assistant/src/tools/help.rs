@@ -41,6 +41,7 @@ const FILES: &[(&str, &str)] = pages![
     "health",
     "screen-time",
     "practice",
+    "sessions",
     "goals",
     "karma",
     "briefs",

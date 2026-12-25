@@ -495,7 +495,7 @@
                 </ul>
               </div>
             {/if}
-            {#each exercises as log, logIndex (log.exercise)}
+            {#each exercises as log, logIndex (`${log.exercise}:${logIndex}`)}
               {@const info = health.exerciseFor(log.exercise)}
               {@const measure = info?.measure ?? 'weightReps'}
               <div class="ex-block">

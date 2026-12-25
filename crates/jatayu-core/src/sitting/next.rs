@@ -99,14 +99,12 @@ pub fn next_weight(
     let as_planned = NextWeight { weight_kg: planned.weight_kg, why: None };
     let mut newest: Vec<&Workout> = workouts.iter().filter(|w| !w.hidden).collect();
     newest.sort_by_key(|w| std::cmp::Reverse((w.start, w.id)));
-    let logs = || {
-        newest.iter().flat_map(|w| &w.exercises).filter(|l| same_exercise(l, exercise, name))
-    };
-
     let Some(weight) = planned.weight_kg else {
         // Nothing planned: the last weight that was worked with, if it is an
         // exercise that takes one.
-        let last = logs().find_map(|l| {
+        let mut logs =
+            newest.iter().flat_map(|w| &w.exercises).filter(|l| same_exercise(l, exercise, name));
+        let last = logs.find_map(|l| {
             l.sets.iter().rev().filter(|s| s.kind != SetKind::Warmup).find_map(|s| s.weight_kg)
         });
         return NextWeight {
@@ -115,11 +113,18 @@ pub fn next_weight(
         };
     };
 
-    let mut past = logs()
-        .filter(|l| {
-            l.plan.as_ref().is_some_and(|p| p.reps == planned.reps && p.sets == planned.sets)
-        })
-        .filter_map(short_of_plan);
+    // Once a workout: a heavy five by five and a light one are told apart by
+    // which was nearer to what is planned.
+    let mut past = newest.iter().filter_map(|w| {
+        w.exercises
+            .iter()
+            .filter(|l| same_exercise(l, exercise, name))
+            .filter(|l| {
+                l.plan.as_ref().is_some_and(|p| p.reps == planned.reps && p.sets == planned.sets)
+            })
+            .filter_map(short_of_plan)
+            .min_by(|(a, _), (b, _)| (a - weight).abs().total_cmp(&(b - weight).abs()))
+    });
     let Some((last, short)) = past.next() else { return as_planned };
     if short == 0 {
         return match step_kg.filter(|s| *s > 0.0) {

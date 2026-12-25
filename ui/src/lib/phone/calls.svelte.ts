@@ -39,6 +39,7 @@ import { api, isWeb, mobileShell, onPhoneCall, onRing } from '../api'
 import { APP_ORDER } from '../apps'
 import { hasOpening, openedBy, RECENT, withoutOpening, type Opened } from '../shell/open-address'
 import { openRecord } from '../shell/open-record'
+import { sessions } from '../sessions/sessions.svelte'
 import { noticePart } from '../notices/notices'
 import { panels } from '../ui/panels.svelte'
 import { details } from './phone.svelte'
@@ -298,12 +299,14 @@ class Calls {
 }
 
 /** Show what a tapped notification was about. */
-async function openTarget({ conversation, notice, settings, app: named, item }: Opened) {
+async function openTarget(opened: Opened) {
+  const { conversation, notice, settings, app: named, item } = opened
   // Both would sit over whatever is opened underneath them.
   panels.closeSettings()
   panels.closePalette()
   if (conversation) return openConversation(conversation)
   if (notice) return panels.openSettings('activity', noticePart(notice))
+  if (opened.sessions) return sessions.show()
   if (settings) return panels.openSettings(settings.tab, settings.part)
   const section = APP_ORDER.find((s) => s === named)
   if (section) return openRecord(section, item ?? null)

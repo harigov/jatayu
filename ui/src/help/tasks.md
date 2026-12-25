@@ -48,6 +48,10 @@ Check **Time-sensitive**, under **Due**, for taxes, a renewal or a payment. It n
 
 In the task, choose **Book time**, in the **⋯** menu if you don’t see it, and pick a start and length. The block shows on your [calendar](help:calendar), and the task shows time planned against time logged.
 
+## Doing it step by step
+
+**Start** on a task with subtasks, or on a goal’s session, takes you through it one step at a time. To have a task start a saved list or workout, open it, press **Add…**, choose **Starts** and pick one. Give the task a **Repeat** and it comes round with its list. See [Sessions](help:sessions).
+
 ## Raising something with a person
 
 Open the task, press **Add…**, choose **Raise with** and type a name. The task shows in the brief before your next meeting with them.

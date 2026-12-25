@@ -154,13 +154,24 @@ fn askable(vault: &Vault, steps: &[SavedStep]) -> Vec<SavedStep> {
         .collect()
 }
 
+/// Whether the workouts so far are read, to say what goes on the bar today.
+/// There can be years of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Past {
+    Read,
+    Skip,
+}
+
 impl Vault {
     /// Everything the numbers of a workout are worked out from. Read once: a
     /// workout of five exercises looks at the same history five times.
-    pub(super) fn lifting(&self) -> Lifting {
+    fn lifting(&self, past: Past) -> Lifting {
         Lifting {
             settings: self.health_settings().unwrap_or_default(),
-            workouts: self.all_workouts().unwrap_or_default(),
+            workouts: match past {
+                Past::Read => self.all_workouts().unwrap_or_default(),
+                Past::Skip => Vec::new(),
+            },
         }
     }
 
@@ -183,27 +194,42 @@ impl Vault {
         Ok(SittingFrom::Saved { id: saved.id })
     }
 
-    /// Both workouts of the 5×5 kit saved in Health, and the first of them.
+    /// Both workouts of the 5×5 kit saved in Health, and the first of them. One
+    /// that is there already, by its name and first exercise, is not saved again.
     fn keep_workouts(&self) -> Result<SittingFrom> {
+        let kept = self.health_settings()?.routines;
         let mut first = None;
         for workout in workout_kit_routines() {
-            let saved = self.save_training_routine(&workout)?;
-            first.get_or_insert(saved.id);
+            let have = kept.iter().find(|k| {
+                k.name == workout.name
+                    && k.items.first().map(|i| &i.exercise)
+                        == workout.items.first().map(|i| &i.exercise)
+            });
+            let id = match have {
+                Some(have) => have.id.clone(),
+                None => self.save_training_routine(&workout)?.id,
+            };
+            first.get_or_insert(id);
         }
         let id = first.ok_or_else(|| Error::Invalid("there is nothing to start".into()))?;
         Ok(SittingFrom::Workout { id })
     }
 
     /// A sitting made from `from`, not begun.
-    pub(super) fn sitting_from(&self, from: &SittingFrom, now: Timestamp) -> Result<Sitting> {
-        let blueprint = self.blueprint(from)?;
+    pub(super) fn sitting_from(
+        &self,
+        from: &SittingFrom,
+        past: Past,
+        now: Timestamp,
+    ) -> Result<Sitting> {
+        let blueprint = self.blueprint(from, past)?;
         if blueprint.plan.is_empty() {
             return Err(Error::Invalid("there are no steps in this session".into()));
         }
         Ok(blueprint.sitting(now))
     }
 
-    fn blueprint(&self, from: &SittingFrom) -> Result<Blueprint> {
+    fn blueprint(&self, from: &SittingFrom, past: Past) -> Result<Blueprint> {
         let of = |name: String, look, plan| Blueprint {
             name,
             look,
@@ -213,14 +239,14 @@ impl Vault {
             plan,
         };
         Ok(match from {
-            SittingFrom::Task { id } => self.blueprint_of_task(self.task(*id)?)?,
+            SittingFrom::Task { id } => self.blueprint_of_task(self.task(*id)?, past)?,
             SittingFrom::Saved { id } => {
                 let saved = self.saved_session(*id)?;
                 let steps = askable(self, &saved.steps);
                 of(saved.name, saved.look, steps_of(&steps, saved.rounds))
             }
             SittingFrom::Workout { id } => {
-                let lifting = self.lifting();
+                let lifting = self.lifting(past);
                 let routine = routine_of(&lifting.settings, id)?;
                 of(routine.name.clone(), SessionLook::Workout, lifting.routine(routine))
             }
@@ -231,7 +257,7 @@ impl Vault {
                     .ok_or_else(|| Error::not_found("session", id))?;
                 if kit.look == SessionLook::Workout {
                     let [first, _] = workout_kit_routines();
-                    of(first.name.clone(), kit.look, self.lifting().routine(&first))
+                    of(first.name.clone(), kit.look, self.lifting(past).routine(&first))
                 } else {
                     of(kit.name, kit.look, steps_of(&kit.steps, kit.rounds))
                 }
@@ -259,7 +285,7 @@ impl Vault {
         })
     }
 
-    fn blueprint_of_task(&self, task: Task) -> Result<Blueprint> {
+    fn blueprint_of_task(&self, task: Task, past: Past) -> Result<Blueprint> {
         let from = SittingFrom::Task { id: task.id };
         let goal_id = task
             .session
@@ -277,7 +303,7 @@ impl Vault {
         if let Some(Session { items, activity, .. }) = &task.session
             && !items.is_empty()
         {
-            let lifting = self.lifting();
+            let lifting = self.lifting(past);
             let plan: Vec<Planned> = items.iter().map(|i| lifting.item(i, *activity)).collect();
             return Ok(blueprint(look_of(&plan, SessionLook::Other), plan));
         }
@@ -292,7 +318,7 @@ impl Vault {
                 Err(e) => return Err(e),
             },
             Some(TaskStarts::Workout { id }) => {
-                let lifting = self.lifting();
+                let lifting = self.lifting(past);
                 if let Ok(routine) = routine_of(&lifting.settings, id) {
                     return Ok(blueprint(SessionLook::Workout, lifting.routine(routine)));
                 }

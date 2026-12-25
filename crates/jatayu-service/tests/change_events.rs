@@ -990,6 +990,21 @@ async fn every_write() {
     )
     .await;
     run(&svc, &h, "delete_custom_card", json!({ "id": own["card"]["id"] })).await;
+    // Sessions: one saved, gone through from start to finish, then deleted.
+    let mut session =
+        call(&svc, &h, "new_saved_session", json!({ "name": "Tidy up", "look": "checklist" }))
+            .await;
+    session["steps"] = json!([{ "what": "Clear the desk" }]);
+    let session = run(&svc, &h, "save_saved_session", json!({ "session": session })).await;
+    let from = json!({ "type": "saved", "id": session["id"] });
+    let sitting = run(&svc, &h, "start_sitting", json!({ "from": from })).await;
+    let at = Timestamp::now();
+    let acts = json!([
+        { "op": "done", "at": at, "act": { "type": "done", "step": sitting["steps"][0]["id"] } },
+        { "op": "finish", "at": at, "act": { "type": "finish" } },
+    ]);
+    run(&svc, &h, "act_on_sitting", json!({ "id": sitting["id"], "acts": acts })).await;
+    run(&svc, &h, "delete_saved_session", json!({ "id": session["id"] })).await;
     let writing = call(&svc, &h, "mail_writing", json!({})).await;
     run(&svc, &h, "save_mail_writing", json!({ "writing": writing })).await;
     run(&svc, &h, "save_voice_learning", json!({ "notes": "- Says yes in one line." })).await;

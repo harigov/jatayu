@@ -145,6 +145,9 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
                 });
             }
             tell_in_front(app);
+            // What was pressed on the lock screen with no connection.
+            let pressed = app.clone();
+            tauri::async_runtime::spawn(async move { super::sitting::apply(&pressed).await });
             reschedule(app).await;
         }
         BackgroundEvent::Background => {
@@ -188,6 +191,8 @@ async fn run_pass(app: &AppHandle, seconds: u64, mut cancel: watch::Receiver<boo
 }
 
 async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
+    // First, as it is small: what was pressed on the lock screen.
+    super::sitting::apply(app).await;
     let session = app.try_state::<AppState>().map(|state| state.session());
     let has_remote_session = matches!(session, Some(SessionHandle::Remote(_)));
     let has_local_vault = super::local::has_vault(app);

@@ -9,7 +9,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Did, MAX_OPS, MAX_STEP_SECONDS, Outcome, Sitting, StepClock, StepKind, StepState, TodayChange,
+    Amount, Did, IDLE_HOURS, MAX_OPS, MAX_STEP_SECONDS, Outcome, Sitting, StepClock, StepKind, StepState, TodayChange,
 };
 use crate::id::SittingId;
 
@@ -46,9 +46,13 @@ pub enum Act {
     Jump {
         step: u32,
     },
-    /// Give the clock more, or with a negative number less.
+    /// Give the clock more, or with a negative number less. `step` is whose
+    /// clock was meant: pressed on a phone with no signal, it is not for the
+    /// one running by the time it arrives.
     More {
         seconds: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<u32>,
     },
     Pause,
     Resume,
@@ -97,11 +101,32 @@ impl Sitting {
     /// A press is never earlier than the one before it: one from a phone that
     /// was offline, sent after the computer did something, counts as pressed
     /// just then.
+    ///
+    /// One pressed on a phone with no signal can arrive after the session was
+    /// ended for being left alone, which it was not: that takes it up again.
     pub fn act(&mut self, stamped: &StampedAct) -> bool {
-        if !self.is_open() || self.ops.iter().any(|op| *op == stamped.op) {
+        if self.ops.iter().any(|op| *op == stamped.op) {
             return false;
         }
         let at = stamped.at.max(self.last_at);
+        if !self.is_open() {
+            let quiet = at.as_second() - self.last_at.as_second();
+            if self.outcome != Some(Outcome::Closed)
+                || quiet >= IDLE_HOURS * 3600
+                || matches!(stamped.act, Act::Drop)
+            {
+                return false;
+            }
+            let ended = self.clone();
+            self.outcome = None;
+            self.ended_at = None;
+            self.pick_up(self.last_at);
+            if self.act(stamped) {
+                return true;
+            }
+            *self = ended;
+            return false;
+        }
         self.settle(at);
         let changed = self.apply(&stamped.act, at);
         self.ops.push(stamped.op.clone());
@@ -136,9 +161,20 @@ impl Sitting {
     }
 
     fn apply(&mut self, act: &Act, at: Timestamp) -> bool {
-        if self.paused_at.is_some() && !matches!(act, Act::Pause | Act::Resume | Act::Drop) {
-            self.resume(at);
+        if self.paused_at.is_none() || matches!(act, Act::Pause | Act::Resume | Act::Drop) {
+            return self.press(act, at);
         }
+        // Pressing something goes on from a pause, unless it did nothing.
+        let held = (self.paused_at, self.paused_seconds, self.clock);
+        self.resume(at);
+        let changed = self.press(act, at);
+        if !changed {
+            (self.paused_at, self.paused_seconds, self.clock) = held;
+        }
+        changed
+    }
+
+    fn press(&mut self, act: &Act, at: Timestamp) -> bool {
         match act {
             Act::Done { step, did } => self.do_done(*step, did.as_ref(), at),
             Act::Skip { step } => self.do_skip(*step, at),
@@ -146,7 +182,7 @@ impl Sitting {
             Act::Fix { step, did } => self.do_fix(*step, did),
             Act::Clock { step } => self.do_clock(*step, at),
             Act::Jump { step } => self.do_jump(*step, at),
-            Act::More { seconds } => self.do_more(*seconds, at),
+            Act::More { seconds, step } => self.do_more(*seconds, *step, at),
             Act::Pause => {
                 let running = self.paused_at.is_none();
                 self.paused_at.get_or_insert(at);
@@ -221,23 +257,34 @@ impl Sitting {
         }
         let weight = done.weight_kg;
         // Done from somewhere else while the rest before it still ran.
-        if let Some(now) = self.current
-            && now != id
-            && self.step(now).is_some_and(|s| s.is_rest())
-        {
-            self.end_step(now, StepState::Done, at, None);
+        let resting = self.current.filter(|now| {
+            *now != id
+                && self.step(*now).is_some_and(|s| s.is_rest())
+                && self.after(*now).is_some_and(|next| self.steps[next].id == id)
+        });
+        if let Some(rest) = resting {
+            self.end_step(rest, StepState::Done, at, None);
         }
+        // Not where the session is: one ticked off out of turn, or a press
+        // that arrived late. It is done, and the session stays where it is.
+        let here = resting.is_some() || self.current.is_none_or(|now| now == id);
         let did = (step.kind != StepKind::Do && done != Did::default()).then_some(done);
         self.end_step(id, StepState::Done, at, did);
         self.order.push(id);
-        if step.kind == StepKind::Set
+        // The bar has another weight on it now, so the sets to come do too.
+        if here
+            && step.kind == StepKind::Set
             && let Some(weight) = weight
             && step.amount.and_then(|a| a.weight_kg) != Some(weight)
         {
-            self.weigh_the_rest(step.exercise, weight);
+            for set in self.sets_to_come(step.exercise) {
+                set.weight_kg = Some(weight);
+            }
         }
         self.note_eased(step.exercise);
-        self.advance(id, at);
+        if here {
+            self.advance(id, at);
+        }
         true
     }
 
@@ -273,6 +320,7 @@ impl Sitting {
             }
         };
         let Some(place) = self.steps.iter().position(|s| s.id == id) else { return false };
+        let lifted = self.steps[place].did.as_ref().and_then(|d| d.weight_kg);
         // The breaks after it, up to the next step, are to come again.
         for i in place..self.steps.len() {
             if i > place && !self.steps[i].is_rest() {
@@ -283,10 +331,26 @@ impl Sitting {
             self.steps[i].did = None;
         }
         let step = self.steps[place].clone();
-        if step.kind == StepKind::Set
-            && let Some(weight) = step.amount.and_then(|a| a.weight_kg)
-        {
-            self.weigh_the_rest(step.exercise, weight);
+        if step.kind == StepKind::Set {
+            // The sets that took their weight from this one have their own
+            // again. One changed for today since keeps what it was changed to,
+            // and this one is to come like the rest, so it is changed too.
+            let asked = step.amount.and_then(|a| a.weight_kg);
+            if lifted != asked {
+                for set in self.sets_to_come(step.exercise) {
+                    if set.weight_kg == lifted {
+                        set.weight_kg = asked;
+                    }
+                }
+            }
+            let next = self.steps[place + 1..]
+                .iter()
+                .find(|s| s.exercise == step.exercise && s.kind == StepKind::Set && s.waiting())
+                .and_then(|s| s.amount);
+            if let Some(amount) = next {
+                self.steps[place].amount = Some(amount);
+                self.steps[place].seconds = amount.seconds;
+            }
         }
         self.note_eased(step.exercise);
         self.enter(id, at);
@@ -347,10 +411,14 @@ impl Sitting {
         true
     }
 
-    fn do_more(&mut self, seconds: i32, at: Timestamp) -> bool {
+    fn do_more(&mut self, seconds: i32, step: Option<u32>, at: Timestamp) -> bool {
+        if step.is_some() && step != self.current {
+            return false;
+        }
         let Some(clock) = self.clock.as_mut() else { return false };
         let from = if seconds > 0 { clock.ends_at.max(at) } else { clock.ends_at };
-        let ends = plus(from, i64::from(seconds)).max(at);
+        let longest = plus(clock.started_at, i64::from(MAX_STEP_SECONDS));
+        let ends = plus(from, i64::from(seconds)).min(longest).max(at);
         let whole = (ends.as_second() - clock.started_at.as_second()).max(1);
         clock.ends_at = ends;
         clock.seconds = u32::try_from(whole).unwrap_or(MAX_STEP_SECONDS).min(MAX_STEP_SECONDS);
@@ -442,17 +510,12 @@ impl Sitting {
 
     // ---- exercises ----------------------------------------------------------
 
-    /// The bar has another weight on it now, so the sets still to come do too.
-    fn weigh_the_rest(&mut self, exercise: Option<u32>, weight: f64) {
-        let Some(exercise) = exercise else { return };
-        for step in &mut self.steps {
-            if step.exercise == Some(exercise)
-                && step.waiting()
-                && let Some(amount) = step.amount.as_mut()
-            {
-                amount.weight_kg = Some(weight);
-            }
-        }
+    /// What the sets of an exercise still to come ask for.
+    fn sets_to_come(&mut self, exercise: Option<u32>) -> impl Iterator<Item = &mut Amount> {
+        self.steps
+            .iter_mut()
+            .filter(move |s| exercise.is_some() && s.exercise == exercise && s.waiting())
+            .filter_map(|s| s.amount.as_mut())
     }
 
     /// Whether the exercise is lighter, shorter or fewer than planned because
@@ -483,14 +546,21 @@ impl Sitting {
     }
 }
 
+/// A weight in kilograms or a distance in metres, when it is one that could be.
+pub(super) fn could_be(n: Option<f64>, max: f64) -> Option<f64> {
+    n.filter(|v| v.is_finite() && *v >= 0.0 && *v <= max)
+}
+
+pub(super) const MAX_KG: f64 = 2000.0;
+pub(super) const MAX_METRES: f64 = 1_000_000.0;
+
 /// What was said was done, held to numbers that could be.
 fn clean(did: Did) -> Did {
-    let number = |n: Option<f64>, max: f64| n.filter(|v| v.is_finite() && *v >= 0.0 && *v <= max);
     Did {
         reps: did.reps.map(|r| r.min(1000)),
-        weight_kg: number(did.weight_kg, 2000.0),
+        weight_kg: could_be(did.weight_kg, MAX_KG),
         seconds: did.seconds.map(|s| s.min(MAX_STEP_SECONDS)),
-        metres: number(did.metres, 1_000_000.0),
+        metres: could_be(did.metres, MAX_METRES),
         text: super::cut(&did.text, MAX_TEXT_CHARS),
         value: did.value.filter(|v| v.is_finite()),
     }

@@ -105,7 +105,6 @@ import type {
   LabTrend,
   Latest,
   ExerciseInfo,
-  ExerciseLog,
   Muscle,
   OwnExercise,
   TrainingRoutine,
@@ -1224,41 +1223,6 @@ class HealthState {
     this.logger = session
     this.#loggerGen++
     return session
-  }
-
-  /** Start from a routine: its exercises and sets are put in place as
-   *  placeholders (numbers filled, none marked done). */
-  async startSessionFromRoutine(routine: TrainingRoutine): Promise<Workout | null> {
-    if (!app.supportsHealth) return null
-    if (this.logger && (this.logger.exercises?.length ?? 0) > 0) await this.#loggerSettled()
-    const base =
-      this.logger && (this.logger.exercises?.length ?? 0) === 0
-        ? plainWorkout(this.logger)
-        : freshSession()
-    const exercises: ExerciseLog[] = []
-    for (const item of routine.items) {
-      const sets: WorkSet[] = []
-      for (let i = 0; i < Math.max(0, Math.floor(item.sets)); i++) {
-        sets.push({
-          reps: item.reps ?? null,
-          weightKg: item.weightKg ?? null,
-          seconds: item.seconds ?? null,
-          metres: null,
-          rpe: null,
-          kind: 'working',
-          doneAt: null,
-        })
-      }
-      if (sets.length === 0) continue
-      exercises.push({ exercise: item.exercise, name: item.name, sets, note: '' })
-    }
-    if (exercises.length === 0) return this.logger
-    base.name = routine.name
-    base.exercises = exercises
-    this.logger = base
-    this.#loggerGen++
-    this.sessionSummary = null
-    return this.#enqueueSession(() => {})
   }
 
   /** Close the logger without a summary. Every change is already saved. */

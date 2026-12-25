@@ -164,6 +164,7 @@ mod purpose;
 mod routines;
 mod screentime;
 mod search;
+mod sittings;
 mod skills;
 mod stocks;
 mod tasks;
@@ -1590,6 +1591,7 @@ fn all() -> &'static [Tool] {
             period_plans::TOOLS,
             notes::TOOLS,
             tasks::TOOLS,
+            sittings::TOOLS,
             time::TOOLS,
             calendar::TOOLS,
             library::TOOLS,

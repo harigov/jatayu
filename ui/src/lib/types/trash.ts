@@ -39,6 +39,7 @@ export type TrashKind =
   | 'practiceTopic'
   | 'practiceItem'
   | 'customCard'
+  | 'savedSession'
 
 /** One thing in Recently deleted, as the list shows it. */
 export interface TrashSummary {

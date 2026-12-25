@@ -383,6 +383,17 @@ export interface ExerciseLog {
   name: string
   sets: WorkSet[]
   note: string
+  /** What the day was planned at, for one done step by step. */
+  plan?: ExercisePlan
+}
+
+/** What an exercise was planned at, to hold what was lifted to. */
+export interface ExercisePlan {
+  sets: number
+  reps?: number
+  weightKg?: number
+  /** Made lighter on the day by choice, which is not a miss. */
+  eased?: boolean
 }
 
 export type Muscle =
@@ -437,6 +448,10 @@ export interface RoutineItem {
   reps?: number | null
   weightKg?: number | null
   seconds?: number | null
+  /** How long to rest between its sets; missing is the usual rest. */
+  restSeconds?: number | null
+  /** What goes on after a day when every rep was made. */
+  stepKg?: number | null
 }
 
 export interface TrainingRoutine {

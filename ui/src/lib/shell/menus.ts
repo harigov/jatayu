@@ -18,6 +18,7 @@ import { accounts } from '../accounts/accounts.svelte'
 import { addressList, guestsWithAddress, type Guest } from '../calendar/guests'
 import { notify } from '../ui/notify.svelte'
 import { calendar, DEFAULT_BLOCK_MINUTES, type Slot } from '../calendar/calendar.svelte'
+import { blockStart, eventStart } from '../calendar/start'
 import { panels } from '../ui/panels.svelte'
 import { matchPreset, presetsFor } from '../calendar/recurrence'
 import { library } from '../library/library.svelte'
@@ -25,6 +26,7 @@ import { reader } from '../reader/reader.svelte'
 import { tracking } from '../trackers/tracking.svelte'
 import { purpose, samePurpose } from '../goals/purpose.svelte'
 import { todo } from '../todo/todo.svelte'
+import { taskStart } from '../todo/start'
 import { addDays, minutesBetween, nextWeekday, offsetInDay, todayIso } from '../time'
 import { formatMinutes, friendlyDate } from '../format'
 import { MAX_STARS, fromStars, stars } from '../ui/rating'
@@ -35,7 +37,7 @@ import {
   TIME_SENSITIVE,
   shortDate,
 } from '../todo/labels'
-import { GOAL_STATUSES, ITEM_STATUSES, PRIORITIES, TASK_STATUSES } from '../types'
+import { GOAL_STATUSES, ITEM_STATUSES, PRIORITIES, TASK_STATUSES, isOpen } from '../types'
 import type {
   CalendarEvent,
   CalendarId,
@@ -237,6 +239,7 @@ export function taskMenu(task: Task, hooks: TaskMenuHooks): MenuItem[] {
   }
 
   return tidyMenu([
+    isOpen(task.status) && { icon: 'play', ...taskStart(task) },
     {
       label: done ? 'Mark as not done' : 'Mark as done',
       icon: done ? 'circle' : 'check',
@@ -496,11 +499,13 @@ export function blockMenu(block: TimeBlock): MenuItem[] {
       run: () => (calendar.selection = { kind: 'block', id: block.id }),
     },
     SEP,
-    {
-      label: 'Track time on this',
-      icon: 'play',
-      run: () => calendar.startTimer(block.subject, block.title),
-    },
+    block.kind === 'planned'
+      ? { icon: 'play', ...blockStart(block) }
+      : {
+          label: 'Track time on this',
+          icon: 'play',
+          run: () => calendar.startTimer(block.subject, block.title),
+        },
     SEP,
     // An hour's own purpose, overriding whatever it would inherit from its
     // task and that task's project. Mostly used on an adhoc block: the
@@ -615,6 +620,7 @@ export function eventMenu(event: CalendarEvent): MenuItem[] {
   // `copyGuestAddresses`.
   void accounts.load()
   const guests = eventGuests(event)
+  const start = eventStart(event.title)
   return tidyMenu([
     {
       label: 'Show details',
@@ -659,11 +665,13 @@ export function eventMenu(event: CalendarEvent): MenuItem[] {
           title: event.title,
         }),
     },
-    {
-      label: 'Track time on this',
-      icon: 'play',
-      run: () => calendar.startTimer({ type: 'adhoc' }, event.title),
-    },
+    start
+      ? { icon: 'play', ...start }
+      : {
+          label: 'Track time on this',
+          icon: 'play',
+          run: () => calendar.startTimer({ type: 'adhoc' }, event.title),
+        },
     SEP,
     cal && {
       label: `Hide “${cal.name}”`,
@@ -729,11 +737,13 @@ export function calendarTaskMenu(task: Task): MenuItem[] {
       hint: task.estimateMinutes ? formatMinutes(task.estimateMinutes) : undefined,
       run: () => calendar.scheduleNext(task.id),
     },
-    {
-      label: 'Track time on this',
-      icon: 'play',
-      run: () => calendar.startTimer({ type: 'task', id: task.id }, task.title),
-    },
+    isOpen(task.status)
+      ? { icon: 'play', ...taskStart(task) }
+      : {
+          label: 'Track time on this',
+          icon: 'play',
+          run: () => calendar.startTimer({ type: 'task', id: task.id }, task.title),
+        },
     SEP,
     app.canShow('todo') && {
       label: 'Open in Tasks',

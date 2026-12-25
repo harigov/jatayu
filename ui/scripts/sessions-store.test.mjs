@@ -1,0 +1,166 @@
+// Behaviour checks for `sessions.svelte.ts`, driven through the mock backend
+// (`mock-sessions.ts`): a press shows at once, what is pressed with no signal
+// is kept and sent, a sitting that has gone takes its presses with it, the
+// newer copy wins, and the lock forgets what the vault held.
+
+import assert from 'node:assert/strict'
+import { load, stubBrowser } from './harness.mjs'
+
+const stored = new Map()
+stubBrowser({
+  window: globalThis,
+  localStorage: {
+    getItem: (key) => stored.get(key) ?? null,
+    setItem: (key, value) => void stored.set(key, String(value)),
+    removeItem: (key) => void stored.delete(key),
+  },
+  matchMedia: true,
+  document: {
+    querySelector: () => null,
+    documentElement: {
+      style: { setProperty: () => {} },
+      classList: { toggle: () => {} },
+      setAttribute: () => {},
+      removeAttribute: () => {},
+    },
+    addEventListener: () => {},
+  },
+  location: new URL('http://localhost/?unlocked=1'),
+  createObjectURL: () => 'blob:stub',
+})
+Object.defineProperty(globalThis, 'navigator', {
+  value: { userAgent: 'node', language: 'en-US' },
+  configurable: true,
+})
+
+const {
+  modules: [sessionsModule, stateModule, apiModule, typesModule],
+  close,
+} = await load(
+  [
+    '/src/lib/sessions/sessions.svelte.ts',
+    '/src/lib/state.svelte.ts',
+    '/src/lib/api.ts',
+    '/src/lib/types.ts',
+  ],
+  { svelte: true },
+)
+const { sessions } = sessionsModule
+const { app } = stateModule
+const { api } = apiModule
+const { VaultError } = typesModule
+
+const UNSENT = 'jatayu.sessions.unsent'
+const unsent = () => JSON.parse(stored.get(UNSENT) ?? '[]')
+const tick = () => new Promise((r) => setTimeout(r, 20))
+/** The mock takes a moment to answer. */
+async function until(what, condition) {
+  for (let i = 0; i < 200; i++) {
+    if (condition()) return
+    await tick()
+  }
+  assert.fail(`never happened: ${what}`)
+}
+const set = (s, n) => s.steps.filter((step) => step.kind === 'set')[n]
+
+await app.start()
+assert.equal(app.screen, 'main', 'the mock vault should open unlocked')
+
+await sessions.refresh()
+const row = sessions.overview.saved.find((r) => r.name === 'Workout A')
+assert.ok(row, 'the seed has Workout A')
+
+const started = await sessions.start(row.from)
+assert.equal(sessions.place, 'now')
+assert.equal(sessions.front.id, started.id)
+await sessions.refresh()
+
+// ── a press shows before it has been answered ───────────────────────
+
+const act = api.actOnSitting
+let release
+api.actOnSitting = async (...args) => {
+  await new Promise((r) => (release = r))
+  return act(...args)
+}
+sessions.done()
+assert.equal(set(sessions.front, 0).state, 'done', 'at once')
+assert.equal(sessions.waiting, 1)
+release()
+await until('answered', () => sessions.waiting === 0)
+assert.equal(set(sessions.front, 0).state, 'done')
+
+// ── with no signal it is kept, and sent later ───────────────────────
+
+const unreachable = async () => {
+  throw new VaultError('unreachable', 'no signal')
+}
+api.actOnSitting = unreachable
+sessions.skip() // the rest
+sessions.done()
+await tick()
+assert.equal(set(sessions.front, 1).state, 'done')
+assert.equal(sessions.waiting, 2)
+assert.equal(unsent().length, 2, 'written down')
+
+// Words are never written down: they are sent or refused at once.
+await sessions.finish(7, 'Heavy going')
+await sessions.refresh()
+await tick()
+assert.ok(sessions.front, 'still under way')
+assert.equal(sessions.waiting, 2)
+assert.ok(!stored.get(UNSENT).includes('Heavy'))
+
+const batches = []
+api.actOnSitting = (id, acts) => {
+  batches.push(acts.length)
+  return act(id, acts)
+}
+sessions.done()
+await until('all sent', () => sessions.waiting === 0)
+assert.deepEqual(batches, [3], 'all that waited, in one call')
+assert.equal(stored.has(UNSENT), false)
+
+// ── the higher rev wins ─────────────────────────────────────────────
+
+const rev = sessions.front.rev
+const overview = api.sessionsOverview
+api.sessionsOverview = async () => {
+  const answer = await overview()
+  return { ...answer, open: answer.open.map((s) => ({ ...s, rev: 0, name: 'Stale' })) }
+}
+await sessions.refresh()
+assert.equal(sessions.front.rev, rev)
+assert.equal(sessions.front.name, 'Workout A')
+api.sessionsOverview = overview
+
+// ── the lock forgets what the vault held ────────────────────────────
+
+api.actOnSitting = unreachable
+sessions.skip()
+await tick()
+assert.equal(sessions.waiting, 1)
+await app.lock()
+assert.equal(sessions.open.length, 0)
+assert.equal(sessions.front, null)
+assert.equal(sessions.overview, null)
+assert.equal(sessions.waiting, 0)
+assert.equal(sessions.expanded, false)
+assert.equal(unsent().length, 1, 'what waits has no words in it, and is still to be sent')
+
+// ── one that has gone takes its presses with it ─────────────────────
+
+await app.unlock('jatayu')
+assert.equal(app.screen, 'main')
+api.actOnSitting = async () => {
+  throw new VaultError('not_found', 'gone')
+}
+await sessions.refresh()
+await until('dropped', () => unsent().length === 0)
+assert.equal(sessions.waiting, 0)
+
+// The lock stops the clock and the retry, so that nothing is left running.
+await app.lock()
+await close()
+console.log('sessions-store: all checks passed')
+process.exit(0)
