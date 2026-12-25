@@ -35,7 +35,7 @@ The reading goal fails when it depends on free time. Find the slots they already
 - A lunch break or a coffee, on a fixed day.
 - A weekend morning, if they like a longer read.
 
-Offer two slots and let them pick. Write the slot as sessions of the goal with `plan_sessions` for the first two weeks, each with its date and time and an item like `{what: "Read", target: "20 minutes of the current book"}`. Read them back the plan in one line, not as a timetable of ten items.
+Take the slot that fits best what they told you, and say they can have another. Write it as sessions of the goal with `plan_sessions` for the first two weeks, each with its date and time and an item like `{what: "Read", target: "20 minutes of the current book"}`. Read them back the plan in one line, not as a timetable of ten items.
 
 If a slot is missed, do not add a second slot to make up for it. Keep the usual one.
 

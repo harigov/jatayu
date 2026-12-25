@@ -15,3 +15,6 @@ pub const GUARD_UNAVAILABLE: &str =
 pub const HEALTH_UNAVAILABLE: &str = "Health data isn’t available on this device";
 pub const HEALTH_NOT_ALLOWED: &str = "Jatayu hasn’t asked Apple Health yet. Choose what it may read in Health, \
      under Sources";
+
+pub const CONTACTS_NOT_ALLOWED: &str = "Jatayu isn’t allowed to read this iPhone’s contacts. \
+     Allow it in the iPhone’s Settings, under Apps, Jatayu";

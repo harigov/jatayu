@@ -26,6 +26,7 @@ pub const USAGE_NOT_ALLOWED: &str = words::USAGE_NOT_ALLOWED;
 pub const GUARD_UNAVAILABLE: &str = words::GUARD_UNAVAILABLE;
 pub const HEALTH_UNAVAILABLE: &str = words::HEALTH_UNAVAILABLE;
 pub const HEALTH_NOT_ALLOWED: &str = words::HEALTH_NOT_ALLOWED;
+pub const CONTACTS_NOT_ALLOWED: &str = words::CONTACTS_NOT_ALLOWED;
 /// The computer's Jatayu is older than limits, so it hands over none, and
 /// the guard keeps the ones it was last given.
 pub const NO_LIMITS: &str = "The computer’s Jatayu is too old to hand over Screen time’s \

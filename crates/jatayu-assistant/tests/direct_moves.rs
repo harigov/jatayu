@@ -1,8 +1,9 @@
 //! What a run working unasked may move on its own -- the owner's own tasks
-//! and planned time blocks -- and which journals it may read, against a real
-//! vault. The rules are `direct_when` on `update_task`, `create_time_block`
-//! and `update_time_block`, and the journal gate in the journal tools; see
-//! `docs/plans/understanding.md`.
+//! planned time blocks and events nobody else is in -- and which journals it
+//! may read, against a real vault. The rules are `direct_when` on
+//! `update_task`, `create_time_block`, `update_time_block`, `create_event` and
+//! `update_event`, and the journal gate in the journal tools; see
+//! `docs/plans/understanding.md` and `docs/plans/doing-not-asking.md`.
 
 mod support;
 
@@ -455,7 +456,7 @@ fn a_quiet_sessions_time_is_not_moved_directly() {
 }
 
 #[test]
-fn plan_sessions_are_written_directly_and_moved_only_on_push() {
+fn plan_sessions_are_written_and_moved_directly_on_nudge_and_on_push() {
     let dir = tempfile::tempdir().unwrap();
     let v = vault(dir.path());
 
@@ -487,7 +488,8 @@ fn plan_sessions_are_written_directly_and_moved_only_on_push() {
         json!({ "task_id": session_id, "due_date": "2030-06-05" }),
     )
     .unwrap();
-    assert_eq!(out["action"], "proposed", "a plan session waits for Push: {out}");
+    assert_eq!(out["action"], "updated", "it wrote the session, so it may move it: {out}");
+    assert_eq!(schedule_changes(&v, nudge_id), 3, "and the person can see that it did");
 
     let push = a_goal(&v, "Push goal", Attention::Push);
     let (push_run, push_id) = a_run();
@@ -535,6 +537,61 @@ fn plan_sessions_refuse_more_than_the_run_can_move() {
     )
     .unwrap_err();
     assert!(err.contains(&MAX_DIRECT_MOVES.to_string()), "{err}");
+}
+
+// ---- events -----------------------------------------------------------------
+
+#[test]
+fn an_event_nobody_else_is_in_is_made_directly_and_logged() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let (drafting, run_id) = a_run();
+
+    let out = call(
+        &v,
+        &drafting,
+        "create_event",
+        json!({ "title": "Dentist", "date": DAY, "start_time": "15:00",
+                "why": "the only free hour that week" }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "created", "{out}");
+    let changes = v.changes(&ChangeQuery { run_id: Some(run_id), ..Default::default() }).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].area, ChangeArea::Schedule);
+    assert_eq!(changes[0].summary, "Added \u{201c}Dentist\u{201d} on Monday 3 June at 15:00");
+    assert_eq!(changes[0].why, "the only free hour that week");
+
+    v.undo_change(changes[0].id).unwrap();
+    assert!(v.blocks(&Default::default()).unwrap().is_empty(), "undone, it is gone");
+}
+
+#[test]
+fn an_event_with_guests_or_that_repeats_or_is_over_is_left_to_the_person() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let (drafting, run_id) = a_run();
+    let event = |more: Value| {
+        let mut args = json!({ "title": "Lunch", "date": DAY, "start_time": "12:00" });
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        call(&v, &drafting, "create_event", args)
+    };
+    for more in [
+        json!({ "attendees": ["sam@example.com"] }),
+        json!({ "repeat": { "frequency": "weekly" } }),
+        json!({ "date": "2026-01-05" }),
+    ] {
+        let err = event(more.clone()).unwrap_err();
+        assert!(err.contains("one-off event with nobody else in it"), "{more}: {err}");
+    }
+    assert_eq!(schedule_changes(&v, run_id), 0);
+    assert!(v.blocks(&Default::default()).unwrap().is_empty());
+
+    // The twelve are shared with every other move of the run.
+    for i in 0..MAX_DIRECT_MOVES {
+        event(json!({ "title": format!("Lunch {i}") })).unwrap();
+    }
+    assert!(event(json!({})).unwrap_err().contains("12 changes in one run"));
 }
 
 // ---- journals ---------------------------------------------------------------

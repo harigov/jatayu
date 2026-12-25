@@ -17,7 +17,10 @@
 //!   and sent to the Health app as a source of the phone's own (`health`).
 //! - **The calendars already on the phone** (iPhone), those the person ticked,
 //!   sent to the Calendar when something on one changed (`calendars`, and the
-//!   sync's last step).
+//!   sync's next step).
+//! - **The people already on the phone**, sent to the Contacts shelf when the
+//!   person turned that on and one of them changed (`contacts`, and the sync's
+//!   last step).
 //!
 //! Only Rust talks to the computer, over the connection the app already holds
 //! ([`crate::remote`]): no second HTTP client, and no copy of the token or the
@@ -35,11 +38,13 @@
 //!
 //! The parts, one file each: `config` is the settings file, `beats` cuts
 //! usage into heartbeats, `health` cuts a health read into calls, `calendars`
-//! is which of the phone's calendars were chosen, `status`
+//! is which of the phone's calendars were chosen, `contacts`
+//! whether its contacts are sent, `status`
 //! is what the settings page shows, `notify` is the rules for the phone's
 //! notifications, and on the phone alone `sync` is the
 //! sync, `commands` the settings page's way in, `calendars_shell` the
-//! calendars' commands and their step of the sync, `badge` the icon's number,
+//! calendars' commands and their step of the sync, `contacts_shell` the same for
+//! the contacts, `badge` the icon's number,
 //! `notify_shell` the notifications' commands and their registration with the
 //! computer, `calls` answering and ending the calls that ring the phone
 //! natively, `keyboard` the phone's keyboard kept connected to the computer,
@@ -55,6 +60,7 @@
 pub(crate) mod beats;
 pub(crate) mod calendars;
 pub(crate) mod config;
+pub(crate) mod contacts;
 pub(crate) mod health;
 pub(crate) mod notify;
 pub(crate) mod plan;
@@ -71,6 +77,8 @@ pub(crate) mod calendars_shell;
 pub(crate) mod calls;
 #[cfg(mobile)]
 pub(crate) mod commands;
+#[cfg(mobile)]
+pub(crate) mod contacts_shell;
 #[cfg(all(mobile, target_os = "android"))]
 pub(crate) mod folders;
 #[cfg(mobile)]

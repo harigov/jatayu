@@ -131,6 +131,7 @@ pub mod note;
 pub mod notice;
 pub mod packstore;
 pub mod period_plan;
+pub mod phonebook;
 pub mod plan;
 pub mod practice;
 pub mod profile;

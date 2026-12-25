@@ -34,9 +34,13 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
+mod address;
+mod asking;
 mod route;
 mod sources;
 mod words;
+pub use address::{CHANGES, RECENT, address_for_key, app_address, chat_address, item_address};
+pub use asking::{ask_title, question_title};
 pub use route::{
     Hold, PersonNow, Plan, auto_channel, end_of_day, matching_named_request, matching_request,
     next_escalation, phone_channel, plan, request_ends, tonight, urgency_of,
@@ -446,6 +450,10 @@ pub struct Notice {
     /// The conversation it belongs to, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation: Option<ConversationId>,
+    /// Where a tap on it goes, when that is neither its conversation nor what
+    /// its key names: an address of the app's own, see [`Notice::address`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens: Option<String>,
     /// Delivered by today's own path, which the router only records.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub legacy: bool,
@@ -488,6 +496,7 @@ impl Notice {
             answer: None,
             job: None,
             conversation: None,
+            opens: None,
             legacy: false,
             held: false,
             seen: false,
@@ -533,6 +542,12 @@ impl Notice {
 
     pub fn with_conversation(mut self, conversation: Option<ConversationId>) -> Self {
         self.conversation = conversation;
+        self
+    }
+
+    /// Where a tap on it goes: one of [`address_for_key`]'s addresses.
+    pub fn with_opens(mut self, address: impl Into<String>) -> Self {
+        self.opens = Some(address.into());
         self
     }
 

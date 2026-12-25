@@ -43,11 +43,12 @@ pub enum Attention {
     #[default]
     Quiet,
     /// Writes sessions that follow the plan the person approved, reminds,
-    /// and proposes moves and plan changes for them to accept. The default
-    /// for a new goal.
+    /// and moves a session that will not happen to a time that fits, saying
+    /// so afterwards. Changes to the plan are proposed for them to accept.
+    /// The default for a new goal.
     Nudge,
-    /// "Hold me to it": also moves sessions and their blocks on its own and
-    /// chases when they slip. Strategy still needs the person.
+    /// "Hold me to it": also chases when sessions slip. Strategy still needs
+    /// the person.
     Push,
 }
 

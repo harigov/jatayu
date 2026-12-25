@@ -1,0 +1,232 @@
+[
+  {
+    "key": "notice:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": null,
+    "address": "/?notice=0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "mail:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "mail",
+    "address": "/?app=mail&item=message%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "mail-new:0193a1b2-7c00-7000-8000-0000000000c1:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "mail",
+    "address": "/?app=mail"
+  },
+  {
+    "key": "mail-send:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "mail",
+    "address": "/?app=mail&item=draft%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "mail-deadline:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "tasks",
+    "address": "/?app=todo&item=0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "reminder:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "tasks",
+    "address": "/?app=todo&item=0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "deadline:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "tasks",
+    "address": "/?app=todo&item=0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "event-new:0193a1b2-7c00-7000-8000-0000000000c1:abc@google.com",
+    "domain": "calendars",
+    "address": "/?app=calendar&item=uid%3A0193a1b2-7c00-7000-8000-0000000000c1%3Aabc%40google.com"
+  },
+  {
+    "key": "event-soon:0193a1b2-7c00-7000-8000-0000000000c1:href/a b#2026-12-25T10:00",
+    "domain": "calendars",
+    "address": "/?app=calendar&item=uid%3A0193a1b2-7c00-7000-8000-0000000000c1%3Ahref%2Fa%20b%232026-12-25T10%3A00"
+  },
+  {
+    "key": "event-soon:several",
+    "domain": "calendars",
+    "address": "/?app=calendar"
+  },
+  {
+    "key": "calendar-new:0193a1b2-7c00-7000-8000-0000000000c1",
+    "domain": "calendars",
+    "address": "/?app=calendar"
+  },
+  {
+    "key": "calendars:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "calendars",
+    "address": "/?app=calendar"
+  },
+  {
+    "key": "feed:0193a1b2-7c00-7000-8000-0000000000c1",
+    "domain": "calendars",
+    "address": "/?app=calendar"
+  },
+  {
+    "key": "dose:0193a1b2-7c00-7000-8000-000000000001:1764774000",
+    "domain": "health",
+    "address": "/?app=health&item=medications"
+  },
+  {
+    "key": "body-checkin:0193a1b2-7c00-7000-8000-000000000001:4",
+    "domain": "health",
+    "address": "/?app=health&item=body"
+  },
+  {
+    "key": "health-stale:0193a1b2-7c00-7000-8000-000000000001:2026-11-15",
+    "domain": "health",
+    "address": "/?app=health&item=sources"
+  },
+  {
+    "key": "health-connector-0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "health",
+    "address": "/?app=health&item=sources"
+  },
+  {
+    "key": "meeting:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "meetings",
+    "address": "/?app=notes&item=recording%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "meeting-expiry:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "meetings",
+    "address": "/?app=notes&item=recording%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "practice:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "practice",
+    "address": "/?app=practice&item=0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "news:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "news",
+    "address": "/?app=feed&item=source%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "money:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "money",
+    "address": "/?app=money&item=accounts"
+  },
+  {
+    "key": "money:subscription:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "money",
+    "address": "/?app=money&item=subscriptions"
+  },
+  {
+    "key": "money:subscription:more",
+    "domain": "money",
+    "address": "/?app=money&item=subscriptions"
+  },
+  {
+    "key": "money:stock:0193a1b2-7c00-7000-8000-000000000001:level:120",
+    "domain": "money",
+    "address": "/?app=money&item=stock%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "money:prices-key",
+    "domain": "money",
+    "address": "/?settings=money"
+  },
+  {
+    "key": "job:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "agent",
+    "address": "/?app=assistant&item=job%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "update:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "agent",
+    "address": "/?app=assistant&item=job%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "update:Watch: CI on PR 412",
+    "domain": "agent",
+    "address": "/?app=assistant"
+  },
+  {
+    "key": "routine:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "agent",
+    "address": "/?app=assistant&item=routine%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "routine:0193a1b2-7c00-7000-8000-000000000001:subject-1",
+    "domain": "agent",
+    "address": "/?app=assistant&item=routine%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
+    "key": "schedule:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "tasks",
+    "address": "/?settings=activity&part=changes"
+  },
+  {
+    "key": "account:0193a1b2-7c00-7000-8000-000000000001:sign-in",
+    "domain": "accounts",
+    "address": "/?settings=accounts"
+  },
+  {
+    "key": "account:0193a1b2-7c00-7000-8000-000000000001:mail",
+    "domain": "mail",
+    "address": "/?settings=accounts"
+  },
+  {
+    "key": "backup",
+    "domain": null,
+    "address": "/?settings=backup"
+  },
+  {
+    "key": "app-version",
+    "domain": null,
+    "address": "/?settings=general"
+  },
+  {
+    "key": "browser-extension",
+    "domain": null,
+    "address": "/?settings=connections"
+  },
+  {
+    "key": "timer:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": null,
+    "address": null
+  },
+  {
+    "key": "remote:unreachable",
+    "domain": null,
+    "address": null
+  },
+  {
+    "key": "helpers:paseo:agent-1:request-1",
+    "domain": "agent",
+    "address": null
+  },
+  {
+    "key": "question:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "all",
+    "address": null
+  },
+  {
+    "key": "contact:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "agent",
+    "address": null
+  },
+  {
+    "key": null,
+    "domain": "news",
+    "address": "/?app=feed"
+  },
+  {
+    "key": null,
+    "domain": "meetings",
+    "address": "/?app=notes"
+  },
+  {
+    "key": "brand-new:1",
+    "domain": "tasks",
+    "address": "/?app=todo"
+  },
+  {
+    "key": null,
+    "domain": null,
+    "address": null
+  }
+]

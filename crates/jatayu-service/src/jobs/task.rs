@@ -275,7 +275,9 @@ pub(crate) async fn deliver(
         let mut desktop = route.desktop();
         let phoned = route.phone() && {
             let quiet = service.quiet_now().await;
-            service.tell_phone(&notification(&job), job.conversation_id, quiet).await
+            // No chat: the job's own transcript is not one they asked in, and
+            // the key opens the job, where the result is.
+            service.tell_phone(&notification(&job), None, quiet).await
         };
         if route.phone() && !phoned {
             tracing::info!(job = %job.id, "a task's result went to the desktop instead");

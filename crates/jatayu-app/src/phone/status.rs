@@ -115,6 +115,8 @@ pub(crate) fn said(error: &CommandError) -> String {
     match error.code.as_str() {
         codes::LOCKED => "The vault on the computer is locked".to_string(),
         codes::NO_VAULT => "The computer has no vault open".to_string(),
+        // A computer from before there was such a thing to send.
+        codes::UNKNOWN_COMMAND => "Update Jatayu on your computer first".to_string(),
         _ => capitalised(error.message.trim())
             .unwrap_or_else(|| "The computer didn’t say what went wrong".to_string()),
     }

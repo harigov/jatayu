@@ -23,7 +23,8 @@ import org.json.JSONObject
  *
  * A tap starts the app's launcher activity with the address as an extra; the
  * plugin hands it to [opened] from `onNewIntent`, and from the intent that
- * started the app. It is kept until the shell takes it. The Answer button of a
+ * started the app. It is kept until the shell takes it. A notification posted
+ * with no address opens the recent ones ([RECENT]). The Answer button of a
  * ringing call starts the app the same way, with the call id as an extra
  * instead ([Ringer]).
  */
@@ -64,7 +65,7 @@ class Notifications(private val context: Context) {
     // Single top, so a running app is told (`onNewIntent`) rather than only
     // brought to the front.
     launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-    if (url != null) launch.putExtra(EXTRA_URL, url)
+    launch.putExtra(EXTRA_URL, url ?: RECENT)
     return PendingIntent.getActivity(
       context,
       id.hashCode(),
@@ -135,6 +136,13 @@ class Notifications(private val context: Context) {
 
     /** The intent extra a tap carries the address in. */
     const val EXTRA_URL = "jatayu.notification.url"
+
+    /**
+     * The list of recent notifications, `jatayu_core::notice::address::RECENT`:
+     * where a tap goes when there is nothing better, so that none opens the app
+     * on whatever was there before.
+     */
+    const val RECENT = "/?settings=activity&part=recent"
 
     /** `{ url }`, the key written even when there is none. */
     fun answer(url: String?): JSObject = JSObject().put("url", url ?: JSONObject.NULL)

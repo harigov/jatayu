@@ -656,6 +656,7 @@ fn refresh(older: &mut Notice, newer: Notice) -> bool {
     older.expires_at = newer.expires_at.or(older.expires_at);
     older.job = older.job.or(newer.job);
     older.conversation = older.conversation.or(newer.conversation);
+    older.opens = newer.opens.or(older.opens.take());
     if older.domain != newer.domain {
         older.domain = Some("all".to_string());
     }
@@ -725,6 +726,7 @@ fn merge(older: &mut Notice, newer: Notice, newer_via_sink: bool) {
     base.urgency = base.urgency.max(other.urgency);
     base.job = base.job.or(other.job);
     base.conversation = base.conversation.or(other.conversation);
+    base.opens = base.opens.or(other.opens);
     base.deadline = base.deadline.or(other.deadline);
     base.expires_at = base.expires_at.or(other.expires_at);
     // Two readings of who may see it: the narrower, which is only a reader

@@ -12,7 +12,7 @@ use jatayu_core::board::custom::CustomCard;
 use jatayu_core::brief::{BriefBook, BriefTap};
 use jatayu_core::calendar::Event;
 use jatayu_core::crypto::{AeadCipher, Cipher, NullCipher, SecretKey};
-use jatayu_core::id::{AccountId, MailMessageId, TemplateId, ThreadId, TranscriptId};
+use jatayu_core::id::{AccountId, ItemId, MailMessageId, TemplateId, ThreadId, TranscriptId};
 use jatayu_core::mail::{Address, CategorySource, Mailbox, MailboxRole, Message, MessageFlags};
 use jatayu_core::measure::{Observation, ObservationQuery, ObservedValue, Origin, Projection};
 use jatayu_core::meeting::{
@@ -21,11 +21,13 @@ use jatayu_core::meeting::{
 use jatayu_core::model::Entry;
 use jatayu_core::note::Note;
 use jatayu_core::packstore::{PackRef, run_pack_store_suite};
+use jatayu_core::phonebook::{PhoneBook, Remembered};
 use jatayu_core::search::SearchScope;
 use jatayu_core::sitting::{SavedSession, SavedStep, SessionLook};
 use jatayu_core::store::BackendRegistry;
 use jatayu_core::store::calendars::{CalendarStore, EventQuery};
 use jatayu_core::store::conformance;
+use jatayu_core::store::library::LibraryStore;
 use jatayu_core::store::mail::{IngestMessage, MailStore, ThreadFilter};
 use jatayu_core::store::meetings::MeetingStore;
 use jatayu_core::store::notes::NoteStore;
@@ -836,6 +838,38 @@ fn a_version_14_database_steps_up_and_gains_the_video_book() {
     // Opening it again is not another step.
     let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
     assert_eq!(store.video_book().unwrap(), book);
+}
+
+#[test]
+fn a_version_15_database_steps_up_and_gains_the_phone_book() {
+    // A vault made by a build before a phone's contacts: every table but theirs.
+    let dir = tempfile::tempdir().unwrap();
+    let card = CustomCard::new("Quote", "2026-11-15T08:00:00Z".parse().unwrap());
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    store.put_custom_card(&card).unwrap();
+    drop(store);
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE phone_book;").unwrap();
+        db.pragma_update(None, "user_version", 15i64).unwrap();
+    }
+
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    let v =
+        raw(dir.path()).pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    assert_eq!(store.custom_cards().unwrap(), [card]);
+    assert_eq!(store.phone_book().unwrap(), PhoneBook::default());
+    let mut book = PhoneBook::default();
+    let last =
+        Remembered { item: ItemId::new(), name: "Asha Rao".into(), facts: Default::default() };
+    book.contacts.insert("c1".into(), last);
+    store.put_phone_book(&book).unwrap();
+    drop(store);
+
+    // Opening it again is not another step.
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    assert_eq!(store.phone_book().unwrap(), book);
 }
 
 #[test]

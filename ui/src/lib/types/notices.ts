@@ -20,6 +20,9 @@ export interface ShellNotification {
   body?: string | null
   /** Identity for a condition that recurs; replaces rather than stacks. */
   key?: string | null
+  /** Where a tap goes in the app, for the notification this page posts. An
+   *  address `openedBy` reads; none from an older computer. */
+  opens?: string | null
   /** The body is not for a lock screen. */
   private?: boolean
   /** What the notice is about, structured, for the panel in the corner of
@@ -293,6 +296,9 @@ export interface Notice {
   answer?: NoticeAnswered | null
   job?: JobId | null
   conversation?: ConversationId | null
+  /** Where a tap on it goes, when its source says: an address of the page's
+   *  own (`open-address.ts`). */
+  opens?: string | null
   /** Delivered by today's own path; the router only recorded it. */
   legacy?: boolean
   /** Waiting for a batch, the brief, or their return. */

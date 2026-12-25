@@ -1,12 +1,14 @@
 import type { Push } from './assistant-day'
-import type { Recurrence } from './calendar'
+import type { EventDraft, EventScope, Recurrence } from './calendar'
 import type { ContentRef } from './feed'
 import type { FileId } from './files'
 import type { GrowthSettings } from './growth'
 import type {
   BlobId,
+  CalendarId,
   ChangeId,
   ConversationId,
+  EventId,
   JobId,
   JournalId,
   MemoryId,
@@ -659,10 +661,24 @@ export interface AssistantChange {
   before?: ChangeBefore[]
   created?: ChangeRecord[]
   after?: ChangeStamp[]
+  /** What it did to an event on an account's calendar. */
+  event?: EventChange | null
   undoneAt?: string | null
 }
 
-export type ChangeRecordKind = 'memory' | 'memoryTopic' | 'task' | 'block' | 'note' | 'goal'
+/** An event as it was and as it was left: what an undo compares with what is
+ *  on its server now, and puts back. */
+export interface EventChange {
+  calendarId: CalendarId
+  eventId?: EventId | null
+  /** Null for one it made. */
+  before?: EventDraft | null
+  after: EventDraft
+  scope: EventScope
+}
+
+export type ChangeRecordKind =
+  'memory' | 'memoryTopic' | 'task' | 'block' | 'note' | 'goal' | 'event'
 
 export type ChangeRecord = { kind: ChangeRecordKind; id: string }
 

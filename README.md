@@ -1253,7 +1253,7 @@ service uses it.
 | `jatayu-focus` | Focused app, idle time and screen lock on Windows, macOS, X11, wlroots and KDE |
 | `jatayu-apple-speech` | The speech recogniser and voices macOS and iOS come with, through a small Swift package |
 | `jatayu-app` | The Tauri shell: window, tray, media, audio, panel, hotkeys. Not a default member |
-| `jatayu-phone` | A Tauri plugin (Kotlin and Swift) for phone usage, the focus guard and health data. Android and iOS only |
+| `jatayu-phone` | A Tauri plugin (Kotlin and Swift) for phone usage, the focus guard, health data and contacts. Android and iOS only |
 | `jatayu-sources` | The contract a source of health data is written to |
 | `jatayu-source-libre` | FreeStyle Libre, as one of those sources |
 | `jatayu-relay` | The push relay, a small server of its own (`docs/relay.md`) |

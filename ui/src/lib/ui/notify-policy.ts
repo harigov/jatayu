@@ -53,6 +53,9 @@ export interface NotifySpec {
    * replaces the one already on screen rather than stacking beneath it.
    */
   key?: string
+  /** Where a tap goes on the system's own notification, when the key does not
+   *  say: an address `openedBy` reads. */
+  opens?: string
   /** The body is not for a lock screen whose person wants it careful. */
   private?: boolean
   /** One button on the toast. Kept singular on purpose: a toast is not a dialog. */
@@ -77,6 +80,7 @@ export interface Toast {
   body: string | null
   timeout: number | null
   key: string | null
+  opens: string | null
   private: boolean
   action: NotifyAction | null
 }
@@ -175,6 +179,7 @@ export function toToast(spec: NotifySpec, id: number): Toast {
     body: spec.body ?? null,
     timeout: spec.timeout === undefined ? DWELL[level] : spec.timeout,
     key: spec.key ?? null,
+    opens: spec.opens ?? null,
     private: spec.private ?? false,
     action: spec.action ?? null,
   }

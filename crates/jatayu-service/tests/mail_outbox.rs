@@ -2024,6 +2024,23 @@ fn draft_copy(
     id
 }
 
+/// A notice about new mail names the message, however old it is by the time it
+/// is tapped; what is opened is its conversation.
+#[tokio::test]
+async fn a_message_says_which_conversation_it_is_in() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    let thread = seed_message(&svc, account, inbox, 1);
+    seed_message(&svc, account, inbox, 2);
+    let (_, messages) = svc.get().unwrap().thread(thread).unwrap();
+
+    let id = json!({ "id": messages[0].id.to_string() });
+    assert_eq!(call(&svc, "thread_of_message", id).await, json!(thread.to_string()));
+    let gone = json!({ "id": MailMessageId::new().to_string() });
+    assert_eq!(fails(&svc, "thread_of_message", gone).await.code, codes::NOT_FOUND);
+}
+
 /// Drafts are cards, not mail. Two drafts no draft of this app's claims -- a
 /// phone's and the web's, say -- are two cards, never one, so deleting or
 /// editing one never touches the other. A copy flagged `\Deleted` is shown in

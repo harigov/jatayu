@@ -175,8 +175,9 @@ impl Asker for RecordingAsker {
         } else {
             format!("Choices: {}", choices.join("; "))
         };
-        let open =
-            OpenQuestion::raise(&self.service, &self.asks_as, &question, &detail, &id, &[sent]);
+        let title = jatayu_core::notice::question_title(&self.asks_as);
+        let line = jatayu_core::notice::plain(&question);
+        let open = OpenQuestion::record(&self.service, &title, &line, &detail, None, &id, &[sent]);
         let asked = self.inner.ask(question, choices);
         Box::pin(async move {
             let answer = asked.await;

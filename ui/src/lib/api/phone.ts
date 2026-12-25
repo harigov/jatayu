@@ -4,6 +4,7 @@ import type {
   KeyboardStatus,
   PhoneCall,
   PhoneCalendars,
+  PhoneContactsStatus,
   PhoneFeatureName,
   PhoneNotify,
   PhonePermission,
@@ -44,6 +45,15 @@ export const phoneApi = {
   /** iPhone: read these calendars from now on, and no others. */
   phoneCalendarsChoose: (ids: string[]) =>
     invoke<PhoneCalendars>('phone_calendars_choose', { ids }),
+  /** The contacts already on this phone: whether they are added to Contacts.
+   *  Asks the person nothing. */
+  phoneContacts: () => invoke<PhoneContactsStatus>('phone_contacts'),
+  /** Show the system's question about contacts. */
+  phoneContactsAllow: () => invoke<PhoneContactsStatus>('phone_contacts_allow'),
+  /** Add them from now on, or stop; `remove` also takes out the cards nobody
+   *  has touched. */
+  phoneContactsKeep: (on: boolean, remove: boolean) =>
+    invoke<PhoneContactsStatus>('phone_contacts_keep', { on, remove }),
   /** Read the QR code another computer shows -- its pairing or invitation
    *  link -- with the camera. Null when the person backed out. */
   phoneScanCode: () => invoke<string | null>('phone_scan_code'),

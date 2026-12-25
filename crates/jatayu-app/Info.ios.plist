@@ -22,6 +22,10 @@
   The app never writes to Health, but App Store Connect refuses an upload
   with the HealthKit entitlement and no NSHealthUpdateUsageDescription
   (error 90683), so it is here too, saying so.
+  Contacts: read only, and only once the person turns it on in Settings, to
+  add the people in them to their Contacts in Jatayu
+  (docs/plans/phone-contacts.md). iOS kills the app that asks without
+  NSContactsUsageDescription.
   App lock: Face ID, when turned on in Settings, checks it is the owner
   before the app opens (docs/plans/app-lock.md). The system asks for it with
   NSFaceIDUsageDescription, and iOS kills the app that asks without it.
@@ -41,6 +45,8 @@
   <string>Jatayu reads the calendars you choose and shows their events in your own calendar. It never changes them. What it reads goes only into your vault, on this iPhone or on your computer.</string>
   <key>NSCalendarsUsageDescription</key>
   <string>Jatayu reads the calendars you choose and shows their events in your own calendar. It never changes them. What it reads goes only into your vault, on this iPhone or on your computer.</string>
+  <key>NSContactsUsageDescription</key>
+  <string>Jatayu reads the contacts you allow and adds the people in them to your Contacts in Jatayu. It never changes them. What it reads goes only into your vault, on this iPhone or on your computer.</string>
   <key>NSCameraUsageDescription</key>
   <string>Jatayu uses the camera only when you take a photo to add to an entry, a note, Health or Files, or scan the code on your computer to connect to it.</string>
   <key>NSPhotoLibraryUsageDescription</key>

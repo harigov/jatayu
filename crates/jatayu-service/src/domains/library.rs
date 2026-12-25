@@ -19,6 +19,7 @@ use crate::covers;
 use crate::ctx::{Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::extract::queue::{Priority, Subject, ask};
+use crate::phonecontacts::{self, RecordPhoneContacts};
 use crate::service::{Service, blocking};
 use crate::websearch;
 use jatayu_core::documents::{DocFormat, Reading};
@@ -619,6 +620,22 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: ItemFromFile, returns: "Item",
         signature: &[("file", "FileId", true), ("kindId", "KindId", false)],
         run: create_item_from_file,
+    },
+    command! {
+        name: "record_phone_contacts", scope: Library, effect: Write,
+        change: Item / Updated,
+        // The phone sends what changed on its own timer, as it does its
+        // calendars: nobody is at the vault for it.
+        idle: true,
+        args: RecordPhoneContacts, returns: "PhoneContactsReport",
+        signature: &[("contacts", "PhoneContact[]", true)],
+        run: phonecontacts::record,
+    },
+    command! {
+        name: "remove_phone_contacts", scope: Library, effect: Destructive,
+        change: Item / Deleted,
+        args: Nothing, returns: "RemovedContacts", signature: &[],
+        run: phonecontacts::remove,
     },
     command! {
         name: "list_kinds", scope: Library, effect: Read,

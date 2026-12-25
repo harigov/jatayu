@@ -85,6 +85,30 @@ const { applierFor } = liveApplyModule
 await app.start()
 assert.equal(app.screen, 'main', 'the mock vault should open unlocked')
 
+// ── a message a notification names, before Mail has been looked at ───
+
+// Its first list is still on the way when the message opens, and goes up
+// behind it: tapping one used to land on the Inbox with nothing open.
+{
+  const [account] = (await mailApi.listAccounts()).filter((a) => a.services.mail)
+  const inbox = (await mailApi.listMailboxes(account.id)).find((m) => m.role === 'inbox')
+  const oldest = (await mailApi.listThreads(inbox.id, undefined, null, 500)).threads.at(-1)
+  const id = await mailApi.threadOfMessage((await mailApi.getThread(oldest.id)).messages[0].id)
+  assert.equal(id, oldest.id, 'a message says which conversation it is in')
+  await assert.rejects(mailApi.threadOfMessage('gone'), { code: 'not_found' })
+
+  const first = mail.start()
+  await mail.openThreadById(id)
+  await first
+  assert.equal(mail.selectedThread, id)
+  assert.equal(mail.openThread?.thread.id, id, 'and stays open when the list lands')
+  assert.ok(mail.selectedMailbox && mail.threads.length > 0, 'over the inbox it is read from')
+
+  // The list picked by hand still closes it.
+  await mail.selectMailbox(mail.selectedMailbox)
+  assert.equal(mail.openThread, null)
+}
+
 // ── start / refresh ──────────────────────────────────────────────────
 
 await mail.start()
