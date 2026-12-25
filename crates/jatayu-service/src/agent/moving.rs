@@ -5,20 +5,24 @@
 //! asking twice ([`ConfirmGate::approved_by_words`](super::ConfirmGate)). Other
 //! people's words are always about by then -- finding the event reads the
 //! calendar, and an event's title may be its organiser's -- so what a model
-//! wants to move is not enough: it has to be what the person's own sentence
+//! wants to move is not enough: it has to be what the person's own message
 //! says, read here without a model.
 //!
 //! The rule is narrow on purpose, since not meeting it costs one tap:
 //!
-//! - the sentence is a request to move something, from its first word on
-//!   ("can you move ...", "please push ..."): "remind me to push the deck
-//!   before lunch with Sam" is not;
-//! - what it moves is what comes before the first "to", "before", "until" or
-//!   the like: in "move my gym session to after lunch with Sam", the gym;
+//! - the message is a request to move something from its first word on ("can
+//!   you move ...", "yes, please push ..."). In "tell Pat yes, I can move the
+//!   review" and "remind me to push the deck before lunch with Sam" the move is
+//!   part of something else;
+//! - what it moves is everything up to when it goes to: in "move my gym session
+//!   to after lunch with Sam", the gym; in "move the dinner for Priya's birthday
+//!   to Saturday", all of "the dinner for Priya's birthday";
 //! - every word of that which could tell one event from another is in this
-//!   event's title or the name of somebody in it, and there is at least one;
-//! - no other event coming up is called by all of them as well. A series is
-//!   its next occurrence, unless the sentence says which day.
+//!   event's title or the name of somebody in it. One that could be a day or a
+//!   number ("lunch with June", "the 5 pm sync") has to be there too, and is not
+//!   enough to tell it from another;
+//! - no other event coming up is called by those words as well. A series is its
+//!   next time, unless the message says which day.
 
 use std::collections::HashSet;
 
@@ -39,13 +43,13 @@ const MAX_WORDS: usize = 60;
 const MOVING: &[&str] = &["reschedule", "move", "push", "shift", "postpone", "delay", "change"];
 
 /// What may come before the verb in a request: "yes, can you please", "I need
-/// you to". Anything else in front makes the sentence about something else.
+/// you to". Anything else in front makes the message about something else.
 #[rustfmt::skip]
 const ASKING: &[&str] = &[
     "can", "could", "would", "will", "you", "we", "i", "i'd", "me", "to", "need", "want", "like",
     "let's", "lets", "please", "just", "yes", "yeah", "yep", "ok", "okay", "sure", "great", "hey",
-    "hi", "hello", "jatayu", "also", "then", "so", "now", "actually", "and", "or", "maybe", "go",
-    "ahead", "try", "help",
+    "hi", "hello", "jatayu", "also", "then", "so", "now", "actually", "and", "maybe", "go",
+    "ahead", "try", "help", "thanks",
 ];
 
 /// The same, for the assistant offering: "Shall I", "Do you want me to". It
@@ -56,42 +60,101 @@ const OFFERING: &[&str] = &[
     "want", "like", "so", "ok", "okay", "then",
 ];
 
-/// Where what is moved ends, and where to, or why, begins.
+/// Words that take a request back, or put something in its way.
 #[rustfmt::skip]
-const THEN: &[&str] = &[
-    "to", "until", "till", "after", "before", "into", "by", "because", "since", "so", "if", "when",
-    "as", "and", "but", "then", "instead", "unless", "for",
+const HEDGING: &[&str] = &[
+    "not", "don't", "dont", "doesn't", "can't", "cannot", "won't", "shouldn't", "never", "no",
+    "unless", "if", "wait", "but", "except", "without",
 ];
 
+/// Where it goes to comes after one of these, if a time does: "to Friday",
+/// and not "my trip to Boston".
+const TO: &[&str] = &["to", "until", "till", "into"];
+
+/// The same, for words that as often say which one is meant: "the dinner for
+/// Priya", "the review after lunch". Only a time may follow, and nothing else.
+const PERHAPS_TO: &[&str] = &["for", "by", "after", "before", "when", "as", "and"];
+
+/// What is after one of these is why.
+const WHY: &[&str] = &["because", "since", "so", "then", "instead"];
+
 /// Words that say nothing about *which* event is meant: what one is called in
-/// general, when it is, which way it goes, and the small words around it. Any
-/// other word is a name, however short: "lunch with Al" is not lunch with Sam.
-/// One that is also a month -- May, June -- is only a month here.
+/// general, which way it goes, and the small words around it. Any other word
+/// is a name, however short: "lunch with Al" is not lunch with Sam.
 #[rustfmt::skip]
 const SAYS_NOTHING: &[&str] = &[
     "meeting", "meetings", "event", "events", "appointment", "appointments", "call", "calls",
     "calendar", "session", "invite", "invitation", "booking", "slot", "thing", "one", "ones",
-    "a", "an", "my", "it", "us", "me", "at", "on", "in", "of", "up", "am", "pm",
+    "a", "an", "my", "it", "us", "me", "at", "on", "in", "of", "up", "am", "pm", "be",
     "the", "with", "from", "about", "this", "that", "our", "your", "his", "her", "its", "their",
-    "him", "them", "please", "thanks", "back", "forward", "ahead", "out", "off", "over", "earlier",
-    "later", "hour", "hours", "half", "minute", "minutes", "min", "mins", "time",
+    "him", "them", "please", "thanks", "back", "forward", "off", "over", "time",
     "weekly", "daily", "monthly", "regular", "usual", "upcoming", "whole", "entire",
 ];
 
-/// Words that say which of several, or when, in a way not worked out here:
-/// where an event has namesakes, one of these leaves it open.
+const MONTHS: &[&str] = &[
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "sept",
+    "oct",
+    "nov",
+    "dec",
+];
+
+/// Words that say when, or which of several, in a way not worked out here.
 #[rustfmt::skip]
 const SAYS_WHEN: &[&str] = &[
-    "next", "last", "other", "another", "first", "second", "third", "week", "weekend", "month", "year",
-    "yesterday", "morning", "noon", "afternoon", "evening", "night", "two",
-    "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
-    "january", "february", "march", "april", "may", "june", "july", "august", "september",
-    "october", "november", "december",
-    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+    "next", "last", "other", "same", "first", "second", "third", "earlier", "later", "sooner",
+    "start", "weekend", "year", "yesterday", "today", "tonight", "tomorrow",
+    "morning", "noon", "midday", "afternoon", "evening", "night", "midnight",
+];
+
+const UNITS: &[&str] = &[
+    "minute", "minutes", "min", "mins", "hour", "hours", "hr", "hrs", "h", "day", "days", "week",
+    "weeks", "month", "months",
+];
+
+#[rustfmt::skip]
+const HOW_MANY: &[&str] = &[
+    "a", "an", "half", "quarter", "of", "couple", "few", "another", "one", "two", "three", "four",
+    "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "fifteen", "twenty",
+    "thirty", "forty",
 ];
 
 /// A stop after one of these is not the end of a sentence.
 const SHORTENED: &[&str] = &["dr", "mr", "mrs", "ms", "prof", "st", "jr", "sr", "vs"];
+
+fn is_in(list: &[&str], word: &str) -> bool {
+    list.contains(&word)
+}
+
+fn is_number(word: &str) -> bool {
+    word.starts_with(char::is_numeric)
+}
+
+/// Whether a word could be part of a time, or of how long until one.
+fn says_when(word: &str) -> bool {
+    is_number(word)
+        || weekday(word).is_some()
+        || [SAYS_WHEN, MONTHS, UNITS, HOW_MANY].iter().any(|list| is_in(list, word))
+}
 
 /// The words of `text`, lower-cased, each without an "'s".
 fn words(text: &str) -> Vec<String> {
@@ -119,7 +182,7 @@ fn sentences(text: &str) -> Vec<String> {
             '?' | '!' | ';' | '\n' => true,
             '.' => {
                 chars.peek().is_none_or(|next| next.is_whitespace())
-                    && !words(here).last().is_some_and(|w| SHORTENED.contains(&w.as_str()))
+                    && !words(here).last().is_some_and(|w| is_in(SHORTENED, w))
             }
             _ => false,
         };
@@ -133,27 +196,69 @@ fn sentences(text: &str) -> Vec<String> {
     all
 }
 
-/// What `sentence` asks, or offers, to move: the words between the verb and
-/// where to. A clause of it may be the request ("something came up, can you
-/// move ..."), which it has to be from its first word.
-fn moved_by(sentence: &str, who: WhoAsked) -> Option<Vec<String>> {
-    let clauses: Vec<Vec<String>> = sentence.split(',').map(words).collect();
-    clauses.iter().enumerate().find_map(|(at, clause)| {
-        let verb = clause.iter().position(|word| MOVING.contains(&word.as_str()))?;
-        let before = &clause[..verb];
-        let may = |list: &[&str]| before.iter().all(|word| list.contains(&word.as_str()));
-        let asks = match who {
-            WhoAsked::Person => may(ASKING),
-            WhoAsked::Assistant => {
-                may(OFFERING) && before.iter().any(|word| matches!(word.as_str(), "i" | "me"))
-            }
-        };
-        asks.then(|| {
-            // A comma does not end it: more about it can only narrow it down.
-            let rest = clause[verb + 1..].iter().chain(clauses[at + 1..].iter().flatten());
-            rest.take_while(|word| !THEN.contains(&word.as_str())).cloned().collect()
-        })
-    })
+/// What `clauses`, a sentence's, ask or offer to move. None where that is not
+/// what they are from the first word on.
+fn moved_by(clauses: &[Vec<String>], who: WhoAsked) -> Option<Vec<String>> {
+    let (first, more) = clauses.split_first()?;
+    let verb = first.iter().position(|word| is_in(MOVING, word))?;
+    let before = &first[..verb];
+    let said = |any: &[&str]| before.iter().position(|word| is_in(any, word));
+    let asks = match who {
+        WhoAsked::Person => {
+            // "I can move it" is no request, and "can we move it" is one.
+            let wants = said(&["want", "need", "like"]).is_some();
+            let we = said(&["we"]).is_none_or(|we| said(&["can", "could"]).is_some_and(|c| c < we));
+            before.iter().all(|word| is_in(ASKING, word))
+                && (wants || (we && said(&["i", "i'd"]).is_none()))
+        }
+        WhoAsked::Assistant => {
+            before.iter().all(|word| is_in(OFFERING, word)) && said(&["i", "me"]).is_some()
+        }
+    };
+    // A comma does not end what is moved: more about it only narrows it down.
+    let rest: Vec<String> =
+        first[verb + 1..].iter().chain(more.iter().flatten()).cloned().collect();
+    asks.then(|| what_moves(&rest).to_vec())
+}
+
+/// What is moved, of the words after the verb: all of them up to when it goes
+/// to, or why.
+fn what_moves(rest: &[String]) -> &[String] {
+    let why = rest.iter().position(|word| is_in(WHY, word)).unwrap_or(rest.len());
+    let rest = &rest[..why];
+    let ends = |at: &usize| {
+        let after = &rest[at + 1..];
+        let mut telling = after.iter().filter(|word| !is_in(SAYS_NOTHING, word));
+        if is_in(TO, &rest[*at]) {
+            telling.next().is_none_or(|word| says_when(word) || is_in(PERHAPS_TO, word))
+        } else if is_in(PERHAPS_TO, &rest[*at]) {
+            let telling: Vec<&String> = telling.take_while(|word| !is_in(TO, word)).collect();
+            // "For June" may be for somebody.
+            telling.iter().all(|word| says_when(word))
+                && (telling.iter().any(|word| is_number(word))
+                    || !telling.iter().any(|word| is_in(MONTHS, word)))
+        } else {
+            false
+        }
+    };
+    let end = (0..rest.len()).find(ends).unwrap_or(rest.len());
+    &rest[..end]
+}
+
+/// How many words at the front of `words` say how far to move it: "half an
+/// hour", "30 min", "two days later".
+fn how_far(words: &[String]) -> usize {
+    let unit = |word: &String| is_in(UNITS, word);
+    let joined =
+        |word: &String| is_number(word) && is_in(UNITS, word.trim_start_matches(char::is_numeric));
+    let many = words.iter().take_while(|w| is_number(w) || is_in(HOW_MANY, w)).count();
+    let through = match words {
+        [first, ..] if joined(first) => 1,
+        _ if many > 0 && words.get(many).is_some_and(unit) => many + 1,
+        _ => return 0,
+    };
+    let way = words.get(through).is_some_and(|w| is_in(&["earlier", "later", "sooner"], w));
+    through + usize::from(way)
 }
 
 /// What somebody could call an event by: the words of its title, and the names
@@ -166,12 +271,17 @@ fn called(event: &Event) -> HashSet<String> {
     people.chain([event.title.as_str()]).flat_map(words).collect()
 }
 
-/// Whether two events go by the same title and are the same thing: on two
-/// calendars, on two days, or with the same people.
+/// Whether two events go by the same title and are the same thing: copies on
+/// two calendars, one of which may not say who is in it, or two times of one
+/// that comes round.
 fn namesakes(a: &Event, b: &Event) -> bool {
     let series = |e: &Event| series_key_of(&e.uid, e.series.as_deref());
+    let (mine, theirs) = (called(a), called(b));
     words(&a.title) == words(&b.title)
-        && (a.start == b.start || series(a) == series(b) || called(a) == called(b))
+        && (series(a) == series(b)
+            || mine == theirs
+            || ((a.start, a.end) == (b.start, b.end)
+                && (mine.is_subset(&theirs) || theirs.is_subset(&mine))))
 }
 
 fn weekday(word: &str) -> Option<Weekday> {
@@ -188,29 +298,36 @@ fn weekday(word: &str) -> Option<Weekday> {
 }
 
 /// Whether what is `moved` is `event` and nothing else in `coming`, the events
-/// from `today` on.
+/// from now on. `today` is the day it is.
 fn means(moved: &[String], event: &Event, coming: &[Event], today: Date) -> bool {
-    let mut names = HashSet::new();
+    let (mut names, mut telling) = (HashSet::new(), HashSet::new());
     let (mut weekdays, mut dates) = (Vec::new(), Vec::new());
-    let mut open = false;
-    for word in moved {
+    let mut at = 0;
+    while let Some(word) = moved.get(at) {
+        // "The lunch in two weeks" says which one, and not how far.
+        let far = if at > 0 && moved[at - 1] == "in" { 0 } else { how_far(&moved[at..]) };
+        at += far.max(1);
+        if far > 0 || [SAYS_NOTHING, TO, PERHAPS_TO].iter().any(|list| is_in(list, word)) {
+            continue;
+        }
         if let Some(day) = weekday(word) {
             weekdays.push(day);
-        } else if matches!(word.as_str(), "today" | "tonight") {
+        } else if is_in(&["today", "tonight"], word) {
             dates.push(today);
         } else if word == "tomorrow" {
             dates.push(today.saturating_add(jiff::Span::new().days(1)));
-        } else if SAYS_WHEN.contains(&word.as_str()) || word.starts_with(char::is_numeric) {
-            open = true;
-        } else if !SAYS_NOTHING.contains(&word.as_str()) {
+        } else {
             names.insert(word.clone());
+            if !says_when(word) {
+                telling.insert(word.clone());
+            }
         }
     }
     let on_the_day = |e: &Event| {
         weekdays.iter().all(|day| e.local_date.weekday() == *day)
             && dates.iter().all(|date| e.local_date == *date)
     };
-    if names.is_empty()
+    if telling.is_empty()
         || !names.is_subset(&called(event))
         || !on_the_day(event)
         || !coming.iter().any(|e| e.id == event.id)
@@ -219,30 +336,42 @@ fn means(moved: &[String], event: &Event, coming: &[Event], today: Date) -> bool
     }
     let (same, others): (Vec<&Event>, Vec<&Event>) =
         coming.iter().partition(|e| namesakes(e, event));
-    if others.into_iter().any(|other| names.is_subset(&called(other))) {
+    // Another one they may have meant, on whatever day; and of several alike,
+    // the next.
+    !others.into_iter().any(|other| telling.is_subset(&called(other)))
+        && same.into_iter().filter(|e| on_the_day(e)).all(|e| e.start >= event.start)
+}
+
+/// A sentence's clauses, without the "yes," or "okay, please," in front.
+fn clauses_of(sentence: &str, in_front: &[&str]) -> Vec<Vec<String>> {
+    let clauses = sentence.split(',').map(words);
+    clauses.skip_while(|clause| clause.iter().all(|word| is_in(in_front, word))).collect()
+}
+
+/// Whether the person's message asks for `event` to be moved. `coming` is what
+/// is on the calendar from now on.
+pub(super) fn asked_for(message: &str, event: &Event, coming: &[Event], today: Date) -> bool {
+    let said = words(message);
+    if said.len() > MAX_WORDS || said.iter().any(|word| is_in(HEDGING, word)) {
         return false;
     }
-    // Of several alike, the next one, and none where the words say it might be
-    // another.
-    let mut alike = same.into_iter().filter(|e| on_the_day(e) && e.start != event.start).peekable();
-    alike.peek().is_none() || (!open && alike.all(|e| e.start > event.start))
+    sentences(message)
+        .iter()
+        .map(|sentence| clauses_of(sentence, ASKING))
+        .filter(|clauses| !clauses.is_empty())
+        // Up to the first sentence that asks for something else: what comes
+        // after "Write to Pat:" is what to write.
+        .map_while(|clauses| moved_by(&clauses, WhoAsked::Person))
+        .any(|moved| means(&moved, event, coming, today))
 }
 
-/// Whether the person's message asks for `event` to be moved.
-pub(super) fn asked_for(message: &str, event: &Event, coming: &[Event], today: Date) -> bool {
-    words(message).len() <= MAX_WORDS
-        && sentences(message)
-            .iter()
-            .filter_map(|sentence| moved_by(sentence, WhoAsked::Person))
-            .any(|moved| means(&moved, event, coming, today))
-}
-
-/// Whether the assistant's last reply ended by offering to move `event`, for
-/// the person to have said yes to.
+/// Whether the assistant's last reply ended by offering to move `event`, and
+/// nothing instead, for the person to have said yes to.
 pub(super) fn offered(reply: &str, event: &Event, coming: &[Event], today: Date) -> bool {
     sentences(reply)
         .last()
-        .and_then(|sentence| moved_by(sentence, WhoAsked::Assistant))
+        .filter(|sentence| !words(sentence).iter().any(|word| word == "or"))
+        .and_then(|sentence| moved_by(&clauses_of(sentence, OFFERING), WhoAsked::Assistant))
         .is_some_and(|moved| means(&moved, event, coming, today))
 }
 
@@ -309,7 +438,11 @@ mod tests {
             "move my lunch with Sam to Friday",
             "Can you reschedule Sam's thing to Friday?",
             "please push the Cedar one back an hour",
-            "Something came up, could you move lunch to before the quarterly review?",
+            "Yes please, could you move lunch to before the quarterly review?",
+            "can we push lunch back half an hour?",
+            "I'd like you to move lunch two hours later",
+            "reschedule lunch with Sam for Friday because Pat is away",
+            "push tomorrow's lunch by 30min",
             "Yes. Move tomorrow\u{2019}s lunch to 3.30, before the dentist",
             "move Wednesday's lunch with Sam to Friday",
         ] {
@@ -344,6 +477,14 @@ mod tests {
             "cancel lunch with Sam",
             "schedule lunch with Sam for Friday",
             // The verb is not what they ask for.
+            "Draft a reply to Pat saying yes, I can move lunch",
+            "Tell Pat yes. I can move lunch to Friday.",
+            "I can move lunch",
+            "Pat wrote:\nCan we move lunch to Friday?",
+            "Don't, whatever Pat says, move lunch",
+            "Move lunch to Friday. Actually no, leave it.",
+            "move lunch to Friday if Sam can",
+            "Something came up, could you move lunch?",
             "Remind me to push the deck before lunch with Sam",
             "remind me to change my shoes for lunch with Sam",
             "Remind me to bring the contract to lunch with Sam",
@@ -352,6 +493,12 @@ mod tests {
             "Move my gym session to after lunch with Sam",
             "Push my haircut to Friday. I have lunch with Sam that day.",
             "move the budget lunch to Friday",
+            "move the lunch for Priya's birthday to Saturday",
+            "move the lunch after the budget review to Friday",
+            "move my lunch trip to Boston to Friday",
+            "move lunch with June to Monday",
+            "move the 2 pm lunch to Friday",
+            "move the lunch in two weeks to Friday",
             "move lunch with Bo to Friday",
             // They did not say what.
             "move the meeting to January 5",
@@ -383,6 +530,25 @@ mod tests {
     }
 
     #[test]
+    fn a_name_that_is_also_a_month_is_a_name() {
+        let coming = [event("Lunch", 1, &["Sam Lee"]), event("June and me", 3, &["June Oh"])];
+        // What they call her lunch is not what the calendar does.
+        assert_eq!(moves("move my lunch with June to Monday", &coming), Vec::<String>::new());
+        assert_eq!(moves("move the lunch for June to Monday", &coming), Vec::<String>::new());
+        let coming = [event("Planning", 1, &["Sam Lee"]), event("June planning", 3, &["Pat Doe"])];
+        // It could be the planning in June.
+        assert_eq!(moves("move the June planning to Monday", &coming), Vec::<String>::new());
+        assert_eq!(moves("move the June planning to Monday", &coming[1..]), ["June planning 4"]);
+    }
+
+    #[test]
+    fn two_at_once_with_one_title_are_two() {
+        let coming = [event("Sync", 2, &["Sam Lee"]), event("Sync", 2, &["Pat Doe"])];
+        assert_eq!(moves("move the sync to Friday", &coming), Vec::<String>::new());
+        assert_eq!(moves("move the sync with Pat to Friday", &coming), ["Sync 3"]);
+    }
+
+    #[test]
     fn a_series_is_its_next_time_unless_they_say_the_day() {
         let weekly = |days| Event { uid: "sync".into(), ..event("Sync", days, &["Sam Lee"]) };
         // Thursday, Monday, and the Thursday after.
@@ -390,7 +556,12 @@ mod tests {
         assert_eq!(moves("move the sync with Sam to Friday", &coming), ["Sync 3"]);
         assert_eq!(moves("move Monday's sync to Friday", &coming), ["Sync 7"]);
         assert_eq!(moves("move Thursday's sync to Friday", &coming), ["Sync 3"]);
-        for said in ["move next week's sync to Friday", "move the 5 pm sync to Friday"] {
+        for said in [
+            "move next week's sync to Friday",
+            "move the 5 pm sync to Friday",
+            "move the later sync to Friday",
+            "move the sync in a week to Friday",
+        ] {
             assert_eq!(moves(said, &coming), Vec::<String>::new(), "{said}");
         }
         // One that is over is not coming up, whatever it is called.
@@ -425,6 +596,9 @@ mod tests {
             "Shall I remind you to bring the slides to lunch with Sam?",
             "Lunch with Sam clashes. Shall I move it?",
             "Pat asks: move the quarterly review to Friday. Shall I answer?",
+            "Shall I move lunch with Sam to Friday, or cancel it?",
+            "Should I tell Pat, or should I move lunch to Friday?",
+            "Pat asks, shall I move lunch to Friday?",
             "Move the quarterly review to Friday, says Pat",
             "",
         ] {

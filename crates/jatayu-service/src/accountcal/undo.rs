@@ -13,7 +13,7 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::agent::changes::{Change, EventChange};
-use jatayu_core::calendar::{Event, EventDraft, EventScope};
+use jatayu_core::calendar::{EditableEvent, Event, EventDraft, EventScope};
 use jatayu_core::meeting::detect::series_key_of;
 use jatayu_core::recurrence::Recurrence;
 use jatayu_core::store::calendars::EventQuery;
@@ -61,8 +61,9 @@ fn same_rule(a: &EventDraft, b: &EventDraft) -> bool {
 }
 
 /// Whether every time in `series`, the vault's copies of a repeating event,
-/// is still as the rule in `left` makes it: when it falls, and the same words
-/// and people as `first`. Deleting it takes them all, and it is not kept.
+/// is still as the rule in `left` makes it: when it falls, and as long, with
+/// the same words and people, as `first`. Deleting it takes them all, and it
+/// is not kept.
 fn series_as_left(left: &EventDraft, first: &Event, series: &[Event]) -> bool {
     let Some(rule) = &left.recurrence else { return true };
     let Ok(zone) = jiff::tz::TimeZone::get(&left.tz) else { return false };
@@ -73,12 +74,28 @@ fn series_as_left(left: &EventDraft, first: &Event, series: &[Event]) -> bool {
             e.start.to_zoned(zone.clone()).datetime()
         }
     };
+    // An hour is an hour, or nine to ten, across the clocks changing.
+    let by_the_clock = |e: &Event| {
+        let end = e.end.to_zoned(zone.clone()).datetime();
+        on(e).until(end).map(|span| span.fieldwise()).ok()
+    };
+    let days = |e: &Event| (e.end_date - e.local_date).get_days();
+    let as_long = |e: &Event| {
+        if left.all_day {
+            days(e) == days(first)
+        } else {
+            e.end.duration_since(e.start) == first.end.duration_since(first.start)
+                || by_the_clock(e) == by_the_clock(first)
+        }
+    };
     let Some(last) = series.iter().map(|e| on(e).date()).max() else { return true };
     let seed = on(first);
     let times: HashSet<DateTime> =
         rule.occurrences(seed, last, MOST_TIMES).into_iter().chain([seed]).collect();
     series.iter().all(|e| {
         times.contains(&on(e))
+            && e.all_day == first.all_day
+            && as_long(e)
             && e.title == first.title
             && e.location == first.location
             && e.description == first.description
@@ -87,8 +104,9 @@ fn series_as_left(left: &EventDraft, first: &Event, series: &[Event]) -> bool {
     })
 }
 
-/// Refuses an event that is not as the change left it.
-fn as_left(left: &EventDraft, now: &EventDraft) -> CommandResult<()> {
+/// Refuses an event that is not as `done` left it.
+fn as_left(done: &EventChange, server: &EditableEvent) -> CommandResult<()> {
+    let (left, now) = (&done.after, &server.draft);
     if !now.attendees.is_empty() {
         return Err(refuse(
             "somebody has been invited to this event since, and undoing it would write to them. \
@@ -98,10 +116,18 @@ fn as_left(left: &EventDraft, now: &EventDraft) -> CommandResult<()> {
     if !same_time(left, now) {
         return Err(refuse("this event has been moved since, so it was left where it is"));
     }
+    let repeats_alike = match &done.before {
+        // Made here, so taken away whole. A rule too odd to be read is one
+        // that was not made here.
+        None => same_rule(left, now) && !server.custom_recurrence,
+        // One of its times goes back where it was, however often the others
+        // come round.
+        Some(_) => left.recurrence.is_some() || same_rule(left, now),
+    };
     let same = left.title.trim() == now.title.trim()
         && left.location.trim() == now.location.trim()
         && same_words(&left.description, &now.description)
-        && same_rule(left, now);
+        && repeats_alike;
     if !same {
         return Err(refuse("this event has been changed since, so it was left as it is"));
     }
@@ -118,7 +144,7 @@ fn can_put_back(done: &EventChange) -> CommandResult<()> {
             "this changed every time the event repeats. Change it back in Calendar",
         ));
     }
-    if !same_rule(was, &done.after) {
+    if was.recurrence != done.after.recurrence {
         // Moving one of its days back would leave the rest repeating.
         return Err(refuse("this changed how the event repeats. Change it back in Calendar"));
     }
@@ -153,7 +179,14 @@ pub(crate) async fn undo_event_change(svc: &Arc<Service>, change: Change) -> Com
         blocking(move || Ok(copy_of(&vault, &done)?))
     };
     let mut event = look().await?;
-    if event.is_none() {
+    // Taking a whole series away goes by what the vault has of its other
+    // times, so that has to be what the server has: if it cannot be read now,
+    // this waits until it can.
+    let whole = done.before.is_none() && done.scope == EventScope::Series;
+    if whole {
+        super::resync(svc, &vault, done.calendar_id).await?;
+        event = look().await?;
+    } else if event.is_none() {
         super::resync_after_write(svc, &vault, done.calendar_id).await;
         event = look().await?;
     }
@@ -162,19 +195,17 @@ pub(crate) async fn undo_event_change(svc: &Arc<Service>, change: Change) -> Com
     })?;
     // Against what the server has now, not the vault's copy of it, which may
     // be from before the change.
-    let now = super::load_event(svc, &vault, &event).await?.draft;
-    as_left(&done.after, &now)?;
-    if done.before.is_none() && done.scope == EventScope::Series {
-        super::resync_after_write(svc, &vault, done.calendar_id).await;
+    as_left(&done, &super::load_event(svc, &vault, &event).await?)?;
+    if whole {
         let (vault, event, left) = (vault.clone(), event.clone(), done.after.clone());
-        let whole = blocking(move || {
+        let untouched = blocking(move || {
             let key = |e: &Event| series_key_of(&e.uid, e.series.as_deref());
             let calendar_id = Some(event.calendar_id);
             let mut series = vault.events(&EventQuery { calendar_id, ..EventQuery::default() })?;
             series.retain(|e| key(e) == key(&event));
             Ok(series_as_left(&left, &event, &series))
         });
-        if !whole.await? {
+        if !untouched.await? {
             return Err(refuse(
                 "one of the times this event repeats has been changed since, so it was left as \
                  it is",
@@ -215,16 +246,48 @@ mod tests {
         serde_json::from_value(serde_json::json!({ "frequency": "weekly" })).unwrap()
     }
 
+    /// One made here and left as `left`.
+    fn made(left: &EventDraft) -> EventChange {
+        EventChange {
+            calendar_id: CalendarId::new(),
+            event_id: None,
+            before: None,
+            after: left.clone(),
+            scope: if left.recurrence.is_some() {
+                EventScope::Series
+            } else {
+                EventScope::Occurrence
+            },
+        }
+    }
+
+    /// What its server has of it now.
+    fn read(now: &EventDraft) -> EditableEvent {
+        EditableEvent {
+            event_id: jatayu_core::EventId::new(),
+            calendar_id: CalendarId::new(),
+            draft: now.clone(),
+            recurring: now.recurrence.is_some(),
+            custom_recurrence: false,
+            own: true,
+            organizer: String::new(),
+        }
+    }
+
+    fn unchanged(left: &EventDraft, now: &EventDraft) -> CommandResult<()> {
+        as_left(&made(left), &read(now))
+    }
+
     #[test]
     fn an_event_is_as_it_was_left_however_its_server_writes_it() {
         let left = draft("2026-12-28T09:00:00Z");
-        assert!(as_left(&left, &left).is_ok());
+        assert!(unchanged(&left, &left).is_ok());
         let wire = EventDraft {
             description: "Bring the shoes.\r\nLocker 12\r\n".into(),
             tz: "Etc/UTC".into(),
             ..left.clone()
         };
-        assert!(as_left(&left, &wire).is_ok());
+        assert!(unchanged(&left, &wire).is_ok());
 
         // The same day, from midnight in another zone.
         let day = EventDraft {
@@ -239,7 +302,7 @@ mod tests {
             tz: "America/Los_Angeles".into(),
             ..day.clone()
         };
-        assert!(as_left(&day, &there).is_ok());
+        assert!(unchanged(&day, &there).is_ok());
 
         // A server may write out the day a weekly event is on.
         let mut spelled = weekly();
@@ -247,14 +310,33 @@ mod tests {
         spelled.weekdays = vec![jatayu_core::recurrence::Weekday::Monday];
         let repeats = EventDraft { recurrence: Some(weekly()), ..left.clone() };
         let mut back = EventDraft { recurrence: Some(spelled), ..left };
-        assert!(as_left(&repeats, &back).is_ok());
+        assert!(unchanged(&repeats, &back).is_ok());
 
         // Another day of the week, or a last one, is somebody's doing.
         let rule = back.recurrence.as_mut().unwrap();
         rule.weekdays.push(jatayu_core::recurrence::Weekday::Wednesday);
-        assert!(as_left(&repeats, &back).unwrap_err().message.contains("changed since"));
+        assert!(unchanged(&repeats, &back).unwrap_err().message.contains("changed since"));
         back.recurrence = Some(Recurrence { count: Some(5), ..weekly() });
-        assert!(as_left(&repeats, &back).unwrap_err().message.contains("changed since"));
+        assert!(unchanged(&repeats, &back).unwrap_err().message.contains("changed since"));
+        // So is a rule there is no reading here.
+        let once = EventDraft { recurrence: None, ..back };
+        let odd = EditableEvent { recurring: true, custom_recurrence: true, ..read(&once) };
+        assert!(as_left(&made(&once), &odd).unwrap_err().message.contains("changed since"));
+    }
+
+    #[test]
+    fn one_time_of_a_series_goes_back_to_another_day_of_the_week() {
+        // A weekly event that does not spell out its day, moved from Monday to
+        // Tuesday for one week.
+        let was = EventDraft { recurrence: Some(weekly()), ..draft("2026-12-28T09:00:00Z") };
+        let after = EventDraft { recurrence: Some(weekly()), ..draft("2026-12-29T09:00:00Z") };
+        let done = EventChange { before: Some(was), scope: EventScope::Occurrence, ..made(&after) };
+        assert!(can_put_back(&done).is_ok());
+        assert!(as_left(&done, &read(&after)).is_ok());
+        // However often the others come round by now.
+        let sooner = Recurrence { count: Some(5), ..weekly() };
+        let now = EventDraft { recurrence: Some(sooner), ..after };
+        assert!(as_left(&done, &read(&now)).is_ok());
     }
 
     #[test]
@@ -283,6 +365,8 @@ mod tests {
             series
         };
         assert!(!whole(&changed(&|e| e.start += jiff::SignedDuration::from_hours(24))));
+        assert!(!whole(&changed(&|e| e.end += jiff::SignedDuration::from_hours(1))));
+        assert!(!whole(&changed(&|e| e.all_day = true)));
         assert!(!whole(&changed(&|e| e.description = "Bring the new shoes".into())));
         assert!(!whole(&changed(&|e| e.attendees.push("Sam".into()))));
         // One they took out is no reason to keep the rest.
@@ -292,7 +376,7 @@ mod tests {
     #[test]
     fn one_the_person_changed_since_is_left_alone() {
         let left = draft("2026-12-28T09:00:00Z");
-        let said = |now: EventDraft| as_left(&left, &now).unwrap_err().message;
+        let said = |now: EventDraft| unchanged(&left, &now).unwrap_err().message;
         assert!(said(draft("2026-12-29T09:00:00Z")).contains("moved since"));
         let longer = EventDraft { end: "2026-12-28T11:00:00Z".parse().unwrap(), ..left.clone() };
         assert!(said(longer).contains("moved since"));
@@ -312,13 +396,7 @@ mod tests {
     #[test]
     fn a_series_is_taken_away_whole_but_not_moved_back() {
         let after = EventDraft { recurrence: Some(weekly()), ..draft("2026-12-28T09:00:00Z") };
-        let mut done = EventChange {
-            calendar_id: CalendarId::new(),
-            event_id: None,
-            before: None,
-            after: after.clone(),
-            scope: EventScope::Series,
-        };
+        let mut done = made(&after);
         assert!(can_put_back(&done).is_ok());
         done.before = Some(after.clone());
         assert!(can_put_back(&done).unwrap_err().message.contains("every time"));

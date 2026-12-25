@@ -3286,6 +3286,48 @@ fn moving_an_event_they_may_not_have_meant_is_asked_about() {
     assert_eq!(asks("cancel the dentist", &dentist), Some("outward"));
 }
 
+/// This morning's stand-up is over by the afternoon: "move the stand-up" is
+/// tomorrow's.
+#[test]
+fn an_event_that_is_over_is_not_the_one_they_ask_to_move() {
+    struct At(jiff::Timestamp);
+    impl crate::clock::Clock for At {
+        fn now(&self) -> jiff::Timestamp {
+            self.0
+        }
+        fn instant(&self) -> std::time::Instant {
+            std::time::Instant::now()
+        }
+    }
+    let (vault, _dir) = test_vault();
+    let calendar = jatayu_core::Calendar::subscribed("Work", "https://example.com/work.ics");
+    vault.save_calendar(&calendar).unwrap();
+    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:standup\r\n\
+               SUMMARY:Standup\r\nDTSTART:20300603T090000Z\r\nDTEND:20300603T091500Z\r\n\
+               RRULE:FREQ=DAILY;COUNT=5\r\n\
+               ATTENDEE;CN=Sam Lee:mailto:guest@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let years = (jiff::civil::date(2030, 1, 1), jiff::civil::date(2031, 1, 1));
+    vault.sync_calendar_from_ics(calendar.id, ics, years, "UTC").unwrap();
+    let mut times = vault.events(&jatayu_core::EventQuery::default()).unwrap();
+    times.sort_by_key(|e| e.start);
+    let asks = |now: &str, event: &jatayu_core::Event| {
+        let gate = ConfirmGate {
+            move_request: Some("move the standup to 4pm".into()),
+            today: jiff::civil::date(2030, 6, 3),
+            ..test_gate(vault.clone(), ConversationId::new())
+        };
+        gate.service.set_clock(Arc::new(At(now.parse().unwrap())));
+        gate.mail_read_this_turn.store(true, Ordering::Release);
+        gate.confirmation(
+            "update_event",
+            &serde_json::json!({ "event_id": event.id.to_string(), "start_time": "16:00" }),
+        )
+    };
+    let (before, after) = ("2030-06-03T08:00:00Z", "2030-06-03T14:00:00Z");
+    assert_eq!([asks(before, &times[0]), asks(before, &times[1])], [None, Some("outward")]);
+    assert_eq!([asks(after, &times[0]), asks(after, &times[1])], [Some("outward"), None]);
+}
+
 /// A request spoken clearly at this computer approves; a call's words, typed
 /// words and a job's prompt approve nothing, except that typed words may name
 /// an event to move.

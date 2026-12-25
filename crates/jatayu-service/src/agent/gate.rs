@@ -1565,7 +1565,9 @@ impl ConfirmGate {
         // What else they could have meant. A calendar that cannot be read is no
         // reason to take their word for more than it says.
         let coming = self.vault.events(&jatayu_core::EventQuery::between(self.today, until));
-        let Ok(coming) = coming else { return false };
+        let Ok(mut coming) = coming else { return false };
+        let now = self.service.now();
+        coming.retain(|e| e.end > now);
         moving::asked_for(asked, &event, &coming, self.today)
             || (crate::voice::confirm::agrees(asked)
                 && self

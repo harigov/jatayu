@@ -74,6 +74,10 @@ const MIN_PHONE_DIGITS: usize = 6;
 /// written side by side.
 const MIN_LOCAL_DIGITS: usize = 7;
 
+/// What the id of somebody deleted begins with in the book, once the phone has
+/// given theirs to another contact.
+const GONE_ID: &str = "gone:";
+
 /// One contact as the phone has it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -249,24 +253,29 @@ fn phone_key(number: &str) -> Option<String> {
     (digits.len() >= MIN_PHONE_DIGITS).then(|| digits[from..].to_string())
 }
 
-/// The numbers in a card's one line. A `/` between two whole numbers parts
-/// them; one after an area code ("0711/123456", "+49 4101/555555") is part of
-/// the number, or that code would be a number half a town has.
-fn phone_keys(line: &str) -> impl Iterator<Item = String> {
-    line.split([',', ';', '\n']).flat_map(|part| {
-        let parts: Vec<&str> = part.split('/').collect();
-        // A code is written in front of a number, with its 0 or its country:
-        // where there is one, only a number long enough to have its own is
-        // whole.
-        let coded = parts.iter().any(|p| p.trim_start().starts_with(['+', '0', '(']));
-        let whole = if coded { PHONE_DIGITS } else { MIN_LOCAL_DIGITS };
-        let digits = |p: &str| p.chars().filter(char::is_ascii_digit).count();
-        if parts.iter().all(|p| digits(p) >= whole) {
-            parts.into_iter().filter_map(phone_key).collect()
-        } else {
-            Vec::from_iter(phone_key(part))
+/// The numbers in a card's one line. A `/` after a whole number parts it from
+/// the next; one after an area code ("0711/123456", "+49 4101/555555") is part
+/// of the number, or that code would be a number half a town has.
+fn phone_keys(line: &str) -> Vec<String> {
+    let digits = |part: &str| part.chars().filter(char::is_ascii_digit).count();
+    // A code is written in front of a number with its 0 or its country, and
+    // then only one long enough to have a number after it is whole.
+    let coded = |part: &str| part.trim_start().starts_with(['+', '0', '(']);
+    let mut keys = Vec::new();
+    for part in line.split([',', ';', '\n']) {
+        let mut number = String::new();
+        for next in part.split('/') {
+            let whole = if coded(&number) { PHONE_DIGITS } else { MIN_LOCAL_DIGITS };
+            let another = coded(next) && digits(&number) >= MIN_PHONE_DIGITS;
+            if digits(&number) >= whole || another {
+                keys.extend(phone_key(&number));
+                number.clear();
+            }
+            number.push_str(next);
         }
-    })
+        keys.extend(phone_key(&number));
+    }
+    keys
 }
 
 /// The emails and telephone numbers among some fields, as they are compared.
@@ -285,7 +294,7 @@ impl Details {
                 .filter(|a| !a.is_empty())
                 .map(str::to_lowercase)
                 .collect(),
-            phones: phone_keys(field(FACT_PHONE)).collect(),
+            phones: phone_keys(field(FACT_PHONE)).into_iter().collect(),
         }
     }
 
@@ -513,7 +522,14 @@ pub fn take_in(
         };
         let id = contact.id.trim();
         if book.contacts.get(id).is_some_and(|last| somebody_else(last, &card)) {
-            book.contacts.remove(id);
+            let last = book.contacts.remove(id).expect("just found");
+            // Somebody whose card was deleted is remembered under an id no
+            // phone gives, or they would be new again under their next one.
+            if !known.by_id.contains_key(&last.item) {
+                let kept = format!("{GONE_ID}{}", last.item);
+                known.remember(&kept, &last);
+                book.contacts.insert(kept, last);
+            }
         }
         if let Some(last) = book.contacts.get_mut(id) {
             let Some(&at) = known.by_id.get(&last.item) else {
@@ -681,11 +697,15 @@ mod tests {
 
     #[test]
     fn a_slash_parts_two_numbers_and_not_an_area_code_from_its_number() {
-        let keys = |line: &str| phone_keys(line).collect::<Vec<_>>();
+        let keys = phone_keys;
         assert_eq!(keys("0711/123456"), ["711123456"]);
         assert_eq!(keys("+1 415 555 0100 / 415 555 0101"), ["155550100", "155550101"]);
         assert_eq!(keys("0711/123456, 030 1234567"), ["711123456", "301234567"]);
         assert_eq!(keys("555 0100/555 0101"), ["5550100", "5550101"]);
+        assert_eq!(keys("(415) 555 0100 / 555 0101"), ["155550100", "5550101"]);
+        assert_eq!(keys("0711/123456/030/1234567"), ["711123456", "301234567"]);
+        assert_eq!(keys("01 234567 / 01 234568"), ["01234567", "01234568"]);
+        assert_eq!(keys("415 555 0100/22"), ["155550100"]);
         assert_eq!(keys("(415) 555 0100/(415) 555 0101"), ["155550100", "155550101"]);
         // With its country in front, an area code has a number's worth of
         // digits.
@@ -725,6 +745,25 @@ mod tests {
         let renamed = PhoneContact { id: "p:0r2".into(), name: "Dr Bell".into(), ..ann };
         assert_eq!(take(&mut book, &mut cards, &[renamed]).updated, 1);
         assert_eq!(card(&cards, "Dr Bell"), anns);
+    }
+
+    #[test]
+    fn somebody_deleted_stays_deleted_when_their_id_goes_to_another() {
+        let (mut book, mut cards) = (PhoneBook::default(), Vec::new());
+        let ann = reached(contact("p:0r1", "Ann Lee"), "ann@example.com", "+1 415 555 0100");
+        let ben = reached(contact("p:0r2", "Ben Roe"), "ben@example.com", "+1 415 555 0199");
+        take(&mut book, &mut cards, &[ann.clone(), ben.clone()]);
+        cards.retain(|card| card.title != "Ann Lee");
+
+        // Ben first, under what was Ann's id. Twice: she is remembered still.
+        for (bens, anns) in [("p:0r1", "p:0r2"), ("p:0r2", "p:0r1")] {
+            let read = [
+                PhoneContact { id: bens.into(), ..ben.clone() },
+                PhoneContact { id: anns.into(), ..ann.clone() },
+            ];
+            let report = take(&mut book, &mut cards, &read);
+            assert_eq!((report.added, report.skipped, cards.len()), (0, 1, 1));
+        }
     }
 
     #[test]
