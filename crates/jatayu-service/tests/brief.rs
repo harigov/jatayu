@@ -335,7 +335,7 @@ async fn the_brief_is_asked_to_word_what_was_chosen_and_the_rules_are_outside_th
     let user = first_user_message(&model);
     let marker = user.find(DIGEST_MARKER).expect("the marker");
     let (own, digest) = user.split_at(marker);
-    assert!(own.contains("Your job is the words."), "{own}");
+    assert!(own.contains("pick, put first things first, and say it well"), "{own}");
     assert!(own.contains("- [n1] **<what to do, and by when.>**"), "{own}");
     assert!(own.contains("If the last brief said it, say what has changed."), "{own}");
     assert!(!own.contains("Send the grant report"), "a title is not the app's own words: {own}");
@@ -364,7 +364,10 @@ async fn the_weekly_brief_asks_for_the_large_model_and_runs_on_the_medium_one_wh
     assert_eq!(run.outcome, Outcome::Done, "it fell back to the medium model: {}", run.reason);
     let user = first_user_message(&model);
     assert!(user.contains("weekly brief"), "{user}");
-    assert!(user.contains("what this week is about, with its one most important thing"));
+    assert!(
+        user.contains("that this week turns on, with the one that costs most to miss"),
+        "{user}"
+    );
 }
 
 #[tokio::test]
