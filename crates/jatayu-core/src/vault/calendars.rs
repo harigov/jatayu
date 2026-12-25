@@ -302,6 +302,35 @@ impl Vault {
         })
     }
 
+    /// Make `events` the whole of what a phone's calendar holds: the phone
+    /// sends the days it was asked for as they stand, so what is not in them
+    /// is gone there too. The counterpart to
+    /// [`Vault::sync_calendar_from_ics`] for [`CalendarOrigin::Device`], and
+    /// refused for any other: a feed or an account has its own way in.
+    pub fn sync_device_calendar(&self, id: CalendarId, events: &[Event]) -> Result<SyncReport> {
+        self.writable()?;
+        let mut calendar = self.calendar(id)?;
+        if !matches!(calendar.origin, CalendarOrigin::Device { .. }) {
+            return Err(Error::Invalid("that calendar isn’t a phone’s own".into()));
+        }
+        let removed = self.with_calendars(|c| c.count_events(id))?;
+        self.with_calendars(|c| c.replace_events(id, events))?;
+        for event in events {
+            self.wrote(RecordKind::Event, event.id);
+        }
+        calendar.mark_synced();
+        self.with_calendars(|c| c.put_calendar(&calendar))?;
+        self.wrote(RecordKind::Calendar, id);
+        Ok(SyncReport {
+            calendar_id: Some(id),
+            events: events.len() as u64,
+            removed,
+            skipped: 0,
+            feed_name: None,
+            writable: None,
+        })
+    }
+
     /// Record that a sync failed, keeping the events that are already there.
     pub fn mark_calendar_failed(&self, id: CalendarId, why: &str) -> Result<()> {
         self.writable()?;

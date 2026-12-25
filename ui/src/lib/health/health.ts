@@ -244,8 +244,61 @@ const SINGULAR: Record<string, string> = { steps: 'step', floors: 'floor', hours
 export function unitFor(metric: Metric, units: HealthUnits, catalog: MetricEntry[]): string {
   const kind = UNIT_KIND[metric]
   if (kind === 'temperature') return units.temperature === 'F' ? '°F' : '°C'
+  if (kind === 'energy') return energyUnit(units)
   if (kind) return units[kind]
   return unitLabel(metric, catalog.find((m) => m.metric === metric)?.unit ?? '')
+}
+
+/** What the energy unit is called on screen. Somebody who weighs in pounds
+ *  reads "cal", as food labels in the US do; the stored and sent unit stays
+ *  `kcal`, so only what is drawn changes. */
+export function energyUnit(units: HealthUnits): string {
+  if (units.energy !== 'kcal') return units.energy
+  return units.weight === 'lb' ? 'cal' : 'kcal'
+}
+
+/** A height in whole feet and inches. Rounded to the inch before it is split,
+ *  so it never reads 5′ 12″. */
+export function feetAndInches(cm: number): { ft: number; inches: number } {
+  const total = Math.max(0, Math.round(cm / (M_PER_INCH * 100)))
+  return { ft: Math.floor(total / 12), inches: total % 12 }
+}
+
+/** Feet and inches as centimeters, which is what a height is stored in. */
+export function cmFromFeet(ft: number, inches: number): number {
+  return (ft * 12 + inches) * M_PER_INCH * 100
+}
+
+/** A height as the person reads it: "5′ 10″" where length is in inches, and
+ *  "178 cm" otherwise. */
+export function showHeight(cm: number, units: HealthUnits): string {
+  if (units.length !== 'in') return `${formatNumber(cm, 0)} cm`
+  const { ft, inches } = feetAndInches(cm)
+  return `${ft}′ ${inches}″`
+}
+
+/** The two answers to "Units" in settings, and what each one sets. Glucose
+ *  follows neither, so it is not here. */
+const UNIT_SYSTEMS = {
+  us: { weight: 'lb', distance: 'mi', temperature: 'F', length: 'in', energy: 'kcal' },
+  metric: { weight: 'kg', distance: 'km', temperature: 'C', length: 'cm', energy: 'kcal' },
+} as const
+
+export type UnitSystem = keyof typeof UNIT_SYSTEMS | 'own'
+
+/** Which system `units` are, or `own` when they match neither. Kilojoules
+ *  match neither, so that the row that chose them stays on screen. */
+export function unitSystem(units: HealthUnits): UnitSystem {
+  for (const system of ['us', 'metric'] as const) {
+    const wanted = Object.entries(UNIT_SYSTEMS[system]) as [keyof HealthUnits, string][]
+    if (wanted.every(([key, value]) => units[key] === value)) return system
+  }
+  return 'own'
+}
+
+/** `units` set to all of `system`, keeping the glucose unit. */
+export function withSystem(units: HealthUnits, system: 'us' | 'metric'): HealthUnits {
+  return { ...units, ...UNIT_SYSTEMS[system] }
 }
 
 /** A canonical value in the shown unit. Exact: `fromDisplay` undoes it, and
@@ -360,6 +413,8 @@ export function formatMetric(
   }
   // Minutes are read as a duration: 72 minutes is "1 h 12 min".
   if (catalog.find((m) => m.metric === metric)?.unit === 'min') return durationText(value)
+  // Canonical metres; feet and inches are two numbers, not a decimal one.
+  if (metric === 'height' && units.length === 'in') return showHeight(value * 100, units)
   const digits = digitsFor(metric, units)
   const shown = toDisplay(metric, value, units)
   const text = formatNumber(shown, digits)

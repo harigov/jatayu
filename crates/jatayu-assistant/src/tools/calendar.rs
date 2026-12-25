@@ -385,6 +385,7 @@ fn run_list_calendars(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> 
             }
             CalendarOrigin::Url { .. } => ("subscribed feed", None),
             CalendarOrigin::File { .. } => ("imported file", None),
+            CalendarOrigin::Device { account, .. } => ("phone's own", Some(account.clone())),
         };
         let mut row = json!({
             "id": calendar.id.to_string(),

@@ -41,7 +41,9 @@ pub(crate) const HEARD_EVERY_MS: i64 = 6 * 3_600_000;
 /// nothing, otherwise as few as hold at most `most` entries each.
 ///
 /// Each call is the batch with only some of its entries: its platform, and
-/// whatever else it says beside its lists, are in every one. Readings taken
+/// whatever else it says beside its lists, are in every one. A batch that says
+/// only who the person is (`profile`, an iPhone with nothing recorded yet) is
+/// a call of its own, or the profile would stay empty for want of a step. Readings taken
 /// back go first, before any record. A record changed on the phone is taken
 /// back whole and sent again, so a reading the change left as it was is in
 /// both lists; the computer takes a call's retractions before its records,
@@ -82,6 +84,9 @@ pub(crate) fn chunks(batch: Value, most: usize) -> Vec<Value> {
             any = true;
         }
         calls.push(Value::Object(call));
+    }
+    if calls.is_empty() && rest.get("profile").is_some_and(Value::is_object) {
+        calls.push(Value::Object(rest));
     }
     calls
 }
@@ -129,6 +134,14 @@ mod tests {
         assert!(chunks(empty("ios"), CHUNK).is_empty());
         assert!(chunks(json!({ "platform": "android", "records": null }), CHUNK).is_empty());
         assert!(chunks(Value::Null, CHUNK).is_empty());
+    }
+
+    #[test]
+    fn who_the_person_is_goes_even_with_nothing_recorded() {
+        let batch = json!({ "platform": "ios", "records": [], "profile": { "sex": "female" } });
+        let calls = chunks(batch, CHUNK);
+        assert_eq!(calls, [json!({ "platform": "ios", "profile": { "sex": "female" } })]);
+        assert!(chunks(json!({ "platform": "ios", "profile": null }), CHUNK).is_empty());
     }
 
     #[test]

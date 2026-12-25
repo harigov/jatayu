@@ -7,10 +7,13 @@
 //! the system's in-app sign-in sheet (`ASWebAuthenticationSession`, a Custom
 //! Tab), and on Android a short foreground notification keeps the process
 //! alive. The code itself never passes through here: the sheet's browser
-//! follows the provider's redirect to the loopback the shell listens on.
+//! follows the provider's redirect to the loopback the shell listens on. What
+//! an iPhone does report is the person closing the sheet, so that the shell
+//! stops waiting for an answer that will not come.
 
 use serde::Deserialize;
-use tauri::Runtime;
+use serde_json::Value;
+use tauri::{Runtime, ipc::Channel};
 
 use crate::{Phone, Result};
 
@@ -21,10 +24,20 @@ struct Opened {
 
 impl<R: Runtime> Phone<R> {
     /// Show `url` (an https page) in the system's sign-in sheet and keep the
-    /// app running while it is up. Whether it was shown; the sheet ending
-    /// is not reported, the loopback hears the answer.
-    pub async fn auth_session_open(&self, url: &str) -> Result<bool> {
-        let answer: Opened = self.run("authSessionOpen", serde_json::json!({ "url": url })).await?;
+    /// app running while it is up. Whether it was shown. `on_closed` is
+    /// called if the person closes the sheet; only an iPhone can tell, since
+    /// an Android Custom Tab says nothing about being closed.
+    pub async fn auth_session_open(
+        &self,
+        url: &str,
+        on_closed: impl Fn() + Send + Sync + 'static,
+    ) -> Result<bool> {
+        let channel = Channel::<Value>::new(move |_| {
+            on_closed();
+            Ok(())
+        });
+        let args = serde_json::json!({ "url": url, "onClosed": channel });
+        let answer: Opened = self.run("authSessionOpen", args).await?;
         Ok(answer.opened)
     }
 

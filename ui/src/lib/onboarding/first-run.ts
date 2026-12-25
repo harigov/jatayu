@@ -37,6 +37,13 @@ export function townOf(zone: string | undefined): string {
   return town.replace(/_/g, ' ')
 }
 
+/** A full name as the computer's account has it, parted into first and last.
+ *  One word is a first name. */
+export function splitName(full: string | undefined): { first: string; last: string } {
+  const [first = '', ...rest] = (full ?? '').split(/\s+/).filter(Boolean)
+  return { first, last: rest.join(' ') }
+}
+
 /**
  * "About you" once `now` is known, given what it said when only `before` was.
  *

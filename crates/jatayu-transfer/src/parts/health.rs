@@ -109,8 +109,8 @@ use crate::{Files, Mode, Options, Part, Portable, Report, Spec, land};
 use jatayu_core::files::{FileOrigin, RefKind, RefOwner};
 use jatayu_core::health::{
     Allergy, BodyCheckin, CheckinPhoto, CheckinSource, Condition, DocFile, DocSource, Dose,
-    EntryKind, ExtractionState, Food, HealthDocument, HealthEntry, HealthSettings, LabResult, Meal,
-    MealItem, Medication, Metric, Nutrients, PhotoView, SizeGroup, Workout,
+    EntryKind, ExtractionState, Food, HealthDocument, HealthEntry, LabResult, Meal, MealItem,
+    Medication, Metric, Nutrients, PhotoView, SizeGroup, Workout,
 };
 use jatayu_core::store::JournalStore;
 use jatayu_core::{
@@ -324,9 +324,10 @@ impl Portable for HealthPart {
         if !sources.is_empty() {
             out.records(SOURCES, sidecar("sources", &sources)?, sources.len() as u64)?;
         }
-        // The default settings alone are not something anybody chose.
-        let settings = health.health_settings()?;
-        if settings != HealthSettings::default() {
+        // Only what somebody chose -- metric units among them, which are the
+        // default's and are said here all the same: read into a vault in the
+        // United States, their absence would mean pounds.
+        if let Some(settings) = health.saved_health_settings()? {
             out.text(SETTINGS, format!("{}\n", serde_json::to_string_pretty(&settings)?))?;
         }
         export_documents(store, health, out, opts)

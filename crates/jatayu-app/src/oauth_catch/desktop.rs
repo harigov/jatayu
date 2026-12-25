@@ -3,7 +3,13 @@
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 
-pub(super) async fn show(app: &AppHandle, url: &str) -> bool {
+/// A desktop's browser says nothing when its page is closed, so `_on_closed`
+/// is never called.
+pub(super) async fn show(
+    app: &AppHandle,
+    url: &str,
+    _on_closed: impl Fn() + Send + Sync + 'static,
+) -> bool {
     match app.opener().open_url(url, None::<&str>) {
         Ok(()) => true,
         Err(e) => {

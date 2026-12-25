@@ -225,6 +225,11 @@ export interface Bootstrap {
    * the desktop). Absent from an old shell: read as "not on a phone".
    */
   local?: boolean
+  /**
+   * The name on this computer's account, which setup starts its name field
+   * from. Only the desktop shell sends it, for a vault on this computer.
+   */
+  personName?: string
 }
 
 /**

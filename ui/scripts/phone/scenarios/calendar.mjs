@@ -393,6 +393,17 @@ export default {
     },
     { name: 'add-calendar', run: openAddCalendar },
     {
+      // The iPhone's own calendars, once iOS has been asked: only its app has them.
+      name: 'add-calendar-iphone',
+      query: 'ios',
+      run: async (ctx) => {
+        if (desktop()) return
+        await openAddCalendar(ctx)
+        await press(ctx.page.getByRole('button', { name: 'Choose calendars' }))
+        await ctx.settle()
+      },
+    },
+    {
       name: 'add-calendar-account',
       run: async (ctx) => {
         await openAddCalendar(ctx)

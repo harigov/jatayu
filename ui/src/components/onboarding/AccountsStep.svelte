@@ -4,19 +4,24 @@
   // Then what is connected, with room for another.
   //
   // Google's calendar is asked for by its private address, since an app
-  // password opens only the mail; so are Outlook's and anybody else's.
+  // password opens only the mail; so are Outlook's and anybody else's. An
+  // iPhone already has them all, so there it offers those first
+  // (`phone-calendars.svelte.ts`).
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { providersLabel, staysHere } from '../../lib/accounts/accounts'
   import { Mailbox, WHO } from '../../lib/accounts/mailbox.svelte'
   import { calendar } from '../../lib/calendar/calendar.svelte'
   import { DEFAULT_COLORS } from '../../lib/colors'
+  import { plural } from '../../lib/format'
   import { models } from '../../lib/models/models.svelte'
   import { WANT_OUTLOOK } from '../../lib/onboarding/more'
   import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
+  import { PhoneCalendarPicker } from '../../lib/phone/phone-calendars.svelte'
   import type { MailProvider } from '../../lib/types'
   import { focusOnMount } from '../../lib/ui/focus'
   import AppPassword from '../accounts/AppPassword.svelte'
   import AddCalendar from '../calendar/AddCalendar.svelte'
+  import PhoneCalendarList from '../calendar/PhoneCalendarList.svelte'
   import MailConsent from '../accounts/MailConsent.svelte'
   import MailServers from '../accounts/MailServers.svelte'
   import PasteSignInAddress from '../accounts/PasteSignInAddress.svelte'
@@ -51,6 +56,11 @@
   void calendar.start()
   const feeds = $derived(calendar.calendars.filter((c) => c.provider === 'google').length)
 
+  /** The calendars already on this iPhone. */
+  const iphone = new PhoneCalendarPicker()
+  if (wantsCalendar) void iphone.load()
+  let picking = $state(false)
+
   const list = $derived(accounts.list.filter((a) => a.id !== box.id || box.stage === 'connected'))
   const ends = $derived({ onback: () => box.back(), at, of, error: box.error })
   const sentTo = $derived(providersLabel(models.settings))
@@ -59,6 +69,7 @@
   const owed = $derived(
     wantsCalendar &&
       feeds === 0 &&
+      !iphone.available &&
       list.some((a) => a.provider === 'google' && !a.services.calendar),
   )
 
@@ -90,6 +101,18 @@
     asked = false
   }
 
+  /** iOS asks once, here, where the person has just said what for. */
+  function pickOnPhone() {
+    picking = true
+    void iphone.allow()
+  }
+  async function addFromPhone() {
+    if (!(await iphone.save())) return
+    picking = false
+    // Mail is still to add; a calendar alone is all that was asked for.
+    asked = mail && list.length === 0 ? null : false
+  }
+
   async function addFeed() {
     if (feedBusy || !feed.trim()) return
     feedBusy = true
@@ -106,7 +129,46 @@
   }
 </script>
 
-{#if feeding}
+{#snippet fromPhone()}
+  <p class="more">
+    {#if iphone.chosen > 0}
+      {plural(iphone.chosen, 'calendar')} from this iPhone added.
+      <button type="button" class="btn btn-ghost btn-sm" onclick={pickOnPhone}>Change</button>
+    {:else}
+      <button type="button" class="btn btn-outline" onclick={pickOnPhone}
+        ><Icon name="calendar" size={14} />Use the calendars on this iPhone</button
+      >
+    {/if}
+  </p>
+{/snippet}
+
+{#if picking}
+  <Stage
+    mark={{ app: 'calendar', tint: 'var(--app-calendar)' }}
+    title="Use the calendars on this iPhone"
+    line="Jatayu shows the events on the calendars you check and keeps them current. It never changes them."
+    onback={() => (picking = false)}
+    {at}
+    {of}
+    error={iphone.error}
+    next={iphone.status?.access === 'granted'
+      ? {
+          label: iphone.busy
+            ? 'Adding…'
+            : iphone.checked.length > 0
+              ? `Add ${plural(iphone.checked.length, 'calendar')}`
+              : 'Add calendars',
+          run: addFromPhone,
+          busy: iphone.busy,
+          disabled: iphone.checked.length === 0 && iphone.chosen === 0,
+        }
+      : iphone.status?.access === 'ask'
+        ? { label: 'Choose calendars', run: () => iphone.allow(), busy: iphone.busy }
+        : null}
+  >
+    <PhoneCalendarList picker={iphone} />
+  </Stage>
+{:else if feeding}
   <Stage
     mark={{ app: 'calendar', tint: 'var(--app-calendar)' }}
     title="Add your Google calendar"
@@ -185,6 +247,16 @@
           <span class="state">Connected</span>
         </li>
       {/if}
+      {#if iphone.available && (iphone.chosen > 0 || !list.some((a) => a.services.calendar))}
+        <li>
+          <Icon name="calendar" size={16} />
+          <span class="what">Calendars on this iPhone</span>
+          {#if iphone.chosen > 0}<span class="state">{iphone.chosen} added</span>{/if}
+          <button type="button" class="btn btn-outline btn-sm" onclick={pickOnPhone}
+            >{iphone.chosen > 0 ? 'Change' : 'Add'}</button
+          >
+        </li>
+      {/if}
       {#if owed}
         <li>
           <Icon name="calendar" size={16} />
@@ -219,6 +291,10 @@
     next={{ label: 'Continue', run: () => box.next(), disabled: !box.address.trim() }}
     later={list.length > 0 ? null : { label: 'Not now', run: skip }}
   >
+    {#if !mail && iphone.available}
+      {@render fromPhone()}
+      <p class="or">Or add an account</p>
+    {/if}
     <label class="field-label" for="fr-address">Email address</label>
     <input
       id="fr-address"
@@ -226,6 +302,7 @@
       data-first
       type="email"
       autocomplete="email"
+      enterkeyhint="next"
       spellcheck="false"
       autocapitalize="none"
       placeholder="you@example.com"
@@ -242,7 +319,8 @@
         bind:value={box.name}
       />
     {/if}
-    {#if !mail}
+    {#if mail && iphone.available}{@render fromPhone()}{/if}
+    {#if !mail && !iphone.available}
       <p class="more">
         <button type="button" class="btn" onclick={() => (feeding = true)}
           >Use Google Calendar without an account</button
@@ -411,6 +489,12 @@
   }
   .more {
     margin: var(--sp-4) 0 0;
+    text-align: center;
+  }
+  .or {
+    margin: var(--sp-5) 0 var(--sp-3);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
     text-align: center;
   }
   .how {

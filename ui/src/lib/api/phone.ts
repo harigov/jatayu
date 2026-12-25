@@ -3,6 +3,7 @@ import type {
   AppLockView,
   KeyboardStatus,
   PhoneCall,
+  PhoneCalendars,
   PhoneFeatureName,
   PhoneNotify,
   PhonePermission,
@@ -35,6 +36,14 @@ export const phoneApi = {
     invoke<PhoneStatus>('phone_pick_apps', { limitId, name }),
   /** The name this phone's app usage is filed under in Screen time. */
   phoneSetDevice: (device: string) => invoke<PhoneStatus>('phone_set_device', { device }),
+  /** iPhone: the calendars already on it, and which are read. Asks the person
+   *  nothing. */
+  phoneCalendars: () => invoke<PhoneCalendars>('phone_calendars'),
+  /** iPhone: show the system's question about calendars, once. */
+  phoneCalendarsAllow: () => invoke<PhoneCalendars>('phone_calendars_allow'),
+  /** iPhone: read these calendars from now on, and no others. */
+  phoneCalendarsChoose: (ids: string[]) =>
+    invoke<PhoneCalendars>('phone_calendars_choose', { ids }),
   /** Read the QR code another computer shows -- its pairing or invitation
    *  link -- with the camera. Null when the person backed out. */
   phoneScanCode: () => invoke<string | null>('phone_scan_code'),

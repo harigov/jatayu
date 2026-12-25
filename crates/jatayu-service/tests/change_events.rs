@@ -1350,7 +1350,7 @@ async fn every_write() {
     run_as(
         &svc,
         &h,
-        the_phone,
+        the_phone.clone(),
         "record_phone_health",
         json!({
             "sourceId": own["id"],
@@ -1365,6 +1365,16 @@ async fn every_write() {
         }),
     )
     .await;
+    run_as(
+        &svc,
+        &h,
+        the_phone.clone(),
+        "choose_phone_calendars",
+        json!({ "calendars": [{ "remoteId": "EK-1", "name": "Family", "account": "iCloud" }] }),
+    )
+    .await;
+    run_as(&svc, &h, the_phone, "record_phone_events", json!({ "remoteId": "EK-1", "events": [] }))
+        .await;
     run(
         &svc,
         &h,

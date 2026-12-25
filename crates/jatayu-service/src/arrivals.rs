@@ -553,7 +553,9 @@ pub struct FreshEvent {
 /// Google and Graph ids are stable across a move and are used whole.
 pub fn event_identity<'a>(origin: &CalendarOrigin, uid: &'a str) -> &'a str {
     let split = match origin {
-        CalendarOrigin::Url { .. } | CalendarOrigin::File { .. } => uid.rsplit_once('@'),
+        CalendarOrigin::Url { .. }
+        | CalendarOrigin::File { .. }
+        | CalendarOrigin::Device { .. } => uid.rsplit_once('@'),
         CalendarOrigin::Account { source: AccountCalendarSource::CalDav, .. } => {
             uid.rsplit_once('#')
         }

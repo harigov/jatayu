@@ -10,6 +10,8 @@ import type {
   EventDraft,
   EventScope,
   MeetingActivity,
+  PhoneCalendar,
+  PhoneEvent,
   EventQuery,
   ProviderInfo,
   RemoteCalendarInfo,
@@ -20,6 +22,64 @@ import { DEFAULT_COLORS } from '../colors'
 import { addDays, isoDate } from '../time'
 import { expandDays, weekdayOf } from '../calendar/recurrence'
 import { str, calendars, accounts, events, MOCK_SERIES_DAYS } from './mock-db'
+import { mockPhoneCalendars } from './mock-phone'
+
+/** The phone the mock plays, as the vault files what it sent. */
+const MOCK_PHONE = 'mock-phone'
+
+/** This phone's calendars and no others, as `choose_phone_calendars` keeps them. */
+function choosePhoneCalendars(chosen: PhoneCalendar[]): Calendar[] {
+  const mine = (c: Calendar) => c.origin.type === 'device' && c.origin.device === MOCK_PHONE
+  const remote = (c: Calendar) => (c.origin.type === 'device' ? c.origin.remoteId : '')
+  for (let i = calendars.length - 1; i >= 0; i--) {
+    const c = calendars[i]!
+    if (!mine(c) || chosen.some((p) => p.remoteId === remote(c))) continue
+    calendars.splice(i, 1)
+    for (let j = events.length - 1; j >= 0; j--) {
+      if (events[j]!.calendarId === c.id) events.splice(j, 1)
+    }
+  }
+  const at = new Date().toISOString()
+  return chosen.map((p) => {
+    const held = calendars.find((c) => mine(c) && remote(c) === p.remoteId)
+    if (held) return held
+    const account = p.account ?? ''
+    const made: CalendarInfo = {
+      id: `c-phone-${p.remoteId}`,
+      name: p.name,
+      color: p.color || DEFAULT_COLORS[calendars.length % DEFAULT_COLORS.length]!,
+      origin: { type: 'device', device: MOCK_PHONE, remoteId: p.remoteId, account },
+      provider: /icloud|iphone/i.test(account)
+        ? 'apple'
+        : /gmail|google/i.test(account)
+          ? 'google'
+          : /exchange|outlook/i.test(account)
+            ? 'outlook'
+            : 'other',
+      visible: true,
+      refreshMinutes: 0,
+      lastSyncedAt: at,
+      isDefault: false,
+      readOnly: false,
+      createdAt: at,
+      updatedAt: at,
+      events: 0,
+      access: 'readOnly',
+    }
+    calendars.push(made)
+    return made
+  })
+}
+
+mockPhoneCalendars({
+  held: () =>
+    calendars.flatMap((c) =>
+      c.origin.type === 'device' && c.origin.device === MOCK_PHONE ? [c.origin.remoteId] : [],
+    ),
+  choose: (chosen) => {
+    choosePhoneCalendars(chosen.map((c) => ({ ...c, remoteId: c.id })))
+  },
+})
 
 /**
  * Scopes that let an account write to its calendars -- mirrors
@@ -485,6 +545,8 @@ export const MOCK_CALENDAR_COMMANDS: ReadonlySet<string> = new Set([
   'calendar_providers',
   'list_account_calendars',
   'subscribe_account_calendar',
+  'choose_phone_calendars',
+  'record_phone_events',
 ])
 
 /** Answers the commands above, as the service would. */
@@ -748,6 +810,20 @@ export function mockCalendar(cmd: string, args: Record<string, unknown>): unknow
           skipped: 0,
         }))
       return cmd === 'sync_calendar' ? (reports[0] ?? { events: 0, skipped: 0 }) : reports
+    }
+
+    case 'choose_phone_calendars':
+      return choosePhoneCalendars((args.calendars ?? []) as PhoneCalendar[])
+    case 'record_phone_events': {
+      const held = calendars.find(
+        (c) => c.origin.type === 'device' && c.origin.remoteId === args.remoteId,
+      )
+      if (!held) throw new VaultError('not_found', 'that calendar isn’t in Jatayu any more')
+      return {
+        calendarId: held.id,
+        events: ((args.events ?? []) as PhoneEvent[]).length,
+        skipped: 0,
+      } satisfies SyncReport
     }
 
     case 'calendar_providers':

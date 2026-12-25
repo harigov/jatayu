@@ -23,6 +23,8 @@ export type CalendarOrigin =
       remoteName: string
       source: AccountCalendarSource
     }
+  /** One of a phone's own calendars, which only that phone can read. */
+  | { type: 'device'; device: string; remoteId: string; account: string }
 
 export interface Calendar {
   id: CalendarId
@@ -59,6 +61,37 @@ export interface Calendar {
   readOnly: boolean
   createdAt: string
   updatedAt: string
+}
+
+/** One of a phone's calendars, as the phone app names it to
+ *  `choose_phone_calendars`. */
+export interface PhoneCalendar {
+  remoteId: string
+  name: string
+  color?: string
+  account?: string
+}
+
+/** One occurrence on a phone's calendar, as the phone app sends it with
+ *  `record_phone_events`. Mirrors `jatayu-service`'s `phonecal`. */
+export interface PhoneEvent {
+  uid: string
+  title?: string
+  notes?: string
+  location?: string
+  url?: string
+  start: string
+  end: string
+  /** An IANA zone, or empty for the vault's own. */
+  tz?: string
+  /** The first and last day of an all-day event. */
+  allDay?: [string, string] | null
+  status?: EventStatus
+  busy?: boolean
+  organizer?: string
+  guests?: { name?: string; email?: string; response?: AttendeeResponse | null }[]
+  /** Seconds from the start; negative is before. */
+  alerts?: number[]
 }
 
 /** Whether a new event can go on a calendar, and if not, why not. */

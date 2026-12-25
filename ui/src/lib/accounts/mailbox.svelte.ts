@@ -20,7 +20,7 @@
 import { api } from '../api'
 import { errorMessage } from '../errors'
 import { models } from '../models/models.svelte'
-import type { Account, Endpoint, MailProvider, Services } from '../types'
+import type { Account, CalendarInfo, Endpoint, MailProvider, Services } from '../types'
 import {
   accounts,
   beginAccountSignIn,
@@ -343,15 +343,41 @@ export class Mailbox {
   }
 
   /** Show every calendar the account brought. One that can't be added is left
-   *  for Settings → Calendars, where it can be tried again. */
+   *  for Settings → Calendars, where it can be tried again. The iPhone's copy
+   *  of the same calendar goes: this one can be changed from here, and both
+   *  would show every event twice. */
   async bringCalendars() {
     if (!this.services.calendar || this.calendarLeft) return
     try {
-      for (const c of await api.listAccountCalendars(this.id))
-        if (!c.subscribed) await api.subscribeAccountCalendar(this.id, c.remoteId).catch(() => {})
+      const copies = (await api.calendars()).filter((c) => this.#isCopy(c))
+      for (const c of await api.listAccountCalendars(this.id)) {
+        if (c.subscribed) continue
+        try {
+          await api.subscribeAccountCalendar(this.id, c.remoteId)
+        } catch {
+          continue
+        }
+        // Two of one name could be anybody's: twice is better than gone.
+        const same = copies.filter((p) => p.name === c.name)
+        if (same.length === 1) await api.deleteCalendar(same[0]!.id).catch(() => {})
+      }
     } catch {
       // The account itself says when its calendars can't be read.
     }
+  }
+
+  /** A calendar a phone sent from the same account as this one: by the
+   *  address, where the phone has one for it. Without one, a phone has one
+   *  iCloud and most often one Google account, whose calendars have names of
+   *  their own. Every Exchange account's is called "Calendar", so there the
+   *  provider alone says nothing. */
+  #isCopy(c: CalendarInfo): boolean {
+    if (c.origin.type !== 'device') return false
+    const account = c.origin.account.trim().toLowerCase()
+    if (account.includes('@')) return account === this.address.trim().toLowerCase()
+    if (this.provider === 'google') return c.provider === 'google'
+    // Not "On My iPhone", which is Apple's as well and in no account.
+    return this.provider === 'iCloud' && account.includes('icloud')
   }
 
   /** Somebody who stops halfway leaves nothing behind. */
