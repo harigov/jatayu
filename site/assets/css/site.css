@@ -762,7 +762,7 @@ summary { cursor: pointer; }
 /* The group's name stays beside its videos while they go by. */
 .group > div { position: sticky; top: calc(var(--bar) + 20px); padding-top: 14px; }
 .group > div .small { margin-top: 6px; }
-.learn .phone-soon { margin-top: 10px; }
+.learn .footing { max-width: 68ch; margin-top: 10px; }
 .shelf a[aria-current] { border-color: transparent; border-radius: 9px; background: var(--active); }
 .shelf a[aria-current] p, .shelf a[aria-current] .time { color: var(--muted); }
 /* The film is a plate here too. */
