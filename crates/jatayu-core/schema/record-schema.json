@@ -2625,12 +2625,37 @@
     "type": "object"
   },
   "Conversation": {
+    "$defs": {
+      "Pin": {
+        "description": "A chat kept at hand for one subject -- \"Fitness\", \"Health\" -- as an emoji in\nthe bar over the Assistant.",
+        "properties": {
+          "at": {
+            "description": "When it was pinned: pins stay in this order, oldest first.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "emoji": {
+            "description": "What its button shows.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "emoji",
+          "at"
+        ],
+        "type": "object"
+      }
+    },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "A titled thread.",
     "properties": {
       "createdAt": {
         "format": "date-time",
         "type": "string"
+      },
+      "fromAssistant": {
+        "description": "Begun by the assistant, to write to the person in: the week's chat its\ncontacts go to. Theirs, and no longer this, once they pin it.",
+        "type": "boolean"
       },
       "fromBrowser": {
         "description": "Started from the browser extension's side panel by a caller that may\nonly ask (`Scope::Ask`). Such a caller may continue a thread marked\nso and no other: every other thread's history -- a mail read in the\nrail, a figure from Money -- is what its narrow token must not have\nreplayed to it. See `jatayu_service::Service::send_message`.",
@@ -2647,6 +2672,17 @@
           "string",
           "null"
         ]
+      },
+      "pin": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Pin"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Kept for one subject, with a button of its own. Nothing the assistant\nhas to say unasked is written in it, and nothing asked from elsewhere\nin the app lands in it: see [`Self::is_regular`]."
       },
       "runId": {
         "description": "The routine run this thread is the transcript of, if it is one.\n\nInside the payload rather than a column, because it is only ever read\nafter the row has been decrypted anyway -- the history list opens every\nthread for its title. It is how the rail keeps a week of morning briefs\nout of a list of conversations somebody actually had.",

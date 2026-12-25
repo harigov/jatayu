@@ -5711,9 +5711,21 @@
             "description": "Id from search_conversations.",
             "type": "string"
           },
+          "from": {
+            "description": "Read only what was said on or after this day. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
           "limit": {
             "description": "Most recent messages to keep; earlier ones in the thread are left out. Defaults to 50, capped at 200.",
             "type": "integer"
+          },
+          "skip": {
+            "description": "Leave out this many of the newest first: to page back, how many you have read.",
+            "type": "integer"
+          },
+          "to": {
+            "description": "Read only what was said on or before this day. Format: YYYY-MM-DD.",
+            "type": "string"
           }
         },
         "required": [
@@ -6864,7 +6876,7 @@
         "additionalProperties": false,
         "properties": {
           "from": {
-            "description": "Earliest day the conversation started, inclusive. Format: YYYY-MM-DD.",
+            "description": "Earliest day, inclusive: only what was said on or after it is searched. With no query, conversations still going on that day or later are listed. Format: YYYY-MM-DD.",
             "type": "string"
           },
           "limit": {
@@ -6876,7 +6888,7 @@
             "type": "string"
           },
           "to": {
-            "description": "Latest day the conversation started, inclusive. Format: YYYY-MM-DD.",
+            "description": "Latest day, inclusive: only what was said on or before it is searched. With no query, conversations begun by that day are listed. Format: YYYY-MM-DD.",
             "type": "string"
           }
         },

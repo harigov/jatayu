@@ -154,7 +154,7 @@ fn sections(service: &Arc<Service>, vault: &Vault, with_yesterday: bool) -> Stri
     }
     section(&mut out, "Their rhythm", &rhythm(&book, &now, &tz));
     section(&mut out, "Your contacts", &contacts(&book, now.timestamp(), &tz));
-    section(&mut out, "Today's thread so far", &thread(vault, &book, today));
+    section(&mut out, "Today's thread so far", &thread(vault, &book, today, &tz));
     out
 }
 
@@ -628,12 +628,9 @@ fn contacts(book: &AssistantBook, now: Timestamp, tz: &TimeZone) -> String {
     out
 }
 
-fn thread(vault: &Vault, book: &AssistantBook, today: Date) -> String {
+fn thread(vault: &Vault, book: &AssistantBook, today: Date, tz: &TimeZone) -> String {
     use jatayu_core::agent::Role;
-    let Some(thread) = book.thread.as_ref().filter(|t| t.date == today) else {
-        return String::new();
-    };
-    let messages = vault.messages(thread.conversation).unwrap_or_default();
+    let messages = super::contact::said_on(vault, book, today, tz);
     let spoken: Vec<_> = messages
         .iter()
         .filter(|m| matches!(m.role, Role::User | Role::Assistant) && !m.content.trim().is_empty())

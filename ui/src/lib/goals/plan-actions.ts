@@ -9,11 +9,20 @@ import { onScreenNow } from '../shell/screen.svelte'
 import { app } from '../state.svelte'
 import type { EntryId } from '../types'
 
+/** Said when a question asked from elsewhere could not be put to an everyday
+ *  chat, so that it is not taken for sent. */
+export function sayNotSent(): void {
+  notify.info('That was not sent', {
+    body: 'Jatayu is busy. Try again when it has finished.',
+    key: 'plan-ask',
+  })
+}
+
 /**
  * Open the assistant beside what is on screen and say something to it.
  *
- * `about: 'screen'` carries on the conversation there is, with the open page as
- * its context; `'new'` begins one, for planning that starts from nothing.
+ * `about: 'screen'` carries on the everyday chat, with the open page as its
+ * context; `'new'` begins one, for planning that starts from nothing.
  */
 export async function askAssistant(message: string, about: 'screen' | 'new'): Promise<void> {
   if (!agent.supported) return
@@ -23,13 +32,11 @@ export async function askAssistant(message: string, about: 'screen' | 'new'): Pr
   const onScreen = about === 'screen' ? toWire(now.app, now.showing) : null
   if (!agent.open && app.section !== 'assistant') await agent.toggle()
   else await agent.load()
-  if (about === 'new' || !agent.conversationId) await agent.startThread()
-  if (!(await agent.send(message, onScreen))) {
-    notify.info('That was not sent', {
-      body: 'Jatayu is busy. Try again when it has finished.',
-      key: 'plan-ask',
-    })
-  }
+  if (about === 'new') await agent.startThread()
+  // A new one that could not be begun leaves a pinned chat on screen, which
+  // this must not land in.
+  const there = about === 'new' ? agent.onRegular : await agent.openRegular()
+  if (!there || !(await agent.send(message, onScreen))) sayNotSent()
 }
 
 /** Open the page an `entry:` link names, with the assistant still beside it --

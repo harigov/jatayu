@@ -771,8 +771,9 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         || page.is_some()
         || reach.tab.is_some()
         || thread_heard_strangers(&thread);
+    let tz = settings.zone();
     let (history, history_trimmed) =
-        replay(&thread, asked.id, |a| shown_picture(&vault, a), |ids| files_line(&vault, ids));
+        replay(&thread, asked.id, &tz, |a| shown_picture(&vault, a), |ids| files_line(&vault, ids));
     // Which tools this turn is offered. A turn nobody routes -- and a dream or
     // a brief, whatever was asked -- has every tool, as it always had; a routed
     // one has the core and the kits its history, its screen and its words
@@ -910,6 +911,8 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // What the assistant's last reply put on their screen, for the turn's
     // note: "the second one" is about these.
     let shown_links = links_before(&thread).get(&asked.id).and_then(|cards| links_line(cards));
+    // And when it wrote it, if that was another day.
+    let written_on = days_of(&thread, asked.id, &tz).remove(&asked.id);
     drop(thread);
 
     let reply = VaultMessage::assistant(conversation, String::new());
@@ -1103,6 +1106,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             background.as_deref(),
             attached_in_note.as_deref(),
             shown_links.as_deref(),
+            written_on.as_deref(),
             match (meta.tab_here().is_some(), page.is_some()) {
                 (true, _) => Some(TAB_NOTE),
                 (false, true) => Some(PAGE_NOTE),

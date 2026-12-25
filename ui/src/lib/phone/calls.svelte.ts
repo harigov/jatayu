@@ -191,6 +191,12 @@ class Calls {
     else {
       if (!agent.open && app.section !== 'assistant') await agent.toggle()
       if (!agent.conversationId) await agent.load()
+      // The phone's session runs in an everyday chat, so its bar is not put
+      // over a pinned one that is still being answered.
+      if (!(await agent.openRegular())) {
+        this.error = 'Wait for Jatayu to finish answering first.'
+        return
+      }
     }
     // Ended while the conversation was opening.
     if (this.#ended.has(answered.call)) return
@@ -263,6 +269,11 @@ class Calls {
       else {
         if (!agent.open && app.section !== 'assistant') await agent.toggle()
         if (!agent.conversationId) await agent.load()
+        if (!(await agent.openRegular())) {
+          this.error = 'Wait for Jatayu to finish answering first.'
+          this.ringing = null
+          return
+        }
       }
       this.ringing = null
       await voice.start()

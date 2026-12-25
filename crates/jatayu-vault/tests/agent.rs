@@ -747,3 +747,128 @@ fn spoken_turns_use_the_voice_mode_card_or_capped_medium() {
     assert_eq!(vault.upgrade_model_settings().unwrap(), 0);
     assert_eq!(vault.model_settings().unwrap().medium.model.reasoning_effort, None);
 }
+
+// ---- pinned chats ----------------------------------------------------------
+
+#[test]
+fn pinning_a_chat_keeps_what_was_said_and_when_it_was_last_used() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mut chat = jatayu_core::Conversation::new();
+    chat.updated_at = "2000-01-01T00:00:00Z".parse().unwrap();
+    vault.save_conversation(&chat).unwrap();
+    vault.save_message(&jatayu_core::Message::user(chat.id, "my knee hurts")).unwrap();
+    let before = vault.conversation(chat.id).unwrap();
+
+    let pinned = vault.pin_conversation(chat.id, "Fitness", "\u{1f3cb}").unwrap();
+    assert_eq!(pinned.title, "Fitness");
+    assert_eq!(pinned.pin.as_ref().unwrap().emoji, "\u{1f3cb}");
+    assert_eq!(pinned.updated_at, before.updated_at);
+    assert_eq!(vault.conversation(chat.id).unwrap(), pinned);
+    assert_eq!(vault.message_count(chat.id).unwrap(), 1);
+
+    // A message saved afterwards keeps the pin, and the name with it.
+    vault.save_message(&jatayu_core::Message::user(chat.id, "better today")).unwrap();
+    let after = vault.conversation(chat.id).unwrap();
+    assert_eq!(after.pin, pinned.pin);
+    assert_eq!(after.title, "Fitness");
+}
+
+#[test]
+fn a_chat_nothing_was_said_in_is_saved_by_pinning_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let id = jatayu_core::Conversation::new().id;
+
+    vault.pin_conversation(id, "Health", "\u{2764}").unwrap();
+    let saved = vault.conversation(id).unwrap();
+    assert_eq!(saved.title, "Health");
+    assert_eq!(saved.pin.unwrap().emoji, "\u{2764}");
+}
+
+#[test]
+fn pinning_again_changes_the_name_and_emoji_and_keeps_its_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let id = jatayu_core::Conversation::new().id;
+
+    let first = vault.pin_conversation(id, "Health", "\u{2764}").unwrap().pin.unwrap();
+    let again = vault.pin_conversation(id, "Fitness", "\u{1f3cb}").unwrap();
+    assert_eq!(again.title, "Fitness");
+    let pin = again.pin.unwrap();
+    assert_eq!(pin.emoji, "\u{1f3cb}");
+    assert_eq!(pin.at, first.at);
+}
+
+#[test]
+fn a_pin_needs_a_name_and_an_emoji_and_a_chat_to_go_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let chat = jatayu_core::Conversation::new();
+    vault.save_conversation(&chat).unwrap();
+    assert!(vault.pin_conversation(chat.id, "  ", "\u{2764}").is_err());
+    assert!(vault.pin_conversation(chat.id, "Health", " \n").is_err());
+    assert!(vault.conversation(chat.id).unwrap().pin.is_none());
+
+    // The record of a run is deleted along with the run.
+    let run = jatayu_core::Conversation::for_run(jatayu_core::RoutineRunId::new(), "Morning brief");
+    vault.save_conversation(&run).unwrap();
+    assert!(vault.pin_conversation(run.id, "Briefs", "\u{2600}").is_err());
+    assert!(vault.conversation(run.id).unwrap().pin.is_none());
+}
+
+#[test]
+fn a_pinned_chat_is_no_longer_the_assistants_and_can_be_unpinned() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let chat =
+        jatayu_core::Conversation { from_assistant: true, ..jatayu_core::Conversation::new() };
+    vault.save_conversation(&chat).unwrap();
+    vault.save_message(&jatayu_core::Message::assistant(chat.id, "Good morning")).unwrap();
+
+    assert!(!vault.pin_conversation(chat.id, "Mornings", "\u{2600}").unwrap().from_assistant);
+
+    let unpinned = vault.unpin_conversation(chat.id).unwrap();
+    assert!(unpinned.pin.is_none() && !unpinned.from_assistant);
+    assert_eq!(unpinned.title, "Mornings");
+    assert_eq!(vault.conversation(chat.id).unwrap(), unpinned);
+    assert_eq!(vault.message_count(chat.id).unwrap(), 1);
+}
+
+#[test]
+fn an_emoji_nobody_could_see_is_refused_and_a_joined_one_is_kept_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let id = jatayu_core::Conversation::new().id;
+    for unseen in ["\u{200B}", "\u{FE0F}", "\u{200D}\u{FE0F}", "\u{202E}", "\u{E0067}"] {
+        assert!(vault.pin_conversation(id, "Health", unseen).is_err(), "{unseen:?}");
+    }
+    // A heart with its selector, a family, and the flag of Scotland.
+    for emoji in [
+        "\u{2764}\u{FE0F}",
+        "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+        "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+    ] {
+        let pinned = vault.pin_conversation(id, "Health", &format!(" {emoji}\u{200B}")).unwrap();
+        assert_eq!(pinned.pin.unwrap().emoji, emoji);
+    }
+}
+
+#[test]
+fn a_chat_deleted_while_it_was_being_pinned_does_not_come_back_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let chat = jatayu_core::Conversation::new();
+    vault.save_conversation(&chat).unwrap();
+    vault.save_message(&jatayu_core::Message::user(chat.id, "my knee hurts")).unwrap();
+    vault.delete_conversation(chat.id).unwrap();
+
+    let refused = vault.pin_conversation(chat.id, "Fitness", "\u{1f3cb}").unwrap_err();
+    assert!(refused.to_string().contains("Recently deleted"), "{refused}");
+    assert!(vault.conversation(chat.id).is_err());
+
+    let kept = vault.trashed().unwrap();
+    vault.restore_trashed(kept[0].id).unwrap();
+    assert!(vault.pin_conversation(chat.id, "Fitness", "\u{1f3cb}").is_ok());
+    assert_eq!(vault.message_count(chat.id).unwrap(), 1);
+}

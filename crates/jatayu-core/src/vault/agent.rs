@@ -12,7 +12,7 @@
 use super::Vault;
 use crate::agent::{
     AgentSettings, Conversation, MAX_ALL_MEMORIES, MAX_INFERRED, MAX_MEMORIES, MAX_REJECTED,
-    Memory, MemoryOrigin, Message, Skill, skill_library,
+    Memory, MemoryOrigin, Message, Pin, Skill, skill_library,
 };
 use crate::error::{Error, Result};
 use crate::files::{RefKind, RefOwner};
@@ -304,16 +304,96 @@ impl Vault {
     }
 
     /// Call a conversation `title`, if it is still called `was`: whether it
-    /// was. For a title nobody wrote, which must not replace one somebody did.
+    /// was. For a title nobody wrote, which must not replace one somebody did
+    /// -- nor the name a chat was pinned under, which they were asked for.
     pub fn name_conversation(&self, id: ConversationId, was: &str, title: &str) -> Result<bool> {
         let _editing = self.editing_conversations();
         let mut conversation = self.conversation(id)?;
-        if conversation.title != was {
+        if conversation.title != was || conversation.pin.is_some() {
             return Ok(false);
         }
         conversation.title = title.to_string();
         self.save_conversation(&conversation)?;
         Ok(true)
+    }
+
+    /// Keep a chat at hand under `emoji`, called `title`, and hand it back as
+    /// stored. One already pinned keeps its place and takes the new name and
+    /// emoji. One nothing has been said in yet is saved here, so a subject can
+    /// be set up before there is anything to ask about it.
+    ///
+    /// A chat the assistant began becomes the person's: it writes its next
+    /// message in one of its own. The transcript of a routine or a background
+    /// job is refused, because it is deleted along with that.
+    pub fn pin_conversation(
+        &self,
+        id: ConversationId,
+        title: &str,
+        emoji: &str,
+    ) -> Result<Conversation> {
+        let title = Conversation::written_title(title);
+        if title.is_empty() {
+            return Err(Error::Invalid("a pinned chat needs a name".into()));
+        }
+        let emoji = Pin::written_emoji(emoji);
+        if emoji.is_empty() {
+            return Err(Error::Invalid("a pinned chat needs an emoji".into()));
+        }
+        let _editing = self.editing_conversations();
+        let mut conversation = match self.conversation(id) {
+            Ok(conversation) => conversation,
+            // One deleted while it was being pinned is not a new one: saved
+            // here, it would come back empty under the same id.
+            Err(Error::NotFound { .. }) if self.is_deleted_conversation(id) => {
+                return Err(Error::Invalid(
+                    "this chat was deleted; put it back from Recently deleted to pin it".into(),
+                ));
+            }
+            Err(Error::NotFound { .. }) => Conversation { id, ..Conversation::new() },
+            Err(e) => return Err(e),
+        };
+        if !conversation.is_chat() {
+            return Err(Error::Invalid(
+                "the record of a routine or a background job cannot be pinned".into(),
+            ));
+        }
+        let at = conversation.pin.map_or_else(jiff::Timestamp::now, |pin| pin.at);
+        conversation.title = title;
+        conversation.pin = Some(Pin { emoji, at });
+        conversation.from_assistant = false;
+        self.save_conversation(&conversation)?;
+        Ok(conversation)
+    }
+
+    /// Put a pinned chat back among the others, with everything said in it.
+    pub fn unpin_conversation(&self, id: ConversationId) -> Result<Conversation> {
+        let _editing = self.editing_conversations();
+        let mut conversation = self.conversation(id)?;
+        if conversation.pin.take().is_some() {
+            self.save_conversation(&conversation)?;
+        }
+        Ok(conversation)
+    }
+
+    /// Whether a chat is waiting in Recently deleted.
+    fn is_deleted_conversation(&self, id: ConversationId) -> bool {
+        let record = id.to_string();
+        self.trashed().is_ok_and(|kept| {
+            kept.iter()
+                .any(|t| t.kind == crate::trash::TrashKind::Conversation && t.record_id == record)
+        })
+    }
+
+    /// The chat the assistant writes to the owner in on `day`, while there is
+    /// one and it is still the assistant's: one the owner has pinned is
+    /// theirs, and so is one they deleted.
+    pub fn assistant_thread(
+        &self,
+        book: &crate::agent::proactive::AssistantBook,
+        day: jiff::civil::Date,
+    ) -> Option<ConversationId> {
+        book.thread_on(day)
+            .filter(|id| self.conversation(*id).is_ok_and(|c| c.from_assistant && c.pin.is_none()))
     }
 
     /// Held from reading a conversation to writing it back, so that a turn

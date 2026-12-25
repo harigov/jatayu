@@ -6668,6 +6668,11 @@
           "name": "includeRuns",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "regular",
+          "required": false,
+          "type": "boolean"
         }
       ],
       "changes": null,
@@ -9505,6 +9510,36 @@
       "name": "phone_reminders",
       "orScope": null,
       "returns": "PhoneReminder[]",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "ConversationId"
+        },
+        {
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "emoji",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "conversation",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "pin_conversation",
+      "orScope": null,
+      "returns": "Conversation",
       "scope": "agent",
       "sensitive": false,
       "streams": false
@@ -15906,6 +15941,26 @@
       "orScope": null,
       "returns": "VaultStatus",
       "scope": "journals",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "ConversationId"
+        }
+      ],
+      "changes": {
+        "kind": "conversation",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "unpin_conversation",
+      "orScope": null,
+      "returns": "Conversation",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },

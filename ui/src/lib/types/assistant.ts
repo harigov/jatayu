@@ -558,6 +558,13 @@ export interface AgentMessage {
   createdAt: string
 }
 
+/** A chat kept at hand for one subject, as an emoji in the Assistant's bar. */
+export interface Pin {
+  emoji: string
+  /** When it was pinned: pins stay in this order, oldest first. */
+  at: string
+}
+
 export interface Conversation {
   id: ConversationId
   title: string
@@ -568,6 +575,11 @@ export interface Conversation {
   /** Started from the browser extension's side panel; a browser's narrow
    *  token may continue only such a thread. */
   fromBrowser?: boolean
+  /** Kept for one subject. Nothing Jatayu says unasked is written in it, and
+   *  nothing asked from elsewhere in the app lands in it. */
+  pin?: Pin | null
+  /** Begun by Jatayu to write to the person in: a week's worth to a chat. */
+  fromAssistant?: boolean
 }
 
 /** A thread in the history list, with how long it is. */

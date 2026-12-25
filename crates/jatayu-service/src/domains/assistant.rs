@@ -53,6 +53,14 @@ pub struct Conversations {
     /// finding it in here.
     #[serde(default)]
     pub include_runs: bool,
+    /// Only everyday chats: no pinned ones, and not the one the assistant
+    /// writes in. For whoever wants the chat to carry on in -- a call that
+    /// belongs to none -- rather than a list to choose from.
+    ///
+    /// Off, every pinned chat comes after the page of the others, whatever
+    /// `limit` says.
+    #[serde(default)]
+    pub regular: bool,
 }
 
 #[derive(Deserialize)]
@@ -66,6 +74,15 @@ pub struct ConversationRef {
 pub struct RenameConversation {
     pub id: ConversationId,
     pub title: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PinConversation {
+    pub id: ConversationId,
+    /// What it is called: a pinned chat has a name somebody wrote.
+    pub title: String,
+    pub emoji: String,
 }
 
 #[derive(Deserialize)]
@@ -362,8 +379,13 @@ async fn list_conversations(
 ) -> CommandResult<Vec<ConversationSummary>> {
     let vault = svc.require()?;
     blocking(move || {
-        let query =
-            ConversationQuery { limit: args.limit, offset: 0, chats_only: !args.include_runs };
+        let query = ConversationQuery {
+            limit: args.limit,
+            offset: 0,
+            chats_only: !args.include_runs,
+            regular_only: args.regular,
+            with_pinned: !args.regular,
+        };
         vault
             .conversations(&query)?
             .into_iter()
@@ -403,6 +425,24 @@ async fn rename_conversation(
     args: RenameConversation,
 ) -> CommandResult<Conversation> {
     svc.on_vault(move |vault| vault.rename_conversation(args.id, &args.title)).await
+}
+
+/// Keep a chat at hand under an emoji and a name, or give a pinned one new
+/// ones. Saves a chat nothing has been said in yet.
+async fn pin_conversation(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: PinConversation,
+) -> CommandResult<Conversation> {
+    svc.on_vault(move |vault| vault.pin_conversation(args.id, &args.title, &args.emoji)).await
+}
+
+async fn unpin_conversation(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ConversationRef,
+) -> CommandResult<Conversation> {
+    svc.on_vault(move |vault| vault.unpin_conversation(args.id)).await
 }
 
 async fn delete_conversation(
@@ -924,7 +964,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "list_conversations", scope: Agent, effect: Read,
         args: Conversations, returns: "ConversationSummary[]",
-        signature: &[("limit", "number | null", false), ("includeRuns", "boolean", false)],
+        signature: &[
+            ("limit", "number | null", false),
+            ("includeRuns", "boolean", false),
+            ("regular", "boolean", false),
+        ],
         run: list_conversations,
     },
     command! {
@@ -945,6 +989,26 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: RenameConversation, returns: "Conversation",
         signature: &[("id", "ConversationId", true), ("title", "string", true)],
         run: rename_conversation,
+    },
+    command! {
+        name: "pin_conversation", scope: Agent, effect: Write,
+        change: Conversation / Updated,
+        id: |a: &PinConversation| Some(a.id.to_string()),
+        args: PinConversation, returns: "Conversation",
+        signature: &[
+            ("id", "ConversationId", true),
+            ("title", "string", true),
+            ("emoji", "string", true),
+        ],
+        run: pin_conversation,
+    },
+    command! {
+        name: "unpin_conversation", scope: Agent, effect: Write,
+        change: Conversation / Updated,
+        id: |a: &ConversationRef| Some(a.id.to_string()),
+        args: ConversationRef, returns: "Conversation",
+        signature: &[("id", "ConversationId", true)],
+        run: unpin_conversation,
     },
     command! {
         name: "delete_conversation", scope: Agent, effect: Destructive,

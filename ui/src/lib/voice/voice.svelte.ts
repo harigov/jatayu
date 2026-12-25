@@ -250,7 +250,7 @@ class VoiceSession {
   /**
    * Ask about what is playing, from the player: the assistant is opened
    * beside the app -- the player's panel stands over the rail's place, so it
-   * is put away -- and a conversation begins in the thread on screen. `start`
+   * is put away -- and a conversation begins in an everyday chat. `start`
    * pauses what is playing and tells the session where it was.
    *
    * A failure is not reported here: an assistant that is not set up shows
@@ -264,6 +264,10 @@ class VoiceSession {
     if (!agent.open && app.section !== 'assistant') await agent.toggle()
     if (!agent.conversationId) await agent.load()
     if (!agent.ready) return
+    if (!(await agent.openRegular())) {
+      this.error = 'Wait for Jatayu to finish answering first.'
+      return
+    }
     await this.start()
   }
 

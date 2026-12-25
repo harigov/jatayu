@@ -4,6 +4,7 @@
   // first day, for anybody who would rather be shown; it plays over this
   // screen, and never by itself.
   import { agent } from '../../lib/assistant/agent.svelte'
+  import { sayNotSent } from '../../lib/goals/plan-actions'
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import type { Section } from '../../lib/apps'
   import type { SymbolName } from '../../lib/symbols'
@@ -32,6 +33,7 @@
   async function plan() {
     if (!agent.open) await agent.toggle()
     await agent.ensureLoaded()
+    if (!(await agent.openRegular())) return sayNotSent()
     await agent.send('Help me plan today.', null)
   }
 

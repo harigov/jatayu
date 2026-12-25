@@ -292,7 +292,7 @@ fn listing_conversations_is_newest_first_and_pages(store: &dyn AgentStore) {
     );
 
     let second = store
-        .list_conversations(&ConversationQuery { limit: Some(2), offset: 2, chats_only: false })
+        .list_conversations(&ConversationQuery { limit: Some(2), offset: 2, ..Default::default() })
         .unwrap();
     assert_eq!(
         second.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(),
@@ -300,9 +300,8 @@ fn listing_conversations_is_newest_first_and_pages(store: &dyn AgentStore) {
     );
 
     // An offset with no limit is a real query, not a no-op.
-    let tail = store
-        .list_conversations(&ConversationQuery { limit: None, offset: 3, chats_only: false })
-        .unwrap();
+    let tail =
+        store.list_conversations(&ConversationQuery { offset: 3, ..Default::default() }).unwrap();
     assert_eq!(tail.len(), 2);
 
     // Past the end is empty rather than a panic.
@@ -311,7 +310,7 @@ fn listing_conversations_is_newest_first_and_pages(store: &dyn AgentStore) {
             .list_conversations(&ConversationQuery {
                 limit: Some(2),
                 offset: 99,
-                chats_only: false
+                ..Default::default()
             })
             .unwrap()
             .is_empty()

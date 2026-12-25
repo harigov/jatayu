@@ -168,15 +168,16 @@ impl AgentStore for SqlStore {
     fn list_conversations(&self, query: &ConversationQuery) -> Result<Vec<Conversation>> {
         let mut sql = String::from("SELECT id, data FROM conversations");
         // `chats_only` cannot be pushed into SQL: the pointer that says a
-        // thread is a routine's transcript lives inside the sealed payload.
-        // So when it is set, only the ordering is pushed down and
+        // thread is a routine's transcript lives inside the sealed payload,
+        // as a pin does. So when one is asked about, only the ordering is
+        // pushed down and
         // `ConversationQuery::apply` finishes the filtering, offset and limit
         // once the rows are open -- the same fallback every other query in
         // this crate uses for what an index cannot answer. Otherwise both
         // are pushed down: neither database honours an `OFFSET` without a
         // `LIMIT`, and they spell "no limit" differently -- see
         // `Dialect::limit_offset`.
-        if query.chats_only {
+        if query.reads_payload() {
             sql.push_str(" ORDER BY updated_us DESC, id DESC");
         } else {
             self.page(&mut sql, "updated_us DESC, id DESC", query.limit, query.offset);
@@ -184,7 +185,7 @@ impl AgentStore for SqlStore {
 
         let rows = self.read().records(&sql, &[])?;
         let all: Vec<Conversation> = self.collect(rows, conversation_aad)?;
-        Ok(if query.chats_only { query.apply(all) } else { all })
+        Ok(if query.reads_payload() { query.apply(all) } else { all })
     }
 
     fn get_conversation(&self, id: ConversationId) -> Result<Conversation> {

@@ -98,7 +98,7 @@ async fn assistant_day(
             } else {
                 None
             },
-            thread: book.thread.as_ref().filter(|t| t.date == today).map(|t| t.conversation),
+            thread: vault.assistant_thread(&book, today),
         })
     })
     .await
