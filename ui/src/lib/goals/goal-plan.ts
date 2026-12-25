@@ -45,9 +45,9 @@ export function attentionLabel(a: Attention | undefined): string {
 
 /** What a level means, in one plain sentence. */
 export function attentionHelp(a: Attention | undefined): string {
-  if (a === 'push') return 'Also moves missed sessions without asking, and follows up.'
+  if (a === 'push') return 'Does what Nudge does, and follows up when sessions slip.'
   if (a === 'nudge') {
-    return 'Jatayu schedules sessions from your plan, reminds you and suggests changes.'
+    return 'Jatayu schedules sessions from your plan, moves one you miss, and tells you.'
   }
   return 'Jatayu only counts. No sessions, no reminders.'
 }

@@ -241,6 +241,10 @@ pub fn run() {
             phone::calendars_shell::phone_calendars,
             phone::calendars_shell::phone_calendars_allow,
             phone::calendars_shell::phone_calendars_choose,
+            // The people already on this phone. See `phone::contacts`.
+            phone::contacts_shell::phone_contacts,
+            phone::contacts_shell::phone_contacts_allow,
+            phone::contacts_shell::phone_contacts_keep,
             // The camera, for the code another computer shows to pair with.
             phone::commands::phone_scan_code,
             // A folder on this phone for backups. See `phone::folders`.

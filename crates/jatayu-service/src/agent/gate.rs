@@ -280,9 +280,9 @@ impl ConfirmGate {
         let question = (!self.asker_records()).then(|| {
             OpenQuestion::raise(
                 &self.service,
-                &self.asks_as,
+                kind,
                 &subject,
-                "",
+                self.conversation,
                 &call_id,
                 &self.question_reaches(),
             )
@@ -435,9 +435,9 @@ impl ConfirmGate {
         let question = (!self.asker_records()).then(|| {
             OpenQuestion::raise(
                 &self.service,
-                &self.asks_as,
+                kind,
                 &question_text(&subject, &name),
-                "",
+                self.conversation,
                 &call_id,
                 &self.question_reaches(),
             )
@@ -1600,8 +1600,9 @@ impl ConfirmGate {
     /// the gate would otherwise stop as `kind`, by voice at this computer or
     /// typed in a chat. The one rule for both, and for every kind of call.
     ///
-    /// **Nothing is approved by words once a stranger's words are in the
-    /// turn.** A mail, a page or an invitation can say "delete everything",
+    /// **Nothing but moving an event the person named is approved by words
+    /// once a stranger's words are in the turn** ([`Self::asked_to_move`]). A
+    /// mail, a page or an invitation can say "delete everything",
     /// and a model that read it can put the person's own request next to the
     /// call it was talked into; the request is then no evidence of anything.
     /// So the questions below are asked, with the card or aloud, whatever was
@@ -1635,6 +1636,9 @@ impl ConfirmGate {
         use crate::voice::confirm::{
             CHANGED_BY_VOICE, agrees, proposal_asks_for, request_asks_for,
         };
+        if kind == "outward" && only_when(name, arguments) && self.asked_to_move(arguments) {
+            return true;
+        }
         if self.strangers_heard() {
             return false;
         }
@@ -1663,6 +1667,41 @@ impl ConfirmGate {
         }
     }
 
+    /// Whether the person asked, this turn, for the event an `update_event`
+    /// names to be moved: "move my lunch with Sam to Friday". Its guests are
+    /// told, which is why it would ask; but they said to, about this event, and
+    /// a card saying so again is asking twice.
+    ///
+    /// Read though a stranger's words are in the turn, because they always
+    /// are: finding the event reads the calendar, and an event's title may be
+    /// its organiser's. What those words could still do is choose the time,
+    /// not the event: the person's own sentence has to say to move this one
+    /// and no other coming up ([`moving`]), and the call may change nothing
+    /// but when it is ([`only_when`]). A plain yes counts for the event the
+    /// assistant had just offered to move, the same way.
+    fn asked_to_move(&self, arguments: &Value) -> bool {
+        let Some(asked) = &self.move_request else { return false };
+        let event = arguments
+            .get("event_id")
+            .and_then(Value::as_str)
+            .and_then(|id| id.trim().parse::<jatayu_core::EventId>().ok())
+            .and_then(|id| self.vault.event(id).ok());
+        let Some(event) = event else { return false };
+        let until = self.today.saturating_add(jiff::Span::new().days(moving::AHEAD));
+        // What else they could have meant. A calendar that cannot be read is no
+        // reason to take their word for more than it says.
+        let coming = self.vault.events(&jatayu_core::EventQuery::between(self.today, until));
+        let Ok(mut coming) = coming else { return false };
+        let now = self.service.now();
+        coming.retain(|e| e.end > now);
+        moving::asked_for(asked, &event, &coming, self.today)
+            || (crate::voice::confirm::agrees(asked)
+                && self
+                    .move_reply
+                    .as_deref()
+                    .is_some_and(|reply| moving::offered(reply, &event, &coming, self.today)))
+    }
+
     /// Whether this call saves something that outlives the turn *and is read
     /// back as the person's own wishes*, in a turn where a stranger's words
     /// have been read -- which is when it must be put to the person, with the
@@ -1679,9 +1718,10 @@ impl ConfirmGate {
     ///   process;
     /// - a routine, which runs unwatched with its instructions as the
     ///   person's words;
-    /// - a task given to the assistant, or one with a reminder -- the
-    ///   reminders sweep starts the assistant on it, with every tool, and
-    ///   what the reminder says is what the person's phone shows;
+    /// - a task given to the assistant, or new words for one of its own --
+    ///   the reminders sweep starts the assistant on it, with every tool. A
+    ///   reminder on a task of the person's is not one of these: it says
+    ///   something to them and to nobody else, and starts nothing;
     /// - accepting a proposal, which is saying yes to whatever a dream or an
     ///   earlier turn prepared on the person's behalf.
     ///
@@ -1757,54 +1797,60 @@ impl ConfirmGate {
     }
 
     /// What a `"keep"` question shows: first a line saying what is to be
-    /// kept, then every field of the call that is text, in full, so that what
-    /// the person agrees to is what is saved -- nothing shortened, and any
-    /// character nobody could see made visible ([`reveal_hidden`]).
+    /// saved, then what it is, whole and in plain words ([`plain::Plain`]), so
+    /// that what the person agrees to is what is saved -- nothing shortened,
+    /// and any character nobody could see made visible ([`reveal_hidden`]).
     pub(super) fn keep_subject(&self, name: &str, arguments: &Value) -> String {
         let to_assistant = assigned_to_assistant(arguments);
         let head = match name {
-            REMEMBER => "a memory, read at the start of every chat",
-            CONFIRM_MEMORY => "a noticed memory, made a standing instruction",
-            UPDATE_PROFILE => "what Jatayu knows about you, read at the start of every chat",
-            CREATE_SKILL => "a new skill, offered in every chat",
-            UPDATE_SKILL => "a change to a skill, offered in every chat",
-            CREATE_ROUTINE => "a routine that will run on its own",
-            UPDATE_ROUTINE => "a change to a routine that runs on its own",
-            CREATE_TASK | UPDATE_TASK if to_assistant => {
-                "a task for Jatayu to do on its own, with all its tools"
+            REMEMBER => "A memory, read at the start of every chat",
+            CONFIRM_MEMORY => "A memory Jatayu noticed, to follow from now on",
+            UPDATE_PROFILE => "What Jatayu knows about you, read at the start of every chat",
+            CREATE_SKILL => "A new skill, offered in every chat",
+            UPDATE_SKILL => "A change to a skill, offered in every chat",
+            CREATE_ROUTINE => "A routine that will run on its own",
+            UPDATE_ROUTINE => "A change to a routine that runs on its own",
+            CREATE_TASK if to_assistant => {
+                "A task for Jatayu to do on its own, with everything it can use"
             }
-            CREATE_TASK | UPDATE_TASK => "a task with a reminder",
-            ACCEPT_PROPOSAL => "a suggestion, accepted for you",
-            REMEMBER_PRONUNCIATION => "how every voice says a word, from now on",
-            "restore_deleted" => "something you deleted, put back",
-            "set_priority" | "add_pause" => "what matters to you, read into every chat",
+            UPDATE_TASK if to_assistant || self.on_the_assistants_task(arguments) => {
+                "A change to a task Jatayu does on its own, with everything it can use"
+            }
+            CREATE_TASK => "A new task",
+            UPDATE_TASK => "A change to a task",
+            ACCEPT_PROPOSAL => "A suggestion, accepted for you",
+            REMEMBER_PRONUNCIATION => "How every voice says a word, from now on",
+            "restore_deleted" => "Something you deleted, put back",
+            "set_priority" | "add_pause" => "What matters to you, read at the start of every chat",
             "set_growth_focus" | "set_week_theme" => {
-                "what you are working on, read into every chat"
+                "What you are working on, read at the start of every chat"
             }
             "create_goal" | "update_goal" | "set_purpose" | "set_attention" => {
-                "a goal or an area, read into every chat as your priority"
+                "A goal or an area, read at the start of every chat"
             }
             "write_plan"
             | "set_plan_facts"
             | "plan_sessions"
             | "start_experiment"
             | "conclude_experiment" => {
-                "a goal’s plan, its sessions or an experiment, read into every chat"
+                "A goal’s plan, its sessions or an experiment, read at the start of every chat"
             }
             "create_tracker" | "update_tracker" | "set_target" => {
-                "a tracker or a goal’s target, read into every chat"
+                "A tracker or a goal’s target, read at the start of every chat"
             }
-            crate::notices::tools::KEEP_INFORMED => {
-                "a Keep me posted request: how you are reached from now on"
-            }
+            crate::notices::tools::KEEP_INFORMED => "How you are reached from now on",
             crate::notices::tools::SET_AWAY => {
-                "that you are away: what needs you goes to your phone until you are back"
+                "That you are away: what needs you goes to your phone until you are back"
             }
-            crate::notices::tools::STOP_STANDING_REQUEST => "an end to how you asked to be reached",
+            crate::notices::tools::STOP_STANDING_REQUEST => "An end to how you asked to be reached",
             crate::notices::tools::FOLLOW_HELPERS => {
-                "following a connection’s helpers until you stop it"
+                "Following a connection’s helpers until you stop it"
             }
-            _ => "something to keep",
+            _ => "Something to save",
+        };
+        let write = plain::Plain {
+            zone: jiff::tz::TimeZone::get(&self.tz).unwrap_or(jiff::tz::TimeZone::UTC),
+            today: self.today,
         };
         let mut out = vec![head.to_string()];
         match name {
@@ -1830,10 +1876,19 @@ impl ConfirmGate {
                     .and_then(|id| self.vault.trash_entry(id).ok());
                 if let Some(entry) = entry {
                     let s = &entry.summary;
-                    out.push(format!("{}: {}", s.kind.label(), reveal_hidden(s.title.trim())));
-                    out.push(reveal_hidden(
-                        &serde_json::to_string_pretty(&entry.payload).unwrap_or_default(),
-                    ));
+                    let title = reveal_hidden(s.title.trim());
+                    out.push(format!("{}: {title}", s.kind.label()));
+                    let whole = serde_json::to_value(&entry.payload).unwrap_or_default();
+                    // Its name is on the line above.
+                    out.extend(write.record(&whole).into_iter().filter(|line| *line != title));
+                }
+            }
+            crate::notices::tools::KEEP_INFORMED => {
+                let now = self.service.now();
+                match crate::notices::tools::request_in_words(arguments, now, &write.zone) {
+                    Some(words) => out.push(reveal_hidden(&words)),
+                    // One that will be refused when it runs: as it was given.
+                    None => out.extend(write.call(arguments)),
                 }
             }
             crate::notices::tools::STOP_STANDING_REQUEST => {
@@ -1851,27 +1906,28 @@ impl ConfirmGate {
                     .and_then(|id| self.vault.proposal(id).ok());
                 if let Some(proposal) = proposal {
                     out.push(reveal_hidden(proposal.caption.trim()));
-                    out.push(reveal_hidden(
-                        &serde_json::to_string_pretty(&proposal.payload).unwrap_or_default(),
-                    ));
-                }
-            }
-            _ => {
-                if let Some(fields) = arguments.as_object() {
-                    for (key, value) in fields {
-                        // Ids say nothing to a person; everything else the
-                        // call carries is part of what is saved.
-                        if key == "id" || key.ends_with("_id") || value.is_null() {
-                            continue;
-                        }
-                        let shown = match value {
-                            Value::String(text) => reveal_hidden(text.trim()),
-                            other => reveal_hidden(&other.to_string()),
-                        };
-                        out.push(format!("{}: {shown}", key.replace('_', " ")));
+                    // Of a deletion or a send, the caption says it all.
+                    let record = proposal
+                        .payload
+                        .record()
+                        .and_then(|r| serde_json::to_value(r).ok()?.get("value").cloned());
+                    if let Some(record) = record {
+                        out.extend(write.record(&record));
                     }
                 }
             }
+            UPDATE_TASK => {
+                // Which task, when the call does not rename it.
+                let renamed = arguments
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| !t.trim().is_empty());
+                if !renamed && let Some(task) = self.task_of(arguments) {
+                    out.push(reveal_hidden(task.title.trim()));
+                }
+                out.extend(write.call(arguments));
+            }
+            _ => out.extend(write.call(arguments)),
         }
         // A routine's runs open the addresses in its instructions without
         // asking, so the ones nobody vouched for are named on their own line.
@@ -1884,6 +1940,16 @@ impl ConfirmGate {
             ));
         }
         out.join("\n")
+    }
+
+    /// The task a call names, as it is now.
+    fn task_of(&self, arguments: &Value) -> Option<jatayu_core::Task> {
+        let id = arguments.get("task_id").and_then(Value::as_str)?;
+        self.vault.task(id.trim().parse().ok()?).ok()
+    }
+
+    fn on_the_assistants_task(&self, arguments: &Value) -> bool {
+        self.task_of(arguments).is_some_and(|t| t.assignee == jatayu_core::Assignee::Assistant)
     }
 
     /// The standing requests a `stop_standing_request` call would end, in

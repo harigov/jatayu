@@ -11,6 +11,7 @@
 
 import { friendlyDate, timeOfDay } from '../format'
 import { agoLabel } from '../mail/mail'
+import { addressForKey, openedBy, RECENT, type Opened } from '../shell/open-address'
 import { isoDate } from '../time'
 import type {
   Notice,
@@ -49,6 +50,45 @@ export function noticeOfPart(part: string | null | undefined): string | null {
   return part?.startsWith(NOTICE_PART) && part.length > NOTICE_PART.length
     ? part.slice(NOTICE_PART.length)
     : null
+}
+
+/**
+ * Where a row's Open goes: somewhere besides the notification itself, or null
+ * when there is nowhere. The computer's `Notice::address`, less the two
+ * answers that would lead back to the list it is read in.
+ */
+export function destinationOf(
+  n: Pick<Notice, 'opens' | 'conversation' | 'key' | 'domain'>,
+): string | null {
+  const address =
+    n.opens ??
+    (n.conversation ? `/?conversation=${n.conversation}` : addressForKey(n.key, n.domain))
+  if (!address || address === RECENT || address.startsWith('/?notice=')) return null
+  return address
+}
+
+/** What the button says, for each app: its page, and one thing in it. */
+const OPEN_APP: Readonly<Record<string, readonly [string, string]>> = {
+  todo: ['Open Tasks', 'Open task'],
+  mail: ['Open Mail', 'Open mail'],
+  calendar: ['Open Calendar', 'Open event'],
+  notes: ['Open Notes', 'Open note'],
+  health: ['Open Health', 'Open Health'],
+  money: ['Open Money', 'Open Money'],
+  feed: ['Open Feed', 'Open source'],
+  practice: ['Open in Practice', 'Open in Practice'],
+  assistant: ['Open Assistant', 'Open'],
+}
+
+/** What an address opens, in two words. */
+export function destinationLabel(address: string): string {
+  const opened: Opened | null = openedBy(address, 'http://page')
+  if (opened?.conversation) return 'Open chat'
+  if (opened?.settings) {
+    return opened.settings.part === 'changes' ? 'Open changes' : 'Open settings'
+  }
+  const words = opened?.app && Object.hasOwn(OPEN_APP, opened.app) ? OPEN_APP[opened.app] : null
+  return words ? words[opened?.item ? 1 : 0] : 'Open'
 }
 
 /** Every urgency, least first: the order a picker lists them in. */

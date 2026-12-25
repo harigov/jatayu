@@ -337,6 +337,8 @@ import type {
   Pause,
   PersonDue,
   PhoneCalendar,
+  PhoneContact,
+  PhoneContactsReport,
   PhoneEvent,
   PhoneHealthBatch,
   PhoneReminder,
@@ -414,6 +416,7 @@ import type {
   RefreshReport,
   RemoteCalendarInfo,
   RemoteImageAllowances,
+  RemovedContacts,
   RenderedTemplate,
   ReplySuggestions,
   Ring,
@@ -1431,6 +1434,7 @@ export interface Commands {
   rebuildMailIndex: { args: { id?: AccountId }; result: void }
   recategorizeMail: { args: { account?: AccountId | null }; result: RecategorizeResult }
   recommended: { args: { limit?: number | null }; result: Recommendation[] }
+  recordPhoneContacts: { args: { contacts: PhoneContact[] }; result: PhoneContactsReport }
   recordPhoneEvents: { args: { remoteId: string; events: PhoneEvent[] }; result: SyncReport }
   recordPhoneHealth: {
     args: { sourceId: HealthSourceId; batch: PhoneHealthBatch }
@@ -1449,6 +1453,7 @@ export interface Commands {
   removeEpisodeDownload: { args: { id: StoryId }; result: void }
   removeFromAlbum: { args: { id: string; files: string[] }; result: void }
   removeFromQueue: { args: { ids: QueueEntryId[] }; result: void }
+  removePhoneContacts: { args: Record<string, never>; result: RemovedContacts }
   removePronunciation: { args: { word: string }; result: AgentSettings }
   removePushPhone: { args: { id?: string; endpoint?: string }; result: boolean }
   renameConversation: { args: { id: ConversationId; title: string }; result: Conversation }
@@ -1807,6 +1812,7 @@ export interface Commands {
   testPush: { args: { id?: string }; result: number }
   testTranscriber: { args: Record<string, never>; result: void }
   thinkNow: { args: Record<string, never>; result: void }
+  threadOfMessage: { args: { id: MailMessageId }; result: ThreadId }
   threadsListed: {
     args: { mailboxes: MailboxId[]; filter?: ThreadFilter; threads: ThreadId[] }
     result: ThreadId[]
@@ -2402,6 +2408,7 @@ export const COMMAND_NAMES = {
   rebuildMailIndex: 'rebuild_mail_index',
   recategorizeMail: 'recategorize_mail',
   recommended: 'recommended',
+  recordPhoneContacts: 'record_phone_contacts',
   recordPhoneEvents: 'record_phone_events',
   recordPhoneHealth: 'record_phone_health',
   recordProgress: 'record_progress',
@@ -2414,6 +2421,7 @@ export const COMMAND_NAMES = {
   removeEpisodeDownload: 'remove_episode_download',
   removeFromAlbum: 'remove_from_album',
   removeFromQueue: 'remove_from_queue',
+  removePhoneContacts: 'remove_phone_contacts',
   removePronunciation: 'remove_pronunciation',
   removePushPhone: 'remove_push_phone',
   renameConversation: 'rename_conversation',
@@ -2632,6 +2640,7 @@ export const COMMAND_NAMES = {
   testPush: 'test_push',
   testTranscriber: 'test_transcriber',
   thinkNow: 'think_now',
+  threadOfMessage: 'thread_of_message',
   threadsListed: 'threads_listed',
   tidyRuns: 'tidy_runs',
   timeByPurpose: 'time_by_purpose',
@@ -3225,6 +3234,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'rebuild_mail_index',
   'recategorize_mail',
   'recommended',
+  'record_phone_contacts',
   'record_phone_events',
   'record_phone_health',
   'record_progress',
@@ -3237,6 +3247,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'remove_episode_download',
   'remove_from_album',
   'remove_from_queue',
+  'remove_phone_contacts',
   'remove_pronunciation',
   'remove_push_phone',
   'rename_conversation',
@@ -3454,6 +3465,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'test_push',
   'test_transcriber',
   'think_now',
+  'thread_of_message',
   'threads_listed',
   'tidy_runs',
   'time_by_purpose',
@@ -3754,6 +3766,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'rate_eloquence',
   'rebuild_mail_index',
   'recategorize_mail',
+  'record_phone_contacts',
   'record_phone_events',
   'record_phone_health',
   'record_progress',
@@ -3766,6 +3779,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'remove_episode_download',
   'remove_from_album',
   'remove_from_queue',
+  'remove_phone_contacts',
   'remove_pronunciation',
   'remove_push_phone',
   'rename_conversation',
@@ -4173,6 +4187,7 @@ export const CHANGE_KINDS = {
   openrouter_connect_finish: 'settings',
   openrouter_use_everywhere: 'settings',
   rate_eloquence: 'transcript',
+  record_phone_contacts: 'item',
   record_phone_events: 'calendar',
   record_phone_health: 'healthSample',
   record_progress: 'consumption',
@@ -4184,6 +4199,7 @@ export const CHANGE_KINDS = {
   remove_episode_download: 'story',
   remove_from_album: 'album',
   remove_from_queue: 'queue',
+  remove_phone_contacts: 'item',
   remove_pronunciation: 'settings',
   remove_push_phone: 'notice',
   rename_conversation: 'conversation',

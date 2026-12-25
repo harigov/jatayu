@@ -55,9 +55,16 @@ pub(super) const SWEEPS: &[(&str, Sweep)] = &[
     // Briefs for the meetings about to start: gathered and written on tasks
     // of their own, and raised when done. See `crate::meeting::brief`.
     ("meetings.brief", meeting_briefs),
+    // What a run nobody watched put on their schedule or moved, said once the
+    // run is over and it is not night. See `told`.
+    ("schedule.told", schedule_told),
     // Last: started beside the tick, so nothing waits on them.
     ("mail.passes", mail_passes),
 ];
+
+fn schedule_told<'a>(service: &'a Arc<Service>, vault: &'a Arc<Vault>) -> BoxFuture<'a, ()> {
+    Box::pin(crate::told::sweep(service, vault))
+}
 
 fn past_meetings<'a>(service: &'a Arc<Service>, vault: &'a Arc<Vault>) -> BoxFuture<'a, ()> {
     Box::pin(async move { crate::meeting::past::sweep(service, vault) })
@@ -322,6 +329,7 @@ mod tests {
                 "blocks",
                 "meetings.watch",
                 "meetings.brief",
+                "schedule.told",
                 "mail.passes",
             ]
         );

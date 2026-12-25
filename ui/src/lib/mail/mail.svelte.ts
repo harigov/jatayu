@@ -656,7 +656,14 @@ class MailState {
           this.mailboxes.find((m) => m.role === 'inbox')
         if (inbox) {
           selected = true
-          await this.selectMailbox(inbox.id)
+          // The first list, put up behind whatever was opened while it was
+          // being read: a notification's message, tapped before Mail had been
+          // looked at, or a draft waiting in the Outbox.
+          if (!this.selectedMailbox) {
+            this.selectedMailbox = inbox.id
+            void this.refreshCategoryCounts()
+            await this.refresh()
+          } else await this.selectMailbox(inbox.id)
         }
       }
       void this.refreshUnreadCounts()
@@ -1406,6 +1413,43 @@ class MailState {
   async openFromElsewhere(id: ThreadId) {
     if (!(await app.goTo('mail'))) return
     await this.openThreadById(id)
+  }
+
+  /**
+   * Open the conversation one message is in, as a notification about new mail
+   * asks: it is named by the message. A message that has gone is the caller's
+   * to say so about.
+   */
+  async openMessage(id: MailMessageId) {
+    if (!this.openThread?.messages.some((m) => m.id === id)) {
+      await this.openFromElsewhere(await mailApi.threadOfMessage(id))
+    } else await app.goTo('mail')
+  }
+
+  /**
+   * Open a draft a notification named: in the compose sheet while it is being
+   * written, in the Outbox while it waits to go. Says which it was, so that
+   * one already sent or thrown away can be told so.
+   */
+  async openSavedDraft(id: DraftId): Promise<'shown' | 'sent' | 'gone'> {
+    if (!(await app.goTo('mail'))) return 'shown'
+    for (const account of await this.#everyAccount()) {
+      const draft = (await mailApi.listDrafts(account)).find((d) => d.id === id)
+      if (!draft) continue
+      if (draft.state.type === 'sent') return 'sent'
+      if (draft.state.type === 'discarded') return 'gone'
+      if (draft.state.type === 'queued') this.selectOutbox(null)
+      else this.openDraft(draft)
+      return 'shown'
+    }
+    return 'gone'
+  }
+
+  /** Every mail account, whichever one the nav is showing: a notification
+   *  can be about any of them. */
+  async #everyAccount(): Promise<AccountId[]> {
+    const list = await mailApi.listAccounts()
+    return list.filter((a) => a.services.mail).map((a) => a.id)
   }
 
   /**

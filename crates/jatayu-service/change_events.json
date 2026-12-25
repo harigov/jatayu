@@ -2014,6 +2014,30 @@
       ]
     },
     {
+      "command": "record_phone_contacts",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "item",
+          "op": "updated",
+          "origin": "phone-for-the-snapshot"
+        }
+      ]
+    },
+    {
+      "command": "remove_phone_contacts",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "item",
+          "op": "deleted",
+          "origin": "phone-for-the-snapshot"
+        }
+      ]
+    },
+    {
       "command": "import_health_file",
       "events": [
         {

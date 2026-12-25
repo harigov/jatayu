@@ -805,6 +805,21 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   e('meetings', 'calls', null, 'When calls start', 'zoom meet teams record automatically'),
   e('meetings', 'voices', null, 'Match voices to names', 'speaker voiceprint'),
   e('keepintouch', null, null, 'Keeping in touch', 'contacts friends birthdays circles'),
+  e(
+    'keepintouch',
+    null,
+    'Catch-ups',
+    'Choose who to keep in touch with',
+    'circle close people pick bulk',
+  ),
+  e(
+    'keepintouch',
+    null,
+    'Contacts on this phone',
+    'Add them to Contacts',
+    'address book phone contacts import sync iphone android',
+    'phone',
+  ),
   e('templates', null, null, 'Templates', 'journal notes starting point'),
   e('vault', null, 'Locking', 'Lock after', 'auto lock idle timeout forget key'),
   e(

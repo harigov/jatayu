@@ -602,20 +602,7 @@ fn confirm_args(call_id: &str, answer: ConfirmAnswer) -> Value {
 /// (`AgentEvent::ConfirmationRequired`'s `kind`): what pressing Allow does,
 /// as a question.
 pub(crate) fn confirm_title(kind: &str) -> &'static str {
-    match kind {
-        "destructive" => "Delete this?",
-        "outward" => "Send this?",
-        "search" => "Look this up?",
-        "fetch" => "Open this page?",
-        "own_browser" => "Read this in your browser?",
-        "type" | "desktop" => "Type this?",
-        "copy" => "Copy this?",
-        "keep" => "Keep this?",
-        "click" => "Click this?",
-        "relay" => "Pass this on?",
-        "control" => "Use your mouse and keyboard?",
-        _ => "Allow this?",
-    }
+    jatayu_core::notice::ask_title(kind)
 }
 
 /// What the well holding the subject is labelled, where a label says more
@@ -627,7 +614,6 @@ fn quote_label(kind: &str) -> Option<&'static str> {
         "fetch" | "own_browser" => Some("Address"),
         "type" | "desktop" => Some("To type"),
         "copy" => Some("To copy"),
-        "keep" => Some("To keep"),
         "relay" => Some("To pass on"),
         "control" => Some("To do"),
         _ => None,
@@ -1058,7 +1044,9 @@ mod tests {
         assert_eq!(confirm_title("type"), "Type this?");
         assert_eq!(confirm_title("desktop"), "Type this?");
         assert_eq!(confirm_title("copy"), "Copy this?");
-        assert_eq!(confirm_title("keep"), "Keep this?");
+        assert_eq!(confirm_title("keep"), "Save this?");
+        assert_eq!(confirm_title("routine"), "Save this?");
+        assert_eq!(confirm_title("rewrite"), "Change these?");
         // A kind this does not know is still a plain question.
         assert_eq!(confirm_title("connection"), "Allow this?");
         assert_eq!(confirm_title(""), "Allow this?");

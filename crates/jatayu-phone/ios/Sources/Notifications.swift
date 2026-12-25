@@ -185,9 +185,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
   ) {
     defer { completionHandler() }
     guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-    guard let url = Self.address(in: response.notification.request.content.userInfo) else {
-      return
-    }
+    guard let url = Self.tapAddress(response.notification.request) else { return }
     lock.lock()
     opened = url
     let channel = watcher
@@ -202,6 +200,30 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
   static func address(in userInfo: [AnyHashable: Any]) -> String? {
     guard let ours = userInfo["jatayu"] as? [String: Any] else { return nil }
     return ours["url"] as? String
+  }
+
+  /// The list of recent notifications, `jatayu_core::notice::address::RECENT`.
+  static let recent = "/?settings=activity&part=recent"
+
+  /// Where a tap goes. Never nowhere for one of ours: a push that could not be
+  /// opened when it arrived (the phone not unlocked since a restart) is opened
+  /// now, and one with no address at all shows the recent notifications.
+  static func tapAddress(_ request: UNNotificationRequest) -> String? {
+    let userInfo = request.content.userInfo
+    if let url = address(in: userInfo), !url.isEmpty { return url }
+    if let url = sealedAddress(in: userInfo), !url.isEmpty { return url }
+    // Anything that is not a push was posted by this app.
+    let ours = userInfo["jatayu"] != nil || !(request.trigger is UNPushNotificationTrigger)
+    return ours ? recent : nil
+  }
+
+  /// The address inside a push that is still sealed.
+  private static func sealedAddress(in userInfo: [AnyHashable: Any]) -> String? {
+    guard let ours = userInfo["jatayu"] as? [String: Any],
+      let sealed = ours["sealed"] as? String,
+      let keys = try? Sealed.load()
+    else { return nil }
+    return (try? Sealed.words(in: sealed, with: keys))?.url
   }
 
   func takeOpened() -> String? {

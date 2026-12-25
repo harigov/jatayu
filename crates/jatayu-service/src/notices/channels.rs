@@ -27,7 +27,7 @@
 use std::sync::Arc;
 
 use jatayu_core::Message;
-use jatayu_core::notice::{Channel, Notice, Reply, Urgency, app_for_key, mail_text, spoken_line};
+use jatayu_core::notice::{Channel, Notice, Urgency, mail_text, spoken_line};
 
 use crate::asking::DeskAsk;
 use crate::ctx::Scope;
@@ -84,7 +84,8 @@ pub(crate) fn may_show_words(domain: Option<&str>) -> bool {
 pub(crate) fn notification_for(notice: &Notice) -> Notification {
     let mut notification = Notification::new(Level::Info, notice.title.clone())
         .for_user()
-        .key(format!("{}{}", super::sink::OWN_KEY_PREFIX, notice.id));
+        .key(format!("{}{}", super::sink::OWN_KEY_PREFIX, notice.id))
+        .opens(notice.address());
     if may_show_words(notice.domain.as_deref()) {
         notification = notification.body(notice.text.clone());
     }
@@ -169,32 +170,24 @@ const PUSH_TTL_SECONDS: u32 = 6 * 60 * 60;
 /// notification for the same thing, when the app is open in the background,
 /// is the same notification rather than a second.
 ///
-/// A tap opens the notice when it takes an answer, else the conversation it
-/// belongs to, else the app it is about (new mail opens Mail), else the
-/// notice. What takes an answer says so even where its words may not be shown.
+/// A tap opens [`Notice::address`]: the question, what the notice says it
+/// opens, its chat, the record its key names, or itself. What takes an answer
+/// says so even where its words may not be shown; anything else with no body
+/// has to say what happened in its title, which is the raiser's to do.
 pub(crate) fn push_payload(notice: &Notice) -> crate::push::Payload {
     let says_more = !notice.text.trim().is_empty() && notice.text.trim() != notice.title.trim();
     let words = says_more && may_show_words(notice.domain.as_deref());
-    let asks = !notice.answers.is_empty() || matches!(notice.reply, Reply::Ask { .. });
     let body = if words {
         Some(notice.text.clone())
     } else {
-        asks.then(|| "Needs your answer.".to_string())
-    };
-    let url = match notice.conversation {
-        _ if asks => format!("/?notice={}", notice.id),
-        Some(conversation) => format!("/?conversation={conversation}"),
-        None => match app_for_key(notice.key.as_deref(), notice.domain.as_deref()) {
-            Some(app) => format!("/?app={app}"),
-            None => format!("/?notice={}", notice.id),
-        },
+        notice.asks().then(|| "Needs your answer.".to_string())
     };
     crate::push::Payload {
         kind: crate::push::PayloadKind::Notice,
         title: notice.title.clone(),
         body,
         tag: notice.key.clone().unwrap_or_else(|| format!("notice-{}", notice.id)),
-        url,
+        url: notice.address(),
         call: None,
         token: None,
         conversation: notice.conversation,
@@ -388,6 +381,7 @@ async fn thread(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jatayu_core::notice::Reply;
 
     fn notice(domain: &str, key: Option<&str>) -> Notice {
         let now = jiff::Timestamp::from_second(1_800_000_000).unwrap();
@@ -410,8 +404,14 @@ mod tests {
         let conversation = jatayu_core::ConversationId::new();
         let talk = notice("calendars", None).with_conversation(Some(conversation));
         assert_eq!(push_payload(&talk).url, format!("/?conversation={conversation}"));
-        // Neither: the app it is about, and for one about no app, itself.
+        // Neither: the record its key names, or the app it is about, and for
+        // one about neither, itself.
+        assert_eq!(
+            push_payload(&notice("mail", Some("mail:42"))).url,
+            "/?app=mail&item=message%3A42"
+        );
         assert_eq!(push_payload(&notice("mail", Some("mail-new:1"))).url, "/?app=mail");
+        assert_eq!(push_payload(&notice("tasks", Some("reminder:t1"))).url, "/?app=todo&item=t1");
         let other = notice("all", None);
         assert_eq!(push_payload(&other).url, format!("/?notice={}", other.id));
     }

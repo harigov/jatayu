@@ -1571,7 +1571,8 @@ impl Service {
             title: "Notifications are on".into(),
             body: Some("This is how Jatayu will reach you on this device.".into()),
             tag: "test".into(),
-            url: "/".into(),
+            // Where the test is sent from.
+            url: "/?settings=notices&part=devices".into(),
             call: None,
             token: None,
             conversation: None,

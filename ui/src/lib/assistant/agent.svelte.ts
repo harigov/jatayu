@@ -30,6 +30,7 @@ import {
   settle,
   type Turn,
 } from './agent'
+import { registerApply } from '../live-apply'
 import { models } from '../models/models.svelte'
 import { pref } from '../prefs'
 import { app, handle, isLocked, quietly } from '../state.svelte'
@@ -89,6 +90,18 @@ class AgentState {
     // whatever you asked about. It goes when the key does, for the same
     // reason the search index does.
     app.onLock(() => this.reset())
+    // `live.svelte.ts`'s opt-in, only to hear which chat changed: `false`
+    // leaves the list to be read again as it always is. This window's own
+    // writes do not come this way.
+    registerApply(
+      'threads',
+      (changes) => {
+        const id = this.conversationId
+        if (id && changes.some((c) => c.id === id || c.ids?.includes(id))) void this.#reread()
+        return false
+      },
+      'thread-on-screen',
+    )
   }
 
   reset() {
@@ -228,16 +241,45 @@ class AgentState {
     return this.threads.find((t) => t.id === this.conversationId) ?? null
   }
 
-  /** Open a thread from the history list and replay it. */
-  async openThread(id: ConversationId) {
-    if (this.busy) return
+  /** Open a thread from the history list and replay it. False when it was
+   *  not opened: a reply is under way, or it could not be read (and why has
+   *  been said). */
+  async openThread(id: ConversationId): Promise<boolean> {
+    if (this.busy) return false
     try {
       const messages = await api.conversationMessages(id)
       this.conversationId = id
       this.turns = replay(messages)
       this.error = null
+      return true
     } catch (e) {
       await handle(e)
+      return false
+    }
+  }
+
+  /**
+   * The thread on screen was written to from somewhere else -- Jatayu
+   * reaching out, another window -- so its turns are read again. Not while a
+   * reply is streaming or somebody is talking in it, and left as drawn when
+   * there is nothing new, which keeps what only a live turn knows.
+   */
+  async #reread() {
+    const id = this.conversationId
+    if (!id || this.busy || this.talking) return
+    try {
+      const turns = replay(await api.conversationMessages(id))
+      if (this.conversationId !== id || this.busy || this.talking) return
+      const last = (of: Turn[]) =>
+        [...of]
+          .reverse()
+          .find((t) => t.text.trim() !== '')
+          ?.text.trim() ?? ''
+      const latest = last(turns)
+      if (!latest || last(this.turns).includes(latest)) return
+      this.turns = turns
+    } catch (e) {
+      await quietly(e)
     }
   }
 

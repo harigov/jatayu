@@ -1,6 +1,6 @@
 //! **Work while the app is closed**: for a vault the phone keeps itself
-//! (`docs/plans/phone-own-vault.md`), its Health and calendars included, and,
-//! headlessly, those two sent to a remote vault without attaching a session or
+//! (`docs/plans/phone-own-vault.md`), its Health, calendars and contacts
+//! included, and, headlessly, those sent to a remote vault without attaching a session or
 //! unlocking the computer.
 //!
 //! The phone's system hands the app time when it decides: iOS's background
@@ -197,9 +197,9 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
     let shell = app.try_state::<super::sync::Shell>();
     let config = shell.as_ref().map(|s| s.snapshot());
     let disconnected = config.as_ref().is_some_and(|c| c.disconnected);
-    let sends = config
-        .as_ref()
-        .is_some_and(|c| c.health_source.is_some() || !c.calendars.chosen.is_empty());
+    let sends = config.as_ref().is_some_and(|c| {
+        c.health_source.is_some() || !c.calendars.chosen.is_empty() || (is_ios && c.contacts.on)
+    });
     let server = config.as_ref().map(|c| c.server.clone()).unwrap_or_default();
 
     match super::plan::pass_path(
@@ -216,8 +216,8 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
             super::local::open(app).await;
             let Some(service) = local(app) else { return false };
             let begun = tokio::time::Instant::now();
-            // The phone's own calendars and Health first, in a third of the
-            // time: a wake may be HealthKit's own, saying there is something
+            // The phone's own calendars, contacts and Health first, in a
+            // third of the time: a wake may be HealthKit's own, saying there is something
             // new, and a read from this phone into this phone is quick. Only
             // on an iPhone, whose Health is readable while it is unlocked; an
             // Android phone reads nothing from behind without a permission of
@@ -261,7 +261,7 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
 
 /// Ask the system for the next wake, or cancel it. The wanted wake is the
 /// earlier of a local vault's next turn and one hour from now when Health is
-/// on (and not paused) or a calendar is chosen, unless the computer they go to
+/// on (and not paused), a calendar is chosen or contacts are sent, unless the computer they go to
 /// was disconnected. HealthKit background delivery
 /// is turned on/off alongside.
 pub(crate) async fn reschedule(app: &AppHandle) {
@@ -294,10 +294,14 @@ pub(crate) async fn reschedule(app: &AppHandle) {
                 && (local_active || !c.disconnected)
                 && !c.server.is_empty()
         });
+    let contacts_on = is_ios
+        && config.as_ref().is_some_and(|c| {
+            c.contacts.on && (local_active || !c.disconnected) && !c.server.is_empty()
+        });
     let choice = super::plan::reschedule(
         local_active,
         local_at,
-        health_on || calendars_on,
+        health_on || calendars_on || contacts_on,
         Timestamp::now().as_second(),
     );
     if is_ios {

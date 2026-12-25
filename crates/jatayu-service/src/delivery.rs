@@ -236,7 +236,8 @@ const PUSH_TTL_SECONDS: u32 = 6 * 60 * 60;
 /// Push a run's result to the app on their phone: the routine's name and a
 /// few words saying only that it is ready, or did not finish -- the
 /// notification may be drawn over a lock screen, and what the run found is
-/// private. A tap opens the run's conversation. Quietly in quiet hours.
+/// private. A tap opens the run’s conversation, else its routine. Quietly in
+/// quiet hours.
 async fn push_result(
     service: &Arc<Service>,
     routine: &Routine,
@@ -253,7 +254,15 @@ async fn push_result(
         title: routine.name.clone(),
         body: Some(body),
         tag: format!("routine-{}", routine.id),
-        url: run.conversation_id.map_or_else(|| "/".to_string(), |c| format!("/?conversation={c}")),
+        // A run with no chat is opened as the routine it is one of.
+        url: run.conversation_id.map_or_else(
+            || {
+                let key = format!("routine:{}", run.routine_id);
+                jatayu_core::notice::address_for_key(Some(&key), None)
+                    .unwrap_or_else(|| jatayu_core::notice::RECENT.to_string())
+            },
+            jatayu_core::notice::chat_address,
+        ),
         call: None,
         token: None,
         conversation: run.conversation_id,

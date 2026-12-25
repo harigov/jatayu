@@ -1585,7 +1585,8 @@ fn goals(vault: &Vault, today: Date) -> Vec<BriefGoal> {
 fn occasions(vault: &Vault, today: Date, tz: &str) -> Vec<BriefOccasion> {
     let mut out = Vec::new();
     let contacts = vault.contacts().unwrap_or_default();
-    for card in &contacts {
+    // Not the whole of a phone's address book: see `kept_close`.
+    for card in contacts.iter().filter(|c| jatayu_core::keepintouch::kept_close(c)) {
         let Some(born) = card
             .facts
             .get(jatayu_core::keepintouch::FACT_BIRTHDAY)

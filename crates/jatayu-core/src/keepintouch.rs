@@ -38,6 +38,7 @@ use serde_json::{Value, json};
 use crate::error::{Error, Result};
 use crate::id::{EntryId, ItemId, TaskId};
 use crate::library::{Item, ItemStatus, LogEntry, LogEvent, LogSource, Via};
+use crate::phonebook::PHONE_SOURCE;
 use crate::proposal::{MAX_WHY_CHARS, PROPOSAL_DAYS};
 use crate::task::Task;
 
@@ -51,6 +52,9 @@ pub const FACT_KEY_DATES: &str = "key_dates";
 pub const FACT_BIRTHDAY: &str = "birthday";
 pub const FACT_EMAIL: &str = "email";
 pub const FACT_PHONE: &str = "phone";
+pub const FACT_COMPANY: &str = "company";
+pub const FACT_ADDRESS: &str = "address";
+pub const FACT_URL: &str = "url";
 
 /// The circles a vault starts with.
 pub const CIRCLE_INNER: &str = "Inner circle";
@@ -286,6 +290,17 @@ pub fn every_days(item: &Item, settings: &KeepInTouchSettings) -> Option<u32> {
     settings.circles.iter().find(|c| c.name.eq_ignore_ascii_case(circle)).map(|c| c.every_days)
 }
 
+/// Whether this is somebody the person has as their own, rather than one of
+/// the hundreds a phone's address book brings. A card from the phone counts
+/// once it is given a circle or a number of days: a shelf full of numbers is
+/// not a circle.
+pub fn kept_close(item: &Item) -> bool {
+    let fact = |key: &str| item.facts.get(key).map_or("", |v| v.trim());
+    item.source != PHONE_SOURCE
+        || !fact(FACT_CIRCLE).is_empty()
+        || fact(FACT_EVERY_DAYS).parse::<u32>().is_ok_and(|days| days > 0)
+}
+
 /// Whether this row says you were in touch.
 ///
 /// A [`LogEvent::Contact`], or a `Revisited`, which is what a catch-up typed by
@@ -439,6 +454,9 @@ pub enum NameMatch {
 /// A whole name or a nickname wins outright. Failing that, the name's words may
 /// be part of one: "Rafa" for Rafa Kumar. That is only an answer if one person
 /// fits, and more than one is a question for whoever wrote it.
+///
+/// Somebody [`kept_close`] comes before somebody who is only in the phone's
+/// address book, even one whose whole name it is.
 pub fn match_name(name: &str, people: &[Item]) -> NameMatch {
     let asked = fold(name);
     if asked.is_empty() {
@@ -449,17 +467,21 @@ pub fn match_name(name: &str, people: &[Item]) -> NameMatch {
         names.extend(list_fact(item, FACT_ALIASES).into_iter().map(fold));
         names
     };
-    let exact: Vec<ItemId> =
-        people.iter().filter(|p| names_of(p).contains(&asked)).map(|p| p.id).collect();
-    let found = if exact.is_empty() {
-        people
-            .iter()
-            .filter(|p| names_of(p).iter().any(|n| contains_words(n, &asked)))
-            .map(|p| p.id)
-            .collect()
-    } else {
-        exact
+    let exact: Vec<&Item> = people.iter().filter(|p| names_of(p).contains(&asked)).collect();
+    let part = || {
+        let fits = |p: &&Item| names_of(p).iter().any(|n| contains_words(n, &asked));
+        people.iter().filter(fits).collect::<Vec<&Item>>()
     };
+    let mut fit = if exact.iter().any(|p| kept_close(p)) {
+        exact
+    } else {
+        let part = part();
+        if exact.is_empty() || part.iter().any(|p| kept_close(p)) { part } else { exact }
+    };
+    if fit.iter().any(|p| kept_close(p)) {
+        fit.retain(|p| kept_close(p));
+    }
+    let found: Vec<ItemId> = fit.into_iter().map(|p| p.id).collect();
     match found.as_slice() {
         [] => NameMatch::Nobody,
         [one] => NameMatch::One(*one),
@@ -891,6 +913,36 @@ mod tests {
     }
 
     const TODAY: Date = date(2026, 11, 5);
+
+    fn from_the_phone(name: &str) -> Item {
+        Item { source: PHONE_SOURCE.into(), ..person(name) }
+    }
+
+    #[test]
+    fn a_card_from_the_phone_is_kept_close_once_somebody_says_so() {
+        assert!(kept_close(&person("Typed by hand")));
+        let phone = from_the_phone("Rafa");
+        assert!(!kept_close(&phone));
+        assert!(!kept_close(&with(phone.clone(), FACT_EVERY_DAYS, "0")));
+        assert!(kept_close(&with(phone.clone(), FACT_EVERY_DAYS, "7")));
+        assert!(kept_close(&with(phone, FACT_CIRCLE, CIRCLE_CLOSE)));
+    }
+
+    #[test]
+    fn a_name_means_somebody_kept_close_before_somebody_in_the_address_book() {
+        let kumar = person("Rafa Kumar");
+        let menon = from_the_phone("Rafa Menon");
+        let plain = from_the_phone("Rafa");
+        let people = [kumar.clone(), menon.clone(), plain.clone()];
+        assert_eq!(match_name("Rafa", &people), NameMatch::One(kumar.id));
+        assert_eq!(match_name("Rafa Menon", &people), NameMatch::One(menon.id));
+        assert_eq!(match_name("Rafa", &[menon.clone(), plain.clone()]), NameMatch::One(plain.id));
+        let close = with(menon, FACT_CIRCLE, CIRCLE_INNER);
+        assert_eq!(
+            match_name("Rafa", &[kumar.clone(), close.clone(), plain]),
+            NameMatch::Several(vec![kumar.id, close.id])
+        );
+    }
 
     #[test]
     fn a_circle_sets_the_frequency_and_a_card_may_override_it() {

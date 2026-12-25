@@ -516,19 +516,46 @@ async fn answer_notice(here: &Here, arguments: &Value) -> Result<Value, String> 
     }))
 }
 
-async fn keep_me_informed(here: &Here, arguments: &Value) -> Result<Value, String> {
+/// The request a `keep_me_informed` call makes.
+fn request_of(
+    arguments: &Value,
+    now: Timestamp,
+    zone: &TimeZone,
+) -> Result<StandingRequest, String> {
     let named = text(arguments, "source").ok_or("`source` is required")?;
     let source = source_named(named).ok_or_else(|| unknown_source(named))?;
     let about = text(arguments, "about").unwrap_or_default().to_string();
     let channel = parse_channel(text(arguments, "channel").unwrap_or(""))?;
     let urgency = parse_priority(text(arguments, "priority").unwrap_or(""))?;
+    let until = parse_until(text(arguments, "until").unwrap_or(""), now, zone)?;
+    let said = text(arguments, "said").unwrap_or_default().to_string();
+    Ok(StandingRequest::new(source, about, channel, urgency, until, said, now))
+}
+
+/// What a `keep_me_informed` call would set up, in the words of the list it
+/// goes in, for the question asked before it is. `None` for one that would be
+/// refused.
+pub(crate) fn request_in_words(
+    arguments: &Value,
+    now: Timestamp,
+    zone: &TimeZone,
+) -> Option<String> {
+    let request = request_of(arguments, now, zone).ok()?;
+    let mut words = request.in_words_for(zone, now);
+    if let Some(urgency) = request.urgency {
+        words.push_str(&format!(", at {} priority", urgency.as_str()));
+    }
+    if !request.said.is_empty() {
+        words.push_str(&format!("\nIn your words: \u{201c}{}\u{201d}", request.said));
+    }
+    Some(words)
+}
+
+async fn keep_me_informed(here: &Here, arguments: &Value) -> Result<Value, String> {
     let now = here.service.now();
     let zone = zone_of(&here.zone);
-    let until = parse_until(text(arguments, "until").unwrap_or(""), now, &zone)?;
-    let said = text(arguments, "said").unwrap_or_default().to_string();
-
-    let mut request =
-        StandingRequest::new(source.clone(), about, channel, urgency, until, said, now);
+    let mut request = request_of(arguments, now, &zone)?;
+    let source = request.source.clone();
     // "The end of the day" is worked out now, from their night as it is now:
     // a later change to quiet hours does not stretch a request made before.
     if request.until == Until::EndOfDay {

@@ -3,7 +3,7 @@
 // answered in the JSON shapes defined there. docs/plans/phone.md is the
 // contract in prose.
 //
-// Eight things only the iPhone can do:
+// Nine things only the iPhone can do:
 //
 // - App usage, from Screen Time's activity data -- iOS 26.4's
 //   `DeviceActivityData.activityData(filteredBy:using:)`, for a person who
@@ -16,6 +16,8 @@
 //   (HealthReader.swift).
 // - The calendars already on the phone, read through EventKit
 //   (Calendars.swift: `calendars`, `calendarsAllow`, `calendarEvents`).
+// - The people in the phone's contacts, read through CNContactStore
+//   (Contacts.swift: `contacts`, `contactsAllow`, `contactsRead`).
 // - The app lock: who is holding the phone (Face ID, Touch ID or the
 //   passcode, through LocalAuthentication), how long the app was away, and
 //   a plain cover over the app switcher's picture (AppLock.swift).

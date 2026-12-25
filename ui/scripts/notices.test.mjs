@@ -37,6 +37,8 @@ const {
   mayEscalate,
   answerWay,
   noticeTags,
+  destinationOf,
+  destinationLabel,
   noticePart,
   noticeOfPart,
 } = lib
@@ -462,6 +464,24 @@ assert.equal(noticeOfPart(noticePart('abc')), 'abc')
 assert.equal(noticeOfPart('notice:'), null, 'no id is no notice')
 assert.equal(noticeOfPart('standing'), null, 'a tab is not a notice')
 assert.equal(noticeOfPart(null), null)
+
+// A row's Open goes where a tap would, and is not there when that is only here.
+const goes = (n) => destinationOf({ opens: null, conversation: null, key: null, ...n })
+assert.equal(
+  goes({ opens: '/?settings=activity&part=changes' }),
+  '/?settings=activity&part=changes',
+)
+assert.equal(goes({ conversation: 'c1', key: 'reminder:t1' }), '/?conversation=c1')
+assert.equal(goes({ key: 'reminder:t1' }), '/?app=todo&item=t1')
+assert.equal(goes({ key: 'practice:p1' }), '/?app=practice&item=p1')
+assert.equal(goes({ key: 'question:q1', domain: 'all' }), null)
+assert.equal(goes({ key: 'notice:n1' }), null)
+assert.equal(goes({ opens: '/?settings=activity&part=recent' }), null)
+assert.equal(destinationLabel('/?conversation=c1'), 'Open chat')
+assert.equal(destinationLabel('/?app=todo&item=t1'), 'Open task')
+assert.equal(destinationLabel('/?app=mail'), 'Open Mail')
+assert.equal(destinationLabel('/?settings=activity&part=changes'), 'Open changes')
+assert.equal(destinationLabel('/?settings=backup'), 'Open settings')
 
 console.log('notices: all checks passed')
 await close()

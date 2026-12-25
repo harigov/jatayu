@@ -15,6 +15,10 @@
 // that is allowed too, as the phone does -- a suggestion the guard runs
 // without, never asked for when the guard is turned on.
 //
+// Contacts are the same on both: turning them on asks, then puts a handful of
+// made-up people in the library mock (which says how with `mockPhoneContacts`).
+// `?contactslimited` is an iPhone where only some people were chosen.
+//
 // The phone's Health source is the computer's, which the health mock holds
 // (`mock-health.ts`, which tells this file how to reach it with
 // `mockPhoneComputer`, so neither imports the other's state): turning Health
@@ -29,6 +33,8 @@ import type {
   PhoneFeatureName,
   PhoneCalendarChoice,
   PhoneCalendars,
+  PhoneContact,
+  PhoneContactsStatus,
   PhonePermission,
   PhoneStatus,
   SiteLimit,
@@ -47,6 +53,9 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'phone_calendars',
   'phone_calendars_allow',
   'phone_calendars_choose',
+  'phone_contacts',
+  'phone_contacts_allow',
+  'phone_contacts_keep',
   'phone_scan_code',
   'keyboard_status',
   'keyboard_setup',
@@ -145,6 +154,61 @@ function calendarsNow(): PhoneCalendars {
         ? ON_THE_IPHONE.map((c) => ({ ...c, chosen: held.includes(c.id) }))
         : [],
     ...(held.length > 0 ? { lastAt: now() } : {}),
+  }
+}
+
+// ── The contacts on a phone ────────────────────────────────────────────
+
+/** The vault's half: taking what the phone sends, saying how many cards came
+ *  from it, and removing the ones nobody has touched. */
+export interface PhoneContactsVault {
+  record(contacts: PhoneContact[]): void
+  count(): number
+  remove(): void
+}
+let contactsVault: PhoneContactsVault = { record: () => {}, count: () => 0, remove: () => {} }
+
+/** The library mock's way to hold them. */
+export function mockPhoneContacts(vault: PhoneContactsVault): void {
+  contactsVault = vault
+}
+
+function someone(id: string, name: string, more: Partial<PhoneContact> = {}): PhoneContact {
+  return {
+    id,
+    name,
+    nicknames: [],
+    emails: [],
+    phones: [],
+    company: '',
+    address: '',
+    url: '',
+    birthday: null,
+    dates: [],
+    ...more,
+  }
+}
+
+const ON_THE_PHONE: PhoneContact[] = [
+  someone('pc-1', 'Meera Nair', { phones: ['+91 98450 12345'], birthday: '03-09' }),
+  someone('pc-2', 'Jonah Whitfield', { emails: ['jonah@example.org'], company: 'Fern & Co' }),
+  someone('pc-3', 'Amma', { phones: ['+91 80 2555 0100'] }),
+  someone('pc-4', 'Dr. Sofia Marques', { company: 'Riverside Dental' }),
+  someone('pc-5', 'Theo Okafor', { emails: ['theo@example.com'], birthday: '1988-11-02' }),
+]
+
+let contactsAccess: PhoneContactsStatus['access'] = 'ask'
+let contactsOn = false
+let contactsAt: string | undefined
+
+function contactsNow(): PhoneContactsStatus {
+  const count = contactsOn ? contactsVault.count() : 0
+  return {
+    available: true,
+    access: contactsAccess,
+    on: contactsOn,
+    count,
+    ...(contactsOn && contactsAt ? { lastAt: contactsAt } : {}),
   }
 }
 
@@ -332,6 +396,28 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
         ON_THE_IPHONE.filter((c) => ids.includes(c.id)).map((c) => ({ ...c, chosen: true })),
       )
       return calendarsNow()
+    }
+    case 'phone_contacts':
+      return contactsNow()
+    case 'phone_contacts_allow':
+      if (contactsAccess === 'ask') {
+        const some = ios() && flag('contactslimited')
+        contactsAccess = denies() ? 'denied' : some ? 'limited' : 'granted'
+      }
+      return contactsNow()
+    case 'phone_contacts_keep': {
+      const on = args.on === true
+      if (on) {
+        if (contactsAccess !== 'granted' && contactsAccess !== 'limited')
+          throw new VaultError('forbidden', 'Jatayu isn’t allowed to read this phone’s contacts.')
+        // Where only some were chosen, only those come.
+        contactsVault.record(contactsAccess === 'limited' ? ON_THE_PHONE.slice(0, 2) : ON_THE_PHONE)
+        contactsAt = now()
+      } else if (args.remove === true) {
+        contactsVault.remove()
+      }
+      contactsOn = on
+      return contactsNow()
     }
     case 'phone_scan_code':
       // What the camera would read off the computer's Share pane.

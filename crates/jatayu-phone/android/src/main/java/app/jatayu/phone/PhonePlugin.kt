@@ -71,6 +71,9 @@ import java.lang.reflect.InvocationTargetException
  * | `authSessionOpen` | shows an https page in a Custom Tab and keeps the app running ([AuthSession]) | `{opened}` |
  * | `authSessionClose` | stops that and brings the app back to the front | `{}` |
  * | `scanCode` | reads a QR code with Google's scanner ([CodeScanner]) | `{text}`, null if backed out |
+ * | `contacts` | whether the contacts may be read | `{access}` |
+ * | `contactsAllow` | the system's question, when it can still be asked | `{access}`, once back |
+ * | `contactsRead` | every person in the contacts ([ContactsReader]) | `{contacts}` |
  * | `notifyStatus` | whether notifications are allowed | `{permission}` |
  * | `notifyAsk` | the system's question, or the app's notification settings | `{permission}`, once back |
  * | `postNotification` | shows or replaces one ([Notifications]) | `{}` |
@@ -108,6 +111,7 @@ import java.lang.reflect.InvocationTargetException
   permissions = [
     Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
     Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
+    Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"),
   ],
 )
 class PhonePlugin(private val activity: Activity) : Plugin(activity) {
@@ -115,6 +119,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val usage = UsageReader(context)
   private val health = Health(context)
+  private val addressBook = ContactsReader(context)
   private val speech = Speech(context, scope)
   private val appLock = AppLock(activity)
   private val authSession = AuthSession(activity)
@@ -393,6 +398,51 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         )
       } catch (e: Exception) {
         invoke.reject("Reading app usage failed: ${describe(e)}")
+      }
+    }
+  }
+
+  // ----- Contacts ----------------------------------------------------------------
+
+  /** "denied" only when Android will not ask again; it has no "limited". */
+  private fun contactsAccess(): String = when {
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) ==
+      PackageManager.PERMISSION_GRANTED -> "granted"
+    getPermissionState(CONTACTS) == PermissionState.DENIED -> "denied"
+    else -> "ask"
+  }
+
+  private fun contactsAnswer(invoke: Invoke) {
+    invoke.resolve(JSObject().put("access", contactsAccess()))
+  }
+
+  @Command
+  fun contacts(invoke: Invoke) {
+    contactsAnswer(invoke)
+  }
+
+  @Command
+  fun contactsAllow(invoke: Invoke) {
+    if (contactsAccess() == "ask") requestPermissionForAlias(CONTACTS, invoke, "contactsAnswered")
+    else contactsAnswer(invoke)
+  }
+
+  @PermissionCallback
+  fun contactsAnswered(invoke: Invoke) {
+    contactsAnswer(invoke)
+  }
+
+  @Command
+  fun contactsRead(invoke: Invoke) {
+    if (contactsAccess() != "granted") {
+      invoke.reject("Jatayu isn’t allowed to read this phone’s contacts")
+      return
+    }
+    scope.launch {
+      try {
+        invoke.resolve(JSObject().put("contacts", addressBook.read()))
+      } catch (e: Exception) {
+        invoke.reject("The phone’s contacts couldn’t be read: ${describe(e)}")
       }
     }
   }
@@ -1341,6 +1391,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     // through Tauri (the class's annotation), as the microphone's is.
     private const val NOTIFICATIONS = "notifications"
     private const val MICROPHONE = "microphone"
+    private const val CONTACTS = "contacts"
     private const val USAGE_ACCESS = "usageAccess"
     private const val OVERLAY = "overlay"
     private const val BATTERY = "battery"

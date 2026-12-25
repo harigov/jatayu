@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Merged into the app's manifest. Everything the phone's own half needs:
-  reading app usage, the focus guard (a foreground service, a boot receiver
+  reading app usage and contacts, the focus guard (a foreground service, a boot receiver
   and the screen it covers an app with), reading Health Connect, the
   foreground service that keeps sound going with the screen off, and the
   audio player's.
@@ -15,6 +15,10 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+
+    <!-- The people in the phone's contacts, added to Contacts in Jatayu when
+         the person turns that on and allows it (Contacts.kt). Read only. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <!-- The focus guard. Display over other apps is what lets a service
          bring the block screen up over another app (a foreground service

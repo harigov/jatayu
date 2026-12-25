@@ -10361,6 +10361,26 @@
     {
       "args": [
         {
+          "name": "contacts",
+          "required": true,
+          "type": "PhoneContact[]"
+        }
+      ],
+      "changes": {
+        "kind": "item",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "record_phone_contacts",
+      "orScope": null,
+      "returns": "PhoneContactsReport",
+      "scope": "library",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "remoteId",
           "required": true,
           "type": "string"
@@ -10615,6 +10635,20 @@
       "orScope": null,
       "returns": "void",
       "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": {
+        "kind": "item",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "remove_phone_contacts",
+      "orScope": null,
+      "returns": "RemovedContacts",
+      "scope": "library",
       "sensitive": false,
       "streams": false
     },
@@ -15335,6 +15369,23 @@
       "orScope": null,
       "returns": "void",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "MailMessageId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "thread_of_message",
+      "orScope": null,
+      "returns": "ThreadId",
+      "scope": "mail",
       "sensitive": false,
       "streams": false
     },

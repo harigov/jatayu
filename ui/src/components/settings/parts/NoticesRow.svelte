@@ -21,12 +21,13 @@
   // they have seen it.
 
   import Fold from '../Fold.svelte'
-  import { agent } from '../../../lib/assistant/agent.svelte'
   import Icon from '../../ui/Icon.svelte'
   import {
     answeredText,
     answerWay,
     deliveryLine,
+    destinationLabel,
+    destinationOf,
     mayEscalate,
     needsYou,
     recommendedAnswer,
@@ -36,9 +37,10 @@
     whenText,
   } from '../../../lib/notices/notices'
   import { notices } from '../../../lib/notices/notices.svelte'
-  import { panels } from '../../../lib/ui/panels.svelte'
-  import { practice } from '../../../lib/practice/practice.svelte'
+  import { calls } from '../../../lib/phone/calls.svelte'
+  import { openedBy } from '../../../lib/shell/open-address'
   import { app } from '../../../lib/state.svelte'
+  import { APP_ORDER } from '../../../lib/apps'
   import type { Notice } from '../../../lib/types'
 
   let {
@@ -75,14 +77,20 @@
   const canAcknowledge = $derived(
     !notice.seen && way?.way !== 'buttons' && mayEscalate(notice, notices.settings),
   )
-  /** A question asked in a conversation: the way there. */
-  const thread = $derived(notice.reply?.type === 'question' ? (notice.conversation ?? null) : null)
+  /** Where Open goes: not to an app that is turned off. */
+  const destination = $derived.by(() => {
+    const address = destinationOf(notice)
+    const named = address ? openedBy(address, location.origin)?.app : undefined
+    const section = APP_ORDER.find((s) => s === named)
+    return section && !app.canShow(section) ? null : address
+  })
 
-  /** The case or round it is about, for one that Practice sent. */
-  const practised = $derived(
-    notice.key?.startsWith('practice:') && app.canShow('practice')
-      ? notice.key.slice('practice:'.length)
-      : null,
+  /** A question whose detail says more than its one line: it is what is being
+   *  decided, so it starts open. */
+  const longQuestion = $derived(
+    notice.source === 'questions' &&
+      notice.state === 'open' &&
+      (notice.detail?.length ?? 0) > notice.text.length,
   )
 
   /** How it stands, in a few words, for Recent. Open ones say whether they wait on the person. */
@@ -138,20 +146,6 @@
       acknowledging = false
     }
   }
-
-  async function openPractised(id: string) {
-    panels.closeSettings()
-    await practice.reveal(id)
-  }
-
-  /** The conversation the question was asked in, put on screen over Settings. */
-  async function openThread(id: string) {
-    panels.closeSettings()
-    // Loaded first, because loading opens the latest conversation when none
-    // is open; this one is then put on screen over the top.
-    await agent.load()
-    if (await app.goTo('assistant')) await agent.openThread(id)
-  }
 </script>
 
 <li
@@ -169,7 +163,7 @@
   </header>
 
   <p class="title">{notice.title}</p>
-  {#if notice.text}<p class="text">{notice.text}</p>{/if}
+  {#if notice.text}<p class="text" class:whole={focused}>{notice.text}</p>{/if}
 
   {#if asking}
     <div class="answers" role="group" aria-label="Answers to {notice.title}">
@@ -198,12 +192,7 @@
   {:else if way?.way === 'words'}
     {@render wordsForm()}
   {:else if way?.way === 'none'}
-    <p class="rec">
-      {way.note}
-      {#if thread}
-        <button class="link" onclick={() => void openThread(thread)}>Open the chat</button>
-      {/if}
-    </p>
+    <p class="rec">{way.note}</p>
   {/if}
   {#if canAcknowledge}
     <div class="answers">
@@ -217,17 +206,18 @@
       </button>
     </div>
   {/if}
-  {#if practised}
+  {#if destination}
     <div class="answers">
-      <button class="btn btn-sm btn-outline" onclick={() => void openPractised(practised)}>
-        Open in Practice
+      <!-- The same way a tapped notification goes, which puts Settings away. -->
+      <button class="btn btn-sm btn-outline" onclick={() => calls.openAddress(destination)}>
+        {destinationLabel(destination)}
       </button>
     </div>
   {/if}
   {#if outcome}<p class="outcome" role="status">{outcome}</p>{/if}
 
   {#if notice.detail}
-    <Fold label="More" open={focused}>
+    <Fold label="More" open={focused || longQuestion}>
       <p class="detail">{notice.detail}</p>
     </Fold>
   {/if}
@@ -304,6 +294,16 @@
     color: var(--fg-muted);
     line-height: var(--leading-normal);
     overflow-wrap: anywhere;
+    /* Its lines as written, and no taller than a glance takes. */
+    white-space: pre-line;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+    line-clamp: 8;
+    overflow: hidden;
+  }
+  .text.whole {
+    display: block;
   }
 
   .answers {
@@ -345,14 +345,6 @@
   .words .btn {
     flex: none;
   }
-  .link {
-    color: var(--accent);
-    font-weight: 500;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
-
   /* A source's own words, kept as written: line breaks and all, and never
      wider than the card. */
   .detail {

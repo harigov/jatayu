@@ -32,7 +32,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use futures::future::BoxFuture;
-use jatayu_core::notice::{Channel, Notice, NoticeAnswer, NoticeState, Reply, Urgency, clip};
+use jatayu_core::notice::{
+    Channel, Notice, NoticeAnswer, NoticeState, Reply, Urgency, ask_title, clip, plain,
+    question_title,
+};
 use tokio::sync::{oneshot, watch};
 
 use crate::agent::{Asker, ConfirmAnswer};
@@ -128,14 +131,21 @@ impl PhoneAsker {
     }
 
     /// Raise the question and register its wait: the notice, pushed to the
-    /// phone alone. `words`: the person's own words are taken too, not only
-    /// the answers on it.
-    fn put(&self, text: &str, answers: Vec<NoticeAnswer>, words: bool) -> Put {
+    /// phone alone. `title` says what is wanted, `text` is its line, and
+    /// `whole` is kept under it when the line is not all of it. `words`: the
+    /// person's own words are taken too, not only the answers on it.
+    fn put(
+        &self,
+        title: &str,
+        text: &str,
+        whole: &str,
+        answers: Vec<NoticeAnswer>,
+        words: bool,
+    ) -> Put {
         let id = self.id.clone().unwrap_or_else(|| format!("ask-{}", uuid::Uuid::now_v7()));
         let key = format!("question:{id}");
         let waiting = self.service.phone_questions.register(&id);
-        let title = if self.from.routine.trim().is_empty() { "Jatayu" } else { &self.from.routine };
-        let notice = Notice::new("questions", title, text, Urgency::High, self.service.now())
+        let mut notice = Notice::new("questions", title, text, Urgency::High, self.service.now())
             .with_answers(answers, None)
             .with_reply(Reply::Ask { id: id.clone(), words })
             .with_key(key.clone())
@@ -143,6 +153,13 @@ impl PhoneAsker {
             // Only a reader holding every scope: what is asked about may be
             // a mail's words, a page's address, a file's name.
             .with_domain(Some("all"));
+        if !self.from.routine.trim().is_empty() {
+            notice = notice.with_about(self.from.routine.as_str());
+        }
+        // Cut to fit, or run together: what they agree to is all there.
+        if notice.text != whole.trim() {
+            notice = notice.with_detail(whole);
+        }
         let taken = self.service.notice_on(notice, Channel::Push);
         #[cfg(test)]
         let taken = (!self.assume_taken).then_some(taken);
@@ -157,6 +174,20 @@ impl PhoneAsker {
             stop: self.service.runs_withdrawn(),
             ended: false,
         }
+    }
+}
+
+/// A yes-or-no question's line: its first two lines read as one sentence,
+/// since the first only says what kind of thing is asked about.
+pub(crate) fn summary(subject: &str) -> String {
+    let mut lines = subject.lines().map(str::trim).filter(|line| !line.is_empty());
+    let first = lines.next().unwrap_or_default();
+    match lines.next() {
+        Some(second) => {
+            let join = if first.ends_with([':', '.', '?', '!']) { " " } else { ": " };
+            format!("{first}{join}{second}")
+        }
+        None => first.to_string(),
     }
 }
 
@@ -255,19 +286,16 @@ impl PhoneAsker {
         if let Some(site) = site {
             answers.push(NoticeAnswer::new(format!("Always allow {site}"), ALWAYS));
         }
-        let text = match subject.trim() {
+        let whole = match subject.trim() {
             "" => kind.replace('_', " "),
             // The notice is all of the question there is on a lock screen, and
             // an address can be long: what the yes is to comes before it.
             subject if kind == "own_browser" => {
-                format!(
-                    "Read this in your browser? {}\n{subject}",
-                    crate::asking::OWN_BROWSER_TERMS
-                )
+                format!("{}\n{subject}", crate::asking::OWN_BROWSER_TERMS)
             }
             subject => subject.to_string(),
         };
-        let put = self.put(&text, answers, false);
+        let put = self.put(ask_title(kind), &summary(&whole), &whole, answers, false);
         Box::pin(async move {
             match put.wait().await {
                 Ended::Answer(value) => Some(match value.as_str() {
@@ -298,7 +326,8 @@ impl PhoneAsker {
             .take(MOST_CHOICES)
             .map(|choice| NoticeAnswer::new(clip(choice, LABEL_CHARS), choice.clone()))
             .collect();
-        let put = self.put(&question, answers, true);
+        let title = question_title(&self.from.routine);
+        let put = self.put(&title, &plain(&question), &question, answers, true);
         Box::pin(async move {
             match put.wait().await {
                 Ended::Answer(answer) => Some(Some(answer)),
@@ -429,10 +458,13 @@ mod tests {
     async fn an_answer_on_the_notice_reaches_the_run_that_waits() {
         let (svc, asker) = asker();
         let waiting =
-            tokio::spawn(asker.confirm("delete_task", "Delete Book the dentist", true, None));
+            tokio::spawn(asker.confirm("destructive", "Delete Book the dentist", true, None));
         let notice = the_question(&svc).await;
         assert!(matches!(notice.reply, Reply::Ask { words: false, .. }));
-        assert_eq!(notice.title, "Tidy up");
+        assert_eq!(notice.title, "Delete this?");
+        assert_eq!(notice.about, "Tidy up");
+        assert_eq!(notice.text, "Delete Book the dentist");
+        assert_eq!(notice.detail, "", "the line is all of it");
         let said = svc.answer_notice(notice.id, "Yes", Channel::Push).await;
         assert!(said.is_ok(), "{said:?}");
         assert_eq!(waiting.await.unwrap(), ConfirmAnswer::Confirm);
@@ -450,10 +482,34 @@ mod tests {
         let address = "https://shop.example/orders";
         let waiting = tokio::spawn(asker.confirm("own_browser", address, false, None));
         let notice = the_question(&svc).await;
-        assert!(notice.text.contains(crate::asking::OWN_BROWSER_TERMS), "{}", notice.text);
+        assert_eq!(notice.title, "Read this in your browser?");
+        assert!(notice.text.starts_with(crate::asking::OWN_BROWSER_TERMS), "{}", notice.text);
         assert!(notice.text.ends_with(address), "{}", notice.text);
         svc.answer_notice(notice.id, "No", Channel::Push).await.unwrap();
         assert_eq!(waiting.await.unwrap(), ConfirmAnswer::Decline);
+    }
+
+    #[tokio::test]
+    async fn a_long_subject_reads_as_one_line_and_is_kept_whole() {
+        let (svc, asker) = asker();
+        let subject = "A memory, read at the start of every chat\n\nI like window seats\nAlways";
+        let waiting = tokio::spawn(asker.confirm("keep", subject, false, None));
+        let notice = the_question(&svc).await;
+        assert_eq!(notice.title, "Save this?");
+        assert_eq!(notice.text, "A memory, read at the start of every chat: I like window seats");
+        assert_eq!(notice.detail, subject);
+        waiting.abort();
+    }
+
+    #[tokio::test]
+    async fn a_question_in_words_is_headed_by_who_asks_and_shown_without_markdown() {
+        let (svc, asker) = asker();
+        let waiting = tokio::spawn(asker.ask("**Which** day?".into(), Vec::new()));
+        let notice = the_question(&svc).await;
+        assert_eq!(notice.title, "Tidy up has a question");
+        assert_eq!(notice.text, "Which day?");
+        assert_eq!(notice.detail, "**Which** day?");
+        waiting.abort();
     }
 
     #[tokio::test]

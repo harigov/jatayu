@@ -18,7 +18,9 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import { itemMenu } from '../../lib/shell/menus'
-  import { isContactShelf, lateness } from '../../lib/library/keepintouch'
+  import { isContactShelf, lateness, unchosen } from '../../lib/library/keepintouch'
+  import { mobileShell } from '../../lib/api'
+  import { panels } from '../../lib/ui/panels.svelte'
   import { looksThingsUp } from '../../lib/library/websearch'
   import type { Item, ItemSort, KindInfo } from '../../lib/types'
   import AddItem from './AddItem.svelte'
@@ -31,6 +33,7 @@
   import Popover from '../ui/Popover.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import ItemCard from './ItemCard.svelte'
+  import PeoplePicker from './PeoplePicker.svelte'
   import { rovingFocus } from '../../lib/ui/roving'
   import {
     CARD_MIN,
@@ -192,6 +195,10 @@
   const catchUps = $derived(
     proposals.enabled && isContactShelf(shelf) ? proposals.forKind('log') : [],
   )
+
+  /** Somebody on screen has no circle yet, so the way to choose is offered. */
+  const toChoose = $derived(isContactShelf(shelf) && unchosen(library.items).length > 0)
+  let choosingPeople = $state(false)
 
   /** What is still ahead on a shelf: the number the sidebar shows beside it. */
   function openOn(id: string): number {
@@ -413,6 +420,7 @@
     void library.view
     void library.items.length
     void catchUps.length
+    void toChoose
     void phone.on
     untrack(() => measure(true))
   })
@@ -576,6 +584,13 @@
         {#each catchUps as p (p.id)}
           <div class="ghosts"><ProposalGhost proposal={p} /></div>
         {/each}
+        {#if toChoose}
+          <div class="choose">
+            <button type="button" class="btn btn-sm" onclick={() => (choosingPeople = true)}>
+              Choose who to keep in touch with
+            </button>
+          </div>
+        {/if}
         {#if library.items.length === 0 && !library.loading}
           {#if library.query.trim()}
             <EmptyState lead={`Nothing matches “${library.query.trim()}”.`}>
@@ -597,6 +612,18 @@
               {#snippet action()}
                 <button class="btn btn-outline btn-sm" onclick={() => library.setFilter('all')}>
                   Show everything
+                </button>
+              {/snippet}
+            </EmptyState>
+          {:else if mobileShell && isContactShelf(shelf)}
+            <EmptyState lead="Nobody on this shelf yet.">
+              {#snippet note()}Bring in the people on this phone, or add one by name.{/snippet}
+              {#snippet action()}
+                <button
+                  class="btn btn-outline"
+                  onclick={() => panels.openSettings('keepintouch', null, 'Contacts on this phone')}
+                >
+                  Add the contacts on this phone
                 </button>
               {/snippet}
             </EmptyState>
@@ -748,6 +775,10 @@
   </Sheet>
 {/if}
 
+{#if choosingPeople}
+  <PeoplePicker onclose={() => (choosingPeople = false)} />
+{/if}
+
 {#if picking}
   <FilePicker
     title="Add from a file"
@@ -793,6 +824,18 @@
 
   .aside {
     display: contents;
+  }
+
+  .choose {
+    display: flex;
+    justify-content: flex-end;
+    padding-bottom: var(--sp-2);
+  }
+  :global([data-phone]) .choose {
+    justify-content: center;
+  }
+  :global([data-phone]) .choose .btn {
+    min-height: 44px;
   }
 
   /* The panel to add by hangs under the +, at the bar's right. */

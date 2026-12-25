@@ -35,6 +35,7 @@ use crate::error::Result;
 use crate::id::{ItemId, KindId, LogId};
 use crate::keepintouch::KeepInTouch;
 use crate::library::{Item, ItemStatus, Kind, LogEntry, LogEvent};
+use crate::phonebook::PhoneBook;
 pub use crate::record::aad::library::{item_aad, kind_aad, log_aad};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -317,11 +318,23 @@ pub trait LibraryStore: Send + Sync {
     fn keep_in_touch(&self) -> Result<KeepInTouch>;
 
     fn put_keep_in_touch(&self, record: &KeepInTouch) -> Result<()>;
+
+    // ---- a phone's contacts ---------------------------------------------
+
+    /// The one [`PhoneBook`] record. Empty when nothing was ever saved.
+    fn phone_book(&self) -> Result<PhoneBook>;
+
+    fn put_phone_book(&self, book: &PhoneBook) -> Result<()>;
 }
 
 /// Additional authenticated data for the sealed [`KeepInTouch`] record.
 pub fn keep_in_touch_aad() -> Vec<u8> {
     b"jatayu.keep_in_touch.v1".to_vec()
+}
+
+/// Additional authenticated data for the sealed [`PhoneBook`] record.
+pub fn phone_book_aad() -> Vec<u8> {
+    b"jatayu.phone_book.v1".to_vec()
 }
 
 #[cfg(test)]
