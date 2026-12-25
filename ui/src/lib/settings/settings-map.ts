@@ -638,6 +638,13 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   ),
   e('web', 'access', 'The web', 'Let Jatayu use the web', 'internet browse online pages'),
   e('web', 'access', 'Safe websites', 'Safe websites', 'allow trust domain ask first'),
+  e(
+    'web',
+    'access',
+    'Sites read in your browser',
+    'Sites read in your browser',
+    'blocked refused paywall captcha extension chrome signed in',
+  ),
   e('web', 'sites', 'Site shortcuts', 'Site shortcuts', 'search amazon youtube', 'desktop'),
   e(
     'ai',

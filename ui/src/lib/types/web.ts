@@ -26,6 +26,24 @@ export interface PageContext {
   selection: string
 }
 
+// ── A page read in the person's own browser ──────────────────────────────
+// Mirrors `jatayu_service::browser::own`. See docs/plans/pages-that-refuse.md.
+
+/** What `wanted_page` answers: a page the browser is asked to read. */
+export interface WantedPage {
+  /** What the answer is given under. */
+  id: string
+  url: string
+}
+
+/** The page as the browser read it, for `answer_page`. */
+export interface OwnBrowserPage {
+  url: string
+  title: string
+  page: string
+  truncated: boolean
+}
+
 // ── Web search ───────────────────────────────────────────────────────────
 //
 // A facility rather than a feature of the library: `lib/library/websearch.ts` is the

@@ -607,6 +607,7 @@ pub(crate) fn confirm_title(kind: &str) -> &'static str {
         "outward" => "Send this?",
         "search" => "Look this up?",
         "fetch" => "Open this page?",
+        "own_browser" => "Read this in your browser?",
         "type" | "desktop" => "Type this?",
         "copy" => "Copy this?",
         "keep" => "Keep this?",
@@ -623,7 +624,7 @@ fn quote_label(kind: &str) -> Option<&'static str> {
     match kind {
         "outward" => Some("To send"),
         "search" => Some("Search"),
-        "fetch" => Some("Address"),
+        "fetch" | "own_browser" => Some("Address"),
         "type" | "desktop" => Some("To type"),
         "copy" => Some("To copy"),
         "keep" => Some("To keep"),

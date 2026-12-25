@@ -22,9 +22,27 @@ use serde_json::{Value, json};
 
 use super::action::{BrowserAction, Direction, Element, Facts, Target, Verdict, judge};
 use super::cdp::Cdp;
-use super::launch::{self, VIEWPORT};
+use super::launch::{self, Kind, VIEWPORT};
 use super::outline::{self, Refs};
 use crate::webpage;
+use crate::webpage::refusal::{self, Refusal};
+
+/// How long a check that decides by itself is given to decide -- see
+/// [`refusal::is_passing`]. Nothing is done to it meanwhile.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long Chrome is asked for a hidden tab before it is taken to have none.
+/// It makes one only once something else of its own is running, which on a
+/// slow computer takes seconds.
+const HIDDEN_TAB_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The first Chrome that makes a tab nobody sees. An older one takes no
+/// notice of being asked for that, and opens a window.
+const HIDDEN_TABS_SINCE: u32 = 137;
+
+/// The fewest characters a page has. Under this, in a browser that ran its
+/// scripts, there was no page.
+const BLANK_PAGE_CHARS: usize = 20;
 
 /// How long an action's page may take to finish loading before it is looked
 /// at anyway.
@@ -83,6 +101,8 @@ pub struct Observation {
     /// A sentence about the action itself, when it has one to say: the
     /// option a list was set to.
     pub done: Option<String>,
+    /// Set when this is not the page asked for but a site's refusal of it.
+    pub refused: Option<Refusal>,
 }
 
 impl Observation {
@@ -106,6 +126,9 @@ impl Observation {
         if let Some(done) = &self.done {
             out["done"] = Value::String(done.clone());
         }
+        if let Some(refused) = self.refused {
+            out["refused"] = Value::String(refused.words());
+        }
         out
     }
 }
@@ -113,6 +136,8 @@ impl Observation {
 /// One browser, started for one conversation.
 pub struct Session {
     cdp: Arc<Cdp>,
+    /// How it is kept out of sight, and so what can be done in it.
+    kind: Kind,
     /// The tab's own CDP session.
     tab: String,
     child: Mutex<Option<std::process::Child>>,
@@ -134,20 +159,51 @@ pub struct Session {
 }
 
 impl Drop for Session {
-    /// Ended on a thread of its own: killing a browser, waiting for it and
-    /// deleting its profile is blocking work, and the last handle is often
-    /// let go of on an async thread -- the one the proxy runs on, for one.
     fn drop(&mut self) {
-        if let Some(mut child) = self.child.lock().unwrap().take() {
-            let profile = std::mem::take(&mut self.profile);
-            let ended = std::thread::Builder::new()
-                .name("browser-end".into())
-                .spawn(move || launch::end(&mut child, &profile));
-            if let Err(e) = ended {
-                tracing::warn!(error = %e, "could not end a browser");
-            }
+        if let Some(child) = self.child.lock().unwrap().take() {
+            end_apart(child, std::mem::take(&mut self.profile));
         }
     }
+}
+
+/// A browser that has been started and is not a [`Session`] yet: ended if it
+/// never becomes one.
+struct Started(Option<(std::process::Child, PathBuf)>);
+
+impl Started {
+    /// Its process and profile, now somebody else's to end.
+    fn running(mut self) -> (std::process::Child, PathBuf) {
+        self.0.take().expect("held until now")
+    }
+}
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        if let Some((child, profile)) = self.0.take() {
+            end_apart(child, profile);
+        }
+    }
+}
+
+/// End a browser on a thread of its own: killing it, waiting for it and
+/// deleting its profile is blocking work, and the last handle is often let go
+/// of on an async thread -- the one the proxy runs on, for one.
+fn end_apart(mut child: std::process::Child, profile: PathBuf) {
+    let ended = std::thread::Builder::new()
+        .name("browser-end".into())
+        .spawn(move || launch::end(&mut child, &profile));
+    if let Err(e) = ended {
+        tracing::warn!(error = %e, "could not end a browser");
+    }
+}
+
+/// The number a browser's version starts with: 159 of `Chrome/159.0.8154.59`.
+fn major(product: &str) -> Option<u32> {
+    product.split_once('/')?.1.split('.').next()?.parse().ok()
+}
+
+fn target_id(made: &Value) -> Result<String, String> {
+    made.get("targetId").and_then(Value::as_str).map(str::to_string).ok_or("no tab".into())
 }
 
 /// The address of the page a browser is on, from its own history.
@@ -197,54 +253,75 @@ pub fn warnings(url: &str) -> Vec<String> {
 }
 
 impl Session {
-    /// Start a browser behind `proxy` and open a blank tab in it.
+    /// Start a browser behind `proxy` to act in, and open a blank tab in it.
+    #[cfg(test)]
     pub async fn start(proxy: std::net::SocketAddr) -> Result<Arc<Session>, String> {
-        Self::start_in(proxy, None).await
+        Self::start_in(proxy, None, launch::DRIVEN).await
     }
 
-    /// [`Session::start`], with the browser's profile made inside `profiles`
-    /// -- a person's own scratch directory on a server holding several
-    /// people. `None` is exactly [`Session::start`].
+    /// Start a browser behind `proxy`, out of sight in the way `kind` says,
+    /// and open a blank tab in it. `profiles` is where its profile is made: a
+    /// person's own scratch directory on a server holding several people, and
+    /// otherwise `None`.
+    ///
+    /// One that will not start that way -- an old Chrome, or a build without
+    /// it -- is started headless instead, which every Chrome can be.
     pub async fn start_in(
         proxy: std::net::SocketAddr,
-        profiles: Option<std::path::PathBuf>,
+        profiles: Option<PathBuf>,
+        kind: Kind,
+    ) -> Result<Arc<Session>, String> {
+        match Self::start_as(proxy, profiles.clone(), kind).await {
+            Err(e) if kind != Kind::Headless => {
+                tracing::info!(error = %e, ?kind, "a browser did not start; trying it headless");
+                Self::start_as(proxy, profiles, Kind::Headless).await
+            }
+            started => started,
+        }
+    }
+
+    async fn start_as(
+        proxy: std::net::SocketAddr,
+        profiles: Option<PathBuf>,
+        kind: Kind,
     ) -> Result<Arc<Session>, String> {
         let executable =
             launch::executable().ok_or("no Chrome or Chromium was found on this computer")?;
-        let launched =
-            tokio::task::spawn_blocking(move || launch::launch_in(&executable, proxy, profiles))
-                .await
-                .map_err(|e| e.to_string())??;
-        let cdp = Cdp::over(launched.reader, launched.writer);
-        let started = Self::attach(&cdp).await;
-        let session = match started {
-            Ok(tab) => Session {
-                cdp: cdp.clone(),
-                tab,
-                child: Mutex::new(Some(launched.child)),
-                profile: launched.profile,
-                refs: Mutex::new(Refs::default()),
-                document: Mutex::default(),
-                dialogs: Arc::default(),
-                world: Mutex::default(),
-                seen: Mutex::default(),
-                last_used: Mutex::new(Instant::now()),
-                busy: tokio::sync::Mutex::new(()),
-            },
-            Err(e) => {
-                let mut child = launched.child;
-                launch::end(&mut child, &launched.profile);
-                return Err(format!("the browser did not start: {e}"));
-            }
-        };
-        let session = Arc::new(session);
+        let launched = tokio::task::spawn_blocking(move || {
+            launch::launch_in(&executable, proxy, profiles, kind)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        // Ended on every way out from here: a caller that gives up while the
+        // browser is starting must not leave one running.
+        let launch::Launched { child, kind, profile, reader, writer } = launched;
+        let started = Started(Some((child, profile)));
+        let cdp = Cdp::over(reader, writer);
+        let tab = Self::attach(&cdp, kind)
+            .await
+            .map_err(|e| format!("the browser did not start: {e}"))?;
+        let (child, profile) = started.running();
+        let session = Arc::new(Session {
+            cdp,
+            kind,
+            tab,
+            child: Mutex::new(Some(child)),
+            profile,
+            refs: Mutex::new(Refs::default()),
+            document: Mutex::default(),
+            dialogs: Arc::default(),
+            world: Mutex::default(),
+            seen: Mutex::default(),
+            last_used: Mutex::new(Instant::now()),
+            busy: tokio::sync::Mutex::new(()),
+        });
         session.watch_dialogs();
         Ok(session)
     }
 
     /// Open the tab this session drives and set it up: no downloads, no file
     /// choosers, the fixed viewport.
-    async fn attach(cdp: &Cdp) -> Result<String, String> {
+    async fn attach(cdp: &Cdp, kind: Kind) -> Result<String, String> {
         // The browser takes a moment to be ready to answer at all.
         let mut ready = Err(String::new());
         for _ in 0..50 {
@@ -254,10 +331,14 @@ impl Session {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        ready?;
+        let version = ready?;
         cdp.call(None, "Browser.setDownloadBehavior", json!({ "behavior": "deny" })).await?;
-        let target = cdp.call(None, "Target.createTarget", json!({ "url": "about:blank" })).await?;
-        let target_id = target.get("targetId").and_then(Value::as_str).ok_or("no tab")?;
+        let target_id = match kind {
+            Kind::Windowless => Self::hidden_tab(cdp, &version).await?,
+            _ => target_id(
+                &cdp.call(None, "Target.createTarget", json!({ "url": "about:blank" })).await?,
+            )?,
+        };
         let attached = cdp
             .call(None, "Target.attachToTarget", json!({ "targetId": target_id, "flatten": true }))
             .await?;
@@ -275,7 +356,36 @@ impl Session {
             json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": false }),
         )
         .await?;
+        if kind == Kind::Windowless {
+            // Many pages wait to be looked at before they put anything on
+            // themselves, and a hidden tab never is.
+            let on = json!({ "enabled": true });
+            cdp.call(tab_ref, "Emulation.setFocusEmulationEnabled", on).await?;
+        }
         Ok(tab)
+    }
+
+    /// A tab in no window: never drawn, and never on the person's screen.
+    async fn hidden_tab(cdp: &Cdp, version: &Value) -> Result<String, String> {
+        let product = version.get("product").and_then(Value::as_str).unwrap_or_default();
+        if major(product).is_none_or(|major| major < HIDDEN_TABS_SINCE) {
+            return Err(format!("{product} has no hidden tabs"));
+        }
+        let asked = Instant::now();
+        loop {
+            let made = cdp
+                .call(
+                    None,
+                    "Target.createTarget",
+                    json!({ "url": "about:blank", "hidden": true, "background": true }),
+                )
+                .await;
+            match made {
+                Ok(made) => return target_id(&made),
+                Err(e) if cdp.is_closed() || asked.elapsed() > HIDDEN_TAB_TIMEOUT => return Err(e),
+                Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+            }
+        }
     }
 
     /// Dismiss every dialog the page puts up -- an alert, a confirm, a
@@ -383,7 +493,7 @@ impl Session {
     }
 
     /// Run `expression` in this application's own world, by value.
-    async fn evaluate(&self, expression: &str) -> Result<Value, String> {
+    pub(super) async fn evaluate(&self, expression: &str) -> Result<Value, String> {
         let mut tries = 0;
         loop {
             let context = self.world().await?;
@@ -502,13 +612,12 @@ impl Session {
     ) -> Result<Observation, String> {
         let _busy = self.busy.lock().await;
         self.touch();
-        let mut done = None;
-        match action {
+        let done = match action {
             BrowserAction::Open { url } => {
                 if approval.url.as_deref() != Some(url.trim()) {
                     return Err("That address was not the one approved.".into());
                 }
-                self.open(url).await?;
+                return self.open(url).await;
             }
             BrowserAction::Close => return Ok(Observation::default()),
             _ => {
@@ -544,10 +653,11 @@ impl Session {
                 // Listening before acting, so that a navigation the action
                 // starts is not over before anybody is listening for it.
                 let watching = self.cdp.events();
-                done = self.act(action, facts.element.as_ref()).await?;
+                let done = self.act(action, facts.element.as_ref()).await?;
                 self.settle_after(watching).await;
+                done
             }
-        }
+        };
         let mut seen = self.observe_locked().await?;
         seen.done = done;
         Ok(seen)
@@ -560,7 +670,22 @@ impl Session {
         self.observe_locked().await
     }
 
-    async fn open(&self, url: &str) -> Result<(), String> {
+    /// Open `url` and read what comes, in a tab that is for nothing else.
+    pub async fn read(&self, url: &str) -> Result<Observation, String> {
+        let _busy = self.busy.lock().await;
+        self.touch();
+        self.open(url).await
+    }
+
+    /// Whether the page in this browser can be scrolled, clicked and typed
+    /// into, or only read.
+    pub fn kind(&self) -> Kind {
+        self.kind
+    }
+
+    /// Open `url` and look at it. A site that will not show it is an answer,
+    /// not an error: see [`Observation::refused`].
+    async fn open(&self, url: &str) -> Result<Observation, String> {
         let parsed = webpage::parse(url)?;
         if let Some(ip) = webpage::literal_ip(&parsed)
             && crate::http::is_forbidden_address(ip, false)
@@ -573,10 +698,52 @@ impl Session {
         if let Some(error) =
             answer.get("errorText").and_then(Value::as_str).filter(|e| !e.is_empty())
         {
+            if refused_to_open(error) {
+                return Ok(Observation {
+                    url: parsed.to_string(),
+                    site: site_of(parsed.as_str()),
+                    refused: Some(Refusal::HungUp),
+                    ..Observation::default()
+                });
+            }
             return Err(explain_navigation(error));
         }
         self.settle().await;
-        Ok(())
+        self.wait_out_check().await;
+        let mut seen = self.observe_locked().await?;
+        seen.refused = self.refused(&seen).await;
+        Ok(seen)
+    }
+
+    /// Wait while a check decides by itself whether to let the page through.
+    /// It is only waited for: nothing in it is clicked, answered or changed.
+    async fn wait_out_check(&self) {
+        let started = Instant::now();
+        let mut waited = false;
+        while started.elapsed() < CHECK_TIMEOUT
+            && self.location().await.is_ok_and(|(_, title)| refusal::is_passing(&title))
+        {
+            waited = true;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        if waited {
+            self.settle().await;
+        }
+    }
+
+    /// Whether what `seen` shows is the site's refusal and not its page.
+    async fn refused(&self, seen: &Observation) -> Option<Refusal> {
+        // The status is the browser's own word, read where the page cannot
+        // reach.
+        let status = self.evaluate(STATUS).await.ok().and_then(|s| s.as_u64()).unwrap_or(0);
+        let text = outline::without_refs(&seen.page);
+        if refusal::is_check(&seen.title, &text) {
+            return Some(Refusal::Check);
+        }
+        if let Some(status) = u16::try_from(status).ok().filter(|s| refusal::is_no(*s)) {
+            return Some(Refusal::Status(status));
+        }
+        (text.trim().chars().count() < BLANK_PAGE_CHARS).then_some(Refusal::Blank)
     }
 
     /// Do one approved action to the page. What it has to say for itself,
@@ -908,6 +1075,22 @@ fn gone(error: &str) -> bool {
     error.contains("No node") || error.contains("gone") || error.contains("Could not find node")
 }
 
+/// Whether a navigation failed because the site took the connection and then
+/// would not answer it properly, which is how some refuse a browser they do
+/// not like. Not one that could not be reached at all.
+fn refused_to_open(error: &str) -> bool {
+    [
+        "ERR_CONNECTION_CLOSED",
+        "ERR_CONNECTION_RESET",
+        "ERR_EMPTY_RESPONSE",
+        "ERR_HTTP2_",
+        "ERR_HTTP_RESPONSE_CODE_FAILURE",
+        "ERR_TIMED_OUT",
+    ]
+    .iter()
+    .any(|refusal| error.contains(refusal))
+}
+
 /// A navigation's error in words.
 fn explain_navigation(error: &str) -> String {
     match error {
@@ -927,6 +1110,9 @@ fn explain_navigation(error: &str) -> String {
         e => format!("The page did not open ({e})."),
     }
 }
+
+/// The status the document came with, or nothing where that is not kept.
+const STATUS: &str = "(performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0";
 
 /// What an element is, as `action::Element::from_described` reads it.
 const DESCRIBE: &str = r#"function () {
@@ -1033,7 +1219,7 @@ const SELECT_OPTION: &str = r#"function (wanted) {
 /// the accessibility tree, which already leaves them out; so is
 /// `content-visibility: auto`, which is text further down the page, not
 /// text hidden from anybody.
-const HIDE_INVISIBLE: &str = r#"(() => {
+pub(super) const HIDE_INVISIBLE: &str = r#"(() => {
   const MARK = 'data-jatayu-hidden';
   for (const el of document.querySelectorAll('[' + MARK + ']')) {
     el.removeAttribute('aria-hidden');

@@ -23,7 +23,7 @@ name: Platforms
 
 on:
   push:
-    branches: [main]
+    branches: [main, pages-that-refuse]
   pull_request:
   workflow_dispatch:
 

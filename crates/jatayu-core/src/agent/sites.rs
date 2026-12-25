@@ -9,7 +9,7 @@
 
 use crate::error::{Error, Result};
 
-/// The most sites the list holds. Generous for a list somebody keeps by hand
+/// The most sites a list holds. Generous for a list somebody keeps by hand
 /// or by tapping "always" one site at a time, and finite because every page
 /// open reads it.
 pub const MAX_SAFE_SITES: usize = 500;
@@ -94,6 +94,15 @@ pub fn covers(sites: &[String], host: &str) -> bool {
     })
 }
 
+/// Whether `host` -- in any case, with or without `www.` -- is itself one of
+/// `sites`. Unlike [`covers`], a name under one is not: for a list whose
+/// entry means that place and no other.
+pub fn names(sites: &[String], host: &str) -> bool {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    !host.is_empty() && sites.iter().any(|site| host == site)
+}
+
 /// The site a person would mean by "always allow this website" for
 /// `address`: its host, as [`normalize_site`] writes it. `None` when the
 /// address has no such host.
@@ -110,7 +119,7 @@ pub fn site_of(address: &str) -> Option<String> {
 pub fn validate(sites: &[String]) -> Result<()> {
     if sites.len() > MAX_SAFE_SITES {
         return Err(Error::Invalid(format!(
-            "the list of safe websites can hold {MAX_SAFE_SITES} at most"
+            "a list of websites can hold {MAX_SAFE_SITES} at most"
         )));
     }
     for (i, site) in sites.iter().enumerate() {

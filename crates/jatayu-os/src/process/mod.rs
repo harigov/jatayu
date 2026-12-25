@@ -9,6 +9,8 @@ use unix as platform;
 mod windows;
 #[cfg(windows)]
 use windows as platform;
+#[cfg(windows)]
+pub use windows::{Inheritable, inheritable};
 
 use std::process::{Child, Command};
 

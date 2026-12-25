@@ -72,6 +72,7 @@ line below. When a later note replaces one, say so on both lines.
 | [desk.md](desk.md)                         | Acting on this computer: opening, searching, media, volume                                                           |
 | [screen.md](screen.md)                     | Seeing the screen, and using the mouse and keyboard                                                                  |
 | [browser.md](browser.md)                   | A browser of its own for pages that need one                                                                         |
+| [pages-that-refuse.md](pages-that-refuse.md) | Sites that turn a program away: a browser nobody sees, then your own                                                 |
 
 ## Models, connections and other agents
 

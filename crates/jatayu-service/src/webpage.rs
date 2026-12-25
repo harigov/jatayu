@@ -5,7 +5,7 @@
 //!
 //! # Reading
 //!
-//! [`read`] fetches one address and hands back what a person would read
+//! [`ways::read`] fetches one address and hands back what a person would read
 //! there: the title, and the text of the page as
 //! [`jatayu_mail::text::html_to_text`] renders it. That function is the
 //! one this application already trusts with somebody else's HTML on its way
@@ -24,12 +24,16 @@
 //! so every name is resolved through the resolver that refuses private
 //! networks and every redirect is checked again -- see that function's doc.
 //! A literal address in the URL itself is the one case that resolver never
-//! sees, so [`read`] refuses a private one before anything is sent.
+//! sees, so [`attempt`] refuses a private one before anything is sent.
 //!
 //! Only things that are text are read. A PDF, a picture or an archive is
 //! refused by name -- "that address is a PDF, which this app cannot read" --
 //! rather than run through an HTML converter that would hand the model a
 //! page of noise to make sense of.
+//!
+//! Many sites will not show a page to a plain request, and say so in a dozen
+//! ways, some of which look like a page. [`refusal`] knows them, [`attempt`]
+//! tells them from a page, and [`ways`] is what `read_web_page` does next.
 //!
 //! # Knowing where an address came from
 //!
@@ -43,6 +47,9 @@
 //! asking. Anything else stops and asks the person first, showing them the
 //! address, which is where an exfiltration attempt is plain to see.
 
+pub mod refusal;
+pub mod ways;
+
 use std::collections::HashSet;
 
 use reqwest::Url;
@@ -50,6 +57,7 @@ use serde::Serialize;
 
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
+use refusal::Refusal;
 
 /// The most a page may weigh on the wire. Three megabytes is a long article
 /// with its scripts inlined; past that it is not a page somebody meant.
@@ -59,6 +67,11 @@ pub const MAX_PAGE_BYTES: usize = 3 * 1024 * 1024;
 /// long article in full -- about five thousand tokens -- and the point past
 /// which a page starts costing the conversation more than it tells it.
 pub const MAX_PAGE_CHARS: usize = 20_000;
+
+/// The most text, in characters, on an HTML page that is only the shell of
+/// one: "You need to enable JavaScript to run this app", a name and a menu.
+/// See [`Attempt::Thin`].
+const THIN_PAGE_CHARS: usize = 200;
 
 /// The longest title kept. A `<title>` stuffed with keywords is not a title.
 const MAX_TITLE_CHARS: usize = 300;
@@ -84,15 +97,47 @@ pub struct Page {
     pub truncated: bool,
 }
 
-/// Fetch `address` and read it.
-pub async fn read(address: &str) -> CommandResult<Page> {
-    let Fetched { body, kind, landed } = fetch(address).await?;
+/// What came of asking a site for a page the plain way.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Attempt {
+    /// The page.
+    Read(Page),
+    /// A page with next to nothing on it and scripts to put it there: what a
+    /// site sends when its pages are made in the browser, and one of the ways
+    /// a refusal looks.
+    Thin(Page),
+    /// The site would not show it.
+    Refused(Refusal),
+}
+
+/// Fetch `address` and read it, telling a page from a refusal to show one.
+pub async fn attempt(address: &str) -> CommandResult<Attempt> {
+    let Fetched { body, kind, landed } = match get(address).await {
+        Ok(fetched) => fetched,
+        Err(Miss { refused: Some(refusal), .. }) => return Ok(Attempt::Refused(refusal)),
+        Err(Miss { error, .. }) => return Err(error),
+    };
     // Converting a few megabytes of HTML is real work; it does not belong on
     // the runtime's own threads, for the reason `run_tool` gives about the
     // vault.
-    tokio::task::spawn_blocking(move || render(&body, &kind, &landed))
+    tokio::task::spawn_blocking(move || judged(&body, &kind, &landed))
         .await
         .map_err(|e| CommandError::new(codes::INTERNAL, format!("reading the page failed: {e}")))
+}
+
+/// A body that came with a good status: the page, the shell of one, or a
+/// check wearing a page's clothes.
+fn judged(body: &[u8], kind: &Kind, landed: &Url) -> Attempt {
+    let page = render(body, kind, landed);
+    if *kind != Kind::Html {
+        return Attempt::Read(page);
+    }
+    if refusal::is_check(&page.title, &page.text) {
+        return Attempt::Refused(Refusal::Check);
+    }
+    let thin = page.text.chars().count() < THIN_PAGE_CHARS
+        && String::from_utf8_lossy(body).to_ascii_lowercase().contains("<script");
+    if thin { Attempt::Thin(page) } else { Attempt::Read(page) }
 }
 
 /// One page as it arrived: the bytes, what they are, and where they were
@@ -104,7 +149,7 @@ pub struct Fetched {
     pub landed: Url,
 }
 
-/// Fetch `address` with every check [`read`] makes, and hand back the page
+/// Fetch `address` with every check [`attempt`] makes, and hand back the page
 /// unread.
 ///
 /// The half of `read` that is about getting a page safely, for the one
@@ -112,6 +157,24 @@ pub struct Fetched {
 /// text: the library, reading the recipe out of a page somebody picked from
 /// a web search (see [`crate::websearch`]).
 pub async fn fetch(address: &str) -> CommandResult<Fetched> {
+    get(address).await.map_err(|miss| miss.error)
+}
+
+/// Why a page was not got.
+struct Miss {
+    /// Said to whoever only wanted the page.
+    error: CommandError,
+    /// Set when it was the site that would not, and might for a browser.
+    refused: Option<Refusal>,
+}
+
+impl From<CommandError> for Miss {
+    fn from(error: CommandError) -> Self {
+        Self { error, refused: None }
+    }
+}
+
+async fn get(address: &str) -> Result<Fetched, Miss> {
     let url = parse(address).map_err(|e| CommandError::new(codes::INVALID, e))?;
     if let Some(ip) = literal_ip(&url)
         && http::is_forbidden_address(ip, false)
@@ -119,7 +182,8 @@ pub async fn fetch(address: &str) -> CommandResult<Fetched> {
         return Err(CommandError::new(
             codes::FORBIDDEN,
             "that address is on a private network, which this app will not read from",
-        ));
+        )
+        .into());
     }
 
     let response = http::public_client()?
@@ -128,15 +192,28 @@ pub async fn fetch(address: &str) -> CommandResult<Fetched> {
         .header(reqwest::header::USER_AGENT, USER_AGENT)
         .send()
         .await
-        .map_err(|e| describe(&e))?;
+        .map_err(|e| Miss {
+            error: describe(&e),
+            refused: hung_up(&e).then_some(Refusal::HungUp),
+        })?;
 
     let status = response.status();
-    if !status.is_success() {
+    let marked = refusal::is_marked(response.headers());
+    if !status.is_success() || marked {
         // "Not there" is told apart from "would not say", for whoever would
         // do something else about it -- see `crate::links`.
         let gone = matches!(status.as_u16(), 404 | 410);
         let code = if gone { codes::NOT_FOUND } else { codes::NETWORK };
-        return Err(CommandError::new(code, explain_status(status)));
+        let refused = if refusal::is_no(status.as_u16()) {
+            Some(Refusal::Status(status.as_u16()))
+        } else {
+            marked.then_some(Refusal::Check)
+        };
+        let error = match refused {
+            Some(Refusal::Check) => CommandError::new(code, Refusal::Check.words()),
+            _ => CommandError::new(code, explain_status(status)),
+        };
+        return Err(Miss { error, refused });
     }
     let landed = response.url().clone();
     let declared = classify(
@@ -145,7 +222,7 @@ pub async fn fetch(address: &str) -> CommandResult<Fetched> {
     // Refused before the body is read, when the header already says so: a
     // forty-megabyte PDF is not worth downloading to find out it is a PDF.
     if let Kind::Unreadable(what) = &declared {
-        return Err(unreadable(what));
+        return Err(unreadable(what).into());
     }
 
     let body = http::read_capped(response, MAX_PAGE_BYTES, || {
@@ -160,7 +237,7 @@ pub async fn fetch(address: &str) -> CommandResult<Fetched> {
         known => known,
     };
     if let Kind::Unreadable(what) = &kind {
-        return Err(unreadable(what));
+        return Err(unreadable(what).into());
     }
     Ok(Fetched { body, kind, landed })
 }
@@ -477,6 +554,13 @@ fn explain_status(status: reqwest::StatusCode) -> String {
         500..=599 => format!("that site is having trouble ({status})."),
         _ => format!("that site answered {status}."),
     }
+}
+
+/// Whether a request got through to the site and was dropped or left hanging
+/// there, which is how some sites answer an app. Not one that never reached
+/// it, was sent round in circles, or was refused here.
+fn hung_up(e: &reqwest::Error) -> bool {
+    !e.is_connect() && !e.is_redirect() && !e.is_builder() && !e.is_status()
 }
 
 /// A transport failure in words, without the address -- it may carry

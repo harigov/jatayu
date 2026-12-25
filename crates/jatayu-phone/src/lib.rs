@@ -54,6 +54,8 @@
 //!   computer shows for pairing.
 //! - `pages`: **pages drawn and printed** by the phone's own web view, under
 //!   locks: no page scripts, no network.
+//! - `reader`: **somebody else's page, read** in a web view nobody sees, which
+//!   reaches the internet only through the app's own proxy and keeps nothing.
 //! - `vault_key`: **the key of a vault kept on the phone**, in the Keychain
 //!   or wrapped by the AndroidKeyStore, so it opens by itself.
 //! - `background`: **time in the background** the system hands out, and
@@ -86,6 +88,7 @@ mod native;
 mod notify;
 mod pages;
 mod player;
+mod reader;
 mod scan;
 mod speech;
 mod status;
@@ -104,6 +107,7 @@ pub use lock::{LockAnswer, LockMethod, LockOutcome, LockStatus};
 pub use notify::{Later, NotifyPermission, NotifyStatus, Post, PushKeys, PushToken};
 pub use pages::{DrawPage, DrawnPage, PrintPage};
 pub use player::{MAX_READ, PlayerBytes, PlayerEvent, PlayerFailure, PlayerLoad};
+pub use reader::{ReadAnswer, ReadPage};
 pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, SpokenSamples};
 pub use status::{NativeStatus, Permission, Platform};
 pub use usage::{UsageRead, UsageRun};

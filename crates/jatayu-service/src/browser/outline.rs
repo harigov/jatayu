@@ -88,6 +88,24 @@ pub struct Outline {
     pub links: Vec<String>,
 }
 
+/// `text` without the references at the front of its lines, for a page that
+/// is only read: `[e3] link \u{201c}Next\u{201d}` is `link \u{201c}Next\u{201d}`. The
+/// extension's outline of a page is written the same way.
+pub fn without_refs(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let start = line.len() - line.trim_start().len();
+        let rest = &line[start..];
+        let bare = rest.strip_prefix("[e").and_then(|r| {
+            let (number, after) = r.split_once("] ")?;
+            (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())).then_some(after)
+        });
+        out.push_str(&line[..start]);
+        out.push_str(bare.unwrap_or(rest));
+    }
+    out
+}
+
 /// Write out the nodes `Accessibility.getFullAXTree` returned.
 pub fn render(nodes: &[Value], refs: &mut Refs) -> Outline {
     let by_id: HashMap<&str, &Value> =
@@ -239,6 +257,15 @@ fn property<'a>(node: &'a Value, name: &str) -> Option<&'a Value> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_page_that_is_only_read_carries_no_references() {
+        let said = "# News\n[e4] link \u{201c}More\u{201d}\n  [e12] button\n[end] of it\n[e] x";
+        assert_eq!(
+            without_refs(said),
+            "# News\nlink \u{201c}More\u{201d}\n  button\n[end] of it\n[e] x"
+        );
+    }
 
     fn ax(id: &str, role: &str, name: &str, children: &[&str]) -> Value {
         json!({

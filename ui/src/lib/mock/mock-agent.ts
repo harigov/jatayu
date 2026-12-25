@@ -8,6 +8,7 @@ import {
   routines,
   agentSettings,
   mockNormalizeSite,
+  mockAllowOwnBrowserSite,
   mockTrustSite,
   setAgentSettings,
 } from './mock-db'
@@ -45,6 +46,8 @@ export const MOCK_AGENT_COMMANDS: ReadonlySet<string> = new Set([
   'trust_site',
   'save_growth_settings',
   'untrust_site',
+  'allow_own_browser_site',
+  'forget_own_browser_site',
   'set_pronunciation',
   'remove_pronunciation',
 ])
@@ -62,6 +65,10 @@ export function mockAgent(cmd: string, args: Record<string, unknown>): unknown {
       const next = { ...(args.settings as AgentSettings), quickAsks: agentSettings.quickAsks }
       if (agentSettings.safeSites?.length) next.safeSites = [...agentSettings.safeSites]
       else delete next.safeSites
+      // And the ones read in their own browser its own two commands'.
+      if (agentSettings.ownBrowserSites?.length)
+        next.ownBrowserSites = [...agentSettings.ownBrowserSites]
+      else delete next.ownBrowserSites
       // And the pronunciations `set_pronunciation`'s.
       if (agentSettings.pronunciations?.length)
         next.pronunciations = agentSettings.pronunciations.map((p) => ({ ...p }))
@@ -95,6 +102,17 @@ export function mockAgent(cmd: string, args: Record<string, unknown>): unknown {
       const kept = (agentSettings.safeSites ?? []).filter((s) => s !== site)
       const { safeSites: _before, ...rest } = agentSettings
       setAgentSettings(kept.length > 0 ? { ...rest, safeSites: kept } : rest)
+      return agentSettings
+    }
+
+    case 'allow_own_browser_site':
+      return mockAllowOwnBrowserSite(str(args.site))
+
+    case 'forget_own_browser_site': {
+      const site = mockNormalizeSite(str(args.site))
+      const kept = (agentSettings.ownBrowserSites ?? []).filter((s) => s !== site)
+      const { ownBrowserSites: _before, ...rest } = agentSettings
+      setAgentSettings(kept.length > 0 ? { ...rest, ownBrowserSites: kept } : rest)
       return agentSettings
     }
 

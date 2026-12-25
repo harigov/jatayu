@@ -21,6 +21,8 @@
       "clip.js",
       "drawer.js",
       "update.js",
+      "actlib.js",
+      "reader.js",
       "background.js"
     ]
   },

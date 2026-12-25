@@ -1,0 +1,125 @@
+# Pages that refuse Jatayu
+
+Dec 25 2026. Asked for: some websites do not let Jatayu read their pages, and
+even its own browser is turned away. Is there anything to be done?
+
+`read_web_page` asked for a page and gave up when the site said no. Of 32 pages
+tried once each, from a home connection, it read 12. The headless browser read 12
+as well, not all the same ones, and nobody was told to try it: a refusal, a
+check for robots and a page with nothing on it all came back looking like a page.
+
+## The ways, in order
+
+| | Way | What the site sees | Read, of the 32 |
+| --- | --- | --- | --- |
+| 1 | Asking for the page (`webpage::attempt`) | a program that says it is Jatayu | 12 |
+| 2 | A browser nobody sees (`browser::reader`) | an ordinary Chrome, signed out, that says it is driven by a program | 25 with the first |
+| 3 | The person's own browser (`browser::own`) | the browser it already knows | 31 |
+
+`webpage::ways::read` tries the first, and the second when the first is
+refused. The third is only used when the model asks for it by name, because the
+person may have to be asked first. When all of it fails the model is told what
+was tried, not to try again, and to look for another source or say plainly that
+the page could not be read.
+
+The count for the second way was taken with an ordinary Chrome window on a
+hidden display, before the code was written. The others are how the code works
+now.
+
+## Decisions
+
+- **Nothing is disguised.** No made-up user agent, no hiding
+  `navigator.webdriver`, no copied network fingerprint, no solving of checks
+  and no rented addresses. A site that wants proof of a person has refused,
+  and that is what is said. What gets the second way in is only that it is a
+  whole browser: headless Chrome says so in its own name, and many sites
+  refuse the name.
+- **A refusal is recognised, not guessed at** (`webpage::refusal`). A status
+  that means no, the headers the large guards put on their own pages, a page
+  that is only a check, a connection hung up on, and a page with next to
+  nothing on it. "Not there" is not a refusal and is not tried again.
+- **A check that passes by itself is waited for**, up to ten seconds. One that
+  wants something done is left alone.
+- **The second way is under the switch that was there**, "Let Jatayu use a
+  browser". It opens a stranger's page and runs its scripts, which is what
+  that switch is about. When it is off, the model may say once that it would
+  help.
+- **The third way is a parameter, not a tool**: `their_browser` on
+  `read_web_page`, in the schema only while a browser is connected. So a page
+  brings the same things with it however it was read: the addresses on it
+  count as found, a stranger's words are in the turn, and research takes what
+  it needs from it.
+
+## The browser nobody sees
+
+`launch::Kind`. Which one is used depends on the system, because each has its
+own way to have a window that is not drawn.
+
+| | To act in | Only to read |
+| --- | --- | --- |
+| Linux | `Undrawn`: a whole ordinary window with nowhere to draw it (`--ozone-platform=headless`) | the same |
+| macOS, Windows | `Headless` | `Windowless`: Chrome started with no window, and one hidden tab |
+
+- **A hidden tab** (`Target.createTarget` with `hidden`) is Chrome 137 or
+  later. It loads and runs a page as any tab does and is never drawn, so
+  nothing in it can be scrolled or clicked where it appears to be. That is why
+  acting stays headless there. Where a site refuses the headless one,
+  `browser_open` reads the page in a hidden tab and says it can only be read.
+- An older Chrome, or one without hidden tabs, falls back to headless.
+- **Windows** hands the pipe over as two inheritable handles
+  (`--remote-debugging-io-pipes`), since it has no numbered descriptors. Only
+  those two are inheritable, and only while Chrome is started
+  (`jatayu_os::process::inheritable`). Chrome ends when the pipe closes. This
+  also gives Windows the browser it did not have before.
+- Each page read this way has a browser and a profile of its own, deleted
+  after. Two at once on a computer, a minute each at most.
+- It goes through the same proxy as the other, so it cannot reach this
+  computer or its network.
+- **On a phone** it is the phone's own web view, out of sight, on the same
+  terms: `host::reader`, and "Reading a site, natively" in
+  [phone-own-vault.md](phone-own-vault.md). A phone that cannot promise them
+  does not do it.
+
+## Your own browser
+
+The browser extension opens the page in a tab behind yours, waits for it to
+load, writes it down with the same outline it uses beside a page, and closes the
+tab. It clicks nothing and types nothing.
+
+- **The page loads as it would for you**, signed in if you are. So Jatayu asks
+  the first time for each site (`"own_browser"`), and a yes covers that site
+  and no name under it: a yes to `example.com` is not one to
+  `mail.example.com`. The list is in Settings → Web search → Access, and is
+  not the list of safe websites, which says only that an address may be
+  opened. No switch turns the question off, and no model can vouch for a site.
+- A routine or a job with nobody to ask may use a site already on the list.
+- An address that would be asked about anywhere else, because it could carry
+  something out, is asked about here too.
+- **A page that sends the tab to another site is not read** (`own::page_of`,
+  and the extension before it). You said yes to one site.
+- Never an address on this computer or its network, checked on both sides.
+- **The switch is in the extension's options, off at first**, because it is the
+  extension that needs the permission to read sites. It asks the browser for it
+  then.
+
+**How the app asks.** It cannot call a browser, so the extension asks the app:
+`POST /v1/extension/wanted` is held for up to 20 seconds and answers with a page
+to read or with nothing, and the page comes back on `/v1/extension/page`. Both
+are commands (`wanted_page`, `answer_page`) under the `ask` permission the
+browser was given when it was connected, so it works the same when the vault is
+on another computer. A page is handed to one browser, and only that browser's
+answer is taken. A browser counts as connected while it is asking or has within
+the last minute. `hello` says `read` when the app can do this.
+
+## Left out
+
+- The Feed's full articles, recipes and link cards still ask for a page once.
+  They work through many addresses with nobody waiting, and a browser for each
+  would be a lot of Chrome.
+- Signing Jatayu's own browser in to anything.
+
+## Not tried yet
+
+- A real phone of either kind.
+- A site with a check that has to be answered, in your own browser: it is
+  reported as one, and the page is left for you to open.

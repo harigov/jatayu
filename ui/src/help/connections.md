@@ -37,7 +37,7 @@ Tools that only read start on **Allow**. The rest start on **Ask**. After Jatayu
 
 In [Settings → Web search](settings:web), turn on **Let Jatayu use the web**. Your searches, web addresses, places and meeting guests’ names then leave your computer.
 
-**Let Jatayu use a browser** is for sites that need a click or a form. It uses a separate, signed-out Chrome that is thrown away afterwards.
+**Let Jatayu use a browser** is for pages that need a click or a form, and for sites that turn Jatayu away. It uses a separate, signed-out Chrome that stays out of sight and is thrown away afterwards. On a phone that keeps its own vault, it only reads pages.
 
 Leave **Ask before opening unfamiliar web addresses** on. Jatayu then asks before opening an address it put together that could carry your information, so a harmful page can’t quietly take it. Add trusted sites under **Safe websites**.
 
@@ -67,6 +67,15 @@ The **Browser** tab gets you an extension that saves pages to Jatayu and counts 
 1. Choose **Get the extension** and follow the steps shown. For Firefox, download it from the releases page.
 2. To ask Jatayu about the page you’re on, turn on **Ask Jatayu about pages**. It can read your notes and mail, and anyone using that browser can ask.
 3. Choose **Connect a browser** and paste the code into the extension’s options.
+
+## Reading a site that turns Jatayu away
+
+Some sites only show their pages to a browser they know. Yours can read those for Jatayu.
+
+1. Connect the browser extension with **Ask Jatayu about pages** on.
+2. In the extension’s options, turn on **Let Jatayu read pages that refuse it**, and allow it when the browser asks.
+
+When a page won’t open any other way, Jatayu asks you the first time for each site. The page opens in a tab behind yours, signed in if you are. Jatayu reads it, closes it and clicks nothing. To be asked again, remove the site under **Sites read in your browser** in [Settings → Web search](settings:web).
 
 ## What Jatayu does here
 

@@ -1,0 +1,445 @@
+// Tests for reader.js: the loop that asks the app for pages to read, with a
+// fake browser and a fake app. Time is a counter the reader's own `sleep`
+// moves on, so nothing waits.
+// Run with `node --test extensions/browser/test/reader.test.mjs`.
+
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+require("../pagelib.js");
+require("../actlib.js");
+const R = require("../reader.js");
+
+const APP = "http://127.0.0.1:7399";
+const HOME = "chrome-extension://me/";
+const PAGE = "https://news.example/story";
+
+let b;
+let reader;
+
+// A browser and the app behind it. `answers` are what `/wanted` says, in
+// turn; past the last the app cannot be reached, which ends the loop.
+function browser() {
+  const it = {
+    time: 1000,
+    config: { endpoint: APP, token: "t", can: ["ask", "read"] },
+    status: { helloAt: 500 },
+    local: { readRefusedPages: true },
+    session: {},
+    permitted: true,
+    answers: [],
+    calls: [],
+    posted: [],
+    tabs: new Map(),
+    windows: new Map([
+      [1, { id: 1, type: "normal", focused: true, incognito: false }],
+    ]),
+    lastFocused: 1,
+    created: [],
+    removed: [],
+    removedWindows: [],
+    updates: [],
+    injected: [],
+    slept: [],
+    pings: 0,
+    next: 10,
+    listeners: [],
+    // What happens to a new tab, and what a look finds.
+    arrive: (tab) => Object.assign(tab, { status: "complete", title: "Story" }),
+    onSleep: () => {},
+    look: async (tab) => ({
+      url: tab.url,
+      title: tab.title,
+      page: "outline",
+      parts: 1,
+    }),
+  };
+  const area = (store) => ({
+    get: async (key) =>
+      key in store ? { [key]: structuredClone(store[key]) } : {},
+    set: async (what) => Object.assign(store, structuredClone(what)),
+    remove: async (key) => delete store[key],
+  });
+  const addTab = (props) => {
+    const tab = {
+      id: it.next++,
+      active: false,
+      status: "loading",
+      title: "",
+      ...props,
+    };
+    it.tabs.set(tab.id, tab);
+    return tab;
+  };
+  it.addTab = addTab;
+  const get = (map, id) => {
+    const found = map.get(id);
+    if (!found) throw new Error("No such thing");
+    return found;
+  };
+  it.ext = {
+    runtime: {
+      getURL: (path) => HOME + path,
+      getPlatformInfo: async () => ++it.pings,
+    },
+    permissions: { contains: async () => it.permitted },
+    storage: {
+      local: area(it.local),
+      session: area(it.session),
+      onChanged: { addListener: (f) => it.listeners.push(f) },
+    },
+    windows: {
+      getLastFocused: async () => ({ ...get(it.windows, it.lastFocused) }),
+      getAll: async () => [...it.windows.values()],
+      get: async (id) => ({ ...get(it.windows, id) }),
+      create: async (what) => {
+        const win = { id: 50, type: "normal", focused: false, ...what };
+        it.windows.set(win.id, win);
+        const tab = addTab({ url: what.url, windowId: win.id, active: true });
+        it.created.push({ window: what });
+        it.arrive(tab);
+        return { ...win, tabs: [{ ...tab }] };
+      },
+      remove: async (id) => {
+        it.removedWindows.push(id);
+        it.windows.delete(id);
+        for (const tab of it.tabs.values()) {
+          if (tab.windowId === id) it.tabs.delete(tab.id);
+        }
+      },
+    },
+    tabs: {
+      create: async (what) => {
+        const tab = addTab({ ...what });
+        it.created.push({ tab: what });
+        it.arrive(tab);
+        return { ...tab };
+      },
+      get: async (id) => ({ ...get(it.tabs, id) }),
+      query: async ({ windowId }) =>
+        [...it.tabs.values()].filter((t) => t.windowId === windowId),
+      update: async (id, change) => {
+        it.updates.push([id, change]);
+        get(it.tabs, id);
+      },
+      remove: async (id) => {
+        get(it.tabs, id);
+        it.tabs.delete(id);
+        it.removed.push(id);
+      },
+    },
+    scripting: {
+      executeScript: async (details) => {
+        const tab = get(it.tabs, details.target.tabId);
+        it.injected.push(details);
+        return [{ result: details.func ? await it.look(tab) : null }];
+      },
+    },
+  };
+  return it;
+}
+
+function make(options) {
+  return R.create({
+    ext: b.ext,
+    now: () => b.time,
+    sleep: async (ms) => {
+      b.slept.push(ms);
+      b.time += ms;
+      b.onSleep();
+    },
+    ...options,
+  });
+}
+
+beforeEach(() => {
+  b = browser();
+  globalThis.JatayuBackground = {
+    ext: b.ext,
+    getConfig: async () => b.config,
+    getStatus: async () => b.status,
+    call: async (config, method, path, body, timeoutMs) => {
+      b.calls.push({ path, body, timeoutMs, pings: b.pings });
+      if (path === "/v1/extension/page") {
+        b.posted.push(body);
+        return { ok: true, status: 200, json: async () => ({ taken: true }) };
+      }
+      const answer = b.answers.shift();
+      if (!answer) throw new TypeError("Failed to fetch");
+      b.time += answer.after ?? 20000;
+      const status = answer.status || 200;
+      return {
+        ok: status === 200,
+        status,
+        json: async () => ({ wanted: answer.wanted ?? null }),
+      };
+    },
+  };
+  reader = make();
+});
+
+const want = (url = PAGE) => ({ wanted: { id: "w1", url } });
+const asked = () => b.calls.filter((c) => c.path === "/v1/extension/wanted");
+
+test("nothing is asked unless every condition holds", async () => {
+  const cases = [
+    () => (b.config = null),
+    () => (b.config.can = ["ask"]),
+    () => delete b.local.readRefusedPages,
+    () => (b.permitted = false),
+    () => (b.status.revoked = true),
+  ];
+  for (const spoil of cases) {
+    const fresh = browser();
+    Object.assign(b, {
+      config: fresh.config,
+      status: fresh.status,
+      permitted: true,
+    });
+    b.local.readRefusedPages = true;
+    spoil();
+    b.answers = [want()];
+    await reader.wake();
+    assert.equal(asked().length, 0, String(spoil));
+  }
+});
+
+test("one request at a time, awake before each round", async () => {
+  b.answers = [{}, {}];
+  const first = reader.wake();
+  assert.equal(reader.wake(), first);
+  await first;
+  assert.deepEqual(
+    asked().map((c) => c.pings),
+    [1, 2, 3],
+  );
+  assert.equal(asked()[0].timeoutMs, 35000);
+  assert.deepEqual(b.slept, []);
+  b.answers = [{}];
+  assert.notEqual(reader.wake(), first);
+  await reader.wake();
+});
+
+test("an answer that comes at once is not asked again at once", async () => {
+  b.answers = [{ after: 10 }, { after: 10 }];
+  await reader.wake();
+  assert.deepEqual(b.slept, [5000, 5000]);
+});
+
+test("locked waits for the tick, refused waits for a hello", async () => {
+  b.answers = [{ status: 409 }];
+  await reader.wake();
+  b.answers = [{ status: 403 }];
+  await reader.wake();
+  assert.equal(asked().length, 2);
+
+  b.answers = [{}];
+  await reader.wake();
+  assert.equal(asked().length, 2, "still barred");
+
+  b.status.helloAt = b.time + 1;
+  await reader.wake();
+  assert.equal(asked().length, 4);
+});
+
+test("a change to the switch or the connection starts the loop", async () => {
+  b.local.readRefusedPages = false;
+  reader.listen();
+  await reader.wake();
+  assert.equal(asked().length, 0);
+  b.local.readRefusedPages = true;
+  b.listeners[0]({ readRefusedPages: {} }, "local");
+  await reader.wake();
+  assert.equal(asked().length, 1);
+});
+
+test("a page is opened out of the way, read and closed", async () => {
+  b.answers = [want()];
+  await reader.wake();
+  assert.deepEqual(b.created, [
+    { tab: { url: PAGE, active: false, windowId: 1 } },
+  ]);
+  assert.deepEqual(b.updates, [[10, { muted: true }]]);
+  assert.deepEqual(b.injected[0].files, ["actlib.js", "pageagent.js"]);
+  assert.deepEqual(b.injected[1].args, [30000]);
+  assert.deepEqual(b.posted, [
+    {
+      id: "w1",
+      ok: true,
+      page: { url: PAGE, title: "Story", page: "outline", truncated: false },
+    },
+  ]);
+  assert.deepEqual(b.removed, [10]);
+  assert.equal(b.session.readerTab, undefined);
+});
+
+test("an address of this network or Jatayu's own is never opened", async () => {
+  for (const url of [
+    "file:///etc/passwd",
+    "https://a:b@news.example/",
+    "http://localhost/x",
+    "http://127.1/",
+    "http://10.0.0.2/",
+    "http://169.254.169.254/",
+    "http://[::1]/",
+    "http://[fe80::1]/",
+    "http://nas.local/",
+    "http://db.internal/",
+    "http://router/",
+    APP + "/v1/screentime/hello",
+  ]) {
+    b.answers = [want(url)];
+    await reader.wake();
+    const answer = b.posted.pop();
+    assert.equal(answer.ok, false, url);
+    assert.ok(answer.error.endsWith("."), url);
+  }
+  assert.deepEqual(b.created, []);
+});
+
+test("a page that ends up on the network is not read", async () => {
+  b.arrive = (tab) =>
+    Object.assign(tab, { status: "complete", url: "http://192.168.1.1/" });
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].error, R.SAY.private);
+  assert.deepEqual(b.injected, []);
+  assert.deepEqual(b.removed, [10]);
+});
+
+test("a page that goes on to another site is not read, with or without www", async () => {
+  const lands = async (url, look) => {
+    b.arrive = (tab) => Object.assign(tab, { status: "complete", url });
+    if (look) b.look = async () => ({ url: look, title: "", page: "x", parts: 1 });
+    b.answers = [want("https://www.news.example/story")];
+    await reader.wake();
+    return b.posted.at(-1);
+  };
+  const other = await lands("https://login.news.example/?next=/story");
+  assert.equal(other.ok, false);
+  assert.match(other.error, /login\.news\.example/);
+  assert.deepEqual(b.injected, []);
+  assert.equal((await lands("https://news.example/story?x=1")).ok, true);
+  // Moved between the check and the reading.
+  assert.equal((await lands("https://news.example/", "https://evil.example/")).ok, false);
+});
+
+test("a site under a limit is said to be so", async () => {
+  b.arrive = (tab) =>
+    Object.assign(tab, {
+      status: "complete",
+      url: HOME + "blocked.html?limit=1",
+    });
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].error, R.SAY.limit);
+  assert.deepEqual(b.removed, [10]);
+});
+
+test("a site's check of the browser is waited out", async () => {
+  b.arrive = (tab) =>
+    Object.assign(tab, { status: "complete", title: "Just a moment..." });
+  const started = b.time + 20000;
+  b.onSleep = () => {
+    if (b.time - started > 4000) b.tabs.get(10).title = "Story";
+  };
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].ok, true);
+  assert.equal(b.posted[0].page.title, "Story");
+});
+
+test("a check that does not pass, and a refusal, are errors", async () => {
+  b.arrive = (tab) =>
+    Object.assign(tab, { status: "complete", title: "Just a moment..." });
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].error, R.SAY.checking);
+  const waited = b.slept.reduce((a, ms) => a + ms, 0);
+  assert.ok(waited >= 12000 && waited < 14000, String(waited));
+
+  b.arrive = (tab) =>
+    Object.assign(tab, {
+      status: "complete",
+      title: "Attention Required! | Cloudflare",
+    });
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[1].error, R.SAY.refused);
+  assert.equal(b.removed.length, 2);
+});
+
+test("a page still loading is read as it stands", async () => {
+  b.arrive = () => {};
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].ok, true);
+  assert.equal(b.injected[0].injectImmediately, true);
+  assert.ok(b.slept.reduce((a, ms) => a + ms, 0) >= 20000);
+});
+
+test("the tab is closed when reading fails or hangs", async () => {
+  b.look = async () => {
+    throw new Error("Cannot access contents of the page");
+  };
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].error, R.SAY.unreadable);
+
+  reader = make({ deadlineMs: 20 });
+  b.look = () => new Promise(() => {});
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[1].error, R.SAY.slow);
+  assert.deepEqual(b.removed, [10, 11]);
+});
+
+test("a tab the person closed is said to be", async () => {
+  b.arrive = () => {};
+  b.onSleep = () => b.tabs.delete(10);
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].error, R.SAY.closed);
+  assert.equal(b.session.readerTab, undefined);
+});
+
+test("a tab the person has gone to is left, with its sound", async () => {
+  b.arrive = (tab) =>
+    Object.assign(tab, { status: "complete", title: "Story", active: true });
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].ok, true);
+  assert.deepEqual(b.removed, []);
+  assert.deepEqual(b.updates.at(-1), [10, { muted: false }]);
+  assert.equal(b.session.readerTab, undefined);
+});
+
+test("with no ordinary window, a minimized one is made and closed", async () => {
+  b.windows.set(1, { id: 1, type: "popup", focused: true });
+  b.answers = [want()];
+  await reader.wake();
+  assert.deepEqual(b.created, [
+    { window: { url: PAGE, state: "minimized", focused: false } },
+  ]);
+  assert.equal(b.posted[0].ok, true);
+  assert.deepEqual(b.removedWindows, [50]);
+});
+
+test("a private window is not used", async () => {
+  b.windows.set(2, { id: 2, type: "normal", incognito: true });
+  b.lastFocused = 2;
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.created[0].tab.windowId, 1);
+});
+
+test("a tab left by a stopped worker is closed at the next start", async () => {
+  const left = b.addTab({ url: PAGE, windowId: 1 });
+  b.session.readerTab = { tab: left.id };
+  b.local.readRefusedPages = false;
+  await reader.wake();
+  assert.deepEqual(b.removed, [left.id]);
+  assert.equal(b.session.readerTab, undefined);
+});

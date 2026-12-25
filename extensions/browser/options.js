@@ -94,6 +94,9 @@
     $("abilities-how").hidden = !missing;
     // Without the assistant the button can only open the menu.
     $("button-choice").hidden = !can.includes("ask");
+    // Only an app that can ask for a page offers it.
+    $("refused-choice").hidden = !can.includes("read");
+    if (!can.includes("read")) show($("refused-error"), "");
     refreshButton();
     refreshReading();
   }
@@ -121,8 +124,51 @@
     }
   }
 
+  // The switch for reading pages that refuse Jatayu (reader.js). It is on only
+  // while the browser still allows what it needs.
+  const refusedSwitch = $("read-refused");
+  const REFUSED_KEY = "readRefusedPages";
+  let asking = false;
+
+  async function refreshRefused(granted) {
+    const got = await ext.storage.local.get(REFUSED_KEY);
+    if (!asking) refusedSwitch.checked = got[REFUSED_KEY] === true && granted;
+  }
+
+  // The permission is asked for here, in the click, as for Grant below.
+  refusedSwitch.addEventListener("change", () => {
+    show($("refused-error"), "");
+    if (!refusedSwitch.checked) {
+      ext.storage.local.set({ [REFUSED_KEY]: false });
+      return;
+    }
+    let asked;
+    try {
+      asked = ext.permissions.request(READ_ORIGINS);
+    } catch (e) {
+      asked = Promise.reject(e);
+    }
+    asking = true;
+    Promise.resolve(asked)
+      .then(async (granted) => {
+        await ext.storage.local.set({ [REFUSED_KEY]: granted === true });
+        if (!granted) {
+          show(
+            $("refused-error"),
+            "This stays off: the browser didn’t let Jatayu read other sites.",
+          );
+        }
+      })
+      .catch((e) => show($("refused-error"), (e && e.message) || String(e)))
+      .finally(() => {
+        asking = false;
+        return refreshReading();
+      });
+  });
+
   async function refreshReading() {
     const granted = await hasReadPermission();
+    await refreshRefused(granted);
     $("read-state").textContent = granted
       ? "allowed on every page"
       : "only the page you act on";

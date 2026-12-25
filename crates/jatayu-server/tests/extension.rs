@@ -1,6 +1,6 @@
-//! The browser extension's three routes -- save a link, save a page as a
-//! note, ask the assistant about a page -- and the two things `hello` adds
-//! for it, over real sockets: the shell's loopback listener against a
+//! The browser extension's routes -- save a link, save a page as a note, ask
+//! the assistant about a page, read a page for it -- and what `hello` adds
+//! for them, over real sockets: the shell's loopback listener against a
 //! [`Forward`] that writes down what it was handed, and the sharing
 //! server's TLS router against a real vault.
 //!
@@ -76,6 +76,8 @@ impl Forward for Fake {
         Box::pin(async move {
             Ok(match command {
                 "clip_link" => json!({ "itemId": "item-1", "existed": false }),
+                "wanted_page" => json!({ "id": "p1", "url": "https://example.com/a" }),
+                "answer_page" => json!(true),
                 _ => json!({ "noteId": "note-1", "title": "A page" }),
             })
         })
@@ -168,6 +170,34 @@ async fn link_and_note_forward_their_command_and_arguments_and_answer_what_it_di
 
     let calls = l.fake.calls.lock().unwrap().clone();
     assert_eq!(calls, vec![("clip_link", link), ("clip_page", note)]);
+    l.running.stop_and_wait().await;
+}
+
+#[tokio::test]
+async fn a_browser_asks_for_a_page_to_read_and_brings_it_back_through_the_shell() {
+    let l = Loopback::start().await;
+    let token = l.token(vec![Scope::Heartbeats, Scope::Ask], false);
+    let post = async |path: &str, body: &Value| {
+        let response = l.post(path, Some(&token)).json(body).send().await.unwrap();
+        assert_eq!(response.status(), 200, "{path}");
+        assert_eq!(response.headers()["access-control-allow-origin"], ORIGIN);
+        response.json::<Value>().await.unwrap()
+    };
+    assert_eq!(
+        post("/v1/extension/wanted", &json!({})).await,
+        json!({ "wanted": { "id": "p1", "url": "https://example.com/a" } })
+    );
+    let page = json!({ "id": "p1", "ok": false, "error": "The page didn\u{2019}t load." });
+    assert_eq!(post("/v1/extension/page", &page).await, json!({ "taken": true }));
+    let calls = l.fake.calls.lock().unwrap().clone();
+    assert_eq!(calls, vec![("wanted_page", json!({})), ("answer_page", page)]);
+
+    // Neither is for a token that only saves pages.
+    let clip = l.token(vec![Scope::Clip], false);
+    for path in ["/v1/extension/wanted", "/v1/extension/page"] {
+        let response = l.post(path, Some(&clip)).json(&json!({})).send().await.unwrap();
+        assert_eq!(response.status(), 403, "{path}");
+    }
     l.running.stop_and_wait().await;
 }
 
@@ -390,8 +420,8 @@ async fn hello_says_what_the_token_can_do() {
     let cases = [
         (vec![Scope::Heartbeats], false, json!(["heartbeats"])),
         (vec![Scope::Heartbeats, Scope::Clip], false, json!(["heartbeats", "clip"])),
-        (vec![Scope::Heartbeats, Scope::Ask], false, json!(["heartbeats", "ask", "act"])),
-        (vec![Scope::All], false, json!(["heartbeats", "clip", "ask", "act"])),
+        (vec![Scope::Heartbeats, Scope::Ask], false, json!(["heartbeats", "ask", "act", "read"])),
+        (vec![Scope::All], false, json!(["heartbeats", "clip", "ask", "act", "read"])),
         // Held by `All` is not named: an MCP token gets only what it names.
         (vec![Scope::All], true, json!(null)),
         (vec![Scope::Heartbeats, Scope::Clip], true, json!(["heartbeats", "clip"])),
@@ -579,6 +609,7 @@ struct Sharing {
     _dir: tempfile::TempDir,
     _config_dir: tempfile::TempDir,
     running: jatayu_server::Running,
+    service: Arc<Service>,
     base: String,
     http: reqwest::Client,
 }
@@ -613,10 +644,11 @@ impl Sharing {
         let parts = jatayu_server::prepare(config_dir.path(), &config).unwrap();
         service.set_events(parts.broadcaster.clone());
         let cert_pem = parts.identity.as_ref().unwrap().cert_pem.clone();
-        let running = jatayu_server::start(service, parts, &config, "Test".into()).await.unwrap();
+        let running =
+            jatayu_server::start(service.clone(), parts, &config, "Test".into()).await.unwrap();
         let http = jatayu_server::client::pinned_client(&cert_pem).unwrap();
         let base = format!("https://localhost:{}", running.address.port());
-        Sharing { _dir: dir, _config_dir: config_dir, running, base, http }
+        Sharing { _dir: dir, _config_dir: config_dir, running, service, base, http }
     }
 
     fn token(&self, scopes: Vec<Scope>, mcp: bool) -> String {
@@ -640,9 +672,14 @@ async fn the_sharing_server_has_the_same_routes_under_the_same_scopes() {
     let heartbeats = s.token(vec![Scope::Heartbeats], false);
     let mcp_everything = s.token(vec![Scope::All], true);
 
-    for route in
-        ["/v1/extension/link", "/v1/extension/note", "/v1/extension/ask", "/v1/extension/result"]
-    {
+    for route in [
+        "/v1/extension/link",
+        "/v1/extension/note",
+        "/v1/extension/ask",
+        "/v1/extension/result",
+        "/v1/extension/wanted",
+        "/v1/extension/page",
+    ] {
         let (status, answer) = s.post(route, None, body.clone()).await;
         assert_eq!(status, 401, "{route}: {answer}");
         for token in [&heartbeats, &mcp_everything] {
@@ -687,7 +724,7 @@ async fn the_sharing_server_has_the_same_routes_under_the_same_scopes() {
         .unwrap();
     assert_eq!(response.status(), 200);
     let hello: Value = response.json().await.unwrap();
-    assert_eq!(hello["can"], json!(["heartbeats", "clip", "ask", "act"]));
+    assert_eq!(hello["can"], json!(["heartbeats", "clip", "ask", "act", "read"]));
     assert_eq!(hello["limits"], json!([]));
     let response = s
         .http
@@ -697,4 +734,33 @@ async fn the_sharing_server_has_the_same_routes_under_the_same_scopes() {
         .await
         .unwrap();
     assert_eq!(response.json::<Value>().await.unwrap()["can"], json!(["heartbeats"]));
+}
+
+/// The whole way round, against a real vault: a page the assistant wants goes
+/// to the browser that asked, and only that browser's answer is taken.
+#[tokio::test]
+async fn a_page_the_assistant_wants_goes_out_and_comes_back_on_the_sharing_server() {
+    let s = Sharing::start().await;
+    let mine = s.token(vec![Scope::Ask], false);
+    let other = s.token(vec![Scope::Ask], false);
+    let own = s.service.own_browser().clone();
+    let wanting = tokio::spawn(async move { own.read("https://example.com/a").await });
+
+    let (status, asked) = s.post("/v1/extension/wanted", Some(&mine), json!({})).await;
+    assert_eq!((status, &asked["wanted"]["url"]), (200, &json!("https://example.com/a")));
+    assert!(s.service.own_browser().connected());
+    let page = json!({
+        "id": asked["wanted"]["id"],
+        "ok": true,
+        "page": { "url": "https://example.com/a", "title": "A", "page": "# A\nWords.", "truncated": false },
+    });
+    let (status, answer) = s.post("/v1/extension/page", Some(&other), page.clone()).await;
+    assert_eq!((status, answer), (200, json!({ "taken": false })));
+    let (status, answer) = s.post("/v1/extension/page", Some(&mine), page).await;
+    assert_eq!((status, answer), (200, json!({ "taken": true })));
+    assert_eq!(wanting.await.unwrap().unwrap().text, "# A\nWords.");
+
+    // What is not an answer is refused as one.
+    let (status, _) = s.post("/v1/extension/page", Some(&mine), json!({ "id": "x" })).await;
+    assert_eq!(status, 400);
 }
