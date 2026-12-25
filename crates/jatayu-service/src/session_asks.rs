@@ -381,11 +381,10 @@ fn step_schema() -> Value {
 fn asks_for_more(text: &str) -> bool {
     const MORE: &[&str] = &["more", "heavier", "harder", "add", "extra", "increase", "another"];
     const NOT: &[&str] = &["no", "not", "don't", "don’t", "never"];
-    // "More sore than usual", "harder than it was", "extra rest": how they are,
-    // and what they want less for.
+    // "More sore", "extra rest": how they are, and what they want less for.
     const FELT: &[&str] = &[
-        "than", "tired", "sore", "stiff", "achy", "painful", "worn", "rest", "breaks", "careful",
-        "gentle", "gently", "slowly", "easy",
+        "tired", "sore", "stiff", "achy", "painful", "worn", "rest", "breaks", "careful", "gentle",
+        "gently", "slowly", "easy",
     ];
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower
@@ -395,7 +394,7 @@ fn asks_for_more(text: &str) -> bool {
     words.iter().enumerate().any(|(i, word)| {
         MORE.contains(word)
             && (i == 0 || !NOT.contains(&words[i - 1]))
-            && !words.get(i + 1).is_some_and(|next| FELT.contains(next) && *word != "heavier")
+            && !words.get(i + 1).is_some_and(|next| FELT.contains(next))
     })
 }
 
@@ -706,7 +705,7 @@ mod tests {
         assert!(asks_for_more("Feeling great, add a set"));
         assert!(asks_for_more("go heavier"));
         assert!(asks_for_more("I want to do more today"));
-        assert!(asks_for_more("heavier than last time"));
+        assert!(asks_for_more("go harder than last time"));
         assert!(!asks_for_more("I’m more sore than usual"));
         assert!(!asks_for_more("more tired today, extra rest please"));
         assert!(!asks_for_more("no more than twenty minutes"));

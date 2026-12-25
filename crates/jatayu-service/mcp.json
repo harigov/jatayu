@@ -3978,7 +3978,12 @@
       "name": "list_sessions",
       "parameters": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "session": {
+            "description": "A saved one, by handle or name, to read its steps. Not a workout.",
+            "type": "string"
+          }
+        },
         "required": [],
         "type": "object"
       },
@@ -6784,7 +6789,7 @@
             "type": "string"
           },
           "steps": {
-            "description": "Every step, in order; replaces them all. Required for a new one.",
+            "description": "Every step, in order; replaces them all, so read them first with list_sessions and `session`. Required for a new one.",
             "items": {
               "additionalProperties": false,
               "properties": {

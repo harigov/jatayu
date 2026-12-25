@@ -358,10 +358,10 @@ fn rank(
     query: &str,
     muscle: Option<Muscle>,
     common_only: bool,
+    plain: Option<&str>,
 ) -> Vec<ExerciseInfo> {
     let query_tokens = tokens(query);
     let query_compact = compact(query);
-    let plain = plain_name(&query_compact);
     let mut ranked: Vec<Ranked> = items
         .into_iter()
         .filter(|e| !common_only || e.common)
@@ -420,20 +420,32 @@ pub fn search_with_own(
         return Vec::new();
     }
     let items = library().iter().cloned().chain(own.iter().map(ExerciseInfo::from_own));
-    rank(items, query, muscle, common_only).into_iter().take(limit).collect()
+    let plain = plain_name(&compact(query));
+    rank(items, query, muscle, common_only, plain).into_iter().take(limit).collect()
 }
 
 /// The bundled exercise a name means: the best match covering most of the
 /// name, or `None` when nothing covers enough of it to be trusted.
 pub fn best_exercise(name: &str) -> Option<ExerciseInfo> {
+    plain_name(&compact(name)).and_then(exercise).or_else(|| nearest_exercise(name))
+}
+
+/// What a bare name was filed under before it meant the barbell's lift, for a
+/// history with nothing in it under `id`: "bench press" was the machine's.
+/// `None` for any other name.
+pub fn once_filed_as(name: &str, id: &str) -> Option<String> {
+    let plain = plain_name(&compact(name)).is_some_and(|plain| plain == id);
+    let before = nearest_exercise(name).filter(|_| plain)?;
+    (before.id != id).then_some(before.id)
+}
+
+/// The closest in the library by its words alone.
+fn nearest_exercise(name: &str) -> Option<ExerciseInfo> {
     let query_tokens = tokens(name);
     if query_tokens.is_empty() {
         return None;
     }
-    if let Some(id) = plain_name(&compact(name)) {
-        return exercise(id);
-    }
-    let ranked = rank(library().iter().cloned(), name, None, false);
+    let ranked = rank(library().iter().cloned(), name, None, false, None);
     ranked.into_iter().find(|info| {
         let compact_name = compact(&info.name);
         coverage(&query_tokens, &compact_name) >= MIN_COVER
@@ -1201,6 +1213,11 @@ mod tests {
             assert_eq!(best_exercise(name).unwrap().id, id, "{name}");
             assert_eq!(top(name)[0].id, id, "{name}");
         }
+        // What was logged by such a name before is where it was put then.
+        let once = |name: &str, id: &str| once_filed_as(name, id);
+        assert_eq!(once("Squat", "Barbell_Squat").as_deref(), Some("Hack_Squat"));
+        assert_eq!(once("Squat", "own:1"), None, "an exercise of their own by that name");
+        assert_eq!(once("Leg press", "Leg_Press"), None);
         assert!(search_exercises("", Some(Muscle::Chest), true, 10).iter().all(|e| e.common
             && (e.primary.contains(&Muscle::Chest) || e.secondary.contains(&Muscle::Chest))));
     }
