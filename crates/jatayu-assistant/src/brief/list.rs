@@ -151,6 +151,24 @@ impl Life<'_> {
             || self.written.as_ref().is_none_or(|book| book.has_sent_to(address))
     }
 
+    /// Whether `address` only looks like their organisation's: "ridge-mail.example" for
+    /// "ridge.example", and nobody they have a card for or have ever written to. Nothing
+    /// one of those asks for is on a list of things to do. Only a name with a hyphen put
+    /// to it counts: "ridgeline.example" is somebody else's own.
+    fn is_a_likeness(&self, address: &str) -> bool {
+        const TELLING: usize = 5;
+        let place = domain(address);
+        let name = |place: &str| place.split('.').next().unwrap_or_default().to_string();
+        let looks = name(&place);
+        !self.workplaces.contains(&place)
+            && self.card("", address).is_none()
+            && !self.written.as_ref().is_some_and(|book| book.has_sent_to(address))
+            && self.workplaces.iter().map(|w| name(w)).any(|w| {
+                w.len() >= TELLING
+                    && (looks.starts_with(&format!("{w}-")) || looks.ends_with(&format!("-{w}")))
+            })
+    }
+
     /// `day`, read once.
     pub fn day(&self, day: Date) -> Rc<OneDay> {
         if let Some(known) = self.days.borrow().get(&day) {
@@ -327,6 +345,8 @@ struct Read {
     day: Date,
     quote: String,
     by: Option<(Date, Option<Time>)>,
+    /// The sentence that day is in: it may be the day of something else in the mail.
+    by_says: String,
     about: Option<Date>,
     asked: bool,
     /// It was sent to somebody else, and names them nowhere.
@@ -362,7 +382,12 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
         .collect();
     for t in threads {
         let Some(read) = read(life, t) else { continue };
-        if later_word(&recent, t, &read.from, &life.own) {
+        if later_word(&recent, t, &read.from, &life.own)
+            || life.is_a_likeness(&read.from)
+            || t.waiting != MailWaiting::OnThem
+                && read.by.is_none()
+                && words::is_taken_back(&read.whole)
+        {
             continue;
         }
         let card = life.card(&t.with, &read.from);
@@ -376,6 +401,9 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
         let copied = read.copied;
         // Somebody they know who asks waits for them, whether or not it was read yet.
         let known = life.knows(&read.from, card);
+        if !known && words::wants_too_much(&format!("{subject} {}", read.whole)) {
+            continue;
+        }
         let waits = t.waiting == MailWaiting::OnYou || t.waiting == MailWaiting::Unread && known;
         let (kind, title) = match t.waiting {
             MailWaiting::OnYou | MailWaiting::Unread if waits && read.asked && !copied => {
@@ -387,8 +415,12 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
         let mut entry = BriefEntry::new(kind, format!("thread:{}", t.thread_id), title);
         entry.thread_id = Some(t.thread_id);
         entry.who = who.clone();
-        entry.by = read.by.map(|b| b.0);
-        entry.by_time = read.by.and_then(|b| b.1);
+        entry.waits = kind == EntryKind::Nudge;
+        // The day a form closes, in the sentence before the one that asks, is no day by
+        // which to answer.
+        let by = read.by.filter(|_| kind != EntryKind::Reply || words::asks(&read.by_says));
+        entry.by = by.map(|b| b.0);
+        entry.by_time = by.and_then(|b| b.1);
         entry.quote = read.quote.clone();
         entry.facts.push(match kind {
             EntryKind::Reply => format!("{who} waits for an answer from them."),
@@ -401,9 +433,17 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
         }
         entry.facts.push(format!("Subject: {subject}"));
         if let Some((day, time)) = read.by {
-            entry.facts.push(format!("The day it gives: {}", by_words(day, time)));
+            let says = if read.by_says.is_empty() || read.quote.contains(&read.by_says) {
+                String::new()
+            } else {
+                format!(", in \u{201c}{}\u{201d}", read.by_says)
+            };
+            entry.facts.push(format!("The day it gives: {}{says}", by_words(day, time)));
         }
-        let wrote = if kind == EntryKind::Nudge { "They wrote" } else { "It says" };
+        let wrote = match kind {
+            EntryKind::Nudge => format!("In their own mail to {who}"),
+            _ => "It says".into(),
+        };
         entry.facts.push(format!(
             "{wrote}, {}: \u{201c}{}\u{201d}",
             day_words(read.day),
@@ -420,16 +460,16 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
             entry.facts.extend(kept.clash(&read.whole, t.since).map(|c| format!("{CLASH}{c}")));
         }
         let text = format!("{subject} {}", read.quote);
+        let no_answer = words::needs_no_answer(&read.whole);
         out.push(Found {
             work: mail_is_work(life, &relationship, &read, accounts.get(&read.account), &text),
             close: !copied && life.is_close(&who, card),
             weighty: words::is_weighty(&text),
-            firm: read.by.is_some() && t.waiting != MailWaiting::OnThem && !copied,
+            firm: read.by.is_some() && t.waiting != MailWaiting::OnThem && !copied && !no_answer,
             urgent: false,
             asked: read.asked && !copied,
-            optional: t.waiting != MailWaiting::OnThem
-                && (!known || words::needs_no_answer(&read.whole)),
-            about: read.about,
+            optional: t.waiting != MailWaiting::OnThem && (!known || no_answer),
+            about: read.by.map(|b| b.0).or(read.about),
             since: Some(t.since),
             words: stems(&format!("{who} {text}")).into_iter().collect(),
             entry,
@@ -620,12 +660,13 @@ fn read(life: &Life, t: &BriefThread) -> Option<Read> {
     let day = life.day_of(newest.date);
     let named = times::with_limits(&whole, day);
     let ahead = |n: &&times::Named| n.day >= life.today && !n.turned_down();
-    let by = named
+    let last = named
         .iter()
         .filter(ahead)
         .filter(|n| gives_the_last_day(n))
-        .min_by_key(|n| (n.day, n.from))
-        .map(|n| (n.day, n.from.filter(|_| n.or_else.is_none())));
+        .min_by_key(|n| (n.day, n.from));
+    let by = last.map(|n| (n.day, n.from.filter(|_| n.or_else.is_none())));
+    let by_says = last.map(|n| one_line_ellipsized(&n.sentence, NOTICE_CHARS)).unwrap_or_default();
     let about = named.iter().filter(ahead).map(|n| n.day).min();
     let mine = |list: &[Address]| list.iter().any(|a| life.own.contains(&lower(&a.email)));
     let by_name = || {
@@ -641,6 +682,7 @@ fn read(life: &Life, t: &BriefThread) -> Option<Read> {
         day,
         quote: what_it_asks(&whole, &named),
         by,
+        by_says,
         about,
         asked: words::asks(&whole),
         copied,
@@ -923,6 +965,20 @@ pub(super) fn one_task(life: &Life, t: &Task, planned: bool) -> Found {
     if let Some(card) = named {
         entry.who = card.title.clone();
     }
+    if t.tags.iter().any(|tag| tag.trim().to_lowercase().starts_with("waiting")) {
+        // "Terrence: the lane numbers" is not theirs to send.
+        let who = named.map(|c| c.title.as_str()).unwrap_or("somebody else");
+        entry.facts.insert(1, format!("They wait for it: it is {who} who has to do it."));
+        entry.title = format!("Waiting for {title}");
+        entry.waits = true;
+    }
+    // "Ben: section II", with "Asked Thursday" noted on it, is Ben's to do.
+    let is_named = |c: &Item| {
+        let first = c.title.split_whitespace().next().unwrap_or_default();
+        title.split(':').next().is_some_and(|before| before == first || before == c.title)
+    };
+    entry.waits |= words::is_a_chase(&title, &entry.who)
+        || title.contains(':') && named.is_some_and(is_named) && words::was_asked_for(&notes);
     let text = format!("{title} {notes}");
     Found {
         work: work.or(words::is_life(&title).then_some(false)),

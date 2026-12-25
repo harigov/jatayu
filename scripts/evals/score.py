@@ -197,7 +197,8 @@ scolds: each sentence that tells them off, counts how long they have failed at s
 into a chore. Quote the words. Saying when they last spoke, as a fact, is not scolding.
 wrong: each statement in the brief that something in the digest or in what it could look up contradicts, or \
 that nothing in either supports: a wrong day, time, name, number, or something done that is not. Look before \
-you say it is nowhere. Quote the words. Inference that plainly follows is not wrong, nor is advice.
+you say it is nowhere. Quote the words. Inference that plainly follows is not wrong, nor is advice, nor the \
+app's own count of what "was left out of this brief".
 padding: what they would skip: said twice, obvious, or of no use to them.
 useful, 1 to 5: 5 they would read it every day; 3 it is correct and a chore; 1 it would mislead them."""
 

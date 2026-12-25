@@ -355,6 +355,49 @@ as read out at twelve words and not seven, a quarter of an hour is kept around t
 somewhere else, the limit on length is gone, no mail from others is shown for somebody never
 written to, and all that a last review of the code found.
 
+## The fourth round: briefs for a whole life
+
+24 December 2026. What a brief says was designed again
+([whole-life-briefs.md](whole-life-briefs.md)): one list for work and home, days off,
+people and festivals, and every line held to its facts. The twelve people got a home life
+to go with it: people to keep in touch with, birthdays, a festival, a school calendar, notes
+that say when to leave. The answer keys got two more briefs, the evening before days off
+and, for some, the morning of a hard day, and say what each person would be glad to hear.
+
+The column on the left is the application as it was after round three, with that same home
+life in it and marked by the same reader. It could not write the two new briefs, so the
+first table has the three kinds both can.
+
+@@TABLES@@
+
+@@READING@@
+
+**The first try was worse than what it replaced.** The design had the application choose,
+by rule, and the model only word what it was given. Both small models then led with the
+right thing less often (DeepSeek 62% / 60%, from 81% / 80%) and left more of the
+must-knows out (71% / 67%, from 79% / 83%). More than half of what was missing was on the
+application's list, a few places below where it stopped. A rule sees that two things are
+due on Wednesday and not which of them somebody would be sorry to miss. So the list and its
+ranking stayed, and the model picks from the first twenty. What cannot be undone is put
+back if the model leaves it out.
+
+**What else was found on the way**
+
+- *The checks earn their place.* Nearly every kind of wrong statement in the first
+  replays was one that code can see: an hour or a name from nowhere, something called
+  done, two people changed round, a time to leave that was the time it starts.
+- *"They" was read both ways.* "They wrote", over a mail of the person's own, was taken for
+  the other side's. Facts now name who.
+- *"Sun 11/29" was read as the next Sunday*, so a shift on the 29th was looked up on the
+  22nd. Suggested replies used the same reader and had the same fault.
+- *A note, "Mass at 9:30, leave at 9:00", gave two times to leave.*
+
+**What to doubt, besides what is said above.** One sentence was added for the reader: that
+the count of what was left out is the application's own and right. It had been marking the
+count as wrong. The home life was written by a model, with the design already known, so
+what it has in it is what the application looks for. And the held-out people are five: one
+brief is seven points of the lead.
+
 ### What is left
 
 - What does harm in a reply now is mostly something said as settled that is not: a client's
@@ -366,6 +409,7 @@ written to, and all that a last review of the code found.
 - A careful reader still tells the small models' first reply from the person's own more
   than four times in five.
 - A sender whose address imitates a firm's is not marked as one.
-- The briefs are short and lead with the right thing, and still say something wrong
-  in most cases, though seldom in what they lead with: a deadline nobody set, who is
-  waiting on whom turned round, one thing said to feed another.
+- More than half of the briefs still say something wrong, about one thing each. What is
+  left has every fact right and the wrong conclusion: the time a registration opens given
+  as a deadline, what somebody asked for mistaken for something near it.
+- On a day off, work that could wait still gets in too often.

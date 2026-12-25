@@ -114,9 +114,10 @@ impl Sections for BriefDigest {
             (DayKind::Off, Some(last)) if last > ahead => {
                 format!("{} to {} are days off for them.", day_words(ahead), day_words(last))
             }
-            (DayKind::Off, _) => {
+            (DayKind::Off, Some(_)) => {
                 format!("{} is a day off for them, and one day only.", day_words(ahead))
             }
+            (DayKind::Off, None) => format!("{} is a day off for them.", day_words(ahead)),
             (DayKind::Quiet, _) => {
                 format!("{} is a hard day for them. Never say why.", day_words(ahead))
             }
@@ -125,24 +126,29 @@ impl Sections for BriefDigest {
             out.push_str(&kind);
             out.push_str("\n\n");
         }
-        let entries = |out: &mut String, entries: &[BriefEntry]| {
+        let entries = |out: &mut String, entries: &[&BriefEntry]| {
             for entry in entries {
-                out.push_str(&format!("[{}] {}\n", entry.id, entry.title));
+                let must = if entry.must { " (MUST)" } else { "" };
+                out.push_str(&format!("[{}] {}{must}\n", entry.id, entry.title));
+                if entry.waits {
+                    let who = if entry.who.is_empty() { "somebody else" } else { &entry.who };
+                    out.push_str(&format!(
+                        "  WAITING: {who} has to do this, and they wait for it. It is chased, \
+                         never answered or sent.\n"
+                    ));
+                }
                 for fact in entry.facts.iter().filter(|f| !f.ends_with(entry.title.as_str())) {
                     out.push_str(&format!("  {fact}\n"));
                 }
             }
             out.push('\n');
         };
-        heading(out, "What needs them, the most pressing first");
-        if self.needs.is_empty() {
+        heading(out, "What needs them, as the app ranks it");
+        if self.needs.is_empty() && self.next.is_empty() && self.more.is_empty() {
             out.push_str("Nothing.\n\n");
         } else {
-            entries(out, &self.needs);
-        }
-        if !self.next.is_empty() {
-            heading(out, "After those, for a few words each");
-            entries(out, &self.next);
+            let list = [&self.needs, &self.next, &self.more].into_iter().flatten();
+            entries(out, &list.collect::<Vec<_>>());
         }
         if !self.shape.is_empty() {
             let title = match (self.kind, self.off_until) {
@@ -161,7 +167,7 @@ impl Sections for BriefDigest {
         }
         if !self.worth.is_empty() {
             heading(out, "Worth doing");
-            entries(out, &self.worth);
+            entries(out, &self.worth.iter().collect::<Vec<_>>());
         }
     }
 

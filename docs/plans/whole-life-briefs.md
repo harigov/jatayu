@@ -154,6 +154,12 @@ switched off stay off, and the page's own drawings (the timeline, the weather) s
 
 **What differs from the design.**
 
+- *The model chooses, and the app sees to it that nothing essential is left out.* The design
+  said "code, never the model". Built that way, both small models led with the wrong thing more
+  often than before, and half of what was missing was on the list, just below where it was cut.
+  Now the app makes the list, joins and ranks it, and marks what cannot be undone if missed. The
+  model picks from the first twenty, orders and words them, and what was marked is put back if it
+  was left out. Every line is checked as designed.
 - *Money and Health have a place of their own.* A brief's model is never shown either, so a renewal
   or a refill cannot be on the one list. The app says those itself, under "Renewals and refills",
   and that part is left out whenever a model reads the brief later.
@@ -165,11 +171,18 @@ switched off stay off, and the page's own drawings (the timeline, the weather) s
 - *A brief asked for in another language is left as it was written.* The checks read English.
 - *One more line, "After those".* The first four or five are written out. The next few are
   named in one line, a few words each, and the rest counted: the count alone was hiding things
-  they had to know. It says how many more there are, and not that they can wait, which the app
+  they had to know. It says how many were left out, and not that they can wait, which the app
   cannot know.
+- *A few kinds of mail are left off the list*: what whoever wrote it has taken back, what comes
+  from an address made to look like their own organisation's, and a stranger's mail that asks for
+  a password or a fee.
 - *A stranger's question is counted and not listed*, unless it gives a day or has some weight: one
   from an address they have never written to, that is on no contact card and not where they work.
   Somebody they do know who asks is on the list before the mail is read, too.
 - *Letters sent to many are read for one thing*, a last day in a sentence about something with
   weight, from a sender they know. Nothing else in one is on the list.
 - *Setup asks four of the five questions* and leaves the length to the brief's own settings.
+
+**Whether it worked** is in [evals.md](evals.md), under the fourth round. @@SHORT@@ The table above
+says must-knows were at "about 55%". That was round three as the reader marked it then. Marked as
+this round is, the same application is at 70 to 83%, so there was less to win than was thought.

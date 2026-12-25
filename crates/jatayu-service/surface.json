@@ -1371,6 +1371,17 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "brief_book",
+      "orScope": null,
+      "returns": "BriefBook",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "kind",
@@ -11808,6 +11819,26 @@
     {
       "args": [
         {
+          "name": "rules",
+          "required": true,
+          "type": "HouseRules"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_house_rules",
+      "orScope": null,
+      "returns": "BriefBook",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "item",
           "required": true,
           "type": "Item"
@@ -15014,6 +15045,26 @@
       "orScope": null,
       "returns": "TalkStats | null",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "tap",
+          "required": true,
+          "type": "BriefTap"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "tap_brief",
+      "orScope": null,
+      "returns": "BriefBook",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },

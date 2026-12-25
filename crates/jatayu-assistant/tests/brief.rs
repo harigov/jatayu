@@ -241,7 +241,7 @@ fn the_digest_reads_the_day_from_the_vault() {
     let clash =
         "\u{201c}Acme renewal\u{201d} and \u{201c}Dentist\u{201d} overlap, 2:30 pm to 3:00 pm";
     assert!(md.contains(clash), "{md}");
-    assert!(md.contains("[n1] Send the grant report\n  Due Saturday, November 21."), "{md}");
+    assert!(md.contains("[n1] Send the grant report (MUST)\n  Due Saturday, November 21."), "{md}");
     // Their own work calendar, followed by its address, is nobody else's.
     assert!(!md.contains("Worth doing"), "{md}");
 }

@@ -22,6 +22,9 @@ use jiff::Span;
 use jiff::civil::Date;
 use std::collections::HashSet;
 
+/// What a task for an occasion is said by, among its facts.
+pub(super) const ON_THEIR_LIST: &str = "On their list, not done: ";
+
 /// How far ahead is looked: eight weeks.
 const AHEAD_DAYS: i64 = 56;
 /// How far back something done may have seen to it.
@@ -380,7 +383,7 @@ impl Signs {
                     .due_date
                     .map(|d| format!(", due {}", by_words(d, t.due_time)))
                     .unwrap_or_default();
-                out.push(format!("On their list, not done: {}{due}", t.title));
+                out.push(format!("{ON_THEIR_LIST}{}{due}", t.title));
             }
         }
         for (_, f) in

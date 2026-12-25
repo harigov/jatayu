@@ -13247,7 +13247,7 @@
           },
           {
             "const": "occasions",
-            "description": "Birthdays, and people overdue a catch-up.",
+            "description": "What is worth doing: somebody to call, or an occasion to start on. (It began as\nbirthdays alone, and its name in a vault stays.)",
             "type": "string"
           },
           {
@@ -16797,7 +16797,7 @@
           },
           {
             "const": "occasions",
-            "description": "Birthdays, and people overdue a catch-up.",
+            "description": "What is worth doing: somebody to call, or an occasion to start on. (It began as\nbirthdays alone, and its name in a vault stays.)",
             "type": "string"
           },
           {
@@ -17497,6 +17497,11 @@
               "null"
             ]
           },
+          "dayKind": {
+            "$ref": "#/$defs/DayKind",
+            "default": "working",
+            "description": "The kind of day [`BriefDigest::ahead`] is."
+          },
           "done": {
             "default": [],
             "description": "Finished today, for the evening's review.",
@@ -17579,6 +17584,13 @@
             "$ref": "#/$defs/BriefKind",
             "default": "morning"
           },
+          "leftOut": {
+            "default": 0,
+            "description": "How much more is on their list than the brief says.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "madeAt": {
             "default": null,
             "format": "date-time",
@@ -17610,12 +17622,36 @@
             },
             "type": "array"
           },
+          "needs": {
+            "default": [],
+            "description": "What needs them, the most pressing first. Chosen in code, and worded by the\nmodel.",
+            "items": {
+              "$ref": "#/$defs/BriefEntry"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "What comes right after those, which the app names in one line.",
+            "items": {
+              "$ref": "#/$defs/BriefEntry"
+            },
+            "type": "array"
+          },
           "occasions": {
             "default": [],
             "items": {
               "$ref": "#/$defs/BriefOccasion"
             },
             "type": "array"
+          },
+          "offUntil": {
+            "default": null,
+            "description": "The last of the days off a brief on the evening before them is about. `None`\nfor every other brief.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "overdue": {
             "default": [],
@@ -17680,14 +17716,6 @@
             },
             "type": "array"
           },
-          "timeSensitive": {
-            "default": [],
-            "description": "Time-sensitive tasks due within the week or already overdue, one line\neach -- \"File taxes: Due in 3 days\" -- soonest first. Deadlines nobody\ncan move, so the brief leads with them.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "unreadImportant": {
             "default": 0,
             "description": "Unread Priority and Important threads, across the accounts read.",
@@ -17703,6 +17731,14 @@
               "string",
               "null"
             ]
+          },
+          "upkeep": {
+            "default": [],
+            "description": "Renewals and refills, from Money and Health: said by the app itself, and never\nshown to a model.",
+            "items": {
+              "$ref": "#/$defs/BriefEntry"
+            },
+            "type": "array"
           },
           "weather": {
             "anyOf": [
@@ -17723,12 +17759,101 @@
             },
             "type": "array"
           },
+          "worth": {
+            "default": [],
+            "description": "What is worth doing with no deadline of its own: an occasion to start on,\nsomebody to call.",
+            "items": {
+              "$ref": "#/$defs/BriefEntry"
+            },
+            "type": "array"
+          },
           "zone": {
             "default": "",
             "description": "The person's zone, as an IANA name.",
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "BriefEntry": {
+        "description": "One thing a brief says. Chosen in code; worded by the model, and by\n[`BriefEntry::title`] where the model's words do not hold.",
+        "properties": {
+          "by": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "byTime": {
+            "format": "partial-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "What its line is tagged with in the model's answer: \"n1\", \"w2\".",
+            "type": "string"
+          },
+          "itemId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "What it is from one day to the next: \"thread:…\", \"task:…\", \"person:…\",\n\"occasion:…\". What a tap is kept under, and how a suggestion that has been\nmade is known.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/$defs/EntryKind"
+          },
+          "link": {
+            "description": "Where it was answered outside the app: a message, a document.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "taskId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "threadId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The plain fact, as the app would say it.",
+            "type": "string"
+          },
+          "who": {
+            "default": "",
+            "description": "Who it is with, by name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "kind",
+          "title"
+        ],
         "type": "object"
       },
       "BriefEvent": {
@@ -18053,6 +18178,10 @@
             "description": "Markdown.",
             "type": "string"
           },
+          "private": {
+            "description": "Drawn from Money or Health, which a brief's model is never shown: for the\nperson, and left out wherever a model reads the brief ([`Brief::for_a_model`]).",
+            "type": "boolean"
+          },
           "section": {
             "anyOf": [
               {
@@ -18183,7 +18312,7 @@
           },
           {
             "const": "occasions",
-            "description": "Birthdays, and people overdue a catch-up.",
+            "description": "What is worth doing: somebody to call, or an occasion to start on. (It began as\nbirthdays alone, and its name in a vault stays.)",
             "type": "string"
           },
           {
@@ -18469,6 +18598,27 @@
         },
         "type": "object"
       },
+      "DayKind": {
+        "description": "What sort of day a brief is about, which decides what may be in it.",
+        "oneOf": [
+          {
+            "enum": [
+              "working"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "off",
+            "description": "One of theirs off, a festival they keep, or a holiday. Work appears only\nif it cannot wait.",
+            "type": "string"
+          },
+          {
+            "const": "quiet",
+            "description": "A hard one: a funeral, an operation. What has to be done, when to leave,\nno suggestions, and never the reason.",
+            "type": "string"
+          }
+        ]
+      },
       "Delivered": {
         "description": "Where a run's result was sent, or why it could not be.",
         "properties": {
@@ -18503,6 +18653,46 @@
           {
             "const": "phone",
             "description": "The app on their phone, as a notification that opens the run.",
+            "type": "string"
+          }
+        ]
+      },
+      "EntryKind": {
+        "description": "What an entry is about.",
+        "oneOf": [
+          {
+            "const": "reply",
+            "description": "Somebody waits for an answer from them.",
+            "type": "string"
+          },
+          {
+            "const": "nudge",
+            "description": "They wait for something from somebody.",
+            "type": "string"
+          },
+          {
+            "const": "task",
+            "description": "Something to do.",
+            "type": "string"
+          },
+          {
+            "const": "news",
+            "description": "News they have not seen: mail that asks nothing.",
+            "type": "string"
+          },
+          {
+            "const": "occasion",
+            "description": "A birthday, a festival, a trip, a renewal: something to start in time.",
+            "type": "string"
+          },
+          {
+            "const": "person",
+            "description": "Somebody to get in touch with.",
+            "type": "string"
+          },
+          {
+            "const": "errands",
+            "description": "Small things to do in one go.",
             "type": "string"
           }
         ]

@@ -572,7 +572,7 @@
               {#if section || part.title}
                 <h2
                   class="part-title text"
-                  id={`${prefix}-part-{i}`}
+                  id={`${prefix}-part-${i}`}
                   style="--tint: {section ? SECTION_TINT[section] : 'var(--accent)'}"
                 >
                   {#if section}
@@ -1160,6 +1160,9 @@
      sentence that closes it stays quiet. */
   .part.intro .entries {
     color: var(--fg);
+    font-size: var(--text-prose);
+  }
+  .part.intro :global(.entries ~ *) {
     font-size: var(--text-prose);
   }
   .after-part {

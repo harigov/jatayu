@@ -140,13 +140,14 @@ pub(super) fn choose(
     if suggests && d.day_kind != DayKind::Quiet {
         d.worth = worth(&life, d, spec, &needs, coming, &rest, &before);
     }
-    d.next = next(&life, d, spec.length, &rest, back);
+    (d.next, d.more) = after_those(&life, d, spec.length, &rest, back);
     let named = |f: &Found| d.next.iter().any(|e| e.key == f.entry.key) || said_in(&d.worth, f);
     let left = rest.iter().filter(|(_, f)| f.entry.kind != EntryKind::News && !named(f));
     d.left_out = left.count() as u32;
     d.needs = needs.into_iter().map(|f| f.entry).collect();
-    for (tag, entries) in [("n", &mut d.needs), ("a", &mut d.next), ("w", &mut d.worth)] {
-        for (i, entry) in entries.iter_mut().enumerate() {
+    let list = d.needs.iter_mut().chain(&mut d.next).chain(&mut d.more);
+    for (tag, entries) in [("n", list.collect::<Vec<_>>()), ("w", d.worth.iter_mut().collect())] {
+        for (i, entry) in entries.into_iter().enumerate() {
             entry.id = format!("{tag}{}", i + 1);
         }
     }
@@ -261,6 +262,14 @@ fn one_an_issue(ranked: Vec<(u8, Found)>) -> Vec<Found> {
                 *beside += 1;
                 let thread = f.entry.thread_id == o.entry.thread_id && f.entry.thread_id.is_some();
                 o.entry.facts.push(format!("The same matter: {}", f.entry.title));
+                // A task to get what somebody was written to for is theirs to send.
+                if f.entry.kind == EntryKind::Nudge
+                    && !words::is_theirs_to_do(&o.entry.title)
+                    && (o.entry.who.is_empty() || o.entry.who == f.entry.who)
+                {
+                    o.entry.waits = true;
+                    o.entry.who = f.entry.who.clone();
+                }
                 // What is already said of the conversation is not said again.
                 o.entry.facts.extend(
                     f.entry
@@ -329,7 +338,7 @@ fn needs(
     }
     let mut rest = Vec::new();
     let mut out: Vec<Found> = Vec::new();
-    for (tier, f) in list {
+    for (tier, mut f) in list {
         let due_by = |day: Date| f.entry.by.is_some_and(|by| by <= day);
         let work = |f: &Found| f.work == Some(true);
         let room = !off || !work(&f) || out.iter().filter(|o| work(o)).count() < WORK_WHEN_OFF;
@@ -338,30 +347,41 @@ fn needs(
             _ if life.kind == BriefKind::Weekly => tier <= 2,
             DayKind::Working => tier <= 2,
             // Nobody is reminded of work on a day off.
-            DayKind::Off if work(&f) && f.entry.kind == EntryKind::Nudge => false,
+            DayKind::Off if work(&f) && f.entry.waits => false,
             // Work that was to be done by now is not done on a day off.
             DayKind::Off if work(&f) => {
                 (f.weighty || !is_late(life, &f)) && (tier == 0 || (tier == 1 && due_by(back)))
             }
             DayKind::Off => tier <= 1 || (tier == 2 && due_by(after(back, 2))),
             // What was let go by already can go by one day more.
-            DayKind::Quiet => due_by(life.ahead) && tier == 0 && !is_late(life, &f),
+            DayKind::Quiet => {
+                due_by(life.ahead) && tier == 0 && (!is_late(life, &f) || f.firm && f.weighty)
+            }
         };
-        if fits && room && out.len() < most { out.push(f) } else { rest.push((tier, f)) }
+        if fits && room && out.len() < most {
+            f.entry.must = tier == 0;
+            out.push(f);
+        } else {
+            rest.push((tier, f));
+        }
     }
     rest.sort_by_key(|(tier, _)| *tier);
     (out, rest)
 }
 
-/// What comes right after those, which the app names in one line: five things are read
-/// and ten are not, but the sixth is no secret.
-fn next(
+/// The most of their list a model picks from. A longer one is not weighed, only read.
+const TO_PICK_FROM: usize = 20;
+
+/// What comes right after those, which is named in one line: five things are read and ten
+/// are not, but the sixth is no secret. And what is left after that, for the model to pick
+/// from as well.
+fn after_those(
     life: &Life,
     d: &BriefDigest,
     length: BriefLength,
     rest: &[(u8, Found)],
     back: Date,
-) -> Vec<BriefEntry> {
+) -> (Vec<BriefEntry>, Vec<BriefEntry>) {
     let most = match (d.day_kind, length) {
         (DayKind::Quiet, _) => 0,
         (_, BriefLength::Short) => 2,
@@ -371,14 +391,21 @@ fn next(
     let off = d.day_kind == DayKind::Off && life.kind != BriefKind::Weekly;
     // Of their work, on a day off, only what is wanted as soon as they are back.
     let waits = |tier: u8, f: &Found| {
-        off && f.work == Some(true) && !(tier == 0 && f.entry.by.is_some_and(|by| by <= back))
+        let pressing = tier == 0 && !f.entry.waits && f.entry.by.is_some_and(|by| by <= back);
+        off && f.work == Some(true) && !pressing
     };
-    rest.iter()
-        .filter(|(tier, f)| *tier <= 2 && !waits(*tier, f))
-        .filter(|(_, f)| !said_in(&d.worth, f))
-        .take(most)
-        .map(|(_, f)| f.entry.clone())
-        .collect()
+    if most == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let (next, more): (Vec<_>, Vec<_>) = rest
+        .iter()
+        .filter(|(tier, f)| !waits(*tier, f) && !f.optional && !said_in(&d.worth, f))
+        .partition(|(tier, _)| *tier <= 2);
+    let mut next: Vec<BriefEntry> = next.into_iter().map(|(_, f)| f.entry.clone()).collect();
+    let mut more_of_it = next.split_off(most.min(next.len()));
+    more_of_it.extend(more.into_iter().map(|(_, f)| f.entry.clone()));
+    more_of_it.truncate(TO_PICK_FROM.saturating_sub(next.len() + NEEDS));
+    (next, more_of_it)
 }
 
 /// Whether one of `entries` already says `f`.
@@ -522,6 +549,21 @@ fn small_things(rest: &[(u8, Found)], said: &[BriefEntry]) -> Option<BriefEntry>
 /// The least time to offer for a call: nobody rings with an eye on the clock.
 const A_CALL: SignedDuration = SignedDuration::from_mins(75);
 
+/// How long somebody sleeps after a night on.
+const SLEEP: SignedDuration = SignedDuration::from_hours(7);
+
+/// When a night's work was over, if it ran into `day`.
+fn after_a_night(life: &Life, day: Date) -> Option<Timestamp> {
+    let clock = |t: Timestamp| t.to_zoned(life.zone.clone());
+    life.day(day)
+        .events
+        .iter()
+        .filter(|e| !e.all_day && e.busy && clock(e.start).date() < day)
+        .filter(|e| clock(e.end).date() == day && (4..=12).contains(&clock(e.end).hour()))
+        .map(|e| e.end)
+        .max()
+}
+
 /// The first stretch of free time worth calling somebody in: an evening, or half of a
 /// day off. The evenings they keep are not offered.
 fn opening(life: &Life, d: &BriefDigest) -> Option<String> {
@@ -542,12 +584,14 @@ fn opening(life: &Life, d: &BriefDigest) -> Option<String> {
         };
         let on_it = life.day(day);
         let events = || on_it.events.iter().filter(|e| !e.all_day && e.busy);
+        // Whoever was on all night sleeps first.
+        let up = after_a_night(life, day).map(|over| over + SLEEP);
         for (name, from, until) in halves {
             let kept = *name == "evening" && life.book.rules.evenings.contains(&Weekday::of(day));
             let at =
                 |t: Time| Some(day.to_datetime(t).to_zoned(life.zone.clone()).ok()?.timestamp());
             let (Some(start), Some(end)) = (at(*from), at(*until)) else { continue };
-            if kept || start <= life.now {
+            if kept || start <= life.now || up.is_some_and(|up| start < up) {
                 continue;
             }
             let taken: Vec<(Timestamp, Timestamp)> = events()
@@ -581,6 +625,8 @@ fn opening(life: &Life, d: &BriefDigest) -> Option<String> {
 /// The most events of a day that are named one by one, and of a day of the week ahead.
 const NAMED: usize = 6;
 const NAMED_IN_A_WEEK: usize = 4;
+/// How long before something people leave for it, at the most.
+const LEAD: SignedDuration = SignedDuration::from_hours(3);
 /// The most stretches they set aside that are named in a day.
 const BLOCKS_NAMED: usize = 2;
 
@@ -720,8 +766,18 @@ fn one_day(life: &Life, d: &BriefDigest, day: Date, many: bool) -> Vec<BriefShap
         .take(2)
         .map(|e| if quiet(e) { "an appointment".into() } else { format!("{} (all day)", e.title) })
         .collect();
+    if let Some(over) = after_a_night(life, day).filter(|_| many) {
+        said.push(format!("a night on ends at {}, and then they sleep", clock(over)));
+    }
+    // Where their own note says when to leave for it, the note has said what it is.
+    let led_to = |e: &BriefEvent| {
+        life.holds.iter().any(|h| {
+            h.leave && !h.quiet && h.start < e.start && e.start.duration_since(h.start) <= LEAD
+        })
+    };
     let mut hours: Vec<(Timestamp, String)> = own
         .iter()
+        .filter(|e| !(quiet(e) && led_to(e)))
         .map(|e| {
             let line = if quiet(e) {
                 format!("{} to {}, an appointment", clock(e.start), clock(e.end))

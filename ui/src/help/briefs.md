@@ -27,7 +27,7 @@ On its day, Sunday unless you change it, the weekly brief takes the place of the
 
 ## How a brief is chosen
 
-The first part is a numbered list of what needs you, at most five things, with work and home together. What can’t be undone if missed comes first, then someone close who is waiting. The few that come after them are named in one line, and the rest are counted. Then comes the day, and **Worth doing**: someone to get in touch with, or an occasion to start on.
+The first part is a numbered list of what needs you, at most five things, with work and home together. Jatayu makes the list and ranks it: what can’t be undone if missed, then someone close who is waiting. Your AI model picks from it and writes the lines, and Jatayu puts back what can’t be left out. A few more are named in one line, and the rest are counted. Then comes the day, and **Worth doing**: someone to get in touch with, or an occasion to start on.
 
 On the evening before days off, the brief is about all of them together: what is fixed, what is open, and what is worth doing.
 
@@ -95,7 +95,7 @@ Writing a brief sends what it covers to your AI provider, unless the model runs 
 No. It only reads.
 
 **Are the times and numbers reliable?**
-The times, counts and charts are taken from your data. The sentences around them are written by AI, so check anything that matters.
+The times, counts and charts are taken from your data, and a line with a time, day, amount or name that isn’t there is replaced. The sentences are still written by AI, so check anything that matters.
 
 **Where is the brief before a meeting?**
 Set it under [Settings → Meetings](settings:meetings). See [Meetings](help:meetings).

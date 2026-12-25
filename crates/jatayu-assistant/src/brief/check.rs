@@ -11,6 +11,7 @@
 //! well, from the lines that were kept.
 
 use super::list::{CLASH, day_words, time_words};
+use super::occasions::ON_THEIR_LIST;
 use super::parse::{plain, speakable_from};
 use super::{Parsed, words};
 use jatayu_core::brief::{
@@ -32,7 +33,11 @@ const PLAIN_QUOTE: usize = 150;
 
 /// The model's answer made into the brief that is kept. `asked_for_more` is whether
 /// the person's own paragraph asks for something besides, which is then left in.
-pub fn finish(d: &BriefDigest, answer: Parsed, asked_for_more: bool) -> Parsed {
+///
+/// What the model picked from the list becomes the digest's own pick, in its order.
+pub fn finish(d: &mut BriefDigest, answer: Parsed, asked_for_more: bool) -> Parsed {
+    settle(d, &answer);
+    let d = &*d;
     if asked_for_more && in_another_language(&answer) {
         return as_written(d, answer);
     }
@@ -113,6 +118,42 @@ pub fn finish(d: &BriefDigest, answer: Parsed, asked_for_more: bool) -> Parsed {
     };
     let spoken = format!("{}{}", greeting(d), speakable_from(&headline, &parts));
     Parsed { headline, parts, spoken }
+}
+
+/// How many of the list a brief tells in full, and how many more it names.
+pub(super) fn room(d: &BriefDigest) -> (usize, usize) {
+    // With little that presses there is still room for a few things.
+    const AT_LEAST: usize = 3;
+    let list = d.needs.len() + d.next.len() + d.more.len();
+    let full = match d.day_kind {
+        DayKind::Working => d.needs.len().max(AT_LEAST).min(list),
+        _ if d.kind == BriefKind::Weekly => d.needs.len().max(AT_LEAST).min(list),
+        _ => d.needs.len(),
+    };
+    (full, d.next.len().min(list - full))
+}
+
+/// Let the model's pick of the list stand, and its order. With the whole list in front
+/// of it, it knows better than a rule does what somebody would be sorry to miss; and it
+/// forgets more than a rule does, so what has to be said is put back.
+fn settle(d: &mut BriefDigest, answer: &Parsed) {
+    let (full, few) = room(d);
+    // News is not owed, so it is not counted among what was left out.
+    let owed = |of: &[BriefEntry]| of.iter().filter(|e| e.kind != EntryKind::News).count();
+    let named = owed(&d.needs) + owed(&d.next);
+    let picked: Vec<String> =
+        Written::read(&answer.parts, d).lines.into_iter().map(|(id, _)| id).collect();
+    let at = |e: &BriefEntry| picked.iter().position(|id| *id == e.id).unwrap_or(usize::MAX);
+    let mut list = std::mem::take(&mut d.needs);
+    list.append(&mut d.next);
+    list.append(&mut d.more);
+    // What was not picked stays in the app's order, after what was.
+    list.sort_by_key(at);
+    let mut next = list.split_off(full);
+    next.sort_by_key(|e| (!e.must, at(e)));
+    next.truncate(few.max(next.iter().filter(|e| e.must).count()));
+    d.left_out = (d.left_out as usize + named).saturating_sub(owed(&list) + owed(&next)) as u32;
+    (d.needs, d.next) = (list, next);
 }
 
 /// How much there has to be of an answer to say what language it is in.
@@ -228,7 +269,7 @@ fn tagged(line: &str) -> Option<(String, &str)> {
     let open = line.find('[').filter(|at| *at <= 4)?;
     let close = open + line[open..].find(']')?;
     let id = line[open + 1..close].trim().to_lowercase();
-    let number = id.strip_prefix(['n', 'a', 'w'])?;
+    let number = id.strip_prefix(['n', 'w'])?;
     if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
@@ -249,6 +290,7 @@ fn about<'a>(line: &str, d: &'a BriefDigest) -> Option<&'a BriefEntry> {
     d.needs
         .iter()
         .chain(&d.next)
+        .chain(&d.more)
         .chain(&d.worth)
         .map(|e| {
             let title: HashSet<String> =
@@ -298,8 +340,8 @@ fn needs(
         },
         _ => match d.left_out {
             0 => String::new(),
-            1 => "One more thing is on your list.".into(),
-            n => format!("{n} more things are on your list."),
+            1 => "One more was left out of this brief.".into(),
+            n => format!("{n} more were left out of this brief."),
         },
     };
     if !closing.is_empty() {
@@ -327,12 +369,6 @@ fn the_day(d: &BriefDigest, parts: &[BriefPart], around: &Known, today: Date) ->
         Some(last) if d.ahead.is_some_and(|a| a < last) => "Your days off".to_string(),
         _ => section.title(d.kind).to_string(),
     };
-    let plainly = || {
-        let mark = if many { "- " } else { "" };
-        let said = d.shape.iter().filter(|s| !s.plain.is_empty());
-        let lines: Vec<String> = said.map(|s| format!("{mark}{}", s.plain)).collect();
-        lines.join(if many { "\n" } else { " " })
-    };
     let wrote = parts
         .iter()
         .filter(|p| matches!(p.section, Some(BriefSection::Schedule | BriefSection::Week)))
@@ -349,27 +385,20 @@ fn the_day(d: &BriefDigest, parts: &[BriefPart], around: &Known, today: Date) ->
     let held: Vec<&String> = sentences
         .iter()
         .filter(|s| fault(s, None, &known, around, d).is_none())
-        .take(if many { usize::MAX } else { DAY_SENTENCES })
+        .take(DAY_SENTENCES)
         .collect();
     // Half of it wrong is not worth mending.
-    let body = if held.is_empty()
-        || held.len() * 2 < sentences.len()
-        || (many && wrote.lines().count() < 2)
-    {
-        plainly()
+    let body = if many {
+        day_by_day(d, &wrote, &known, around, today)
+    } else if held.is_empty() || held.len() * 2 < sentences.len() {
+        let said = d.shape.iter().filter(|s| !s.plain.is_empty());
+        said.map(|s| s.plain.clone()).collect::<Vec<_>>().join(" ")
     } else {
         let said = held.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(" ");
-        let unsaid: Vec<&BriefShape> =
-            d.shape.iter().filter(|s| s.must && !says_it(&said, &s.fact)).collect();
-        let mark = if many { "- " } else { "" };
-        let mut lines: Vec<String> = unsaid.iter().map(|s| format!("{mark}{}", s.plain)).collect();
-        if many {
-            lines.extend(held.iter().map(|s| format!("- {s}")));
-            lines.join("\n")
-        } else {
-            lines.push(said);
-            lines.join(" ")
-        }
+        let unsaid = d.shape.iter().filter(|s| s.must && !says_it(&said, &s.fact));
+        let mut lines: Vec<String> = unsaid.map(|s| s.plain.clone()).collect();
+        lines.push(said);
+        lines.join(" ")
     };
     Some(BriefPart::new(Some(section), title, body))
 }
@@ -385,6 +414,75 @@ fn says_it(text: &str, fact: &str) -> bool {
     let wanted = hours(fact);
     let said = hours(text);
     !wanted.is_empty() && wanted.iter().all(|t| said.contains(t))
+}
+
+/// Whether a line about what `who` owes them has them owe it to `who`: "Tell Yesenia
+/// whether you can come", of a party they are giving.
+fn turns_it_round(line: &str, who: &str) -> bool {
+    let words: Vec<&str> =
+        line.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    if words.iter().any(|w| matches!(*w, "remind" | "reminder" | "nudge" | "chase" | "again")) {
+        return false;
+    }
+    let first = who.split_whitespace().next().unwrap_or_default().to_lowercase();
+    let to_them = |pair: &[&str]| {
+        matches!(pair[0], "tell" | "give" | "send" | "answer" | "show") && pair[1] == first
+    };
+    let starts = words.first().is_some_and(|w| matches!(*w, "send" | "answer" | "reply"));
+    let owed = ["needs your", "wants your", "waits for you", "waiting for your", "waiting on you"];
+    starts
+        || !first.is_empty() && words.windows(2).take(6).any(to_them)
+        || owed.iter().any(|w| line.contains(w))
+}
+
+/// The days of a brief about several, each in a line: as the model said it where that
+/// holds for that day, and as the app would where it does not or is missing.
+fn day_by_day(d: &BriefDigest, wrote: &str, known: &Known, around: &Known, today: Date) -> String {
+    let mut days: Vec<Option<Date>> = Vec::new();
+    for s in &d.shape {
+        if !days.contains(&s.day) {
+            days.push(s.day);
+        }
+    }
+    let lines: Vec<(String, String)> = wrote
+        .lines()
+        .map(|l| bare(l.trim()))
+        .filter(|l| !l.is_empty())
+        .map(|l| (plain(l).to_lowercase(), l.to_string()))
+        .collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut used = vec![false; lines.len()];
+    for day in days {
+        let mine: Vec<&BriefShape> = d.shape.iter().filter(|s| s.day == day).collect();
+        let at: HashSet<(i8, i8)> = mine.iter().flat_map(|s| hours(&s.fact)).collect();
+        let name = match day {
+            Some(day) if day == today && d.kind == BriefKind::Evening => "tonight".to_string(),
+            Some(day) => day.strftime("%A").to_string().to_lowercase(),
+            None => String::new(),
+        };
+        // Two Sundays in a week are told in their order.
+        let said = (0..lines.len())
+            .find(|&i| !used[i] && !name.is_empty() && lines[i].0.starts_with(&name))
+            .filter(|&i| {
+                used[i] = true;
+                let line = &lines[i].1;
+                hours(line).iter().all(|t| at.contains(t))
+                    && sentences(line).iter().all(|s| fault(s, None, known, around, d).is_none())
+            })
+            .map(|i| lines[i].1.clone());
+        let unsaid = |s: &&&BriefShape| match &said {
+            Some(line) => s.must && !says_it(line, &s.fact),
+            None => true,
+        };
+        out.extend(
+            mine.iter()
+                .filter(unsaid)
+                .filter(|s| !s.plain.is_empty())
+                .map(|s| format!("- {}", s.plain)),
+        );
+        out.extend(said.map(|line| format!("- {line}")));
+    }
+    out.join("\n")
 }
 
 /// The sentences of `body` that hold, in its own lines.
@@ -679,6 +777,70 @@ const NOT_YET: &[&str] = &[
     "can", "be", "nobody", "no", "whether", "after", "still",
 ];
 
+/// What in the facts says that somebody waits, or wants something.
+const WAITS: &[&str] =
+    &["wait", "waits", "waiting", "ask", "asks", "asked", "need", "needs", "want", "wants"];
+
+/// What says of somebody that they are a he, and what that they are a she.
+const HE: (&[&str], &[&str]) = (
+    &["he", "him", "his", "he's", "he'll", "himself"],
+    &[
+        "mr",
+        "husband",
+        "father",
+        "dad",
+        "daddy",
+        "papa",
+        "brother",
+        "son",
+        "uncle",
+        "nephew",
+        "grandfather",
+        "grandpa",
+        "grandson",
+        "boyfriend",
+        "boy",
+        "man",
+    ],
+);
+const SHE: (&[&str], &[&str]) = (
+    &["she", "her", "hers", "she's", "she'll", "herself"],
+    &[
+        "mrs",
+        "ms",
+        "miss",
+        "wife",
+        "mother",
+        "mom",
+        "mommy",
+        "mum",
+        "mama",
+        "amma",
+        "sister",
+        "daughter",
+        "aunt",
+        "auntie",
+        "niece",
+        "grandmother",
+        "grandma",
+        "granddaughter",
+        "girlfriend",
+        "girl",
+        "woman",
+    ],
+);
+
+/// Whether every "he" and "she" of `line` is one the facts give. A name gives none.
+fn gives_the_pronouns(line: &str, own: &Known, around: &Known) -> bool {
+    let said = words_of(line);
+    [HE, SHE].iter().all(|(pronouns, says_so)| {
+        let given = |w: &&str| own.words.contains(*w) || around.words.contains(*w);
+        !pronouns.iter().any(|w| said.contains(*w))
+            || pronouns.iter().any(|w| given(&w))
+            || says_so.iter().any(|w| given(&w))
+    })
+}
+
 /// What nobody wants to be told by whoever looks after them.
 const SCOLDS: &[&str] = &[
     "overdue by",
@@ -738,6 +900,32 @@ fn fault(
     }
     if d.day_kind == DayKind::Quiet && words::is_hard(&text) {
         return Some("it says why the day is a hard one");
+    }
+    if let Some(by) = entry.and_then(|e| e.by).filter(|by| *by < today) {
+        let due = format!("due {}", by.strftime("%A")).to_lowercase();
+        if lower.contains(&due) && !lower.contains(&format!("was {due}")) {
+            return Some("a day gone by, said as one to come");
+        }
+    }
+    if entry.is_some_and(|e| e.waits && turns_it_round(&lower, &e.who)) {
+        return Some("it turns round who waits for whom");
+    }
+    let somebody_waits = ["waiting on you", "waiting for you", "waits for you", "waits on you"];
+    if entry.is_some_and(|e| e.kind != EntryKind::Reply)
+        && somebody_waits.iter().any(|w| lower.contains(w))
+        && !WAITS.iter().any(|w| own.words.contains(*w))
+    {
+        return Some("it has somebody wait who does not");
+    }
+    if entry.is_some_and(|e| e.facts.iter().any(|f| f.starts_with(ON_THEIR_LIST)))
+        && ["nothing is on your list", "not on your list", "isn't on your list"]
+            .iter()
+            .any(|w| lower.contains(w))
+    {
+        return Some("it says nothing is on a list that has it");
+    }
+    if !gives_the_pronouns(&lower, own, around) {
+        return Some("a he or a she that nothing gives");
     }
     let said = hours(&text);
     if said.iter().any(|t| !own.hours.contains(t) && !around.hours.contains(t)) {
@@ -963,7 +1151,7 @@ mod tests {
     }
 
     fn finished(d: &BriefDigest, answer: &str) -> Parsed {
-        finish(d, parse(answer), false)
+        finish(&mut d.clone(), parse(answer), false)
     }
 
     fn body(p: &Parsed, section: Option<BriefSection>) -> String {
@@ -984,9 +1172,9 @@ mod tests {
         assert_eq!(p.headline, "Dana needs a yes or no on Wednesday");
         assert_eq!(
             body(&p, None),
-            "1. **Tell Dana the Joliet call can\u{2019}t be Wednesday at 3:30**: that time is taken.\n\
-             2. **Send the 4,200 load count** today, before the standup.\n\n\
-             3 more things are on your list."
+            "1. **Send the 4,200 load count** today, before the standup.\n\
+             2. **Tell Dana the Joliet call can\u{2019}t be Wednesday at 3:30**: that time is taken.\n\n\
+             3 more were left out of this brief."
         );
         assert_eq!(
             body(&p, Some(BriefSection::Schedule)),
@@ -1111,12 +1299,12 @@ mod tests {
             - [n1] **Antworte Ana**, sie wartet auf die Zahlen und braucht sie bis Mittag.\n\n\
             ## Dein Tag\n\nUm neun ist das Gespräch mit dem Team, danach ist der Tag frei und du \
             hast Zeit für die Vorlage.";
-        let kept = finish(&d, parse(answer), true);
+        let kept = finish(&mut d.clone(), parse(answer), true);
         assert_eq!(kept.headline, "Heute zuerst die Antwort an Ana.");
         assert!(kept.parts[0].body.contains("- **Antworte Ana**, sie wartet"), "{kept:?}");
         assert!(kept.spoken.contains("danach ist der Tag frei"), "{}", kept.spoken);
         // Nobody asked for another language: what holds is said, in English.
-        let kept = finish(&d, parse(answer), false);
+        let kept = finish(&mut d.clone(), parse(answer), false);
         assert!(!kept.parts[0].body.contains("wartet"), "{kept:?}");
     }
 
@@ -1125,10 +1313,90 @@ mod tests {
         let d = digest();
         let answer = "# Brief\n\n## A line of poetry\nHope is the thing with feathers.";
         let titles = |more| -> Vec<String> {
-            finish(&d, parse(answer), more).parts.into_iter().map(|x| x.title).collect()
+            finish(&mut d.clone(), parse(answer), more).parts.into_iter().map(|x| x.title).collect()
         };
         assert!(!titles(false).contains(&"A line of poetry".to_string()));
         assert!(titles(true).contains(&"A line of poetry".to_string()));
+    }
+
+    #[test]
+    fn who_waits_for_whom_is_never_turned_round() {
+        let mut d = digest();
+        let mut guest = BriefEntry::new(
+            EntryKind::Nudge,
+            "thread:9",
+            "Yesenia Ocampo has not answered: Kofi is 5",
+        );
+        (guest.id, guest.who, guest.waits) = ("n3".into(), "Yesenia Ocampo".into(), true);
+        guest.facts = vec!["They wrote: \u{201c}can your kiddo come on the 22nd?\u{201d}".into()];
+        d.needs = vec![guest];
+        let said = |line: &str| body(&finished(&d, &format!("# Brief\n\n- [n3] {line}")), None);
+        let plain = said("**Tell Yesenia Ocampo whether Kofi can come.** She needs your answer.");
+        assert!(plain.starts_with("1. **Yesenia Ocampo has not answered: Kofi is 5.**"), "{plain}");
+        let plain = said("**Kofi is 5.** Yesenia needs your yes or no.");
+        assert!(plain.starts_with("1. **Yesenia Ocampo has not answered"), "{plain}");
+        let kept = said("**Ask Yesenia Ocampo again** whether they can come on the 22nd.");
+        assert!(kept.starts_with("1. **Ask Yesenia Ocampo again**"), "{kept}");
+    }
+
+    #[test]
+    fn a_wait_a_pronoun_and_an_empty_list_need_a_fact() {
+        let mut d = digest();
+        let mut task = BriefEntry::new(EntryKind::Task, "task:9", "Close Owen (offer dies Friday)");
+        task.id = "n3".into();
+        task.facts = vec!["Due Friday, November 20.".into()];
+        let mut gift = BriefEntry::new(EntryKind::Occasion, "day:9", "Theo\u{2019}s birthday");
+        gift.id = "n4".into();
+        gift.facts = vec![format!("{ON_THEIR_LIST}Get Theo something, due Thursday")];
+        d.needs = vec![task, gift];
+        let said = |line: &str| body(&finished(&d, &format!("# Brief\n\n- {line}")), None);
+        let plain = said("[n3] **Close Owen by Friday.** Owen is waiting on you for a yes.");
+        assert!(!plain.contains("waiting on you"), "{plain}");
+        let plain = said("[n3] **Close Owen by Friday.** He is the one to call.");
+        assert!(!plain.contains("He is"), "{plain}");
+        let kept = said("[n3] **Close Owen by Friday**, before the offer dies.");
+        assert!(kept.contains("**Close Owen by Friday**, before"), "{kept}");
+        let plain = said("[n4] **Get Theo something.** Nothing is on your list for it yet.");
+        assert!(!plain.contains("Nothing is on your list"), "{plain}");
+        // Whoever is a brother is a he.
+        d.needs[0].facts.push("Owen is: Brother.".into());
+        let said = |line: &str| body(&finished(&d, &format!("# Brief\n\n- {line}")), None);
+        let kept = said("[n3] **Close Owen by Friday.** He is the one to call.");
+        assert!(kept.contains("He is the one to call"), "{kept}");
+    }
+
+    #[test]
+    fn each_of_several_days_is_told_with_its_own_hours() {
+        let mut d = digest();
+        (d.kind, d.off_until) = (BriefKind::Evening, Some(date(2026, 11, 19)));
+        d.ahead = Some(date(2026, 11, 18));
+        let on = |day: i8, fact: &str, plain: &str| BriefShape {
+            day: Some(date(2026, 11, day)),
+            fact: fact.into(),
+            plain: plain.into(),
+            must: false,
+        };
+        d.shape = vec![
+            on(
+                17,
+                "Tonight: 5:00 pm to 10:00 pm, Dinner service",
+                "Tonight: dinner service from 5 pm.",
+            ),
+            on(18, "Wednesday: 11:20 am, dentist", "**Wednesday.** Dentist at 11:20 am."),
+            on(19, "Thursday: nothing is fixed; the day is open", "**Thursday.** The day is open."),
+        ];
+        let p = finished(
+            &d,
+            "# Two days off\n\n## Your days off {schedule}\n\
+             - **Wednesday:** dentist at 11:20, then nothing.\n\
+             - **Thursday:** dinner service from 5:00 to 10:00 pm.\n",
+        );
+        assert_eq!(
+            body(&p, Some(BriefSection::Schedule)),
+            "- Tonight: dinner service from 5 pm.\n\
+             - **Wednesday:** dentist at 11:20, then nothing.\n\
+             - **Thursday.** The day is open."
+        );
     }
 
     #[test]

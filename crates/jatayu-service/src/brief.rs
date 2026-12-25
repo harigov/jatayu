@@ -211,7 +211,7 @@ pub(crate) fn prompt(spec: &BriefSpec, extra: &str, digest: &BriefDigest) -> Str
 /// it was written from, and held to what that digest knows. `extra` is the person's
 /// own paragraph. `None` when the model wrote nothing a person could read.
 pub(crate) fn keep(
-    digest: BriefDigest,
+    mut digest: BriefDigest,
     text: &str,
     extra: &str,
     now: jiff::Timestamp,
@@ -222,7 +222,7 @@ pub(crate) fn keep(
     }
     let parsed = match digest.kind {
         BriefKind::Podcast => parsed,
-        _ => jatayu_assistant::brief::finish(&digest, parsed, !extra.trim().is_empty()),
+        _ => jatayu_assistant::brief::finish(&mut digest, parsed, !extra.trim().is_empty()),
     };
     let day = digest.day.unwrap_or_else(|| now.to_zoned(jiff::tz::TimeZone::UTC).date());
     // A podcast's spoken half is a script, said by its speakers; what a call

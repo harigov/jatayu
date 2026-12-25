@@ -89,6 +89,12 @@ pub struct BriefEntry {
     /// What they wrote, where that says it best.
     #[serde(skip)]
     pub quote: String,
+    /// It cannot be left out, whatever the model would pick.
+    #[serde(skip)]
+    pub must: bool,
+    /// It is somebody else's to do, and they wait for it.
+    #[serde(skip)]
+    pub waits: bool,
 }
 
 impl BriefEntry {
@@ -108,6 +114,8 @@ impl BriefEntry {
             link: None,
             facts: Vec::new(),
             quote: String::new(),
+            must: false,
+            waits: false,
         }
     }
 }

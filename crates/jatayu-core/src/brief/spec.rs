@@ -751,8 +751,8 @@ pub struct BriefDigest {
     /// The last of the days off a brief on the evening before them is about. `None`
     /// for every other brief.
     pub off_until: Option<Date>,
-    /// What needs them, the most pressing first. Chosen in code, and worded by the
-    /// model.
+    /// What needs them, the most important first. The app ranks the list, and the model
+    /// picks from it and words what it picked; until it has, this is the app's own pick.
     pub needs: Vec<BriefEntry>,
     /// What is worth doing with no deadline of its own: an occasion to start on,
     /// somebody to call.
@@ -763,6 +763,9 @@ pub struct BriefDigest {
     /// What comes right after those, which the app names in one line.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<BriefEntry>,
+    /// The rest of the list, in the app's order, while the model may still pick from it.
+    #[serde(skip)]
+    pub more: Vec<BriefEntry>,
     /// How much more is on their list than the brief says.
     pub left_out: u32,
     /// The shape of the day, or of each day the brief is about. Read by the model and

@@ -90,7 +90,20 @@ fn in_text(text: &str, written: Date, zone: &TimeZone) -> Vec<OwnHold> {
         for n in &named {
             let Some(from) = n.from.filter(|_| n.clock == OnClock::Unsaid) else { continue };
             let sentence = n.sentence.to_lowercase();
-            let leave = words::is_leaving(&sentence);
+            // "Mass at 9:30, leave the house at 9:00": one of the two is when to go.
+            let here = clause(n).to_lowercase();
+            let leaves = |o: &&times::Named| {
+                o.sentence == n.sentence
+                    && o.from != n.from
+                    && clause(o) != clause(n)
+                    && words::is_leaving(&clause(o).to_lowercase())
+            };
+            let elsewhere = !words::is_leaving(&here) && named.iter().any(|o| leaves(&o));
+            // When they are back is the end of having left, and nothing of its own.
+            if elsewhere && says_back(&here) {
+                continue;
+            }
+            let leave = words::is_leaving(&sentence) && !elsewhere;
             if turned_down(n) || words::is_open(&sentence) || (!leave && is_deadline(n)) {
                 continue;
             }
@@ -109,7 +122,14 @@ fn in_text(text: &str, written: Date, zone: &TimeZone) -> Vec<OwnHold> {
                 .max();
             let end = match n.until.and_then(|until| at(n.day, until)).filter(|t| *t > start) {
                 Some(end) => end,
-                None if leave => later.map_or(start + AWAY, |t| t.max(start + AWAY)),
+                None if leave => {
+                    let back = named
+                        .iter()
+                        .filter(|o| o.sentence == n.sentence && o.day == n.day)
+                        .filter(|o| says_back(&clause(o).to_lowercase()))
+                        .find_map(|o| at(o.day, o.from?).filter(|t| *t > start));
+                    back.unwrap_or_else(|| later.map_or(start + AWAY, |t| t.max(start + AWAY)))
+                }
                 None => start + LASTS,
             };
             out.push(OwnHold {
@@ -144,6 +164,20 @@ fn is_deadline(named: &times::Named) -> bool {
 /// is away" does not: it is why they go.
 fn turned_down(named: &times::Named) -> bool {
     times::Named { sentence: clause(named), ..named.clone() }.turned_down()
+}
+
+/// "Wednesday afternoon", with no hour given.
+fn is_part_of_a_day(named: &times::Named) -> bool {
+    let sentence = named.sentence.to_lowercase();
+    sentence.split(&named.words.to_lowercase()).skip(1).any(|after| {
+        let next = after.split(|c: char| !c.is_alphabetic()).find(|w| !w.is_empty());
+        matches!(next, Some("morning" | "afternoon" | "evening" | "night"))
+    })
+}
+
+/// Whether a part of a sentence, in lower case, is about being back.
+fn says_back(part: &str) -> bool {
+    part.split(|c: char| !c.is_alphabetic()).any(|w| w == "back")
 }
 
 /// The part of the sentence that has the time in it.
@@ -195,7 +229,15 @@ impl Kept {
             schedule.add_event(event, feeds.contains(&event.calendar_id), false, own);
         }
         for hold in holds {
-            schedule.add_own((!hold.quiet).then_some(hold.line.as_str()), hold.start, hold.end);
+            // They leave for what is next on the calendar, which is what they are asked
+            // about, and not in its way.
+            let next = events
+                .iter()
+                .filter(|e| hold.leave && !e.all_day && e.start > hold.start)
+                .map(|e| e.start)
+                .min();
+            let end = next.map_or(hold.end, |next| next.min(hold.end));
+            schedule.add_own((!hold.quiet).then_some(hold.line.as_str()), hold.start, end);
         }
         Some(Kept { schedule, today, zone: zone.clone() })
     }
@@ -206,7 +248,7 @@ impl Kept {
         const MOST: usize = 4;
         times::named(text, at.to_zoned(self.zone.clone()).date())
             .iter()
-            .filter(|n| n.from.is_some() && n.day >= self.today)
+            .filter(|n| n.day >= self.today && (n.from.is_some() || is_part_of_a_day(n)))
             .filter_map(|n| self.schedule.look_up(n, &self.zone))
             .take(MOST)
             .collect()
@@ -251,6 +293,21 @@ mod tests {
                 (18, "15:30".into(), "16:30".into(), false, true),
                 (18, "15:00".into(), "17:00".into(), true, true)
             ]
+        );
+    }
+
+    #[test]
+    fn only_the_time_beside_the_leaving_is_one_to_leave_at() {
+        assert_eq!(
+            read("Sunday 22: Mass at 9:30 at St. Isabel's, leave the house at 9:00."),
+            [
+                (22, "09:30".into(), "10:30".into(), false, false),
+                (22, "09:00".into(), "11:00".into(), true, false)
+            ]
+        );
+        assert_eq!(
+            read("Saturday: leave the school at 7:15, back about 4:30."),
+            [(14, "07:15".into(), "16:30".into(), true, false)]
         );
     }
 

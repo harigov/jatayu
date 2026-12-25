@@ -56,7 +56,9 @@ import type {
   BodyCheckinId,
   BodyComposition,
   BodyEstimate,
+  BriefBook,
   BriefKind,
+  BriefTap,
   Calendar,
   CalendarEvent,
   CalendarId,
@@ -185,6 +187,7 @@ import type {
   Heartbeat,
   HeldReminder,
   HelperView,
+  HouseRules,
   HouseholdRegistrations,
   IllustrationMarkup,
   ImageResult,
@@ -716,6 +719,7 @@ export interface Commands {
     result: Op[]
   }
   boards: { args: Record<string, never>; result: Boards }
+  briefBook: { args: Record<string, never>; result: BriefBook }
   briefs: { args: { kind?: BriefKind | null; limit?: number | null }; result: RoutineRun[] }
   calendarProviders: { args: Record<string, never>; result: ProviderInfo[] }
   cancelAppleImport: { args: Record<string, never>; result: boolean }
@@ -1522,6 +1526,7 @@ export interface Commands {
   saveHealthKeys: { args: { fdcKey: string }; result: void }
   saveHealthSettings: { args: { settings: HealthSettings }; result: void }
   saveHealthSource: { args: { source: HealthSource }; result: HealthSource }
+  saveHouseRules: { args: { rules: HouseRules }; result: BriefBook }
   saveItem: { args: { item: Item }; result: void }
   saveItems: { args: { items: Item[] }; result: void }
   saveJournal: { args: { journal: Journal }; result: void }
@@ -1773,6 +1778,7 @@ export interface Commands {
   syncStatus: { args: Record<string, never>; result: MailSyncProgress[] }
   takePracticeOffers: { args: { id: PracticeItemId; offers: number[] }; result: PracticeItem }
   talkStats: { args: { noteId: NoteId }; result: TalkStats | null }
+  tapBrief: { args: { tap: BriefTap }; result: BriefBook }
   taskStats: { args: Record<string, never>; result: TaskStats }
   taskTags: { args: Record<string, never>; result: TagCount[] }
   testPush: { args: { id?: string }; result: number }
@@ -1902,6 +1908,7 @@ export const COMMAND_NAMES = {
   benchmarkSpeechModel: 'benchmark_speech_model',
   blockSenders: 'block_senders',
   boards: 'boards',
+  briefBook: 'brief_book',
   briefs: 'briefs',
   calendarProviders: 'calendar_providers',
   cancelAppleImport: 'cancel_apple_import',
@@ -2438,6 +2445,7 @@ export const COMMAND_NAMES = {
   saveHealthKeys: 'save_health_keys',
   saveHealthSettings: 'save_health_settings',
   saveHealthSource: 'save_health_source',
+  saveHouseRules: 'save_house_rules',
   saveItem: 'save_item',
   saveItems: 'save_items',
   saveJournal: 'save_journal',
@@ -2584,6 +2592,7 @@ export const COMMAND_NAMES = {
   syncStatus: 'sync_status',
   takePracticeOffers: 'take_practice_offers',
   talkStats: 'talk_stats',
+  tapBrief: 'tap_brief',
   taskStats: 'task_stats',
   taskTags: 'task_tags',
   testPush: 'test_push',
@@ -2711,6 +2720,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'benchmark_speech_model',
   'block_senders',
   'boards',
+  'brief_book',
   'briefs',
   'calendar_providers',
   'cancel_apple_import',
@@ -3247,6 +3257,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_health_keys',
   'save_health_settings',
   'save_health_source',
+  'save_house_rules',
   'save_item',
   'save_items',
   'save_journal',
@@ -3392,6 +3403,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'sync_status',
   'take_practice_offers',
   'talk_stats',
+  'tap_brief',
   'task_stats',
   'task_tags',
   'test_push',
@@ -3760,6 +3772,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_health_keys',
   'save_health_settings',
   'save_health_source',
+  'save_house_rules',
   'save_item',
   'save_items',
   'save_journal',
@@ -3871,6 +3884,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'sync_due_calendars',
   'sync_health_source',
   'take_practice_offers',
+  'tap_brief',
   'test_push',
   'think_now',
   'touch',
@@ -4162,6 +4176,7 @@ export const CHANGE_KINDS = {
   save_health_keys: 'settings',
   save_health_settings: 'settings',
   save_health_source: 'healthSource',
+  save_house_rules: 'settings',
   save_item: 'item',
   save_items: 'item',
   save_journal: 'journal',
@@ -4265,6 +4280,7 @@ export const CHANGE_KINDS = {
   sync_due_calendars: 'event',
   sync_health_source: 'healthSample',
   take_practice_offers: 'practiceItem',
+  tap_brief: 'settings',
   think_now: 'routineRun',
   trash: 'thread',
   trash_files: 'file',

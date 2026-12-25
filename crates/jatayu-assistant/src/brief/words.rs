@@ -204,6 +204,64 @@ pub(super) fn is_an_answer(title: &str) -> bool {
     ) || says(title, &["get back to"])
 }
 
+/// Whether a task is to get something out of `who`: it is not theirs to do. Getting the
+/// children out of school is.
+pub(super) fn is_a_chase(title: &str, who: &str) -> bool {
+    let words = spaced(title);
+    let first = words.split(' ').next().unwrap_or_default();
+    let name = who.split_whitespace().next().unwrap_or_default().to_lowercase();
+    matches!(first, "chase" | "remind" | "nudge" | "waiting")
+        || first == "get"
+            && !name.is_empty()
+            && format!("{words} ").contains(&format!(" out of {name} "))
+}
+
+/// Whether the note on a task says that they asked somebody for it: "Asked Thursday". It
+/// does not when they were asked: "Asked by Brenda".
+pub(super) fn was_asked_for(note: &str) -> bool {
+    note.split(['.', '\n', ';']).any(|sentence| {
+        let said = spaced(sentence);
+        let mut words = said.split(' ').filter(|w| !w.is_empty());
+        words.next() == Some("asked")
+            && !matches!(words.next(), Some("by" | "me" | "to" | "for" | "if" | "whether"))
+    })
+}
+
+/// Whether mail from a stranger is after a password or a fee, as a fraud is and a brief is
+/// not the place to look into.
+pub(super) fn wants_too_much(text: &str) -> bool {
+    says(
+        text,
+        &[
+            "password",
+            "processing fee",
+            "gift card",
+            "gift cards",
+            "wire transfer",
+            "verify your account",
+            "verify your identity",
+            "confirm your account",
+            "social security number",
+        ],
+    )
+}
+
+/// Whether a task is to get something to somebody, or to tell them.
+pub(super) fn is_theirs_to_do(title: &str) -> bool {
+    let first = title.split_whitespace().next().unwrap_or_default().to_lowercase();
+    is_an_answer(title)
+        || matches!(first.as_str(), "send" | "sign" | "pay" | "call" | "decide" | "share" | "show")
+}
+
+/// Whether whoever wrote `text` takes back what they asked: "Never mind, Ravi has it".
+/// "Disregard this if you have paid" takes nothing back.
+pub(super) fn is_taken_back(text: &str) -> bool {
+    let start = spaced(&text.chars().take(80).collect::<String>());
+    ["never mind", "nevermind", "nvm", "scratch that", "disregard my", "ignore my last"]
+        .iter()
+        .any(|w| format!(" {start} ").contains(&format!(" {w} ")))
+}
+
 /// A meeting that is there every week, by what it is called.
 pub(super) fn is_usual(title: &str) -> bool {
     says(
@@ -454,6 +512,8 @@ pub(super) fn is_settled(text: &str) -> bool {
 /// Areas, projects and cards that are about work.
 const WORK: &[&str] = &[
     "work",
+    "payroll",
+    "hiring",
     "job",
     "business",
     "career",
@@ -709,5 +769,33 @@ mod tests {
         assert!(is_family("Sister") && !is_family("Business partner"));
         assert_eq!(fixed_festival("new year's eve").map(|f| (f.1, f.2)), Some((12, 31)));
         assert_eq!(fixed_festival("Diwali"), None);
+    }
+
+    #[test]
+    fn a_task_to_get_something_out_of_somebody_is_a_chase() {
+        assert!(is_a_chase("Get the lane numbers out of Terrence", "Terrence Boyle"));
+        assert!(is_a_chase("Chase the plumber", ""));
+        assert!(!is_a_chase("Get the kids out of school at 2", ""));
+        assert!(!is_a_chase("Get Kofi out of daycare early", "Kofi Mensah"));
+    }
+
+    #[test]
+    fn a_note_says_who_was_asked() {
+        assert!(was_asked_for("Asked Thursday 12th. He said tonight on Monday's call."));
+        assert!(!was_asked_for("Asked by Brenda to have it ready."));
+        assert!(!was_asked_for("Brenda asked on Thursday."));
+    }
+
+    #[test]
+    fn a_stranger_after_a_password_or_a_fee_is_known_for_it() {
+        assert!(wants_too_much("Sign in with your work email password to review the document"));
+        assert!(wants_too_much("A one time processing fee of $49.99 secures your spot"));
+        assert!(!wants_too_much("Could you sign the permission slip by Friday?"));
+    }
+
+    #[test]
+    fn only_what_they_asked_is_taken_back() {
+        assert!(is_taken_back("Never mind, Ravi already got the room."));
+        assert!(!is_taken_back("Please disregard this if you have paid. It is due Friday."));
     }
 }

@@ -360,16 +360,23 @@ fn what_comes_after_the_first_few_is_named_and_the_rest_is_counted() {
     for title in list {
         home.task(title, due);
     }
-    let d = home.brief(BriefKind::Morning, due, 7);
+    let mut d = home.brief(BriefKind::Morning, due, 7);
     assert_eq!((d.needs.len(), d.next.len(), d.left_out), (5, 4, 2), "{:?}", titles(&d.next));
-    // Each is worded in a few words, and the app joins them in one line.
-    assert!(d.to_markdown().contains(&format!("[a1] {}", d.next[0].title)));
-    let answer = "# Five for today\n\n- [a1] **Sharpen** the kitchen knives\n";
-    let said = finish(&d, parse(answer), false).parts[0].body.clone();
+    // The model has all of it in front of it, and what it picks comes first, in its order.
+    let (last, sixth) = (d.more.last().unwrap().clone(), d.next[0].clone());
+    assert!(d.to_markdown().contains(&format!("[{}] {}", last.id, last.title)));
+    let picks: Vec<String> = [&last, &d.needs[0], &d.needs[1], &d.needs[2], &d.needs[3], &sixth]
+        .iter()
+        .map(|e| format!("- [{}] {}", e.id, e.title))
+        .collect();
+    let answer = format!("# Five for today\n\n{}\n", picks.join("\n"));
+    let first = d.needs[0].title.clone();
+    let said = finish(&mut d, parse(&answer), false).parts[0].body.clone();
+    assert_eq!((&d.needs[0].title, &d.needs[1].title), (&last.title, &first));
     let after = said.lines().find(|l| l.starts_with("After those: ")).expect("what comes after");
-    assert!(after.starts_with("After those: Sharpen the kitchen knives; "), "{after}");
-    assert!(after.contains(&d.next[1].title) && after.ends_with('.'), "{after}");
-    assert!(said.ends_with("2 more things are on your list."), "{said}");
+    assert!(after.starts_with(&format!("After those: {}; ", sixth.title)), "{after}");
+    assert!(after.ends_with('.') && d.more.is_empty() && d.next.len() == 4, "{after}");
+    assert!(said.ends_with("2 more were left out of this brief."), "{said}");
     let quiet = BriefTap::Quiet { day: due, on: true };
     home.vault.tap_brief(quiet, due).unwrap();
     assert!(home.brief(BriefKind::Morning, due, 7).next.is_empty());
@@ -590,4 +597,73 @@ fn a_free_morning_is_not_offered_over_an_hour_they_set_aside() {
     block.title = "The long run".into();
     home.vault.save_block(&block).unwrap();
     assert_eq!(when(), "When: Saturday afternoon is open.");
+}
+
+#[test]
+fn what_has_to_be_said_is_said_whatever_was_picked() {
+    let home = Home::new();
+    let today = date(2026, 11, 17);
+    home.task("Send the visa application", today);
+    for n in 1..=9 {
+        home.task(&format!("Errand number {n}"), date(2026, 11, 18));
+    }
+    let mut d = home.brief(BriefKind::Morning, today, 7);
+    let visa = d.needs.iter().find(|e| e.title.contains("visa")).unwrap().clone();
+    assert!(visa.must && d.to_markdown().contains("(MUST)"));
+    let others: Vec<String> = d
+        .needs
+        .iter()
+        .chain(&d.next)
+        .chain(&d.more)
+        .filter(|e| e.id != visa.id)
+        .map(|e| format!("- [{}] {}", e.id, e.title))
+        .collect();
+    let answer = format!("# Errands\n\n{}\n", others.join("\n"));
+    let said = finish(&mut d, parse(&answer), false).parts[0].body.clone();
+    assert!(said.contains("After those: Send the visa application"), "{said}");
+}
+
+#[test]
+fn what_was_taken_back_or_comes_from_a_likeness_of_their_firm_is_not_on_the_list() {
+    let home = Home::new();
+    let inbox = home.account("me@ridgefreight.example");
+    let me = || (vec![Address::bare("me@ridgefreight.example")], Vec::new());
+    let on = date(2026, 11, 16);
+    let from = |name: &str, address: &str| Address::new(name, address);
+    let mail =
+        |who: Address, subject: &str, text: &str| home.mail(&inbox, who, me(), (subject, text), on);
+    let follow_ups = vec![
+        mail(
+            from("Jas Ortega", "jas@ridgefreight.example"),
+            "A room for Monday?",
+            "Never mind, Ravi already has one. Could you please come to this one?",
+        ),
+        mail(
+            from("Walt Brann", "walt.brann@ridgefreight-mail.example"),
+            "Are you available",
+            "Could you please buy five gift cards for me by noon tomorrow?",
+        ),
+        mail(
+            from("Ines Dahl", "ines@ridgefreight.example"),
+            "The payback page",
+            "Could you please tell me which figure to print?",
+        ),
+    ];
+    let extras = Extras { mail_accounts: vec![inbox.account_id], follow_ups, ..Default::default() };
+    let now = date(2026, 11, 17).at(7, 0, 0, 0).in_tz("UTC").unwrap();
+    let d = digest(&home.vault, &BriefSpec::new(BriefKind::Morning), &now, extras).unwrap();
+    assert_eq!(titles(&d.needs), ["Answer Ines Dahl: The payback page"]);
+    assert!(d.next.is_empty() && d.more.is_empty() && d.left_out == 0);
+}
+
+#[test]
+fn what_somebody_else_owes_is_told_as_waiting() {
+    let home = Home::new();
+    home.person("Terrence Oakes", &[("relationship", "Reports to me")], None);
+    let mut task = home.task("Terrence: throughput by shift", date(2026, 11, 17));
+    task.tags = vec!["waiting".into()];
+    home.vault.save_task(&task).unwrap();
+    let d = home.brief(BriefKind::Morning, date(2026, 11, 17), 7);
+    assert_eq!(titles(&d.needs), ["Waiting for Terrence: throughput by shift"]);
+    assert!(d.needs[0].waits && d.to_markdown().contains("WAITING: Terrence Oakes has to do this"));
 }

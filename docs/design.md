@@ -2925,29 +2925,35 @@ write rather than a network trace to capture.
 
 ### What a brief says
 
-A brief is chosen in code and worded by the model. `jatayu_assistant::brief`
-makes one list of everything that is owed or due, from mail, tasks and notes,
-for work and home alike, with what belongs together as one entry. It takes the
-few that cannot be missed, one or two things worth doing (an occasion to start
-on, somebody to call and a free evening for it), and the shape of the day:
-what is fixed, when to leave, what clashes. A small model asked to pick from
-forty lines picks the loudest; a written rule can be read, argued with and
-changed.
+The application gathers and ranks, the model picks and words, and the
+application checks. `jatayu_assistant::brief` makes one list of everything that
+is owed or due, from mail, tasks and notes, for work and home alike, with what
+belongs together as one entry. Beside it go one or two things worth doing (an
+occasion to start on, somebody to call and a free evening for it), and the shape
+of the day: what is fixed, when to leave, what clashes.
 
-The few come first, the next few are named in one line under them ("After
-those: ..."), and the rest are only counted, so nothing that nearly made the
-list is out of sight. What somebody else waits for goes before a small thing of
-their own due the same day; what has let a week go by without them goes after
-both. A last day in a letter sent to everybody (a permission slip, an enrolment)
-is on the list too, if the sender is known and the matter is one with weight:
-nobody asked them by name, and it still lapses.
+The list is ranked by rules that can be read and argued with: first what cannot
+be undone if it is missed, then somebody close who waits, then by date. A thing
+of the first kind is marked, and is in the brief whatever the model does. For
+the rest the rules are a fair guess and no more, since a rule sees a date and
+not what it would cost. So the model is given the first twenty, picks the four
+or five to write out, and names a few more in one line ("After those: ..."). The
+others are counted, so nothing that nearly made it is out of sight. The first
+version left the choosing to the rules alone, and both small models then led
+with the wrong thing more often than before.
 
-The model gets those entries, each with its facts and a tag, and writes a line
-for each. `brief::check` then reads every line against its entry. One that
-gives a time, a day, a figure or a name nothing says, that calls something
-done which is not, that offers time that is taken, or that scolds, is replaced
-by the app's own plain words. So a weaker model makes a plainer brief, not a
-wrong one, and whatever was chosen is always said.
+What somebody else waits for goes before a small thing of their own due the same
+day; what has let a week go by without them goes after both. A last day in a
+letter sent to everybody (a permission slip, an enrolment) is on the list too, if
+the sender is known and the matter is one with weight: nobody asked them by name,
+and it still lapses.
+
+Each entry has its facts and a tag, and the model writes a line for each it
+picks. `brief::check` then reads every line against its entry. One that gives a
+time, a day, a figure or a name nothing says, that calls something done which is
+not, that turns round who waits for whom, that offers time that is taken, or that
+scolds, is replaced by the app's own plain words. What it cannot see is a line
+that has every fact right and still draws the wrong conclusion from them.
 
 **The kind of day decides what may be in it.** On a day off, work appears only
 if it cannot wait for the next working day; the brief of the evening before is
