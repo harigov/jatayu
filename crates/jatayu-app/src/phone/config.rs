@@ -430,7 +430,9 @@ mod tests {
                     "held": [],
                 },
                 "calendars": { "chosen": [], "last": outcome },
-                "contacts": { "on": false, "sent": null, "count": 0, "last": outcome },
+                "contacts": {
+                    "on": false, "sent": null, "count": 0, "cleared": 0, "last": outcome,
+                },
             })
         );
     }
