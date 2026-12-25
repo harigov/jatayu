@@ -28,6 +28,10 @@ has asked. What still refuses the second way: Reddit, Quora, the Wall Street
 Journal, the New York Times, Reuters, the Economist, Yelp, Tripadvisor,
 Glassdoor, and Amazon, which asks for a click first.
 
+The 31 were opened by an extension in an ordinary Chrome, signed out. Later the
+same day Reuters and the New York Times put a check in front of a profile made
+that minute, so a browser somebody really uses is what they want to see.
+
 ## Decisions
 
 - **Nothing is disguised.** No made-up user agent, no hiding
