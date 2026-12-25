@@ -119,6 +119,23 @@ pub struct FetchError {
     pub hints: Hints,
 }
 
+/// A [`FetchError`] with the status the site answered with, for the two
+/// callers that act differently on an address that is definitely gone: they
+/// ask where the feed went, and must not have to read the sentence to know.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failed {
+    pub error: FetchError,
+    /// `None` when the failure was not the site's answer: offline, a timeout,
+    /// an address that was not asked.
+    pub status: Option<u16>,
+}
+
+impl From<FetchError> for Failed {
+    fn from(error: FetchError) -> Self {
+        Self { error, status: None }
+    }
+}
+
 fn fail(message: impl Into<String>) -> FetchError {
     FetchError { message: message.into(), hints: Hints::default() }
 }
@@ -140,6 +157,11 @@ pub enum Reach {
 /// [`Reach::Typed`] for a source the person added and [`Reach::Outside`] for
 /// one the assistant did.
 pub async fn feed(url: &str, state: &FetchState, reach: Reach) -> Result<Fetched, FetchError> {
+    feed_or_why(url, state, reach).await.map_err(|failed| failed.error)
+}
+
+/// [`feed`], saying which status a refusal came with.
+pub async fn feed_or_why(url: &str, state: &FetchState, reach: Reach) -> Result<Fetched, Failed> {
     let address = web_address(url).map_err(fail)?;
     let mut request = get(address, reach)?.header(ACCEPT, FEED_ACCEPT);
     // What the last answer said identifies it, so the server can say "same
@@ -156,7 +178,7 @@ pub async fn feed(url: &str, state: &FetchState, reach: Reach) -> Result<Fetched
     if response.status() == StatusCode::NOT_MODIFIED {
         return Ok(Fetched::NotModified { hints: cache_hints(response.headers()) });
     }
-    let response = succeeded(response)?;
+    let response = succeeded_or_why(response)?;
     let headers = response.headers().clone();
     let final_url = response.url().to_string();
     let bytes = read(response, MAX_FEED_BYTES).await?;
@@ -186,8 +208,13 @@ pub async fn json(url: &str) -> Result<Vec<u8>, FetchError> {
 /// with no more trust than the page itself had -- see [`get`] -- so a page on
 /// the internet cannot send this to an address on the inside.
 pub async fn discover(url: &str) -> Result<Vec<FoundFeed>, String> {
-    let address = web_address(url)?;
-    let page = get_page(address, Reach::Typed).await.map_err(|e| e.message)?;
+    discover_or_why(url).await.map_err(|failed| failed.error.message)
+}
+
+/// [`discover`], saying which status a refusal came with.
+pub async fn discover_or_why(url: &str) -> Result<Vec<FoundFeed>, Failed> {
+    let address = web_address(url).map_err(fail)?;
+    let page = get_page_or_why(address, Reach::Typed).await?;
     // Where the page actually was, after redirects: a typed address that
     // redirected to somebody else's server does not make that server's
     // advertisements the person's own.
@@ -225,6 +252,16 @@ const ADVERTISED_READ: usize = 4;
 /// allowed to be fetched must not be offered to be saved and fetched later.
 async fn confirm_feeds(mut found: Vec<FoundFeed>, inside: bool) -> Vec<FoundFeed> {
     found.retain(|feed| inside || !on_own_network(&feed.url));
+    let answered = read_feeds(&found, inside).await;
+    if answered.iter().all(Option::is_none) {
+        return found;
+    }
+    answered.into_iter().flatten().collect()
+}
+
+/// The first few of `found`, each read and named by its own `<title>`, or
+/// `None` where it did not answer with a feed in time.
+async fn read_feeds(found: &[FoundFeed], inside: bool) -> Vec<Option<FoundFeed>> {
     let asks = found.iter().take(ADVERTISED_READ).map(|feed| async move {
         let address = web_address(&feed.url).ok()?;
         let page = tokio::time::timeout(GUESS_BUDGET, get_page(address, reach_of(inside)))
@@ -235,11 +272,31 @@ async fn confirm_feeds(mut found: Vec<FoundFeed>, inside: bool) -> Vec<FoundFeed
         let title = if parsed.title.trim().is_empty() { feed.title.clone() } else { parsed.title };
         Some(FoundFeed { url: feed.url.clone(), title })
     });
-    let answered: Vec<Option<FoundFeed>> = join_all(asks).await;
-    if answered.iter().all(Option::is_none) {
-        return found;
+    join_all(asks).await
+}
+
+/// The feeds the page at `url` advertises, for finding where a feed went:
+/// `url` came from a directory, or is somewhere a followed feed used to be,
+/// so the page and everything it names are asked as a stranger's
+/// ([`Reach::Outside`]), whoever chose the original address. Unlike
+/// [`discover`] only feeds that answered and parsed are returned, since what
+/// comes back is saved without anybody looking at it.
+pub async fn advertised_at(url: &str) -> Vec<FoundFeed> {
+    let Ok(address) = web_address(url) else { return Vec::new() };
+    let asked = tokio::time::timeout(GUESS_BUDGET, get_page(address, Reach::Outside)).await;
+    let Ok(Ok(page)) = asked else { return Vec::new() };
+    if !page.is_html() {
+        return Vec::new();
     }
-    answered.into_iter().flatten().collect()
+    let mut found = discover::feed_links(&String::from_utf8_lossy(&page.bytes), &page.url);
+    found.retain(|feed| !on_own_network(&feed.url));
+    read_feeds(&found, false).await.into_iter().flatten().collect()
+}
+
+/// The feeds at the usual paths on `url`'s site, asked as
+/// [`advertised_at`] asks.
+pub async fn usual_at(url: &str) -> Vec<FoundFeed> {
+    guess_feeds(url, false).await
 }
 
 /// The usual paths for a feed on a site whose page advertises none, in the
@@ -421,8 +478,12 @@ impl Page {
 }
 
 async fn get_page(address: Url, reach: Reach) -> Result<Page, FetchError> {
+    get_page_or_why(address, reach).await.map_err(|failed| failed.error)
+}
+
+async fn get_page_or_why(address: Url, reach: Reach) -> Result<Page, Failed> {
     let response = send(get(address, reach)?.header(ACCEPT, PAGE_ACCEPT)).await?;
-    let response = succeeded(response)?;
+    let response = succeeded_or_why(response)?;
     let url = response.url().to_string();
     let content_type = content_type(response.headers());
     let bytes = read(response, MAX_FEED_BYTES).await?;
@@ -486,6 +547,12 @@ async fn send(request: reqwest::RequestBuilder) -> Result<reqwest::Response, Fet
     request.send().await.map_err(|e| fail(describe(&e)))
 }
 
+/// [`succeeded`], keeping the status of a refusal.
+fn succeeded_or_why(response: reqwest::Response) -> Result<reqwest::Response, Failed> {
+    let status = Some(response.status().as_u16());
+    succeeded(response).map_err(|error| Failed { error, status })
+}
+
 /// The response itself when the server said yes; otherwise the reason, and
 /// the `Retry-After` a busy server sent with it.
 fn succeeded(response: reqwest::Response) -> Result<reqwest::Response, FetchError> {
@@ -518,8 +585,8 @@ async fn read(response: reqwest::Response, cap: usize) -> Result<Vec<u8>, FetchE
 /// Turn a status code into something worth reading.
 fn explain_status(status: StatusCode) -> String {
     match status.as_u16() {
-        401 | 403 => "the site refused the request. A private feed’s address is secret and \
-             can be revoked; it may need copying again."
+        401 | 403 => "the site refused the request. Some sites turn apps away. If this is a \
+             private feed, its address may have changed: copy it again."
             .to_string(),
         404 | 410 => "there is nothing at that address any more. The feed may have moved, \
              or been deleted."
@@ -774,7 +841,7 @@ mod tests {
     #[test]
     fn a_refusal_says_what_to_do_about_it() {
         let denied = explain_status(StatusCode::FORBIDDEN);
-        assert!(denied.contains("secret"), "{denied}");
+        assert!(denied.contains("private feed"), "{denied}");
         let gone = explain_status(StatusCode::NOT_FOUND);
         assert!(gone.contains("moved"), "{gone}");
         let slow = explain_status(StatusCode::TOO_MANY_REQUESTS);

@@ -143,7 +143,11 @@ export async function beginCatching<T extends { url: string }>(
         got = await oauthCatchWait(catchId, authUrl)
       } catch (e) {
         if (cancelled || errorCode(e) === 'cancelled') {
-          throw Object.assign(new Error('the sign-in was canceled'), { code: 'cancelled' })
+          // Not this app's own cancel: the person closed the phone's sheet.
+          const said = cancelled
+            ? 'the sign-in was canceled'
+            : 'Sign-in was closed before it finished.'
+          throw Object.assign(new Error(said), { code: 'cancelled' })
         }
         // Timed out, declined, or no way to listen: the pasted address still works.
         return

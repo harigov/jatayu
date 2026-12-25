@@ -895,10 +895,10 @@ of `platforms.yml`, and have not been run. The three Screen Time extensions and
 the entitlements have never been built: their first build on a Mac is the first
 check they get, and Screen Time's parts need a real iPhone besides (below).
 
-## App usage, the focus guard and health data
+## App usage, the focus guard, health data and calendars
 
-Three things only the phone itself can see or do, which the vault on the
-computer then has like everything else:
+Four things only the phone itself can see or do, which the vault then has like
+everything else, whether a computer keeps it or the phone does:
 
 - **App usage** -- which apps were in front, from when to when -- sent to
   Screen time as a device of its own: the phone's maker and model (or "An
@@ -910,17 +910,22 @@ computer then has like everything else:
   (including medications/dose events and workout routes/elevation) -- sent to
   Health as a source of the phone's own (Health → Sources → Connect Health
   Connect / Connect Apple Health).
+- **Calendars** (iPhone only) -- the ones already on it, iCloud, Google or
+  Exchange, chosen in setup or under **Add a calendar**, and read-only in
+  Jatayu. See `docs/plans/iphone-calendars.md`.
 
 `docs/plans/phone.md` is the contract. The plugin `crates/jatayu-phone`
 (Kotlin in `android/`, Swift in `ios/`) reads and applies, and never talks to
 the computer; the shell (`crates/jatayu-app/src/phone`) syncs over the
 connection the app already holds -- 20 seconds after it starts, every ten
-minutes while it runs, and whenever it comes back to the front. On iOS, a
+minutes while it runs, and whenever it comes back to the front. A phone that
+keeps the vault itself hands the same data to its own service, while the
+vault is unlocked. On iOS, a
 phone paired with a computer also requests background passes about hourly
-(and wakes on HealthKit changes), uploading Health while the app is closed
-when the system allows and the phone is unlocked; the pass is bounded and
-resumes a headless connection without unlocking the computer's vault or
-attaching a session. Android keeps about ten days of usage events, Health
+(and wakes on HealthKit changes), uploading calendars and Health while the
+app is closed when the system allows and the phone is unlocked; the pass is
+bounded and resumes a headless connection without unlocking the computer's
+vault or attaching a session. Android keeps about ten days of usage events, Health
 Connect's change tokens last 30 days, and HealthKit's anchors and an
 iPhone's activity data stay on the phone, so a missed wake loses nothing. What was turned on, and
 where usage and health reading had got to, is `phone.json` in the app's
@@ -1071,6 +1076,10 @@ iPhone:
   When a later version reads a kind of data the sheet has not offered yet,
   syncing goes on with the rest, and Health → Sources says there is more to
   choose.
+- **Calendars**: iOS asks once, when somebody chooses to use the calendars on
+  the iPhone. Refused, it never asks again: the page says so and opens the
+  iPhone's Settings. From iOS 17 it is full access that is asked for, since
+  the lesser one can only add events; Jatayu only reads.
 
 ### The iPhone build: entitlements and extensions
 
@@ -1112,7 +1121,7 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 - **iOS 16** at least: `bundle.iOS.minimumSystemVersion` in
   `tauri.conf.json` and `deploymentTarget` in `project.yml`.
 - **`Info.ios.plist`**, merged over the generated Info.plist: the privacy
-  texts (Health's read _and_ write text -- App Store Connect refuses a
+  texts (calendars', and Health's read _and_ write text -- App Store Connect refuses a
   HealthKit app without the second, though nothing is written),
   `ITSAppUsesNonExemptEncryption` (false, so no build asks about export
   compliance), and `UIApplicationSceneManifest`. An app built with the iOS 27

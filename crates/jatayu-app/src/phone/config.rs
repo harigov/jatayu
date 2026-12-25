@@ -19,6 +19,7 @@ use jatayu_service::error::{CommandError, CommandResult, codes};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::calendars::CalendarsConfig;
 use super::notify::NotifyConfig;
 
 /// The file's name, in the app's config directory.
@@ -36,7 +37,7 @@ pub(crate) enum Feature {
     Health,
 }
 
-/// What became of a feature's last sync, for the settings page.
+/// What became of the last sync of one thing, for the page that shows it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Outcome {
@@ -48,10 +49,23 @@ pub(crate) struct Outcome {
     pub error: String,
 }
 
-/// Why app usage or Health was turned off by a new pairing, for the settings
-/// page.
+impl Outcome {
+    /// Note how it went at `now`: worked, or failed for the reason given.
+    pub(crate) fn record(&mut self, result: Result<(), String>, now: Timestamp) {
+        match result {
+            Ok(()) => {
+                self.at = Some(now);
+                self.error.clear();
+            }
+            Err(error) => self.error = error,
+        }
+    }
+}
+
+/// Why app usage, Health or the calendars were turned off by a new pairing, or by a vault of
+/// the phone's own made or left since, for the settings page.
 pub(crate) const NEW_PAIRING: &str =
-    "Paired with a different computer, so this was turned off. Turn it on again to send there";
+    "This phone uses a different vault now, so this was turned off. Turn it on again to send there";
 
 /// [`Outcome`] for each feature.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -124,13 +138,17 @@ pub(crate) struct PhoneConfig {
     /// computer, or with the same one again, which makes a new device there
     /// -- is a new id, and the computer at the other end has neither this
     /// phone's usage since the cursor nor a source bound to it, so both start
-    /// over. See [`PhoneConfig::adopt_server`].
+    /// over. A vault this phone keeps itself is `here:` and the vault's own
+    /// id. See [`PhoneConfig::adopt_server`].
     pub server: String,
     /// What became of each feature's last sync.
     pub last: Last,
     /// This phone's notifications: whether they are on, and what the
     /// computer was last told to reach it by.
     pub notify: NotifyConfig,
+    /// The phone's own calendars the person chose to have here, and what the
+    /// vault took of each.
+    pub calendars: CalendarsConfig,
 }
 
 impl PhoneConfig {
@@ -194,14 +212,7 @@ impl PhoneConfig {
     /// Note what became of `feature`'s sync at `now`: worked, or failed for
     /// the reason given.
     pub(crate) fn record(&mut self, feature: Feature, result: Result<(), String>, now: Timestamp) {
-        let outcome = self.outcome_mut(feature);
-        match result {
-            Ok(()) => {
-                outcome.at = Some(now);
-                outcome.error.clear();
-            }
-            Err(error) => outcome.error = error,
-        }
+        self.outcome_mut(feature).record(result, now);
     }
 
     /// Make the cursors belong to `server` (a connection's id). Answers true
@@ -212,9 +223,10 @@ impl PhoneConfig {
     /// to, since the source it will send to has none of it.
     ///
     /// Pairing with another computer, or another person's vault on a server
-    /// several people share, also turns app usage and Health off: the person
-    /// agreed to send them to the vault they were turned on for, and a new
-    /// pairing is somewhere else until they say otherwise. The guard stays as
+    /// several people share, also turns app usage and Health off, and leaves
+    /// no calendar chosen: the person agreed to send them to the vault they
+    /// were turned on for, and a new pairing is somewhere else until they say
+    /// otherwise. The guard stays as
     /// it is -- it sends nothing, and takes the new vault's limits.
     pub(crate) fn adopt_server(&mut self, server: &str) -> bool {
         if self.server == server {
@@ -238,6 +250,10 @@ impl PhoneConfig {
                     *on = false;
                     last.error = NEW_PAIRING.to_string();
                 }
+            }
+            if !self.calendars.chosen.is_empty() {
+                self.calendars.chosen.clear();
+                self.calendars.last.error = NEW_PAIRING.to_string();
             }
         }
         true
@@ -330,6 +346,7 @@ pub(crate) fn clean_device(raw: &str) -> CommandResult<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::calendars::Chosen;
     use super::*;
     use serde_json::json;
 
@@ -370,6 +387,7 @@ mod tests {
                     "reminders": true,
                     "held": [],
                 },
+                "calendars": { "chosen": [], "last": outcome },
             })
         );
     }
@@ -465,9 +483,15 @@ mod tests {
             health: true,
             health_paused: true,
             server: "device-1".into(),
+            calendars: CalendarsConfig {
+                chosen: vec![Chosen { remote_id: "A".into(), ..Chosen::default() }],
+                ..CalendarsConfig::default()
+            },
             ..PhoneConfig::default()
         };
         assert!(moved.adopt_server("device-2"));
+        assert!(moved.calendars.chosen.is_empty(), "nor any calendar");
+        assert_eq!(moved.calendars.last.error, NEW_PAIRING);
         assert!(!moved.usage && !moved.health, "nothing is sent to the new pairing unasked");
         assert!(moved.guard, "the guard sends nothing, and keeps going on the new limits");
         assert!(!moved.health_paused);

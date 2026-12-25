@@ -16,6 +16,16 @@ export interface PhoneHealthBatch {
    *  sent, because the record they came from changed there. Only Android
    *  sends any; a HealthKit sample never changes once written. */
   retract?: PhoneRecord[]
+  /** Who the phone's health store says this is; an iPhone's first read has it. */
+  profile?: PhoneProfile
+}
+
+/** What fills an empty Health profile from the phone's own health store. */
+export interface PhoneProfile {
+  sex?: string
+  /** `YYYY-MM-DD`. */
+  birthDate?: string
+  heightCm?: number
 }
 
 /** One reading: an iOS HealthKit type identifier or an Android record kind. */
@@ -73,8 +83,8 @@ export interface PhoneDose {
 //
 // What only the phone app can do: send its app usage to Screen time, enforce
 // Screen time's limits on the phone, and send Health Connect's or HealthKit's
-// data to Health. Answered by the phone shell itself (`phone_*`), never by
-// the computer. See docs/plans/phone.md.
+// data to Health, and read the calendars already on the phone. Answered by the
+// phone shell itself (`phone_*`), never by the computer. See docs/plans/phone.md.
 
 /** Something the phone's system has to be asked for, or a page of its
  *  settings the person has to be sent to. */
@@ -120,6 +130,32 @@ export interface AppLockView {
   method: AppLockMethod | null
   /** Why it cannot, in a sentence for a person. */
   reason: string | null
+}
+
+/** One of the calendars already on this phone. */
+export interface PhoneCalendarChoice {
+  id: string
+  name: string
+  /** `#rrggbb`, as the phone draws it; empty when it did not say. */
+  color: string
+  /** Where the phone has it from: "iCloud", "Gmail", "On My iPhone". */
+  account: string
+  kind: 'own' | 'subscribed' | 'birthdays'
+  /** Read and sent to the vault. */
+  chosen: boolean
+}
+
+/** What the phone shell answers to every `phone_calendars*` command. */
+export interface PhoneCalendars {
+  /** This phone's calendars can be read at all: an iPhone's. */
+  available: boolean
+  access: 'granted' | 'ask' | 'denied'
+  /** Empty unless access is granted. */
+  calendars: PhoneCalendarChoice[]
+  /** When they were last sent, RFC 3339. */
+  lastAt?: string
+  /** Why the last sync of them failed, in a sentence. */
+  lastError?: string
 }
 
 export type PhoneFeatureName = 'usage' | 'guard' | 'health'

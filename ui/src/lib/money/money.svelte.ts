@@ -1250,9 +1250,12 @@ class MoneyState {
     return netWorthOf(this.accounts, this.mainCurrency)
   }
 
-  /** What reports are counted in: the summary's currency, else the accounts' commonest, else USD. */
+  /** What reports are counted in: the summary's currency, else the accounts'
+   *  commonest. With no account the summary says USD for want of knowing, so
+   *  what is used here says instead. */
   get mainCurrency(): string {
-    return this.summary?.currency ?? mainCurrencyOf(this.accounts)
+    const own = this.visibleAccounts.length > 0 ? this.summary?.currency : null
+    return own ?? mainCurrencyOf(this.accounts)
   }
 
   /** Categories not archived, in order. */

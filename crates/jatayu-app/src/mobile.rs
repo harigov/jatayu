@@ -234,6 +234,10 @@ pub fn run() {
             phone::commands::phone_health_reset,
             phone::commands::phone_pick_apps,
             phone::commands::phone_set_device,
+            // The calendars already on this phone. See `phone::calendars`.
+            phone::calendars_shell::phone_calendars,
+            phone::calendars_shell::phone_calendars_allow,
+            phone::calendars_shell::phone_calendars_choose,
             // The camera, for the code another computer shows to pair with.
             phone::commands::phone_scan_code,
             // A folder on this phone for backups. See `phone::folders`.

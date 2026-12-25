@@ -69,6 +69,7 @@ import type {
   AccountId,
   BlockId,
   BlockSubject,
+  Calendar,
   CalendarEvent,
   CalendarId,
   CalendarInfo,
@@ -98,6 +99,13 @@ export const DEFAULT_BLOCK_MINUTES = 60
 const TIMER_KEY = 'jatayu.calendar.timer'
 /** Statuses with work left in them. Matches `TaskStatus::is_open` in the core. */
 const OPEN_STATUSES = TASK_STATUSES.filter(isOpen)
+
+/** Whether a calendar can be fetched again from here: a feed's address and an
+ *  account can. A file has nowhere to, and a phone's own calendar only that
+ *  phone can read, which it does by itself. */
+export function canRefetch(c: Pick<Calendar, 'origin'>): boolean {
+  return c.origin.type === 'url' || c.origin.type === 'account'
+}
 
 export type View = 'day' | 'week' | 'month'
 
@@ -2692,10 +2700,7 @@ class CalendarState {
     if (!app.supportsCalendar || this.syncing) return
     if (app.status?.writable === false) return
     const subscription = this.calendarOf(id)
-    // A file calendar has nothing to refetch from; a feed and an account
-    // calendar both do, over different transports the backend picks
-    // between on its own.
-    if (!subscription || subscription.origin.type === 'file') return
+    if (!subscription || !canRefetch(subscription)) return
     this.syncing = true
     try {
       const report = await api.syncCalendar(id)
@@ -2715,7 +2720,7 @@ class CalendarState {
     if (!app.supportsCalendar || this.syncing) return
     // Nothing a sync fetches can be stored on a read-only vault.
     if (app.status?.writable === false) return
-    if (!this.calendars.some((c) => c.origin.type !== 'file')) return
+    if (!this.calendars.some(canRefetch)) return
     this.syncing = true
     try {
       const reports = await api.syncDueCalendars(true)

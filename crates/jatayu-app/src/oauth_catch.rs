@@ -15,7 +15,8 @@
 //! systems stop an app that is sent away to the browser before the person has
 //! finished (`jatayu-phone`'s `auth` module). Either way the provider's
 //! redirect reaches the loopback from the sheet's own browser, and the phone
-//! is brought back to the app when the wait ends.
+//! is brought back to the app when the wait ends. Closing the sheet on an
+//! iPhone ends the wait at once, as cancelled.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher};
@@ -31,7 +32,8 @@ use tokio::sync::watch;
 
 // How this device shows the provider's page, picked once. Each file supplies:
 //
-// * `show`, whether the page could be shown;
+// * `show`, whether the page could be shown, calling back if the person
+//   closes it where the device can tell;
 // * `back_to_the_app`, once the wait is over.
 #[cfg(desktop)]
 mod desktop;
@@ -148,7 +150,10 @@ pub async fn oauth_open(app: AppHandle, catch_id: String, url: String) -> Comman
         .ok_or_else(|| {
             CommandError::new(codes::INVALID, "A sign-in page is a web address starting https://")
         })?;
-    Ok(show(&app, parsed.as_str()).await)
+    // A person who closes the sheet is done with this sign-in: end the wait
+    // now rather than in ten minutes.
+    let closed = move || catches().end(&catch_id);
+    Ok(show(&app, parsed.as_str(), closed).await)
 }
 
 /// Wait for the provider's redirect to reach the loopback `catch_id` bound,

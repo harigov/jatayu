@@ -161,6 +161,7 @@ line below. When a later note replaces one, say so on both lines.
 | -------------------------------------------------------- | --------------------------------------------------------- |
 | [phone.md](phone.md)                                     | App usage, the focus guard and health data on a phone     |
 | [phone-own-vault.md](phone-own-vault.md)                 | A phone that keeps the vault itself                       |
+| [iphone-calendars.md](iphone-calendars.md)               | The calendars already on an iPhone                        |
 | [phone-notifications.md](phone-notifications.md)         | Notifications in the phone app                            |
 | [phone-web-app.md](phone-web-app.md)                     | The web app on a phone: voice, notifications, calls       |
 | [app-lock.md](app-lock.md)                               | Face ID and fingerprint on a phone                        |

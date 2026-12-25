@@ -5,8 +5,9 @@
   Info.plist beside it in particular, which the iOS build merges too, and
   whose microphone text ("never leaves this Mac") an iPhone must not show.
 
-  The phone is always a remote client (docs/mobile.md): it reaches one
-  computer on the local network or a tailnet, records the microphone only to
+  The phone reaches one computer on the local network or a tailnet, or keeps
+  a vault of its own (docs/mobile.md), and the texts below have to be true of
+  both. It records the microphone only to
   talk to the assistant -- the computer does the hearing, or the iPhone's own
   recogniser when chosen in Settings (NSSpeechRecognitionUsageDescription
   comes from the Mac's Info.plist, and is true here too) -- and opens the
@@ -16,7 +17,7 @@
   library, when the text for it is missing.
 
   Health: the app reads HealthKit (docs/plans/phone.md, "Health") and sends
-  what it reads to that same computer's Health app, nowhere else. Reading
+  what it reads to that same vault's Health app, nowhere else. Reading
   needs NSHealthShareUsageDescription -- asking without it crashes the app.
   The app never writes to Health, but App Store Connect refuses an upload
   with the HealthKit entitlement and no NSHealthUpdateUsageDescription
@@ -36,6 +37,10 @@
   <string>Jatayu uses your network to reach the computer that holds your vault. It contacts nothing else on the network.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Jatayu listens when you talk to the assistant or dictate with its keyboard. Your words are transcribed on this device if you choose that in Settings, or otherwise by the computer that holds your vault.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Jatayu reads the calendars you choose and shows their events in your own calendar. It never changes them. What it reads goes only into your vault, on this iPhone or on your computer.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Jatayu reads the calendars you choose and shows their events in your own calendar. It never changes them. What it reads goes only into your vault, on this iPhone or on your computer.</string>
   <key>NSCameraUsageDescription</key>
   <string>Jatayu uses the camera only when you take a photo to add to an entry, a note, Health or Files, or scan the code on your computer to connect to it.</string>
   <key>NSPhotoLibraryUsageDescription</key>
@@ -43,7 +48,7 @@
   <key>NSFaceIDUsageDescription</key>
   <string>Jatayu uses Face ID to check it’s you before it opens, if you turn that on in Settings.</string>
   <key>NSHealthShareUsageDescription</key>
-  <string>Jatayu reads the Apple Health data you choose, such as activity, sleep, vitals, workouts (including their routes and precise location), and medications and doses. It sends what it reads to the computer that holds your vault.</string>
+  <string>Jatayu reads the Apple Health data you choose, such as activity, sleep, vitals, workouts (including their routes and precise location), and medications and doses, and your birth date, sex and height to fill in your profile. What it reads goes only into your vault, on this iPhone or on your computer.</string>
   <key>NSHealthUpdateUsageDescription</key>
   <string>Jatayu doesn’t write anything to Health. It only reads the data you allow, and shows it in Health in Jatayu.</string>
   <!--

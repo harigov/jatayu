@@ -1,6 +1,7 @@
 //! **Work while the app is closed**: for a vault the phone keeps itself
-//! (`docs/plans/phone-own-vault.md`) and, headlessly, Health sync from a
-//! remote vault without attaching a session or unlocking the computer.
+//! (`docs/plans/phone-own-vault.md`), its Health and calendars included, and,
+//! headlessly, those two sent to a remote vault without attaching a session or
+//! unlocking the computer.
 //!
 //! The phone's system hands the app time when it decides: iOS's background
 //! tasks and HealthKit background delivery, Android's WorkManager. The native
@@ -196,7 +197,9 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
     let shell = app.try_state::<super::sync::Shell>();
     let config = shell.as_ref().map(|s| s.snapshot());
     let disconnected = config.as_ref().is_some_and(|c| c.disconnected);
-    let has_source = config.as_ref().is_some_and(|c| c.health_source.is_some());
+    let sends = config
+        .as_ref()
+        .is_some_and(|c| c.health_source.is_some() || !c.calendars.chosen.is_empty());
     let server = config.as_ref().map(|c| c.server.clone()).unwrap_or_default();
 
     match super::plan::pass_path(
@@ -205,21 +208,34 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
         is_ios,
         protected,
         disconnected,
-        has_source,
+        sends,
     ) {
         super::plan::PassPath::Skip => true,
         super::plan::PassPath::Local => {
             // A background launch may have started the app for this alone.
             super::local::open(app).await;
             let Some(service) = local(app) else { return false };
-            let report = jatayu_service::background::pass(&service, budget).await;
+            let begun = tokio::time::Instant::now();
+            // The phone's own calendars and Health first, in a third of the
+            // time: a wake may be HealthKit's own, saying there is something
+            // new, and a read from this phone into this phone is quick. Only
+            // on an iPhone, whose Health is readable while it is unlocked; an
+            // Android phone reads nothing from behind without a permission of
+            // its own.
+            if is_ios && protected {
+                let holder = super::sync::Holder::Here(service.clone());
+                super::sync::sync_headless(app, holder, begun + budget / 3).await;
+            }
+            let left = budget.saturating_sub(begun.elapsed());
+            let report = jatayu_service::background::pass(&service, left).await;
             super::notify_shell::schedule_here(app).await;
             report.ran
         }
         super::plan::PassPath::RemoteSession => {
             let Some(SessionHandle::Remote(remote)) = session else { return false };
             let deadline = tokio::time::Instant::now() + budget;
-            super::sync::sync_health_headless(app, remote.client.clone(), deadline).await
+            let holder = super::sync::Holder::Computer(remote.client.clone());
+            super::sync::sync_headless(app, holder, deadline).await
         }
         super::plan::PassPath::Headless => {
             if server.is_empty() {
@@ -237,14 +253,16 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
                 }
             };
             let deadline = tokio::time::Instant::now() + budget;
-            super::sync::sync_health_headless(app, Arc::new(client), deadline).await
+            let holder = super::sync::Holder::Computer(Arc::new(client));
+            super::sync::sync_headless(app, holder, deadline).await
         }
     }
 }
 
 /// Ask the system for the next wake, or cancel it. The wanted wake is the
-/// earlier of a local vault's next turn and one hour from now when remote
-/// Health is on (and not paused/disconnected). HealthKit background delivery
+/// earlier of a local vault's next turn and one hour from now when Health is
+/// on (and not paused) or a calendar is chosen, unless the computer they go to
+/// was disconnected. HealthKit background delivery
 /// is turned on/off alongside.
 pub(crate) async fn reschedule(app: &AppHandle) {
     let local_active = super::local::has_vault(app);
@@ -262,23 +280,29 @@ pub(crate) async fn reschedule(app: &AppHandle) {
     };
     let config = app.try_state::<super::sync::Shell>().map(|s| s.snapshot());
     let is_ios = platform::NAME == "ios";
-    let remote_health = is_ios
+    let health_on = is_ios
         && config.as_ref().is_some_and(|c| {
             c.health
                 && !c.health_paused
-                && !c.disconnected
+                && (local_active || !c.disconnected)
                 && c.health_source.is_some()
+                && !c.server.is_empty()
+        });
+    let calendars_on = is_ios
+        && config.as_ref().is_some_and(|c| {
+            !c.calendars.chosen.is_empty()
+                && (local_active || !c.disconnected)
                 && !c.server.is_empty()
         });
     let choice = super::plan::reschedule(
         local_active,
         local_at,
-        remote_health,
+        health_on || calendars_on,
         Timestamp::now().as_second(),
     );
     if is_ios {
         let asked = ask(app, Some(NATIVE_LIMIT), move |app| async move {
-            app.phone().set_health_background(remote_health).await
+            app.phone().set_health_background(health_on).await
         })
         .await;
         if let Err(e) = asked {

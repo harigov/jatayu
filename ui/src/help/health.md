@@ -17,7 +17,7 @@ It is not a medical device. It shows your own numbers against targets you set, a
 
 Most of this starts in [Settings → Health](settings:health), under **Sources**.
 
-- **From your phone:** in the Jatayu phone app, choose **Connect Apple Health** or **Connect Health Connect**. It sends the last thirty days, then what’s new while you use the app. An iPhone can also send in the background. What you later delete on the phone stays in Jatayu.
+- **From your phone:** in the Jatayu phone app, choose **Connect Apple Health** or **Connect Health Connect**. It sends the last thirty days, then what’s new while you use the app. An iPhone can also send in the background, and it fills in your date of birth, sex and height if you left them empty. What you later delete on the phone stays in Jatayu.
 - **Your iPhone history:** in Apple’s Health app, tap your picture, then **Export All Health Data**. Back here, press **Choose export.zip…**. Importing twice adds nothing twice.
 - **A FreeStyle Libre sensor:** choose **Connect FreeStyle Libre** and sign in to LibreLinkUp. It only holds about twelve hours, so bring older readings in with **Import a LibreView export**.
 - **By hand:** in Health, open **Vitals** and choose **Add a reading** for weight, blood pressure, glucose, measurements and the like.
@@ -68,6 +68,9 @@ Open the app on the phone so it can send. Then look at **What it may read** in t
 
 **Why are my steps lower than the total of my devices?**
 Overlapping steps are counted once, from the preferred device.
+
+**Which units does Health use?**
+The ones usual where you are, going by your time zone, until you choose. Under **Units & food** in [Settings → Health](settings:health), pick US, Metric or My own mix. Blood glucose has its own choice.
 
 **Can I see glucose in mmol/L?**
 Yes, under **Units & food** in [Settings → Health](settings:health). Only the display changes.

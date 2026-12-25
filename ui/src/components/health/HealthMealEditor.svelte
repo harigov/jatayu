@@ -715,7 +715,7 @@
             {#if !food}
               <div class="nums">
                 <label>
-                  <span>{health.displayUnit('dietary_energy') || 'kcal'}</span>
+                  <span>{health.displayUnit('dietary_energy')}</span>
                   <input
                     class="field small"
                     inputmode="decimal"

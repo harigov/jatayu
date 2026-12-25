@@ -7,6 +7,7 @@
 
   import { agent } from '../../lib/assistant/agent.svelte'
   import { lookOf } from '../../lib/assistant/companion'
+  import { workingDays } from '../../lib/locale'
   import { HOBBIES, INTERESTS, PUSHES, TONES, WEEKDAYS } from '../../lib/onboarding/interview'
   import type { InterviewAnswers } from '../../lib/types'
   import Companion from '../assistant/Companion.svelte'
@@ -57,9 +58,39 @@
     onfinish($state.snapshot(a))
   }
 
+  /** The week is shown with the locale's working days ticked, once, where
+   *  none are. */
+  let offered = false
+  /** Those days, until "Next" takes them: passed over, they are not an answer
+   *  and are not written down as one. */
+  let unaccepted: InterviewAnswers['workDays'] = []
+
+  function show(n: number) {
+    at = n
+    if (n !== 3 || offered) return
+    offered = true
+    if (a.workDays.length) return
+    unaccepted = workingDays()
+    a.workDays = [...unaccepted]
+  }
+
   function next() {
+    if (at === 3) unaccepted = []
     if (last) finish()
-    else at++
+    else show(at + 1)
+  }
+
+  function skipQuestion() {
+    const untouched =
+      at === 3 &&
+      unaccepted.length > 0 &&
+      a.workDays.length === unaccepted.length &&
+      unaccepted.every((d) => a.workDays.includes(d))
+    if (untouched) {
+      a.workDays = []
+      offered = false
+    }
+    show(at + 1)
   }
 
   /** "Skip this question" forgets nothing already typed on this screen. */
@@ -301,7 +332,7 @@
     {/if}
     <span class="grow"></span>
     {#if !last}
-      <button class="btn skip" onclick={() => at++}
+      <button class="btn skip" onclick={skipQuestion}
         >Skip<span class="long"> this question</span></button
       >
     {/if}

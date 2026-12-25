@@ -1684,7 +1684,12 @@ class FeedState {
 
   /** Follow a feed a search found. */
   async followFeed(hit: FeedHit): Promise<NewsSource | null> {
-    const followed = await this.#follow({ type: 'web', url: hit.feedUrl, title: hit.title })
+    const followed = await this.#follow({
+      type: 'web',
+      url: hit.feedUrl,
+      title: hit.title,
+      site: hit.siteUrl || undefined,
+    })
     if (followed) {
       this.feedHits = this.feedHits.map((h) =>
         h.feedUrl === hit.feedUrl ? { ...h, followed: true } : h,

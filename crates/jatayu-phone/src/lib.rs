@@ -21,6 +21,8 @@
 //! - `health`: **health data.** Health Connect on Android, HealthKit on
 //!   iOS, read incrementally and sent to the computer's Health app.
 //! - `badge`: the number on the app's icon (iOS).
+//! - `calendars`: **the calendars already on the phone** (iPhone), read
+//!   through EventKit with the person's permission.
 //! - `notify`: **notifications.** The system's own, in front or behind: asking
 //!   to show them, showing one, hearing that one was tapped, and registering
 //!   with Apple or Google for pushes. The computer's pushes arrive through
@@ -72,6 +74,7 @@ mod audio;
 mod auth;
 mod background;
 mod badge;
+mod calendars;
 mod calls;
 mod folders;
 mod guard;
@@ -90,6 +93,7 @@ mod usage;
 mod vault_key;
 
 pub use background::{BackgroundEvent, Wake};
+pub use calendars::{CALENDARS, CalendarAccess, CalendarKind, DeviceCalendar, DeviceCalendars};
 pub use calls::{CallAction, VoipToken};
 pub use folders::PickedFolder;
 pub use guard::GuardConfig;

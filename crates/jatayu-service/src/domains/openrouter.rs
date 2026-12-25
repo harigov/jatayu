@@ -10,6 +10,10 @@
 //! [`Vault::set_model_key`](jatayu_core::Vault::set_model_key)) and fills the
 //! cards that were empty. [`openrouter_use_everywhere`] is the same for every
 //! card, and [`openrouter_account`] says what is left to spend.
+//!
+//! OpenRouter's bot check can refuse the sign-in sheet a phone app opens, so
+//! a sign-in may also be begun with no callback: the person opens the address
+//! in their own browser, OpenRouter shows them a code, and they paste it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -47,6 +51,11 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// The sentence for a sign-in nobody is waiting on.
 const SIGN_IN_ENDED: &str = "That sign-in has ended; start again.";
 
+/// The sentence for a pasted code OpenRouter would not take. A code works
+/// once and for ten minutes, so the way on is always another one.
+const PASTED_CODE_REFUSED: &str = "OpenRouter didn’t accept that code. Get a new one with Sign \
+                                   in with your own browser and paste it within 10 minutes.";
+
 const NOT_CONNECTED: &str = "OpenRouter isn’t connected.";
 
 /// A sign-in that has been started and not yet finished: the secret half of
@@ -54,6 +63,9 @@ const NOT_CONNECTED: &str = "OpenRouter isn’t connected.";
 struct Pending {
     verifier: String,
     made: Instant,
+    /// Begun with no callback, so the code is typed in by hand: it may be
+    /// mistyped, and the sign-in is then kept for another try.
+    pasted: bool,
 }
 
 /// The sign-ins in progress, by their `state`.
@@ -85,8 +97,13 @@ fn challenge_of(verifier: &str) -> String {
 /// written `localhost`, and does not hand back a `state` of its own, so the
 /// state is put in the callback itself: the redirect then carries it, and
 /// the catcher, which demands one, finds it. It is also on the address, which
-/// is where the catcher reads what it expects.
-fn authorisation_url(callback: &str, state: &str, challenge: &str) -> CommandResult<String> {
+/// is where the catcher reads what it expects. With no `callback`, OpenRouter
+/// shows a one-time code to copy instead of sending the browser anywhere.
+fn authorisation_url(
+    callback: Option<&str>,
+    state: &str,
+    challenge: &str,
+) -> CommandResult<String> {
     let bad = || {
         CommandError::new(
             codes::INVALID,
@@ -94,16 +111,17 @@ fn authorisation_url(callback: &str, state: &str, challenge: &str) -> CommandRes
              must be a loopback address.",
         )
     };
-    let mut back = reqwest::Url::parse(callback.trim()).map_err(|_| bad())?;
-    if back.scheme() != "http" || !jatayu_core::llm::is_loopback(back.as_str()) {
-        return Err(bad());
-    }
-    back.set_host(Some("localhost")).map_err(|_| bad())?;
-    back.query_pairs_mut().append_pair("state", state);
-
     let mut url = reqwest::Url::parse("https://openrouter.ai/auth").map_err(|_| bad())?;
+    if let Some(callback) = callback {
+        let mut back = reqwest::Url::parse(callback.trim()).map_err(|_| bad())?;
+        if back.scheme() != "http" || !jatayu_core::llm::is_loopback(back.as_str()) {
+            return Err(bad());
+        }
+        back.set_host(Some("localhost")).map_err(|_| bad())?;
+        back.query_pairs_mut().append_pair("state", state);
+        url.query_pairs_mut().append_pair("callback_url", back.as_str());
+    }
     url.query_pairs_mut()
-        .append_pair("callback_url", back.as_str())
         .append_pair("code_challenge", challenge)
         .append_pair("code_challenge_method", "S256")
         .append_pair("state", state)
@@ -111,11 +129,26 @@ fn authorisation_url(callback: &str, state: &str, challenge: &str) -> CommandRes
     Ok(url.into())
 }
 
+/// The code in what somebody pasted. They may copy the whole address their
+/// browser is on, or the code with the spaces around it.
+fn pasted_code(text: &str) -> String {
+    let text = text.trim();
+    let query = text.split_once('?').map_or(text, |(_, query)| query);
+    let query = query.split('#').next().unwrap_or(query);
+    reqwest::Url::parse(&format!("http://pasted.invalid/?{query}"))
+        .ok()
+        .and_then(|url| url.query_pairs().find(|(k, _)| k == "code").map(|(_, v)| v.into_owned()))
+        .filter(|code| !code.is_empty())
+        .unwrap_or_else(|| text.to_string())
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectBegin {
     /// The shell's loopback catcher, `http://127.0.0.1:<port>/callback`.
-    pub callback: String,
+    /// Left out when the person will paste the code OpenRouter shows them.
+    #[serde(default)]
+    pub callback: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -166,10 +199,11 @@ async fn openrouter_connect_begin(
 ) -> CommandResult<OpenRouterBegun> {
     let state = random_token();
     let verifier = random_token();
-    let url = authorisation_url(&args.callback, &state, &challenge_of(&verifier))?;
+    let url = authorisation_url(args.callback.as_deref(), &state, &challenge_of(&verifier))?;
+    let pasted = args.callback.is_none();
     let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
     pending.retain(|_, p| p.made.elapsed() < SIGN_IN_LIFETIME);
-    pending.insert(state.clone(), Pending { verifier, made: Instant::now() });
+    pending.insert(state.clone(), Pending { verifier, made: Instant::now(), pasted });
     Ok(OpenRouterBegun { url, state })
 }
 
@@ -199,15 +233,21 @@ async fn answer(request: reqwest::RequestBuilder, refused: CommandError) -> Comm
 }
 
 /// Turn the code the catcher brought into a key.
-async fn exchange(code: &str, verifier: &str) -> CommandResult<String> {
+async fn exchange(code: &str, verifier: &str, pasted: bool) -> CommandResult<String> {
     let body = serde_json::json!({
         "code": code,
         "code_verifier": verifier,
         "code_challenge_method": "S256",
     });
     let request = http::client()?.post(format!("{BASE}/auth/keys")).json(&body);
-    let refused =
-        CommandError::new(codes::INVALID, "OpenRouter did not accept that sign-in; start again.");
+    let refused = CommandError::new(
+        codes::INVALID,
+        if pasted {
+            PASTED_CODE_REFUSED
+        } else {
+            "OpenRouter did not accept that sign-in; start again."
+        },
+    );
     let reply = answer(request, refused).await?;
     reply
         .get("key")
@@ -396,8 +436,20 @@ async fn openrouter_connect_finish(
         pending.retain(|_, p| p.made.elapsed() < SIGN_IN_LIFETIME);
         pending.remove(&args.state)
     };
-    let verifier = found.ok_or_else(|| CommandError::new(codes::INVALID, SIGN_IN_ENDED))?.verifier;
-    let key = exchange(args.code.trim(), &verifier).await?;
+    let signing_in = found.ok_or_else(|| CommandError::new(codes::INVALID, SIGN_IN_ENDED))?;
+    let code = if signing_in.pasted { pasted_code(&args.code) } else { args.code.trim().into() };
+    let key = match exchange(&code, &signing_in.verifier, signing_in.pasted).await {
+        Ok(key) => key,
+        Err(e) => {
+            // A pasted code can be mistyped or the network can drop: the
+            // person tries again on the same sign-in rather than losing it.
+            if signing_in.pasted {
+                let mut pending = PENDING.lock().unwrap_or_else(PoisonError::into_inner);
+                pending.insert(args.state, signing_in);
+            }
+            return Err(e);
+        }
+    };
     let offered = Offered::read(&svc, &key).await?;
 
     let vault = svc.require()?;
@@ -474,7 +526,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "openrouter_connect_begin", scope: Agent, effect: Read,
         args: ConnectBegin, returns: "OpenRouterBegun",
-        signature: &[("callback", "string", true)],
+        signature: &[("callback", "string", false)],
         run: openrouter_connect_begin,
     },
     command! {
@@ -513,7 +565,7 @@ mod tests {
 
     #[test]
     fn the_address_has_the_state_the_localhost_callback_and_the_challenge() {
-        let url = authorisation_url("http://127.0.0.1:4821/callback", "st", "ch").unwrap();
+        let url = authorisation_url(Some("http://127.0.0.1:4821/callback"), "st", "ch").unwrap();
         let url = reqwest::Url::parse(&url).unwrap();
         assert_eq!(url.host_str(), Some("openrouter.ai"));
         assert_eq!(url.path(), "/auth");
@@ -529,7 +581,30 @@ mod tests {
     fn only_a_callback_on_this_computer_is_taken() {
         for callback in ["https://evil.example/callback", "http://evil.example/cb", "nonsense", ""]
         {
-            assert!(authorisation_url(callback, "s", "c").is_err(), "{callback}");
+            assert!(authorisation_url(Some(callback), "s", "c").is_err(), "{callback}");
+        }
+    }
+
+    #[test]
+    fn with_no_callback_the_address_asks_for_a_code_to_copy() {
+        let url = authorisation_url(None, "st", "ch").unwrap();
+        let url = reqwest::Url::parse(&url).unwrap();
+        let pairs: HashMap<_, _> = url.query_pairs().into_owned().collect();
+        assert!(!pairs.contains_key("callback_url"));
+        assert_eq!(pairs["code_challenge"], "ch");
+        assert_eq!(pairs["code_challenge_method"], "S256");
+    }
+
+    #[test]
+    fn a_pasted_code_is_trimmed_and_read_out_of_an_address() {
+        for (pasted, code) in [
+            ("  abc123 \n", "abc123"),
+            ("https://openrouter.ai/auth?code=abc123", "abc123"),
+            ("http://localhost:1/callback?state=s&code=a%2Fb#top", "a/b"),
+            ("code=abc123", "abc123"),
+            ("abc=", "abc="),
+        ] {
+            assert_eq!(pasted_code(pasted), code, "{pasted}");
         }
     }
 

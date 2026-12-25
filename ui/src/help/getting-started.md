@@ -10,6 +10,8 @@ words: setup, set up, install, onboarding, first run, start, begin, app password
 
 Setting up takes about ten minutes. You can leave any step for later: what you skip waits at the top of Home under **Get more from Jatayu**.
 
+Jatayu fills in what your computer or phone already knows, such as your name or a town guessed from your time zone. Change anything that’s wrong. The town and time zone are kept even if you skip that step, so the weather works.
+
 ## Your password and recovery code
 
 Your password unlocks Jatayu and encrypts everything in it. Nobody can reset it, so setup gives you a **recovery code** too. If you forget the password, the code is the only other way in.

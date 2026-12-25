@@ -25,7 +25,9 @@ use crate::ctx::{Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
 use crate::mail::unsubscribe::{self, Target, UnsubscribeOutcome};
-use crate::news::{FoundFeed, RefreshReport, canonical, extract, fetch, newsletters, refresh};
+use crate::news::{
+    FoundFeed, RefreshReport, canonical, discover, extract, fetch, newsletters, refresh,
+};
 use crate::service::{Service, blocking};
 use jatayu_core::id::AccountId;
 use jatayu_core::library::Item;
@@ -65,6 +67,10 @@ pub enum NewSource {
         title: Option<String>,
         #[serde(default)]
         folder: Option<String>,
+        /// The site a directory hit named for its feed: where to look if the
+        /// address turns out to be dead. A stranger's text, like the hit.
+        #[serde(default)]
+        site: Option<String>,
     },
     /// A show from the podcast directory (`crate::news::directory`): a web
     /// feed that is known to be a podcast from the start, which is what lets
@@ -261,8 +267,8 @@ async fn add_news_source(
         blocking(move || Ok(vault.news_sources()?)).await?
     };
     let source = match args.source {
-        NewSource::Web { url, title, folder } => {
-            followed_web(&existing, &url, title, folder).await?
+        NewSource::Web { url, title, folder, site } => {
+            followed_web(&existing, &url, title, folder, site).await?
         }
         NewSource::Podcast { url, title, folder, directory_id, author } => {
             podcast_source(&existing, &url, title, folder, directory_id, author)?
@@ -443,20 +449,36 @@ fn file_as_newsletter(vault: &Vault, sender: &str) {
 
 /// A web source for an address somebody gave, named and with its site worked
 /// out. Looks the address up once, and only to be helpful: a lookup that
-/// fails still follows the address as given.
+/// fails still follows the address as given -- unless a directory gave it
+/// with its site and the address is definitely gone, when the site is asked
+/// where the feed is, and nothing is followed if it does not say.
 async fn followed_web(
     existing: &[NewsSource],
     url: &str,
     title: Option<String>,
     folder: Option<String>,
+    site: Option<String>,
 ) -> CommandResult<NewsSource> {
     let url = web_address(url)?;
     refuse_duplicate(existing, &SourceKind::Web { url: url.clone() })?;
 
-    let found = match fetch::discover(&url).await {
+    let found = match fetch::discover_or_why(&url).await {
         Ok(found) => found,
-        Err(e) => {
-            tracing::info!(error = %e, "could not look up a feed before following it");
+        Err(failed) => {
+            tracing::info!(
+                error = %failed.error.message,
+                "could not look up a feed before following it"
+            );
+            let site = clean(site).filter(|_| discover::is_gone(failed.status));
+            if let Some(site) = site {
+                let mut found = fetch::advertised_at(&site).await;
+                // Guesses at the usual paths are the whole site's feed, which
+                // is not what a hit for one section of it asked for.
+                if found.is_empty() && discover::is_front_page(&site) {
+                    found = fetch::usual_at(&site).await;
+                }
+                return from_site(existing, found, site, title, folder);
+            }
             Vec::new()
         }
     };
@@ -468,11 +490,49 @@ async fn followed_web(
         Some(feed) if !same_address(&feed.url, &url) => (feed.url.clone(), url.clone()),
         _ => (url.clone(), origin_of(&url)),
     };
-    refuse_duplicate(existing, &SourceKind::Web { url: feed_url.clone() })?;
+    let title = clean(title).or_else(|| clean(found.first().map(|f| f.title.clone())));
+    web_source(existing, feed_url, site_url, title, folder)
+}
 
-    let title = clean(title)
-        .or_else(|| clean(found.first().map(|f| f.title.clone())))
-        .unwrap_or_else(|| host_title(&feed_url));
+/// What a dead directory address comes to, given the feeds its site leads to:
+/// the one of its name, else the first under a name of its own -- a site's main
+/// feed is not the "World News" somebody asked for -- or a refusal that says
+/// what to do instead. Following the dead address would only be a source that
+/// can never work.
+fn from_site(
+    existing: &[NewsSource],
+    found: Vec<FoundFeed>,
+    site: String,
+    title: Option<String>,
+    folder: Option<String>,
+) -> CommandResult<NewsSource> {
+    let title = clean(title);
+    let named = |feed: &FoundFeed| {
+        title.as_deref().is_some_and(|title| discover::same_title(&feed.title, title))
+    };
+    let at = found.iter().position(named);
+    let Some(feed) = found.into_iter().nth(at.unwrap_or(0)) else {
+        return Err(CommandError::new(
+            codes::NOT_FOUND,
+            "That feed isn’t there any more, and its site doesn’t say where it went. Try \
+             another, or paste the site’s address.",
+        ));
+    };
+    let own = clean(Some(feed.title));
+    let title = if at.is_some() { title } else { own.or(title) };
+    web_source(existing, feed.url, site, title, folder)
+}
+
+/// A web source at `feed_url`, unless it is already followed.
+fn web_source(
+    existing: &[NewsSource],
+    feed_url: String,
+    site_url: String,
+    title: Option<String>,
+    folder: Option<String>,
+) -> CommandResult<NewsSource> {
+    refuse_duplicate(existing, &SourceKind::Web { url: feed_url.clone() })?;
+    let title = title.unwrap_or_else(|| host_title(&feed_url));
     let mut source = NewsSource::new(SourceKind::Web { url: feed_url }, title);
     source.site_url = site_url;
     source.folder = folder.map(|f| f.trim().to_string()).unwrap_or_default();
@@ -1772,6 +1832,30 @@ mod tests {
             serde_json::from_value::<NewSource>(minimal).unwrap(),
             NewSource::Podcast { title: None, folder: None, directory_id: None, author: None, .. }
         ));
+    }
+
+    #[test]
+    fn a_dead_directory_address_is_followed_where_its_site_says_the_feed_is() {
+        let feed = |name: &str, title: &str| FoundFeed {
+            url: format!("https://x.example/{name}.xml"),
+            title: title.into(),
+        };
+        let site = "https://x.example/".to_string();
+        let title = || Some("World News".to_string());
+        let found = vec![feed("all", "X"), feed("world", "X - World News")];
+        let source = from_site(&[], found, site.clone(), title(), None).unwrap();
+        assert_eq!(source.kind, SourceKind::Web { url: "https://x.example/world.xml".into() });
+        assert_eq!((source.title.as_str(), source.site_url), ("World News", site.clone()));
+        // The site's only feed goes by its own name, not the section's.
+        let source = from_site(&[], vec![feed("all", "X")], site, title(), None).unwrap();
+        assert_eq!(source.title, "X");
+    }
+
+    #[test]
+    fn a_dead_directory_address_whose_site_says_nothing_is_refused() {
+        let e = from_site(&[], Vec::new(), "https://x.example/".into(), None, None).unwrap_err();
+        assert_eq!(e.code, codes::NOT_FOUND);
+        assert!(e.message.starts_with("That feed isn’t there any more"), "{}", e.message);
     }
 
     fn story() -> Story {

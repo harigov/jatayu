@@ -20,7 +20,7 @@
 import { api } from '../api'
 import { errorMessage } from '../errors'
 import { models } from '../models/models.svelte'
-import type { Account, Endpoint, MailProvider, Services } from '../types'
+import type { Account, CalendarInfo, Endpoint, MailProvider, Services } from '../types'
 import {
   accounts,
   beginAccountSignIn,
@@ -343,15 +343,35 @@ export class Mailbox {
   }
 
   /** Show every calendar the account brought. One that can't be added is left
-   *  for Settings → Calendars, where it can be tried again. */
+   *  for Settings → Calendars, where it can be tried again. The iPhone's copy
+   *  of the same calendar goes: this one can be changed from here, and both
+   *  would show every event twice. */
   async bringCalendars() {
     if (!this.services.calendar || this.calendarLeft) return
     try {
-      for (const c of await api.listAccountCalendars(this.id))
-        if (!c.subscribed) await api.subscribeAccountCalendar(this.id, c.remoteId).catch(() => {})
+      const copies = (await api.calendars()).filter((c) => this.#isCopy(c))
+      for (const c of await api.listAccountCalendars(this.id)) {
+        if (c.subscribed) continue
+        try {
+          await api.subscribeAccountCalendar(this.id, c.remoteId)
+        } catch {
+          continue
+        }
+        for (const copy of copies.filter((p) => p.name === c.name))
+          await api.deleteCalendar(copy.id).catch(() => {})
+      }
     } catch {
       // The account itself says when its calendars can't be read.
     }
+  }
+
+  /** A calendar a phone sent from the same account as this one. */
+  #isCopy(c: CalendarInfo): boolean {
+    if (c.origin.type !== 'device') return false
+    const kind = { google: 'google', iCloud: 'apple', microsoft: 'outlook' }[
+      this.provider as string
+    ]
+    return c.provider === kind || c.origin.account === this.address.trim()
   }
 
   /** Somebody who stops halfway leaves nothing behind. */

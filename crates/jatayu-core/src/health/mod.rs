@@ -711,6 +711,135 @@ impl Default for HealthUnits {
     }
 }
 
+impl HealthUnits {
+    /// The units to show somebody in the time zone `zone` who has not chosen
+    /// any: what people there read, so that nobody in the US is asked for
+    /// their height in centimeters. Only zones known for certain are listed,
+    /// and every other one is [`HealthUnits::default`]. Energy is `kcal`
+    /// everywhere, because kilojoules are only ever a choice.
+    pub fn for_zone(zone: &str) -> Self {
+        let metric = Self::default();
+        if us_zone(zone) {
+            return Self {
+                weight: "lb".into(),
+                distance: "mi".into(),
+                temperature: "F".into(),
+                length: "in".into(),
+                ..metric
+            };
+        }
+        match zone {
+            // The UK reads miles on the road and height in feet.
+            "Europe/London" | "Europe/Belfast" | "Europe/Guernsey" | "Europe/Jersey"
+            | "Europe/Isle_of_Man" | "GB" | "GB-Eire" => Self {
+                glucose: "mmol/L".into(),
+                distance: "mi".into(),
+                length: "in".into(),
+                ..metric
+            },
+            _ if mmol_zone(zone) => Self { glucose: "mmol/L".into(), ..metric },
+            _ => metric,
+        }
+    }
+}
+
+/// Whether `zone` is one of the United States', under its name today or an
+/// older one a computer may still be set to.
+fn us_zone(zone: &str) -> bool {
+    ["America/Kentucky/", "America/Indiana/", "America/North_Dakota/", "US/"]
+        .iter()
+        .any(|prefix| zone.starts_with(prefix))
+        || matches!(
+            zone,
+            "America/New_York"
+                | "America/Detroit"
+                | "America/Chicago"
+                | "America/Menominee"
+                | "America/Denver"
+                | "America/Boise"
+                | "America/Phoenix"
+                | "America/Los_Angeles"
+                | "America/Anchorage"
+                | "America/Juneau"
+                | "America/Sitka"
+                | "America/Metlakatla"
+                | "America/Yakutat"
+                | "America/Nome"
+                | "America/Adak"
+                | "Pacific/Honolulu"
+                | "America/Indianapolis"
+                | "America/Louisville"
+                | "America/Fort_Wayne"
+                | "America/Knox_IN"
+                | "America/Shiprock"
+                | "America/Atka"
+                | "Navajo"
+        )
+}
+
+/// Whether `zone` is in a country that measures blood glucose in mmol/L and
+/// is otherwise metric: Canada, Ireland, Australia, New Zealand, the Nordic
+/// countries, the Netherlands, Switzerland, Czechia, South Africa, China,
+/// Hong Kong, Malaysia and Singapore.
+fn mmol_zone(zone: &str) -> bool {
+    zone.starts_with("Australia/")
+        || zone.starts_with("Canada/")
+        || matches!(
+            zone,
+            "America/St_Johns"
+                | "America/Halifax"
+                | "America/Glace_Bay"
+                | "America/Moncton"
+                | "America/Goose_Bay"
+                | "America/Blanc-Sablon"
+                | "America/Toronto"
+                | "America/Montreal"
+                | "America/Iqaluit"
+                | "America/Atikokan"
+                | "America/Winnipeg"
+                | "America/Resolute"
+                | "America/Rankin_Inlet"
+                | "America/Regina"
+                | "America/Swift_Current"
+                | "America/Edmonton"
+                | "America/Cambridge_Bay"
+                | "America/Yellowknife"
+                | "America/Inuvik"
+                | "America/Creston"
+                | "America/Dawson_Creek"
+                | "America/Fort_Nelson"
+                | "America/Whitehorse"
+                | "America/Dawson"
+                | "America/Vancouver"
+                | "Europe/Dublin"
+                | "Eire"
+                | "Pacific/Auckland"
+                | "Pacific/Chatham"
+                | "NZ"
+                | "Europe/Stockholm"
+                | "Europe/Oslo"
+                | "Europe/Copenhagen"
+                | "Europe/Helsinki"
+                | "Europe/Mariehamn"
+                | "Atlantic/Reykjavik"
+                | "Iceland"
+                | "Europe/Amsterdam"
+                | "Europe/Zurich"
+                | "Europe/Prague"
+                | "Africa/Johannesburg"
+                | "Asia/Shanghai"
+                | "Asia/Chongqing"
+                | "Asia/Urumqi"
+                | "PRC"
+                | "Asia/Hong_Kong"
+                | "Hongkong"
+                | "Asia/Kuala_Lumpur"
+                | "Asia/Kuching"
+                | "Asia/Singapore"
+                | "Singapore"
+        )
+}
+
 /// Daily activity goals, Apple's three rings plus steps and sleep.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -2550,6 +2679,47 @@ pub struct VisitFacts {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_zone_decides_the_units_until_somebody_chooses() {
+        let us = super::HealthUnits {
+            glucose: "mg/dL".into(),
+            weight: "lb".into(),
+            distance: "mi".into(),
+            energy: "kcal".into(),
+            temperature: "F".into(),
+            length: "in".into(),
+        };
+        for zone in [
+            "America/New_York",
+            "America/Los_Angeles",
+            "America/Indiana/Knox",
+            "America/Kentucky/Monticello",
+            "America/North_Dakota/Center",
+            "America/Indianapolis",
+            "Pacific/Honolulu",
+            "US/Pacific",
+        ] {
+            assert_eq!(super::HealthUnits::for_zone(zone), us, "{zone}");
+        }
+        let uk = super::HealthUnits::for_zone("Europe/London");
+        assert_eq!(
+            (uk.weight.as_str(), uk.distance.as_str(), uk.temperature.as_str()),
+            ("kg", "mi", "C")
+        );
+        assert_eq!(
+            (uk.length.as_str(), uk.glucose.as_str(), uk.energy.as_str()),
+            ("in", "mmol/L", "kcal")
+        );
+        for zone in ["America/Toronto", "Australia/Sydney", "Asia/Singapore", "Europe/Zurich"] {
+            let expected =
+                super::HealthUnits { glucose: "mmol/L".into(), ..super::HealthUnits::default() };
+            assert_eq!(super::HealthUnits::for_zone(zone), expected, "{zone}");
+        }
+        for zone in ["Europe/Berlin", "Asia/Kolkata", "America/Mexico_City", "UTC", ""] {
+            assert_eq!(super::HealthUnits::for_zone(zone), super::HealthUnits::default(), "{zone}");
+        }
+    }
+
     use super::*;
 
     fn lab(value: Option<f64>, low: Option<f64>, high: Option<f64>, flag: &str) -> LabResult {

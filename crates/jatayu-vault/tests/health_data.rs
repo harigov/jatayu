@@ -1310,6 +1310,7 @@ fn from_the_phone() -> native::PhoneHealthBatch {
         }],
         doses: Vec::new(),
         retract: Vec::new(),
+        profile: None,
     }
 }
 
@@ -1391,6 +1392,7 @@ fn from_android(
         workouts: Vec::new(),
         doses: Vec::new(),
         retract,
+        profile: None,
     })
 }
 
