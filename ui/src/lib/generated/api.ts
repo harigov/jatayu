@@ -306,8 +306,8 @@ export const commandApi = {
   newMemoryTopic: () => call('newMemoryTopic', {}),
   newProject: (name: string) => call('newProject', { name }),
   noteTags: () => call('noteTags', {}),
-  openrouterAccount: () => call('openrouterAccount', {}),
-  openrouterConnectBegin: (callback: string) => call('openrouterConnectBegin', { callback }),
+  openrouterAccount: (key?: string | null) => call('openrouterAccount', { key }),
+  openrouterConnectBegin: (callback?: string) => call('openrouterConnectBegin', { callback }),
   openrouterConnectFinish: (state: string, code: string) =>
     call('openrouterConnectFinish', { state, code }),
   openrouterUseEverywhere: () => call('openrouterUseEverywhere', {}),

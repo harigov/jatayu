@@ -117,6 +117,8 @@
         label="First name"
         value={draft.firstName}
         autocomplete="given-name"
+        autocapitalize="words"
+        enterkeyhint="next"
         oninput={(v: string) => {
           draft!.firstName = v
           touched()
@@ -126,6 +128,8 @@
         label="Last name"
         value={draft.lastName}
         autocomplete="family-name"
+        autocapitalize="words"
+        enterkeyhint="next"
         oninput={(v: string) => {
           draft!.lastName = v
           touched()
@@ -134,6 +138,7 @@
       <TextRow
         label="Born"
         type="date"
+        autocomplete="bday"
         hint="Used to work out your age."
         value={draft.born ?? ''}
         oninput={(v: string) => {
@@ -153,6 +158,9 @@
       <TextRow
         label="Where you live"
         placeholder="City"
+        autocomplete="address-level2"
+        autocapitalize="words"
+        enterkeyhint="done"
         value={draft.location}
         oninput={(v: string) => {
           draft!.location = v

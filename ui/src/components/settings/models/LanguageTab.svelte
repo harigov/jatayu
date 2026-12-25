@@ -15,8 +15,10 @@
     OPENROUTER_PRIVACY,
     openRouterModelRefusal,
   } from '../../../lib/models/openrouter'
+  import { connectRouterKey } from '../../../lib/models/connect'
   import { openExternal } from '../../../lib/shell/open-external'
   import type { OpenRouterAccount, ReasoningEffort } from '../../../lib/types'
+  import OpenRouterSignIn from '../../models/OpenRouterSignIn.svelte'
   import Advanced from '../Advanced.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
   import LinkRow from '../LinkRow.svelte'
@@ -42,6 +44,23 @@
     if (a.limitRemaining != null) return a.limitRemaining
     if (a.totalCredits != null && a.totalUsage != null) return a.totalCredits - a.totalUsage
     return null
+  }
+
+  /** Sign-in has been pressed, so the other ways to connect are offered. */
+  let tried = $state(false)
+
+  function signIn() {
+    tried = true
+    void form.connectRouter()
+  }
+
+  /** Connect by another way, saying so when it worked. */
+  function connectBy(how: () => Promise<unknown>) {
+    return form.routerDo(async () => {
+      await how()
+      tried = false
+      return 'OpenRouter is connected.'
+    })
   }
 
   function dollars(amount: number): string {
@@ -136,25 +155,29 @@
       </SettingRow>
       {#if canConnect}
         <SettingRow label="OpenRouter sign-in">
-          <button
-            class="btn btn-sm btn-outline"
-            disabled={routerBusy}
-            onclick={() => void form.connectRouter()}
-          >
+          <button class="btn btn-sm btn-outline" disabled={routerBusy} onclick={signIn}>
             {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
           </button>
         </SettingRow>
       {/if}
     {:else if canConnect}
       <SettingRow label="One account for every model" hint="Sign in once, with no API key to copy.">
-        <button
-          class="btn btn-outline"
-          disabled={routerBusy}
-          onclick={() => void form.connectRouter()}
-        >
+        <button class="btn btn-outline" disabled={routerBusy} onclick={signIn}>
           {routerBusy ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
         </button>
       </SettingRow>
+    {/if}
+    {#if tried && canConnect}
+      <div class="set-pad">
+        <OpenRouterSignIn
+          busy={routerBusy}
+          keyNote={routerKeyed
+            ? 'Saves now. It replaces the OpenRouter key you have.'
+            : 'Saves now. Models OpenRouter can run will send what you ask to it.'}
+          onsignin={(finish: () => Promise<unknown>) => connectBy(finish)}
+          onkey={(key: string) => connectBy(() => connectRouterKey(key))}
+        />
+      </div>
     {/if}
     <p class="set-pad">{OPENROUTER_PRIVACY}</p>
   </SettingsSection>

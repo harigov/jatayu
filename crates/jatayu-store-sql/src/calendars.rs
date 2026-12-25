@@ -88,7 +88,9 @@ impl CalendarStore for SqlStore {
                  ON CONFLICT (calendar_id) DO UPDATE SET account_id = ?2",
                 &vals![c.id.to_string(), account_id.to_string()],
             )?,
-            CalendarOrigin::Url { .. } | CalendarOrigin::File { .. } => tx.execute(
+            CalendarOrigin::Url { .. }
+            | CalendarOrigin::File { .. }
+            | CalendarOrigin::Device { .. } => tx.execute(
                 "DELETE FROM account_calendars WHERE calendar_id = ?1",
                 &vals![c.id.to_string()],
             )?,

@@ -85,6 +85,12 @@ const {
   sumNutrients,
   toDisplay,
   unitFor,
+  cmFromFeet,
+  energyUnit,
+  feetAndInches,
+  showHeight,
+  unitSystem,
+  withSystem,
 } = h
 
 /** Intl puts thin and narrow no-break spaces around a range's dash and before
@@ -324,7 +330,7 @@ assert.equal(fmt('walking_running_distance', 5432), '5.43 km')
 assert.equal(fmt('walking_running_distance', 5432, IMPERIAL), '3.38 mi')
 assert.equal(fmt('active_energy', 100, IMPERIAL), '418 kJ')
 assert.equal(fmt('height', 1.78), '178 cm')
-assert.equal(fmt('height', 1.78, IMPERIAL), '70.1 in')
+assert.equal(fmt('height', 1.78, IMPERIAL), '5′ 10″')
 assert.equal(fmt('blood_pressure_systolic', 128), '128 mmHg')
 assert.equal(fmt('sleep_stage', 4), 'Deep', 'a stage code reads as its name')
 assert.equal(fmt('heart_rate', Number.NaN), '', 'no number is no text')
@@ -948,6 +954,34 @@ assert.equal(measureName('weightReps'), 'Weight × reps')
   assert.equal(info.category, 'custom')
   assert.equal(info.measure, 'time')
   assert.deepEqual(info.primary, ['forearms'])
+}
+
+// ── height, the energy word and the two unit systems ─────────────────
+
+{
+  const US = withSystem(DEFAULT_UNITS, 'us')
+  assert.deepEqual(feetAndInches(177.8), { ft: 5, inches: 10 })
+  assert.deepEqual(feetAndInches(182.6), { ft: 6, inches: 0 }, 'never 5 ft 12 in')
+  for (let total = 36; total <= 96; total++) {
+    const ft = Math.floor(total / 12)
+    const inches = total % 12
+    const stored = Math.round(cmFromFeet(ft, inches) * 10) / 10
+    assert.deepEqual(feetAndInches(stored), { ft, inches }, `${ft} ft ${inches} in survives`)
+  }
+  assert.equal(showHeight(177.8, US), '5′ 10″')
+  assert.equal(showHeight(177.8, DEFAULT_UNITS), '178 cm')
+
+  assert.equal(energyUnit(US), 'cal')
+  assert.equal(energyUnit(DEFAULT_UNITS), 'kcal')
+  assert.equal(energyUnit({ ...US, energy: 'kJ' }), 'kJ')
+  assert.equal(fmt('dietary_energy', 100, US), '100 cal')
+
+  assert.equal(unitSystem(US), 'us')
+  assert.equal(unitSystem(DEFAULT_UNITS), 'metric')
+  assert.equal(unitSystem({ ...US, glucose: 'mmol/L' }), 'us', 'glucose follows neither')
+  assert.equal(unitSystem({ ...US, weight: 'kg' }), 'own')
+  assert.equal(unitSystem({ ...DEFAULT_UNITS, energy: 'kJ' }), 'own')
+  assert.equal(withSystem({ ...US, glucose: 'mmol/L' }, 'metric').glucose, 'mmol/L')
 }
 
 await close()

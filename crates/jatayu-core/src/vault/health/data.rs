@@ -168,7 +168,7 @@ impl Vault {
             if connection.paused {
                 return Err(Error::Invalid("paused".into()));
             }
-            let settings = health.health_settings()?;
+            let settings = self.settings_in(health)?;
             let HealthBatch {
                 samples,
                 workouts,

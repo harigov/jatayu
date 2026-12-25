@@ -526,6 +526,8 @@ export const mockInvoke = async <T>(
         // do is allowed. Otherwise it answers as a desktop, which can do
         // everything.
         local: true,
+        // A phone does not tell apps who owns it.
+        personName: new URLSearchParams(location.search).has('mobile') ? undefined : 'Alma Reyes',
         capabilities: new URLSearchParams(location.search).has('mobile')
           ? {
               runPrograms: false,

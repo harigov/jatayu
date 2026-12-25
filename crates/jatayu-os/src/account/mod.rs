@@ -1,0 +1,26 @@
+//! The account signed in to this computer.
+//!
+//! Setup fills in the person's name from it, so that nobody types what the
+//! computer already knows. It is only ever a suggestion: an account is often
+//! named for the machine or left at what the installer wrote, and those are
+//! answered with `None`.
+
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+mod clean;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod unix;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use unix as platform;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+mod none;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+use none as platform;
+
+/// The full name of the person whose account this is, as the account has it.
+/// `None` when it has none worth showing, and on a system that is not asked:
+/// Windows would need a dependency this crate does not have, and a phone does
+/// not tell an app its owner's name. May wait on a directory server, so it is
+/// not for a thread that must not block.
+pub fn full_name() -> Option<String> {
+    platform::full_name()
+}

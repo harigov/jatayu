@@ -29,6 +29,7 @@ const CORE = [
   'icons.ts',
   'live-apply.ts',
   'live.svelte.ts',
+  'locale.ts',
   'platform.ts',
   'prefs.ts',
   'state.svelte.ts',

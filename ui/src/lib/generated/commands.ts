@@ -331,6 +331,8 @@ import type {
   PassReport,
   Pause,
   PersonDue,
+  PhoneCalendar,
+  PhoneEvent,
   PhoneHealthBatch,
   PhoneReminder,
   PlaidEnvironment,
@@ -756,6 +758,7 @@ export interface Commands {
     args: { engine?: SearchEngine | null; braveKey?: string | null; exaKey?: string | null }
     result: number
   }
+  choosePhoneCalendars: { args: { calendars: PhoneCalendar[] }; result: Calendar[] }
   clearApplePushKey: { args: Record<string, never>; result: void }
   clearBackupKeys: { args: Record<string, never>; result: BackupView }
   clearHealthKeys: { args: Record<string, never>; result: void }
@@ -1340,8 +1343,8 @@ export interface Commands {
   noticeSettings: { args: Record<string, never>; result: NoticeSettings }
   noticeSources: { args: Record<string, never>; result: NoticeSource[] }
   nutrientCatalog: { args: Record<string, never>; result: MicroInfo[] }
-  openrouterAccount: { args: Record<string, never>; result: OpenRouterAccount }
-  openrouterConnectBegin: { args: { callback: string }; result: OpenRouterBegun }
+  openrouterAccount: { args: { key?: string | null }; result: OpenRouterAccount }
+  openrouterConnectBegin: { args: { callback?: string }; result: OpenRouterBegun }
   openrouterConnectFinish: { args: { state: string; code: string }; result: OpenRouterConnected }
   openrouterUseEverywhere: { args: Record<string, never>; result: OpenRouterConnected }
   outbox: { args: { account?: AccountId | null }; result: OutboxItem[] }
@@ -1415,6 +1418,7 @@ export interface Commands {
   rebuildMailIndex: { args: { id?: AccountId }; result: void }
   recategorizeMail: { args: { account?: AccountId | null }; result: RecategorizeResult }
   recommended: { args: { limit?: number | null }; result: Recommendation[] }
+  recordPhoneEvents: { args: { remoteId: string; events: PhoneEvent[] }; result: SyncReport }
   recordPhoneHealth: {
     args: { sourceId: HealthSourceId; batch: PhoneHealthBatch }
     result: HealthIngestReport
@@ -1937,6 +1941,7 @@ export const COMMAND_NAMES = {
   checkReceiving: 'check_receiving',
   checkSending: 'check_sending',
   checkWebSearch: 'check_web_search',
+  choosePhoneCalendars: 'choose_phone_calendars',
   clearApplePushKey: 'clear_apple_push_key',
   clearBackupKeys: 'clear_backup_keys',
   clearHealthKeys: 'clear_health_keys',
@@ -2376,6 +2381,7 @@ export const COMMAND_NAMES = {
   rebuildMailIndex: 'rebuild_mail_index',
   recategorizeMail: 'recategorize_mail',
   recommended: 'recommended',
+  recordPhoneEvents: 'record_phone_events',
   recordPhoneHealth: 'record_phone_health',
   recordProgress: 'record_progress',
   recordScreenTime: 'record_screen_time',
@@ -2750,6 +2756,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'check_receiving',
   'check_sending',
   'check_web_search',
+  'choose_phone_calendars',
   'clear_apple_push_key',
   'clear_backup_keys',
   'clear_health_keys',
@@ -3189,6 +3196,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'rebuild_mail_index',
   'recategorize_mail',
   'recommended',
+  'record_phone_events',
   'record_phone_health',
   'record_progress',
   'record_screen_time',
@@ -3536,6 +3544,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'check_connection',
   'check_receiving',
   'check_sending',
+  'choose_phone_calendars',
   'clear_apple_push_key',
   'clear_backup_keys',
   'clear_health_keys',
@@ -3710,6 +3719,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'rate_eloquence',
   'rebuild_mail_index',
   'recategorize_mail',
+  'record_phone_events',
   'record_phone_health',
   'record_progress',
   'record_screen_time',
@@ -3967,6 +3977,7 @@ export const CHANGE_KINDS = {
   cancel_voice_model_download: 'settings',
   change_password: 'settings',
   check_connection: 'settings',
+  choose_phone_calendars: 'calendar',
   clear_apple_push_key: 'notice',
   clear_backup_keys: 'settings',
   clear_health_keys: 'settings',
@@ -4122,6 +4133,7 @@ export const CHANGE_KINDS = {
   openrouter_connect_finish: 'settings',
   openrouter_use_everywhere: 'settings',
   rate_eloquence: 'transcript',
+  record_phone_events: 'calendar',
   record_phone_health: 'healthSample',
   record_progress: 'consumption',
   record_screen_time: 'screenSpan',

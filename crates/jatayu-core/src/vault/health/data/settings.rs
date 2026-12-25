@@ -4,17 +4,33 @@
 use super::*;
 use crate::error::{Error, Result};
 use crate::health::{
-    ActivityGoals, HEALTH_KEYS_OWNER_KIND, HealthKeys, HealthKeysInfo, HealthSettings,
+    ActivityGoals, HEALTH_KEYS_OWNER_KIND, HealthKeys, HealthKeysInfo, HealthSettings, HealthUnits,
     MAX_CONNECTOR_STATE, OwnExercise, TrainingRoutine,
 };
 use crate::store::JournalStore;
+use crate::store::health::HealthStore;
 use crate::vault::Vault;
 
 impl Vault {
     // ---- settings -------------------------------------------------------
 
     pub fn health_settings(&self) -> Result<HealthSettings> {
-        self.with_health(|h| h.health_settings())
+        self.with_health(|h| self.settings_in(h))
+    }
+
+    /// The stored settings, or, when none have been saved, the defaults in the
+    /// units of the person's time zone. Every write that starts from the
+    /// settings reads them here, so the first save of anything keeps the
+    /// region's units and not metric ones. Safe under a held lock, because
+    /// [`Vault::zone_name`] reads only its cache.
+    pub(super) fn settings_in(&self, health: &dyn HealthStore) -> Result<HealthSettings> {
+        Ok(match health.saved_health_settings()? {
+            Some(settings) => settings,
+            None => HealthSettings {
+                units: HealthUnits::for_zone(&self.zone_name()),
+                ..HealthSettings::default()
+            },
+        })
     }
 
     /// Checked (units are known spellings, goals and targets positive, a
@@ -54,7 +70,7 @@ impl Vault {
         let saved = cleaned.clone();
         self.write_in(&self.gates.health, |u| {
             let health = u.health()?;
-            let mut settings = health.health_settings()?;
+            let mut settings = self.settings_in(health)?;
             match settings.exercises.iter().position(|e| e.id == saved.id) {
                 Some(at) => settings.exercises[at] = saved.clone(),
                 None => {
@@ -78,7 +94,7 @@ impl Vault {
         }
         self.write_in(&self.gates.health, |u| {
             let health = u.health()?;
-            let mut settings = health.health_settings()?;
+            let mut settings = self.settings_in(health)?;
             let before = settings.exercises.len();
             settings.exercises.retain(|e| e.id != id);
             if settings.exercises.len() == before {
@@ -98,7 +114,7 @@ impl Vault {
         let saved = cleaned.clone();
         self.write_in(&self.gates.health, |u| {
             let health = u.health()?;
-            let mut settings = health.health_settings()?;
+            let mut settings = self.settings_in(health)?;
             match settings.routines.iter().position(|r| r.id == saved.id) {
                 Some(at) => settings.routines[at] = saved.clone(),
                 None => {
@@ -122,7 +138,7 @@ impl Vault {
         }
         self.write_in(&self.gates.health, |u| {
             let health = u.health()?;
-            let mut settings = health.health_settings()?;
+            let mut settings = self.settings_in(health)?;
             let before = settings.routines.len();
             settings.routines.retain(|r| r.id != id);
             if settings.routines.len() == before {

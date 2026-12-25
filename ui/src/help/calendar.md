@@ -5,7 +5,7 @@ group: Apps
 app: calendar
 order: 3
 related: tasks, meetings, connections, notifications
-words: google calendar, outlook, icloud, fastmail, ical, ics, caldav, schedule, appointments, meetings, time blocking, timer, time tracking, invite
+words: google calendar, iphone calendar, outlook, icloud, fastmail, ical, ics, caldav, schedule, appointments, meetings, time blocking, timer, time tracking, invite
 ---
 
 Calendar shows your events from other calendars beside the time you set aside yourself, with the tasks due each day. You can plan when to do something and see where the time went.
@@ -14,11 +14,15 @@ Calendar shows your events from other calendars beside the time you set aside yo
 
 Press **+** (**Add a calendar**) beside **Calendars** in the sidebar.
 
+**The calendars on your iPhone (read-only)**
+
+Do this in the Jatayu app on the iPhone. Setup offers it, and so does **Add a calendar**, under **This iPhone**. Allow it when the iPhone asks, then check the calendars you want. Jatayu shows their events but can’t change them. The iPhone sends what changed while you use the app, and at times in the background. If you said no before, allow it in the iPhone’s Settings, under **Apps**, **Jatayu**.
+
 **Google, by its private address (read-only)**
 
 1. In Google Calendar’s settings, choose your calendar under **Settings for my calendars**.
 2. Under **Integrate calendar**, copy the **Secret address in iCal format**.
-3. In Jatayu, pick **Google Calendar**, paste it into **Calendar link** and press **Subscribe**. If you see two tabs, this is under **From a link**.
+3. In Jatayu, pick **Google Calendar**, paste it into **Calendar link** and press **Subscribe**. If you see tabs, this is under **From a link** (**Link** on an iPhone).
 
 Jatayu shows the events but can’t change them or answer invitations. It fetches the address hourly. Anyone with the address can read the calendar, so keep it to yourself.
 
@@ -59,7 +63,7 @@ At the top of the side panel (on a phone, under **To schedule**), start tracking
 
 ## Keeping calendars current
 
-Account calendars refresh every five minutes and subscribed addresses hourly. To fetch now, choose **Refresh now** in a calendar’s menu. A failed refresh keeps the events you had.
+Account calendars refresh every five minutes and subscribed addresses hourly. Calendars from an iPhone change when the Jatayu app on it next runs. To fetch now, choose **Refresh now** in a calendar’s menu. A failed refresh keeps the events you had.
 
 The same menu hides a calendar, sets its **Color** or **Area**, or unsubscribes. Unsubscribing removes its events from Jatayu and leaves the original alone.
 
@@ -76,7 +80,7 @@ Ask it to find a free time, add or move an event, or set time aside. It asks bef
 ## Questions
 
 **Why can’t I change an event?**
-It came from a subscribed address, someone else organized it, or the account needs signing in again. The event says which.
+It came from a subscribed address or from your iPhone, someone else organized it, or the account needs signing in again. The event says which.
 
 **I signed in to Gmail. Where is my calendar?**
 An app password covers mail only. Add the calendar by its private address, or sign in with Google as described above.

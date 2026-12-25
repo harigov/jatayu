@@ -33,7 +33,7 @@ use jatayu_service::events::{Change, EventSink, Kind, Notification, Op, Reach};
 use jatayu_service::news::fetch::{self, Fetched};
 use jatayu_service::news::{extract, refresh};
 use jatayu_service::supervisor::Outcome;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
@@ -244,6 +244,15 @@ impl Fixture {
 
     fn state(&self, source: &NewsSource) -> FetchState {
         self.vault.news_fetch_state(source.id).unwrap().expect("a refresh leaves a fetch state")
+    }
+
+    /// Leave a source due now, in an outage that began `hours` ago.
+    fn failing_for(&self, source: &NewsSource, hours: i64) {
+        let mut state = self.state(source);
+        let now = self.svc.now();
+        state.failing_since = Some(now - SignedDuration::from_hours(hours));
+        state.next_at = now;
+        self.vault.save_news_fetch_state(&state).unwrap();
     }
 
     fn stories(&self) -> Vec<Story> {
@@ -463,7 +472,7 @@ async fn a_429_with_retry_after_is_an_error_that_waits_as_long_as_it_was_told_to
 #[tokio::test]
 async fn an_outage_raises_one_notification_however_long_it_lasts_and_the_next_raises_another() {
     let fx = fixture();
-    let mode = Arc::new(AtomicU8::new(0));
+    let mode = Arc::new(AtomicU8::new(1));
     let server = Server::start({
         let mode = mode.clone();
         move |_| match mode.load(Ordering::SeqCst) {
@@ -475,13 +484,16 @@ async fn an_outage_raises_one_notification_however_long_it_lasts_and_the_next_ra
     let source = fx.follow("Blog", server.url("/feed.xml"));
     let key = format!("news:{}", source.id);
 
+    // It works once: a source that never has says nothing.
+    refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
+    mode.store(0, Ordering::SeqCst);
     refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
     let notices = fx.events.notices();
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].title, "Blog could not be refreshed");
     assert_eq!(notices[0].key.as_deref(), Some(key.as_str()));
     let body = notices[0].body.clone().unwrap_or_default();
-    assert!(body.contains("trouble"), "{body}");
+    assert!(body.starts_with("The site") && body.contains("trouble"), "{body}");
     assert!(!body.contains("127.0.0.1"), "{body}");
     // Somebody pressed Refresh: it is for the window they are looking at.
     assert!(matches!(notices[0].reach, Reach::App));
@@ -669,11 +681,47 @@ async fn the_loop_does_not_ask_a_paused_source() {
 }
 
 #[tokio::test]
-async fn a_failure_in_the_loop_reaches_a_person_who_may_not_be_looking() {
+async fn a_source_that_has_never_worked_raises_no_notification() {
     let fx = fixture();
-    let server = Server::start(|_| Reply::status(500)).await;
-    fx.follow("Blog", server.url("/feed.xml"));
+    let server = Server::start(|_| Reply::status(404)).await;
+    let source = fx.follow("Blog", server.url("/feed.xml"));
 
+    let report = refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
+    assert!(report.error.is_some());
+    fx.failing_for(&source, 48);
+    refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
+    assert!(fx.events.notices().is_empty(), "{:?}", fx.events.notices());
+    assert!(fx.state(&source).last_error.is_some(), "the sidebar still says why");
+}
+
+#[tokio::test]
+async fn a_failure_in_the_loop_reaches_a_person_only_once_it_has_lasted_a_day() {
+    let fx = fixture();
+    let mode = Arc::new(AtomicU8::new(1));
+    let server = Server::start({
+        let mode = mode.clone();
+        move |_| match mode.load(Ordering::SeqCst) {
+            0 => Reply::status(500),
+            _ => rss(&THREE),
+        }
+    })
+    .await;
+    let source = fx.follow("Blog", server.url("/feed.xml"));
+    refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
+    mode.store(0, Ordering::SeqCst);
+
+    let mut state = fx.state(&source);
+    state.next_at = fx.svc.now();
+    fx.vault.save_news_fetch_state(&state).unwrap();
+    open_the_feed(&fx.svc).await;
+    let (stop, stopped) = watch::channel(false);
+    let task = tokio::spawn(refresh::run(fx.svc.clone(), fx.vault.clone(), stopped));
+    eventually("the failure", || fx.events.count(Kind::NewsSource, Op::Updated) == 1).await;
+    stop.send(true).unwrap();
+    task.await.unwrap().unwrap();
+    assert!(fx.events.notices().is_empty(), "the outage has only just begun");
+
+    fx.failing_for(&source, 25);
     open_the_feed(&fx.svc).await;
     let (stop, stopped) = watch::channel(false);
     let task = tokio::spawn(refresh::run(fx.svc.clone(), fx.vault.clone(), stopped));
@@ -684,7 +732,62 @@ async fn a_failure_in_the_loop_reaches_a_person_who_may_not_be_looking() {
     let notices = fx.events.notices();
     assert_eq!(notices.len(), 1);
     assert!(matches!(notices[0].reach, Reach::User));
-    assert_eq!(fx.events.count(Kind::NewsSource, Op::Updated), 1);
+}
+
+// ── An address that is gone ──────────────────────────────────────────────
+
+/// Follow `url` as a directory hit that named `site` is followed.
+async fn follow_hit(
+    fx: &Fixture,
+    url: String,
+    site: Option<String>,
+) -> Result<serde_json::Value, jatayu_service::error::CommandError> {
+    let args = serde_json::json!({ "source": { "type": "web", "url": url, "site": site } });
+    fx.svc.call(jatayu_service::ctx::Ctx::local(), "add_news_source", args).await
+}
+
+#[tokio::test]
+async fn a_dead_directory_hit_is_refused_and_its_private_site_is_never_asked() {
+    let fx = fixture();
+    let server = Server::start(|_| Reply::status(404)).await;
+
+    let refused = follow_hit(&fx, server.url("/old.xml"), Some(server.url("/"))).await.unwrap_err();
+    assert_eq!(refused.code, codes::NOT_FOUND);
+    assert!(refused.message.contains("isn’t there any more"), "{}", refused.message);
+    assert!(fx.vault.news_sources().unwrap().is_empty());
+    let paths: Vec<String> = server.requests().into_iter().map(|r| r.path).collect();
+    assert_eq!(paths, ["/old.xml"], "a directory's site is not fetched from inside");
+}
+
+#[tokio::test]
+async fn a_site_having_trouble_or_no_site_still_follows_the_address_as_given() {
+    let fx = fixture();
+    let server = Server::start(|req| match req.path.as_str() {
+        "/gone.xml" => Reply::status(404),
+        _ => Reply::status(500),
+    })
+    .await;
+
+    let url = server.url("/busy.xml");
+    let added = follow_hit(&fx, url.clone(), Some(server.url("/"))).await.unwrap();
+    assert_eq!(added["kind"]["url"], url);
+
+    let url = server.url("/gone.xml");
+    let added = follow_hit(&fx, url.clone(), None).await.unwrap();
+    assert_eq!(added["kind"]["url"], url);
+    assert!(fx.events.notices().is_empty());
+}
+
+#[tokio::test]
+async fn a_feed_on_the_persons_own_network_is_never_looked_for_elsewhere() {
+    let fx = fixture();
+    let server = Server::start(|_| Reply::status(404)).await;
+    let url = server.url("/blog/feed.xml");
+    let source = fx.follow("Blog", url.clone());
+
+    refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
+    assert_eq!(server.requests().len(), 1);
+    assert_eq!(fx.vault.news_source(source.id).unwrap().kind, SourceKind::Web { url });
 }
 
 #[tokio::test]

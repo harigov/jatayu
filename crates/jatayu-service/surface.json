@@ -1842,6 +1842,26 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "calendars",
+          "required": true,
+          "type": "PhoneCalendar[]"
+        }
+      ],
+      "changes": {
+        "kind": "calendar",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "choose_phone_calendars",
+      "orScope": null,
+      "returns": "Calendar[]",
+      "scope": "calendars",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": {
         "kind": "notice",
@@ -9295,7 +9315,13 @@
       "streams": false
     },
     {
-      "args": [],
+      "args": [
+        {
+          "name": "key",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
       "changes": null,
       "effect": "read",
       "name": "openrouter_account",
@@ -9309,7 +9335,7 @@
       "args": [
         {
           "name": "callback",
-          "required": true,
+          "required": false,
           "type": "string"
         }
       ],
@@ -10246,6 +10272,31 @@
       "orScope": null,
       "returns": "Recommendation[]",
       "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "remoteId",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "events",
+          "required": true,
+          "type": "PhoneEvent[]"
+        }
+      ],
+      "changes": {
+        "kind": "calendar",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "record_phone_events",
+      "orScope": null,
+      "returns": "SyncReport",
+      "scope": "calendars",
       "sensitive": false,
       "streams": false
     },

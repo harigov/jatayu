@@ -17,6 +17,7 @@ import { api } from '../api'
 import { agent } from '../assistant/agent.svelte'
 import { app } from '../state.svelte'
 import { errorMessage } from '../errors'
+import { languageName } from '../locale'
 import type { InterviewAnswers, SetupProgress } from '../types'
 
 /** The screens after the vault exists, in order. */
@@ -78,7 +79,8 @@ export interface StepProps {
   of: number
 }
 
-/** An empty set of answers: every question unanswered. */
+/** An empty set of answers: every question unanswered, but for the language
+ *  to reply in, which the computer's own setting already says. */
 export function emptyAnswers(): InterviewAnswers {
   return {
     callMe: '',
@@ -86,7 +88,7 @@ export function emptyAnswers(): InterviewAnswers {
     tone: [],
     push: '',
     dislikes: '',
-    language: '',
+    language: languageName(),
     interests: [],
     interestsMore: '',
     wake: '',

@@ -186,6 +186,19 @@ keeps what was done and skipped), and Settings → General → **Set up again** 
 through it once more without taking anything away: every step starts from what
 is already set.
 
+**Nothing is asked that is already known.** The name starts from the saved
+profile, else from the computer's account (`jatayu_os::account`: the full name
+on Linux and macOS, never the login name or an installer's placeholder; not
+asked on Windows, and a phone does not say). On a phone the name, town and
+address fields carry the `autocomplete` words that let the keyboard offer the
+person's own contact card. The town is guessed from the time zone, and it and
+the zone are kept even when that screen is passed over, since Weather needs a
+place. The locale gives the rest (`ui/src/lib/locale.ts`): the language to
+reply in when it isn't English, the working days ticked in the interview, and
+Money's currency while no account says one. Each is shown as a value to change,
+and none is written over something already chosen. Ticked days passed over
+with **Skip** are not taken as an answer.
+
 **An address, not a provider.** `lib/accounts/new-account.ts` works out who
 runs a mailbox from its domain, asks when the domain does not say, and gives
 that provider's way of making an app password. `Mailbox` (`mailbox.svelte.ts`)
@@ -342,6 +355,20 @@ working for an application that is a binary you built yourself rather than a
 product with a client id. The honest trade: **a feed is one way.** Nothing
 you do here reaches it; for a calendar you can add events to, sign in to its
 account instead.
+
+### The calendars already on an iPhone
+
+An iPhone has its owner's calendars before Jatayu is installed, so the app
+reads those rather than ask for an address and a password again. Setup and
+**Add a calendar** offer them first on an iPhone: one question from iOS, then
+a list with all of them checked but birthdays and any already in Jatayu. Each
+chosen one is a `Calendar` whose origin is
+`Device`, read-only like a feed, and never fetched from here: the phone sends
+it on a sync when something on it changed, a year back and two forward, with
+the repeats worked out by the phone. It works the same for a phone that keeps
+the vault and for one paired with a computer. When an account that signs in
+later brings a calendar of the same name, the phone's copy is taken away.
+See `docs/plans/iphone-calendars.md`.
 
 ### Calendars that sign in
 
@@ -1481,8 +1508,28 @@ beside it: an hour by default, stretched towards half the gap between its
 recent posts so a monthly blog is asked four times a day, never sooner than a
 server's `Cache-Control`, `<ttl>` or `Retry-After`, doubling after each
 failure up to a day, and jittered so a hundred sources imported at once do
-not all fire on the same minute for ever. A failure says so once per outage,
-and a source that has failed for thirty days pauses itself.
+not all fire on the same minute for ever. A source that has failed for thirty
+days pauses itself.
+
+**What is said about a failure.** The sidebar says why beside the source from
+the first one. A notification is for a source that used to work: once per
+outage, at once when somebody pressed Refresh, and otherwise only after the
+outage has lasted a day. A source that has never worked raises none.
+
+**A feed that moved is found again.** Feedly's search still offers addresses
+that died years ago. A few moves checked by hand are written down
+(`news::discover`), and applied to search hits and to failing sources. When
+following a hit whose address answers `404` or `410`, the app looks for the
+feed the hit's site advertises, and refuses the follow if there is none rather
+than add a source that can never work. A followed source whose address starts
+answering that way is looked for too, at most once a day of the outage: on the
+page one directory up, where it must be the only feed under that page, then on
+the site's front page, where the feed must go by the source's name. The new
+address is saved and read in the same turn. A refusal (`401`, `403`) is not a
+move, and an address with a password or a token in it, as a paid podcast's has,
+is never swapped for a public one. A site a directory or an old address leads
+to is only ever asked as a stranger's, over the public client, and a feed on
+the person's own network is never looked for elsewhere.
 
 **What arrives is kept on this computer.** A story's body — the feed's
 content, or its description when that is where the whole post is — is
@@ -1785,6 +1832,17 @@ means seeing glucose beside meals, doses and workouts on one timeline.
 Overview, Activity, Training, Sleep, Mind, Vitals, Nutrition, Medications,
 Conditions and Records are its panes.
 
+**Units.** Storage is canonical and `HealthUnits` only decides what is drawn
+and what a typed number means. Until anybody saves a health setting, the units
+are those of the person's time zone (`HealthUnits::for_zone`): the US reads lb,
+mi, °F and feet and inches; the UK kg, miles, °C, feet and inches and mmol/L;
+Canada, Ireland, Australia, New Zealand, the Nordic countries and a few others
+are metric with mmol/L; every other zone is metric with mg/dL. The first save
+of any health setting keeps them, and stored settings are never changed.
+Settings asks one question, US, Metric or My own mix, with glucose apart.
+Energy is kcal everywhere unless kilojoules are chosen, and reads "cal" for
+somebody who weighs in pounds.
+
 **Getting data in.** An Apple Watch's data lives in Apple Health on the
 iPhone, which only an iPhone app can read, so it arrives two ways:
 
@@ -1799,7 +1857,10 @@ iPhone, which only an iPhone app can read, so it arrives two ways:
   Health Connect on Android -- including Apple Health medications/dose events
   and workout routes/elevation on iOS -- and sends what is new each time it
   syncs, into a source of the phone's own (Settings → Health → Sources →
-  Connect Apple Health / Connect Health Connect, on the phone). On iOS it
+  Connect Apple Health / Connect Health Connect, on the phone). A phone that
+  keeps the vault itself files them straight into it; one paired with a
+  computer sends them there. Date of birth, sex and height come with them on
+  an iPhone, and fill what Settings → Health → You has empty. On iOS it
   uploads in the background when the system allows (usually hourly, when the
   phone is unlocked), with catch-up on the next foreground sync. See
   `docs/mobile.md`. The retired Health Auto Export push endpoint answers 410
@@ -2858,6 +2919,13 @@ another address does not take the key with it, so an OpenAI key is never sent
 to a host it was not stored for. A key no model points at any more is
 forgotten when the models are saved. The keys and the addresses are sealed
 like everything else.
+
+OpenRouter can also be connected by signing in, which fills the empty models.
+Its bot check may refuse the sheet a phone app opens, so once sign-in has been
+pressed there are two other ways: sign in with your own browser and paste the
+code it shows, or paste an API key. OpenRouter is asked about a pasted key
+before it is kept, so a mistyped one never replaces one that works. Closing the
+iPhone's sheet ends the wait.
 
 Leaving **Deep** unset means research runs on the Everyday model. Leaving
 **Fast** unset means the small jobs are **not done** — never that they fall

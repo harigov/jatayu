@@ -6,10 +6,14 @@ use tauri::AppHandle;
 
 use crate::phone::native::{NATIVE_LIMIT, ask};
 
-pub(super) async fn show(app: &AppHandle, url: &str) -> bool {
+pub(super) async fn show(
+    app: &AppHandle,
+    url: &str,
+    on_closed: impl Fn() + Send + Sync + 'static,
+) -> bool {
     let url = url.to_string();
     let shown = ask(app, Some(NATIVE_LIMIT), move |app| async move {
-        app.phone().auth_session_open(&url).await
+        app.phone().auth_session_open(&url, on_closed).await
     })
     .await;
     shown.unwrap_or_else(|e| {

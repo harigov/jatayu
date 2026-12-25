@@ -11,7 +11,8 @@
 //!   allowed, where the user's cache is;
 //! - [`process`]: how a child is started and ended, whether a process is
 //!   still running, what this one is;
-//! - [`machine`]: what the computer has.
+//! - [`machine`]: what the computer has;
+//! - [`account`]: who is signed in to it.
 //!
 //! The functions say what happens where a system has no such thing, and it is
 //! always something a caller can live with: permissions are left alone, a
@@ -23,6 +24,7 @@
 //! No feature's logic belongs in this crate, and it depends on none of
 //! ours, so that every crate can use it.
 
+pub mod account;
 pub mod file;
 pub mod machine;
 pub mod process;

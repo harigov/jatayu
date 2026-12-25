@@ -94,11 +94,13 @@ impl Portable for CalendarPart {
             // filed under a label rather than a URL. Reimporting it (here or
             // into another vault) lands a frozen, read-only copy rather than
             // a live subscription; re-adding the account and subscribing
-            // again is what restores the live one.
+            // again is what restores the live one. A phone's calendar is the
+            // same: choosing it again on the phone is what restores it.
             let (origin, url) = match &calendar.origin {
                 CalendarOrigin::Url { url } => ("url", url.clone()),
                 CalendarOrigin::File { label } => ("file", label.clone()),
                 CalendarOrigin::Account { remote_name, .. } => ("file", remote_name.clone()),
+                CalendarOrigin::Device { account, .. } => ("file", account.clone()),
             };
             index.row(&[
                 calendar.name.clone(),

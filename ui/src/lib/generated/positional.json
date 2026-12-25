@@ -166,7 +166,7 @@
   "newMemoryTopic": [],
   "newProject": ["name"],
   "noteTags": [],
-  "openrouterAccount": [],
+  "openrouterAccount": ["key"],
   "openrouterConnectBegin": ["callback"],
   "openrouterConnectFinish": ["state", "code"],
   "openrouterUseEverywhere": [],

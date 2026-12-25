@@ -5,6 +5,10 @@
 //! [`super::parse::parse_feed`] first); if they are HTML, every
 //! `<link rel="alternate">` whose type is RSS, Atom or JSON Feed; otherwise
 //! [`fallback_paths`] on the same origin.
+//!
+//! Also the pure half of finding where a feed went once its address stops
+//! answering: the moves already known, which pages to look on, and whether
+//! what was found is the same publication.
 
 use super::FoundFeed;
 use dom_query::Document;
@@ -13,6 +17,100 @@ use reqwest::Url;
 /// What a site's feed is most often called, tried in this order when its
 /// page advertises none.
 const FALLBACKS: &[&str] = &["/feed", "/rss", "/atom.xml", "/index.xml", "/feed.xml"];
+
+/// Feeds known to have moved, checked by hand on 2026-12-24: where each used
+/// to be (host and path, with no scheme, `www.` or trailing slash) and where it
+/// is now. Feedly's search still offers the old addresses among its first
+/// results, and the sites do not say where they went.
+const MOVED: &[(&str, &str)] = &[
+    ("technologyreview.com/rss/rss.aspx", "https://www.technologyreview.com/feed/"),
+    ("forbes.com/healthcare/index.xml", "https://www.forbes.com/healthcare/feed/"),
+    (
+        "sciencemag.org/rss/current.xml",
+        "https://www.science.org/action/showFeed?type=etoc&feed=rss&jc=science",
+    ),
+    ("news.cnet.com/8300-17938_105-1.xml", "https://www.cnet.com/rss/news/"),
+    ("feeds.newscientist.com/science-news", "https://www.newscientist.com/feed/home/"),
+];
+
+/// Where the feed at `url` is now, if it is one of the known moves.
+pub fn moved_to(url: &str) -> Option<&'static str> {
+    let url = Url::parse(url.trim()).ok()?;
+    let host = url.host_str()?;
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    let was = format!("{host}{}", url.path().trim_end_matches('/'));
+    MOVED.iter().find(|(old, _)| *old == was).map(|(_, new)| *new)
+}
+
+/// Whether a status says a feed is no longer there. Not a refusal: a private
+/// feed whose secret was changed answers `403`, and so does a site turning
+/// apps away for an hour, and neither has moved.
+pub fn has_left(status: Option<u16>) -> bool {
+    matches!(status, Some(404 | 410))
+}
+
+/// Whether an address looks like one person's own, with a password or a token
+/// in it, as a paid podcast's feed has. Better to take a public address for a
+/// private one, whose feed is then not looked for, than the other way round.
+pub fn is_private(url: &Url) -> bool {
+    const SECRETS: &[&str] =
+        &["auth", "key", "apikey", "api_key", "token", "secret", "sig", "signature", "pass"];
+    let mut query = url.query_pairs();
+    let mut path = url.path_segments().into_iter().flatten();
+    !url.username().is_empty()
+        || url.password().is_some()
+        || query.any(|(name, value)| {
+            SECRETS.contains(&name.to_ascii_lowercase().as_str()) || is_token(&value)
+        })
+        || path.any(|part| part.eq_ignore_ascii_case("private") || is_token(part))
+}
+
+/// Whether `part` of an address reads as made by a machine rather than named
+/// by a person: a long run that mixes letters and digits, or capitals and
+/// small letters over and over, or a UUID.
+fn is_token(part: &str) -> bool {
+    let run = |word: &str| {
+        let digits = word.chars().filter(char::is_ascii_digit).count();
+        let letters = word.chars().filter(char::is_ascii_alphabetic).count();
+        let turns = word
+            .as_bytes()
+            .windows(2)
+            .filter(|pair| pair[0].is_ascii_lowercase() && pair[1].is_ascii_uppercase())
+            .count();
+        word.len() >= 12 && ((digits >= 2 && letters >= 2) || turns >= 3)
+    };
+    let hex = part.chars().filter(char::is_ascii_hexdigit).count();
+    let uuid = part.len() == 36 && hex == 32 && part.matches('-').count() == 4;
+    uuid || part.split(['-', '_', '.', '%']).any(run)
+}
+
+/// Whether `url` is a site's front page.
+pub fn is_front_page(url: &str) -> bool {
+    Url::parse(url.trim()).is_ok_and(|url| matches!(url.path(), "" | "/") && url.query().is_none())
+}
+
+/// The page one directory up from `url`, when that is not the front page.
+pub fn parent_page(url: &str) -> Option<String> {
+    let url = Url::parse(url.trim()).ok()?;
+    let (parent, _) = url.path().trim_end_matches('/').rsplit_once('/')?;
+    if parent.is_empty() {
+        return None;
+    }
+    Some(format!("{}{parent}/", url.origin().ascii_serialization()))
+}
+
+/// Whether two titles name the same publication: the same words whatever the
+/// case and spacing, or one inside the other where the shorter is long enough
+/// to mean something.
+pub fn same_title(a: &str, b: &str) -> bool {
+    let plain = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let (a, b) = (plain(a), plain(b));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let inside = |short: &str, long: &str| short.chars().count() >= 6 && long.contains(short);
+    a == b || inside(&a, &b) || inside(&b, &a)
+}
 
 /// Every feed an HTML page advertises, absolute, in document order, without
 /// duplicates.
@@ -219,6 +317,89 @@ mod tests {
             <link rel="alternate" type="application/rss+xml" href="http://[bad">
             </head>"#;
         assert!(feed_links(html, "https://x.example/").is_empty());
+    }
+
+    #[test]
+    fn a_known_move_is_found_whatever_the_scheme_www_or_trailing_slash() {
+        for old in [
+            "http://www.technologyreview.com/rss/rss.aspx",
+            "https://technologyreview.com/rss/rss.aspx/",
+        ] {
+            assert_eq!(moved_to(old), Some("https://www.technologyreview.com/feed/"), "{old}");
+        }
+        assert_eq!(
+            moved_to("http://feeds.newscientist.com/science-news"),
+            Some("https://www.newscientist.com/feed/home/")
+        );
+        assert_eq!(moved_to("https://www.technologyreview.com/feed/"), None);
+        assert_eq!(moved_to("not a url"), None);
+        // Nothing points at an address that has itself moved.
+        for (_, new) in MOVED {
+            assert_eq!(moved_to(new), None, "{new}");
+        }
+    }
+
+    #[test]
+    fn a_title_matches_itself_or_a_longer_one_around_it() {
+        assert!(same_title("World  News", "world news"));
+        assert!(same_title("Science Daily", "Science Daily - Top Stories"));
+        assert!(same_title("The Verge: all posts", "The Verge"));
+        assert!(!same_title("News", "World News"), "too short to mean anything");
+        assert!(!same_title("World News", "HuffPost"));
+        assert!(!same_title("", ""));
+    }
+
+    #[test]
+    fn the_parent_page_is_one_directory_up_and_never_the_front_page() {
+        let parent = |url| parent_page(url);
+        assert_eq!(
+            parent("https://x.example/healthcare/index.xml?a=1").as_deref(),
+            Some("https://x.example/healthcare/")
+        );
+        assert_eq!(
+            parent("https://x.example/a/b/feed/").as_deref(),
+            Some("https://x.example/a/b/")
+        );
+        assert_eq!(parent("https://x.example/feed.xml"), None);
+        assert_eq!(parent("https://x.example/"), None);
+        assert!(is_front_page("https://x.example"));
+        assert!(is_front_page("https://x.example/"));
+        assert!(!is_front_page("https://x.example/news/world"));
+        assert!(!is_front_page("https://x.example/?section=world"));
+    }
+
+    #[test]
+    fn only_an_address_with_nothing_at_it_has_left() {
+        assert!(has_left(Some(404)) && has_left(Some(410)));
+        for status in [None, Some(401), Some(403), Some(429), Some(500), Some(503)] {
+            assert!(!has_left(status), "{status:?}");
+        }
+    }
+
+    #[test]
+    fn an_address_with_a_secret_in_it_is_somebodys_own() {
+        let private = |url: &str| is_private(&Url::parse(url).unwrap());
+        for url in [
+            "https://sam:pw@x.example/feed",
+            "https://x.example/feed/private/abc.rss",
+            "https://x.example/rss?token=abc",
+            "https://x.example/rss?u=8f14e45fceea167a5a36",
+            "https://x.example/f/8f14e45fceea167a5a36.rss",
+            "https://x.example/f/hTyBqLmNoPaRsTuV/feed.xml",
+            "https://x.example/f/550e8400-e29b-41d4-a716-446655440000",
+        ] {
+            assert!(private(url), "{url}");
+        }
+        for url in [
+            "https://www.technologyreview.com/topnews.rss",
+            "https://feeds.bbci.co.uk/news/world/rss.xml",
+            "https://news.cnet.com/8300-17938_105-1.xml",
+            "https://x.example/category/science-and-technology/2026/feed/",
+            "https://x.example/action/showFeed?type=etoc&feed=rss&jc=science",
+            "https://x.example/feeds/WorldNews.xml",
+        ] {
+            assert!(!private(url), "{url}");
+        }
     }
 
     #[test]
