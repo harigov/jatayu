@@ -46,7 +46,7 @@ const DESK_RECENT_SECONDS: i64 = 10 * 60;
 ///   the desktop with nobody at it or no panel to ask on, likewise falls back
 ///   to the phone; no channel named picks by the situation.
 ///
-/// Every contact is written to the day's thread (made on the first contact
+/// Every contact is written to the week's chat (made on the first contact
 /// of the day), to the book, and as a line in the assistant's own journal
 /// with its why-now; and recorded with the notices router, with where it
 /// went, which changes none of that. What comes back -- an answer on the
@@ -250,7 +250,7 @@ fn record_unsent(service: &Arc<Service>, contact: &Contact) {
 /// What [`prepare`] decided and wrote.
 struct Prepared {
     contact: Contact,
-    /// The day's thread, for a contact that is sent; a held or silent one
+    /// The week's chat, for a contact that is sent; a held or silent one
     /// makes none.
     thread: Option<ConversationId>,
     name: String,
@@ -259,7 +259,7 @@ struct Prepared {
 }
 
 /// The vault half of a contact: check the limits, choose the channel, make
-/// the day's thread, write the message to it, the contact to the book and a
+/// the week's chat, write the message to it, the contact to the book and a
 /// line to the journal. On the blocking pool.
 fn prepare(
     service: &Arc<Service>,
@@ -394,17 +394,14 @@ fn thread_title(name: &str, today: jiff::civil::Date) -> String {
 /// The week's chat: the one in the book if it was begun this week and is
 /// still the assistant's to write in, else a new one, kept in the book.
 ///
-/// One the owner has pinned is theirs from then on (`Vault::pin_conversation`),
-/// and so is one they deleted.
+/// See [`Vault::assistant_thread`].
 fn ensure_thread(
     vault: &Vault,
     book: &mut AssistantBook,
     today: jiff::civil::Date,
     title: &str,
 ) -> jatayu_core::Result<ConversationId> {
-    if let Some(id) = book.thread_on(today)
-        && vault.conversation(id).is_ok_and(|c| c.from_assistant && c.pin.is_none())
-    {
+    if let Some(id) = vault.assistant_thread(book, today) {
         return Ok(id);
     }
     let conversation =
@@ -525,7 +522,7 @@ pub fn resolve_channel(
     }
 }
 
-/// Send the contact to the owner's phone, in today's thread so a reply
+/// Send the contact to the owner's phone, in the week's chat so a reply
 /// carries on there: a notification from the app on it when it can be
 /// reached, else one from a browser with the web app's notifications on.
 async fn send_to_phone(
@@ -535,7 +532,7 @@ async fn send_to_phone(
     name: &str,
 ) -> (ContactOutcome, Option<String>) {
     let app = service.has_phone_app().await;
-    // A notification on their phone, which opens on today's thread. Its
+    // A notification on their phone, which opens on the week's chat. Its
     // words stay off the lock screen, as an update's do.
     let payload = crate::push::Payload {
         kind: crate::push::PayloadKind::Notice,
@@ -588,7 +585,7 @@ async fn ring(
 }
 
 /// A card on the panel, and what follows an answer to it: a turn in the
-/// day's thread, whose reply -- when it says anything -- is put on the panel
+/// week's chat, whose reply -- when it says anything -- is put on the panel
 /// as the next card, up to [`DESK_ROUNDS`] times.
 async fn desk_conversation(
     service: Arc<Service>,
@@ -874,7 +871,7 @@ fn cut(text: &str) -> String {
 
 // ---- hearing what came of it -------------------------------------------------
 
-/// One message of the day's thread, as settling needs it.
+/// One of today's messages in the week's chat, as settling needs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadLine {
     pub at: Timestamp,
@@ -884,7 +881,7 @@ pub struct ThreadLine {
 }
 
 /// What came of the contacts still waiting: `(id, outcome, answer)` for each
-/// that settles. Pure over the contacts, the day's thread and the time.
+/// that settles. Pure over the contacts, today's part of the chat and the time.
 ///
 /// - a phone message (or a call that became one) is answered by the first
 ///   message the owner wrote in the thread after it -- its first 300
@@ -987,7 +984,7 @@ pub(super) fn said_on(
     today: jiff::civil::Date,
     tz: &TimeZone,
 ) -> Vec<Message> {
-    let Some(id) = book.thread_on(today) else { return Vec::new() };
+    let Some(id) = vault.assistant_thread(book, today) else { return Vec::new() };
     let mut messages = vault.messages(id).unwrap_or_default();
     messages.retain(|m| jatayu_core::agent::proactive::owner_day(m.created_at, tz) == today);
     messages
@@ -1380,10 +1377,17 @@ mod tests {
         assert_eq!(on(23), next);
 
         vault.pin_conversation(next, "Mornings", "\u{2600}").unwrap();
+        // Theirs at once, not from the next time there is something to write.
+        let said = jatayu_core::Message::user(next, "something else entirely");
+        vault.save_message(&said).unwrap();
+        let day = jatayu_core::agent::proactive::owner_day(said.created_at, &TimeZone::UTC);
+        let thread = Some(DayThread { date: day, conversation: next });
+        let pinned = AssistantBook { thread, ..AssistantBook::default() };
+        assert!(said_on(&vault, &pinned, day, &TimeZone::UTC).is_empty());
         let after = on(24);
         assert_ne!(after, next, "a pinned chat is theirs");
         assert!(vault.conversation(after).unwrap().from_assistant);
         assert_eq!(on(25), after);
-        assert!(vault.messages(next).unwrap().is_empty());
+        assert_eq!(vault.messages(next).unwrap().len(), 1);
     }
 }

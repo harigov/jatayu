@@ -661,6 +661,35 @@ fn the_conversations_section_names_requests_and_the_skills_loaded_for_them() {
 }
 
 #[test]
+fn only_what_was_said_in_the_window_is_read_out_of_a_long_chat() {
+    let (_dir, vault) = vault_for_test();
+    let mut chat = jatayu_core::Conversation::new();
+    chat.updated_at = ts("2000-01-01T00:00:00Z");
+    vault.save_conversation(&chat).unwrap();
+    let mut quiet = jatayu_core::Conversation::new();
+    quiet.updated_at = ts("2000-01-01T00:00:00Z");
+    vault.save_conversation(&quiet).unwrap();
+    for (id, day, text) in [
+        (chat.id, 10, "the first thing ever said here"),
+        (chat.id, 15, "no, make the mornings shorter"),
+        (chat.id, 16, "something from this morning"),
+        (quiet.id, 14, "the day before"),
+        (quiet.id, 16, "the day after"),
+    ] {
+        let mut msg = jatayu_core::Message::user(id, text);
+        msg.created_at = zoned(2026, 9, day, 9, 0).timestamp();
+        vault.save_message(&msg).unwrap();
+    }
+
+    let now = zoned(2026, 9, 16, 9, 30);
+    let d = dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
+    assert_eq!(d.conversations.len(), 1, "nothing was said in the other: {:?}", d.conversations);
+    let line = &d.conversations[0];
+    assert!(line.contains("1 request --"), "{line}");
+    assert!(line.contains("make the mornings shorter"), "{line}");
+}
+
+#[test]
 fn the_conversations_section_caps_how_many_conversations_it_lists() {
     let (_dir, vault) = vault_for_test();
     for i in 0..(dream::MAX_DIGEST_CONVERSATIONS + 2) {

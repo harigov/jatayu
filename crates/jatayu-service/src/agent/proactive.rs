@@ -13,7 +13,7 @@
 //!   woke it as its subject.
 //! - [`situation`] -- what the assistant can sense right now.
 //! - [`contact`] -- reaching the owner where the assistant chose, and hearing
-//!   what came of it; an answer at the desk runs a turn in the day's thread.
+//!   what came of it; an answer at the desk runs a turn in the week's chat.
 //! - [`digest`] -- what the nightly dream and a daytime run of it read of
 //!   the person's life.
 //!

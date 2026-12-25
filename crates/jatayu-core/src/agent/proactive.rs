@@ -15,7 +15,7 @@
 //!
 //! - [`AssistantBook`] -- one sealed row the assistant keeps: the owner's
 //!   priorities for the month, the week and the day; pause periods; the note
-//!   it keeps on their life ("the picture"); the day's conversation; when it
+//!   it keeps on their life ("the picture"); the week's chat; when it
 //!   means to look next; every time it reached them and what came of it; and
 //!   each day's first and last sign of the owner.
 //! - [`Situation`] -- what the assistant can sense right now, built by the
@@ -1154,7 +1154,7 @@ pub struct AssistantDay {
     /// The nightly dream, whose run "think now" queues, once dreaming has
     /// been switched on.
     pub routine_id: Option<crate::RoutineId>,
-    /// Today's conversation, when there is one.
+    /// The week's chat, when there is one.
     pub thread: Option<ConversationId>,
 }
 

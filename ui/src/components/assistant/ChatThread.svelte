@@ -133,6 +133,13 @@
   })
   const visible = $derived(first === 0 ? agent.turns : agent.turns.slice(first))
 
+  // What Jatayu wrote in its own chat is seen once it is drawn here.
+  $effect(() => {
+    void agent.own?.updatedAt
+    void agent.conversationId
+    untrack(() => agent.sawOwn())
+  })
+
   /** Where a day is named: a chat can run over weeks, and "tomorrow" said in
    *  one of them means nothing without the day it was said. */
   const breaks = $derived(dayBreaks(visible))

@@ -23,6 +23,7 @@
   // panel that looked ready and then failed on the first message would be the
   // worst of the three.
 
+  import { untrack } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { models } from '../../lib/models/models.svelte'
   import { lookOf } from '../../lib/assistant/companion'
@@ -40,6 +41,12 @@
   let showHistory = $state(false)
   let renaming = $state<ConversationSummary | null>(null)
   let pendingDelete = $state<ConversationSummary | null>(null)
+
+  // The Assistant's page was left with a reply still being written in a chat
+  // kept at hand, and it is over now. See `agent.leave`.
+  $effect(() => {
+    if (agent.left && !agent.busy && !agent.talking) untrack(() => void agent.openRegular())
+  })
 
   /** Pinned first, as they are kept at hand; then the rest, newest first. */
   const listed = $derived([...agent.pinned, ...agent.threads.filter((t) => !t.pin)])

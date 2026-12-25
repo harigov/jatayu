@@ -102,10 +102,45 @@ assert.ok(health && !health.pin, 'back among the others, with what was said in i
 assert.equal(health.messages, 2)
 
 // ── Jatayu's own ─────────────────────────────────────────────────────
+agent.sawOwn()
+assert.ok(agent.ownFresh, 'another chat being drawn is not this one seen')
 await agent.openThread('c-own-week')
-assert.equal(agent.ownFresh, false, 'seen once it is on screen')
+assert.ok(agent.ownFresh, 'open behind a list or a closed panel, it is not seen')
+agent.sawOwn()
+assert.equal(agent.ownFresh, false, 'seen once it is drawn')
 await agent.openRegular()
 assert.equal(agent.ownFresh, false, 'and stays seen after leaving it')
+
+// ── two asked for, one after the other ───────────────────────────────
+{
+  const slow = agent.openThread('c-pin-fitness')
+  await agent.startThread()
+  await slow
+  assert.equal(agent.current, null, 'New chat was pressed last')
+  assert.equal(agent.turns.length, 0)
+}
+
+// ── leaving the Assistant's page ─────────────────────────────────────
+await agent.openThread('c-pin-fitness')
+agent.leave()
+await agent.openRegular()
+assert.ok(agent.onRegular, 'the side panel gets an everyday chat')
+
+await agent.openThread('c-pin-fitness')
+agent.busy = true
+agent.leave()
+assert.equal(agent.conversationId, 'c-pin-fitness', 'not while a reply is being written')
+assert.equal(agent.left, true, 'but once it is over')
+agent.busy = false
+assert.equal(await agent.openRegular(), true)
+assert.equal(agent.left, false)
+
+{
+  const reading = agent.openThread('c-pin-fitness')
+  agent.leave()
+  await reading
+  assert.ok(agent.onRegular, 'one still being read does not follow to the side panel')
+}
 
 await close()
 console.log('pinned-chats-store: all checks passed')

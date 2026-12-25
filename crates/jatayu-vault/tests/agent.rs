@@ -834,3 +834,41 @@ fn a_pinned_chat_is_no_longer_the_assistants_and_can_be_unpinned() {
     assert_eq!(vault.conversation(chat.id).unwrap(), unpinned);
     assert_eq!(vault.message_count(chat.id).unwrap(), 1);
 }
+
+#[test]
+fn an_emoji_nobody_could_see_is_refused_and_a_joined_one_is_kept_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let id = jatayu_core::Conversation::new().id;
+    for unseen in ["\u{200B}", "\u{FE0F}", "\u{200D}\u{FE0F}", "\u{202E}", "\u{E0067}"] {
+        assert!(vault.pin_conversation(id, "Health", unseen).is_err(), "{unseen:?}");
+    }
+    // A heart with its selector, a family, and the flag of Scotland.
+    for emoji in [
+        "\u{2764}\u{FE0F}",
+        "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+        "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+    ] {
+        let pinned = vault.pin_conversation(id, "Health", &format!(" {emoji}\u{200B}")).unwrap();
+        assert_eq!(pinned.pin.unwrap().emoji, emoji);
+    }
+}
+
+#[test]
+fn a_chat_deleted_while_it_was_being_pinned_does_not_come_back_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let chat = jatayu_core::Conversation::new();
+    vault.save_conversation(&chat).unwrap();
+    vault.save_message(&jatayu_core::Message::user(chat.id, "my knee hurts")).unwrap();
+    vault.delete_conversation(chat.id).unwrap();
+
+    let refused = vault.pin_conversation(chat.id, "Fitness", "\u{1f3cb}").unwrap_err();
+    assert!(refused.to_string().contains("Recently deleted"), "{refused}");
+    assert!(vault.conversation(chat.id).is_err());
+
+    let kept = vault.trashed().unwrap();
+    vault.restore_trashed(kept[0].id).unwrap();
+    assert!(vault.pin_conversation(chat.id, "Fitness", "\u{1f3cb}").is_ok());
+    assert_eq!(vault.message_count(chat.id).unwrap(), 1);
+}

@@ -162,9 +162,15 @@ export function emptyTurn(
   }
 }
 
+/** `turn` as made just now, in this window: it is dated like one read back, or
+ *  yesterday's would pass for today's in a window left open overnight. */
+export function saidNow(turn: Turn, now = Date.now()): Turn {
+  return { ...turn, at: new Date(now).toISOString() }
+}
+
 /** A reply that is about to be streamed into: thinking, and on the clock. */
 export function liveTurn(id: string, now = Date.now()): Turn {
-  return { ...emptyTurn('assistant', id), phase: 'thinking', startedAt: now }
+  return { ...saidNow(emptyTurn('assistant', id), now), phase: 'thinking', startedAt: now }
 }
 
 /**

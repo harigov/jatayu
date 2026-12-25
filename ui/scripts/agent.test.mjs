@@ -48,6 +48,7 @@ const {
   pastTense,
   planOf,
   replay,
+  saidNow,
   searchSiteProblem,
   BUILT_IN_SEARCH_SITES,
   listedNames,
@@ -1312,6 +1313,19 @@ assert.equal(elapsed(72_000), '1m 12s')
     ],
     'the first turn of each day, and today too once an older day came before it',
   )
+}
+
+// What is said in this window is dated as it is said, so a window left open
+// overnight does not pass yesterday off as today.
+{
+  const thursday = new Date(2026, 11, 24, 22, 0)
+  const friday = new Date(2026, 11, 25, 9, 0)
+  const turns = [
+    saidNow(emptyTurn('user', 'a', 'late'), thursday.getTime()),
+    liveTurn('b', thursday.getTime()),
+    saidNow(emptyTurn('user', 'c', 'early'), friday.getTime()),
+  ]
+  assert.deepEqual([...dayBreaks(turns, friday).keys()], ['a', 'c'])
 }
 
 // The sites Settings says the assistant already knows are the assistant's own,

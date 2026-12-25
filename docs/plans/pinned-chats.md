@@ -36,7 +36,17 @@ subject, and the notices and check-ins are not that subject.
   written there.
 - **Dated across days.** A message from an earlier day gets a divider on
   screen and a line for the model (`days_of` in `agent/replay.rs`), so a week
-  of good mornings is not read as this morning's talk.
+  of good mornings is not read as this morning's talk. The days are worked out
+  over the messages the model is sent, not the whole chat, so a history cut in
+  the middle of a day still says which. The nightly dream reads only what was
+  said in its own window, however long the chat.
+- **Yours the moment you pin it.** `Vault::assistant_thread` is the one place
+  that says which chat is Jatayu's, for writing in it, reading the replies and
+  the button. A chat deleted while its pin was being named is refused, not
+  begun again empty under the same id.
+- **Seen means drawn.** The dot on From Jatayu goes when `ChatThread` has drawn
+  the chat (`agent.sawOwn`), not when it is merely the one open behind a list or
+  a closed panel.
 
 ## Where it lives in the code
 
@@ -54,7 +64,8 @@ subject, and the notices and check-ins are not that subject.
   `regular` on `list_conversations`.
 - App: `agent.pinned`, `agent.own`, `agent.onRegular` and `agent.openRegular()`
   in `ui/src/lib/assistant/agent.svelte.ts`. Leaving the Assistant puts the
-  side panel back on an everyday chat.
+  side panel back on an everyday chat (`agent.leave`), once a reply still being
+  written or said there is over.
 
 ## Left out, for now
 

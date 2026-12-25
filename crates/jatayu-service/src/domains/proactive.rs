@@ -98,7 +98,7 @@ async fn assistant_day(
             } else {
                 None
             },
-            thread: book.thread_on(today),
+            thread: vault.assistant_thread(&book, today),
         })
     })
     .await

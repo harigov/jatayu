@@ -7054,6 +7054,41 @@ fn the_first_of_the_persons_messages_on_an_earlier_day_says_the_day() {
 }
 
 #[test]
+fn today_is_named_once_an_older_day_has_been() {
+    // Monday; then this morning, answered; then what they are asking now.
+    let thread = dated(&[
+        (Role::User, 14),
+        (Role::Assistant, 14),
+        (Role::User, 21),
+        (Role::Assistant, 21),
+        (Role::User, 21),
+    ]);
+    let days = days_of(&thread, thread[4].id, &jiff::tz::TimeZone::UTC);
+    assert_eq!(days.len(), 2, "{days:?}");
+    assert_eq!(days[&thread[2].id], "[They sent this today.]");
+
+    // A good morning of today's, after what was said on Monday.
+    let thread = dated(&[(Role::User, 14), (Role::Assistant, 21), (Role::User, 21)]);
+    let days = days_of(&thread, thread[2].id, &jiff::tz::TimeZone::UTC);
+    assert_eq!(days[&thread[2].id], "[You wrote what comes just before it today.]");
+}
+
+#[test]
+fn a_history_cut_in_the_middle_of_a_day_still_says_which() {
+    let mut said = vec![(Role::User, 14); 200];
+    said.push((Role::User, 21));
+    let thread = dated(&said);
+    let (history, trimmed) =
+        replay(&thread, thread[200].id, &jiff::tz::TimeZone::UTC, |_| None, |_| None);
+    assert!(trimmed);
+    let told = |m: &rig_agent::completion::Message| {
+        format!("{m:?}").contains("[They sent this on Monday 14 December 2026.]")
+    };
+    assert!(told(&history[0]), "{:?}", history[0]);
+    assert_eq!(history.iter().filter(|m| told(m)).count(), 1);
+}
+
+#[test]
 fn what_was_written_unasked_is_told_beside_the_persons_next_message() {
     // Two mornings written to them that they did not answer, then a message of
     // theirs; then one more morning, and what they are asking now.
@@ -7070,7 +7105,7 @@ fn what_was_written_unasked_is_told_beside_the_persons_next_message() {
     assert_eq!(
         days[&thread[2].id],
         "[They sent this on Wednesday 16 December 2026. You wrote what comes just before it \
-         on Monday 14 December 2026 and Tuesday 15 December 2026.]"
+         on Monday 14 December 2026 and on Tuesday 15 December 2026.]"
     );
     assert_eq!(
         days[&thread[5].id],

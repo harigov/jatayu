@@ -319,6 +319,13 @@ impl Vault {
         let _editing = self.editing_conversations();
         let mut conversation = match self.conversation(id) {
             Ok(conversation) => conversation,
+            // One deleted while it was being pinned is not a new one: saved
+            // here, it would come back empty under the same id.
+            Err(Error::NotFound { .. }) if self.is_deleted_conversation(id) => {
+                return Err(Error::Invalid(
+                    "this chat was deleted; put it back from Recently deleted to pin it".into(),
+                ));
+            }
             Err(Error::NotFound { .. }) => Conversation { id, ..Conversation::new() },
             Err(e) => return Err(e),
         };
@@ -343,6 +350,27 @@ impl Vault {
             self.save_conversation(&conversation)?;
         }
         Ok(conversation)
+    }
+
+    /// Whether a chat is waiting in Recently deleted.
+    fn is_deleted_conversation(&self, id: ConversationId) -> bool {
+        let record = id.to_string();
+        self.trashed().is_ok_and(|kept| {
+            kept.iter()
+                .any(|t| t.kind == crate::trash::TrashKind::Conversation && t.record_id == record)
+        })
+    }
+
+    /// The chat the assistant writes to the owner in on `day`, while there is
+    /// one and it is still the assistant's: one the owner has pinned is
+    /// theirs, and so is one they deleted.
+    pub fn assistant_thread(
+        &self,
+        book: &crate::agent::proactive::AssistantBook,
+        day: jiff::civil::Date,
+    ) -> Option<ConversationId> {
+        book.thread_on(day)
+            .filter(|id| self.conversation(*id).is_ok_and(|c| c.from_assistant && c.pin.is_none()))
     }
 
     /// Held from reading a conversation to writing it back, so that a turn

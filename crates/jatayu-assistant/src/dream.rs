@@ -1987,28 +1987,37 @@ pub fn tidy_summary(summary: &str) -> String {
 /// own transcript -- the thing that distinguishes the person actually
 /// chatting from this application talking to itself -- so nothing further is
 /// filtered here beyond the date.
+///
+/// The date is when things were said, not only when the chat was last used:
+/// one chat can go on for weeks, and yesterday's part of it is what the night
+/// is about.
 fn conversations_section(vault: &Vault, from: Date, to: Date, now: &Zoned) -> Vec<String> {
     let Ok(convos) = vault.conversations(&ConversationQuery::chats(CONVERSATION_SCAN_CAP)) else {
         return Vec::new();
     };
-    let in_window: Vec<Conversation> = convos
+    let in_window: Vec<String> = convos
         .into_iter()
-        .filter(|c| {
-            let day = local_date(c.updated_at, now);
-            day >= from && day <= to
+        .filter(|c| local_date(c.updated_at, now) >= from)
+        .filter_map(|c| {
+            let mut messages = vault.messages(c.id).unwrap_or_default();
+            messages.retain(|m| (from..=to).contains(&local_date(m.created_at, now)));
+            render_conversation(&c, &messages)
         })
         .collect();
-    capped(in_window, MAX_DIGEST_CONVERSATIONS, |c| render_conversation(vault, c))
+    capped(in_window, MAX_DIGEST_CONVERSATIONS, String::clone)
 }
 
-/// One conversation's line in [`conversations_section`]: its title, how many
-/// requests the person made, the skills `read_skill` loaded for it (if any),
+/// One conversation's line in [`conversations_section`], from what was said in
+/// it in the window, or `None` when the person said nothing: its title, how
+/// many requests they made, the skills `read_skill` loaded for it (if any),
 /// and up to [`MAX_CONVERSATION_EXCERPTS`] excerpts of their own words --
 /// never the assistant's, since the digest is weighing what the person asked
 /// for against what a skill currently says to do.
-fn render_conversation(vault: &Vault, c: &Conversation) -> String {
-    let messages = vault.messages(c.id).unwrap_or_default();
+fn render_conversation(c: &Conversation, messages: &[Message]) -> Option<String> {
     let requests: Vec<&Message> = messages.iter().filter(|m| m.role == Role::User).collect();
+    if requests.is_empty() {
+        return None;
+    }
 
     let mut skills: Vec<&str> = Vec::new();
     for call in messages.iter().flat_map(|m| &m.tool_calls) {
@@ -2037,7 +2046,7 @@ fn render_conversation(vault: &Vault, c: &Conversation) -> String {
     if !excerpts.is_empty() {
         line.push_str(&format!(" -- they said: {}", excerpts.join("; ")));
     }
-    line
+    Some(line)
 }
 
 fn notes_section(vault: &Vault, from: Date, to: Date, now: &Zoned) -> Vec<String> {

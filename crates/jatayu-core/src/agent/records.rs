@@ -880,14 +880,18 @@ impl Pin {
     /// `written` as a button can show it: no spaces, nothing that is not
     /// drawn, not too long. Empty when nothing is left.
     ///
-    /// The joiner (U+200D) and the variation selectors draw nothing on their
-    /// own and are kept: they are what makes several characters one picture.
+    /// The joiner (U+200D), the variation selectors and the tags a flag is
+    /// spelled with draw nothing on their own and are kept beside something
+    /// that does: they are what makes several characters one picture.
     pub fn written_emoji(written: &str) -> String {
-        written
+        let joins = |c: char| matches!(c, '\u{200C}' | '\u{200D}' | '\u{FE00}'..='\u{FE0F}' | '\u{E0020}'..='\u{E007F}');
+        let emoji: String = written
             .chars()
-            .filter(|c| !c.is_whitespace() && !c.is_control())
+            .filter(|&c| !c.is_whitespace() && !c.is_control())
+            .filter(|&c| joins(c) || !crate::hidden::is_hidden(c))
             .take(Self::MAX_EMOJI_CHARS)
-            .collect()
+            .collect();
+        if emoji.chars().all(joins) { String::new() } else { emoji }
     }
 }
 

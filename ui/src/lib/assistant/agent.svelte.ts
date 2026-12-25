@@ -31,6 +31,7 @@ import {
   ownThread,
   pinnedThreads,
   replay,
+  saidNow,
   settle,
   type Turn,
 } from './agent'
@@ -101,6 +102,9 @@ class AgentState {
 
   reset() {
     this.#words.flush()
+    this.#opening += 1
+    this.#loading = false
+    this.left = false
     this.threads = []
     this.conversationId = null
     this.turns = []
@@ -212,8 +216,12 @@ class AgentState {
   /** Begin a thread. Not saved until something is said in it. */
   async startThread() {
     if (this.busy) return
+    const asked = ++this.#opening
+    this.#loading = false
+    this.left = false
     try {
       const conversation = await api.newConversation()
+      if (asked !== this.#opening || this.busy) return
       this.conversationId = conversation.id
       this.turns = []
       this.error = null
@@ -257,10 +265,12 @@ class AgentState {
   /** Whether Jatayu has written something there that was not on screen here. */
   get ownFresh(): boolean {
     const own = this.own
-    return own !== null && own.id !== this.conversationId && own.updatedAt !== this.#ownSeen
+    return own !== null && own.updatedAt !== this.#ownSeen
   }
 
-  #sawOwn() {
+  /** The chat on screen has been drawn: called by the thread itself, since
+   *  the one that is open can be behind a list, a page or a closed panel. */
+  sawOwn() {
     const own = this.own
     if (!own || own.id !== this.conversationId || own.updatedAt === this.#ownSeen) return
     this.#ownSeen = own.updatedAt
@@ -289,6 +299,24 @@ class AgentState {
     return this.onRegular
   }
 
+  /** The Assistant's page was left while something was being written or said in
+   *  a chat kept at hand. The side panel, which shows the same one, puts an
+   *  everyday chat back once that is over (`ChatPanel`). */
+  left = $state(false)
+
+  /** The Assistant's page is going away: what is asked beside the other apps
+   *  belongs in an everyday chat. */
+  leave() {
+    // Locked, there is no chat to leave and none to begin.
+    if (this.conversationId === null) return
+    // One still being read would be put in the panel after the page has gone.
+    this.#opening += 1
+    this.#loading = false
+    if (this.onRegular) return
+    if (this.busy || this.talking) this.left = true
+    else void this.openRegular()
+  }
+
   /** Pin a chat, or give a pinned one a new name or emoji. The backend's
    *  refusal is thrown, for the dialog to show. */
   async pinThread(id: ConversationId, title: string, emoji: string) {
@@ -305,23 +333,29 @@ class AgentState {
     }
   }
 
-  /** Counts the threads asked for, so that of two pressed one after the
-   *  other the second is the one shown, whichever is read first. */
+  /** Counts the threads asked for, a new one among them, so that of two
+   *  pressed one after the other the second is the one shown, whichever is
+   *  read first. */
   #opening = 0
+  /** Whether the last one asked for is still being read. */
+  #loading = false
 
   /** Open a thread from the history list and replay it. */
   async openThread(id: ConversationId) {
     if (this.busy) return
     const asked = ++this.#opening
+    this.#loading = true
+    this.left = false
     try {
       const messages = await api.conversationMessages(id)
       if (asked !== this.#opening || this.busy) return
       this.conversationId = id
       this.turns = replay(messages)
       this.error = null
-      this.#sawOwn()
     } catch (e) {
       await handle(e)
+    } finally {
+      if (asked === this.#opening) this.#loading = false
     }
   }
 
@@ -381,7 +415,7 @@ class AgentState {
 
     this.error = null
     this.busy = true
-    this.turns.push(emptyTurn('user', this.#nextLocalId(), text, pictures, files))
+    this.turns.push(saidNow(emptyTurn('user', this.#nextLocalId(), text, pictures, files)))
 
     // Pushed first, then read back out. `turns` is `$state`, so pushing an
     // object stores a *proxy* of it and the reference handed in is not the
@@ -400,7 +434,6 @@ class AgentState {
       )
       // The thread has a title now, and has moved to the top of the list.
       this.threads = await api.conversations(50)
-      this.#sawOwn()
     } catch (e) {
       if (isLocked(e)) {
         await handle(e)
@@ -472,7 +505,7 @@ class AgentState {
     this.endSpoken()
     this.error = null
     this.busy = true
-    this.turns.push(emptyTurn('user', this.#nextLocalId(), text))
+    this.turns.push(saidNow(emptyTurn('user', this.#nextLocalId(), text)))
     // Pushed first and read back, for the reason `send` gives: `turns` is
     // `$state`, and only the proxy the array hands out is watched.
     this.turns.push(liveTurn(this.#nextLocalId()))
@@ -526,7 +559,9 @@ class AgentState {
     const before = this.current?.updatedAt
     await this.refreshThreads()
     const now = this.current
-    if (now?.fromAssistant && now.updatedAt !== before && !this.busy && !this.talking) {
+    // Nor while another is being opened: this would be shown in its place.
+    if (this.busy || this.talking || this.#loading) return
+    if (now?.fromAssistant && now.updatedAt !== before) {
       await this.openThread(now.id)
     }
   }
@@ -535,7 +570,6 @@ class AgentState {
   async refreshThreads() {
     try {
       this.threads = await api.conversations(50)
-      this.#sawOwn()
     } catch (e) {
       await quietly(e)
     }

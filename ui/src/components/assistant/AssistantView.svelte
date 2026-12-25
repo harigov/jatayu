@@ -15,7 +15,7 @@
   // the todo app and continued there, and the rail is not drawn while this is
   // open, because it would be this page again, narrower.
 
-  import { onDestroy, untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { models } from '../../lib/models/models.svelte'
   import { assistant, PANE_LABELS, PANES, type Pane } from '../../lib/assistant/assistant.svelte'
@@ -161,11 +161,10 @@
   const pinLabel = $derived(pinnable?.pin ? 'Change pin' : 'Pin chat')
 
   // The side panel in the other apps shows the same chat, and what is asked
-  // there belongs in an everyday one: leaving the page puts one back, unless
-  // something is still being written or said.
-  onDestroy(() => {
-    // Locked, there is no chat to leave and none to begin.
-    if (agent.conversationId !== null && !agent.busy && !agent.talking) void agent.openRegular()
+  // there belongs in an everyday one.
+  onMount(() => {
+    agent.left = false
+    return () => agent.leave()
   })
 
   /** A phone's switcher, under the chat's name: the buttons a desktop has. */

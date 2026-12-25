@@ -75,7 +75,6 @@ pub(super) fn replay(
     files: impl Fn(&[FileId]) -> Option<String>,
 ) -> (Vec<rig_agent::completion::Message>, bool) {
     let shown_before = links_before(thread);
-    let days = days_of(thread, current, tz);
     let spoken: Vec<&VaultMessage> = thread
         .iter()
         .filter(|m| m.id != current)
@@ -111,7 +110,6 @@ pub(super) fn replay(
         let text = with_unseen(&m.content, &unseen);
         let text = with_files_line(text, (!m.files.is_empty()).then(|| files(&m.files)).flatten());
         let text = with_files_line(text, shown_before.get(&m.id).and_then(|l| links_line(l)));
-        let text = with_files_line(text, days.get(&m.id).cloned());
         lines.push((m.role, text, shown.len() * PICTURE_CHARS));
         pictures.push(shown);
     }
@@ -120,11 +118,16 @@ pub(super) fn replay(
     let (kept, trimmed) = window(&borrowed, HISTORY_MESSAGES, HISTORY_CHARS, HISTORY_STEP);
     // What `window` keeps is always the end of what it was given.
     let first = spoken.len() - kept.len();
+    // Of what was kept only: a day named in a message that was left out would
+    // leave the rest of that day with none.
+    let read_back = spoken[first..].iter().copied();
+    let mut days = days_of(read_back.chain(thread.iter().find(|m| m.id == current)), current, tz);
     let history = kept
         .into_iter()
+        .zip(&spoken[first..])
         .zip(pictures.drain(first..))
-        .map(|((role, text), shown)| match role {
-            Role::User => user_message(text, shown),
+        .map(|(((role, text), m), shown)| match role {
+            Role::User => user_message(with_files_line(text, days.remove(&m.id)), shown),
             _ => rig_agent::completion::Message::assistant(text),
         })
         .collect();
@@ -217,32 +220,35 @@ pub(super) fn with_files_line(text: String, line: Option<String>) -> String {
 /// for `current` itself, which is told in the turn's note.
 ///
 /// A chat goes on for weeks, and "I ran 5k today" is about the wrong day read
-/// back a week later without one. The first of the person's messages on an
-/// earlier day says which day that was. What the assistant wrote unasked on a
-/// day they did not write -- a week of good mornings -- is told beside their
-/// next message, and never in the reply itself, for the reason
-/// [`links_before`] gives: a line in its own voice is one a model learns to
-/// write.
-pub(super) fn days_of(
-    thread: &[VaultMessage],
+/// back a week later without one. The first of the person's messages on each
+/// day says which day that was, today's too once an older one has been named.
+/// What the assistant wrote unasked on a day they did not write -- a week of
+/// good mornings -- is told beside their next message, and never in the reply
+/// itself, for the reason [`links_before`] gives: a line in its own voice is
+/// one a model learns to write.
+pub(super) fn days_of<'a>(
+    thread: impl IntoIterator<Item = &'a VaultMessage, IntoIter: Clone>,
     current: MessageId,
     tz: &jiff::tz::TimeZone,
 ) -> HashMap<MessageId, String> {
+    let thread = thread.into_iter();
     let day = |m: &VaultMessage| m.created_at.to_zoned(tz.clone()).date();
-    let said = |d: jiff::civil::Date| d.strftime("%A %-d %B %Y").to_string();
-    let Some(today) = thread.iter().find(|m| m.id == current).map(day) else {
+    let Some(today) = thread.clone().find(|m| m.id == current).map(day) else {
         return HashMap::new();
     };
+    let said = |d: jiff::civil::Date| {
+        if d == today { "today".to_string() } else { d.strftime("on %A %-d %B %Y").to_string() }
+    };
     let mut days = HashMap::new();
-    // The last day named, or written on by the person.
+    // The last day the person wrote on.
     let mut known: Option<jiff::civil::Date> = None;
-    // Days the assistant wrote on since, that were neither.
+    // Days the assistant wrote on since, that were not it.
     let mut unasked: Vec<jiff::civil::Date> = Vec::new();
     for m in thread {
         let on = day(m);
         let current = m.id == current;
         if !current && m.role == Role::Assistant && !m.content.trim().is_empty() {
-            if on != today && known != Some(on) && !unasked.contains(&on) {
+            if known != Some(on) && !unasked.contains(&on) {
                 unasked.push(on);
             }
             continue;
@@ -250,21 +256,22 @@ pub(super) fn days_of(
         if !current && m.role != Role::User {
             continue;
         }
-        unasked.retain(|d| *d != on);
-        let mut line = String::new();
-        if on != today && known != Some(on) {
-            line = format!("They sent this on {}.", said(on));
+        let unasked = std::mem::take(&mut unasked);
+        // Nothing of another day has come before this.
+        let begun_today = on == today && known.is_none() && unasked.iter().all(|d| *d == today);
+        let mut lines = Vec::new();
+        // The turn's note says what day `current` is being answered on.
+        if known != Some(on) && !begun_today && !current {
+            lines.push(format!("They sent this {}.", said(on)));
         }
-        if !unasked.is_empty() {
-            if !line.is_empty() {
-                line.push(' ');
-            }
-            let on: Vec<String> = unasked.drain(..).map(said).collect();
-            line.push_str(&format!("You wrote what comes just before it on {}.", on.join(" and ")));
+        // What was written the same day needs no line of its own beside one.
+        if !begun_today && !unasked.is_empty() && (unasked != [on] || current) {
+            let on: Vec<String> = unasked.into_iter().map(said).collect();
+            lines.push(format!("You wrote what comes just before it {}.", on.join(" and ")));
         }
         known = Some(on);
-        if !line.is_empty() {
-            days.insert(m.id, format!("[{line}]"));
+        if !lines.is_empty() {
+            days.insert(m.id, format!("[{}]", lines.join(" ")));
         }
     }
     days
