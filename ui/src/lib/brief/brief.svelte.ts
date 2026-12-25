@@ -12,10 +12,20 @@
 import { api } from '../api'
 import { KIND_INFO, briefRoutineOf } from './brief'
 import { listening } from '../player/listen.svelte'
+import { registerApply } from '../live-apply'
 import { inShell } from '../platform'
 import { app, handle, isLocked } from '../state.svelte'
 import { latest } from '../store/latest'
-import type { BriefKind, Routine, RoutineInfo, RoutineRun, RoutineRunId } from '../types'
+import type {
+  BriefBook,
+  BriefKind,
+  BriefTap,
+  HouseRules,
+  Routine,
+  RoutineInfo,
+  RoutineRun,
+  RoutineRunId,
+} from '../types'
 
 /** How many briefs are kept loaded: a fortnight of mornings, evenings and podcasts. */
 const HISTORY = 42
@@ -47,13 +57,31 @@ class BriefState {
   making = $state<Partial<Record<BriefKind, RoutineRunId>>>({})
   /** Why the last thing asked of a brief did not happen. */
   error = $state<string | null>(null)
+  /** The house rules and what has been tapped; `null` until read. */
+  book = $state<BriefBook | null>(null)
+  /** Why a tap or a house rule was not kept. */
+  bookError = $state<string | null>(null)
 
   #generation = latest()
+  #bookGeneration = latest()
+  /** Writes to the book, one after another, so the last one said wins. */
+  #bookWrites: Promise<unknown> = Promise.resolve()
+  #bookPending = 0
   #starting: Promise<void> | null = null
   #polls = new Map<BriefKind, ReturnType<typeof setTimeout>>()
 
   constructor() {
     app.onLock(() => this.reset())
+    // A tap or a house rule changed in another window. `false`: the status
+    // word is still read.
+    registerApply(
+      'status',
+      () => {
+        if (this.book) void this.loadBook()
+        return false
+      },
+      'briefs',
+    )
   }
 
   /** Whether this vault keeps routines at all, which a brief is. */
@@ -128,6 +156,7 @@ class BriefState {
     if (!this.enabled) return
     const token = this.#generation.next()
     this.#readAt = Date.now()
+    const book = this.loadBook()
     try {
       const [routines, briefs] = await Promise.all([api.routines(), api.briefs(null, HISTORY)])
       if (!this.#generation.isCurrent(token)) return
@@ -142,7 +171,56 @@ class BriefState {
     } catch (e) {
       if (isLocked(e)) return
       await handle(e)
+    } finally {
+      await book
     }
+  }
+
+  /** Read the book. Apart from the briefs, which show without it. */
+  async loadBook(): Promise<void> {
+    // A write on its way answers with the newer book.
+    if (!this.enabled || this.#bookPending > 0) return
+    const token = this.#bookGeneration.next()
+    try {
+      const book = await api.briefBook()
+      if (this.#bookGeneration.isCurrent(token)) this.book = book
+    } catch (e) {
+      if (!isLocked(e)) this.bookError = e instanceof Error ? e.message : String(e)
+    }
+  }
+
+  /** "In hand", "Not them" or a quiet day, or the undoing of one. */
+  tap(tap: BriefTap): Promise<void> {
+    return this.#writeBook(() => api.tapBrief(tap))
+  }
+
+  /** Save one house rule or more, as it is changed. */
+  setRules(patch: Partial<HouseRules>): Promise<void> {
+    if (!this.book) return Promise.resolve()
+    const rules = { ...$state.snapshot(this.book.rules), ...patch }
+    // Drawn at once, so a second day pressed builds on the first.
+    this.book = { ...this.book, rules }
+    return this.#writeBook(() => api.saveHouseRules(rules))
+  }
+
+  #writeBook(write: () => Promise<BriefBook>): Promise<void> {
+    this.bookError = null
+    this.#bookPending += 1
+    const token = this.#bookGeneration.next()
+    const done = this.#bookWrites.then(async () => {
+      let failed = false
+      try {
+        const book = await write()
+        if (this.#bookGeneration.isCurrent(token)) this.book = book
+      } catch (e) {
+        failed = true
+        if (!isLocked(e)) this.bookError = e instanceof Error ? e.message : String(e)
+      }
+      this.#bookPending -= 1
+      if (failed) await this.loadBook()
+    })
+    this.#bookWrites = done
+    return done
   }
 
   /** Switch a brief on or off. Hands back its routine, or `null` if it failed. */
@@ -265,6 +343,9 @@ class BriefState {
 
   reset() {
     this.#generation.next()
+    this.#bookGeneration.next()
+    this.book = null
+    this.bookError = null
     for (const timer of this.#polls.values()) clearTimeout(timer)
     this.#polls.clear()
     this.briefs = []

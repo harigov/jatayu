@@ -1,0 +1,599 @@
+//! The words that say how much something weighs, what kind of day it is, and
+//! whether it can be put off.
+//!
+//! Short lists of plain words, because this is what the choosing goes by and it has
+//! to be seen to be fair: a list can be read and argued with. They decide what comes
+//! first, never what is true.
+
+use jatayu_core::text::one_line;
+
+/// Whether `text` says any of `wanted`, each a word or several, as whole words.
+fn says(text: &str, wanted: &[&str]) -> bool {
+    let text = format!(" {} ", spaced(text));
+    wanted.iter().any(|w| text.contains(&format!(" {w} ")))
+}
+
+/// Words alone, in lower case, with one space between them.
+fn spaced(text: &str) -> String {
+    let words: String = text
+        .to_lowercase()
+        .replace('\u{2019}', "'")
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' })
+        .collect();
+    one_line(&words)
+}
+
+/// What cannot be undone when it is missed.
+const LEGAL: &[&str] = &[
+    "court",
+    "hearing",
+    "subpoena",
+    "visa",
+    "immigration",
+    "citizenship",
+    "passport",
+    "permit",
+    "license",
+    "licence",
+    "inspection",
+    "re inspection",
+    "notary",
+    "notarized",
+    "lease",
+    "eviction",
+    "custody",
+    "home study",
+    "police certificate",
+    "declaration",
+    "affidavit",
+];
+const HEALTH: &[&str] = &[
+    "doctor",
+    "clinic",
+    "hospital",
+    "surgery",
+    "surgeon",
+    "biopsy",
+    "prescription",
+    "refill",
+    "pharmacy",
+    "insulin",
+    "vaccine",
+    "vaccination",
+    "pediatrician",
+    "cardiologist",
+    "oncology",
+    "mammogram",
+    "blood pressure",
+    "blood thinner",
+    "medication",
+    "scan",
+    "test results",
+    "medicare",
+];
+const MONEY: &[&str] = &[
+    "rent",
+    "mortgage",
+    "tax",
+    "taxes",
+    "payroll",
+    "overdraft",
+    "overdrawn",
+    "penalty",
+    "late fee",
+    "past due",
+    "final notice",
+    "premium",
+    "insurance",
+    "tuition",
+    "financial aid",
+    "shut off",
+    "shutoff",
+    "property tax",
+    "sales tax",
+];
+const CHILD: &[&str] = &[
+    "school",
+    "daycare",
+    "teacher",
+    "permission slip",
+    "field trip",
+    "kindergarten",
+    "pickup",
+    "pick up",
+    "babysitter",
+    "nanny",
+    "school office",
+];
+
+/// Whether missing it cannot be undone: the law, somebody's health, money that costs
+/// more late, a child.
+pub(super) fn is_weighty(text: &str) -> bool {
+    [LEGAL, HEALTH, MONEY, CHILD].iter().any(|list| says(text, list))
+}
+
+/// A day with one of these on it is a hard one.
+const HARD: &[&str] = &[
+    "funeral",
+    "memorial",
+    "memorial service",
+    "wake",
+    "burial",
+    "cremation",
+    "shiva",
+    "hospice",
+    "biopsy",
+    "surgery",
+    "operation at",
+    "chemo",
+    "chemotherapy",
+    "radiation",
+    "miscarriage",
+    "oncology",
+    "oncologist",
+    "scattering",
+    "mass for",
+    "anniversary of his death",
+    "anniversary of her death",
+    "passed away",
+];
+
+pub(super) fn is_hard(text: &str) -> bool {
+    says(text, HARD)
+}
+
+/// An all-day event of their own by one of these names is a day off.
+const OFF: &[&str] = &[
+    "vacation",
+    "pto",
+    "day off",
+    "annual leave",
+    "on leave",
+    "out of office",
+    "ooo",
+    "holiday",
+    "holidays",
+    "closed",
+    "offsite holiday",
+    "semester break",
+    "winter break",
+    "spring break",
+];
+
+pub(super) fn is_off(title: &str) -> bool {
+    says(title, OFF)
+}
+
+/// Whether a sentence leaves it open: an offer, a thought, a maybe.
+pub(super) fn is_open(sentence: &str) -> bool {
+    says(
+        sentence,
+        &[
+            "or",
+            "could",
+            "maybe",
+            "might",
+            "if",
+            "either",
+            "possibly",
+            "tentative",
+            "proposed",
+            "offered",
+            "suggested",
+            "options",
+            "ideally",
+            "would",
+            "was",
+            "were",
+            "last",
+            "canceled",
+            "cancelled",
+            "postponed",
+            "called off",
+        ],
+    )
+}
+
+/// Whether it is when to set off that is said.
+pub(super) fn is_leaving(sentence: &str) -> bool {
+    says(sentence, &["leave", "leaving", "set off", "head out", "out by", "out of the door"])
+}
+
+/// What a message that wants something says.
+const ASKS: &[&str] = &[
+    "please",
+    "could you",
+    "can you",
+    "would you",
+    "will you",
+    "are you able",
+    "let me know",
+    "let us know",
+    "need you",
+    "need your",
+    "need a",
+    "need the",
+    "we need",
+    "i need",
+    "need to know",
+    "waiting for",
+    "waiting on",
+    "confirm",
+    "rsvp",
+    "sign",
+    "approve",
+    "reply",
+    "send me",
+    "send us",
+    "send it",
+    "get back to",
+    "your call",
+    "your decision",
+    "decide",
+    "tell me",
+    "due",
+    "deadline",
+    "by the end",
+    "expires",
+    "required",
+];
+
+pub(super) fn asks(text: &str) -> bool {
+    text.contains('?') || says(text, ASKS)
+}
+
+/// What says that a day named after it is the last one: "by Friday", "due the 30th".
+const DEADLINE: &[&str] = &[
+    "by",
+    "due",
+    "before",
+    "deadline",
+    "until",
+    "expires",
+    "expire",
+    "closes",
+    "close",
+    "no later than",
+    "latest",
+    "ends",
+    "cutoff",
+    "cut off",
+    "last day",
+    "runs out",
+    "renews",
+];
+
+pub(super) fn is_deadline(sentence: &str) -> bool {
+    says(sentence, DEADLINE)
+}
+
+/// What a task that gets an occasion started begins with or is about.
+const STARTS: &[&str] = &[
+    "book",
+    "order",
+    "buy",
+    "present",
+    "gift",
+    "flight",
+    "flights",
+    "renew",
+    "register",
+    "registration",
+    "rsvp",
+    "invite",
+    "invites",
+    "invitations",
+    "cake",
+    "table",
+    "reserve",
+    "reservation",
+    "ship",
+    "mail",
+    "post",
+    "pack",
+    "party",
+    "dinner",
+    "tickets",
+    "ticket",
+    "hotel",
+    "caterer",
+    "flowers",
+    "card",
+    "smog",
+    "emissions",
+    "inspection",
+    "passport",
+    "enroll",
+    "enrollment",
+    "enrolment",
+    "pie",
+    "menu",
+    "costume",
+];
+
+pub(super) fn starts_something(title: &str) -> bool {
+    says(title, STARTS)
+}
+
+/// What says that something has been seen to.
+const SETTLED: &[&str] = &[
+    "booked",
+    "ordered",
+    "bought",
+    "reserved",
+    "arrived",
+    "confirmed",
+    "sent",
+    "paid",
+    "renewed",
+    "shipped",
+    "posted",
+    "picked up",
+    "all set",
+];
+
+pub(super) fn is_settled(text: &str) -> bool {
+    says(text, SETTLED)
+}
+
+/// Areas, projects and cards that are about work.
+const WORK: &[&str] = &[
+    "work",
+    "job",
+    "business",
+    "career",
+    "client",
+    "clients",
+    "company",
+    "colleague",
+    "coworker",
+    "manager",
+    "boss",
+    "firm",
+    "customer",
+    "vendor",
+    "supplier",
+    "team",
+    "school work",
+    "study",
+    "classes",
+    "coursework",
+    "startup",
+    "restaurant",
+    "shop",
+    "practice",
+    "hospital",
+    "office",
+    "professional",
+    "assistant",
+    "partner at",
+    "investor",
+    "employee",
+];
+
+pub(super) fn is_work(text: &str) -> bool {
+    says(text, WORK)
+}
+
+/// Who somebody is to them, and what is theirs at home.
+const LIFE: &[&str] = &[
+    "wife",
+    "husband",
+    "partner",
+    "mother",
+    "father",
+    "mom",
+    "mum",
+    "dad",
+    "amma",
+    "appa",
+    "mama",
+    "baba",
+    "parent",
+    "sister",
+    "brother",
+    "son",
+    "daughter",
+    "aunt",
+    "aunty",
+    "uncle",
+    "tia",
+    "tio",
+    "cousin",
+    "grandmother",
+    "grandfather",
+    "grandma",
+    "grandpa",
+    "niece",
+    "nephew",
+    "friend",
+    "neighbor",
+    "neighbour",
+    "family",
+    "home",
+    "kids",
+    "children",
+    "health",
+    "dentist",
+    "doctor",
+    "flu shot",
+    "birthday",
+    "anniversary",
+    "present",
+    "gift",
+    "library",
+    "groceries",
+    "school",
+    "vet",
+    "garden",
+    "car",
+    "fitness",
+    "gym",
+    "in law",
+    "godmother",
+    "godfather",
+    "faith",
+    "church",
+    "roommate",
+];
+
+pub(super) fn is_life(text: &str) -> bool {
+    says(text, LIFE)
+}
+
+/// Who is family, from a card's "relationship".
+const FAMILY: &[&str] = &[
+    "wife",
+    "husband",
+    "partner",
+    "spouse",
+    "fiancé",
+    "fiancée",
+    "girlfriend",
+    "boyfriend",
+    "mother",
+    "father",
+    "mom",
+    "mum",
+    "dad",
+    "parent",
+    "sister",
+    "brother",
+    "son",
+    "daughter",
+    "aunt",
+    "uncle",
+    "cousin",
+    "grandmother",
+    "grandfather",
+    "grandson",
+    "granddaughter",
+    "niece",
+    "nephew",
+];
+
+pub(super) fn is_family(relationship: &str) -> bool {
+    says(relationship, FAMILY) && !says(relationship, &["business partner", "partner at"])
+}
+
+/// Whoever they share their life with.
+pub(super) fn is_spouse(relationship: &str) -> bool {
+    const SPOUSE: &[&str] =
+        &["wife", "husband", "partner", "spouse", "fiancé", "fiancée", "girlfriend", "boyfriend"];
+    says(relationship, SPOUSE) && is_family(relationship)
+}
+
+/// Whether somebody is who they answer to.
+pub(super) fn is_in_charge(relationship: &str) -> bool {
+    says(
+        relationship,
+        &["boss", "manager", "my manager", "chair", "supervisor", "advisor", "head of"],
+    )
+}
+
+/// Festivals with a date of their own, which no calendar is needed for. The ones that
+/// move are read from a calendar that has them.
+const FIXED: &[(&str, i8, i8)] = &[
+    ("Valentine\u{2019}s Day", 2, 14),
+    ("Halloween", 10, 31),
+    ("Christmas Eve", 12, 24),
+    ("Christmas", 12, 25),
+    ("New Year\u{2019}s Eve", 12, 31),
+    ("New Year\u{2019}s Day", 1, 1),
+];
+
+/// The month and day of a festival by this name, where it has one.
+pub(super) fn fixed_festival(name: &str) -> Option<(&'static str, i8, i8)> {
+    let name = spaced(name);
+    FIXED.iter().find(|(n, _, _)| spaced(n) == name).copied()
+}
+
+/// What each kind of thing coming up is called, by the words in its title.
+pub(super) fn is_trip(text: &str) -> bool {
+    says(
+        text,
+        &[
+            "flight",
+            "flights",
+            "fly",
+            "flying",
+            "trip",
+            "travel",
+            "train to",
+            "visit to",
+            "wedding",
+            "cruise",
+            "road trip",
+        ],
+    )
+}
+
+pub(super) fn is_party(text: &str) -> bool {
+    says(
+        text,
+        &[
+            "party",
+            "birthday",
+            "anniversary",
+            "wedding",
+            "shower",
+            "dinner for",
+            "reunion",
+            "housewarming",
+            "graduation",
+        ],
+    )
+}
+
+/// A festival with presents in it, which wants more time than a dinner does.
+pub(super) fn is_giving(festival: &str) -> bool {
+    says(festival, &["christmas", "hanukkah", "eid", "diwali"])
+}
+
+/// A calendar of holidays, by its name.
+pub(super) fn is_holidays(calendar: &str) -> bool {
+    says(calendar, &["holidays", "holiday", "festivals", "observances"])
+}
+
+pub(super) fn is_school(text: &str) -> bool {
+    says(
+        text,
+        &[
+            "concert",
+            "conference",
+            "conferences",
+            "recital",
+            "winter break",
+            "spring break",
+            "no school",
+            "picture day",
+            "field trip",
+            "play",
+            "graduation",
+            "exam",
+            "exams",
+            "finals",
+            "regionals",
+            "tournament",
+            "open house",
+            "book fair",
+            "essay",
+        ],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_is_a_whole_word_whatever_stands_round_it() {
+        assert!(is_weighty("Sign the lease, by Friday"));
+        assert!(!is_weighty("Please release the build"));
+        assert!(is_hard("Mass for Dad, 9:30") && !is_hard("A massive release"));
+        assert!(is_family("Sister") && !is_family("Business partner"));
+        assert_eq!(fixed_festival("new year's eve").map(|f| (f.1, f.2)), Some((12, 31)));
+        assert_eq!(fixed_festival("Diwali"), None);
+    }
+}

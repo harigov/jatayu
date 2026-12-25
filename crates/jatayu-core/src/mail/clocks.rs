@@ -320,7 +320,8 @@ impl Named {
         let until = self.until.and_then(across).map(|end| {
             if end.date() > start.date() { Time::constant(23, 59, 0, 0) } else { end.time() }
         });
-        Named { day: start.date(), from: Some(start.time()), until, ..self.clone() }
+        let or_else = self.or_else.and_then(across).map(|other| other.time());
+        Named { day: start.date(), from: Some(start.time()), until, or_else, ..self.clone() }
     }
 }
 

@@ -738,6 +738,11 @@ async fn every_write() {
     run(&svc, &h, "save_keep_in_touch_settings", json!({ "settings": touch })).await;
     run(&svc, &h, "run_keep_in_touch", json!({})).await;
 
+    let rules = json!({ "daysOff": ["sat"], "festivals": ["Diwali"], "first": [], "evenings": [] });
+    run(&svc, &h, "save_house_rules", json!({ "rules": rules })).await;
+    let tap = json!({ "what": "inHand", "key": "festival:diwali:2026", "on": true });
+    run(&svc, &h, "tap_brief", json!({ "tap": tap })).await;
+
     run(
         &svc,
         &h,

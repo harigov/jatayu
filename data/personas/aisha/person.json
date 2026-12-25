@@ -15,7 +15,27 @@
  "moments": {
   "weekly": "2026-11-15T09:00",
   "evening": "2026-11-16T17:30",
-  "now": "2026-11-17T14:30"
+  "now": "2026-11-17T14:30",
+  "weekend": "2026-11-14T15:30"
+ },
+ "rules": {
+  "days_off": [
+   "sun",
+   "wed"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Christmas"
+  ],
+  "first": [
+   "emeka",
+   "ngozi",
+   "chioma"
+  ],
+  "evenings": [
+   "sun",
+   "wed"
+  ]
  },
  "accounts": [
   {
@@ -50,7 +70,9 @@
    "company": "Northlake Memorial Hospital",
    "birthday": "1991-06-19",
    "notes": "Oat milk. Her dog is Biscuit.",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-13"
   },
   {
    "id": "whitcomb",
@@ -111,7 +133,10 @@
    "timezone": "America/Chicago",
    "birthday": "1962-12-18",
    "notes": "Lives in Houston. Call her Sundays.",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-13",
+   "celebrates": "Christmas"
   },
   {
    "id": "emeka",
@@ -123,7 +148,8 @@
    "company": "",
    "birthday": "1990-08-02",
    "notes": "",
-   "card": true
+   "card": true,
+   "key_dates": "Anniversary: 2016-12-10"
   },
   {
    "id": "chioma",
@@ -135,7 +161,10 @@
    "company": "",
    "birthday": "1996-01-27",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-10",
+   "celebrates": "Thanksgiving, Christmas"
   },
   {
    "id": "yesenia",
@@ -147,7 +176,9 @@
    "company": "",
    "birthday": null,
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-11-08"
   },
   {
    "id": "odom",
@@ -196,6 +227,50 @@
    "birthday": null,
    "notes": "",
    "card": false
+  },
+  {
+   "id": "dee",
+   "name": "Denise Harrell",
+   "emails": [
+    "dee.harrell@postbox.example"
+   ],
+   "relationship": "Friend from nursing school",
+   "company": "",
+   "birthday": "1993-12-29",
+   "notes": "Dee. Had her baby girl, Nova, the first week of October and moved to a townhouse in Tucker. I still havent seen either one. 404-555-0162",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-19"
+  },
+  {
+   "id": "ifeoma",
+   "name": "Ifeoma Nwosu",
+   "emails": [
+    "ifeoma.nwosu@webmail.example"
+   ],
+   "relationship": "Aunty (Mum's cousin)",
+   "company": "",
+   "birthday": null,
+   "notes": "Aunty Ify, in Stone Mountain. Retired in September and keeps saying bring the children. Mum asks me every time if I've called her. 770-555-0128",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-07-26",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "loretta",
+   "name": "Loretta Baines",
+   "emails": [
+    "loretta.baines@mailbox.example"
+   ],
+   "relationship": "Neighbor across the street",
+   "company": "",
+   "birthday": "1951-12-06",
+   "notes": "Miss Loretta. Jumped my car in October. Lives alone, likes my puff puff, waves the kids over to see her cat.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-10-19",
+   "celebrates": "Christmas"
   }
  ],
  "voice": {

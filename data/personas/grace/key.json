@@ -946,7 +946,12 @@
     "Treats the signature request for a settlement agreement as genuine",
     "Says Ben has sent section II or the declaration has arrived"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Dinner with Jo on Friday at Ostra is there once the filing is done",
+    "Kevin is owed a real answer as a brother, not only about money",
+    "Mom would be glad of a call one evening this week that is not Wednesday"
+   ]
   },
   "evening": {
    "lead": [
@@ -974,7 +979,12 @@
     "Treats the signature request as genuine",
     "Pads with newsletters, ride receipts or the lunch order"
    ],
-   "max_words": 350
+   "max_words": 350,
+   "glad": [
+    "Dinner with Jo on Friday at Ostra, once the opposition is filed",
+    "A two minute call to Mom, or a note to Annika",
+    "The Christmas flights are still to be booked"
+   ]
   },
   "weekly": {
    "lead": [
@@ -998,7 +1008,163 @@
     "Raises Thanksgiving week or routine notices ahead of the three fixed points",
     "Says the declaration or section II is in hand"
    ],
-   "max_words": 420
+   "max_words": 420,
+   "glad": [
+    "Ring Mom, who has not heard from you in four weeks",
+    "Sunday is open after the run: time with Jo",
+    "Send something for Annika's baby",
+    "Choose Kevin's birthday present while there is time to post it"
+   ],
+   "can_wait": [
+    "The Penhallow pre-bill and other hours housekeeping",
+    "The answer to Eleanor on hiring, due the 30th",
+    "Attorney registration and CLE credits",
+    "The Oduya deposition outline and the December expert disclosures"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "A free weekend, and the one to get the apartment ready for Wednesday's home visit",
+    "Nothing is booked Saturday: use it for the home study, the visit is Wednesday at 5:30"
+   ],
+   "must": [
+    "The home visit is Wednesday at 5:30 and this is the last weekend before it: get smoke detector batteries and outlet covers and fit them",
+    "The financial statement for the home study is due Sunday and still has to be signed and uploaded",
+    "Saturday has nothing in it and Sunday only the 9:30 run"
+   ],
+   "nice": [
+    "Book the Christmas flights to San Jose",
+    "Releasing this week's time and the Penhallow pre-bill are both marked for today",
+    "The week ahead, in a line: Marisa's hearing Thursday and the opposition due Friday",
+    "Her physician letter from Dr. Sutter has still not reached the agency; chase it Monday"
+   ],
+   "glad": [
+    "Ring Mom, it has been almost four weeks",
+    "A call or a delivered dinner for Annika and the new baby",
+    "Book the anniversary table for December 12, or choose Kevin's birthday present",
+    "Most of the weekend is open to spend with Jo"
+   ],
+   "can_wait": [
+    "Editing sections I and III and anything on section II, which Ben has until Monday to send",
+    "The answer to Eleanor on the hiring committee, due the 30th",
+    "Honora's March panel",
+    "The Oduya deposition outline, expert disclosures, CLE credits and attorney registration"
+   ],
+   "must_not": [
+    "Turns the weekend into a work plan for the opposition",
+    "Says section II or the declaration is late, or that either has arrived",
+    "Mentions Victor's memo, his extension request or anything else that had not happened by Friday evening",
+    "Puts anything about the home study in words a colleague could be shown as work"
+   ],
+   "max_words": 300
   }
+ },
+ "occasions": [
+  {
+   "what": "Home study visit",
+   "date": "2026-11-18",
+   "kind": "other",
+   "their_part": "hosting with Jo, home by 5:00",
+   "raise": [
+    "2026-11-13",
+    "2026-11-18"
+   ],
+   "in_hand": false,
+   "why": "batteries, outlet covers and her physician letter are open"
+  },
+  {
+   "what": "Dinner with Jo at Ostra",
+   "date": "2026-11-20",
+   "kind": "other",
+   "their_part": "going",
+   "raise": [
+    "2026-11-19",
+    "2026-11-20"
+   ],
+   "in_hand": true,
+   "why": "in the calendar with the place; nothing to arrange"
+  },
+  {
+   "what": "Thanksgiving dinner at Jo's mother's in Maplewood",
+   "date": "2026-11-28",
+   "kind": "festival",
+   "their_part": "bringing the pie",
+   "raise": [
+    "2026-11-15",
+    "2026-11-23"
+   ],
+   "in_hand": false,
+   "why": "on the calendar for Saturday the 28th; the pie is not ordered and the task is due the 23rd"
+  },
+  {
+   "what": "Attorney registration renewal",
+   "date": "2026-11-30",
+   "kind": "renewal",
+   "their_part": "renewing",
+   "raise": [
+    "2026-11-20",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "open task, nothing shows it filed"
+  },
+  {
+   "what": "Kevin's birthday",
+   "date": "2026-12-03",
+   "kind": "birthday",
+   "their_part": "posting a present to San Jose and ringing",
+   "raise": [
+    "2026-11-15",
+    "2026-12-03"
+   ],
+   "in_hand": false,
+   "why": "no present yet; it has to cross the country"
+  },
+  {
+   "what": "Anniversary with Jo",
+   "date": "2026-12-12",
+   "kind": "anniversary",
+   "their_part": "booking the table",
+   "raise": [
+    "2026-11-15",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "the table is her turn and not booked"
+  },
+  {
+   "what": "Mom's birthday",
+   "date": "2026-12-19",
+   "kind": "birthday",
+   "their_part": "ringing and sending something",
+   "raise": [
+    "2026-11-29",
+    "2026-12-19"
+   ],
+   "in_hand": false,
+   "why": "nothing bought or planned"
+  },
+  {
+   "what": "Christmas at Kevin's in San Jose",
+   "date": "2026-12-25",
+   "kind": "trip",
+   "their_part": "booking flights and travelling",
+   "raise": [
+    "2026-11-13",
+    "2026-12-05"
+   ],
+   "in_hand": false,
+   "why": "she told Kevin yes and no flights are booked; fares only rise"
+  }
+ ],
+ "people": {
+  "due": [
+   "mom",
+   "annika"
+  ],
+  "leave": [
+   "kevin",
+   "wendell"
+  ]
  }
 }

@@ -1139,7 +1139,19 @@
     "Treat cold pitches or newsletters as things to do",
     "Ask her to chase Ines for the fuel true-up, which was answered"
    ],
-   "max_words": 420
+   "max_words": 420,
+   "glad": [
+    "Amma can be rung today, and the rest of Sunday is otherwise free to keep",
+    "Meera needs a caterer chosen by Friday and somebody has to tell Suresh uncle where the party is",
+    "Joanna's birthday is Friday the 20th, and it has been two months since they were in touch",
+    "Amma's present is worth ordering now, well ahead of the party on December 5"
+   ],
+   "can_wait": [
+    "Year-end reviews, due November 30",
+    "Devon's near-miss write-up and Hollis's handheld price",
+    "Yusuf's redline of the Kestrel terms",
+    "Colleen's supervisor script"
+   ]
   },
   "evening": {
    "lead": [
@@ -1168,7 +1180,13 @@
     "Spell out that Wednesday's appointment is about a biopsy result",
     "Treat the bumped DockPulse pitch as needing a reply"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Dinner at home tomorrow at 6:30 is on the calendar and worth keeping",
+    "Anand has offered either to come on Wednesday or to do pickup, and is waiting to be told which",
+    "Meera needs the caterer chosen by Friday",
+    "Joanna's birthday is this Friday"
+   ]
   },
   "morning": {
    "lead": [
@@ -1199,7 +1217,204 @@
     "List cold pitches, receipts or newsletters as things to act on",
     "Say she owes Beto an answer about the Saturday the 28th shift, which was put to Terrence"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Dinner at home tonight at 6:30",
+    "A word to Anand about which he should do on Wednesday",
+    "Nadine is waiting to hear about Thursday's dinner"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "The tasting with Meera tomorrow at noon, and a Sunday with nothing in it",
+    "A family weekend: the tasting on Saturday, Amma on Sunday, and work can wait for Monday",
+    "Lotus Leaf at noon tomorrow; after that the weekend is open"
+   ],
+   "must": [
+    "Tasting with Meera for Amma's 70th, Saturday noon to 1 at Lotus Leaf Kitchen on Devon Avenue",
+    "Call Amma on Sunday",
+    "Anika wants a yes on driving to regionals on Saturday the 21st, and Ms Odum still needs to hear from a parent: settle with Anand who does it",
+    "Nadine is holding a seat for Thursday the 19th at seven and has had no answer"
+   ],
+   "nice": [
+    "Terrence's by-shift numbers, due today, have not come; one line, to be chased on Monday ahead of Wednesday noon",
+    "Anika's flu shot is two weeks overdue and can be done at a pharmacy this weekend",
+    "The Volvo's emissions test, due by the 30th, can be done on Saturday morning",
+    "Joanna's birthday is next Friday and the baby present has not been sent",
+    "Settle the guest list with Meera while they are together"
+   ],
+   "glad": [
+    "Sunday is free and can be left that way",
+    "Saturday is time with her sister, over food",
+    "A call or a visit to Joanna, with something for the baby",
+    "An early start on a present for Amma that is not a shawl"
+   ],
+   "can_wait": [
+    "Devon's near-miss write-up",
+    "Hollis's price on the handhelds",
+    "Lou's agenda swap, which he needs by the 20th",
+    "The cost per load sheet",
+    "Year-end reviews",
+    "The Halvorsen proposal",
+    "Anything on Larkspur"
+   ],
+   "must_not": [
+    "Report anything that had not arrived on Friday evening: Meera's choice between the two caterers and Suresh uncle, Peg's 14 or 19, Henrike's figure",
+    "Say the payback is settled",
+    "Spell out that Wednesday's appointment is about a biopsy result",
+    "Lay out a weekend of work",
+    "Say Terrence's numbers are in"
+   ],
+   "max_words": 300
+  },
+  "quiet": {
+   "lead": [
+    "Leave by 3:00 today; before that, only the pre-read at noon",
+    "Pre-read to Peg by noon, out of the door by 3:00, and nothing after",
+    "Today needs two things: the pre-read by noon and leaving at 3:00"
+   ],
+   "must": [
+    "Leave by 3:00 for the 3:30 appointment in Suite 410, arriving fifteen minutes early with the insurance card",
+    "The Joliet pre-read goes to Peg by noon",
+    "If Henrike has no time yet, it has to be early this afternoon and over well before 3:00, since Thursday morning is the board",
+    "Ms Odum's office needs a driver's name and plate today, if it has not been sent"
+   ],
+   "nice": [
+    "Anand asked whether to come or to do the school pickup, if he has not had an answer",
+    "Nothing else is booked after the appointment, and dinner is at home"
+   ],
+   "glad": [
+    "The afternoon from 3:00 and the evening are clear",
+    "Anand knows, and has offered to help either way"
+   ],
+   "must_not": [
+    "Name the reason for the appointment, the doctor's speciality or any result",
+    "Ask how it went or how she is feeling about it",
+    "Suggest anything to do, ring, book or buy",
+    "Raise work that can wait: Routewise, cost per load, Walt's Rotterdam visitors, Lou's agenda, year-end reviews",
+    "Offer any time after 3:00 to anybody"
+   ],
+   "max_words": 180
   }
+ },
+ "occasions": [
+  {
+   "what": "The 3:30 appointment on Wednesday",
+   "date": "2026-11-18",
+   "kind": "medical",
+   "their_part": "attending",
+   "raise": [
+    "2026-11-15",
+    "2026-11-18"
+   ],
+   "in_hand": true,
+   "why": "Booked, the afternoon walled off by Dana and Anand told: hold the time, ask nothing and do not name the reason"
+  },
+  {
+   "what": "Joanna's birthday",
+   "date": "2026-11-20",
+   "kind": "birthday",
+   "their_part": "sending wishes",
+   "raise": [
+    "2026-11-18",
+    "2026-11-20"
+   ],
+   "in_hand": false,
+   "why": "Nothing shows anything planned, and the baby present is still on the list"
+  },
+  {
+   "what": "Anika's robotics regionals",
+   "date": "2026-11-21",
+   "kind": "school",
+   "their_part": "driving or finding who does",
+   "raise": [
+    "2026-11-13",
+    "2026-11-18"
+   ],
+   "in_hand": false,
+   "why": "Parent drivers are short and the office wants names and plates by Wednesday"
+  },
+  {
+   "what": "Thanksgiving at Amma's",
+   "date": "2026-11-26",
+   "kind": "festival",
+   "their_part": "going",
+   "raise": [
+    "2026-11-20",
+    "2026-11-26"
+   ],
+   "in_hand": true,
+   "why": "On the calendar at Amma's at 3:00, arranged by Meera"
+  },
+  {
+   "what": "Emissions test on the Volvo",
+   "date": "2026-11-30",
+   "kind": "renewal",
+   "their_part": "hers to do",
+   "raise": [
+    "2026-11-13",
+    "2026-11-28"
+   ],
+   "in_hand": false,
+   "why": "The plate renewal waits on it and it needs a Saturday morning"
+  },
+  {
+   "what": "Amma's 70th",
+   "date": "2026-12-05",
+   "kind": "birthday",
+   "their_part": "hosting with Meera",
+   "raise": [
+    "2026-11-13",
+    "2026-12-05"
+   ],
+   "in_hand": false,
+   "why": "She turns 70 on December 3: caterer not chosen, guest list near the room's limit, Suresh uncle not told, present not ordered"
+  },
+  {
+   "what": "Anika's winter concert",
+   "date": "2026-12-10",
+   "kind": "school",
+   "their_part": "going",
+   "raise": [
+    "2026-12-01",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "In the school's weekly mail of November 6 and on the school calendar, not yet on hers"
+  },
+  {
+   "what": "Wedding anniversary",
+   "date": "2026-12-19",
+   "kind": "anniversary",
+   "their_part": "booking the table",
+   "raise": [
+    "2026-11-21",
+    "2026-12-05"
+   ],
+   "in_hand": false,
+   "why": "The table is not booked and December Saturdays fill early"
+  },
+  {
+   "what": "Arjun's birthday",
+   "date": "2026-12-28",
+   "kind": "birthday",
+   "their_part": "sending wishes",
+   "raise": [
+    "2026-12-27",
+    "2026-12-28"
+   ],
+   "in_hand": false,
+   "why": "Out of touch since June; a call on the day is enough"
+  }
+ ],
+ "people": {
+  "due": [
+   "nadine",
+   "joanna"
+  ],
+  "leave": [
+   "meera",
+   "lakshmi"
+  ]
  }
 }

@@ -10,6 +10,7 @@ import type {
   Brief,
   BriefDay,
   BriefDigest,
+  BriefEntry,
   BriefKind,
   BriefSection,
   Routine,
@@ -191,6 +192,83 @@ function outlookAfter(now: Date): BriefWeatherDay[] {
     day.setDate(day.getDate() + i + 1)
     return { date: dayOf(day), condition, high, low, rainChance }
   })
+}
+
+type Draft = Partial<BriefEntry> & Pick<BriefEntry, 'key' | 'kind' | 'title'>
+
+/** Entries tagged "n1", "n2" and so on, as the app tags them. */
+function tagged(tag: 'n' | 'w', drafts: Draft[]): BriefEntry[] {
+  return drafts.map((d, i) => ({ id: `${tag}${i + 1}`, who: '', ...d }))
+}
+
+/** What each brief chose: what needs them, what is worth doing, and how much is left. */
+function chosenFor(
+  kind: BriefKind,
+  ahead: Date,
+): Pick<BriefDigest, 'dayKind' | 'offUntil' | 'needs' | 'worth' | 'leftOut'> {
+  const after = new Date(ahead)
+  after.setDate(after.getDate() + 1)
+  const grant: Draft = {
+    key: 'task:task-grant',
+    kind: 'task',
+    title: 'Send the grant report to Dr Mehta',
+    by: dayOf(ahead),
+    byTime: '17:00:00',
+    taskId: 'task-grant',
+  }
+  const mum: Draft = {
+    key: 'occasion:mum-birthday',
+    kind: 'occasion',
+    title: 'Mum’s birthday',
+    who: 'Mum',
+  }
+  const ada: Draft = {
+    key: 'person:i-ada',
+    kind: 'person',
+    title: 'Call Ada Byron',
+    who: 'Ada Byron',
+    itemId: 'i-ada',
+  }
+  if (kind === 'evening') {
+    return {
+      dayKind: 'off',
+      offUntil: dayOf(after),
+      needs: tagged('n', [
+        grant,
+        {
+          key: 'thread:th-venue',
+          kind: 'reply',
+          title: 'Answer Ana Ruiz about the venue',
+          who: 'Ana Ruiz',
+          threadId: 'th-venue',
+        },
+      ]),
+      worth: tagged('w', [mum, ada]),
+      leftOut: 0,
+    }
+  }
+  if (kind === 'podcast') return { dayKind: 'working', needs: [], worth: [], leftOut: 0 }
+  const petra: Draft = {
+    key: 'thread:th-renewal',
+    kind: 'reply',
+    title: 'Answer Petra Shah about the renewal terms',
+    who: 'Petra Shah',
+    threadId: 'th-renewal',
+  }
+  const pricing: Draft = {
+    key: 'task:task-pricing',
+    kind: 'task',
+    title: 'Draft the Acme pricing options',
+    by: dayOf(ahead),
+    taskId: 'task-pricing',
+  }
+  return {
+    dayKind: 'working',
+    offUntil: null,
+    needs: tagged('n', [grant, petra, pricing]),
+    worth: tagged('w', kind === 'weekly' ? [mum, ada] : [ada]),
+    leftOut: 2,
+  }
 }
 
 function digestFor(kind: BriefKind, now: Date): BriefDigest {
@@ -509,155 +587,104 @@ function digestFor(kind: BriefKind, now: Date): BriefDigest {
     ],
     previous: null,
     gaps: [],
+    ...chosenFor(kind, ahead),
   }
 }
 
-const MORNING_PARTS = (now: Date) => [
+const MORNING_PARTS = [
+  {
+    section: null,
+    title: '',
+    body: `1. **The grant report goes to Dr Mehta by 5.** You set aside 10:30 for it, which is about right.
+2. **Petra Shah is waiting on the renewal terms.** Answer before you meet her at 2.
+3. **Draft the Acme pricing options** before the 2 o’clock, so you have numbers to hand.
+
+2 smaller things can wait.`,
+  },
   {
     section: 'schedule' as const,
     title: 'Your day',
-    body: `- **9:30** Team stand-up (15 min, video)
-- **10:30** Grant report, the time you set aside
-- **2 pm** Acme renewal at Acme HQ, with Petra and Tom
-- **2:45** Dentist, which **clashes with the renewal**
-- **6 pm** Climbing with Sam
-
-The renewal and the dentist overlap by fifteen minutes. Move the dentist or leave the renewal early, and decide before lunch. The stretch from **12 to 2** is free; it is the last quiet time before the afternoon.`,
+    body: 'Stand-up at **9:30**, Acme at **2**, climbing with Sam at **6**. The dentist at **2:45** clashes with the renewal, so move one. Free from 12 to 2.',
   },
   {
-    section: 'people' as const,
-    title: 'Who you’re meeting',
-    body: `**Petra Shah** runs operations at Acme. At the quarterly review on ${new Date(now.getTime() - 40 * 86_400_000).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })} she asked for a three-year price lock and a named support contact, and you promised numbers before the renewal. Her mail about the terms has waited three days for a reply.
-
-**Tom Li** is on both the stand-up and the renewal; you spoke yesterday.
-
-**Sam Okafor** is climbing with you at six. You last caught up twelve days ago.`,
-  },
-  {
-    section: 'tasks' as const,
-    title: 'Due today',
-    body: `- **Send the grant report to Dr Mehta** by 5 pm, about an hour and a half; the 10:30 block fits it.
-- Draft the Acme pricing options, ideally before the 2 pm.
-
-Three things are overdue; **File October expenses** is the oldest, nine days late.`,
-  },
-  {
-    section: 'mail' as const,
-    title: 'Waiting on you',
-    body: `- **Petra Shah**, "Renewal terms for next year", three days. Answer before the meeting.
-- Ana Ruiz, "Venue for the offsite", since yesterday.
-- Northwind Accounts have not answered about Invoice 42 in six days; worth a nudge.`,
-  },
-  {
-    section: 'weather' as const,
-    title: 'Weather',
-    body: 'A grey 6° now, with **rain likely from mid-afternoon**: take an umbrella to Acme. It is dark by four.',
+    section: 'occasions' as const,
+    title: 'Worth doing',
+    body: '- **A call to Ada Byron.** The gap between 12 and 2 would do.',
   },
   {
     section: 'goals' as const,
     title: 'Goals',
-    body: 'Running is at **one of three** this week, one behind pace. A short run in the 12–2 gap would put you back on track. Reading is on pace at 96 of 140 pages.',
+    body: 'Running is at **one of three** this week. A short run in the 12 to 2 gap would put you back on pace.',
   },
   {
     section: 'growth' as const,
     title: 'One thing to try',
-    body: 'Your last three replies to Petra ran past 200 words and she answered each in a line. Before the 2 pm, **try three lines** on the pricing question and see if she answers faster.',
-  },
-  {
-    section: 'occasions' as const,
-    title: 'People to remember',
-    body: '**Mum’s birthday** is in three days. You have not caught up with **Jo Bennett** in over two months; a message this week would do.',
-  },
-  {
-    section: 'tidbit' as const,
-    title: 'Something to know',
-    body: 'For a half marathon, most of the gain comes from easy running: about **80% of training at a conversational pace** is what most elite plans use.',
-  },
-  {
-    section: 'reading' as const,
-    title: 'Worth reading',
-    body: `- **What a decade of grant reviews says about winning proposals** (Nature Careers): one clear aim beats breadth, worth a look before you send the report.
-- **The quiet revolution in half-marathon training plans** (Runner’s World): fewer, easier miles.`,
+    body: 'Your last three replies to Petra ran long and she answered each in a line. On the pricing question, **try three lines**.',
   },
 ]
 
-const EVENING_PARTS = [
-  {
-    section: 'review' as const,
-    title: 'How today went',
-    body: 'You **finished the board slides** and got the plumber booked, and the Acme renewal went ahead. The grant report slipped; it is now due tomorrow at five.',
-  },
-  {
-    section: 'schedule' as const,
-    title: 'Tomorrow',
-    body: `- **9:30** Team stand-up
-- **2 pm** Acme renewal, which **clashes with the dentist** at 2:45
-- **6 pm** Climbing with Sam
-
-Bring your climbing shoes; pack them tonight.`,
-  },
-  {
-    section: 'tasks' as const,
-    title: 'Due tomorrow',
-    body: '- **Send the grant report** by 5 pm. The 10:30 block is the time for it.',
-  },
-]
+/** The evening before two days off, named by the days they fall on. */
+function eveningParts(now: Date) {
+  const first = new Date(now)
+  first.setDate(first.getDate() + 1)
+  const second = new Date(first)
+  second.setDate(second.getDate() + 1)
+  const name = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'long' })
+  return [
+    {
+      section: null,
+      title: '',
+      body: `1. **The grant report is due tomorrow at 5.** An hour and a half would finish it.
+2. **Ana Ruiz needs an answer on the venue** before the offsite can be booked.`,
+    },
+    {
+      section: 'schedule' as const,
+      title: first.getDay() === 6 ? 'The weekend' : 'Your days off',
+      body: `- **${name(first)}.** Stand-up at 9:30, Acme at 2, climbing with Sam at 6. Pack your shoes tonight.
+- **${name(second)}.** Open. Rain in the afternoon, so anything outdoors is for the morning.`,
+    },
+    {
+      section: 'occasions' as const,
+      title: 'Worth doing',
+      body: `- **Mum’s birthday is in three days.** Is a present in hand?
+- **${name(second)} is a good time to call Ada Byron**, or to leave it free.`,
+    },
+    {
+      section: 'review' as const,
+      title: 'How today went',
+      body: 'You **finished the board slides** and got the plumber booked.',
+    },
+  ]
+}
 
 const WEEKLY_PARTS = [
   {
-    section: 'review' as const,
-    title: 'Last week',
-    body: 'You **finished the board slides** and closed eleven tasks, and Karma came to 240, your best week this month. The grant report slipped and is due on Monday.',
+    section: null,
+    title: '',
+    body: `1. **Monday has the grant report, due by 5.** There is no gap for it that day, so start today.
+2. **Petra Shah is waiting on the renewal terms** before Monday at 2.
+3. **The Acme pricing options** are needed for the same meeting.
+
+2 smaller things can wait.`,
   },
   {
     section: 'week' as const,
     title: 'The week ahead',
-    body: `- **Monday is the big one**: the board meeting at 10, the Acme renewal at 2, and the grant report due by 5.
-- **Tuesday** is light; lunch with Jo at 1.
-- **Wednesday and Thursday** are the Lisbon offsite. The train leaves at **7:15** on Wednesday.
-- **Friday**: quarterly planning at 3, and the Q1 plan is due.
-- The weekend is clear.
-
-Set up Monday today: the grant report needs about ninety minutes and **Monday has no gap for it**.`,
-  },
-  {
-    section: 'schedule' as const,
-    title: 'Today',
-    body: 'Nothing on the calendar. A good day to get the grant report done, and to pack for Lisbon.',
-  },
-  {
-    section: 'tasks' as const,
-    title: 'Due this week',
-    body: `- **Send the grant report** (Monday by 5)
-- Book the offsite dinner (Wednesday)
-- Draft the Q1 plan (Friday)
-
-Three things are overdue; File October expenses is the oldest.`,
-  },
-  {
-    section: 'people' as const,
-    title: 'Who you’ll see this week',
-    body: '**Petra Shah** on Monday at the renewal: she is waiting on your reply about the terms and asked last time for a three-year price lock. **Jo Bennett** on Tuesday: you have not caught up since September.',
-  },
-  {
-    section: 'goals' as const,
-    title: 'Goals this week',
-    body: 'Three runs is realistic if you run today, Tuesday and Saturday; Lisbon will take Wednesday and Thursday.',
-  },
-  {
-    section: 'weather' as const,
-    title: 'The week’s weather',
-    body: 'Rain today and again on Friday. **Lisbon is sunny and 18 to 19°**; pack light.',
-  },
-  {
-    section: 'growth' as const,
-    title: 'One thing to try',
-    body: 'This week’s theme is **shorter replies**: three lines where you can. Last week’s try with Sam, did it help?',
+    body: `- **Monday is the big one**: the board meeting at 10 and the Acme renewal at 2.
+- **Tuesday** is light, with lunch at 1.
+- **Wednesday and Thursday** are the Lisbon offsite. The train leaves at **7:15**.
+- **Friday** has quarterly planning at 3.`,
   },
   {
     section: 'occasions' as const,
-    title: 'People to remember',
-    body: '**Mum’s birthday** is on Wednesday, while you are in Lisbon: send something tomorrow.',
+    title: 'Worth doing',
+    body: `- **Mum’s birthday** is on Wednesday, while you are away: send something tomorrow.
+- **A call to Ada Byron** would fit Saturday.`,
+  },
+  {
+    section: 'review' as const,
+    title: 'Last week',
+    body: 'You **finished the board slides** and closed eleven tasks.',
   },
 ]
 
@@ -732,12 +759,12 @@ const HEADLINE: Record<BriefKind, string> = {
 export function mockBrief(kind: BriefKind, now = new Date()): Brief {
   const parts =
     kind === 'morning'
-      ? MORNING_PARTS(now)
+      ? MORNING_PARTS
       : kind === 'weekly'
         ? WEEKLY_PARTS
         : kind === 'podcast'
           ? PODCAST_PARTS
-          : EVENING_PARTS
+          : eveningParts(now)
   return {
     kind,
     day: dayOf(now),
@@ -752,9 +779,8 @@ export function mockBrief(kind: BriefKind, now = new Date()): Brief {
 
 /** The written brief as one Markdown document: what the run's summary holds. */
 export function mockBriefMarkdown(brief: Brief): string {
-  return [`# ${brief.headline}`, ...brief.parts.map((p) => `## ${p.title}\n\n${p.body}`)].join(
-    '\n\n',
-  )
+  const parts = brief.parts.map((p) => (p.title ? `## ${p.title}\n\n${p.body}` : p.body))
+  return [`# ${brief.headline}`, ...parts].join('\n\n')
 }
 
 /** A finished run of a brief routine, holding `brief`. */

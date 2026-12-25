@@ -51,7 +51,7 @@ use jatayu_core::plan::GoalTarget;
 use jatayu_core::proposal::{Payload, Proposal, ProposedRecord};
 use jatayu_core::purpose::{Area, Goal, GoalStatus, Purpose};
 use jatayu_core::richtext::{MEDIA_NODE, RichDoc};
-use jatayu_core::routine::{Outcome, Routine, RoutineRun, Trigger};
+use jatayu_core::routine::{Outcome, Routine, RoutineRun, Trigger, Weekday};
 use jatayu_core::store::mail::IngestMessage;
 use jatayu_core::task::{
     BlockKind, BlockSubject, Priority, Project, ProjectStatus, Task, TaskStatus, TimeBlock,
@@ -72,6 +72,7 @@ use jatayu_core::agent::proactive::{
     Floor, LastSeen, NextWake, Pause, Spent, Stated, StatedPriorities,
 };
 use jatayu_core::backup::{BackupReport, BackupSettings, BackupStatus, Destination, S3Keys};
+use jatayu_core::brief::{BriefTap, HouseRules};
 use jatayu_core::connection::{
     AuthMethod as ConnectionAuth, Connection, ConnectionSecret, ConnectionState, OAuthGrant,
     RemoteTool, ServerInfo, TokenAuth, ToolHints, ToolPolicy, Transport,
@@ -1866,6 +1867,24 @@ impl More<'_> {
         }];
         karma.counts = KarmaCounts { returns: 1, good_days: 2, journal_days: 1, tasks: 3, run: 2 };
         vault.with_store(|s| s.put_karma_book(&karma)).unwrap();
+
+        // ---- what briefs are steered by ---------------------------------------
+        vault
+            .save_house_rules(HouseRules {
+                days_off: vec![Weekday::Sun],
+                festivals: vec![format!("Fixture festival {tag}")],
+                first: vec![format!("Fixture person {tag}")],
+                evenings: vec![Weekday::Wed],
+                connections: true,
+            })
+            .unwrap();
+        for tap in [
+            BriefTap::InHand { key: format!("festival:{tag}"), on: true },
+            BriefTap::NotThem { item_id: self.m.item, on: true },
+            BriefTap::Quiet { day: date, on: true },
+        ] {
+            vault.tap_brief(tap, date).unwrap();
+        }
 
         // ---- keeping in touch -------------------------------------------------
         let mut kit =

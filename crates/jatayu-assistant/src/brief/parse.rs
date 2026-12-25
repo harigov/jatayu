@@ -39,15 +39,11 @@ pub fn parse(text: &str) -> Parsed {
             if let Some(part) = current.take() {
                 parts.push(part);
             } else if !before.trim().is_empty() {
-                parts.push(BriefPart {
-                    section: None,
-                    title: String::new(),
-                    body: before.trim().to_string(),
-                });
+                parts.push(BriefPart::new(None, "", before.trim().to_string()));
                 before.clear();
             }
             let (title, section) = heading_parts(title);
-            current = Some(BriefPart { section, title, body: String::new() });
+            current = Some(BriefPart::new(section, title, ""));
             continue;
         }
         match current.as_mut() {
@@ -71,14 +67,10 @@ pub fn parse(text: &str) -> Parsed {
             let (first, rest) = body.split_once('\n').unwrap_or((&body, ""));
             headline = plain(first);
             if !rest.trim().is_empty() {
-                parts.push(BriefPart {
-                    section: None,
-                    title: String::new(),
-                    body: rest.trim().to_string(),
-                });
+                parts.push(BriefPart::new(None, "", rest.trim().to_string()));
             }
         } else {
-            parts.push(BriefPart { section: None, title: String::new(), body });
+            parts.push(BriefPart::new(None, "", body));
         }
     }
     for part in &mut parts {

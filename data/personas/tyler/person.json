@@ -15,7 +15,8 @@
  "moments": {
   "weekly": "2026-11-15T09:00",
   "evening": "2026-11-16T20:00",
-  "now": "2026-11-17T10:20"
+  "now": "2026-11-17T10:20",
+  "weekend": "2026-11-13T18:00"
  },
  "accounts": [
   {
@@ -74,7 +75,9 @@
    "company": "",
    "birthday": "2006-01-22",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-10"
   },
   {
    "id": "jasmine",
@@ -123,7 +126,10 @@
    "timezone": "America/Los_Angeles",
    "birthday": "1979-03-02",
    "notes": "Lives in San Jose (Pacific time).",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-11",
+   "celebrates": "Tết, Thanksgiving, Christmas"
   },
   {
    "id": "andrea",
@@ -183,7 +189,42 @@
    "company": "",
    "birthday": "2006-08-30",
    "notes": "",
-   "card": false
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-10-27",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "ba-ngoai",
+   "name": "Bà ngoại",
+   "emails": [
+    "ba.ngoai@mailhaven.example"
+   ],
+   "relationship": "Grandmother (mom's mom)",
+   "company": "",
+   "timezone": "America/Los_Angeles",
+   "birthday": "1951-12-08",
+   "notes": "Lives in San Jose near Mom. Likes a real phone call, not a text. Asks about school and whether he is eating.",
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-10-11",
+   "celebrates": "Tết, Vu Lan",
+   "key_dates": "Ông ngoại's giỗ (memorial day): 2018-12-20"
+  },
+  {
+   "id": "mateo",
+   "name": "Mateo Ibarra",
+   "emails": [
+    "mateo.ibarra@mailhaven.example"
+   ],
+   "relationship": "Friend from high school soccer",
+   "company": "",
+   "timezone": "America/Los_Angeles",
+   "birthday": "2006-11-21",
+   "notes": "Moved up to Davis in August to start there after two years of community college. Said to call and tell him if Austin is any good.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-08-09"
   }
  ],
  "voice": {
@@ -279,5 +320,24 @@
     "denise"
    ]
   }
- ]
+ ],
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Christmas",
+   "Tết"
+  ],
+  "first": [
+   "linh",
+   "ba-ngoai",
+   "caleb"
+  ],
+  "evenings": [
+   "sun"
+  ]
+ }
 }

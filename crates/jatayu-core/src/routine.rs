@@ -153,6 +153,11 @@ impl Weekday {
         }
     }
 
+    /// The day of the week `day` falls on.
+    pub fn of(day: jiff::civil::Date) -> Weekday {
+        Weekday::from_civil(day.weekday())
+    }
+
     fn from_civil(day: CivilWeekday) -> Weekday {
         match day {
             CivilWeekday::Monday => Weekday::Mon,

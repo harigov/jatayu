@@ -15,7 +15,26 @@
  "moments": {
   "weekly": "2026-11-15T08:00",
   "evening": "2026-11-16T20:00",
-  "now": "2026-11-17T07:45"
+  "now": "2026-11-17T07:45",
+  "weekend": "2026-11-13T18:00"
+ },
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Christmas"
+  ],
+  "first": [
+   "tasha",
+   "loretta"
+  ],
+  "evenings": [
+   "fri",
+   "sun"
+  ]
  },
  "accounts": [
   {
@@ -148,7 +167,8 @@
    "company": "",
    "birthday": "1991-02-19",
    "notes": "Anniversary is November 21.",
-   "card": true
+   "card": true,
+   "key_dates": "Anniversary: 2020-11-21"
   },
   {
    "id": "loretta",
@@ -161,7 +181,10 @@
    "timezone": "America/Chicago",
    "birthday": "1961-12-03",
    "notes": "Baton Rouge.",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-10-25",
+   "celebrates": "Thanksgiving, Christmas"
   },
   {
    "id": "teo",
@@ -209,7 +232,9 @@
    "company": "",
    "birthday": null,
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-10-09"
   },
   {
    "id": "gretchen",
@@ -255,9 +280,40 @@
    ],
    "relationship": "Running friend",
    "company": "",
+   "birthday": "1989-12-19",
+   "notes": "Lake loop, Saturdays at 8. Owes me nothing, I owe him about six runs.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-10-23"
+  },
+  {
+   "id": "kwame",
+   "name": "Kwame Asante",
+   "emails": [
+    "kwame.asante@brightpost.example"
+   ],
+   "relationship": "College roommate",
+   "company": "",
    "birthday": null,
-   "notes": "",
-   "card": false
+   "notes": "Moved to Sacramento. He and Joy had twins in early October. I sent a thumbs up to the photo and that's it. (916) 555-0173",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-08-30"
+  },
+  {
+   "id": "coach",
+   "name": "Alphonse Duplantier",
+   "emails": [
+    "aduplantier@fastpost.example"
+   ],
+   "relationship": "High school track coach",
+   "company": "",
+   "birthday": "1950-11-28",
+   "notes": "Coach D, still in Baton Rouge, retired. Mama sees him at church and he always asks. (225) 555-0118",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2025-12-27",
+   "celebrates": "Thanksgiving, Christmas"
   }
  ],
  "voice": {

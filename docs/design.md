@@ -2923,6 +2923,52 @@ make, and the payoff is the one that matters for something running in a
 capture box: *"the quick model put the author in the year field"* is a test to
 write rather than a network trace to capture.
 
+### What a brief says
+
+A brief is chosen in code and worded by the model. `jatayu_assistant::brief`
+makes one list of everything that is owed or due, from mail, tasks and notes,
+for work and home alike, with what belongs together as one entry. It takes the
+few that cannot be missed, one or two things worth doing (an occasion to start
+on, somebody to call and a free evening for it), and the shape of the day:
+what is fixed, when to leave, what clashes. A small model asked to pick from
+forty lines picks the loudest; a written rule can be read, argued with and
+changed.
+
+The model gets those entries, each with its facts and a tag, and writes a line
+for each. `brief::check` then reads every line against its entry. One that
+gives a time, a day, a figure or a name nothing says, that calls something
+done which is not, that offers time that is taken, or that scolds, is replaced
+by the app's own plain words. So a weaker model makes a plainer brief, not a
+wrong one, and whatever was chosen is always said.
+
+**The kind of day decides what may be in it.** On a day off, work appears only
+if it cannot wait for the next working day; the brief of the evening before is
+about all of the days off together. On a quiet one, for something hard, there
+is what must be done, when to leave, and nothing else, and never the reason.
+House rules (Settings → Briefs, and setup) say which days are off, which
+festivals are kept, who comes first and which evenings are theirs.
+
+**A suggestion is not a nag.** The same one comes back after five days at the
+earliest, twice at most, and then not for a month, except on the day before. What
+their mail or tasks show is seen to is not asked after. On the line itself, **In
+hand** closes an occasion until next year and **Not them** stops somebody being
+suggested for good. Both are kept in `BriefBook`, a singleton in the vault.
+
+**What Money and Health have to say, the app says itself**: a yearly charge
+about to renew, a medicine that is running out. That part is marked private and
+is never given to a model, not when the brief is written and not when the
+assistant is asked about it later.
+
+**Connected services are looked in only if somebody turns it on.** The service,
+not the brief's own turn, asks the model for a few searches before anything has
+been read, runs them with tools that only read, and keeps of what comes back
+only words that are there letter for letter. What is found changes where
+something on the list stands ("Terrence answered in Slack"); it adds nothing to
+the list.
+
+See `docs/plans/whole-life-briefs.md`, and `docs/plans/evals.md` for how it is
+measured.
+
 ## Dreaming
 
 Everything above is work somebody asked for. **Dreaming** is the one thing

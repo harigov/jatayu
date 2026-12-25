@@ -3,9 +3,9 @@
 //! Each has a folder in `data/personas`: who they are, a life (goals,
 //! tasks, a calendar, notes), two weeks or more of mail, and a key with the
 //! answers. This loads one into a throwaway vault, sets the clock to their
-//! Sunday morning, and plays the days forward to their Tuesday, running at each
+//! first evening or morning, and plays the days forward to their Tuesday, running at each
 //! step what the application itself would run: the sorting and the follow-ups,
-//! the three briefs, the three suggested replies, the drafts it writes unasked,
+//! the briefs, the three suggested replies, the drafts it writes unasked,
 //! the nudges and the summaries. What came out is written down for
 //! `scripts/evals/score.py` to mark. Nothing here says whether an answer is a
 //! good one.
@@ -40,6 +40,7 @@ use jatayu_core::{Period, TaskSource};
 use jatayu_service::mail::{ai, followup, voicelearn, write};
 use jatayu_service::scheduler;
 use jiff::SignedDuration;
+use jiff::civil::DateTime;
 use people::World;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
@@ -71,6 +72,8 @@ struct Setup {
     key: Option<String>,
     decision_key: String,
     out: PathBuf,
+    /// Nothing but the briefs, and the sorting they stand on.
+    only_briefs: bool,
 }
 
 impl Setup {
@@ -108,6 +111,7 @@ impl Setup {
             key: var("JATAYU_EVAL_KEY"),
             decision_key: var("JATAYU_EVAL_DECISION_KEY").unwrap_or_else(|| "none".into()),
             out: var("JATAYU_EVAL_OUT").expect("JATAYU_EVAL_OUT: a folder for the answers").into(),
+            only_briefs: var("JATAYU_EVAL_ONLY").is_some_and(|only| only == "briefs"),
         }
     }
 
@@ -165,23 +169,34 @@ async fn play() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
-/// Their Sunday, their Monday evening and their Tuesday, and what the
-/// application made of each.
+/// The evening before their days off, their Sunday, their Monday evening, their Tuesday and
+/// for some a hard day after it, and what the application made of each.
 async fn one_person(setup: &Setup, slug: &str) -> Value {
     let mut world = setup.world(slug);
     let days = world.person.moments;
     let mut briefs = serde_json::Map::new();
     let mut passes = serde_json::Map::new();
-    for (name, kind, at) in [
+    let mut moments = vec![
+        ("weekend", BriefKind::Evening, days.weekend),
         ("weekly", BriefKind::Weekly, days.weekly),
         ("evening", BriefKind::Evening, days.evening),
         ("morning", BriefKind::Morning, days.now),
-    ] {
-        world.advance(at);
-        passes.insert(name.into(), sort_through(&world).await);
-        // Back to the minute the brief is due, after the minutes the passes took.
-        world.clock.set(world.at(at));
-        briefs.insert(name.into(), brief(&world, kind).await);
+    ];
+    // Each has to come after the one before it.
+    moments.sort_by_key(|(_, _, at)| *at);
+    for (name, kind, at) in moments {
+        at_the(&mut world, name, kind, at, &mut briefs, &mut passes).await;
+    }
+    if setup.only_briefs {
+        if let Some(at) = days.quiet {
+            at_the(&mut world, "quiet", BriefKind::Morning, at, &mut briefs, &mut passes).await;
+        }
+        return json!({
+            "slug": slug,
+            "models": models(setup),
+            "briefs": briefs,
+            "passes": passes,
+        });
     }
 
     // The rest is as it stands on the Tuesday. The passes have moved the clock
@@ -204,15 +219,14 @@ async fn one_person(setup: &Setup, slug: &str) -> Value {
     let summaries = summaries(&world).await;
     now += SignedDuration::from_mins(5);
     let drafts = drafts(&world, now).await;
+    // Last: it is days after everything above.
+    if let Some(at) = days.quiet {
+        at_the(&mut world, "quiet", BriefKind::Morning, at, &mut briefs, &mut passes).await;
+    }
 
     json!({
         "slug": slug,
-        "models": {
-            "small": setup.models.small.as_ref().map(|c| &c.model.model),
-            "medium": setup.models.medium.model.model,
-            "large": setup.models.large.as_ref().map(|c| &c.model.model),
-            "decision": setup.models.decision.as_ref().map(|d| &d.model),
-        },
+        "models": models(setup),
         "briefs": briefs,
         "passes": passes,
         "threads": threads,
@@ -224,6 +238,31 @@ async fn one_person(setup: &Setup, slug: &str) -> Value {
         "summaries": summaries,
         "drafts": drafts,
     })
+}
+
+fn models(setup: &Setup) -> Value {
+    json!({
+        "small": setup.models.small.as_ref().map(|c| &c.model.model),
+        "medium": setup.models.medium.model.model,
+        "large": setup.models.large.as_ref().map(|c| &c.model.model),
+        "decision": setup.models.decision.as_ref().map(|d| &d.model),
+    })
+}
+
+/// Bring the world to `at`, sort what came, and write the brief due then.
+async fn at_the(
+    world: &mut World,
+    name: &str,
+    kind: BriefKind,
+    at: DateTime,
+    briefs: &mut serde_json::Map<String, Value>,
+    passes: &mut serde_json::Map<String, Value>,
+) {
+    world.advance(at);
+    passes.insert(name.into(), sort_through(world).await);
+    // Back to the minute the brief is due, after the minutes the passes took.
+    world.clock.set(world.at(at));
+    briefs.insert(name.into(), brief(world, kind).await);
 }
 
 fn name_of(world: &World, id: ThreadId) -> Option<String> {
@@ -546,7 +585,9 @@ async fn everybody_loads_and_their_days_play_back() {
     for slug in everybody {
         let mut world = World::new(&slug, &ModelSettings::default(), |_| {});
         let days = world.person.moments;
-        world.advance(days.weekly);
+        assert!(days.weekend < days.evening, "{slug}: the weekend comes before their Monday");
+        world.advance(days.weekend.min(days.weekly));
+        world.advance(days.weekend.max(days.weekly));
         let (all, by_sunday) = world.counts();
         assert!(by_sunday > 0 && by_sunday < all, "{slug}: {by_sunday} of {all} by Sunday");
         world.advance(days.evening);

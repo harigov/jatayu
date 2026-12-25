@@ -23,6 +23,7 @@ use jatayu_core::mail::clocks::{self, Elsewhere, OnClock};
 use jatayu_core::mail::times::{self, Named};
 use jatayu_core::mail::{Address, MailAiFeature, Message, frame, mail_ai_allowed};
 use jatayu_core::packstore::PackStore;
+use jatayu_core::routine::Weekday;
 use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::tasks::BlockQuery;
 use jiff::civil::{Date, Time};
@@ -473,7 +474,8 @@ fn zone_on_card(vault: &Vault, email: &str) -> Option<TimeZone> {
 /// and calling somebody free all month because their calendar could not be read
 /// would be worse.
 fn read_calendar(vault: &Vault, now: Timestamp, zone: &TimeZone) -> Option<Calendar> {
-    if !vault.mail_writing().ok()?.use_calendar {
+    let writing = vault.mail_writing().ok()?;
+    if !writing.use_calendar {
         return None;
     }
     let today = now.to_zoned(zone.clone()).date();
@@ -519,6 +521,22 @@ fn read_calendar(vault: &Vault, now: Timestamp, zone: &TimeZone) -> Option<Calen
     }
     for block in &blocks {
         schedule.add_block(block);
+    }
+    // What they wrote down for themselves holds its time as well, unless they have
+    // switched their notes off here. What it is stays here either way: this is read on
+    // the way to somebody else.
+    let notes = vault.supports_notes() && !vault.app_off("notes");
+    if notes && writing.use_notes != Some(false) {
+        for hold in jatayu_assistant::brief::own_holds(vault, today, last, zone) {
+            schedule.add_own(None, hold.start, hold.end);
+        }
+    }
+    let evenings = vault.brief_book().unwrap_or_default().rules.evenings;
+    for n in 0..availability::DAYS_AHEAD {
+        let Ok(day) = today.checked_add(n.days()) else { break };
+        if evenings.contains(&Weekday::of(day)) {
+            schedule.add_evening(day, zone);
+        }
     }
     let brief = schedule.clone().brief(now, zone);
     Some(Calendar { schedule, brief })

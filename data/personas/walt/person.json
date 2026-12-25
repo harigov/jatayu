@@ -15,7 +15,9 @@
  "moments": {
   "weekly": "2026-11-15T08:00",
   "evening": "2026-11-16T20:00",
-  "now": "2026-11-17T06:20"
+  "now": "2026-11-17T06:20",
+  "weekend": "2026-11-13T18:30",
+  "quiet": "2026-11-18T06:00"
  },
  "accounts": [
   {
@@ -98,7 +100,10 @@
    "company": "",
    "birthday": "1991-06-02",
    "notes": "Nurse in Minneapolis. Eli, 11, writes from her account.",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-10-25",
+   "celebrates": "Thanksgiving, Christmas"
   },
   {
    "id": "marlys",
@@ -110,7 +115,11 @@
    "company": "",
    "birthday": "1967-12-14",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-13",
+   "celebrates": "Christmas, Advent, Thanksgiving",
+   "key_dates": "Wedding anniversary: 1989-12-30"
   },
   {
    "id": "ruth",
@@ -122,7 +131,10 @@
    "company": "Grace Hill Church",
    "birthday": null,
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-08",
+   "celebrates": "Advent, Christmas, Easter"
   },
   {
    "id": "curtis",
@@ -219,6 +231,36 @@
    "birthday": null,
    "notes": "",
    "card": false
+  },
+  {
+   "id": "dennis",
+   "name": "Dennis Brandvold",
+   "emails": [
+    "dennis.brandvold@lakemail.example"
+   ],
+   "relationship": "Brother",
+   "company": "",
+   "birthday": "1961-11-22",
+   "notes": "Lives in Fargo. Retired from the county road crew in September. Does not write, so it has to be the phone.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-20",
+   "celebrates": "Thanksgiving, Christmas"
+  },
+  {
+   "id": "arne",
+   "name": "Arne Solberg",
+   "emails": [
+    "arne.solberg@northlink.example"
+   ],
+   "relationship": "Old friend, the electrician he apprenticed under",
+   "company": "",
+   "birthday": null,
+   "notes": "Moved to Two Harbors to be near his son. New hip in September, getting around again.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-09-28",
+   "celebrates": "Christmas, Syttende Mai"
   }
  ],
  "voice": {
@@ -311,5 +353,25 @@
     "marlys"
    ]
   }
- ]
+ ],
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Advent",
+   "Christmas",
+   "Syttende Mai"
+  ],
+  "first": [
+   "marlys",
+   "kayla"
+  ],
+  "evenings": [
+   "fri",
+   "sun"
+  ]
+ }
 }

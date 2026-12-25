@@ -727,6 +727,11 @@ fn key_date(line: &str) -> Option<(String, Date)> {
     Some((label.to_string(), date))
 }
 
+/// The dates to remember on a card, each with what it is called.
+pub fn key_dates(item: &Item) -> Vec<(String, Date)> {
+    list_fact(item, FACT_KEY_DATES).into_iter().filter_map(key_date).collect()
+}
+
 /// A date of one person's own coming up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PersonalDate {
@@ -743,10 +748,8 @@ pub fn personal_dates(item: &Item, today: Date, lead_days: u32) -> Vec<PersonalD
     {
         out.push(PersonalDate { on, title: format!("Wish {} a happy birthday", item.title) });
     }
-    for line in list_fact(item, FACT_KEY_DATES) {
-        if let Some((label, day)) = key_date(line)
-            && let Some(on) = next_on(day, today, lead)
-        {
+    for (label, day) in key_dates(item) {
+        if let Some(on) = next_on(day, today, lead) {
             out.push(PersonalDate {
                 on,
                 title: format!("{label}: get in touch with {}", item.title),

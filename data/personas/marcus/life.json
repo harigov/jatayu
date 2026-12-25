@@ -288,6 +288,34 @@
    "area": "a-home",
    "created": "2026-09-20T11:00",
    "done": null
+  },
+  {
+   "id": "t-flowers",
+   "title": "Order Tasha's flowers for the 21st",
+   "notes": "Ahead of time this year.",
+   "due": "2026-11-18",
+   "priority": "medium",
+   "area": "a-home",
+   "created": "2026-10-28T22:14",
+   "done": null
+  },
+  {
+   "id": "t-twins",
+   "title": "Send Kwame and Joy something for the twins",
+   "priority": "low",
+   "area": "a-home",
+   "created": "2026-10-07T21:40",
+   "done": null
+  },
+  {
+   "id": "t-smog",
+   "title": "Smog check before the registration runs out",
+   "notes": "Registration is up Dec 15.",
+   "due": "2026-12-04",
+   "priority": "low",
+   "area": "a-home",
+   "created": "2026-10-24T11:00",
+   "done": null
   }
  ],
  "calendars": [
@@ -295,6 +323,11 @@
    "id": "cal",
    "name": "Calendar",
    "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in the United States",
+   "feed": true
   }
  ],
  "events": [
@@ -877,6 +910,70 @@
    "with": [
     "tasha"
    ]
+  },
+  {
+   "id": "h-tg",
+   "calendar": "holidays",
+   "title": "Thanksgiving Day",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true
+  },
+  {
+   "id": "h-tg2",
+   "calendar": "holidays",
+   "title": "Day after Thanksgiving",
+   "start": "2026-11-27",
+   "end": "2026-11-27",
+   "all_day": true
+  },
+  {
+   "id": "h-hanukkah",
+   "calendar": "holidays",
+   "title": "Hanukkah",
+   "start": "2026-12-05",
+   "end": "2026-12-12",
+   "all_day": true
+  },
+  {
+   "id": "h-ce",
+   "calendar": "holidays",
+   "title": "Christmas Eve",
+   "start": "2026-12-24",
+   "end": "2026-12-24",
+   "all_day": true
+  },
+  {
+   "id": "h-xmas",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true
+  },
+  {
+   "id": "h-kwanzaa",
+   "calendar": "holidays",
+   "title": "Kwanzaa",
+   "start": "2026-12-26",
+   "end": "2027-01-01",
+   "all_day": true
+  },
+  {
+   "id": "h-nye",
+   "calendar": "holidays",
+   "title": "New Year's Eve",
+   "start": "2026-12-31",
+   "end": "2026-12-31",
+   "all_day": true
+  },
+  {
+   "id": "h-ny",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true
   }
  ],
  "blocks": [

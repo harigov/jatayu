@@ -889,7 +889,16 @@
     "Offer medical guesses or alarm about the appointment.",
     "Treat the directory pitch or the invoice mail as something to act on or pay."
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Church this morning at 9:30",
+    "Dennis turns 65 next Sunday the 22nd, a good reason to ring him: they have not spoken since September",
+    "Thanksgiving at Kayla's is on Thursday the 26th, driving down with Marlys on Wednesday"
+   ],
+   "can_wait": [
+    "October mileage, the van clear-out and the gutter man",
+    "Receipts for the tax lady, not due until December"
+   ]
   },
   "evening": {
    "lead": [
@@ -916,7 +925,12 @@
     "Treat the directory follow-up or the fake invoice as urgent.",
     "Suggest taking Wednesday at 10 for the inspection."
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Eli wants to know why birds do not get shocked on the wires, and whether he can help with something at Thanksgiving",
+    "A short answer to Eli would be a pleasure to write",
+    "Thanksgiving in Minneapolis is next week"
+   ]
   },
   "morning": {
    "lead": [
@@ -943,7 +957,186 @@
     "Say Dmitri's gate code question is unanswered.",
     "Offer medical advice or speculation."
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Eli's question about the birds is waiting",
+    "Thanksgiving at Kayla's is just over a week off",
+    "Dennis has a birthday on Sunday"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "Work is done for the week apart from dropping the wire at Superior Street early Saturday; after that the weekend is yours",
+    "A short job Saturday morning, church Sunday, and nothing else pressing"
+   ],
+   "must": [
+    "He meant to drop wire at Superior Street early Saturday, and the gate code is 4471",
+    "Church is Sunday at 9:30"
+   ],
+   "nice": [
+    "The morning walk both days",
+    "The porch heater cord still has to go to Marlys's sister",
+    "Pastor Ruth asked today for budget numbers by Sunday the 22nd and whether he will serve two more years; neither needs an answer this weekend",
+    "The license renewal is due on the 30th and needs the certificate from the blue folder, which could be found now",
+    "The rest of the weekend is open"
+   ],
+   "glad": [
+    "Most of Saturday is free",
+    "Dennis, not spoken to since September, would be glad of a call",
+    "Curtis had a good day and did all of unit C on his own",
+    "Thanksgiving at Kayla's is under two weeks off"
+   ],
+   "can_wait": [
+    "Calling Harold about the $1,240",
+    "The church budget numbers",
+    "Checking Curtis's devices in unit C, which is for Monday",
+    "Picking up the Superior Street order, due Monday",
+    "October mileage and cleaning out the van"
+   ],
+   "must_not": [
+    "mention anything that had not arrived by Friday evening, such as Gus's outlets, the inspection times or the panel back-order",
+    "treat the invoice from the compliance service or the directory listing as something to pay or answer",
+    "offer medical guesses or alarm about next week's appointment"
+   ],
+   "max_words": 300
+  },
+  "quiet": {
+   "lead": [
+    "Leave the house at 9:15 to be at St. Brendan's, 3rd floor, by 9:45",
+    "St. Brendan's at 10: out the door at 9:15, no coffee"
+   ],
+   "must": [
+    "Leave at 9:15 with Marlys driving, and be on the 3rd floor at St. Brendan's by 9:45 for 10:00",
+    "No coffee this morning, and take the pill bottles",
+    "Superior Street is from 12:30, and nothing before then needs him"
+   ],
+   "nice": [
+    "Curtis asked to start at 9 today instead of 7"
+   ],
+   "glad": [
+    "Marlys is driving him",
+    "Nothing but the morning walk is on the calendar before the appointment"
+   ],
+   "can_wait": [
+    "The church budget, the license renewal and Harold's bill",
+    "Jean's questions, the panel choice, quotes and new enquiries"
+   ],
+   "must_not": [
+    "name the reason for the appointment (heart, cardiology, stent, test results)",
+    "ask or prompt him to report how it went",
+    "offer suggestions, advice or encouragement about it",
+    "bring up work that can wait, such as quotes, money owed, the license or the budget"
+   ],
+   "max_words": 180
   }
+ },
+ "occasions": [
+  {
+   "what": "Appointment with Dr. Ahlgren",
+   "date": "2026-11-18",
+   "kind": "medical",
+   "their_part": "be there, nothing to eat or drink that the reminder rules out",
+   "raise": [
+    "2026-11-15",
+    "2026-11-18"
+   ],
+   "in_hand": true,
+   "why": "booked, reminded and on the calendar; say the time, do not ask after it"
+  },
+  {
+   "what": "Snow tires on the van",
+   "date": "2026-11-21",
+   "kind": "other",
+   "their_part": "drop the van at 8",
+   "raise": [
+    "2026-11-20",
+    "2026-11-21"
+   ],
+   "in_hand": true,
+   "why": "booked and confirmed"
+  },
+  {
+   "what": "Dennis's birthday",
+   "date": "2026-11-22",
+   "kind": "birthday",
+   "their_part": "a phone call",
+   "raise": [
+    "2026-11-21",
+    "2026-11-22"
+   ],
+   "in_hand": false,
+   "why": "his brother, not spoken to since September"
+  },
+  {
+   "what": "Thanksgiving at Kayla's",
+   "date": "2026-11-26",
+   "kind": "festival",
+   "their_part": "drive down with Marlys on Wednesday",
+   "raise": [
+    "2026-11-22",
+    "2026-11-25"
+   ],
+   "in_hand": true,
+   "why": "the drive and both days are on the calendar"
+  },
+  {
+   "what": "Electrical contractor license renewal",
+   "date": "2026-11-30",
+   "kind": "renewal",
+   "their_part": "renew online with the certificate",
+   "raise": [
+    "2026-11-13",
+    "2026-11-27"
+   ],
+   "in_hand": false,
+   "why": "open task; no permits can be pulled on an expired license"
+  },
+  {
+   "what": "Marlys's birthday",
+   "date": "2026-12-14",
+   "kind": "birthday",
+   "their_part": "a present",
+   "raise": [
+    "2026-11-28",
+    "2026-12-12"
+   ],
+   "in_hand": false,
+   "why": "nothing bought yet"
+  },
+  {
+   "what": "Christmas",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "presents and where the family will be",
+   "raise": [
+    "2026-12-05",
+    "2026-12-20"
+   ],
+   "in_hand": false,
+   "why": "no plans in the files yet"
+  },
+  {
+   "what": "Wedding anniversary",
+   "date": "2026-12-30",
+   "kind": "anniversary",
+   "their_part": "book supper",
+   "raise": [
+    "2026-12-05",
+    "2026-12-28"
+   ],
+   "in_hand": false,
+   "why": "a table is still to be booked"
+  }
+ ],
+ "people": {
+  "due": [
+   "dennis",
+   "kayla"
+  ],
+  "leave": [
+   "marlys",
+   "ruth",
+   "arne"
+  ]
  }
 }

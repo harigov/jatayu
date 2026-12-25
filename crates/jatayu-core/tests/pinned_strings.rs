@@ -611,6 +611,11 @@ fn setup_progress_aad_label_is_pinned() {
     assert_eq!(jatayu_core::setup::setup_aad(), b"jatayu.setup-progress.v1");
 }
 
+#[test]
+fn brief_book_aad_label_is_pinned() {
+    assert_eq!(jatayu_core::store::routines::brief_book_aad(), b"jatayu.brief_book.v1");
+}
+
 // ---- backups (crate::backup) ------------------------------------------------
 
 #[test]

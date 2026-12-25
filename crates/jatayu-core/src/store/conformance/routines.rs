@@ -15,9 +15,26 @@ pub fn run_routine_suite(store: &dyn JournalStore) {
     deleting_a_routine_takes_its_runs(store);
     a_runs_transcript_is_hidden_from_the_chat_list(store);
     unicode_survives_a_routine_round_trip(store);
+    the_brief_book_round_trips(store);
 
     routine_cleanup(store);
     eprintln!("--- routine suite passed ---");
+}
+
+fn the_brief_book_round_trips(store: &dyn JournalStore) {
+    use crate::brief::{BriefBook, BriefTap};
+    let store = routine_store(store);
+    assert_eq!(store.brief_book().unwrap(), BriefBook::default(), "nothing saved yet");
+    let mut book = BriefBook::default();
+    book.rules.festivals = vec!["Diwali".into()];
+    let today = jiff::civil::date(2026, 11, 15);
+    book.tap(BriefTap::InHand { key: "occasion:x".into(), on: true }, today);
+    book.tap(BriefTap::NotThem { item_id: crate::id::ItemId::new(), on: true }, today);
+    book.tap(BriefTap::Quiet { day: today, on: true }, today);
+    store.put_brief_book(&book).unwrap();
+    assert_eq!(store.brief_book().unwrap(), book);
+    store.put_brief_book(&BriefBook::default()).unwrap();
+    assert_eq!(store.brief_book().unwrap(), BriefBook::default(), "a second write replaces");
 }
 
 fn routine_store(store: &dyn JournalStore) -> &dyn crate::store::routines::RoutineStore {

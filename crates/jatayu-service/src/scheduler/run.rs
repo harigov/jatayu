@@ -303,7 +303,7 @@ async fn run_brief(
         move || Ok(jatayu_assistant::brief::digest(&vault, &spec, &now, extras)?)
     })
     .await;
-    let Ok(digest) = digest else {
+    let Ok(mut digest) = digest else {
         let reason = "could not gather what the brief is written from";
         match queued {
             Some(run) => skip_queued(service, vault, run, reason).await,
@@ -335,6 +335,10 @@ async fn run_brief(
         }
         return;
     }
+
+    // Before the row is written: a queued row nobody holds is started again.
+    let asker = crate::practice::Models::of(vault);
+    crate::brief::elsewhere::look(&service.hub(), vault, &asker, tier, &mut digest).await;
 
     let saved = match queued {
         Some(run) => Ok(run),
@@ -511,7 +515,8 @@ pub(super) async fn resume(
                 // phone and the email get the written brief without its
                 // section marks, and a call gets the spoken one.
                 Mode::Brief(digest) => {
-                    match crate::brief::keep(*digest, &turned.text, service.now()) {
+                    let extra = &routine.instructions;
+                    match crate::brief::keep(*digest, &turned.text, extra, service.now()) {
                         Some(brief) => {
                             run.finish(Outcome::Done, brief.markdown());
                             run.brief = Some(Box::new(brief));

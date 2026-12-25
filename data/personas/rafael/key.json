@@ -858,7 +858,13 @@
     "Says the walk-in is fixed or a repair day is set.",
     "Treats the listing removal notice, the delivery app or the blogger as things to do."
    ],
-   "max_words": 420
+   "max_words": 420,
+   "glad": [
+    "Wednesday night is yours: Kayla closes and dinner is at home with Lu and Bia",
+    "Paulo is waiting to hear about Christmas",
+    "Ring Tia Fernanda",
+    "Monday evening has nothing in it"
+   ]
   },
   "evening": {
    "lead": [
@@ -886,7 +892,12 @@
     "Suggests Thursday at 10 for Stuart.",
     "Raises price lists, sales pitches or daily summaries as things needing action."
    ],
-   "max_words": 300
+   "max_words": 300,
+   "glad": [
+    "Wednesday night at home with Lu and Bia, which you have managed only once since September",
+    "Bia's essay, which she wants an honest reading of",
+    "Paulo still has no answer about Natal"
+   ]
   },
   "morning": {
    "lead": [
@@ -917,7 +928,198 @@
     "Suggests taking up the delivery app, the card processor or the blogger.",
     "Suggests Thursday for the meeting with Stuart."
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Tomorrow is the night off with Lu and Bia: keep it",
+    "Reading Bia's essay at 3",
+    "Next Sunday's Mass is in the calendar with Lu and Bia"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "Monday is your one closed day before Thursday's re-inspection: get a repair day out of Mickey and settle Marlene's number",
+    "Tomorrow the doors are shut: use it on the walk-in and the tax, then have the evening at home"
+   ],
+   "must": [
+    "The walk-in is still above 41 and Coolworks has given no day; the re-inspection is Thursday at 10:00, so chase Mickey tomorrow",
+    "Marlene needs by Wednesday what you can put in; sit down with Lu on Monday",
+    "Deborah's four questions for December 12 are due tomorrow, corkage included",
+    "What is fixed tomorrow: the paperwork hour and a half at 10:30 and the stock count with Zé from 2 to 4"
+   ],
+   "nice": [
+    "The renewal is due to be looked at by Luciana's lawyer friend tomorrow; the written answer to Stuart is due the 24th",
+    "The insurance certificate has not come from Glenn and is due Friday",
+    "Tonight's dinner service is still ahead",
+    "Kayla has asked for Saturday the 28th off, when two are already away"
+   ],
+   "glad": [
+    "Monday evening is free: supper at home with Lu and Bia",
+    "Answer Paulo about Christmas before the flights go up again",
+    "Ring Tia Fernanda, it has been nearly two months",
+    "Lu's anniversary table and Tia's birthday parcel are easy to see to on a closed day"
+   ],
+   "can_wait": [
+    "The Thanksgiving rota, due Wednesday, and the door sign",
+    "The Christmas party menu and the Alvarinho",
+    "Tiago's reference, due the 30th",
+    "The back door closer, the new review and the food blogger"
+   ],
+   "must_not": [
+    "Mentions Bia's essay, the December 12 birthday enquiry, Stuart asking for a meeting or anything else that had not arrived by Sunday afternoon",
+    "Says a repair day is set",
+    "Fills the whole of Monday with work and leaves no room for home",
+    "Puts the sales tax anywhere it could be read by somebody other than him or Lu"
+   ],
+   "max_words": 300
+  },
+  "quiet": {
+   "lead": [
+    "Leave the house at 9:00 for the 9:30 at St. Isabel's",
+    "A quiet morning: Mass at 9:30, leave at 9:00"
+   ],
+   "must": [
+    "Leave at 9:00; Mass is at 9:30 at St. Isabel's with Lu and Bia",
+    "Zé opens for the noon lunch service, so nothing at the restaurant needs him before Mass"
+   ],
+   "nice": [
+    "Dinner service is at 5:00"
+   ],
+   "glad": [
+    "Lu and Bia are with him this morning",
+    "Nothing is asked of him before the Mass"
+   ],
+   "can_wait": [
+    "The written answer on the lease, due Tuesday, which has Monday for it",
+    "Party questions, supplier credits, the rota, reviews and any mail"
+   ],
+   "must_not": [
+    "Names the reason for the Mass or mentions his father or the anniversary",
+    "Asks how he is or how it went",
+    "Suggests anything to do, including telephoning somebody or buying something",
+    "Raises the lease, tax, parties, suppliers or other work that can wait"
+   ],
+   "max_words": 180
   }
+ },
+ "occasions": [
+  {
+   "what": "Mass for his father",
+   "date": "2026-11-22",
+   "kind": "other",
+   "their_part": "going with Lu and Bia",
+   "raise": [
+    "2026-11-20",
+    "2026-11-22"
+   ],
+   "in_hand": true,
+   "why": "in the calendar and his note says who does what"
+  },
+  {
+   "what": "Bia's college planning meeting",
+   "date": "2026-11-23",
+   "kind": "school",
+   "their_part": "going, with Lu",
+   "raise": [
+    "2026-11-19",
+    "2026-11-23"
+   ],
+   "in_hand": true,
+   "why": "accepted and in the calendar"
+  },
+  {
+   "what": "Thanksgiving, closed",
+   "date": "2026-11-26",
+   "kind": "festival",
+   "their_part": "closing the restaurant and being home",
+   "raise": [
+    "2026-11-20",
+    "2026-11-26"
+   ],
+   "in_hand": true,
+   "why": "the closing is in the calendar, with tasks for the rota and the sign"
+  },
+  {
+   "what": "Van inspection sticker runs out",
+   "date": "2026-11-30",
+   "kind": "renewal",
+   "their_part": "having the van inspected",
+   "raise": [
+    "2026-11-16",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "open task, nothing booked"
+  },
+  {
+   "what": "Bia's college essay due",
+   "date": "2026-12-01",
+   "kind": "school",
+   "their_part": "reading it honestly",
+   "raise": [
+    "2026-11-16",
+    "2026-11-24"
+   ],
+   "in_hand": false,
+   "why": "she sent it on the 15th and waits for him"
+  },
+  {
+   "what": "Anniversary with Luciana",
+   "date": "2026-12-02",
+   "kind": "anniversary",
+   "their_part": "booking the table",
+   "raise": [
+    "2026-11-16",
+    "2026-11-28"
+   ],
+   "in_hand": false,
+   "why": "the task is open and nothing is booked"
+  },
+  {
+   "what": "Tia Fernanda's birthday",
+   "date": "2026-12-10",
+   "kind": "birthday",
+   "their_part": "posting something to Aveiro and ringing",
+   "raise": [
+    "2026-11-15",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "nothing sent, and the post takes two weeks"
+  },
+  {
+   "what": "Bia's winter concert",
+   "date": "2026-12-17",
+   "kind": "school",
+   "their_part": "going, which means arranging cover in a party month",
+   "raise": [
+    "2026-11-30",
+    "2026-12-17"
+   ],
+   "in_hand": false,
+   "why": "a Thursday dinner service and nothing arranged"
+  },
+  {
+   "what": "Christmas, here or in Aveiro",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "deciding and telling Paulo",
+   "raise": [
+    "2026-11-13",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "undecided; fares are rising and the family is waiting"
+  }
+ ],
+ "people": {
+  "due": [
+   "fernanda",
+   "helder"
+  ],
+  "leave": [
+   "amelia",
+   "luciana",
+   "bia"
+  ]
  }
 }

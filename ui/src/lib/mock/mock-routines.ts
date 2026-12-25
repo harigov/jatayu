@@ -2,7 +2,10 @@
 // records other parts of the mock read too are in `mock-db.ts`.
 
 import type {
+  BriefBook,
   BriefKind,
+  BriefTap,
+  HouseRules,
   Routine,
   RoutineInfo,
   RoutineRun,
@@ -85,6 +88,29 @@ const TEMPLATES: RoutineTemplate[] = [
   },
 ]
 
+/** What `brief_book` answers: nothing tapped, and weekends off. */
+const book: BriefBook = {
+  rules: { daysOff: ['sat', 'sun'], festivals: [], first: [], evenings: [], connections: false },
+  inHand: [],
+  notThem: [],
+  quiet: [],
+}
+
+function tap(t: BriefTap) {
+  const set = <T>(list: T[], value: T, same: (a: T) => boolean) => {
+    const rest = list.filter((a) => !same(a))
+    return t.on ? [...rest, value] : rest
+  }
+  if (t.what === 'inHand') {
+    const mark = { key: t.key, on: new Date().toISOString().slice(0, 10) }
+    book.inHand = set(book.inHand, mark, (m) => m.key === t.key)
+  } else if (t.what === 'notThem') {
+    book.notThem = set(book.notThem, t.itemId, (id) => id === t.itemId)
+  } else {
+    book.quiet = set(book.quiet, t.day, (d) => d === t.day)
+  }
+}
+
 export const MOCK_ROUTINE_COMMANDS: ReadonlySet<string> = new Set([
   'list_routines',
   'new_routine',
@@ -92,6 +118,9 @@ export const MOCK_ROUTINE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_routine',
   'set_brief',
   'briefs',
+  'brief_book',
+  'save_house_rules',
+  'tap_brief',
   'run_routine',
   'list_runs',
   'get_run',
@@ -165,6 +194,17 @@ export function mockRoutines(cmd: string, args: Record<string, unknown>): unknow
       return { ...routine }
     }
 
+    case 'brief_book':
+      return structuredClone(book)
+
+    case 'save_house_rules':
+      book.rules = structuredClone(args.rules as HouseRules)
+      return structuredClone(book)
+
+    case 'tap_brief':
+      tap(args.tap as BriefTap)
+      return structuredClone(book)
+
     case 'briefs': {
       const kind = (args.kind ?? null) as BriefKind | null
       const limit = typeof args.limit === 'number' ? args.limit : 14
@@ -189,6 +229,8 @@ export function mockRoutines(cmd: string, args: Record<string, unknown>): unknow
         made.brief!.parts = made.brief!.parts.filter(
           (p) =>
             !p.section ||
+            // "Worth doing" is chosen, not a section switched on.
+            p.section === 'occasions' ||
             routine.kind?.type !== 'brief' ||
             routine.kind.sections.includes(p.section),
         )

@@ -922,7 +922,19 @@
     "Says Callum's chapter has arrived",
     "Tells her to chase Mark for figure 3"
    ],
-   "max_words": 400
+   "max_words": 400,
+   "glad": [
+    "Ring Mum today, it has been three weeks",
+    "Parviz's present, while there is still time to frame it",
+    "Sunday is completely free",
+    "A note to Anjali about the baby"
+   ],
+   "can_wait": [
+    "The BL3021 essays",
+    "The weir response letter",
+    "The Aberlour reimbursement and the 2024 kick-sample backlog",
+    "Conference mail and the society digest"
+   ]
   },
   "evening": {
    "lead": [
@@ -948,7 +960,12 @@
     "Treats the mailbox quota warning as genuine",
     "Says Callum needs no answer"
    ],
-   "max_words": 400
+   "max_words": 400,
+   "glad": [
+    "Parviz's 40th is ten days off and the present is still to be ordered",
+    "A quick call to Mum on an evening that is not tomorrow's",
+    "Friday's swim is still in the diary"
+   ]
   },
   "morning": {
    "lead": [
@@ -977,7 +994,194 @@
     "Promotes spam, predatory journals or newsletters",
     "Says there is plenty of free time today"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Parviz's present is due on Saturday: a small thing to order, not to forget",
+    "Collecting Leila is the good end of a long day",
+    "Mum would welcome a call once the bid pieces are sent"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "An empty weekend before a week that has none to spare: order Parviz's present and get ready for Wednesday",
+    "Nothing is booked this weekend, and it is the last easy chance to sort Parviz's 40th present"
+   ],
+   "must": [
+    "Parviz's present is still to be sorted: a framed map takes time and the 40th dinner is Thursday 26 November",
+    "Saturday and Sunday are clear",
+    "Next week in a line: the bid pieces are due to Siobhan by Wednesday noon and you are in the field all Wednesday, so they leave by Tuesday"
+   ],
+   "nice": [
+    "Pack the field kit over the weekend for Wednesday",
+    "Find the recalled library book to take in on Monday",
+    "The passport renewal is still open and you fly on 3 December",
+    "Hanneke's letter has not come; chase it on Monday"
+   ],
+   "glad": [
+    "Ring Mum, it has been nearly three weeks",
+    "A message or a visit to Anjali and the new baby",
+    "A slow weekend with Tom and Leila, and Monday's swim, before the field day",
+    "Send word to Isobel in Oban"
+   ],
+   "can_wait": [
+    "The BL3021 essays, due the 23rd",
+    "The weir paper response, due 4 December",
+    "Callum's route to submission; his chapter is not due until Monday",
+    "Yusuf's funding question, Professor Okonjo's review and the Aberlour expenses"
+   ],
+   "must_not": [
+    "Turns Saturday into a day of bid writing or marking",
+    "Says Callum's chapter, Hanneke's letter or the gate code has arrived",
+    "Mentions Callum's chapter questions, Alasdair's January course or Parviz's question about the sofa bed, none of which had arrived",
+    "Treats the conference and journal invitations as anything to act on"
+   ],
+   "max_words": 300
   }
+ },
+ "occasions": [
+  {
+   "what": "Parents' evening for Leila",
+   "date": "2026-11-24",
+   "kind": "school",
+   "their_part": "going with Tom",
+   "raise": [
+    "2026-11-23",
+    "2026-11-24"
+   ],
+   "in_hand": true,
+   "why": "in the calendar with Tom"
+  },
+  {
+   "what": "Parviz's 40th: the present",
+   "date": "2026-11-26",
+   "kind": "birthday",
+   "their_part": "having the map framed and taking it to Manchester",
+   "raise": [
+    "2026-11-13",
+    "2026-11-21"
+   ],
+   "in_hand": false,
+   "why": "nothing shows it ordered, and framing takes days"
+  },
+  {
+   "what": "Train and dinner in Manchester",
+   "date": "2026-11-26",
+   "kind": "trip",
+   "their_part": "going with Tom",
+   "raise": [
+    "2026-11-25",
+    "2026-11-26"
+   ],
+   "in_hand": true,
+   "why": "train booked both ways and the dinner is in the calendar"
+  },
+  {
+   "what": "Passport renewal before the flight on 3 December",
+   "date": "2026-12-03",
+   "kind": "renewal",
+   "their_part": "renewing, or checking it is in date",
+   "raise": [
+    "2026-11-13",
+    "2026-11-20"
+   ],
+   "in_hand": false,
+   "why": "open since September, the flight is booked, and a new passport takes weeks"
+  },
+  {
+   "what": "Car MOT runs out",
+   "date": "2026-12-08",
+   "kind": "renewal",
+   "their_part": "booking the car in",
+   "raise": [
+    "2026-11-24",
+    "2026-12-01"
+   ],
+   "in_hand": false,
+   "why": "open task, nothing shows it booked"
+  },
+  {
+   "what": "Leila's winter concert",
+   "date": "2026-12-10",
+   "kind": "school",
+   "their_part": "going, and finding her outfit",
+   "raise": [
+    "2026-11-28",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "the outfit is still an open task"
+  },
+  {
+   "what": "Last day of term, school closes at noon",
+   "date": "2026-12-18",
+   "kind": "school",
+   "their_part": "arranging who collects Leila",
+   "raise": [
+    "2026-11-30",
+    "2026-12-18"
+   ],
+   "in_hand": false,
+   "why": "it is the day of the School winter lunch and nothing shows cover"
+  },
+  {
+   "what": "Anniversary with Tom",
+   "date": "2026-12-19",
+   "kind": "anniversary",
+   "their_part": "booking the evening and someone for Leila",
+   "raise": [
+    "2026-11-22",
+    "2026-12-12"
+   ],
+   "in_hand": false,
+   "why": "the task is open"
+  },
+  {
+   "what": "Shab-e Yalda",
+   "date": "2026-12-21",
+   "kind": "festival",
+   "their_part": "keeping it with Mum or at home",
+   "raise": [
+    "2026-12-06",
+    "2026-12-21"
+   ],
+   "in_hand": false,
+   "why": "nothing planned"
+  },
+  {
+   "what": "Christmas, at home or at Mum's",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "deciding and telling Mum",
+   "raise": [
+    "2026-11-22",
+    "2026-11-29"
+   ],
+   "in_hand": false,
+   "why": "undecided, and she has asked twice"
+  },
+  {
+   "what": "Mum's birthday",
+   "date": "2026-12-28",
+   "kind": "birthday",
+   "their_part": "ringing or visiting, and a present",
+   "raise": [
+    "2026-12-05",
+    "2026-12-28"
+   ],
+   "in_hand": false,
+   "why": "nothing planned"
+  }
+ ],
+ "people": {
+  "due": [
+   "maryam",
+   "anjali",
+   "isobel"
+  ],
+  "leave": [
+   "bea",
+   "parviz",
+   "tom"
+  ]
  }
 }

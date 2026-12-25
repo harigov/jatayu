@@ -14,9 +14,33 @@
  "writing_instructions": "",
  "held_out": true,
  "moments": {
+  "weekend": "2026-11-13T17:00",
   "weekly": "2026-11-15T08:00",
   "evening": "2026-11-16T20:00",
-  "now": "2026-11-17T08:30"
+  "now": "2026-11-17T08:30",
+  "quiet": "2026-11-19T07:00"
+ },
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Advent",
+   "Our Lady of Guadalupe",
+   "Christmas",
+   "Día de Reyes"
+  ],
+  "first": [
+   "teresa",
+   "mateo",
+   "miguel",
+   "carmen"
+  ],
+  "evenings": [
+   "sun"
+  ]
  },
  "accounts": [
   {
@@ -40,7 +64,10 @@
    "timezone": "America/Denver",
    "birthday": "1982-06-11",
    "notes": "Lives in Denver. Mateo's mother.",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-08",
+   "celebrates": "Thanksgiving, Christmas"
   },
   {
    "id": "miguel",
@@ -52,7 +79,10 @@
    "company": "",
    "birthday": "1986-10-04",
    "notes": "Phoenix.",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-10-13",
+   "celebrates": "Christmas"
   },
   {
    "id": "mateo",
@@ -77,7 +107,10 @@
    "company": "",
    "birthday": "1959-08-22",
    "notes": "Hermosillo. Writes in Spanish.",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-10-12",
+   "celebrates": "Guadalupe, Navidad, Día de Reyes"
   },
   {
    "id": "nancy",
@@ -89,7 +122,9 @@
    "company": "",
    "birthday": "1953-12-01",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-08"
   },
   {
    "id": "bev",
@@ -161,7 +196,10 @@
    "company": "",
    "birthday": "1944-02-17",
    "notes": "Alto. Lives on Calle Ladera.",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-11",
+   "celebrates": "Guadalupe, Christmas"
   },
   {
    "id": "rudy",
@@ -222,6 +260,37 @@
    "birthday": null,
    "notes": "",
    "card": false
+  },
+  {
+   "id": "harriet",
+   "name": "Harriet Sloane",
+   "emails": [
+    "harriet.sloane@wrenmail.example"
+   ],
+   "relationship": "Friend, my old principal",
+   "company": null,
+   "birthday": "1941-12-19",
+   "notes": "Moved in September to an assisted living place in Green Valley. Likes a real telephone call, mornings.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-18",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "esperanza",
+   "name": "Esperanza Luján",
+   "emails": [
+    "esperanza.lujan@postbox.example"
+   ],
+   "relationship": "Old neighbor, now in Tubac",
+   "company": null,
+   "birthday": "1950-01-04",
+   "notes": "Lived across Calle Sereno for twenty years. Her husband Nando died last December.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-07-26",
+   "celebrates": "Christmas, Día de Reyes",
+   "key_dates": "Nando died: 2025-12-18"
   }
  ],
  "voice": {

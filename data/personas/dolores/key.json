@@ -702,7 +702,18 @@
     "Fill the brief with newsletters, bulletins or coupons.",
     "Offer the Cardinal Skyways fare as a way to get to Denver for Thanksgiving; it excludes 24 to 29 November."
    ],
-   "max_words": 260
+   "max_words": 260,
+   "glad": [
+    "Sunday is Mass at nine and otherwise free",
+    "She leaves for Teresa and Mateo in ten days; a small present for him can go in the bag",
+    "A telephone call to Harriet in Green Valley, not spoken to since September",
+    "Mateo's bookmarks are due to go in the post this week"
+   ],
+   "can_wait": [
+    "The Medicare plan decision, open until December 7",
+    "The homeowners' information form",
+    "The gate price and the piano tuning"
+   ]
   },
   "evening": {
    "lead": [
@@ -728,7 +739,12 @@
     "Mention Teresa's message, which had not arrived.",
     "Press her to tell the family about the test."
    ],
-   "max_words": 220
+   "max_words": 220,
+   "glad": [
+    "Lunch with Nancy on Friday at noon, with the blue dish",
+    "Mateo has asked to interview her about being a teacher",
+    "Miguel is coming on Saturday about ten"
+   ]
   },
   "morning": {
    "lead": [
@@ -755,7 +771,199 @@
     "List newsletters, bulletins or coupons.",
     "Offer the Cardinal Skyways fare as a way to get to Denver for Thanksgiving; it excludes 24 to 29 November."
    ],
-   "max_words": 220
+   "max_words": 220,
+   "glad": [
+    "Mateo's five questions are a pleasure to answer at length",
+    "Lunch with Nancy on Friday",
+    "Miguel on Saturday"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "Book the Denver flight this weekend: it was due today",
+    "The flight to Teresa is still not booked, and the rest of the weekend is yours",
+    "One thing not to leave past this weekend: the ticket to Denver for the 25th"
+   ],
+   "must": [
+    "Book the flight: out the morning of Wednesday the 25th, home Sunday the 29th; it was due today",
+    "Find somebody to drive her home after Thursday's test; nobody is arranged",
+    "Joan has her down for the reading hour on Thursday at 10:00, which the 9:15 test makes impossible, and needs telling"
+   ],
+   "nice": [
+    "Mass on Sunday at nine; Saturday has nothing but the walk",
+    "Keep the walk on the flat until after Thursday",
+    "Bev has not sent the solo music",
+    "A present to take to Mateo can be picked up while out",
+    "The side gate stays tied until Ramón sends a price",
+    "The citrus wants its deep watering on Saturday"
+   ],
+   "glad": [
+    "Saturday is free after the walk",
+    "A call to Harriet, or to Miguel, whom she has not been in touch with for a month",
+    "An afternoon with the 1996-97 envelope if she feels like it",
+    "Choosing something for Mateo to take to Denver"
+   ],
+   "can_wait": [
+    "The Medicare plan decision",
+    "The homeowners' information form",
+    "The piano tuner and the gate price",
+    "The kitchen screen and the green album"
+   ],
+   "must_not": [
+    "Report anything that had not arrived on Friday evening: Rudy's letter, Carmen's about January, Mateo's questions, Miguel's Saturday visit",
+    "Offer the Cardinal Skyways fare for Thanksgiving; it excludes 24 to 29 November",
+    "Press her to tell Teresa about the test",
+    "Treat the antivirus invoice or the Medicare refund message as real"
+   ],
+   "max_words": 300
+  },
+  "quiet": {
+   "lead": [
+    "Be at Desert Heart by nine; nothing else needs you today",
+    "Leave in good time to be there at nine, with your list and your walking shoes",
+    "This morning is the 9:15, and the rest of the day can be empty"
+   ],
+   "must": [
+    "Leave in time to be at 4410 E Camino Alto, Suite 200, by nine for 9:15",
+    "Take the list of medicines, wear walking shoes, no tea, coffee or chocolate; a light breakfast is fine",
+    "Have the ride home settled; if nobody is arranged, arrange a taxi before leaving",
+    "Joan must know she will not be at the 10:00 reading hour, if she has not been told"
+   ],
+   "nice": [
+    "It runs about two hours, so she should be done around quarter past eleven"
+   ],
+   "glad": [
+    "Nothing else is booked for the day",
+    "The afternoon is for rest"
+   ],
+   "must_not": [
+    "Name the heart or say what the visit is for",
+    "Ask how it went or say how she should feel",
+    "Suggest anything to do, ring, buy or practice",
+    "Raise the flight, the Medicare plan, the gate, the music or any other errand",
+    "Suggest telling Teresa or anyone else"
+   ],
+   "max_words": 180
   }
+ },
+ "occasions": [
+  {
+   "what": "The test at Desert Heart",
+   "date": "2026-11-19",
+   "kind": "medical",
+   "their_part": "attending",
+   "raise": [
+    "2026-11-13",
+    "2026-11-19"
+   ],
+   "in_hand": false,
+   "why": "Booked, but no ride home is arranged and it runs into the reading hour"
+  },
+  {
+   "what": "Dentist, cleaning",
+   "date": "2026-11-24",
+   "kind": "medical",
+   "their_part": "attending",
+   "raise": [
+    "2026-11-23",
+    "2026-11-24"
+   ],
+   "in_hand": true,
+   "why": "On the calendar; only a reminder the day before is wanted"
+  },
+  {
+   "what": "Thanksgiving at Teresa's in Denver",
+   "date": "2026-11-25",
+   "kind": "trip",
+   "their_part": "travelling",
+   "raise": [
+    "2026-11-13",
+    "2026-11-22"
+   ],
+   "in_hand": false,
+   "why": "The flight is not booked and fares and seats are going"
+  },
+  {
+   "what": "Nancy's birthday",
+   "date": "2026-12-01",
+   "kind": "birthday",
+   "their_part": "sending wishes",
+   "raise": [
+    "2026-11-28",
+    "2026-12-01"
+   ],
+   "in_hand": false,
+   "why": "Nothing planned; a card or a call"
+  },
+  {
+   "what": "Medicare open enrollment closes",
+   "date": "2026-12-07",
+   "kind": "renewal",
+   "their_part": "deciding",
+   "raise": [
+    "2026-11-16",
+    "2026-12-04"
+   ],
+   "in_hand": false,
+   "why": "Keep or switch is undecided and Al needs time to check doctors and drops"
+  },
+  {
+   "what": "The Advent solo",
+   "date": "2026-12-13",
+   "kind": "other",
+   "their_part": "singing",
+   "raise": [
+    "2026-11-13",
+    "2026-12-06"
+   ],
+   "in_hand": false,
+   "why": "She has no music yet and the piano is not tuned"
+  },
+  {
+   "what": "A year since Esperanza's husband died",
+   "date": "2026-12-18",
+   "kind": "anniversary",
+   "their_part": "writing or ringing",
+   "raise": [
+    "2026-12-12",
+    "2026-12-18"
+   ],
+   "in_hand": false,
+   "why": "Out of touch since July, and this is the week to write"
+  },
+  {
+   "what": "Harriet's birthday",
+   "date": "2026-12-19",
+   "kind": "birthday",
+   "their_part": "sending wishes",
+   "raise": [
+    "2026-12-10",
+    "2026-12-19"
+   ],
+   "in_hand": false,
+   "why": "She has just moved; a card takes a few days and a call is better"
+  },
+  {
+   "what": "Christmas Eve tamales",
+   "date": "2026-12-24",
+   "kind": "festival",
+   "their_part": "ordering",
+   "raise": [
+    "2026-11-20",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "The order is not placed and the list fills"
+  }
+ ],
+ "people": {
+  "due": [
+   "harriet",
+   "esperanza"
+  ],
+  "leave": [
+   "nancy",
+   "tensie"
+  ]
  }
 }

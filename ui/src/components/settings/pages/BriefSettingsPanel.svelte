@@ -71,6 +71,7 @@
     Weekday,
   } from '../../../lib/types'
   import { LETTERED_WEEK } from '../../../lib/ui/week'
+  import HouseRulesRows from '../../brief/HouseRulesRows.svelte'
   import DayPicker from '../../ui/DayPicker.svelte'
   import Icon from '../../ui/Icon.svelte'
   import IconButton from '../../ui/IconButton.svelte'
@@ -692,6 +693,23 @@
               onchange={setSteps}
             />
           </Advanced>
+        </SettingsSection>
+      {/if}
+
+      <!-- Every brief's, so shown whether or not this one is on. Saved as it
+           changes: the Save above is the one brief's. -->
+      {#if briefs.book}
+        <SettingsSection
+          title="House rules"
+          note="What every brief goes by: your time off and who matters most."
+        >
+          <HouseRulesRows
+            rules={briefs.book.rules}
+            onchange={(patch) => void briefs.setRules(patch)}
+          />
+          {#if briefs.bookError}
+            <p class="set-pad set-problem" role="alert">{briefs.bookError}</p>
+          {/if}
         </SettingsSection>
       {/if}
 

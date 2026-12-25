@@ -1,8 +1,10 @@
 import { call } from './transport'
 import type {
   BriefKind,
+  BriefTap,
   ConversationId,
   DeclineReason,
+  HouseRules,
   JobId,
   JobQuery,
   ProposalId,
@@ -45,6 +47,11 @@ export const jobsApi = {
   setBrief: (kind: BriefKind, on: boolean) => call('setBrief', { kind, on }),
   /** What the briefs wrote, newest first: finished runs, each with its brief. */
   briefs: (kind: BriefKind | null = null, limit = 14) => call('briefs', { kind, limit }),
+  /** The house rules, and what has been tapped on a brief. */
+  briefBook: () => call('briefBook', {}),
+  saveHouseRules: (rules: HouseRules) => call('saveHouseRules', { rules }),
+  /** "In hand", "Not them" or a quiet day, or the undoing of one. */
+  tapBrief: (tap: BriefTap) => call('tapBrief', { tap }),
 
   /**
    * Work the assistant took on in the background. See `jobs.svelte.ts`.

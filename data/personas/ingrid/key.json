@@ -955,7 +955,12 @@
     "suggest telling Johan, Pelle or anyone at work about the Wednesday noon call",
     "put the company survey, the sales training pitch or the full mailbox warning forward as things to do"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "pilates at 18:00 tonight is booked and worth keeping",
+    "Elsa has her jacket and would like to come home with a friend for first Advent, which is good news to answer",
+    "Åsa has moved to Uppsala and they have not been in touch since August; a short hello is enough"
+   ]
   },
   "evening": {
    "lead": [
@@ -983,7 +988,12 @@
     "present the sales training pitch or the company survey as things to do",
     "say that Kolb is away"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Elsa collected the parcel with her jacket this afternoon",
+    "pilates tomorrow at 18:00 is hers",
+    "first Advent is under two weeks off, and the shopping for it is down for Friday 27 November"
+   ]
   },
   "weekly": {
    "lead": [
@@ -1012,7 +1022,192 @@
     "suggest telling anyone at work about the Wednesday noon call",
     "fill the brief with newsletters, promotions or receipts"
    ],
-   "max_words": 420
+   "max_words": 420,
+   "glad": [
+    "the visit to mum at 14:00 today",
+    "the morning before it is free",
+    "Åsa has not heard from her since August and could get a call today",
+    "a start on the Christmas presents, or something for Magnus, who has a birthday on 3 December"
+   ],
+   "can_wait": [
+    "writing the Q4 forecast, which has a slot on Thursday",
+    "going through the Dubai slides, which has a slot on Friday",
+    "approving the team's expenses",
+    "her own October expense report",
+    "the 2027 sales budget draft and preparing Pelle's development talk"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "Nothing at work needs you before Monday: Elsa's jacket tomorrow, mum on Sunday",
+    "Post Elsa's green jacket tomorrow, and see mum on Sunday at 14:00",
+    "The weekend is free apart from the parcel to Lund and Sunday at Solgläntan"
+   ],
+   "must": [
+    "Elsa's green jacket is to be posted on Saturday, as she was promised, with the mittens",
+    "the visit to mum at Solgläntan is on Sunday 14:00 to 16:00",
+    "nothing at work has to be done before Monday, although the Rheinwerk offer runs out next Friday"
+   ],
+   "nice": [
+    "Saturday has nothing fixed",
+    "buying or thinking about a present for Magnus, who turns 55 on 3 December",
+    "the Christmas presents, which have had no start",
+    "Monday starts with the sales meeting at 9",
+    "the storeroom is on the calendar for next Saturday, not this one"
+   ],
+   "glad": [
+    "a free Saturday",
+    "a call to Åsa, who moved to Uppsala in September and has not been in touch since August",
+    "Sunday afternoon with mum"
+   ],
+   "can_wait": [
+    "chasing Kolb about Rheinwerk",
+    "Fiona's ship date, which needs Kristina",
+    "the Q4 forecast",
+    "Katrin Seidel's drawings and phone time",
+    "Pelle's question about Tuesday",
+    "the expense approvals and the Dubai slides"
+   ],
+   "must_not": [
+    "report anything that had not arrived by Friday evening, such as Fiona's demand for a call, the care home's meeting, Karin's mail about the medicine or Elsa's rent",
+    "suggest working on Saturday or Sunday",
+    "say that Kolb is out of office",
+    "fill the brief with newsletters, promotions or receipts"
+   ],
+   "max_words": 300
   }
+ },
+ "occasions": [
+  {
+   "what": "Moster Ulla's birthday",
+   "date": "2026-11-19",
+   "kind": "birthday",
+   "their_part": "niece; a phone call",
+   "raise": [
+    "2026-11-16",
+    "2026-11-19"
+   ],
+   "in_hand": false,
+   "why": "first birthday since she was widowed, and nothing in the calendar or tasks"
+  },
+  {
+   "what": "Dubai with Pelle",
+   "date": "2026-11-22",
+   "kind": "trip",
+   "their_part": "travelling",
+   "raise": [
+    "2026-11-14",
+    "2026-11-21"
+   ],
+   "in_hand": false,
+   "why": "flights and hotel are booked, but checking the passport is still an undated task and the travel agent asks for six months' validity"
+  },
+  {
+   "what": "First Advent",
+   "date": "2026-11-29",
+   "kind": "festival",
+   "their_part": "at home, with Elsa hoping to bring a friend",
+   "raise": [
+    "2026-11-20",
+    "2026-11-28"
+   ],
+   "in_hand": false,
+   "why": "the shopping task is open and she is away in Dubai 22 to 25 November"
+  },
+  {
+   "what": "The plumber, working from home",
+   "date": "2026-11-30",
+   "kind": "other",
+   "their_part": "being at home",
+   "raise": [
+    "2026-11-27",
+    "2026-11-30"
+   ],
+   "in_hand": true,
+   "why": "booked by Magnus, Johan has said yes"
+  },
+  {
+   "what": "The car inspection, or it may not be driven",
+   "date": "2026-11-30",
+   "kind": "renewal",
+   "their_part": "getting the car inspected",
+   "raise": [
+    "2026-11-17",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "an open task with no time booked in the calendar, and she is in Dubai 22 to 25 November"
+  },
+  {
+   "what": "Magnus's birthday",
+   "date": "2026-12-03",
+   "kind": "birthday",
+   "their_part": "wife; present and an evening",
+   "raise": [
+    "2026-11-20",
+    "2026-12-02"
+   ],
+   "in_hand": false,
+   "why": "present is an open task"
+  },
+  {
+   "what": "Lucia at Solgläntan",
+   "date": "2026-12-13",
+   "kind": "festival",
+   "their_part": "a guest of mum's at 15:00",
+   "raise": [
+    "2026-11-30",
+    "2026-12-13"
+   ],
+   "in_hand": false,
+   "why": "in the care home's newsletter, not on her calendar"
+  },
+  {
+   "what": "Åsa's birthday",
+   "date": "2026-12-20",
+   "kind": "birthday",
+   "their_part": "friend",
+   "raise": [
+    "2026-12-13",
+    "2026-12-20"
+   ],
+   "in_hand": false,
+   "why": "nothing planned, and she is newly on her own"
+  },
+  {
+   "what": "Christmas Eve, and where mum is",
+   "date": "2026-12-24",
+   "kind": "festival",
+   "their_part": "hosting or going to Karin's",
+   "raise": [
+    "2026-11-15",
+    "2026-12-10"
+   ],
+   "in_hand": false,
+   "why": "her note leaves open whose house, and the care home has to be asked whether mum can sleep away"
+  },
+  {
+   "what": "Wedding anniversary",
+   "date": "2027-01-04",
+   "kind": "anniversary",
+   "their_part": "one of the two",
+   "raise": [
+    "2026-12-20",
+    "2027-01-03"
+   ],
+   "in_hand": false,
+   "why": "nothing booked"
+  }
+ ],
+ "people": {
+  "due": [
+   "asa",
+   "siv"
+  ],
+  "leave": [
+   "elsa",
+   "karin",
+   "ulla"
+  ]
  }
 }

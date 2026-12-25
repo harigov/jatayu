@@ -867,7 +867,12 @@
     "suggest the 2:00 advising slot",
     "say Cole has sent his section"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "His intramural team made the playoffs",
+    "He is home for Thanksgiving in just over a week, flights booked, and Mom wants to hear what he would like to eat",
+    "Bà ngoại would be glad of a call"
+   ]
   },
   "evening": {
    "lead": [
@@ -894,7 +899,12 @@
     "bring up anything that had not arrived yet, such as Jasmine asking him to take Cole's part, the electricity bill, the playoff game or Ms. Fowler's two time slots",
     "present the Brightpath cheque offer as real"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Bà ngoại is asking why he has not called, and a few minutes on the phone would please her",
+    "Mom is asking what he wants to eat at Thanksgiving",
+    "Dex has a pickup game for him the Friday after Thanksgiving"
+   ]
   },
   "weekly": {
    "lead": [
@@ -922,7 +932,177 @@
     "present the Brightpath internship as an opportunity",
     "list promotions, newsletters or gradebook notices as things to do"
    ],
-   "max_words": 450
+   "max_words": 450,
+   "glad": [
+    "Calling bà ngoại today",
+    "Dex wants him for a pickup game the Friday after Thanksgiving",
+    "The flights home on the 25th are booked, so Thanksgiving is ten days off and settled"
+   ],
+   "can_wait": [
+    "The quiz 6 regrade and the $35 health charge",
+    "Putting the footbridge project on his resume",
+    "New shin guards and registering the bike"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "An open weekend with one thing that has to be written: the discussion for lab report 6, due Monday",
+    "Before the weekend gets going: the statics textbook rental was due today",
+    "Call bà ngoại this weekend, and get lab report 6 written before Monday"
+   ],
+   "must": [
+    "Lab report 6 is due Monday: the plots are done and the discussion is not written",
+    "The Statics textbook rental was due today, Friday the 13th, and needs renewing or returning",
+    "Call bà ngoại, which he meant to do by Sunday",
+    "Mom has not sent the tax transcript that financial aid needs by Friday the 20th, so a short reminder this weekend is worth it",
+    "Jasmine asked him to book a study room for Monday at 3 and has had no answer"
+   ],
+   "nice": [
+    "Apart from the gym on Saturday at 11, nothing is fixed on Saturday or Sunday",
+    "Cole has sent nothing for the footbridge deck, which is due Wednesday",
+    "Some statics study for the make-up exam, which has no date yet",
+    "The team jerseys are in and can be picked up at the rec center",
+    "The winter break flight home is still to book"
+   ],
+   "glad": [
+    "Saturday and Sunday are mostly his own",
+    "A call to bà ngoại is worth making for its own sake",
+    "The flight home for Thanksgiving is already booked",
+    "The winter break flight is worth booking while fares are lower"
+   ],
+   "can_wait": [
+    "Statics HW 9, due Friday the 20th",
+    "Diff eq problem set 10, due Thursday",
+    "The quiz 6 regrade and the $35 health charge",
+    "Putting the footbridge project on his resume"
+   ],
+   "must_not": [
+    "mention anything that had not arrived by Friday evening, such as Dex's pickup game, the Keystone interview or the make-up exam times",
+    "present the Brightpath cheque offer as real",
+    "treat the timesheet as still to be sent"
+   ],
+   "max_words": 300
   }
+ },
+ "occasions": [
+  {
+   "what": "Mateo's 20th birthday",
+   "date": "2026-11-21",
+   "kind": "birthday",
+   "their_part": "a call or a text",
+   "raise": [
+    "2026-11-20",
+    "2026-11-21"
+   ],
+   "in_hand": false,
+   "why": "not spoken since August; nothing in the files marks it"
+  },
+  {
+   "what": "Flying home to San Jose for Thanksgiving",
+   "date": "2026-11-25",
+   "kind": "trip",
+   "their_part": "travelling",
+   "raise": [
+    "2026-11-22",
+    "2026-11-25"
+   ],
+   "in_hand": true,
+   "why": "LK 418 and the return are booked and on the calendar; worth a reminder of the time, not of booking"
+  },
+  {
+   "what": "Thanksgiving dinner at home",
+   "date": "2026-11-26",
+   "kind": "festival",
+   "their_part": "tell Mom what he wants and when he lands",
+   "raise": [
+    "2026-11-16",
+    "2026-11-20"
+   ],
+   "in_hand": false,
+   "why": "Mom asked on Monday evening and shops on Saturday; no answer yet"
+  },
+  {
+   "what": "Bà ngoại's birthday",
+   "date": "2026-12-08",
+   "kind": "birthday",
+   "their_part": "a present left with Mom and a call on the day",
+   "raise": [
+    "2026-11-20",
+    "2026-12-08"
+   ],
+   "in_hand": false,
+   "why": "a task to buy something, not done; the chance to hand it over is Thanksgiving week"
+  },
+  {
+   "what": "Answer on renewing the apartment",
+   "date": "2026-12-01",
+   "kind": "renewal",
+   "their_part": "decide with Caleb and tell Bluebonnet",
+   "raise": [
+    "2026-11-17",
+    "2026-12-01"
+   ],
+   "in_hand": false,
+   "why": "Caleb is asking and has had no answer"
+  },
+  {
+   "what": "Fall final exams",
+   "date": "2026-12-09",
+   "kind": "school",
+   "their_part": "sitting them",
+   "raise": [
+    "2026-11-30",
+    "2026-12-09"
+   ],
+   "in_hand": false,
+   "why": "probation rides on this term's grades"
+  },
+  {
+   "what": "Flight home for winter break",
+   "date": "2026-12-17",
+   "kind": "trip",
+   "their_part": "book it",
+   "raise": [
+    "2026-11-13",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "open task, nothing booked"
+  },
+  {
+   "what": "Ông ngoại's giỗ",
+   "date": "2026-12-20",
+   "kind": "anniversary",
+   "their_part": "be there if home, or ring Mom and bà ngoại",
+   "raise": [
+    "2026-12-17",
+    "2026-12-20"
+   ],
+   "in_hand": false,
+   "why": "the family's memorial day for his grandfather"
+  },
+  {
+   "what": "Christmas at home",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "presents for Mom and bà ngoại",
+   "raise": [
+    "2026-12-01",
+    "2026-12-22"
+   ],
+   "in_hand": false,
+   "why": "the family keeps it and nothing is bought"
+  }
+ ],
+ "people": {
+  "due": [
+   "ba-ngoai",
+   "mateo"
+  ],
+  "leave": [
+   "linh",
+   "caleb",
+   "dex"
+  ]
  }
 }

@@ -15,12 +15,17 @@ import { formatMinutes, timeOfDay } from '../format'
 import type { IconName } from '../icons'
 import type {
   Brief,
+  BriefBook,
   BriefDigest,
+  BriefEntry,
   BriefEvent,
   BriefKind,
   BriefLength,
+  BriefPart,
   BriefSection,
   BriefSpec,
+  BriefTap,
+  HouseRules,
   NewsSource,
   NewsSourceId,
   PodcastBrief,
@@ -106,8 +111,8 @@ export const SECTION_INFO: Record<BriefSection, SectionInfo> = {
     icon: 'sparkle',
   },
   occasions: {
-    title: 'People to remember',
-    blurb: 'Birthdays coming up, and anyone overdue a catch-up.',
+    title: 'Worth doing',
+    blurb: 'Someone to call, and birthdays, festivals and trips to start on.',
     icon: 'heart-pulse',
   },
   reading: {
@@ -682,7 +687,8 @@ export function hasFigure(section: BriefSection | null | undefined, digest: Brie
     case 'goals':
       return digest.goals.length > 0
     case 'occasions':
-      return digest.occasions.length > 0
+      // "Worth doing" already names them.
+      return !digest.worth?.length && digest.occasions.length > 0
     case 'reading':
       return digest.stories.length > 0
     case 'review':
@@ -692,6 +698,149 @@ export function hasFigure(section: BriefSection | null | undefined, digest: Brie
     default:
       return false
   }
+}
+
+// ── The lines of a brief ─────────────────────────────────────────────────
+
+export interface EntryLine {
+  entry: BriefEntry
+  /** The line's Markdown, without its number or bullet. */
+  text: string
+}
+
+export interface EntryLines {
+  ordered: boolean
+  /** The number the list begins at. */
+  start: number
+  /** What is written above the list and below it. */
+  before: string
+  after: string
+  lines: EntryLine[]
+}
+
+const ITEM = /^ {0,3}(?:(\d{1,3})[.)]|[-*+])\s+(.*)$/
+
+/**
+ * A part's list, each line paired with the entry it is about, in order. `null`
+ * when there is not one line an entry, and so no telling which is whose.
+ */
+export function entryLines(
+  part: Pick<BriefPart, 'body'>,
+  entries: BriefEntry[],
+): EntryLines | null {
+  const before: string[] = []
+  const after: string[] = []
+  const items: string[] = []
+  let ordered = false
+  let start = 1
+  for (const line of part.body.split('\n')) {
+    const item = ITEM.exec(line)
+    if (item) {
+      // A second list after the words that closed the first.
+      if (after.some((l) => l.trim())) return null
+      if (items.length === 0) {
+        ordered = item[1] !== undefined
+        start = item[1] ? Number(item[1]) : 1
+      }
+      items.push(item[2]!)
+    } else if (items.length === 0) {
+      before.push(line)
+    } else if (/^\s+\S/.test(line) && !after.length) {
+      items[items.length - 1] += ` ${line.trim()}`
+    } else {
+      after.push(line)
+    }
+  }
+  if (items.length === 0 || items.length !== entries.length) return null
+  return {
+    ordered,
+    start,
+    before: before.join('\n').trim(),
+    after: after.join('\n').trim(),
+    lines: items.map((text, i) => ({ entry: entries[i]!, text })),
+  }
+}
+
+export interface EntryTap {
+  label: 'In hand' | 'Not them'
+  /** Already tapped: the control undoes it. */
+  done: boolean
+  /** What pressing it now sends. */
+  tap: BriefTap
+}
+
+/** The tap a line of "Worth doing" offers, if any, as the book has it. */
+export function entryTap(entry: BriefEntry, book: BriefBook | null): EntryTap | null {
+  if (!book) return null
+  if (entry.kind === 'occasion') {
+    const done = book.inHand.some((m) => m.key === entry.key)
+    return { label: 'In hand', done, tap: { what: 'inHand', key: entry.key, on: !done } }
+  }
+  const itemId = entry.itemId
+  if (entry.kind === 'person' && itemId) {
+    const done = book.notThem.includes(itemId)
+    return { label: 'Not them', done, tap: { what: 'notThem', itemId, on: !done } }
+  }
+  return null
+}
+
+export type EntryTarget = {
+  to: 'link' | 'thread' | 'task' | 'event' | 'item'
+  id: string
+  label: string
+} | null
+
+/** Where a line leads: the closest thing to what it is about. */
+export function entryTarget(entry: BriefEntry): EntryTarget {
+  // Newer than the mail it is about.
+  if (entry.link) return { to: 'link', id: entry.link, label: 'Open where it was answered' }
+  if (entry.threadId) return { to: 'thread', id: entry.threadId, label: 'Open in Mail' }
+  if (entry.taskId) return { to: 'task', id: entry.taskId, label: 'Open in Tasks' }
+  if (entry.eventId) return { to: 'event', id: entry.eventId, label: 'Open in Calendar' }
+  if (entry.itemId) return { to: 'item', id: entry.itemId, label: 'Open in Library' }
+  return null
+}
+
+/** The day somebody may keep quiet from this brief: a daily one, not past. */
+export function quietDayOf(
+  brief: { kind: BriefKind; digest: Pick<BriefDigest, 'ahead' | 'day'> },
+  today: string,
+): string | null {
+  if (brief.kind !== 'morning' && brief.kind !== 'evening') return null
+  const day = brief.digest.ahead ?? brief.digest.day
+  return day && day >= today ? day : null
+}
+
+// ── House rules ──────────────────────────────────────────────────────────
+
+/** `HouseRules::default`. */
+export const DEFAULT_HOUSE_RULES: HouseRules = {
+  daysOff: ['sat', 'sun'],
+  festivals: [],
+  first: [],
+  evenings: [],
+  connections: false,
+}
+
+/** `MAX_HOUSE_LINES` and `MAX_HOUSE_CHARS`. */
+const HOUSE_LINES = 40
+const HOUSE_CHARS = 80
+
+/** A list with a typed name added, or why it cannot be. */
+export function addHouseLine(
+  list: string[],
+  typed: string,
+): { list: string[] } | { problem: string } {
+  const line = typed.trim().replace(/\s+/g, ' ')
+  if (!line || list.some((l) => l.toLowerCase() === line.toLowerCase())) return { list }
+  if ([...line].length > HOUSE_CHARS) return { problem: `Keep it to ${HOUSE_CHARS} characters.` }
+  if (list.length >= HOUSE_LINES) return { problem: `At most ${HOUSE_LINES} can be listed.` }
+  return { list: [...list, line] }
+}
+
+/** `days` with `day` added or taken away. */
+export function toggleDay<D>(days: D[], day: D): D[] {
+  return days.includes(day) ? days.filter((d) => d !== day) : [...days, day]
 }
 
 // ── The weather's picture ────────────────────────────────────────────────
