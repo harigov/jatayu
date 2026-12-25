@@ -34,7 +34,7 @@ Anything else stays in the title.
 - **E** or the circle marks it done. Press again if you slipped.
 - **H** moves it to another day.
 - Right-click it to add a subtask or delete it. On a phone, press and hold, or swipe right for done and left to change the date.
-- Open it to set **Status**, **Priority**, **Project**, **Due**, **Estimate** and notes. **More** adds **Repeat**, **Goal or area** and the rest. **Break it down** suggests subtasks.
+- Open it to set **Status**, **Priority**, **Project**, **Due** and notes. **Add…** adds **Estimate**, **Repeat**, **Goal or area** and the rest. **Break it down** suggests subtasks.
 
 A repeating task makes the next one when you finish this one.
 
@@ -48,11 +48,11 @@ In the task, press **Book time** and pick a start and length. The block shows on
 
 ## Raising something with a person
 
-Open the task, press **More** and add a name under **Raise with**. The task shows in the brief before your next meeting with them.
+Open the task, press **Add…**, choose **Raise with** and type a name. The task shows in the brief before your next meeting with them.
 
 ## Handing a task to Jatayu
 
-Under **More**, set **Done by** to **Jatayu**. It starts within a minute, or at the time in **Do at**, and tells you what it did. It runs once. Set a new time to run it again.
+Press **Add…**, choose **Done by** and set it to **Jatayu**. It starts within a minute, or at the time in **Do at**, and tells you what it did. It runs once. Set a new time to run it again.
 
 ## Deleting
 
@@ -60,14 +60,14 @@ A deleted task goes to [Recently deleted](settings:trash) with its subtasks and 
 
 ## What Jatayu does here
 
-- With an AI provider connected, it files new tasks and projects under a project, goal or area, and may make a project for one that fits none. It asks before making a goal or area. To take a task out of its project, open **More** on the task, then **Project**, and choose **Inbox**. Where Jatayu filed a whole project, press **Undo** on its page. Turn off **File new tasks and projects** in [Settings → AI features](settings:ai).
+- With an AI provider connected, it files new tasks and projects under a project, goal or area, and may make a project for one that fits none. It asks before making a goal or area. To take a task out of its project, open it and set **Project** to **Inbox**. Where Jatayu filed a whole project, press **Undo** on its page. Turn off **File new tasks and projects** in [Settings → AI features](settings:ai).
 - It suggests tasks, for example from the nightly review. Press **Accept** or **Dismiss**.
 - A goal with a plan can have tasks written for it, called sessions. See [Goals and plans](help:goals).
 
 ## Questions
 
 **Why did a task move to a project by itself?**
-Jatayu filed it. Open **More** on the task and choose **Remove from** with the project’s name, or turn filing off.
+Jatayu filed it. Open the task and choose **Remove from** with the project’s name in its **⋯** menu, or turn filing off.
 
 **Why won’t a task’s date move?**
 It is time-sensitive. Open it, press the lock beside **Due** and confirm the change.
