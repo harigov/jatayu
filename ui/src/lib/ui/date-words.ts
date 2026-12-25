@@ -47,14 +47,43 @@ function dayFirst(): boolean {
   return parts.findIndex((p) => p.type === 'day') < parts.findIndex((p) => p.type === 'month')
 }
 
-export function dateFromWords(text: string, today = todayIso()): string | null {
-  const said = text
+/**
+ * The day `text` says. Where nothing later than `latest` may be meant -- a
+ * birthday, a diagnosis -- a day said without its year, or a weekday, is the
+ * last one gone by and not the next to come.
+ */
+export function dateFromWords(
+  text: string,
+  today = todayIso(),
+  latest?: string | null,
+): string | null {
+  const said = plain(text)
+  const iso = ahead(said, today)
+  if (!iso || !latest || iso <= latest) return iso
+  if (/^(?:this )?(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*$/.test(said)) {
+    const before = addDays(iso, -7)
+    return before <= latest ? before : iso
+  }
+  if (/\d{4}/.test(said) || !/^(?:[a-z]+ \d{1,2}|\d{1,2} [a-z]+|\d{1,2}[/ -]\d{1,2})$/.test(said)) {
+    return iso
+  }
+  const [, month, date] = iso.split('-').map(Number)
+  const year = Number(latest.slice(0, 4))
+  const here = day(year, month!, date!)
+  return (here && here <= latest ? here : day(year - 1, month!, date!)) ?? iso
+}
+
+function plain(text: string): string {
+  return text
     .trim()
     .toLowerCase()
     .replace(/[,.]/g, ' ')
     .replace(/\b(\d{1,2})(st|nd|rd|th)\b/g, '$1')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+function ahead(said: string, today: string): string | null {
   if (!said) return null
   if (said === 'yesterday') return addDays(today, -1)
   if (said === 'next week') return nextWeekday(today, 1)
@@ -65,11 +94,11 @@ export function dateFromWords(text: string, today = todayIso()): string | null {
   if (simple && !/^\d{1,3}$/.test(said)) return simple
 
   // "in 3 days", "3 weeks", "2 months"
-  const ahead = /^(?:in )?(\d{1,3}) ?(day|week|month)s?$/.exec(said)
-  if (ahead) {
-    const n = Number(ahead[1])
-    if (ahead[2] === 'month') return addMonths(today, n)
-    return addDays(today, ahead[2] === 'week' ? n * 7 : n)
+  const later = /^(?:in )?(\d{1,3}) ?(day|week|month)s?$/.exec(said)
+  if (later) {
+    const n = Number(later[1])
+    if (later[2] === 'month') return addMonths(today, n)
+    return addDays(today, later[2] === 'week' ? n * 7 : n)
   }
 
   // "next tue": the one in the week after this one's.

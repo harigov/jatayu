@@ -18,7 +18,7 @@
   import { docKindName } from '../../lib/health/health'
   import { dateFormat, humanBytes, plural } from '../../lib/format'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
-  import { startOfDay } from '../../lib/time'
+  import { startOfDay, todayIso } from '../../lib/time'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { DocKind, HealthDocument } from '../../lib/types'
   import DateField from '../ui/DateField.svelte'
@@ -325,7 +325,7 @@
               </label>
               <div class="on-it">
                 <span class="field-label">Date on it</span>
-                <DateField bind:value={date} label="Date on it" />
+                <DateField bind:value={date} max={todayIso()} label="Date on it" />
               </div>
             </div>
 

@@ -154,21 +154,30 @@
       run: () => todo.setStatusFilter(f),
     }))
 
+  const overdue = $derived(todo.tasks.filter((t) => todo.overdue(t)).length)
+  /** A list cut by due date has an Overdue heading, which says it already. */
+  const headed = $derived(
+    !(todo.effectiveView === 'board' && todo.boardable) && todo.groupBy === 'due',
+  )
+
   /** The one-line summary in the header: what is left, and what it cost. */
-  const left = $derived.by(() => {
-    const open = todo.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled').length
-    const overdue = todo.tasks.filter((t) => todo.overdue(t)).length
-    return overdue > 0 ? [`${open} open`, `${overdue} overdue`] : [`${open} open`]
-  })
   const summary = $derived.by(() => {
-    // Beside a pointer the tabs count what is open, and a group what is
-    // overdue: the line says what neither does.
-    const bits = phone.on ? [...left] : todo.scope.kind === 'today' ? [dayHeading(new Date())] : []
+    // Beside a pointer the tabs count what is open, and a group by due date
+    // what is overdue: the line says what neither does.
+    const open = todo.tasks.filter((t) => t.status !== 'done' && t.status !== 'cancelled').length
+    const bits = phone.on
+      ? [`${open} open`]
+      : todo.scope.kind === 'today'
+        ? [dayHeading(new Date())]
+        : []
+    if (overdue > 0 && (phone.on || !headed)) bits.push(`${overdue} overdue`)
     const estimated = todo.tasks
       .filter((t) => t.status !== 'done' && t.status !== 'cancelled')
       .reduce((sum, t) => sum + (t.estimateMinutes ?? 0), 0)
-    // A phone's line has no room for it after the counts; each row has its own.
-    if (estimated > 0 && !phone.on) bits.push(`${formatMinutes(estimated)} estimated`)
+    // A phone's line has no room for it after two counts; each row has its own.
+    if (estimated > 0 && !(phone.on && overdue > 0)) {
+      bits.push(`${formatMinutes(estimated)} estimated`)
+    }
     return bits.join(' · ')
   })
 

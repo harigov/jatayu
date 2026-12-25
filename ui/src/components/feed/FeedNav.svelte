@@ -276,7 +276,7 @@
     ])
   }
 
-  /** The blank space, and the heading: nothing in either is about one source. */
+  /** Which kind of feed is listed: rows of the heading's ⋯ and of its chip. */
   function kindMenu(): MenuItem[] {
     return FEED_KINDS.map((kind) => ({
       label: KIND_LABELS[kind],
@@ -306,6 +306,7 @@
     ])
   }
 
+  /** The blank space, and the heading: nothing in either is about one source. */
   function navMenu(): MenuItem[] {
     // What the list on screen holds, which is what "all articles" means there.
     const here = feed.clearTargetFor(feed.scope)

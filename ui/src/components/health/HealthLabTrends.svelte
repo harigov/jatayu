@@ -258,6 +258,12 @@
     }
   }
 
+  /** One test, or the list of them. A form begun for another goes with it. */
+  function show(key: string | null) {
+    stop()
+    openKey = key
+  }
+
   function stop() {
     draft = null
     problem = null
@@ -267,7 +273,7 @@
   // that adds or corrects a result a layer over that: back closes each.
   closesOnBack(
     () => phone.on && openKey !== null,
-    () => (openKey = null),
+    () => show(null),
   )
   closesOnBack(
     () => phone.on && draft !== null,
@@ -373,7 +379,7 @@
     run: startAdd,
   }
   const spec = $derived<ActionPaneSpec>({
-    back: phone.on ? undefined : { label: 'All tests', run: () => (openKey = null) },
+    back: phone.on ? undefined : { label: 'All tests', run: () => show(null) },
     title: trend?.name,
     detail: trend ? `${trend.unit || 'No unit'} · ${plural(results.length, 'result')}` : undefined,
     // The form that is already up is not started over.
@@ -398,7 +404,7 @@
           ],
         }
       : trend
-        ? { back: { label: 'All tests', run: () => (openKey = null) } }
+        ? { back: { label: 'All tests', run: () => show(null) } }
         : null,
   )
   alsoInTopBar(() => (draft || trend ? [] : [addResult]))
@@ -462,7 +468,7 @@
         </label>
         <div class="f">
           <span>Collected</span>
-          <DateField bind:value={draft.collected} required label="Collected" />
+          <DateField bind:value={draft.collected} max={todayIso()} required label="Collected" />
         </div>
         <label class="f">
           <span>Test code</span>
@@ -620,7 +626,7 @@
             {#each rows as { trend: t, latest } (t.key)}
               {@const out = latest ? labOutOfRange(latest) : false}
               <li>
-                <button class="list-row test" onclick={() => (openKey = t.key)}>
+                <button class="list-row test" onclick={() => show(t.key)}>
                   <span class="t-name">{t.name}</span>
                   <span class="t-latest">
                     {#if latest}
@@ -854,7 +860,7 @@
     font-weight: 500;
     color: var(--fg-subtle);
   }
-  .editor .field {
+  .editor :global(.field) {
     height: var(--ctl);
     font-size: var(--text-sm);
   }
@@ -974,7 +980,7 @@
   :global([data-phone]) .editor {
     padding: var(--sp-3);
   }
-  :global([data-phone]) .editor .field {
+  :global([data-phone]) .editor :global(.field) {
     height: 44px;
   }
 </style>

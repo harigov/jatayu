@@ -260,7 +260,8 @@
     const sums = (page?.sums ?? [])
       .filter((s) => s.amount !== 0)
       .map((s) => formatMoney(s.amount, s.currency, { sign: true, whole: true }))
-    return [...narrowing, everyMonth ? 'Every month' : shortMonth, ...sums]
+    const count = page ? plural(page.total, 'transaction') : ''
+    return [...narrowing, everyMonth ? 'Every month' : shortMonth, ...sums, count]
       .filter(Boolean)
       .join(' · ')
   })

@@ -470,10 +470,13 @@ export function readablePayee(raw: string): string {
   const words = line
     .replace(PAID_BY, '')
     // After a star is a reference, unless it is a word: `UBER *TRIP`.
-    .replace(/\s*\*\s*(?=\S*\d).*$/, '')
+    // A country before it goes with it.
+    .replace(/(?:\s+US)?\s*\*\s*(?=\S*\d).*$/, '')
     .replace(/\s*\*\s*/g, ' ')
-    // A shop's number and the country say nothing about who it was.
-    .replace(/(?:\s+(?:#\s*\d+|\d{3,}|USA|US))+$/, '')
+    // A shop's number and the country say nothing about who it was. A bare
+    // US is the country only after a state: TOYS R US keeps its own.
+    .replace(/(\s[A-Z]{2})\s+US$/, '$1')
+    .replace(/(?:\s+(?:#\s*\d+|\d{3,}|USA))+$/, '')
     .split(/\s+/)
     .filter(Boolean)
     .map(

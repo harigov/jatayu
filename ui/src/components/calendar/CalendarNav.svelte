@@ -387,6 +387,8 @@
           <span class="reason"><Icon name="lock" size={11} weight={2} />Sign in again</span>
         {/if}
       </button>
+      <!-- In the tooltip beside a pointer; a phone has none. -->
+      {#if phone.on}<span class="side-count">{cal.events}</span>{/if}
       {#if canRefetch(cal)}
         <IconButton
           class="mini-action"

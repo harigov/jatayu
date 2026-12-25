@@ -435,7 +435,11 @@
         ? {
             ...listSpec,
             title: named,
-            detail: feed.refreshing ? 'Refreshing…' : title === 'All' ? 'Every source' : title,
+            // The count, or how far sorting has to go, first: a long name is
+            // what may be cut.
+            detail: feed.refreshing
+              ? 'Refreshing…'
+              : [sub, title === 'All' ? 'Every source' : title].filter(Boolean).join(' · '),
           }
         : listSpec,
     )

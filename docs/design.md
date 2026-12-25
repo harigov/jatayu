@@ -274,7 +274,9 @@ it, set in, with its own name still readable (`week-layout.ts`).
 
 Scheduling is dragging. **To schedule**, in the title row, says how many open
 tasks have nothing booked against them and opens them as a list on the right;
-it starts closed, since a week is mostly read. Drag one onto Tuesday afternoon
+it starts closed, since a week is mostly read. The list stands beside the days at
+any width, as each of them has to be there to drop on; an event opened in a
+narrow window lies over them. Drag one onto Tuesday afternoon
 and it becomes a planned
 block pointing at that task, as long as its estimate — and drops off the list,
 because a plan you have already made is not a thing to be nagged about. Drag
@@ -1623,8 +1625,8 @@ read or listened to last week.
 gives each publication its own row — The Download, The Algorithm, TLDR AI —
 told apart by the name it is sent under, not the address, since one sender
 often sends several. The sidebar is one list of newsletters, web feeds and
-podcasts, with chips over it for one kind at a time and a quick search over
-the names. A row found this way that is not a newsletter at all can be marked
+podcasts, with one kind at a time chosen from the Following heading’s ⋯ menu
+and a quick search over the names. A row found this way that is not a newsletter at all can be marked
 **Not a newsletter**: it leaves the Feed and is not found again, and its mail
 is left where it is.
 
@@ -1722,7 +1724,7 @@ halves: what the bank says, which every sync may rewrite, and what you said
 nothing but you ever changes. A pending charge that posts under a new id
 takes your half with it. A bank's line is written for a bank ("SQ *BLUE
 BOTTLE 0423 OAKLAND CA"), so the lists show the name inside it, and the open
-transaction shows the line itself beside it. Search still looks in the line.
+transaction shows the line itself beside it. Search finds either.
 Categories come first from you, then from your
 rules ("anything from this payee is Groceries"), then from the bank's own
 label mapped onto a starter set, so a newly linked bank arrives mostly

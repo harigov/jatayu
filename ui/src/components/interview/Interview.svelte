@@ -5,6 +5,7 @@
   // review's business. Prefilled from `answers`, so asking again starts from
   // what was said last time.
 
+  import { todayIso } from '../../lib/time'
   import DateField from '../ui/DateField.svelte'
   import TimeField from '../ui/TimeField.svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
@@ -252,7 +253,11 @@
             />
             <div class="m-birth">
               <span class="m-birth-label">Birthday (optional)</span>
-              <DateField bind:value={f.birthday} label="Birthday of person {i + 1}" />
+              <DateField
+                bind:value={f.birthday}
+                max={todayIso()}
+                label="Birthday of person {i + 1}"
+              />
             </div>
             <button
               class="btn btn-sm m-remove"

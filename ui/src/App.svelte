@@ -399,8 +399,8 @@
     sidebar.hide()
   })
 
-  // Whether the round assistant button is out, which is also what the toasts
-  // need to know so they can stand above it rather than on it. A phone's
+  // Whether the round assistant button is out, which is also what makes a
+  // phone's floating bar leave room for it (`data-fab`, app.css). A phone's
   // only: a window has Ask at the end of its command field. Kept there even
   // with the Assistant in the bottom bar: the tab opens the Assistant app,
   // the button a conversation about what is on screen here, and that is the

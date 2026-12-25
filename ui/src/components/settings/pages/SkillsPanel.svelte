@@ -325,12 +325,11 @@
           {@render row(skill)}
         {/each}
         {#each aside as entry (entry.slug)}
-          <ThingRow
-            name={entry.name}
-            hint="Your skill with this name is used instead. Rename yours to have both."
-            meta="Name in use"
-            off
-          />
+          <ThingRow name={entry.name} hint={entry.description} meta="Name in use" off>
+            <p class="set-note aside-why">
+              Your skill with this name is used instead. Rename yours to have both.
+            </p>
+          </ThingRow>
         {/each}
       </ul>
     </SettingsSection>
@@ -388,6 +387,10 @@
     font-size: var(--text-sm);
     line-height: 1.5;
     color: var(--fg-muted);
+  }
+
+  .aside-why {
+    margin: 0;
   }
 
   .editorfoot {

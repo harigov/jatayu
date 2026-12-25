@@ -79,15 +79,16 @@
         {@render summary(r, 'Failed')}
         <!-- Two lines: a long error made this the loudest thing in the list.
              A draft note says it in full, so only a row without one has to. -->
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-        <p
+        <button
+          type="button"
           class="reason"
           class:whole={whole === r.id}
+          aria-expanded={whole === r.id}
           title={r.noteId ? undefined : r.stage.reason}
           onclick={() => (whole = whole === r.id ? null : r.id)}
         >
-          {r.stage.reason}
-        </p>
+          <span>{r.stage.reason}</span>
+        </button>
         <div class="actions">
           <button
             class="btn btn-outline btn-sm"
@@ -179,10 +180,18 @@
     font-size: var(--text-sm);
   }
   .reason {
-    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
     color: var(--fg-muted);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
+  }
+  /* Clamped inside the button: WebKit does not clamp a button's own box. */
+  .reason span {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -190,7 +199,7 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  .reason.whole {
+  .reason.whole span {
     display: block;
   }
   .actions {

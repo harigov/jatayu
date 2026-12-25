@@ -139,7 +139,7 @@
    *
    * Whether it repeats is asked of its server first -- the stored copy is
    * one occurrence and does not say -- and while that is in flight the
-   * button says so. If the server will not answer, the question falls back
+   * event's page says so. If the server will not answer, the question falls back
    * to the one that is always safe: this occurrence alone.
    */
   async function askDeleteEvent(ev: CalendarEvent) {
@@ -335,9 +335,11 @@
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'
   }
 
-  /** Move a block by editing its clock time in the panel. */
-  function setClock(field: 'start' | 'end', value: string) {
-    if (!block) return
+  /** Move a block by editing its clock time in the panel. `id` is the block
+   *  the field was drawn for: a time still being typed when another block is
+   *  opened is not that one's. */
+  function setClock(id: string, field: 'start' | 'end', value: string) {
+    if (!block || block.id !== id) return
     const [h, m] = value.split(':').map(Number)
     if (h === undefined || m === undefined) return
     const minutes = h * 60 + m
@@ -596,26 +598,30 @@
               )}</span
             >
           </Prop>
-          <Prop label="From" for="from-{block.id}">
-            <TimeField
-              id="from-{block.id}"
-              class="field-quiet"
-              step={15}
-              required
-              value={clockValue(block.start)}
-              onchange={(v: string) => setClock('start', v)}
-            />
-          </Prop>
-          <Prop label="To" for="to-{block.id}">
-            <TimeField
-              id="to-{block.id}"
-              class="field-quiet"
-              step={15}
-              required
-              value={clockValue(block.end)}
-              onchange={(v: string) => setClock('end', v)}
-            />
-          </Prop>
+          <!-- Fields of their own for each block, so that what is half typed
+               in one is never carried to the next. -->
+          {#each [block.id] as drawn (drawn)}
+            <Prop label="From" for="from-{drawn}">
+              <TimeField
+                id="from-{drawn}"
+                class="field-quiet"
+                step={15}
+                required
+                value={clockValue(block.start)}
+                onchange={(v: string) => setClock(drawn, 'start', v)}
+              />
+            </Prop>
+            <Prop label="To" for="to-{drawn}">
+              <TimeField
+                id="to-{drawn}"
+                class="field-quiet"
+                step={15}
+                required
+                value={clockValue(block.end)}
+                onchange={(v: string) => setClock(drawn, 'end', v)}
+              />
+            </Prop>
+          {/each}
 
           <!-- Where it lives. On the Jatayu calendar, until an account calendar is
                picked -- which opens it as a draft bound there, to be saved
@@ -770,6 +776,11 @@
           </div>
           {#if event.description}
             <p class="desc">{event.description}</p>
+          {/if}
+
+          {#if checking}
+            <!-- Delete is in the ⋯, which is shut by now. -->
+            <p class="hint" role="status">Checking whether it repeats…</p>
           {/if}
 
           {#if edit?.status === 'loading'}

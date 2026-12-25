@@ -5,6 +5,7 @@
   // list's to say (`MailView`), and comes in as `rows`.
 
   import { accounts } from '../../lib/accounts/accounts.svelte'
+  import { accountColor } from '../../lib/ui/avatar'
   import { phone } from '../../lib/phone/phone.svelte'
   import {
     followUpPill,
@@ -28,6 +29,7 @@
     followUp = null,
     invite = false,
     unified,
+    dots = null,
     rows,
   }: {
     thread: Thread
@@ -37,6 +39,9 @@
     invite?: boolean
     /** Every account's mail in one list, so a row says whose it is. */
     unified: boolean
+    /** Every mail account, for their colors, where the list holds more than
+     *  one account's mail; else no dot. */
+    dots?: readonly AccountId[] | null
     rows: {
       swipeRight: (t: Thread) => SwipeAction[]
       swipeLeft: (t: Thread) => SwipeAction[]
@@ -135,6 +140,16 @@
         <span class="mark" title="Has an attachment"
           ><Icon name="paperclip" size={12} /><span class="sr-only">Has an attachment</span></span
         >
+      {/if}
+      <!-- Which account, where the list mixes them: at this end, away from the
+         unread dot. -->
+      {#if dots}
+        <span
+          class="acct"
+          style:background={accountColor(t.accountId, dots)}
+          title={rows.accountLabel(t.accountId)}
+          aria-hidden="true"
+        ></span>
       {/if}
       <span class="date">
         {#if invite && t.invite}{inviteRowWhen(t.invite)}{:else}{rows.date(t)}{/if}
@@ -364,6 +379,12 @@
   }
   .mark.starred {
     color: var(--star);
+  }
+  .acct {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
   }
   .date {
     flex: none;

@@ -48,8 +48,10 @@
   }
 
   /** Move a clock field, holding the day the proposal already names. */
-  function setClock(field: 'start' | 'end', value: string) {
-    if (!draft) return
+  function setClock(id: string | null, field: 'start' | 'end', value: string) {
+    // `id` is the proposal the field was drawn for: a time still being typed
+    // when another is opened is not that one's.
+    if (!draft || id !== openId || id !== proposal.id) return
     const [h, m] = value.split(':').map(Number)
     if (h === undefined || m === undefined) return
     patch({ [field]: instantAt(draft.localDate, h * 60 + m) })
@@ -126,26 +128,30 @@
             ).replace(/ /g, '\u00a0')}</span
           >
         </Prop>
-        <Prop label="From" for="from-{proposal.id}">
-          <TimeField
-            id="from-{proposal.id}"
-            class="field-quiet"
-            step={15}
-            required
-            value={clockValue(draft.start)}
-            onchange={(v: string) => setClock('start', v)}
-          />
-        </Prop>
-        <Prop label="To" for="to-{proposal.id}">
-          <TimeField
-            id="to-{proposal.id}"
-            class="field-quiet"
-            step={15}
-            required
-            value={clockValue(draft.end)}
-            onchange={(v: string) => setClock('end', v)}
-          />
-        </Prop>
+        <!-- Fields of their own for each proposal, so that what is half typed
+             in one is never carried to the next. -->
+        {#each [openId] as drawn (drawn)}
+          <Prop label="From" for="from-{drawn}">
+            <TimeField
+              id="from-{drawn}"
+              class="field-quiet"
+              step={15}
+              required
+              value={clockValue(draft.start)}
+              onchange={(v: string) => setClock(drawn, 'start', v)}
+            />
+          </Prop>
+          <Prop label="To" for="to-{drawn}">
+            <TimeField
+              id="to-{drawn}"
+              class="field-quiet"
+              step={15}
+              required
+              value={clockValue(draft.end)}
+              onchange={(v: string) => setClock(drawn, 'end', v)}
+            />
+          </Prop>
+        {/each}
         {#if draft.subject.type === 'task'}
           {@const task = calendar.taskOf(draft.subject.id)}
           <Prop label="Task"><span>{task?.title ?? 'A task'}</span></Prop>

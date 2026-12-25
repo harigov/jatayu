@@ -1,6 +1,6 @@
 /**
- * A title that wraps: a line is too short for many of them, and an input
- * cannot show the rest. Sized to its text, and again when the column is
+ * A title or a note that wraps: a line is too short for many of them, and an
+ * input cannot show the rest. Sized to its text, and again when the column is
  * resized and the words wrap differently.
  */
 export function fitTitle(node: HTMLTextAreaElement, _text: string) {

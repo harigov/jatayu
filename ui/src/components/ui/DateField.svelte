@@ -8,9 +8,11 @@
   // picks, and a month. On a phone the platform's own picker lies under it,
   // which a thumb already knows.
   //
-  // `value` is `YYYY-MM-DD`, or empty for none. `onchange` runs once for a day
-  // that was chosen, never for a year half typed. `class="field"` in a form,
-  // `class="field-quiet"` in a pane of properties.
+  // `value` is `YYYY-MM-DD`, or empty for none. Anything else -- "March 12",
+  // kept as a birthday by an import -- is shown as it is and is no day until
+  // one is chosen. `onchange` runs once for a day that was chosen, never for a
+  // year half typed. `class="field"` in a form, `class="field-quiet"` in a
+  // pane of properties.
 
   import {
     addDays,
@@ -58,10 +60,15 @@
     class?: string
   } = $props()
 
+  const uid = $props.id()
   let trigger = $state<HTMLElement | null>(null)
   let typed = $state('')
   /** The month on show, as a day in it. */
   let shown = $state(todayIso())
+
+  /** The day it holds, or empty. */
+  const iso = $derived(/^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? value! : '')
+  const said = $derived(iso ? dayInWords(iso) : value || placeholder)
 
   const weekStart = localeWeekStart()
   const allowed = (iso: string) => (!min || iso >= min) && (!max || iso <= max)
@@ -74,24 +81,31 @@
       { label: 'Next week', iso: nextWeekday(today, 1) },
     ].filter((p) => allowed(p.iso))
   })
-  const read = $derived(typed.trim() ? dateFromWords(typed) : null)
+  const read = $derived(typed.trim() ? dateFromWords(typed, todayIso(), max) : null)
   const readable = $derived(!!read && allowed(read))
 
   $effect(() => {
     if (!open) return
     typed = ''
-    shown = value || (max && max < todayIso() ? max : todayIso())
+    shown = iso || (max && max < todayIso() ? max : todayIso())
   })
   $effect(() => {
     if (read) shown = read
   })
 
-  function set(iso: string) {
-    if (iso && !allowed(iso)) return
+  /** Away, and the keyboard back on the button: by the time the panel has gone
+   *  from the page there is nothing left to say where the keyboard was. */
+  function close() {
+    trigger?.focus()
     open = false
-    if (iso === (value ?? '')) return
-    value = iso
-    onchange?.(iso)
+  }
+
+  function set(next: string) {
+    if (next && !allowed(next)) return
+    close()
+    if (next === (value ?? '')) return
+    value = next
+    onchange?.(next)
   }
 
   function onkeydown(e: KeyboardEvent) {
@@ -100,7 +114,7 @@
     e.stopPropagation()
     if (e.key !== 'Escape') return
     e.preventDefault()
-    open = false
+    close()
   }
   function ontype(e: KeyboardEvent) {
     if (e.key === 'Enter') {
@@ -110,7 +124,7 @@
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
-    const next = addDays(read ?? (value || todayIso()), e.key === 'ArrowDown' ? 1 : -1)
+    const next = addDays(read ?? (iso || todayIso()), e.key === 'ArrowDown' ? 1 : -1)
     if (allowed(next))
       typed = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' }).format(
         startOfDay(next),
@@ -120,7 +134,7 @@
 
 {#if phone.on}
   <span class="{kind} datefield" class:blank={!value} class:off={disabled}>
-    <span class="said">{value ? dayInWords(value) : placeholder}</span>
+    <span class="said">{said}</span>
     <span class="mark"><Icon name="calendar" size={16} /></span>
     <input
       {id}
@@ -130,12 +144,12 @@
       max={max ?? undefined}
       {required}
       {disabled}
-      value={value ?? ''}
+      value={iso}
       onchange={(e) => {
-        const iso = e.currentTarget.value
-        if (iso && iso < '1000') return
-        value = iso
-        onchange?.(iso)
+        const next = e.currentTarget.value
+        if (next && next < '1000') return
+        value = next
+        onchange?.(next)
       }}
     />
   </span>
@@ -148,12 +162,13 @@
     class:blank={!value}
     class:out={open}
     {disabled}
-    aria-label={label ? `${label}: ${value ? longDate(value) : placeholder}` : undefined}
+    aria-label={label ? `${label}: ${iso ? longDate(iso) : said}` : undefined}
+    aria-describedby={label ? undefined : `${uid}-said`}
     aria-haspopup="dialog"
     aria-expanded={open}
     onclick={() => (open = !open)}
   >
-    <span class="said">{value ? dayInWords(value) : placeholder}</span>
+    <span class="said" id="{uid}-said">{said}</span>
     <span class="mark"><Icon name="calendar" size={14} /></span>
   </button>
   {#if open && trigger}
@@ -185,7 +200,7 @@
       {:else if picks.length > 0 || (value && !required)}
         <div class="picks">
           {#each picks as p (p.label)}
-            <button type="button" class:on={p.iso === value} onclick={() => set(p.iso)}
+            <button type="button" class:on={p.iso === iso} onclick={() => set(p.iso)}
               >{p.label}</button
             >
           {/each}
@@ -202,7 +217,7 @@
         onstep={(n: number) => (shown = addMonths(shown, n))}
         ontitle={() => (shown = todayIso())}
         titleTitle="Back to this month"
-        isOn={(iso) => iso === (read ?? value)}
+        isOn={(day) => day === (read ?? iso)}
         isPickable={allowed}
         dayLabel={longDate}
         onpick={set}

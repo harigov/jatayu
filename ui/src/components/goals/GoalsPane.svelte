@@ -527,13 +527,16 @@
                     {/if}
                   </span>
                 {/if}
-                <!-- Kept empty for a goal nothing has happened to, so the
+                <!-- Drawn for a goal nothing has happened to as well, so the
                    dates stay in one column. -->
-                <span class="when">
-                  {row.activity.lastTouched
-                    ? friendlyDate(row.activity.lastTouched.slice(0, 10))
-                    : ''}
-                </span>
+                {#if row.activity.lastTouched}
+                  <span class="when">{friendlyDate(row.activity.lastTouched.slice(0, 10))}</span>
+                {:else}
+                  <span class="when" title="No activity yet">
+                    <span aria-hidden="true">–</span>
+                    <span class="sr-only">No activity yet</span>
+                  </span>
+                {/if}
               {/if}
             </button>
           </li>

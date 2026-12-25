@@ -68,12 +68,14 @@
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
-  import type { MenuItem } from '../../lib/ui/menu'
+  import { SEP, type MenuItem } from '../../lib/ui/menu'
   import { declineItems, proposals } from '../../lib/assistant/proposals.svelte'
   import { app } from '../../lib/state.svelte'
   import { growth } from '../../lib/assistant/growth.svelte'
   import { toLocalInputValue } from '../../lib/format'
   import { actionPanes } from '../../lib/ui/action-pane.svelte'
+  import { onScreen } from '../player/on-screen.svelte'
+  import { agent } from '../../lib/assistant/agent.svelte'
   import type {
     AccountView,
     DeclineReason,
@@ -262,7 +264,13 @@
   // Writing is a phone's whole screen, with its own tools along the bottom:
   // the bar of apps steps aside for them, as it does for an open thread.
   $effect(() => {
-    if (phone.on) return actionPanes.out()
+    if (!phone.on) return
+    const back = actionPanes.out()
+    onScreen.tools = true
+    return () => {
+      onScreen.tools = false
+      back()
+    }
   })
 
   let pickingDateTime = $state(false)
@@ -1091,11 +1099,22 @@
   }
 
   function improveMenuItems(): MenuItem[] {
-    return IMPROVE_MODES.map(({ mode, label }) => ({
+    const modes: MenuItem[] = IMPROVE_MODES.map(({ mode, label }) => ({
       label,
       disabled: improving,
       run: () => void applyImprove(mode),
     }))
+    // A phone's assistant button is away while a mail is written.
+    if (!phone.on || !agent.supported) return modes
+    return [
+      ...modes,
+      SEP,
+      {
+        label: `Ask ${agent.displayName} about this`,
+        icon: 'sparkle',
+        run: () => void agent.toggle(),
+      },
+    ]
   }
 
   function openImproveMenu(e: MouseEvent) {

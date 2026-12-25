@@ -6,10 +6,13 @@
 
   `data-player` on <html> is what moves everything else up by its height
   (`--strip`, app.css). Away while the player's own panel is out, while the
-  keyboard is, and while what is playing is open on the screen with its own
-  play and pause at the foot: two of them stood one over the other.
+  keyboard is, while a mail is being written, whose tools are at the foot, and
+  while what is playing is open on the screen with its own play and pause
+  there: two of them stood one over the other. Not under the assistant, which
+  covers the page and its buttons.
 -->
 <script lang="ts">
+  import { agent } from '../../lib/assistant/agent.svelte'
   import { listening } from '../../lib/player/listen.svelte'
   import { player } from '../../lib/player/player.svelte'
   import ListenPlayer from './ListenPlayer.svelte'
@@ -19,8 +22,10 @@
   const reading = $derived(!listening.streamed && (listening.active || !!listening.error))
   const loaded = $derived(!!player.current || !!player.error)
   /** A failure is said here and nowhere else, so it is never put away. */
-  const doubled = $derived(!player.error && !!onScreen.what && player.isCurrent(onScreen.what))
-  const shown = $derived(!player.expanded && (reading || (loaded && !doubled)))
+  const doubled = $derived(
+    !player.error && !agent.open && !!onScreen.what && player.isCurrent(onScreen.what),
+  )
+  const shown = $derived(!player.expanded && !onScreen.tools && (reading || (loaded && !doubled)))
 
   $effect(() => {
     document.documentElement.toggleAttribute('data-player', shown)

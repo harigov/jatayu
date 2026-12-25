@@ -184,7 +184,8 @@
               class:icon-only={spec.compact && v.icon && !v.on}
               role="tab"
               aria-selected={v.on}
-              aria-label={v.count !== undefined ? `${v.label}, ${v.count}` : v.label}
+              aria-label={v.title ?? (v.count !== undefined ? `${v.label}, ${v.count}` : v.label)}
+              title={v.title}
               aria-haspopup={v.menu ? 'menu' : undefined}
               data-view={v.id}
               onclick={(e) => pick(e, v)}
@@ -193,7 +194,9 @@
               {#if v.dot}<span class="dot" style="--dot: {v.dot}"></span>{/if}
               {#if v.icon && spec.compact}<Icon name={v.icon} size={14} />{/if}
               {#if !(spec.compact && v.icon && !v.on)}<span>{v.label}</span>{/if}
-              {#if v.count !== undefined && v.count !== 0}
+              {#if v.count === undefined && v.fresh && !v.on}
+                <span class="mark" aria-hidden="true"></span>
+              {:else if v.count !== undefined && v.count !== 0}
                 {#if slim && !v.on}
                   {#if v.fresh}<span class="mark" aria-hidden="true"></span>{/if}
                 {:else}
@@ -616,6 +619,9 @@
     .slim .filter.on .n {
       display: none;
     }
+  }
+  .chips .filter {
+    position: relative;
   }
   /* Something new in it, where there is no room to say how much. */
   .mark {

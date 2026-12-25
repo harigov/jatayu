@@ -605,8 +605,15 @@
   {#if phone.on}
     <ActionPane spec={paneSpec} label="Actions for the selected files" />
   {:else}
-    <!-- Over the title row, whichever view drew it. -->
+    <!-- Over the title row, whichever view drew it. It says where this is
+         again, live: a folder further up is where ticked files get dragged. -->
     <div class="chosen">
+      {#if !inAlbum}
+        <div class="titles">
+          <h2 class="pane-title">{title}</h2>
+          {#if browsing && trail.length > 0}<div class="pane-sub">{@render path()}</div>{/if}
+        </div>
+      {/if}
       <div class="chosen-pane">
         <ActionPane spec={paneSpec} label="Actions for the selected files" />
       </div>
@@ -706,6 +713,18 @@
     height: var(--header-h);
     padding-right: var(--sp-4);
     background: var(--stage);
+  }
+  .titles {
+    flex: 0 1 auto;
+    min-width: 4.5em;
+    max-width: 45%;
+    padding-left: var(--page-pad);
+  }
+  .titles .pane-title {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .chosen-pane {
     flex: 1;

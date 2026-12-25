@@ -20,7 +20,7 @@
   import { health } from '../../lib/health/health.svelte'
   import { docKindName } from '../../lib/health/health'
   import { dateFormat, humanBytes } from '../../lib/format'
-  import { startOfDay } from '../../lib/time'
+  import { startOfDay, todayIso } from '../../lib/time'
   import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
@@ -447,6 +447,7 @@
                     id="doc-date"
                     class="field-quiet"
                     bind:value={date}
+                    max={todayIso()}
                     bind:open={dateOpen}
                   />
                 </Prop>

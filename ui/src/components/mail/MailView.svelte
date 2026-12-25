@@ -172,6 +172,12 @@
    *  palette -- the order Settings and the sidebar list them in. */
   const accountIds = $derived(mailAccounts.map((a) => a.id))
 
+  /** A row's account dot, only while the list really holds more than one
+   *  account's mail: a dot the same on every row says nothing. */
+  const accountDots = $derived(
+    unifiedView && new Set(mail.shownThreads.map((t) => t.accountId)).size > 1 ? accountIds : null,
+  )
+
   /** The line under the heading: how much of what is listed is unread, from
    *  the same count the sidebar row shows -- nothing until that has loaded,
    *  rather than a "0 unread" that is not yet true. */
@@ -265,7 +271,11 @@
     if (phone.on) return [null, ...categories].map(categoryView)
     const chips = [null, ...visibleTabs].map((c) => {
       const view = categoryView(c)
-      return { category: c, view: { ...view, count: view.on ? view.count : undefined } }
+      if (view.on) return { category: c, view }
+      const unread = categoryTabCount(mail.categoryCounts, c?.id ?? null).unread
+      // The dot alone on a closed one; how much is in its title.
+      const title = unread > 0 ? `${view.label}, ${unread.toLocaleString()} unread` : undefined
+      return { category: c, view: { ...view, count: undefined, title } }
     })
     // The bar's padding and the strip's own.
     const room = (listWidth || 400) - 38
@@ -2034,7 +2044,7 @@
               {#if row.type === 'header'}
                 <div class="date-section" aria-hidden="true">{row.label}</div>
               {:else}
-                <ThreadRow thread={threadOf(row)} unified={unifiedView} {rows} />
+                <ThreadRow thread={threadOf(row)} unified={unifiedView} dots={accountDots} {rows} />
               {/if}
             {/each}
             {#if mail.searchCursor}
@@ -2089,6 +2099,7 @@
                   followUp={followUpOf(row)}
                   invite={inviteOf(row)}
                   unified={unifiedView}
+                  dots={accountDots}
                   {rows}
                 />
               {/if}
@@ -2221,17 +2232,22 @@
         <!-- A phone has the toolbar in its top bar: `inTopBar`, above. -->
         {#if !phone.on}
           <div class="thread-head">
-            {#key open.thread.id}
-              <MailReplyBar
-                {open}
-                {newest}
-                {canListen}
-                listeningThread={listeningToOpen}
-                onlisten={toggleListen}
-                actions={threadActions(open)}
-                more={() => without(threadMenu(open, newest), threadActions(open))}
-              />
-            {/key}
+            <!-- While threads are ticked the list's pane acts on them, and so
+               do the keys: this one keeps its room, unseen, so that there is
+               one set of actions and the thread does not move. -->
+            <div class:held={mail.checked.size > 0}>
+              {#key open.thread.id}
+                <MailReplyBar
+                  {open}
+                  {newest}
+                  {canListen}
+                  listeningThread={listeningToOpen}
+                  onlisten={toggleListen}
+                  actions={threadActions(open)}
+                  more={() => without(threadMenu(open, newest), threadActions(open))}
+                />
+              {/key}
+            </div>
             <!-- Beside a pointer the subject is pinned with the toolbar; on a phone
                it scrolls away with the thread -- see the same block in
                `.scroll` below -- so the messages have the screen. -->
@@ -2538,6 +2554,9 @@
     flex-direction: column;
     flex: none;
   }
+  .held {
+    visibility: hidden;
+  }
   .subject-block {
     max-width: 808px;
     padding: var(--sp-5) var(--sp-6) var(--sp-2);
@@ -2672,12 +2691,6 @@
   }
   :global([data-phone]) .subject-block {
     padding: var(--sp-4) var(--sp-4) var(--sp-2);
-  }
-  /* The subject and one line under it. Whose account and what it was sorted
-     as are on the list and in the message's own details. */
-  :global([data-phone]) .subject-block .meta-acct,
-  :global([data-phone]) .subject-block .sorted-mark {
-    display: none;
   }
   :global([data-phone]) .snoozed-banner .link,
   :global([data-phone]) .meta-link {

@@ -3,9 +3,13 @@
   // value, `YYYY-MM-DDTHH:MM` in local time, or empty for none -- what
   // `toLocalInputValue` gives and `new Date()` reads.
   //
-  // Choosing a day gives it `defaultTime` until a time is said; taking the day
-  // away takes the time with it, since an hour of no day is nothing.
+  // Choosing a day gives it `defaultTime` until a time is said, or the next half
+  // hour where that has gone by today: a reminder for this morning would ring
+  // at once. Taking the day away takes the time with it, since an hour of no
+  // day is nothing.
 
+  import { toLocalInputValue } from '../../lib/format'
+  import { pad2, todayIso } from '../../lib/time'
   import DateField from './DateField.svelte'
   import TimeField from './TimeField.svelte'
 
@@ -41,6 +45,15 @@
   const day = $derived((value ?? '').slice(0, 10))
   const time = $derived((value ?? '').slice(11, 16))
 
+  /** The time a day starts out with. */
+  function firstTime(iso: string): string {
+    const now = toLocalInputValue(new Date()).slice(11, 16)
+    if (iso !== todayIso() || defaultTime > now) return defaultTime
+    const half = Math.ceil((Number(now.slice(0, 2)) * 60 + Number(now.slice(3)) + 1) / 30) * 30
+    if (half >= 24 * 60) return '23:59'
+    return `${pad2(Math.floor(half / 60))}:${pad2(half % 60)}`
+  }
+
   function set(next: string) {
     if (next === (value ?? '')) return
     value = next
@@ -59,7 +72,7 @@
     min={min?.slice(0, 10)}
     max={max?.slice(0, 10)}
     value={day}
-    onchange={(iso) => set(iso ? `${iso}T${time || defaultTime}` : '')}
+    onchange={(iso: string) => set(iso ? `${iso}T${time || firstTime(iso)}` : '')}
   />
   <TimeField
     class={kind}

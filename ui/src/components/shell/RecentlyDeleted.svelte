@@ -69,6 +69,14 @@
 
   const shown = $derived(kinds ? store.items.filter((t) => kinds.includes(t.kind)) : store.items)
 
+  /** How many are waiting, then how long they wait. Nothing to count is said
+   *  by the empty list. */
+  const note = $derived(
+    [store.loaded && shown.length > 0 ? `${plural(shown.length, 'item')}.` : '', hint]
+      .filter(Boolean)
+      .join(' ') || undefined,
+  )
+
   /** The change kind that reloads what a kind of record belongs to. */
   function changeKindOf(kind: TrashKind): ChangeKind | null {
     const name: string = kind === 'lab' ? 'labResult' : kind === 'writingAssist' ? 'note' : kind
@@ -169,7 +177,7 @@
 {#if sheet}
   <Sheet {title} size="medium" onclose={() => onclose?.()}>
     <div class="in-sheet">
-      {#if hint}<p class="set-note">{hint}</p>{/if}
+      {#if note}<p class="set-note">{note}</p>{/if}
       {@render list()}
     </div>
   </Sheet>
@@ -177,7 +185,7 @@
   <!-- Settings draws the page's own title and what it is for above this. -->
   <SettingsSection
     title="Deleted items"
-    note={hint}
+    {note}
     aside={canEmpty && shown.length > 0 ? emptyButton : undefined}
     plain
   >

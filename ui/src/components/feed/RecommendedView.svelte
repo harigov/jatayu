@@ -88,6 +88,9 @@
     return [...bylineParts(rec.story, name), relativeTime(rec.story.publishedAt)].join(' · ')
   }
 
+  /** -1 to 1 as a percentage: 50 is "neither". */
+  const match = (score: number) => Math.round(Math.min(1, Math.max(0, (score + 1) / 2)) * 100)
+
   // How many reasons a row has room to show; the rest are counted.
   const REASONS = 1
 
@@ -301,7 +304,14 @@
         <div class="line1">
           <span class="title">{storyTitle(rec)}</span>
         </div>
-        <div class="meta">{meta(rec)}</div>
+        <div class="meta">
+          <span class="byline">{meta(rec)}</span>
+          {#if rec.score !== null && rec.score !== undefined}
+            <span class="match" title="How well this story matches your interests"
+              >· {match(rec.score)}% match</span
+            >
+          {/if}
+        </div>
         {#if story.media}
           <div class="facts">
             {#if length}<span>{formatDuration(length)}</span>{/if}
@@ -498,11 +508,20 @@
     font-weight: 600;
   }
   .meta {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: flex;
+    gap: var(--sp-1);
     white-space: nowrap;
     font-size: var(--text-sm);
     color: var(--fg-subtle);
+  }
+  /* The byline gives way, so the match is always read. */
+  .byline {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .match {
+    flex: none;
   }
   .facts {
     display: flex;

@@ -109,12 +109,12 @@
     review: 'In numbers',
     week: 'Day by day',
     schedule: 'Timeline',
-    people: 'People',
-    tasks: 'Tasks',
-    mail: 'Mail',
-    weather: 'Weather',
-    goals: 'Goals',
-    occasions: 'Occasions',
+    people: 'Who you’re meeting',
+    tasks: 'The list',
+    mail: 'Waiting mail',
+    weather: 'Forecast',
+    goals: 'Where they stand',
+    occasions: 'Dates coming up',
     reading: 'Stories',
   }
 
@@ -705,7 +705,7 @@
               {#if (section === 'schedule' || section === 'week') && weatherUnderDay}
                 <!-- The forecast has no part of its own now: it goes under the day. -->
                 <details class="fold figure-fold wide">
-                  <summary>Weather</summary>
+                  <summary>{FOLD_NAMES.weather}</summary>
                   <div class="figure"><BriefFigure section="weather" {digest} /></div>
                 </details>
               {/if}
@@ -1026,6 +1026,14 @@
     line-height: 1.4;
     cursor: pointer;
     list-style: none;
+  }
+  /* The part spaces its own folds: no margin under one, and one after a
+     closed one sits close, as two lines of a list. */
+  .part > .fold.figure-fold {
+    margin-bottom: 0;
+  }
+  .part > .figure-fold:not([open]) + .figure-fold {
+    margin-top: calc(var(--sp-1) - var(--sp-4));
   }
   .fold > summary::-webkit-details-marker {
     display: none;

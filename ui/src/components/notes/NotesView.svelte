@@ -53,6 +53,7 @@
   import Suggestions from '../ui/Suggestions.svelte'
 
   let editor = $state<TipTapEditor | null>(null)
+  let rich = $state<{ insertDroppedFiles: (files: File[]) => void } | null>(null)
   let words = $state(0)
   let dropping = $state(false)
   let storing = $state<string | null>(null)
@@ -354,6 +355,19 @@
     editor?.commands.focus('start')
   }
 
+  /** A file let go of in the empty room around the writing goes in at its
+   *  end, as one dropped on the writing does. Left alone, the browser may
+   *  open the file in place of the app. */
+  function onDrop(e: DragEvent) {
+    dropping = false
+    const files = Array.from(e.dataTransfer?.files ?? [])
+    // The editor took it already.
+    if (e.defaultPrevented || !files.length) return
+    e.preventDefault()
+    writeAtEnd()
+    rich?.insertDroppedFiles(files)
+  }
+
   function onDragOver(e: DragEvent) {
     if (e.dataTransfer?.types.includes('Files')) {
       e.preventDefault()
@@ -388,7 +402,7 @@
     class:dropping
     ondragover={onDragOver}
     ondragleave={() => (dropping = false)}
-    ondrop={() => (dropping = false)}
+    ondrop={onDrop}
     role="region"
     aria-label="Note editor"
   >
@@ -542,6 +556,7 @@
           {/if}
 
           <RichText
+            bind:this={rich}
             oneditor={(ed: TipTapEditor | null) => (editor = ed)}
             docId={note.id}
             doc={() => notes.open?.body}

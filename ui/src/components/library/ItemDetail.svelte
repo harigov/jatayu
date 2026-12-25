@@ -29,6 +29,9 @@
   import { coverRatio, library } from '../../lib/library/library.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import { asMenuItem, type TopBarAction } from '../../lib/ui/topbar'
+  import { offer } from '../../lib/ui/offers'
+  import { fitTitle } from '../../lib/editor/fit-title'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
@@ -295,11 +298,36 @@
 
   // ── what can be done with it ─────────────────────────────────────────
   //
-  // The main one is moving the item along: a thing not yet started is
-  // started, one that is under way is finished. The chevron has the five
-  // statuses, in this shelf’s words, as the Status row below does.
+  // With a book or a document to open, the main one is Read. Otherwise it is
+  // moving the item along: a thing not yet started is started, one that is
+  // under way is finished, and the chevron has the five statuses, in this
+  // shelf’s words, as the Status row below does.
 
+  /** Not a person, who is caught up with, nor what is there to be played. */
+  const reads = $derived(!!readingFile && !person && !playsFirst)
   const nextStatus = $derived<ItemStatus>(item.status === 'active' ? 'done' : 'active')
+  // A person is neither started nor finished: what one opens a contact to
+  // do is to say they have been in touch.
+  const statusAction = $derived<TopBarAction>(
+    person
+      ? {
+          id: 'status',
+          label: 'Mark as caught up',
+          word: 'Caught up',
+          icon: 'tick',
+          run: () => void library.addLog(item.id, 'contact'),
+        }
+      : {
+          id: 'status',
+          label: `Mark as ${library.label(kind, nextStatus)}`,
+          word: nextStatus === 'done' ? 'Finish' : 'Start',
+          icon: nextStatus === 'done' ? 'tick' : 'flag',
+          run: () => void library.setStatus(item.id, nextStatus),
+        },
+  )
+  // Behind Read it is a row of the ⋯, which the pane does not offer to the
+  // keys, so it is offered from here.
+  $effect(() => offer(() => [reads && statusAction]))
   const playingNow = $derived(
     playingFile ? player.isPlaying({ type: 'file', id: playingFile.id }) : false,
   )
@@ -316,37 +344,27 @@
           run: playIt,
         }
       : null,
-    // A person is neither started nor finished: what one opens a contact to
-    // do is to say they have been in touch.
-    main: person
-      ? {
-          id: 'status',
-          label: 'Mark as caught up',
-          word: 'Caught up',
-          icon: 'tick',
-          run: () => void library.addLog(item.id, 'contact'),
-        }
-      : {
-          id: 'status',
-          label: `Mark as ${library.label(kind, nextStatus)}`,
-          word: nextStatus === 'done' ? 'Finish' : 'Start',
-          icon: nextStatus === 'done' ? 'tick' : 'flag',
-          run: () => void library.setStatus(item.id, nextStatus),
-        },
-    variants: (): MenuItem[] =>
-      ITEM_STATUSES.map((status) => ({
-        label: library.label(kind, status),
-        checked: item.status === status,
-        run: () => void library.setStatus(item.id, status),
-      })),
+    main: reads
+      ? { id: 'read', label: 'Read', word: 'Read', icon: 'book', run: () => read() }
+      : statusAction,
+    variants: reads
+      ? undefined
+      : (): MenuItem[] =>
+          ITEM_STATUSES.map((status) => ({
+            label: library.label(kind, status),
+            checked: item.status === status,
+            run: () => void library.setStatus(item.id, status),
+          })),
+    more: reads ? () => [asMenuItem(statusAction, 'library')] : undefined,
     voice: askByVoice(),
     actions: [
-      !!readingFile && {
-        id: 'read',
-        label: 'Read',
-        icon: 'book',
-        run: () => read(),
-      },
+      !!readingFile &&
+        !reads && {
+          id: 'read',
+          label: 'Read',
+          icon: 'book',
+          run: () => read(),
+        },
       {
         id: 'favourite',
         label: item.favourite ? 'Remove from favorites' : 'Add to favorites',
@@ -1265,6 +1283,7 @@
                   <!-- A box that grows, so a long note wraps and is read
                        whole. It is still one line of writing: Enter ends it. -->
                   <textarea
+                    use:fitTitle={entry.note}
                     class="log-note"
                     rows="1"
                     aria-label="Note"

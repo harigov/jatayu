@@ -303,6 +303,9 @@
       // First, in the press itself: an iPhone's webview refuses a clipboard
       // write made after the handler has returned.
       await navigator.clipboard.writeText(text)
+      // A phone copies from a menu, which is gone: there is no button left to
+      // show that it worked.
+      if (phone.on) notify.success('Addresses copied', { key: 'mail-copy-address' })
       copied = key
       if (copyTimer) clearTimeout(copyTimer)
       copyTimer = setTimeout(() => {

@@ -302,6 +302,8 @@ for (const [raw, name] of [
   ['UBER *TRIP', 'Uber Trip'],
   ['SHELL OIL 57392', 'Shell Oil'],
   ['SPOTIFY USA', 'Spotify'],
+  ['TOYS R US', 'Toys R Us'],
+  ['STARBUCKS SEATTLE WA US', 'Starbucks Seattle Wa'],
   ['ATM WITHDRAWAL', 'ATM Withdrawal'],
   ["LUCIA'S TRATTORIA", "Lucia's Trattoria"],
   ['Haircut', 'Haircut'],

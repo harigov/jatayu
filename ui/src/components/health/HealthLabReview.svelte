@@ -25,6 +25,7 @@
   import { plural } from '../../lib/format'
   import type { HealthDocument, LabFlag, LabResult } from '../../lib/types'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import { todayIso } from '../../lib/time'
   import DateField from '../ui/DateField.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -306,7 +307,7 @@
           </label>
           <div class="f">
             <span>Collected</span>
-            <DateField bind:value={row.collected} required label="Collected" />
+            <DateField bind:value={row.collected} max={todayIso()} required label="Collected" />
           </div>
           <label class="f wider">
             <span>Test code</span>

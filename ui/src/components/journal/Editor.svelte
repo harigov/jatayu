@@ -38,6 +38,9 @@
   import Suggestions from '../ui/Suggestions.svelte'
 
   let editor = $state<TipTapEditor | null>(null)
+  let rich = $state<{ insertDroppedFiles: (files: File[]) => void } | null>(null)
+  /** Whether the press under way began in the empty room, not in the writing. */
+  let pressedBlank = false
   let words = $state(0)
   let dropping = $state(false)
   /** The file being written to the vault, if any. See `RichText`. */
@@ -65,6 +68,12 @@
     const { state, view } = editor
     view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)))
     view.focus()
+  }
+
+  /** Is this on the empty paper itself, not on anything written there? */
+  function onBlank(e: Event): boolean {
+    const at = e.target as HTMLElement
+    return at === e.currentTarget || at.classList.contains('page')
   }
 
   const paneSpec = $derived<ActionPaneSpec>({
@@ -283,6 +292,19 @@
     editor?.commands.focus('start')
   }
 
+  /** A file let go of in the empty room around the writing goes in at its
+   *  end, as one dropped on the writing does. Left alone, the browser may
+   *  open the file in place of the app. */
+  function onDrop(e: DragEvent) {
+    dropping = false
+    const files = Array.from(e.dataTransfer?.files ?? [])
+    // The editor took it already.
+    if (e.defaultPrevented || !files.length) return
+    e.preventDefault()
+    writeAtEnd()
+    rich?.insertDroppedFiles(files)
+  }
+
   function onDragOver(e: DragEvent) {
     if (e.dataTransfer?.types.includes('Files')) {
       e.preventDefault()
@@ -306,7 +328,7 @@
     class:dropping
     ondragover={onDragOver}
     ondragleave={() => (dropping = false)}
-    ondrop={() => (dropping = false)}
+    ondrop={onDrop}
     role="region"
     aria-label="Entry editor"
   >
@@ -320,13 +342,20 @@
       />
 
       <!-- A press in the empty room below the page lands at the end of the
-           writing, as it would on paper. -->
+           writing, as it would on paper. Only one that began there: a drag
+           that selects text and ends out here keeps its selection. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div
         class="scroll canvas"
+        onpointerdown={(e) => {
+          pressedBlank = e.button === 0 && onBlank(e)
+          // The empty room takes no selection of its own, so an old one would
+          // outlast the press and read as a new one below.
+          if (pressedBlank) window.getSelection()?.removeAllRanges()
+        }}
         onclick={(e) => {
-          const at = e.target as HTMLElement
-          if (at === e.currentTarget || at.classList.contains('page')) writeAtEnd()
+          if (pressedBlank && onBlank(e) && window.getSelection()?.isCollapsed !== false)
+            writeAtEnd()
         }}
       >
         <div class="page">
@@ -374,6 +403,7 @@
 
           <div class="body">
             <RichText
+              bind:this={rich}
               oneditor={(ed: TipTapEditor | null) => (editor = ed)}
               docId={entry.id}
               doc={() => app.entry?.body}

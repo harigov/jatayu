@@ -810,13 +810,15 @@
       : null,
   )
 
+  /** Actions the viewer's panel has another place for. */
+  const elsewhere = ['favourite', 'move', 'rename', 'open', 'share', 'export', 'tag', 'album']
   /** What the viewer's panel draws as buttons: all but what its own dock,
-   *  its name field or its being open already do. */
+   *  its fields or its being open already do. Its albums and tags are fields
+   *  there too, and a dialog asked from a button would open under the viewer. */
   const viewerActions = $derived(
     kit
       ? [...kit.actions, ...kit.more, kit.main.id === 'read' && kit.main].filter(
-          (a): a is TopBarAction =>
-            !!a && !['favourite', 'move', 'rename', 'open', 'share', 'export'].includes(a.id),
+          (a): a is TopBarAction => !!a && !elsewhere.includes(a.id),
         )
       : [],
   )
@@ -1177,7 +1179,16 @@
                     autocomplete="off"
                     spellcheck="false"
                   />
-                  <select class="field small ptype" bind:value={newType} aria-label="Type">
+                  <select
+                    class="field small ptype"
+                    bind:value={newType}
+                    aria-label="Type"
+                    onchange={(e) => {
+                      // What was typed for the old type must not come along unseen.
+                      const type = e.currentTarget.value as PropValue['type']
+                      if (type === 'bool' || !propFromText(type, newText)) newText = ''
+                    }}
+                  >
                     {#each PROP_TYPES as t (t.id)}
                       <option value={t.id}>{t.label}</option>
                     {/each}
@@ -1195,7 +1206,8 @@
                     class="field small"
                     type={newType === 'number' ? 'number' : 'text'}
                     step={newType === 'number' ? 'any' : undefined}
-                    bind:value={newText}
+                    value={newText}
+                    oninput={(e) => (newText = e.currentTarget.value)}
                     placeholder={newType === 'list' ? 'a, b, c' : 'Value'}
                     aria-label="Property value"
                     autocomplete="off"

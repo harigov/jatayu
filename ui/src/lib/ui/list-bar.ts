@@ -22,8 +22,11 @@ export interface ListBarView {
   icon?: IconName
   /** How many are under it. A string is drawn as it is ("99+"). */
   count?: number | string
-  /** The count in the accent: something under it is new. */
+  /** The count in the accent: something under it is new. With no count, a
+   *  dot on a view that is not open. */
   fresh?: boolean
+  /** Said on hover and to a screen reader in place of the label. */
+  title?: string
   /** Something for this view is being made (a brief being written). */
   busy?: boolean
   /** A colour of its own, as a dot before the label: a shelf's. */

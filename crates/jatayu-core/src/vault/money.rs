@@ -33,6 +33,7 @@ use crate::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, TxnId};
 use crate::money::recurring::{self, Recurring};
 use crate::money::report::{self, CashFlowMonth, MonthSummary, NetWorthPoint};
 use crate::money::stocks::{self, PortfolioPoint};
+use crate::money::text::spelt_out;
 use crate::money::{
     AccessToken, AccountKind, BANK_LINK_SECRET_OWNER_KIND, BalanceSnapshot, BankAccount, BankLink,
     CategorizedBy, CategoryKind, CurrencySum, ImportReport, ImportedTxn, LinkState, LinkSummary,
@@ -492,9 +493,12 @@ impl Vault {
                     return false;
                 }
                 text.is_empty()
-                    || [t.shown_payee(), t.description.as_str(), t.note.as_str()]
-                        .iter()
-                        .any(|field| field.to_lowercase().contains(&text))
+                    || [t.shown_payee(), t.description.as_str(), t.note.as_str()].iter().any(
+                        |field| {
+                            let field = field.to_lowercase();
+                            field.contains(&text) || spelt_out(&field).contains(&text)
+                        },
+                    )
             });
             txns.sort_by(newest_first);
             Ok(page(txns, query))

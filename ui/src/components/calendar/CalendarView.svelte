@@ -353,6 +353,7 @@
 
   <div
     class="side"
+    class:over={!phone.on && opened && unfolded}
     class:folded={!sideShown}
     inert={!sideShown}
     aria-hidden={!sideShown ? 'true' : undefined}
@@ -418,13 +419,16 @@
   .over {
     flex: none;
   }
-  /* A narrow window has no room for both: the pane lies over the grid, under
-     the title row, and the grid stays as it was. */
+  /* A narrow window has no room for both: what is opened lies over the grid,
+     under the title row, and the grid stays as it was. The list of what is
+     not scheduled stays beside it: its tasks are dragged onto days, and a
+     day under the pane could not be reached. `over` waits for the pointer as
+     `unfolded` does, so the grid does not move under a drag. */
   @media (max-width: 1279px) {
     :global(:root:not([data-phone])) .cal {
       position: relative;
     }
-    :global(:root:not([data-phone])) .side {
+    :global(:root:not([data-phone])) .side.over {
       position: absolute;
       top: var(--cal-bar, var(--header-h));
       right: 0;
@@ -433,9 +437,6 @@
       max-width: calc(100% - var(--sp-8));
       background: var(--bg-panel);
       box-shadow: var(--shadow-lg);
-    }
-    :global(:root:not([data-phone])) .side.folded {
-      display: none;
     }
   }
 

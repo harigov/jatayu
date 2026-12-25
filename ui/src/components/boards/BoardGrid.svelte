@@ -172,6 +172,21 @@
 
   const asideUnder = $derived(!!cards[0] && spanOf(cards[0]) >= columns)
 
+  /**
+   * What the grid draws, the aside among the cards: one keyed list, so that
+   * changing its place moves it rather than making it again, which would shut
+   * whatever it had open.
+   */
+  const entries = $derived.by(() => {
+    const list: { key: string; card: Widget | null; i: number }[] = cards.map((card, i) => ({
+      key: card.id,
+      card,
+      i,
+    }))
+    if (aside) list.splice(asideUnder ? 1 : 0, 0, { key: 'aside:', card: null, i: -1 })
+    return list
+  })
+
   /** The page itself, where there is no card under the pointer. */
   function pageMenu(): MenuItem[] {
     return tidyMenu([
@@ -284,52 +299,61 @@
         data-board={board.id}
         data-adding={adding}
       >
-        {#if aside && !asideUnder}<div class="aside">{@render aside()}</div>{/if}
-        {#each cards as w, i (w.id)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div
-            class="slot"
-            style="--span: {spanOf(w)}"
-            draggable={board.editing && !phone.on}
-            ondragstart={(e) => onDragStart(e, w.id)}
-            ondragend={() => {
-              dragging = null
-              over = null
-            }}
-            ondragover={(e) => onDragOver(e, w.id)}
-            ondragleave={() => {
-              if (over === w.id) over = null
-            }}
-            ondrop={(e) => {
-              e.stopPropagation()
-              onDrop(w.id)
-            }}
-          >
-            <WidgetCard
-              widget={w}
-              {board}
-              move={moveVisible}
-              index={i}
-              count={cards.length}
-              dragOver={over === w.id}
-              onedit={() => write(w.subject)}
+        {#each entries as { key, card: w, i } (key)}
+          {#if w}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="slot"
+              style="--span: {spanOf(w)}"
+              draggable={board.editing && !phone.on}
+              ondragstart={(e) => onDragStart(e, w.id)}
+              ondragend={() => {
+                dragging = null
+                over = null
+              }}
+              ondragover={(e) => onDragOver(e, w.id)}
+              ondragleave={() => {
+                if (over === w.id) over = null
+              }}
+              ondrop={(e) => {
+                e.stopPropagation()
+                onDrop(w.id)
+              }}
             >
-              <PanelBody widget={w} {board} />
-            </WidgetCard>
-            {#if placing}
-              <!-- Over the card rather than between cards: a gap in a grid is a
-                   sliver nobody can hit, and a card is a target. -->
-              <button
-                class="target"
-                aria-label="Put {cardName(placing)} before {cardName(w)}"
-                onclick={() => place(w.id)}
+              <WidgetCard
+                widget={w}
+                {board}
+                move={moveVisible}
+                index={i}
+                count={cards.length}
+                dragOver={over === w.id}
+                onedit={() => write(w.subject)}
               >
-                <span><Icon name="plus" size={14} /> Put it here</span>
-              </button>
-            {/if}
-          </div>
-          {#if aside && asideUnder && i === 0}
-            <div class="aside">{@render aside()}</div>
+                <PanelBody widget={w} {board} />
+              </WidgetCard>
+              {#if placing}
+                <!-- Over the card rather than between cards: a gap in a grid is a
+                     sliver nobody can hit, and a card is a target. -->
+                <button
+                  class="target"
+                  aria-label="Put {cardName(placing)} before {cardName(w)}"
+                  onclick={() => place(w.id)}
+                >
+                  <span><Icon name="plus" size={14} /> Put it here</span>
+                </button>
+              {/if}
+            </div>
+          {:else if aside}
+            <!-- Not a place to drop a card: kept from the page behind, which
+                 would move it to the end. -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="aside"
+              ondragover={(e) => e.stopPropagation()}
+              ondrop={(e) => e.stopPropagation()}
+            >
+              {@render aside()}
+            </div>
           {/if}
         {/each}
         {#if placing}

@@ -144,13 +144,6 @@ const longPress = async ({ settle }, locator) => {
 /** The thread's action pane, beside a pointer and on a phone alike. */
 const pane = (page) => page.getByRole('toolbar', { name: 'Actions for this conversation' })
 
-/** A button of the thread's pane, by its name: beside a pointer the name
- *  carries its key, "Archive (E)". */
-const named = (page, name) =>
-  pane(page)
-    .getByRole('button', { name: new RegExp(`^${name}( \\(|$)`) })
-    .first()
-
 /** An action on the open thread: its button in the pane, or else the row of
  *  the pane's ⋯ menu that holds the rest. */
 const action = async ({ page, settle }, name) => {
@@ -485,7 +478,7 @@ const scenarios = [
     name: 'snooze',
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Snooze…'))
+      await action(ctx, 'Snooze…')
       await ctx.settle()
     },
   },
@@ -493,7 +486,7 @@ const scenarios = [
     name: 'snooze-back',
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Snooze…'))
+      await action(ctx, 'Snooze…')
       await ctx.settle()
       await back(ctx.page)
       await ctx.settle()

@@ -212,7 +212,18 @@
   }
 </script>
 
-<div class="add">
+<!-- Escape from any control in the panel closes it, and goes no further; the
+     text field takes its own steps first. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="add"
+  onkeydown={(e) => {
+    if (e.key !== 'Escape' || menu.at) return
+    e.preventDefault()
+    e.stopPropagation()
+    onclose()
+  }}
+>
   <div class="line" class:busy>
     {#if choosable}
       <!-- The shelf, as a button, at the head of the line it decides. It is

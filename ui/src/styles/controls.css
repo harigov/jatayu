@@ -78,6 +78,44 @@ textarea {
   textarea {
     resize: none;
   }
+  /* A form's box starts as tall as its `rows` say. `:where`, so that a box
+     with a height of its own keeps it. */
+  textarea:where(.field[rows]) {
+    min-height: calc(var(--rows, 1) * 1lh + 2 * var(--sp-2));
+  }
+  textarea:where([rows='2']) {
+    --rows: 2;
+  }
+  textarea:where([rows='3']) {
+    --rows: 3;
+  }
+  textarea:where([rows='4']) {
+    --rows: 4;
+  }
+  textarea:where([rows='5']) {
+    --rows: 5;
+  }
+  textarea:where([rows='6']) {
+    --rows: 6;
+  }
+  textarea:where([rows='7']) {
+    --rows: 7;
+  }
+  textarea:where([rows='8']) {
+    --rows: 8;
+  }
+  textarea:where([rows='9']) {
+    --rows: 9;
+  }
+  textarea:where([rows='10']) {
+    --rows: 10;
+  }
+  textarea:where([rows='12']) {
+    --rows: 12;
+  }
+  textarea:where([rows='14']) {
+    --rows: 14;
+  }
 }
 textarea::-webkit-resizer {
   display: none;

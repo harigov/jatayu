@@ -328,7 +328,9 @@
               ><Icon name="star" size={12} filled /></span
             >{/if}
         </div>
-        {#if rowExcerpt(row.title, row.excerpt)}<div class="excerpt">{row.excerpt}</div>{/if}
+        {#if rowExcerpt(row.title, row.excerpt)}
+          <div class="excerpt">{rowExcerpt(row.title, row.excerpt)}</div>
+        {/if}
         {#if row.tags.length || row.place || row.plan}
           <div class="chips">
             {#if row.plan}

@@ -14,7 +14,7 @@
 // (see `check.mjs`): the desktop is compared screen for screen, and a
 // scenario that cannot reach the screen shows the app's home instead.
 
-import { back, barAction, menuRow, press, openSearch } from '../helpers.mjs'
+import { back, barAction, listAction, menuRow, press, openSearch } from '../helpers.mjs'
 
 /** The action pane: `scope` narrows it to one of the panes on screen by its
  *  label ("Actions for this note"). */
@@ -159,10 +159,9 @@ const pickFile =
     await ctx.settle()
   }
 
-/** Do something from the list bar: the top bar's button on a phone, the same
- *  button in the bar over the list on a desktop. */
-const bar = (page, id, label) =>
-  barAction(page, id, label, () => press(page.locator(`[data-action="${id}"]`).first()))
+/** Do something from the list bar: the top bar on a phone, the bar over the
+ *  list on a desktop; its button, or its row in the ⋯. */
+const bar = (page, id, label) => barAction(page, id, label, () => listAction(page, id, label))
 
 /** The list bar's sort menu. */
 const openSort = async ({ page, settle }) => {

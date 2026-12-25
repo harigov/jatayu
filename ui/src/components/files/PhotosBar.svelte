@@ -108,7 +108,24 @@
   // A phone has the same spec as its top bar, while no pictures are selected
   // (the Files toolbar's bar is the one shown then).
   inTopBar(() => (files.selection.length === 0 ? toTopBar(spec) : null))
+
+  /** The selection has a row of its own, over this one: see `picked` in
+   *  `FilesToolbar`. */
+  const covered = $derived(
+    !phone.on &&
+      files.selection.length > 0 &&
+      (files.selection.length > 1 || files.focused !== files.selection[0]),
+  )
 </script>
 
 <!-- A phone has these in its top bar: `PhotosView` and `FilesToolbar`. -->
-<ListBar {spec} />
+<!-- Under the selection's row nothing is to be pressed or tabbed to. -->
+<div class="bar" inert={covered || undefined}>
+  <ListBar {spec} />
+</div>
+
+<style>
+  .bar {
+    flex: none;
+  }
+</style>

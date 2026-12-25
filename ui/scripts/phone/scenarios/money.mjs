@@ -431,12 +431,8 @@ export default {
       name: 'accounts-rename',
       run: async (ctx) => {
         await goTo('Accounts')(ctx)
-        if (desktop()) {
-          await press(ctx.page.getByRole('button', { name: /^Rename / }).first())
-        } else {
-          await press(ctx.page.getByRole('button', { name: /^Actions for / }).first())
-          await menuRow(ctx.page, 'Rename')
-        }
+        await press(ctx.page.getByRole('button', { name: /^Actions for / }).first())
+        await menuRow(ctx.page, 'Rename')
         await ctx.settle()
       },
     },

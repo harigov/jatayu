@@ -35,6 +35,19 @@ for (const [said, iso] of [
 ])
   check(`"${said}"`, day(said), iso)
 
+// A day that can only be a past one: a birthday, when a sample was taken.
+for (const [said, iso] of [
+  ['nov 12', '2026-11-12'],
+  ['dec 4', '2025-12-04'],
+  ['4 dec', '2025-12-04'],
+  ['12/4', '2025-12-04'],
+  ['fri', '2026-11-20'],
+  ['yesterday', '2026-11-24'],
+  ['dec 4 2027', '2027-12-04'],
+  ['tomorrow', '2026-11-26'],
+])
+  check(`"${said}", at the latest today`, dateFromWords(said, TODAY, TODAY), iso)
+
 for (const [said, time] of [
   ['9', '09:00'],
   ['9:30', '09:30'],

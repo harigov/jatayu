@@ -84,6 +84,10 @@
         {overview.briefOpen ? 'Show less' : 'Read'}
       </button>
     </div>
+    <!-- A disabled button's tooltip is out of reach of touch and keys. -->
+    {#if !listening.available && !overview.briefOpen}
+      <p class="footnote unheard">You can’t listen in this window.</p>
+    {/if}
     {#if !overview.briefOpen}
       <!-- Which day, only when it is not this one: the page says today's. -->
       {#if b.day !== todayIso()}<p class="eyebrow brief-eyebrow">{briefDay(b.day)}</p>{/if}
@@ -204,5 +208,9 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
+  }
+  /* The column's own gap spaces it. */
+  .unheard {
+    margin: 0;
   }
 </style>

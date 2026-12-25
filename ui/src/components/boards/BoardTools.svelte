@@ -28,6 +28,9 @@
 {#if !phone.on}
   <div class="board-tools">
     {#if board.editing}
+      <!-- The ⋯ is away while arranging, and these pages have no other way
+           to add a card that can be seen. -->
+      <button class="btn btn-sm btn-outline" onclick={() => (adding = true)}>Add a card</button>
       <button class="btn btn-sm btn-outline" onclick={() => (board.editing = false)}>Done</button>
     {:else}
       <IconButton
