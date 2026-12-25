@@ -457,12 +457,19 @@ function start(wanted: SittingFrom, change: TodayChange | null): Sitting {
         : { type: 'saved', id: `saved-${wanted.id}` }
       : wanted
   const sitting = build(from)
+  const isClock = sitting.look === 'clock'
   const going = underWay().find(
     (s) =>
       JSON.stringify(s.from) === JSON.stringify(sitting.from) ||
-      (sitting.taskId !== undefined && s.taskId === sitting.taskId),
+      (sitting.taskId !== undefined &&
+        s.taskId === sitting.taskId &&
+        (s.look === 'clock') === isClock),
   )
   if (going) return going
+  // Time is spent on one thing: another clock stops this one.
+  for (const s of isClock ? underWay().filter((s) => s.look === 'clock') : []) {
+    press(s.id, [{ op: `stop-${s.id}`, at: sitting.startedAt, act: { type: 'finish' } }])
+  }
   if (change) {
     act(sitting, { op: 'start', at: sitting.startedAt, act: { type: 'change', change } })
     delete sitting.ops
@@ -505,7 +512,8 @@ function finish(sitting: Sitting): void {
   const ended = sitting.endedAt!
   logWorkout(sitting, ended)
   const task = tasks.find((t) => t.id === sitting.taskId)
-  if (task) {
+  // A clock on a task is time spent on it, which finishes nothing.
+  if (task && sitting.look !== 'clock') {
     task.status = 'done'
     task.completedAt = ended
     if (task.session) {

@@ -318,7 +318,12 @@ object Sittings {
       add(context.getString(R.string.jatayu_phone_sitting_more_rest), REQUEST_MORE, "more", seconds = 30)
       return
     }
-    if (main != null) add(main, REQUEST_MAIN, "done")
+    if (card.optString("kind") == "ask") {
+      // Its answer is written in the app. Done here would leave it blank.
+      if (main != null) builder.addAction(0, main, opening(context))
+    } else if (main != null) {
+      add(main, REQUEST_MAIN, "done")
+    }
     val reps = card.optInt("reps")
     if (!card.isNull("seconds")) {
       // Only a clock that is running can be given more.

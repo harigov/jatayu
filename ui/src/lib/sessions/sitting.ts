@@ -150,8 +150,14 @@ function apply(sitting: Sitting, stamped: StampedAct, at: string): boolean {
 
 function press(sitting: Sitting, pressed: Act, at: string): boolean {
   switch (pressed.type) {
-    case 'done':
-      return doDone(sitting, pressed.step, pressed.did, at)
+    case 'done': {
+      const done = doDone(sitting, pressed.step, pressed.did, at)
+      // A clock is one step, and to be done with it is to stop it.
+      if (done && sitting.look === 'clock' && sitting.current === undefined) {
+        end(sitting, 'finished', at)
+      }
+      return done
+    }
     case 'skip':
       return doSkip(sitting, pressed.step, at)
     case 'undo':
@@ -164,11 +170,11 @@ function press(sitting: Sitting, pressed: Act, at: string): boolean {
       return doJump(sitting, pressed.step, at)
     case 'more':
       return doMore(sitting, pressed.seconds, pressed.step, at)
-    case 'pause': {
-      const running = sitting.pausedAt === undefined
-      sitting.pausedAt ??= at
-      return running
-    }
+    case 'pause':
+      // With nothing left to do there is nothing to stop for.
+      if (sitting.pausedAt !== undefined || sitting.current === undefined) return false
+      sitting.pausedAt = at
+      return true
     case 'resume':
       return resume(sitting, at)
     case 'change':
@@ -190,12 +196,22 @@ function press(sitting: Sitting, pressed: Act, at: string): boolean {
   }
 }
 
+/** When it was over, as far as can be said at `at`: with nothing left to do,
+ *  when the last of it was done, however long after that Finish was pressed. */
+export function overAt(sitting: Sitting, at: number): number {
+  const work = sitting.steps.filter((s) => !isRest(s))
+  if (sitting.look === 'clock' || work.some(waiting)) return at
+  const last = Math.max(...work.map((s) => (s.at ? Date.parse(s.at) : -Infinity)))
+  return Number.isFinite(last) ? Math.min(last, at) : at
+}
+
 function end(sitting: Sitting, outcome: 'finished' | 'dropped', at: string) {
   resume(sitting, at)
+  const over = overAt(sitting, Date.parse(at))
   delete sitting.clock
   delete sitting.current
   sitting.outcome = outcome
-  sitting.endedAt = stamp(Math.max(Date.parse(at), Date.parse(sitting.startedAt)))
+  sitting.endedAt = stamp(Math.max(over, Date.parse(sitting.startedAt)))
   sitting.updatedAt = at
 }
 
@@ -355,12 +371,7 @@ function doJump(sitting: Sitting, id: number, at: string): boolean {
   return true
 }
 
-function doMore(
-  sitting: Sitting,
-  seconds: number,
-  step: number | undefined,
-  at: string,
-): boolean {
+function doMore(sitting: Sitting, seconds: number, step: number | undefined, at: string): boolean {
   if (step !== undefined && step !== sitting.current) return false
   const { clock } = sitting
   if (!clock) return false
@@ -521,12 +532,19 @@ export function change(sitting: Sitting, wanted: TodayChange, at: string): boole
   const stays = waiting(step) && (!isRest(step) || waiting(sitting.steps[here + 1]))
   if (!stays) {
     pickUp(sitting, at)
-  } else if (sitting.clock && step?.kind === 'do' && step.seconds !== undefined) {
-    // A step made shorter or longer while its clock runs.
-    sitting.clock.seconds = step.seconds
-    sitting.clock.endsAt = plus(sitting.clock.startedAt, step.seconds)
+  } else if (step && step.seconds !== steps.find((s) => s.id === step.id)?.seconds) {
+    // The minutes added to a clock are the clock's, and stay on it.
+    retime(sitting, step, at)
   }
   return true
+}
+
+/** The current step made shorter or longer, given a time or relieved of it. */
+function retime(sitting: Sitting, step: Step, at: string) {
+  if (step.seconds === undefined) delete sitting.clock
+  else if (sitting.clock) startClock(sitting, step.seconds, sitting.clock.startedAt)
+  // A set held for a time waits to be told.
+  else if (step.kind !== 'set') startClock(sitting, step.seconds, at)
 }
 
 const nextId = (items: { id: number }[]) => Math.max(0, ...items.map((i) => i.id)) + 1

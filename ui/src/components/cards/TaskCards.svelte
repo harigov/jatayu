@@ -5,7 +5,7 @@
   import { overview } from '../../lib/overview/overview.svelte'
   import { app } from '../../lib/state.svelte'
   import { todo } from '../../lib/todo/todo.svelte'
-  import { hasSteps, taskStart } from '../../lib/todo/start'
+  import { hasSteps, taskStart, type StartButton } from '../../lib/todo/start'
   import { sessions } from '../../lib/sessions/sessions.svelte'
   import { isOpen, type Task } from '../../lib/types'
   import { daysLate, lateLabel } from '../../lib/todo/tasklist'
@@ -43,14 +43,12 @@
   /** "Tasks for today", what slipped first. Ticked rows stay until the next load. */
   const todayRows = $derived(tasksForToday(overview.todayTasks, today))
 
-  /** Whether a row has something to go through, or is already under way. */
-  const startable = (task: Task) =>
-    isOpen(task.status) &&
-    (!!sessions.forTask(task.id) ||
-      hasSteps(
-        task,
-        overview.todayTasks.some((t) => t.parentId === task.id && isOpen(t.status)),
-      ))
+  /** Start, for a row with something to go through or already under way. */
+  function startOf(task: Task): StartButton | null {
+    const subtasks = overview.todayTasks.some((t) => t.parentId === task.id && isOpen(t.status))
+    const has = sessions.forTask(task.id) || hasSteps(task, subtasks)
+    return isOpen(task.status) && has ? taskStart(task, subtasks) : null
+  }
 
   async function openTask(id: string) {
     // Today's scope, which is where every one of these is listed: due today
@@ -101,6 +99,7 @@
       {#each todayRows.slice(0, listRows) as row (row.task.id)}
         {@const done = row.task.status === 'done'}
         {@const title = row.task.title.trim() || 'Untitled task'}
+        {@const start = startOf(row.task)}
         <li class="task-row" class:done>
           <button
             class="tick"
@@ -121,8 +120,7 @@
               <span class="dim">{formatClock(row.task.dueTime)}</span>
             {/if}
           </button>
-          {#if startable(row.task)}
-            {@const start = taskStart(row.task)}
+          {#if start}
             <button class="btn btn-sm start" onclick={start.run}>
               <Icon name="play" size={12} />
               {start.label}

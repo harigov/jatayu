@@ -34,7 +34,7 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [sessionsModule, stateModule, apiModule, typesModule],
+  modules: [sessionsModule, stateModule, apiModule, typesModule, pressModule],
   close,
 } = await load(
   [
@@ -42,11 +42,13 @@ const {
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
     '/src/lib/types.ts',
+    '/src/lib/sessions/press.ts',
   ],
   { svelte: true },
 )
 const { sessions } = sessionsModule
 const { app } = stateModule
+const { pillPress } = pressModule
 const { api } = apiModule
 const { VaultError } = typesModule
 
@@ -133,6 +135,40 @@ await sessions.refresh()
 assert.equal(sessions.front.rev, rev)
 assert.equal(sessions.front.name, 'Workout A')
 api.sessionsOverview = overview
+
+// ── what is entered goes with whichever Done is pressed ─────────────
+
+const asked = (kind) =>
+  sessions.front.steps.find((s) => s.id === sessions.front.current)?.kind === kind
+if (asked('rest')) sessions.done()
+const lifting = sessions.front.current
+sessions.enter({ did: { reps: 3 } })
+pillPress('done')
+assert.equal(sessions.front.steps.find((s) => s.id === lifting).did.reps, 3)
+assert.deepEqual(sessions.entered, { did: {}, answer: '' }, 'the next starts from what it asks')
+await until('sent', () => sessions.waiting === 0)
+const workout = sessions.front.id
+
+const line = { what: 'One line', ask: { to: 'journal' } }
+const weigh = { what: 'Weight', ask: { to: 'tracker', id: 'trk-weight' } }
+await sessions.start({ type: 'steps', name: 'Evening', steps: [line, weigh, { what: 'Bed' }] })
+const stepNow = () => sessions.front.steps.find((s) => s.id === sessions.front.current).what
+sessions.close()
+pillPress('done')
+assert.equal(stepNow(), 'One line', 'a question is not passed by unseen')
+assert.ok(sessions.expanded, 'it is shown instead')
+sessions.enter({ answer: ' A long walk. ' })
+sessions.close()
+pillPress('done')
+assert.equal(sessions.front.steps[0].did.text, 'A long walk.')
+sessions.enter({ answer: 'heavy' })
+sessions.done()
+assert.equal(stepNow(), 'Weight', 'not a number, and said so')
+sessions.enter({ answer: '72,5' })
+sessions.done()
+assert.equal(sessions.front.steps[1].did.value, 72.5)
+await sessions.drop()
+await until('thrown away', () => sessions.front?.id === workout)
 
 // ── the lock forgets what the vault held ────────────────────────────
 

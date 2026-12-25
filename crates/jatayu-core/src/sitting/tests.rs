@@ -287,7 +287,8 @@ fn undo_keeps_a_weight_chosen_for_today_since() {
     change.exercises[0].weight_kg = Some(60.0);
     hand.press(70, Act::Change { change });
     hand.press(80, Act::Undo);
-    let asked: Vec<_> = hand.sitting.steps[..5].iter().filter_map(|s| s.amount?.weight_kg).collect();
+    let asked: Vec<_> =
+        hand.sitting.steps[..5].iter().filter_map(|s| s.amount?.weight_kg).collect();
     assert_eq!(asked, [60.0; 3], "the one taken back is lighter too");
     assert!(hand.sitting.exercises[0].eased);
 }
@@ -330,14 +331,19 @@ fn a_press_that_does_nothing_leaves_a_pause_alone() {
 fn presses_that_come_after_it_was_ended_take_it_up_again() {
     let mut s = workout();
     s.end(Outcome::Closed, t(0));
-    let done = |op: &str, at: i64, step: u32| StampedAct::new(op, t(at), Act::Done { step, did: None });
+    let done =
+        |op: &str, at: i64, step: u32| StampedAct::new(op, t(at), Act::Done { step, did: None });
     assert!(!s.clone().act(&done("a", 4 * 3600, 1)), "another day");
     assert!(!s.clone().act(&done("a", 60, 99)));
     assert!(s.act(&done("a", 60, 1)));
     assert!(s.is_open() && s.ended_at.is_none());
     assert!(s.act(&done("b", 300, 3)));
     assert_eq!((s.done(), s.last_at), (2, t(300)));
-    assert!(s.act(&StampedAct::new("c", t(400), Act::Finish { effort: Some(7), felt: String::new() })));
+    assert!(s.act(&StampedAct::new(
+        "c",
+        t(400),
+        Act::Finish { effort: Some(7), felt: String::new() }
+    )));
     assert_eq!((s.outcome, s.ended_at), (Some(Outcome::Finished), Some(t(400))));
     assert!(!s.act(&done("d", 500, 5)), "somebody finished it");
 }
@@ -381,6 +387,53 @@ fn a_rest_can_be_made_longer_or_shorter() {
     assert_eq!((clock.ends_at, clock.seconds), (t(210), 210));
     assert!(hand.press(200, Act::More { seconds: -30, step: None }));
     assert_eq!(hand.at(), ("Squat", StepKind::Set, 2), "less than was left of it ends it");
+}
+
+#[test]
+fn minutes_added_to_a_clock_stay_on_it_when_the_rest_is_changed() {
+    let mut hand = Hand::on(wind_down());
+    hand.done(0);
+    let step = hand.sitting.current;
+    hand.press(10, Act::More { seconds: 60, step });
+    let mut change = as_it_is(&hand.sitting);
+    change.steps.pop();
+    assert!(hand.press(20, Act::Change { change: change.clone() }));
+    assert_eq!(hand.sitting.clock.unwrap().ends_at, t(360));
+    // Its own time changed, the clock is that; with none, there is no clock.
+    change.steps[0].seconds = Some(90);
+    hand.press(30, Act::Change { change: change.clone() });
+    assert_eq!(hand.sitting.clock.unwrap().ends_at, t(90));
+    change.steps[0].seconds = None;
+    hand.press(40, Act::Change { change });
+    assert_eq!((hand.sitting.current, hand.sitting.clock), (step, None));
+}
+
+#[test]
+fn with_everything_done_it_was_over_then() {
+    let mut hand = Hand::on(workout());
+    let mut at = 0;
+    while hand.sitting.current.is_some() {
+        at += 60;
+        hand.done(at);
+    }
+    assert!(!hand.press(at + 10, Act::Pause), "nothing is running");
+    assert_eq!(hand.sitting.seconds(t(at + 7200)), at);
+    hand.press(at + 7200, Act::Finish { effort: None, felt: String::new() });
+    assert_eq!(hand.sitting.ended_at, Some(t(at)));
+    // Left with something still to do, it went on until it was stopped.
+    let mut hand = Hand::on(workout());
+    hand.done(60);
+    hand.press(600, Act::Finish { effort: None, felt: String::new() });
+    assert_eq!(hand.sitting.ended_at, Some(t(600)));
+}
+
+#[test]
+fn done_with_a_clock_is_the_end_of_it() {
+    let mut hand =
+        Hand::on(begun("Letter", SessionLook::Clock, vec![one_step("Letter", "", None)]));
+    assert!(hand.done(1500));
+    assert_eq!(hand.sitting.outcome, Some(Outcome::Finished));
+    assert_eq!(hand.sitting.ended_at, Some(t(1500)));
 }
 
 #[test]
@@ -528,10 +581,7 @@ fn a_saved_list_is_checked() {
     list.check().unwrap();
     assert_eq!(list.name, "Wind down");
     let words: Vec<_> = list.steps.iter().map(|s| (s.what.as_str(), s.rest)).collect();
-    assert_eq!(
-        words,
-        [("Dim the lights", false), ("Rest", true), ("No time, so no rest", false)]
-    );
+    assert_eq!(words, [("Dim the lights", false), ("Rest", true), ("No time, so no rest", false)]);
     list.look = SessionLook::Workout;
     assert!(list.check().is_err(), "those are Health's");
 }
@@ -544,6 +594,8 @@ fn log(day: i64, weight: f64, reps: &[u32], eased: bool) -> Workout {
         "activity": "strength_training",
         "start": t(day * 86400),
         "end": t(day * 86400 + 3600),
+        "createdAt": t(0),
+        "updatedAt": t(0),
     }))
     .unwrap();
     workout.exercises = vec![ExerciseLog {
@@ -562,23 +614,14 @@ fn log(day: i64, weight: f64, reps: &[u32], eased: bool) -> Workout {
             })
             .collect(),
         note: String::new(),
-        plan: Some(ExercisePlan {
-            sets: 5,
-            reps: Some(5),
-            weight_kg: Some(weight),
-            eased,
-        }),
+        plan: Some(ExercisePlan { sets: 5, reps: Some(5), weight_kg: Some(weight), eased }),
     }];
     workout
 }
 
 fn next(planned: f64, workouts: &[Workout]) -> (Option<f64>, Option<WhyKind>) {
-    let planned = PlannedSets {
-        sets: 5,
-        reps: Some(5),
-        weight_kg: Some(planned),
-        ..PlannedSets::default()
-    };
+    let planned =
+        PlannedSets { sets: 5, reps: Some(5), weight_kg: Some(planned), ..PlannedSets::default() };
     let next = next_weight("Barbell_Squat", "Squat", &planned, Some(2.5), workouts);
     (next.weight_kg, next.why.map(|w| w.kind))
 }
@@ -785,7 +828,8 @@ fn cases() -> Vec<Case> {
         }),
         case("pauses and longer rests", workout(), |r| {
             r.done(10).act(20, Act::Pause).wait(9000).act(9010, Act::Resume);
-            r.act(9020, Act::More { seconds: 30, step: None }).act(9030, Act::More { seconds: -500, step: None });
+            r.act(9020, Act::More { seconds: 30, step: None })
+                .act(9030, Act::More { seconds: -500, step: None });
             r.act(9040, Act::Pause).act(9050, Act::Done { step: 3, did: None });
             r.act(9000, Act::Drop).act(9100, Act::Resume);
         }),
@@ -843,7 +887,8 @@ fn cases() -> Vec<Case> {
                 r.act(60, Act::Drop).act(60, Act::Done { step: 99, did: None });
                 r.act(60, Act::Done { step: 1, did: None });
                 r.act(300, Act::Done { step: 3, did: None });
-                r.act(400, Act::Finish { effort: Some(7), felt: String::new() }).act(410, Act::Undo);
+                r.act(400, Act::Finish { effort: Some(7), felt: String::new() })
+                    .act(410, Act::Undo);
             },
         ),
         case("focus, in rounds", focus(), |r| {
@@ -865,7 +910,24 @@ fn cases() -> Vec<Case> {
             r.done(30).act(40, Act::Done { step: 4, did: None });
             let words = Did { text: " Well. ".into(), ..Did::default() };
             r.act(50, Act::Done { step: 5, did: Some(words) });
+            r.act(60, Act::Pause).act(9000, Act::Finish { effort: None, felt: String::new() });
         }),
+        case("a clock given more, and the list changed", wind_down(), |r| {
+            r.done(0).act(10, Act::More { seconds: 60, step: None });
+            r.change(20, |c| {
+                c.steps.pop();
+            });
+            r.change(30, |c| c.steps[0].seconds = Some(90));
+            r.change(40, |c| c.steps[0].seconds = None);
+            r.change(50, |c| c.steps[0].seconds = Some(300));
+        }),
+        case(
+            "a clock on a letter",
+            begun("Letter", SessionLook::Clock, vec![one_step("Letter", "", None)]),
+            |r| {
+                r.act(10, Act::Pause).act(70, Act::Resume).done(1500).act(1600, Act::Undo);
+            },
+        ),
     ]
 }
 
@@ -877,8 +939,7 @@ fn a_press_to_a_line(cases: &[Case]) -> String {
     let cases: Vec<String> = cases
         .iter()
         .map(|case| {
-            let presses: Vec<String> =
-                case.presses.iter().map(json).collect();
+            let presses: Vec<String> = case.presses.iter().map(json).collect();
             format!(
                 "{{\"name\":{},\n\"start\":{},\n\"presses\":[\n{}\n]}}",
                 json(&case.name),
@@ -892,7 +953,8 @@ fn a_press_to_a_line(cases: &[Case]) -> String {
 
 #[test]
 fn the_fixture_the_interface_is_held_to_is_these_rules() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sittings.json");
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sittings.json");
     let now = cases();
     if std::env::var_os("UPDATE_SITTINGS").is_some() {
         std::fs::write(&path, a_press_to_a_line(&now)).unwrap();

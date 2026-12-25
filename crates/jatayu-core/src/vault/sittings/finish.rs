@@ -10,7 +10,7 @@
 use jiff::Timestamp;
 
 use super::super::Vault;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::health::training::{self, Measure};
 use crate::health::{Activity, ExerciseLog, ExercisePlan, OwnExercise, SetKind, WorkSet, Workout};
 use crate::id::{BlockId, EntryId, GoalId, WorkoutId};
@@ -34,8 +34,11 @@ impl Vault {
     /// Log what came of `sitting`, which has just ended, and mark it with what
     /// was made.
     pub(super) fn finish_sitting(&self, sitting: &mut Sitting) -> Result<()> {
-        let nothing = sitting.done() == 0 && !sitting.is_clock();
-        if sitting.outcome == Some(Outcome::Dropped) || nothing {
+        if sitting.outcome == Some(Outcome::Dropped) {
+            self.unlog(sitting);
+            return Ok(());
+        }
+        if sitting.done() == 0 && !sitting.is_clock() {
             return Ok(());
         }
         let ended = sitting.ended_at.unwrap_or(sitting.last_at);
@@ -63,6 +66,31 @@ impl Vault {
         }
         self.write_answers(sitting, ended);
         Ok(())
+    }
+
+    /// Take back what was logged of one that was ended for being left alone,
+    /// taken up again, and then thrown away. It is all in Recently deleted.
+    /// A watch's own record of the hour stays, without the sets.
+    fn unlog(&self, sitting: &mut Sitting) {
+        let told = |what: &str, result: Result<()>| match result {
+            Ok(()) | Err(Error::NotFound { .. }) => {}
+            Err(error) => tracing::warn!(%error, "taking back a session’s {what} failed"),
+        };
+        if let Some(id) = sitting.workout_id.take() {
+            let gone = self.with_health(|h| h.get_workout(id)).and_then(|held| {
+                if held.source_id.is_none() && held.external_id.is_empty() {
+                    return self.delete_workout(id);
+                }
+                self.save_workout(&Workout { exercises: Vec::new(), ..held }).map(|_| ())
+            });
+            told("workout", gone);
+        }
+        if let Some(id) = sitting.block_id.take() {
+            told("time on the calendar", self.delete_block(id));
+        }
+        if let Some(id) = sitting.entry_id.take() {
+            told("line in the journal", self.delete_entry(id));
+        }
     }
 
     /// The ids about to be written under, stored while the sitting is still
@@ -130,7 +158,7 @@ impl Vault {
 
     /// The id of an exercise neither the library nor they had: theirs from now
     /// on, so that its next weight can be found by it.
-    fn own_exercise(&self, name: &str, measure: Measure) -> String {
+    pub(in crate::vault) fn own_exercise(&self, name: &str, measure: Measure) -> String {
         let named = |e: &OwnExercise| e.name.trim().eq_ignore_ascii_case(name.trim());
         let kept = self.health_settings().ok().and_then(|s| s.exercises.into_iter().find(named));
         if let Some(own) = kept {
@@ -402,9 +430,8 @@ impl Vault {
             _ => BlockSubject::Adhoc,
         };
         let minutes = u32::try_from(minutes).unwrap_or(1);
-        let mut block =
-            TimeBlock::new(subject, sitting.started_at, minutes, &self.zone_name())
-                .of_kind(BlockKind::Actual);
+        let mut block = TimeBlock::new(subject, sitting.started_at, minutes, &self.zone_name())
+            .of_kind(BlockKind::Actual);
         block.id = *sitting.block_id.get_or_insert_with(BlockId::new);
         if subject == BlockSubject::Adhoc {
             block.title = sitting.name.clone();

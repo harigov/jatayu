@@ -4,18 +4,12 @@
 
   import { listening } from '../../lib/player/listen.svelte'
   import { player } from '../../lib/player/player.svelte'
-  import {
-    amountWords,
-    lookOf,
-    pillWords,
-    stepPlace,
-    stepTitle,
-  } from '../../lib/sessions/sessions'
+  import { amountWords, lookOf, pillWords, stepPlace, stepTitle } from '../../lib/sessions/sessions'
   import { sessions } from '../../lib/sessions/sessions.svelte'
   import type { Sitting } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import { PILL_LABELS, pillPress } from './press'
+  import { PILL_LABELS, pillPress } from '../../lib/sessions/press'
   import { weightUnit } from './unit'
 
   let { sitting }: { sitting: Sitting } = $props()
@@ -62,7 +56,11 @@
       onclick={() => void audio.toggle()}
     />
   {/if}
-  <button class="act" aria-label={PILL_LABELS[words.action]} onclick={() => pillPress(words.action)}>
+  <button
+    class="act"
+    aria-label={PILL_LABELS[words.action]}
+    onclick={() => pillPress(words.action)}
+  >
     {#if words.action === 'done'}
       <Icon name="tick" size={21} weight={2.4} />
     {:else}

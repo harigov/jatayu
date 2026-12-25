@@ -253,9 +253,7 @@ pub(crate) fn change_of_direct_call(name: &str) -> Option<(Kind, Op)> {
         "save_mail_category" | "delete_mail_category" => Some((Kind::Settings, Op::Updated)),
         "arrange_board" => Some((Kind::Board, Op::Updated)),
         "save_custom_card" => Some((Kind::CustomCard, Op::Updated)),
-        "start_session" | "session_step" | "change_session" => {
-            Some((Kind::Sitting, Op::Updated))
-        }
+        "start_session" | "session_step" | "change_session" => Some((Kind::Sitting, Op::Updated)),
         "save_session" => Some((Kind::SavedSession, Op::Updated)),
         "save_stock" => Some((Kind::Stock, Op::Updated)),
         "remove_stock" => Some((Kind::Stock, Op::Deleted)),

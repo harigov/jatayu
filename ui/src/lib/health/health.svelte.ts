@@ -52,10 +52,12 @@ import {
   ownExerciseInfo,
   rangeLabel as labelOfRange,
   rangeOf,
+  loggedExercise,
   recomputeSessionTimes,
   stepAnchor,
   toDisplay as convert,
   unitFor,
+  type LoggedExercise,
 } from './health'
 import { notify } from '../ui/notify.svelte'
 import { seen, type Seen, type Showing } from '../shell/onscreen'
@@ -1270,16 +1272,17 @@ class HealthState {
     })
   }
 
-  removeExerciseFromSession(exercise: string): Promise<Workout | null> {
+  removeExerciseFromSession(which: LoggedExercise): Promise<Workout | null> {
     return this.#enqueueSession((workout) => {
-      workout.exercises = (workout.exercises ?? []).filter((log) => log.exercise !== exercise)
+      const gone = loggedExercise(workout, which)
+      workout.exercises = (workout.exercises ?? []).filter((log) => log !== gone)
     })
   }
 
   /** Add a set to an exercise; without one given, copy the last set. */
-  addSetToSession(exercise: string, set?: WorkSet): Promise<Workout | null> {
+  addSetToSession(which: LoggedExercise, set?: WorkSet): Promise<Workout | null> {
     return this.#enqueueSession((workout) => {
-      const log = (workout.exercises ?? []).find((e) => e.exercise === exercise)
+      const log = loggedExercise(workout, which)
       if (!log) return
       log.sets ??= []
       const last = log.sets[log.sets.length - 1]
@@ -1290,12 +1293,12 @@ class HealthState {
   }
 
   updateSetInSession(
-    exercise: string,
+    which: LoggedExercise,
     index: number,
     patch: Partial<WorkSet>,
   ): Promise<Workout | null> {
     return this.#enqueueSession((workout) => {
-      const log = (workout.exercises ?? []).find((e) => e.exercise === exercise)
+      const log = loggedExercise(workout, which)
       const set = log?.sets[index]
       if (!log || !set) return
       log.sets[index] = { ...set, ...patch }
@@ -1305,26 +1308,26 @@ class HealthState {
   /** Tick a set off, or untick it. Ticking stamps `doneAt` at `at` (now by
    *  default), which moves the session's start and end. */
   setSetDone(
-    exercise: string,
+    which: LoggedExercise,
     index: number,
     done = true,
     at: Date = new Date(),
   ): Promise<Workout | null> {
-    return this.updateSetInSession(exercise, index, { doneAt: done ? at.toISOString() : null })
+    return this.updateSetInSession(which, index, { doneAt: done ? at.toISOString() : null })
   }
 
-  setSetWarmup(exercise: string, index: number, warmup: boolean): Promise<Workout | null> {
+  setSetWarmup(which: LoggedExercise, index: number, warmup: boolean): Promise<Workout | null> {
     return this.#enqueueSession((workout) => {
-      const set = (workout.exercises ?? []).find((e) => e.exercise === exercise)?.sets[index]
+      const set = loggedExercise(workout, which)?.sets[index]
       if (!set) return
       if (warmup) set.kind = 'warmup'
       else if (set.kind === 'warmup') set.kind = 'working'
     })
   }
 
-  removeSetFromSession(exercise: string, index: number): Promise<Workout | null> {
+  removeSetFromSession(which: LoggedExercise, index: number): Promise<Workout | null> {
     return this.#enqueueSession((workout) => {
-      const log = (workout.exercises ?? []).find((e) => e.exercise === exercise)
+      const log = loggedExercise(workout, which)
       if (!log || !log.sets[index]) return
       log.sets.splice(index, 1)
       if (log.sets.length === 0) {

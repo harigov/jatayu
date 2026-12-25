@@ -6,7 +6,7 @@
   import { lookOf, pillWords } from '../../lib/sessions/sessions'
   import { sessions } from '../../lib/sessions/sessions.svelte'
   import Icon from '../ui/Icon.svelte'
-  import { PILL_LABELS, pillPress } from './press'
+  import { PILL_LABELS, pillPress } from '../../lib/sessions/press'
   import { weightUnit } from './unit'
 
   const front = $derived(sessions.front)

@@ -287,11 +287,8 @@ impl Vault {
 
     fn blueprint_of_task(&self, task: Task, past: Past) -> Result<Blueprint> {
         let from = SittingFrom::Task { id: task.id };
-        let goal_id = task
-            .session
-            .as_ref()
-            .map(|s| s.goal_id)
-            .or(task.purpose.and_then(|p| p.goal_id()));
+        let goal_id =
+            task.session.as_ref().map(|s| s.goal_id).or(task.purpose.and_then(|p| p.goal_id()));
         let blueprint = |look, plan| Blueprint {
             name: task.title.trim().to_string(),
             look,

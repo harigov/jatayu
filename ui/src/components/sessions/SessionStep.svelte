@@ -56,29 +56,10 @@
       .at(-1),
   )
 
-  // What was typed or stepped to before Done, kept with the step it is for, so
-  // that the next one starts from what it asks for.
-  let entered = $state<{ step: number; did: Did; answer: string }>({
-    step: -1,
-    did: {},
-    answer: '',
-  })
-  const did = $derived(entered.step === step.id ? entered.did : {})
-  const answer = $derived(entered.step === step.id ? entered.answer : '')
-  const amount = $derived({ ...step.amount, ...did })
+  const answer = $derived(sessions.entered.answer)
+  const amount = $derived({ ...step.amount, ...sessions.entered.did })
 
-  function enter(more: Did) {
-    entered = { step: step.id, did: { ...did, ...more }, answer }
-  }
-
-  function done() {
-    if (step.kind !== 'ask') return sessions.done(Object.keys(did).length ? did : undefined)
-    const text = answer.trim()
-    if (!text) return sessions.done()
-    if (step.ask?.to !== 'tracker') return sessions.done({ text })
-    const value = Number(text)
-    if (Number.isFinite(value)) sessions.done({ value })
-  }
+  const enter = (did: Did) => sessions.enter({ did })
 
   /** The set just made, being put right from the rest after it. */
   let fixing = $state<number | null>(null)
@@ -164,7 +145,7 @@
       <button class="btn btn-outline" onclick={() => sessions.togglePause()}>
         {sitting.pausedAt ? 'Carry on' : 'Pause'}
       </button>
-      <button class="btn btn-outline" onclick={done}>Done</button>
+      <button class="btn btn-outline" onclick={() => sessions.done()}>Done</button>
     </div>
   {:else}
     {#if step.kind === 'set'}
@@ -202,8 +183,8 @@
           inputmode="decimal"
           aria-label={step.what}
           value={answer}
-          oninput={(e) => (entered = { step: step.id, did, answer: e.currentTarget.value })}
-          onkeydown={(e) => e.key === 'Enter' && done()}
+          oninput={(e) => sessions.enter({ answer: e.currentTarget.value })}
+          onkeydown={(e) => e.key === 'Enter' && sessions.done()}
         />
       {:else}
         <textarea
@@ -211,13 +192,13 @@
           rows="4"
           aria-label={step.what}
           value={answer}
-          oninput={(e) => (entered = { step: step.id, did, answer: e.currentTarget.value })}
+          oninput={(e) => sessions.enter({ answer: e.currentTarget.value })}
         ></textarea>
       {/if}
     {:else}
       <div class="space"></div>
     {/if}
-    <button class="btn btn-primary wide main" onclick={done}>
+    <button class="btn btn-primary wide main" onclick={() => sessions.done()}>
       <Icon name="tick" size={18} weight={2.2} />Done
     </button>
   {/if}

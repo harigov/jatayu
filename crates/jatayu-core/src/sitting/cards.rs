@@ -50,6 +50,8 @@ pub struct SittingCard {
     pub seconds: Option<u32>,
     /// Whether the phone goes on by itself when `seconds` are up.
     pub moves_on: bool,
+    /// What the main button says. A question's opens the app, where the
+    /// answer is written, and does not end the step.
     pub button: String,
     /// The card Skip leads to; none when it leads past the last one.
     pub after_skip: Option<usize>,
@@ -99,7 +101,8 @@ pub fn cards(sitting: &Sitting, now: Timestamp, pounds: bool, hide: bool) -> Sit
         sitting: sitting.id,
         rev: sitting.rev,
         name: if hide { HIDDEN.to_string() } else { sitting.name.clone() },
-        look: sitting.look,
+        // Its picture and colour say as much as its name.
+        look: if hide { SessionLook::Other } else { sitting.look },
         started_at: sitting.started_at,
         paused_at,
         ends_at,
@@ -151,6 +154,8 @@ fn card(sitting: &Sitting, step: &Step, then: Option<&Step>, pounds: bool) -> Si
         moves_on: step.is_rest(),
         button: if step.is_rest() {
             "Skip rest"
+        } else if step.kind == StepKind::Ask {
+            "Answer"
         } else if timed {
             "Next step"
         } else {
@@ -271,7 +276,9 @@ fn lower_first(words: &str) -> String {
 mod tests {
     use jiff::SignedDuration;
 
-    use super::super::{Blueprint, Planned, PlannedSets, SavedStep, SittingFrom, steps_of};
+    use super::super::{
+        Blueprint, Planned, PlannedSets, SavedStep, SittingFrom, StepAsk, steps_of,
+    };
     use super::*;
     use crate::health::training::Measure;
 
@@ -367,9 +374,26 @@ mod tests {
     }
 
     #[test]
+    fn a_question_is_answered_in_the_app() {
+        let steps = [
+            SavedStep {
+                what: "One line in the journal".into(),
+                ask: Some(StepAsk::Journal),
+                ..SavedStep::default()
+            },
+            SavedStep { what: "Phone away".into(), ..SavedStep::default() },
+        ];
+        let made = cards(&begun("Wind down", steps_of(&steps, 1)), t(0), false, false);
+        let buttons: Vec<_> = made.cards.iter().map(|c| c.button.as_str()).collect();
+        assert_eq!(buttons, ["Answer", "Done"]);
+        assert_eq!(made.cards[0].after_skip, Some(1));
+    }
+
+    #[test]
     fn hidden_cards_say_nothing_of_the_session() {
         let made = cards(&workout(), t(0), false, true);
         assert_eq!(made.name, HIDDEN);
+        assert_eq!(made.look, SessionLook::Other);
         assert_eq!(made.cards[1].place, "Step 2 of 5");
         for card in &made.cards {
             assert_eq!(card.title, HIDDEN);

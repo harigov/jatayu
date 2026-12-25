@@ -66,6 +66,7 @@ import { panels } from '../ui/panels.svelte'
 import { GRADES } from '../practice/practice'
 import { practice } from '../practice/practice.svelte'
 import { reader } from '../reader/reader.svelte'
+import { pillPress } from '../sessions/press'
 import { sessions } from '../sessions/sessions.svelte'
 import { screentime } from '../screentime/screentime.svelte'
 import { files } from '../files/files.svelte'
@@ -777,7 +778,7 @@ export const ACTIONS: Row[] = [
     icon: 'tick',
     whileTyping: true,
     when: () => anywhere() && sessions.front?.current != null,
-    run: () => sessions.done(),
+    run: () => pillPress('done'),
   },
   {
     id: 'app:settings',

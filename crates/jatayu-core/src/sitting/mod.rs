@@ -39,9 +39,7 @@ use crate::id::{
 use crate::task::BlockSubject;
 
 pub use act::{Act, StampedAct};
-pub use build::{
-    Blueprint, Planned, PlannedSets, default_step_kg, measure_of, one_step, steps_of,
-};
+pub use build::{Blueprint, Planned, PlannedSets, default_step_kg, measure_of, one_step, steps_of};
 pub use cards::{SittingCard, SittingCards, cards};
 pub use change::{TodayChange, TodayExercise, TodayStep};
 pub use kits::{Kit, kit, kits, workout_kit_routines};
@@ -249,12 +247,20 @@ pub fn cut(text: &str, max: usize) -> String {
 pub enum SittingFrom {
     /// A task: a session of a goal's plan, one that starts something saved, one
     /// with subtasks, or just a task to put a clock on.
-    Task { id: TaskId },
-    Saved { id: SavedSessionId },
+    Task {
+        id: TaskId,
+    },
+    Saved {
+        id: SavedSessionId,
+    },
     /// One of Health's saved workouts, by its id there.
-    Workout { id: String },
+    Workout {
+        id: String,
+    },
     /// One of the ready-made lists ([`kits`]).
-    Kit { id: String },
+    Kit {
+        id: String,
+    },
     /// Only a clock, on a task, a project or nothing in particular. With
     /// `seconds` it counts down.
     Clock {
@@ -539,9 +545,18 @@ impl Sitting {
         self.look == SessionLook::Clock
     }
 
+    /// When it was over, as far as can be said at `at`: with nothing left to
+    /// do, when the last of it was done.
+    pub fn over_at(&self, at: Timestamp) -> Timestamp {
+        if self.is_clock() || self.work().any(Step::waiting) {
+            return at;
+        }
+        self.work().filter_map(|s| s.at).max().map_or(at, |last| last.min(at))
+    }
+
     /// How long it has gone on at `now`, pauses left out.
     pub fn seconds(&self, now: Timestamp) -> i64 {
-        let end = self.ended_at.or(self.paused_at).unwrap_or(now);
+        let end = self.ended_at.or(self.paused_at).unwrap_or_else(|| self.over_at(now));
         (end.as_second() - self.started_at.as_second() - i64::from(self.paused_seconds)).max(0)
     }
 

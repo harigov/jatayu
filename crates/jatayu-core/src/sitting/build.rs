@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use super::change::{MAX_SETS, resize};
 use super::{
-    Amount, Exercise, MAX_STEP_SECONDS, MAX_WHAT_CHARS, SavedStep, SessionLook, Sitting, SittingFrom, Step,
-    StepKind, Why, cut,
+    Amount, Exercise, MAX_STEP_SECONDS, MAX_WHAT_CHARS, SavedStep, SessionLook, Sitting,
+    SittingFrom, Step, StepKind, Why, cut,
 };
 use crate::health::training::{self, Measure};
 use crate::id::{GoalId, SittingId, TaskId};

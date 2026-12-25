@@ -90,6 +90,9 @@ class SessionsState {
   waiting = $state(0)
 
   #chosen = $state<SittingId | null>(null)
+  /** What was typed or stepped to before Done, with the step it is for, so
+   *  that the next one starts from what it asks for. */
+  #entered = $state.raw<{ sitting: SittingId; step: number; did: Did; answer: string } | null>(null)
   #soundOn = $state(globalThis.localStorage?.getItem(SOUND) !== 'off')
   /** What the vault last answered with, ended ones too until the next list. */
   #answered = new Map<SittingId, Sitting>()
@@ -219,9 +222,49 @@ class SessionsState {
     if (front) void this.#press(front, pressed)
   }
 
-  done(did?: Did): void {
-    const step = this.front?.current
-    if (step !== undefined) this.press({ type: 'done', step, ...(did ? { did } : {}) })
+  /** What is entered for the current step, and not yet part of it. */
+  get entered(): { did: Did; answer: string } {
+    const front = this.front
+    const held = this.#entered
+    return held && held.sitting === front?.id && held.step === front.current
+      ? held
+      : { did: {}, answer: '' }
+  }
+
+  enter(more: { did?: Did; answer?: string }): void {
+    const front = this.front
+    if (front?.current === undefined) return
+    const { did, answer } = this.entered
+    this.#entered = {
+      sitting: front.id,
+      step: front.current,
+      did: { ...did, ...more.did },
+      answer: more.answer ?? answer,
+    }
+  }
+
+  /** Whether the current step asks for an answer and has none yet. */
+  get unanswered(): boolean {
+    const front = this.front
+    const step = front?.steps.find((s) => s.id === front.current)
+    return step?.kind === 'ask' && !this.entered.answer.trim()
+  }
+
+  /** Done with the current step, with whatever was entered for it. */
+  done(): void {
+    const front = this.front
+    const step = front?.steps.find((s) => s.id === front.current)
+    if (!step) return
+    let { did } = this.entered
+    const text = this.entered.answer.trim()
+    if (step.kind === 'ask' && text) {
+      // The keypad of many countries has a comma and no point.
+      const value = Number(text.replace(',', '.'))
+      if (step.ask?.to !== 'tracker') did = { text }
+      else if (Number.isFinite(value)) did = { value }
+      else return void notify.warn('That isn’t a number', { body: 'Type a number, or skip this.' })
+    }
+    this.press({ type: 'done', step: step.id, ...(Object.keys(did).length > 0 ? { did } : {}) })
   }
 
   skip(): void {
@@ -354,9 +397,10 @@ class SessionsState {
     )
   }
 
-  /** The one under way that does this task. */
+  /** The one under way that does this task; or, with none, a clock on it. */
   forTask(id: TaskId): Sitting | null {
-    return this.open.find((s) => s.taskId === id) ?? null
+    const mine = this.open.filter((s) => s.taskId === id)
+    return mine.find((s) => s.look !== 'clock') ?? mine[0] ?? null
   }
 
   // ── loading ──────────────────────────────────────────────────────────
@@ -531,6 +575,7 @@ class SessionsState {
     this.#held = null
     this.#sending.clear()
     this.#chosen = null
+    this.#entered = null
     this.open = []
     this.overview = null
     this.ready = null

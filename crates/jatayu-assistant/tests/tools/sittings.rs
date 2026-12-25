@@ -95,18 +95,11 @@ fn a_saved_session_is_started_by_name_and_keeps_its_question() {
             "steps": [{ "what": "Dim the lights" }, { "what": "One line", "journal": true }],
         }),
     );
-    let err = call_err(
-        &v,
-        "save_session",
-        json!({ "name": "evening", "steps": [{ "what": "Read" }] }),
-    );
+    let err =
+        call_err(&v, "save_session", json!({ "name": "evening", "steps": [{ "what": "Read" }] }));
     assert!(err.contains(saved["id"].as_str().unwrap()), "{err}");
 
-    call(
-        &v,
-        "save_session",
-        json!({ "session": "Evening", "steps": [{ "what": "One line" }] }),
-    );
+    call(&v, "save_session", json!({ "session": "Evening", "steps": [{ "what": "One line" }] }));
     let kept = v.saved_sessions().unwrap();
     assert_eq!(kept[0].steps.len(), 1);
     assert!(kept[0].steps[0].ask.is_some());
@@ -140,4 +133,24 @@ fn a_workout_is_only_a_workout_without_health() {
     assert!(!listed.contains("Squat") && !listed.contains("Workout A"), "{listed}");
     assert!(run("session_step", json!({ "action": "done" })).is_err());
     assert!(run("start_session", json!({ "session": "Workout B" })).is_err());
+}
+
+/// The session tools go with tasks, but an answer goes in the journal.
+#[test]
+fn nothing_is_written_in_a_journal_that_is_not_shared() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let withheld = [Domain::Journals];
+    let without = ctx(&v).with_withheld(&withheld);
+    let run = |name: &str, args: Value| tools::dispatch(&without, name, &args);
+
+    let steps = json!([{ "what": "One line", "journal": true }]);
+    let err = run("start_session", json!({ "name": "Evening", "steps": steps })).unwrap_err();
+    assert!(err.to_string().contains("journal"), "{err}");
+    assert!(run("save_session", json!({ "name": "Evening", "steps": steps })).is_err());
+
+    // One of their own can be gone through, and not answered.
+    call(&v, "start_session", json!({ "name": "Evening", "steps": steps }));
+    assert!(run("session_step", json!({ "action": "done", "note": "Hello" })).is_err());
+    assert!(run("session_step", json!({ "action": "skip" })).is_ok());
 }

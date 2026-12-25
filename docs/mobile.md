@@ -783,10 +783,10 @@ or background pass. A press leaves the queue only when the vault has answered.
 Inside the app the strip over the bottom bar stands for the session
 (`SessionStrip.svelte`), and the pane takes the whole screen.
 
-| | Buttons on a set | On a rest | On a timed step |
-|---|---|---|---|
-| iPhone (iOS 17) | reps − and +, Done | +30 s, Skip rest | +1 min, Next step |
-| Android | Done, one rep fewer, Skip | Skip rest, +30 s | Next step, +1 min, Skip |
+| | Buttons on a set | On a rest | On a timed step | On a question |
+|---|---|---|---|---|
+| iPhone (iOS 17) | reps − and +, Done | +30 s, Skip rest | +1 min, Next step | Answer, which opens the app |
+| Android | Done, one rep fewer, Skip | Skip rest, +30 s | Next step, +1 min, Skip | Answer, which opens the app, and Skip |
 
 The end of a rest is the phone's own alarm: the card goes to the next step and
 says so aloud, unless the app is on screen. On an iPhone nothing can run then,
@@ -794,9 +794,9 @@ so the activity goes stale and draws the next card. Android rings it to the
 second because the app may set exact alarms (`USE_EXACT_ALARM`, and
 `SCHEDULE_EXACT_ALARM` up to Android 12), which reminders use too; Google Play
 allows that to apps with a calendar or timers, and asks which it is. The first
-session shown on a phone asks to send notifications, if nothing has yet. With "What notifications
-show" set to hide everything, a card says only "Session in progress" and
-"Step 3 of 15". An iPhone starts the activity only while the app is in front,
+session shown on a phone asks to send notifications, if nothing has yet. With
+"What notifications show" set to hide everything, a card says only "Session in
+progress" and "Step 3 of 15", with the picture of any session. An iPhone starts the activity only while the app is in front,
 and neither phone can be started on from the computer: that takes a push the
 relay does not carry. A phone's browser has none of this. The plugin's five
 commands are in [plans/phone.md](plans/phone.md).

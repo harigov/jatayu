@@ -464,9 +464,13 @@ pub struct Task {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum TaskStarts {
-    Saved { id: SavedSessionId },
+    Saved {
+        id: SavedSessionId,
+    },
     /// One of Health's saved workouts, by its id there.
-    Workout { id: String },
+    Workout {
+        id: String,
+    },
 }
 
 /// How many of the dates a task was put off from it keeps.

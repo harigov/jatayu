@@ -636,7 +636,10 @@ mod tests {
         ] });
         let out = parse_steps(&answer, &list());
         assert_eq!(out.len(), 2);
-        assert_eq!((out[0].id, out[0].how.as_str(), out[0].seconds), (Some(2), "Slowly", Some(120)));
+        assert_eq!(
+            (out[0].id, out[0].how.as_str(), out[0].seconds),
+            (Some(2), "Slowly", Some(120))
+        );
         assert_eq!((out[1].id, out[1].what.as_str()), (None, "Breathe"));
     }
 

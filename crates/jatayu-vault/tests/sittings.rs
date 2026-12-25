@@ -4,7 +4,7 @@
 
 mod support;
 
-use jatayu_core::health::Workout;
+use jatayu_core::health::{RoutineItem, Workout};
 use jatayu_core::plan::PlanFact;
 use jatayu_core::purpose::{Area, Goal};
 use jatayu_core::recurrence::{Frequency, Recurrence};
@@ -157,11 +157,8 @@ fn a_goals_session_is_its_sets_and_is_done_when_they_are() {
     let v = vault(dir.path());
     let mut goal = a_goal(&v);
     let plan = goal.plan.get_or_insert_default();
-    plan.facts = vec![PlanFact {
-        key: "Squat".into(),
-        value: "80 kg".into(),
-        on: date(2026, 12, 1),
-    }];
+    plan.facts =
+        vec![PlanFact { key: "Squat".into(), value: "80 kg".into(), on: date(2026, 12, 1) }];
     v.save_goal(&goal).unwrap();
     let item = |what: &str, target: &str| SessionItem { what: what.into(), target: target.into() };
     let mut task = Task::new("Heavy day");
@@ -178,9 +175,15 @@ fn a_goals_session_is_its_sets_and_is_done_when_they_are() {
 
     let from = SittingFrom::Task { id: task.id };
     let s = v.start_sitting(&from, None, t(0, 0)).unwrap();
-    assert_eq!((s.look, s.goal_id, s.task_id), (SessionLook::Workout, Some(goal.id), Some(task.id)));
+    assert_eq!(
+        (s.look, s.goal_id, s.task_id),
+        (SessionLook::Workout, Some(goal.id), Some(task.id))
+    );
     let first = s.current_step().unwrap();
-    assert_eq!((first.what.as_str(), first.kind, first.seconds), ("Warm up", StepKind::Do, Some(600)));
+    assert_eq!(
+        (first.what.as_str(), first.kind, first.seconds),
+        ("Warm up", StepKind::Do, Some(600))
+    );
     assert_eq!(s.exercises.len(), 2);
     assert_eq!(s.exercises[0].rest_seconds, 180);
     assert_eq!(s.steps.last().unwrap().how, "hips and back");
@@ -205,8 +208,7 @@ fn a_goals_session_is_its_sets_and_is_done_when_they_are() {
 fn focus_goes_on_the_calendar_and_a_clock_does_not_finish_its_task() {
     let dir = tempfile::tempdir().unwrap();
     let v = vault(dir.path());
-    let focus =
-        v.start_sitting(&SittingFrom::Kit { id: "focus".into() }, None, t(0, 0)).unwrap();
+    let focus = v.start_sitting(&SittingFrom::Kit { id: "focus".into() }, None, t(0, 0)).unwrap();
     assert_eq!(focus.steps.len(), 7);
     let blocks = || v.blocks(&BlockQuery::default()).unwrap();
     let done = see_through(&v, focus, t(0, 0), None);
@@ -222,10 +224,8 @@ fn focus_goes_on_the_calendar_and_a_clock_does_not_finish_its_task() {
     assert!(clock.is_clock());
     press(&v, &clock, t(1, 25), Act::Finish { effort: None, felt: String::new() });
     assert_eq!(v.task(task.id).unwrap().status, TaskStatus::Todo);
-    let mine: Vec<_> = blocks()
-        .into_iter()
-        .filter(|b| b.subject == BlockSubject::Task { id: task.id })
-        .collect();
+    let mine: Vec<_> =
+        blocks().into_iter().filter(|b| b.subject == BlockSubject::Task { id: task.id }).collect();
     assert_eq!((mine.len(), mine[0].minutes()), (1, 25));
 }
 
@@ -454,8 +454,7 @@ fn a_goals_repeated_session_goes_up_every_time() {
     let mut lifted = Vec::new();
     for day in 0..4 {
         let open = v.tasks(&Default::default()).unwrap();
-        let next =
-            open.iter().find(|t| t.status.is_open() && !ahead.contains(&t.id)).unwrap().id;
+        let next = open.iter().find(|t| t.status.is_open() && !ahead.contains(&t.id)).unwrap().id;
         let s = v.start_sitting(&SittingFrom::Task { id: next }, None, t(day, 0)).unwrap();
         assert_eq!(s.exercises[0].rest_seconds, 180);
         lifted.push(weight_of(&s, "Squat"));
@@ -516,10 +515,11 @@ fn presses_kept_by_a_phone_with_no_signal_are_not_lost() {
         StampedAct::new("p3", t(0, 10), Act::Finish { effort: Some(7), felt: "Good".into() }),
     ];
     let s = v.act_on_sitting(s.id, &late, t(0, 310)).unwrap();
-    assert_eq!((s.outcome, s.ended_at), (Some(Outcome::Finished), Some(t(0, 10))));
+    // Over when the last set was done, not when Finish was pressed.
+    assert_eq!((s.outcome, s.ended_at), (Some(Outcome::Finished), Some(t(0, 9))));
     let workout = only_workout(&v);
     assert_eq!((workout.id, workout.exercises[0].sets.len()), (first.id, 3));
-    assert_eq!((workout.end, workout.effort), (t(0, 10), Some(7.0)));
+    assert_eq!((workout.end, workout.effort), (t(0, 9), Some(7.0)));
     assert_eq!(v.task(task.id).unwrap().status, TaskStatus::Done);
 }
 
@@ -603,4 +603,93 @@ fn a_long_title_does_not_keep_a_session_from_being_finished() {
     see_through(&v, s, t(0, 0), None);
     assert!(long.starts_with(&only_workout(&v).name));
     assert_eq!(v.task(task.id).unwrap().status, TaskStatus::Done);
+}
+
+#[test]
+fn thrown_away_after_it_was_logged_it_is_taken_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    v.start_sitting(&SittingFrom::Kit { id: "five-by-five".into() }, None, t(0, 0)).unwrap();
+    let s = v.open_sittings().unwrap().remove(0);
+    press(&v, &s, t(0, 1), Act::Done { step: 1, did: None });
+    v.tidy_sittings(t(0, 300)).unwrap();
+    assert_eq!(v.all_workouts().unwrap().len(), 1);
+    let late = [
+        StampedAct::new("p1", t(0, 2), Act::Done { step: 3, did: None }),
+        StampedAct::new("p2", t(0, 3), Act::Drop),
+    ];
+    let s = v.act_on_sitting(s.id, &late, t(0, 310)).unwrap();
+    assert_eq!((s.outcome, s.workout_id), (Some(Outcome::Dropped), None));
+    assert!(v.all_workouts().unwrap().is_empty());
+    let saved = v.sessions_overview(t(0, 311)).unwrap().saved;
+    assert!(saved.iter().all(|row| row.last_done.is_none()), "nothing was done");
+
+    // The hour and the words of another go the same way.
+    let line = SavedStep {
+        what: "What went well?".into(),
+        ask: Some(StepAsk::Journal),
+        ..SavedStep::default()
+    };
+    let from = SittingFrom::Steps {
+        name: "Review".into(),
+        look: SessionLook::Review,
+        rounds: 1,
+        steps: vec![line, SavedStep { what: "Next week".into(), ..SavedStep::default() }],
+    };
+    let s = v.start_sitting(&from, None, t(1, 0)).unwrap();
+    let did = Did { text: "The walk.".into(), ..Did::default() };
+    press(&v, &s, t(1, 20), Act::Done { step: 1, did: Some(did) });
+    v.tidy_sittings(t(1, 300)).unwrap();
+    let kept = || {
+        let entries = v.entries(&EntryQuery::default()).unwrap().len();
+        (v.blocks(&BlockQuery::default()).unwrap().len(), entries)
+    };
+    assert_eq!(kept(), (1, 1));
+    let late = [
+        StampedAct::new("p1", t(1, 21), Act::Done { step: 2, did: None }),
+        StampedAct::new("p2", t(1, 22), Act::Drop),
+    ];
+    v.act_on_sitting(s.id, &late, t(1, 310)).unwrap();
+    assert_eq!(kept(), (0, 0));
+}
+
+#[test]
+fn starting_a_clock_stops_the_one_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let (letter, call) = (Task::new("Write the letter"), Task::new("Ring the bank"));
+    v.save_task(&letter).unwrap();
+    v.save_task(&call).unwrap();
+    let first = v.start_sitting(&SittingFrom::Task { id: letter.id }, None, t(0, 0)).unwrap();
+    // A list is no clock: both can go on.
+    v.start_sitting(&SittingFrom::Kit { id: "wind-down".into() }, None, t(0, 5)).unwrap();
+    assert!(v.sitting(first.id).unwrap().is_open());
+    let second = v.start_sitting(&SittingFrom::Task { id: call.id }, None, t(0, 20)).unwrap();
+    let first = v.sitting(first.id).unwrap();
+    assert_eq!((first.outcome, first.ended_at), (Some(Outcome::Finished), Some(t(0, 20))));
+    let blocks = v.blocks(&BlockQuery::default()).unwrap();
+    assert_eq!((blocks.len(), blocks[0].minutes()), (1, 20));
+    assert!(v.sitting(second.id).unwrap().is_open());
+}
+
+#[test]
+fn an_exercise_typed_by_name_is_looked_up_when_the_workout_is_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    v.start_sitting(&SittingFrom::Kit { id: "five-by-five".into() }, None, t(0, 0)).unwrap();
+    let mut workout = v.health_settings().unwrap().routines.remove(0);
+    let known = workout.items[1].clone();
+    let typed =
+        |name: &str| RoutineItem { exercise: String::new(), name: name.into(), ..known.clone() };
+    workout.items = vec![typed("Squat"), typed("Zercher shrug hold")];
+    let saved = v.save_training_routine(&workout).unwrap();
+    assert!(!saved.items[0].exercise.starts_with("own:"), "{}", saved.items[0].exercise);
+    let own = v.health_settings().unwrap().exercises;
+    assert_eq!((own.len(), &own[0].id), (1, &saved.items[1].exercise));
+    // Saved again, it is the same one.
+    let mut again = saved.clone();
+    again.items[1].exercise = String::new();
+    assert_eq!(v.save_training_routine(&again).unwrap(), saved);
+    again.items[1].name = " ".into();
+    assert!(v.save_training_routine(&again).is_err(), "no name and no exercise");
 }

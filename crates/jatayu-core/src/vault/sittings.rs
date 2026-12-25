@@ -118,12 +118,19 @@ impl Vault {
         let _writing = self.edit_locks.sitting.lock().unwrap_or_else(PoisonError::into_inner);
         let from = self.keep_kit(from, now)?;
         let mut sitting = self.sitting_from(&from, Past::Read, now)?;
-        if let Some(going) = self.open_sittings()?.into_iter().find(|s| {
+        let open = self.open_sittings()?;
+        if let Some(going) = open.iter().find(|s| {
             // A clock on a task is not its workout, nor the other way about.
             let task = s.task_id.is_some() && s.task_id == sitting.task_id;
             s.from == sitting.from || (task && s.is_clock() == sitting.is_clock())
         }) {
-            return Ok(going);
+            return Ok(going.clone());
+        }
+        // Time is spent on one thing: another clock stops this one.
+        if sitting.is_clock() {
+            for running in open.into_iter().filter(Sitting::is_clock) {
+                self.end_sitting(running, Outcome::Finished, now)?;
+            }
         }
         sitting.begin(now);
         if let Some(change) = change {
@@ -138,6 +145,16 @@ impl Vault {
         self.read(|u| u.store.put_sitting(sitting))?;
         self.wrote(RecordKind::Sitting, sitting.id);
         Ok(())
+    }
+
+    /// End one with nothing pressed in it, and log what came of it.
+    fn end_sitting(&self, mut sitting: Sitting, outcome: Outcome, at: Timestamp) -> Result<()> {
+        sitting.settle(at);
+        sitting.end(outcome, at);
+        // As a press would, so that a screen knows this copy for the newer.
+        sitting.rev += 1;
+        self.finish_sitting(&mut sitting)?;
+        self.put_sitting(&sitting)
     }
 
     /// Do what was pressed, in order. Acts it has had before do nothing, so
@@ -200,26 +217,21 @@ impl Vault {
         let _writing = self.edit_locks.sitting.lock().unwrap_or_else(PoisonError::into_inner);
         let quiet = SignedDuration::from_hours(IDLE_HOURS);
         let mut closed = 0;
-        for mut sitting in self.open_sittings()? {
+        for sitting in self.open_sittings()? {
             // A step with a long clock is not a quiet one.
             let since = sitting.clock.map_or(sitting.last_at, |c| c.ends_at.max(sitting.last_at));
             if sitting.is_clock() || now.duration_since(since) < quiet {
                 continue;
             }
             let last = sitting.last_at;
-            sitting.settle(last);
-            sitting.end(Outcome::Closed, last);
             // One that cannot be is tried again later, and holds up no other.
-            let ended =
-                self.finish_sitting(&mut sitting).and_then(|()| self.put_sitting(&sitting));
-            match ended {
+            match self.end_sitting(sitting, Outcome::Closed, last) {
                 Ok(()) => closed += 1,
                 Err(error) => tracing::warn!(%error, "ending a session left alone failed"),
             }
         }
-        let old = now
-            .checked_sub(SignedDuration::from_hours(KEEP_DAYS * 24))
-            .unwrap_or(Timestamp::MIN);
+        let old =
+            now.checked_sub(SignedDuration::from_hours(KEEP_DAYS * 24)).unwrap_or(Timestamp::MIN);
         for sitting in self.sittings()? {
             if sitting.ended_at.is_some_and(|at| at < old) {
                 self.read(|u| u.store.delete_sitting(sitting.id))?;

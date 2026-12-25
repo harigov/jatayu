@@ -226,7 +226,8 @@ struct SittingCardView: View {
 }
 
 /// A rest has +30 s and the button that ends it, a timed step +1 min, a set
-/// with reps minus and plus.
+/// with reps minus and plus. What a question has is no button: its answer is
+/// written in the app, which a tap anywhere else on the activity opens.
 @available(iOS 17.0, *)
 struct SittingButtons: View {
   let sitting: String
@@ -237,6 +238,8 @@ struct SittingButtons: View {
       if card.kind == "rest" {
         more("+30 s", 30)
         main(go: false)
+      } else if card.kind == "ask" {
+        words(go: true, tick: false)
       } else if card.clockSeconds != nil {
         more("+1 min", 60)
         main(go: true)
@@ -288,19 +291,23 @@ struct SittingButtons: View {
   /// `go` is the amber button with the tick; skipping a rest is a plain one.
   private func main(go: Bool) -> some View {
     Button(intent: intent("done")) {
-      HStack(spacing: 7) {
-        if go {
-          Image(systemName: "checkmark")
-        }
-        Text(card.button)
-      }
-      .font(.system(size: 16, weight: .semibold))
-      .lineLimit(1)
-      .foregroundStyle(go ? Color(red: 0x1C / 255, green: 0x12 / 255, blue: 0x06 / 255) : .white)
-      .frame(maxWidth: .infinity)
-      .frame(height: 44)
-      .background(Capsule().fill(go ? LiveVoiceColours.amber : Color.white.opacity(0.15)))
+      words(go: go, tick: go)
     }
     .buttonStyle(.plain)
+  }
+
+  private func words(go: Bool, tick: Bool) -> some View {
+    HStack(spacing: 7) {
+      if tick {
+        Image(systemName: "checkmark")
+      }
+      Text(card.button)
+    }
+    .font(.system(size: 16, weight: .semibold))
+    .lineLimit(1)
+    .foregroundStyle(go ? Color(red: 0x1C / 255, green: 0x12 / 255, blue: 0x06 / 255) : .white)
+    .frame(maxWidth: .infinity)
+    .frame(height: 44)
+    .background(Capsule().fill(go ? LiveVoiceColours.amber : Color.white.opacity(0.15)))
   }
 }

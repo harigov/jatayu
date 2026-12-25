@@ -18,7 +18,7 @@ import type {
   Step,
   TimeBlock,
 } from '../types'
-import { same, second } from './sitting'
+import { overAt, same, second } from './sitting'
 
 /** The unit weights are read in: `health.displayUnit('weight')`. */
 export type WeightUnitWords = string
@@ -41,9 +41,8 @@ const LOOKS: Record<SessionLook, { icon: IconName; color: string; label: string 
 
 /** How long it has gone on, pauses left out. */
 export function elapsedSeconds(s: Sitting, nowMs: number): number {
-  const end = s.endedAt ?? s.pausedAt
-  const at = end ? second(end) : second(nowMs)
-  return Math.max(0, at - second(s.startedAt) - s.pausedSeconds)
+  const end = second(s.endedAt ?? s.pausedAt ?? overAt(s, nowMs))
+  return Math.max(0, end - second(s.startedAt) - s.pausedSeconds)
 }
 
 /** Seconds left on the current step's clock, never below 0. */
@@ -132,7 +131,8 @@ export function pillWords(
   const join = (...words: string[]) => words.filter(Boolean).join(' · ')
   if (s.look === 'clock') {
     const over = overBy(s, nowMs)
-    const time = over !== null ? `+${clockWords(over)}` : clockWords(left ?? elapsedSeconds(s, nowMs))
+    const time =
+      over !== null ? `+${clockWords(over)}` : clockWords(left ?? elapsedSeconds(s, nowMs))
     return { title: s.name, note: join(time, paused), action: 'stop' }
   }
   if (!step) return { title: s.name, note: 'All done', action: 'finish' }

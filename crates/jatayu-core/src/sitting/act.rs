@@ -9,7 +9,8 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Amount, Did, IDLE_HOURS, MAX_OPS, MAX_STEP_SECONDS, Outcome, Sitting, StepClock, StepKind, StepState, TodayChange,
+    Amount, Did, IDLE_HOURS, MAX_OPS, MAX_STEP_SECONDS, Outcome, Sitting, StepClock, StepKind,
+    StepState, TodayChange,
 };
 use crate::id::SittingId;
 
@@ -176,7 +177,14 @@ impl Sitting {
 
     fn press(&mut self, act: &Act, at: Timestamp) -> bool {
         match act {
-            Act::Done { step, did } => self.do_done(*step, did.as_ref(), at),
+            Act::Done { step, did } => {
+                let done = self.do_done(*step, did.as_ref(), at);
+                // A clock is one step, and to be done with it is to stop it.
+                if done && self.is_clock() && self.current.is_none() {
+                    self.end(Outcome::Finished, at);
+                }
+                done
+            }
             Act::Skip { step } => self.do_skip(*step, at),
             Act::Undo => self.do_undo(at),
             Act::Fix { step, did } => self.do_fix(*step, did),
@@ -184,9 +192,12 @@ impl Sitting {
             Act::Jump { step } => self.do_jump(*step, at),
             Act::More { seconds, step } => self.do_more(*seconds, *step, at),
             Act::Pause => {
-                let running = self.paused_at.is_none();
-                self.paused_at.get_or_insert(at);
-                running
+                // With nothing left to do there is nothing to stop for.
+                if self.paused_at.is_some() || self.current.is_none() {
+                    return false;
+                }
+                self.paused_at = Some(at);
+                true
             }
             Act::Resume => self.resume(at),
             Act::Change { change } => self.change(change, at),
@@ -203,14 +214,16 @@ impl Sitting {
         }
     }
 
-    /// End it, as `outcome`, at `at`.
+    /// End it, as `outcome`, at `at`. With everything done it was over when
+    /// the last of it was, however long after that Finish was pressed.
     pub fn end(&mut self, outcome: Outcome, at: Timestamp) {
         self.resume(at);
+        let over = self.over_at(at);
         // What was done stands; a rest under way was not.
         self.clock = None;
         self.current = None;
         self.outcome = Some(outcome);
-        self.ended_at = Some(at.max(self.started_at));
+        self.ended_at = Some(over.max(self.started_at));
         self.updated_at = at;
     }
 
@@ -503,7 +516,7 @@ impl Sitting {
         }
     }
 
-    fn start_clock(&mut self, seconds: u32, at: Timestamp) {
+    pub(super) fn start_clock(&mut self, seconds: u32, at: Timestamp) {
         self.clock =
             Some(StepClock { started_at: at, ends_at: plus(at, i64::from(seconds)), seconds });
     }
@@ -530,9 +543,7 @@ impl Sitting {
             .collect();
         let Some(exercise) = self.exercises.iter_mut().find(|e| e.id == id) else { return };
         let planned = exercise.planned;
-        let less = |now: Option<f64>, then: Option<f64>| {
-            matches!((now, then), (Some(now), Some(then)) if now < then - 0.01)
-        };
+        let less = |now: Option<f64>, then: Option<f64>| matches!((now, then), (Some(now), Some(then)) if now < then - 0.01);
         let count = |n: Option<u32>| n.map(f64::from);
         exercise.eased = (sets.len() as u32) < planned.sets
             || sets.iter().any(|s| {

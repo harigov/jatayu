@@ -154,9 +154,14 @@ async fn the_tick_ends_a_session_left_alone_and_says_so() {
 
     clock.set(then() + SignedDuration::from_hours(5));
     scheduler::tick(&svc).await;
-    assert!(events.changes.lock().unwrap().iter().any(|c| {
-        c.kind == Kind::Sitting && c.op == Op::Updated
-    }));
+    assert!(
+        events
+            .changes
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| { c.kind == Kind::Sitting && c.op == Op::Updated })
+    );
     let closed = call(&svc, "sitting", json!({ "id": sitting["id"] })).await;
     assert_eq!(closed["outcome"], "closed");
 }

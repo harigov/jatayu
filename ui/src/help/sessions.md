@@ -50,7 +50,7 @@ A deadlift goes up by 5 kg, or 10 lb. A weight you change in the plan yourself i
 
 ## On your phone’s lock screen
 
-With the phone app, the lock screen shows the exercise, weight and reps, with **Done** and the rest counting down. It works with no signal, and what you press is sent later.
+With the phone app, the lock screen shows the exercise, weight and reps, with **Done** and the rest counting down. It works with no signal, and what you press is sent later. A step that asks something has **Answer** instead, which opens Jatayu.
 
 - **iPhone**: a Live Activity. Buttons need iOS 17.
 - **Android**: a notification that stays. Notifications have to be allowed.
@@ -68,7 +68,7 @@ At the end, say how hard it was if you like, then press **Finish**. Nothing is l
 | A step that asks something | Your [journal](help:journal) or tracker |
 | A task’s session           | The task is marked done                 |
 
-Subtasks are the exception: each is checked as you do it. **Throw away** logs nothing. A session left alone for four hours ends at the last thing you pressed, and what you did is kept. Its task is marked done only if every step was.
+Subtasks are the exception: each is checked as you do it. **Throw away** logs nothing. If you press **Finish** long after the last step, the time logged still ends with that step. A session left alone for four hours ends at the last thing you pressed, and what you did is kept. Its task is marked done only if every step was.
 
 ## Saving your own
 
@@ -80,4 +80,4 @@ To repeat one, open its **⋯** menu and choose **Add to tasks**. Then give that
 
 ## Just a clock
 
-**Just start a clock** times anything, with **Stop** when you’re done. It’s the same clock as tracking time on the calendar, so a clock started on your computer shows on your phone too. A clock is never ended for you.
+**Just start a clock** times anything, with **Stop** when you’re done. It’s the same clock as tracking time on the calendar, so a clock started on your computer shows on your phone too. A clock is never ended for you, except by starting another.

@@ -107,11 +107,7 @@ pub(crate) fn watching_settings<T>(
 /// Each kind only when `touched` has one, and Health's settings when `settings`.
 /// With no origin: the window that pressed Finish did not write the workout or
 /// the block itself, and has to read them like any other.
-pub(crate) fn announce_written(
-    svc: &Service,
-    touched: &[(RecordKind, String)],
-    settings: bool,
-) {
+pub(crate) fn announce_written(svc: &Service, touched: &[(RecordKind, String)], settings: bool) {
     const WRITTEN: &[Kind] = &[
         Kind::SavedSession,
         Kind::Workout,
@@ -172,7 +168,11 @@ async fn sitting(svc: Arc<Service>, _ctx: Ctx, args: SittingRef) -> CommandResul
     svc.on_vault(move |vault| vault.sitting(args.id)).await
 }
 
-async fn act_on_sitting(svc: Arc<Service>, _ctx: Ctx, args: ActOnSitting) -> CommandResult<Sitting> {
+async fn act_on_sitting(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ActOnSitting,
+) -> CommandResult<Sitting> {
     let vault = svc.require()?;
     let now = svc.now();
     let (sitting, settings) = blocking(move || {

@@ -594,6 +594,88 @@
       "title": "Categorize transactions"
     },
     {
+      "domain": "tasks",
+      "effect": "write",
+      "name": "change_session",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "exercises": {
+            "description": "For a workout: every exercise still wanted, in order. One left out is not done today.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "reps": {
+                  "type": "integer"
+                },
+                "seconds": {
+                  "type": "integer"
+                },
+                "sets": {
+                  "description": "Sets in all, those done among them.",
+                  "type": "integer"
+                },
+                "weight": {
+                  "description": "In their own unit.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "session": {
+            "description": "Which one under way, by id or name. Left out, the latest begun.",
+            "type": "string"
+          },
+          "steps": {
+            "description": "For anything else: every step still to come, breaks included, in order. One left out is not done today.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "how": {
+                  "description": "How it is done, in a line.",
+                  "type": "string"
+                },
+                "journal": {
+                  "description": "Its answer is a line written in their journal.",
+                  "type": "boolean"
+                },
+                "rest": {
+                  "description": "A break that moves on by itself. Needs seconds.",
+                  "type": "boolean"
+                },
+                "seconds": {
+                  "description": "How long it is for, when it is for a time.",
+                  "type": "integer"
+                },
+                "what": {
+                  "description": "The step, in a few words.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "what"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "tasks",
+      "sensitivity": "ordinary",
+      "title": "Change session"
+    },
+    {
       "domain": "health",
       "effect": "write",
       "name": "check_in_body",
@@ -1413,7 +1495,7 @@
           },
           "session": {
             "additionalProperties": false,
-            "description": "Make this a session of a goal's plan: its items, whether it is a test, its activity and its goal. Sessions belong to their goal rather than a backlog.",
+            "description": "Make this a session of a goal's plan: its items, whether it is a test, its activity and its goal. Sessions belong to their goal rather than a backlog. They can go through it step by step in the Sessions pane.",
             "properties": {
               "activity": {
                 "description": "Optional workout activity that counts as this session, e.g. running, walking, cycling, strength_training, yoga.",
@@ -1429,7 +1511,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "target": {
-                      "description": "The target for it, e.g. '5x5 @ 140 kg'.",
+                      "description": "For sets or a time, only that: '5×5 @ 80 kg, rest 3 min', '3 × 45 s', '20 min'.",
                       "type": "string"
                     },
                     "what": {
@@ -1453,6 +1535,10 @@
           },
           "start_date": {
             "description": "Earliest sensible start. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "starts": {
+            "description": "The saved session or workout this task starts, by name.",
             "type": "string"
           },
           "status": {
@@ -1614,6 +1700,25 @@
       "scope": "trackers",
       "sensitivity": "ordinary",
       "title": "Create tracker"
+    },
+    {
+      "domain": "tasks",
+      "effect": "read",
+      "name": "current_session",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "Which one under way, by id or name. Left out, the latest begun.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "tasks",
+      "sensitivity": "ordinary",
+      "title": "Current session"
     },
     {
       "domain": "agent",
@@ -3868,6 +3973,20 @@
       "title": "List runs"
     },
     {
+      "domain": "tasks",
+      "effect": "read",
+      "name": "list_sessions",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "scope": "tasks",
+      "sensitivity": "ordinary",
+      "title": "List sessions"
+    },
+    {
       "domain": "library",
       "effect": "read",
       "name": "list_shelves",
@@ -5551,7 +5670,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "target": {
-                        "description": "The target for it, e.g. '5x5 @ 140 kg'.",
+                        "description": "For sets or a time, only that: '5×5 @ 80 kg, rest 3 min', '3 × 45 s', '20 min'.",
                         "type": "string"
                       },
                       "what": {
@@ -6623,6 +6742,77 @@
       "title": "Save mail category"
     },
     {
+      "domain": "tasks",
+      "effect": "write",
+      "name": "save_session",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "What sort it is. A new one is other.",
+            "enum": [
+              "wind_down",
+              "focus",
+              "review",
+              "checklist",
+              "other"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name. Required for a new one.",
+            "type": "string"
+          },
+          "rounds": {
+            "description": "How many times through.",
+            "type": "integer"
+          },
+          "session": {
+            "description": "The saved session to change, by handle or name. Leave out for a new one.",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Every step, in order; replaces them all. Required for a new one.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "how": {
+                  "description": "How it is done, in a line.",
+                  "type": "string"
+                },
+                "journal": {
+                  "description": "Its answer is a line written in their journal.",
+                  "type": "boolean"
+                },
+                "rest": {
+                  "description": "A break that moves on by itself. Needs seconds.",
+                  "type": "boolean"
+                },
+                "seconds": {
+                  "description": "How long it is for, when it is for a time.",
+                  "type": "integer"
+                },
+                "what": {
+                  "description": "The step, in a few words.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "what"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "tasks",
+      "sensitivity": "ordinary",
+      "title": "Save session"
+    },
+    {
       "domain": "money",
       "effect": "write",
       "name": "save_stock",
@@ -7022,6 +7212,55 @@
       "scope": "mail",
       "sensitivity": "ordinary",
       "title": "Send draft"
+    },
+    {
+      "domain": "tasks",
+      "effect": "write",
+      "name": "session_step",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "What they did or want.",
+            "enum": [
+              "done",
+              "skip",
+              "undo",
+              "pause",
+              "resume",
+              "finish"
+            ],
+            "type": "string"
+          },
+          "effort": {
+            "description": "With finish: how hard it was, 1 to 10, if they said.",
+            "type": "integer"
+          },
+          "note": {
+            "description": "With done, the answer to a step that asks something. With finish, a word on how it went.",
+            "type": "string"
+          },
+          "reps": {
+            "description": "With done, on a set: reps made, when not what was asked.",
+            "type": "integer"
+          },
+          "session": {
+            "description": "Which one under way, by id or name. Left out, the latest begun.",
+            "type": "string"
+          },
+          "weight": {
+            "description": "With done, on a set: the weight, in their own unit.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "scope": "tasks",
+      "sensitivity": "ordinary",
+      "title": "Session step"
     },
     {
       "domain": "purpose",
@@ -7943,6 +8182,70 @@
       "scope": "agent",
       "sensitivity": "ordinary",
       "title": "Start research"
+    },
+    {
+      "domain": "tasks",
+      "effect": "write",
+      "name": "start_session",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "With steps: what to call it.",
+            "type": "string"
+          },
+          "rounds": {
+            "description": "With steps: how many times through. Defaults to 1.",
+            "type": "integer"
+          },
+          "session": {
+            "description": "Or a saved session, workout or ready-made one, by handle or name.",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Or a list written now, for this once: every step in order.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "how": {
+                  "description": "How it is done, in a line.",
+                  "type": "string"
+                },
+                "journal": {
+                  "description": "Its answer is a line written in their journal.",
+                  "type": "boolean"
+                },
+                "rest": {
+                  "description": "A break that moves on by itself. Needs seconds.",
+                  "type": "boolean"
+                },
+                "seconds": {
+                  "description": "How long it is for, when it is for a time.",
+                  "type": "integer"
+                },
+                "what": {
+                  "description": "The step, in a few words.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "what"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "task_id": {
+            "description": "Start this task: a goal's session, or any task.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "tasks",
+      "sensitivity": "ordinary",
+      "title": "Start session"
     },
     {
       "domain": "jobs",
@@ -9015,6 +9318,10 @@
             "description": "Take the session off this task.",
             "type": "boolean"
           },
+          "clear_starts": {
+            "description": "Stop it starting a saved session or workout.",
+            "type": "boolean"
+          },
           "deadline_changed": {
             "description": "Pass true only when the person said the deadline itself has moved -- the tax office extended it, the renewal date changed. Needed to change or clear the due_date or due_time of a time-sensitive task.",
             "type": "boolean"
@@ -9117,7 +9424,7 @@
           },
           "session": {
             "additionalProperties": false,
-            "description": "Make this a session of a goal's plan, or change its items, test flag, activity or goal. Omitted fields stay as they are.",
+            "description": "Make this a session of a goal's plan, or change its items, test flag, activity or goal. Omitted fields stay as they are. They can go through it step by step in the Sessions pane.",
             "properties": {
               "activity": {
                 "description": "Optional workout activity that counts as this session, e.g. running, walking, cycling, strength_training, yoga.",
@@ -9133,7 +9440,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "target": {
-                      "description": "The target for it, e.g. '5x5 @ 140 kg'.",
+                      "description": "For sets or a time, only that: '5×5 @ 80 kg, rest 3 min', '3 × 45 s', '20 min'.",
                       "type": "string"
                     },
                     "what": {
@@ -9157,6 +9464,10 @@
           },
           "start_date": {
             "description": "Set the start date. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "starts": {
+            "description": "The saved session or workout this task starts, by name.",
             "type": "string"
           },
           "status": {

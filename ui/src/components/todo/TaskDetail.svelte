@@ -164,8 +164,7 @@
 
   /** A session comes round by its plan, not by a rule of its own, and what its
    *  items say is what starting it goes through. */
-  const applies = (field: Extra) =>
-    !(task?.session && (field === 'repeat' || field === 'starts'))
+  const applies = (field: Extra) => !(task?.session && (field === 'repeat' || field === 'starts'))
 
   const shows = (field: Extra) => applies(field) && (added.includes(field) || isSet(field))
 
@@ -183,9 +182,7 @@
     })[field]
 
   const missing = $derived(
-    EXTRAS.filter(
-      (f) => applies(f) && !shows(f) && !(f === 'starts' && choices.length === 0),
-    ),
+    EXTRAS.filter((f) => applies(f) && !shows(f) && !(f === 'starts' && choices.length === 0)),
   )
 
   /** Show a fact's row and put the keyboard in it. */
@@ -425,7 +422,7 @@
     const openSubtasks = todo.tasks.some((s) => s.parentId === t.id && isOpen(s.status))
     const start =
       isOpen(t.status) && (sessions.forTask(t.id) || hasSteps(t, openSubtasks))
-        ? taskStart(t)
+        ? taskStart(t, openSubtasks)
         : null
     const main: TopBarAction = start
       ? { id: 'start', label: start.label, word: start.label, icon: 'play', run: start.run }

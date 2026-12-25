@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use crate::error::Result;
 use crate::health::TrainingRoutine;
 use crate::sitting::{
-    Blueprint, Planned, PlannedSets, SessionLook, SessionsOverview, Sitting, SittingFrom,
+    Blueprint, Outcome, Planned, PlannedSets, SessionLook, SessionsOverview, Sitting, SittingFrom,
     Startable, kits, steps_of,
 };
 use crate::store::tasks::TaskQuery;
@@ -28,7 +28,10 @@ impl Vault {
 
         let recent = self.sittings()?;
         let last = |from: &SittingFrom| {
-            let done = recent.iter().filter(|s| s.done() > 0 && s.from == *from);
+            let done = recent
+                .iter()
+                .filter(|s| s.done() > 0 && s.outcome != Some(Outcome::Dropped))
+                .filter(|s| s.from == *from);
             done.filter_map(|s| s.ended_at).max()
         };
         let mut have: Vec<String> = Vec::new();
@@ -82,11 +85,8 @@ impl Vault {
         }
         let local = now.to_zoned(self.zone());
         let today = local.date();
-        let from = if local.hour() < SMALL_HOURS {
-            today.yesterday().unwrap_or(today)
-        } else {
-            today
-        };
+        let from =
+            if local.hour() < SMALL_HOURS { today.yesterday().unwrap_or(today) } else { today };
         let mut tasks: Vec<Task> = self
             .tasks(&TaskQuery { due_from: Some(from), due_to: Some(today), ..Default::default() })?
             .into_iter()

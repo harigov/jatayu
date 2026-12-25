@@ -32,6 +32,10 @@ export function startButton(from: SittingFrom, under: Sitting | null): StartButt
   }
 }
 
-export function taskStart(task: Task): StartButton {
-  return startButton({ type: 'task', id: task.id }, sessions.forTask(task.id))
+/** What Start does for a task. A clock on it is not its workout or its list,
+ *  which is still to be started. */
+export function taskStart(task: Task, openSubtasks = false): StartButton {
+  const under = sessions.forTask(task.id)
+  const onlyClock = under?.look === 'clock' && hasSteps(task, openSubtasks)
+  return startButton({ type: 'task', id: task.id }, onlyClock ? null : under)
 }

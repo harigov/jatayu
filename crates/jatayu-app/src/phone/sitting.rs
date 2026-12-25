@@ -108,7 +108,8 @@ pub(crate) fn start(app: &AppHandle) {
 /// What the native side has queued.
 async fn queued(app: &AppHandle) -> Vec<SittingPress> {
     let asked =
-        ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().sitting_presses().await }).await;
+        ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().sitting_presses().await })
+            .await;
     asked.unwrap_or_else(|e| {
         tracing::debug!(error = %e, "phone: the lock screen's presses could not be read");
         Vec::new()

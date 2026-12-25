@@ -1048,6 +1048,61 @@
       ]
     },
     {
+      "command": "save_saved_session",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "savedSession",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "start_sitting",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "sitting",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "act_on_sitting",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "savedSession",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "sitting",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_saved_session",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "savedSession",
+          "op": "deleted",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_mail_writing",
       "events": [
         {

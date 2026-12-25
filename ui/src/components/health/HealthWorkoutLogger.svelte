@@ -26,15 +26,11 @@
     formatNumber,
     measureName,
     muscleName,
+    type LoggedExercise,
   } from '../../lib/health/health'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import { formatInstantTime, plural } from '../../lib/format'
-  import type {
-    ExerciseInfo,
-    ExerciseMeasure,
-    Muscle,
-    WorkSet,
-  } from '../../lib/types'
+  import type { ExerciseInfo, ExerciseMeasure, Muscle, WorkSet } from '../../lib/types'
   import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -138,62 +134,70 @@
   // ── sets ─────────────────────────────────────────────────────────────
 
   let extraOpen = $state<Record<string, boolean>>({})
-  const extraKey = (exercise: string, index: number) => `${exercise}:${index}`
+  const extraKey = (which: LoggedExercise, index: number) =>
+    `${which.exercise}:${which.nth}:${index}`
 
   function setNumber(
-    exercise: string,
+    which: LoggedExercise,
     index: number,
     field: 'weightKg' | 'reps' | 'seconds' | 'metres' | 'rpe',
     raw: string,
   ) {
     const text = raw.trim().replace(',', '.')
     if (text === '') {
-      void health.updateSetInSession(exercise, index, { [field]: null })
+      void health.updateSetInSession(which, index, { [field]: null })
       return
     }
     const n = Number(text)
     if (!Number.isFinite(n) || n < 0) return
     if (field === 'weightKg') {
-      void health.updateSetInSession(exercise, index, { weightKg: health.weightKg(n) })
+      void health.updateSetInSession(which, index, { weightKg: health.weightKg(n) })
     } else if (field === 'reps') {
-      void health.updateSetInSession(exercise, index, { reps: Math.round(n) })
+      void health.updateSetInSession(which, index, { reps: Math.round(n) })
     } else if (field === 'rpe') {
-      void health.updateSetInSession(exercise, index, {
+      void health.updateSetInSession(which, index, {
         rpe: Math.min(10, Math.max(1, n)),
       })
     } else {
-      void health.updateSetInSession(exercise, index, { [field]: n })
+      void health.updateSetInSession(which, index, { [field]: n })
     }
   }
 
-  function toggleDone(exercise: string, index: number, set: WorkSet) {
+  function toggleDone(which: LoggedExercise, index: number, set: WorkSet) {
     const done = !set.doneAt
-    void health.setSetDone(exercise, index, done)
+    void health.setSetDone(which, index, done)
     if (done) startRest()
   }
 
-  function toggleWarmup(exercise: string, index: number, set: WorkSet) {
-    void health.setSetWarmup(exercise, index, set.kind !== 'warmup')
+  function toggleWarmup(which: LoggedExercise, index: number, set: WorkSet) {
+    void health.setSetWarmup(which, index, set.kind !== 'warmup')
   }
 
-  function toggleExtra(exercise: string, index: number) {
-    const key = extraKey(exercise, index)
+  function toggleExtra(which: LoggedExercise, index: number) {
+    const key = extraKey(which, index)
     extraOpen = { ...extraOpen, [key]: !extraOpen[key] }
   }
 
-  function deleteSet(exercise: string, index: number) {
-    const key = extraKey(exercise, index)
+  function deleteSet(which: LoggedExercise, index: number) {
+    const key = extraKey(which, index)
     if (extraOpen[key]) {
       const next = { ...extraOpen }
       delete next[key]
       extraOpen = next
     }
-    void health.removeSetFromSession(exercise, index)
+    void health.removeSetFromSession(which, index)
   }
 
-  function addSet(log: { exercise: string; sets: WorkSet[] }) {
-    const last = log.sets[log.sets.length - 1]
-    void health.addSetToSession(log.exercise, last ? copySet(last) : blankSet())
+  function addSet(which: LoggedExercise, sets: WorkSet[]) {
+    const last = sets[sets.length - 1]
+    void health.addSetToSession(which, last ? copySet(last) : blankSet())
+  }
+
+  /** One of the exercises. The same one can be there twice, heavy and light. */
+  function which(at: number): LoggedExercise {
+    const { exercise } = exercises[at]!
+    const nth = exercises.slice(0, at).filter((log) => log.exercise === exercise).length
+    return { exercise, nth }
   }
 
   function prevAt(previous: WorkSet[], index: number): WorkSet | undefined {
@@ -474,14 +478,16 @@
     <p class="quiet">No exercises yet. Add one to start logging sets.</p>
   {/if}
 
-  {#each exercises as log, at (exercises.findIndex((l) => l.exercise === log.exercise) === at ? log.exercise : `${log.exercise}:${at}`)}
+  {#each exercises as log, at (extraKey(which(at), 0))}
+    {@const place = which(at)}
+    {@const id = `ex-${log.exercise}-${place.nth}`}
     {@const info = health.exerciseFor(log.exercise)}
     {@const measure = info?.measure ?? 'weightReps'}
     {@const previous = health.previousSets(log.exercise)}
-    <section class="exercise" aria-labelledby={`ex-${log.exercise}`}>
+    <section class="exercise" aria-labelledby={id}>
       <div class="ex-head">
         <div class="ex-title">
-          <h3 class="ex-name" id={`ex-${log.exercise}`}>{log.name}</h3>
+          <h3 class="ex-name" {id}>{log.name}</h3>
           {#if info && info.primary.length > 0}
             <p class="ex-muscles">{info.primary.map(muscleName).join(', ')}</p>
           {/if}
@@ -499,7 +505,7 @@
           icon="close"
           size="small"
           label="Remove {log.name}"
-          onclick={() => void health.removeExerciseFromSession(log.exercise)}
+          onclick={() => void health.removeExerciseFromSession(place)}
         />
       </div>
 
@@ -525,7 +531,7 @@
         </div>
 
         {#each log.sets as set, i (i)}
-          {@const key = extraKey(log.exercise, i)}
+          {@const key = extraKey(place, i)}
           <SwipeRow
             toLeft={() => [
               {
@@ -533,7 +539,7 @@
                 icon: 'trash',
                 color: 'var(--danger)',
                 goes: true,
-                run: () => deleteSet(log.exercise, i),
+                run: () => deleteSet(place, i),
               },
             ]}
           >
@@ -542,7 +548,7 @@
               class="set-wrap"
               oncontextmenu={(e) => {
                 e.preventDefault()
-                deleteSet(log.exercise, i)
+                deleteSet(place, i)
               }}
             >
               <div class="set-row">
@@ -559,7 +565,7 @@
                       ? String(health.toDisplay('weight', set.weightKg))
                       : ''}
                     placeholder={weightPlaceholder(previous, i)}
-                    onchange={(e) => setNumber(log.exercise, i, 'weightKg', e.currentTarget.value)}
+                    onchange={(e) => setNumber(place, i, 'weightKg', e.currentTarget.value)}
                   />
                   <input
                     class="field cell"
@@ -570,7 +576,7 @@
                     aria-label="Reps for {log.name}, set {i + 1}"
                     value={set.reps != null ? String(set.reps) : ''}
                     placeholder={repPlaceholder(previous, i)}
-                    onchange={(e) => setNumber(log.exercise, i, 'reps', e.currentTarget.value)}
+                    onchange={(e) => setNumber(place, i, 'reps', e.currentTarget.value)}
                   />
                 {:else if measure === 'reps'}
                   <input
@@ -582,7 +588,7 @@
                     aria-label="Reps for {log.name}, set {i + 1}"
                     value={set.reps != null ? String(set.reps) : ''}
                     placeholder={repPlaceholder(previous, i)}
-                    onchange={(e) => setNumber(log.exercise, i, 'reps', e.currentTarget.value)}
+                    onchange={(e) => setNumber(place, i, 'reps', e.currentTarget.value)}
                   />
                 {:else if measure === 'time'}
                   <input
@@ -594,7 +600,7 @@
                     aria-label="Seconds for {log.name}, set {i + 1}"
                     value={set.seconds != null ? String(set.seconds) : ''}
                     placeholder={secondsPlaceholder(previous, i)}
-                    onchange={(e) => setNumber(log.exercise, i, 'seconds', e.currentTarget.value)}
+                    onchange={(e) => setNumber(place, i, 'seconds', e.currentTarget.value)}
                   />
                 {:else}
                   <input
@@ -606,7 +612,7 @@
                     aria-label="Meters for {log.name}, set {i + 1}"
                     value={set.metres != null ? String(set.metres) : ''}
                     placeholder={metresPlaceholder(previous, i)}
-                    onchange={(e) => setNumber(log.exercise, i, 'metres', e.currentTarget.value)}
+                    onchange={(e) => setNumber(place, i, 'metres', e.currentTarget.value)}
                   />
                   <input
                     class="field cell"
@@ -617,7 +623,7 @@
                     aria-label="Seconds for {log.name}, set {i + 1}"
                     value={set.seconds != null ? String(set.seconds) : ''}
                     placeholder={secondsPlaceholder(previous, i)}
-                    onchange={(e) => setNumber(log.exercise, i, 'seconds', e.currentTarget.value)}
+                    onchange={(e) => setNumber(place, i, 'seconds', e.currentTarget.value)}
                   />
                 {/if}
                 <span class="set-actions">
@@ -629,7 +635,7 @@
                     label={set.doneAt
                       ? `Mark ${log.name} set ${i + 1} not done`
                       : `Mark ${log.name} set ${i + 1} done`}
-                    onclick={() => toggleDone(log.exercise, i, set)}
+                    onclick={() => toggleDone(place, i, set)}
                   />
                   <button
                     class="set-btn warm"
@@ -637,7 +643,7 @@
                     aria-label="Warm-up for {log.name}, set {i + 1}"
                     aria-pressed={set.kind === 'warmup'}
                     title="Warm-up"
-                    onclick={() => toggleWarmup(log.exercise, i, set)}
+                    onclick={() => toggleWarmup(place, i, set)}
                   >
                     W
                   </button>
@@ -646,14 +652,14 @@
                     size="small"
                     label="More options for {log.name}, set {i + 1}"
                     aria-expanded={!!extraOpen[key]}
-                    onclick={() => toggleExtra(log.exercise, i)}
+                    onclick={() => toggleExtra(place, i)}
                   />
                   <IconButton
                     icon="trash"
                     size="small"
                     danger
                     label="Delete {log.name}, set {i + 1}"
-                    onclick={() => deleteSet(log.exercise, i)}
+                    onclick={() => deleteSet(place, i)}
                   />
                 </span>
               </div>
@@ -671,7 +677,7 @@
                       placeholder="1–10"
                       aria-label="Effort for {log.name}, set {i + 1}"
                       value={set.rpe != null ? String(set.rpe) : ''}
-                      onchange={(e) => setNumber(log.exercise, i, 'rpe', e.currentTarget.value)}
+                      onchange={(e) => setNumber(place, i, 'rpe', e.currentTarget.value)}
                     />
                   </label>
                   <InfoTip
@@ -688,7 +694,7 @@
         {/each}
       </div>
 
-      <button class="btn btn-outline btn-sm add-set" onclick={() => addSet(log)}>
+      <button class="btn btn-outline btn-sm add-set" onclick={() => addSet(place, log.sets)}>
         <Icon name="plus" size={13} /> Set
       </button>
     </section>

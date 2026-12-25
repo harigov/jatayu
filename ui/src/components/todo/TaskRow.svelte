@@ -145,14 +145,10 @@
   )
   const done = $derived(task.status === 'done')
   /** Start, or Go on, for a task with something to go through. */
+  const openSubtasks = $derived(node.children.some((c) => isOpen(c.task.status)))
   const start = $derived(
-    isOpen(task.status) &&
-      (sessions.forTask(task.id) ||
-        hasSteps(
-          task,
-          node.children.some((c) => isOpen(c.task.status)),
-        ))
-      ? taskStart(task)
+    isOpen(task.status) && (sessions.forTask(task.id) || hasSteps(task, openSubtasks))
+      ? taskStart(task, openSubtasks)
       : null,
   )
   /** Under way, or for today. One left over from another day has its button

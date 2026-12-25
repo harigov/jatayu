@@ -67,9 +67,10 @@ impl Vault {
         // One being done step by step now says for itself when it is done, and
         // one left half way was not: its workout finishes nothing.
         let under_way = self.tasks_under_way()?;
-        let half_way = self.sittings()?.into_iter().filter(|s| {
-            s.task_id.is_some() && s.outcome == Some(Outcome::Closed) && !s.all_done()
-        });
+        let half_way = self
+            .sittings()?
+            .into_iter()
+            .filter(|s| s.task_id.is_some() && s.outcome == Some(Outcome::Closed) && !s.all_done());
         linked.extend(half_way.filter_map(|s| s.workout_id));
         let mut candidates: Vec<Task> = sessions
             .into_iter()

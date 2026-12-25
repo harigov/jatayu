@@ -118,19 +118,26 @@ impl Sitting {
         });
         if !stays {
             self.pick_up(at);
-        } else if let (Some(i), Some(clock)) = (here, self.clock.as_mut())
-            && self.steps[i].kind == StepKind::Do
-            && let Some(seconds) = self.steps[i].seconds
-        {
-            // A step made shorter or longer while its clock runs.
-            let whole = i64::from(seconds);
-            clock.seconds = seconds;
-            clock.ends_at = clock
-                .started_at
-                .checked_add(jiff::SignedDuration::from_secs(whole))
-                .unwrap_or(clock.ends_at);
+        } else if let Some(i) = here {
+            let now = &self.steps[i];
+            let was = before.0.iter().find(|s| s.id == now.id).and_then(|s| s.seconds);
+            // The minutes added to a clock are the clock's, and stay on it.
+            if was != now.seconds {
+                self.retime(now.kind, now.seconds, at);
+            }
         }
         true
+    }
+
+    /// The current step made shorter or longer, given a time or relieved of it.
+    fn retime(&mut self, kind: StepKind, seconds: Option<u32>, at: Timestamp) {
+        match (seconds, self.clock) {
+            (Some(seconds), Some(clock)) => self.start_clock(seconds, clock.started_at),
+            // A set held for a time waits to be told.
+            (Some(seconds), None) if kind != StepKind::Set => self.start_clock(seconds, at),
+            (Some(_), None) => {}
+            (None, _) => self.clock = None,
+        }
     }
 
     fn next_id(&self) -> u32 {

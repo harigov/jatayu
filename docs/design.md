@@ -1999,8 +1999,11 @@ moves on. Nothing is logged until the session is over, except that a step
 standing for a subtask checks that subtask as it is done. Finish writes the
 workout first, under an id kept from the first try, so a failure can be tried
 again without a second one. Left alone for four hours, a session ends at the
-last thing pressed, and its task is done only if every step was. A plain clock
-is never ended this way.
+last thing pressed, and its task is done only if every step was. With everything
+done, it was over when the last step was, however much later Finish is pressed.
+Thrown away after such an end was logged, the workout, the time and the line go
+to Recently deleted. A plain clock is never ended this way, but only one runs at
+a time: starting another stops it, and Done with a clock is Stop.
 
 **Where one starts.** The Sessions pane (`Ctrl/Cmd Shift L`, or the Tasks
 sidebar) lists what is under way, today's, the saved ones and, for somebody
@@ -2037,8 +2040,9 @@ no signal.
 notification on Android show the exercise, weight and reps, and count the rest
 down. The page may be asleep, so the cards from the current step on are written
 out beforehand and the phone moves through them itself, queuing each press
-until the vault has answered. A phone set to hide what notifications say shows
-only "Step 3 of 15". See [mobile.md](mobile.md) and
+until the vault has answered. A question has no Done there, only a way into the
+app, where the answer is written. A phone set to hide what notifications say
+shows only "Step 3 of 15", and one picture for every sort of session. See [mobile.md](mobile.md) and
 `docs/plans/step-by-step-sessions.md`.
 
 ## Practice

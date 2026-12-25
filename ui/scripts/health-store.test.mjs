@@ -411,10 +411,11 @@ assert.deepEqual(health.showing.open, [])
   assert.deepEqual(bench.primary, ['chest'])
 
   const added = await health.addExerciseToSession(bench)
+  const first = { exercise: bench.id, nth: 0 }
   assert.equal(added?.exercises?.[0]?.exercise, bench.id)
   assert.equal(health.exerciseFor(bench.id)?.name, bench.name, 'the picked exercise is cached')
 
-  const withSet = await health.addSetToSession(bench.id, {
+  const withSet = await health.addSetToSession(first, {
     reps: 8,
     weightKg: 80,
     seconds: null,
@@ -426,7 +427,7 @@ assert.deepEqual(health.showing.open, [])
   assert.equal(withSet?.exercises?.[0]?.sets.length, 1)
   assert.equal(withSet?.exercises?.[0]?.sets[0]?.doneAt, null)
 
-  const done = await health.setSetDone(bench.id, 0)
+  const done = await health.setSetDone(first, 0)
   assert.ok(done?.exercises?.[0]?.sets[0]?.doneAt, 'a ticked set is stamped done')
   assert.ok(health.logger?.exercises?.[0]?.sets[0]?.doneAt, 'and the screen has it')
   assert.equal(
@@ -444,11 +445,11 @@ assert.deepEqual(health.showing.open, [])
     await health.saveSettings({ ...health.settings, units })
   }
 
-  const edited = await health.updateSetInSession(bench.id, 0, { weightKg: 82.5, reps: 6 })
+  const edited = await health.updateSetInSession(first, 0, { weightKg: 82.5, reps: 6 })
   assert.equal(edited?.exercises?.[0]?.sets[0]?.weightKg, 82.5)
   assert.equal(edited?.exercises?.[0]?.sets[0]?.reps, 6)
 
-  const copied = await health.addSetToSession(bench.id)
+  const copied = await health.addSetToSession(first)
   assert.equal(copied?.exercises?.[0]?.sets.length, 2, '+ Set copies the last set')
   assert.equal(copied?.exercises?.[0]?.sets[1]?.weightKg, 82.5)
   assert.equal(copied?.exercises?.[0]?.sets[1]?.reps, 6)

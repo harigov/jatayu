@@ -264,8 +264,7 @@ fn kept_back(ctx: &ToolContext<'_>, sitting: &Sitting) -> bool {
 }
 
 fn row_kept_back(ctx: &ToolContext<'_>, row: &Startable) -> bool {
-    ctx.withholds(Domain::Health)
-        && (row.look == SessionLook::Workout || !row.exercises.is_empty())
+    ctx.withholds(Domain::Health) && (row.look == SessionLook::Workout || !row.exercises.is_empty())
 }
 
 fn refuse_kept_back(ctx: &ToolContext<'_>, args: &Args<'_>, sitting: &Sitting) -> Result<()> {
@@ -278,6 +277,22 @@ fn refuse_kept_back(ctx: &ToolContext<'_>, args: &Args<'_>, sitting: &Sitting) -
     Ok(())
 }
 
+/// An answer goes where its question says, which can be somewhere this caller
+/// was not let into.
+fn refuse_answer(ctx: &ToolContext<'_>, args: &Args<'_>, ask: &StepAsk) -> Result<()> {
+    let (domain, place) = match ask {
+        StepAsk::Journal => (Domain::Journals, "their journal"),
+        StepAsk::Tracker { .. } => (Domain::Trackers, "one of their trackers"),
+    };
+    if ctx.withholds(domain) {
+        return Err(args.bad(format!(
+            "that answer goes in {place}, which is not shared with you here. They can write it \
+             in the Sessions pane"
+        )));
+    }
+    Ok(())
+}
+
 /// The session under way a call means: the one named, or the latest begun.
 /// Moved on past a rest whose time is up, as every screen shows it.
 fn under_way(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Option<Sitting>> {
@@ -286,8 +301,7 @@ fn under_way(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Option<Sitting>> 
         None => open.next(),
         Some(said) => {
             let found = open.find(|s| {
-                s.id.to_string() == said.trim()
-                    || (!kept_back(ctx, s) && same(&s.name, said))
+                s.id.to_string() == said.trim() || (!kept_back(ctx, s) && same(&s.name, said))
             });
             Some(found.ok_or_else(|| {
                 args.bad(format!(
@@ -405,12 +419,7 @@ fn step_words(step: &Step, units: &Units) -> String {
             },
             None => asked,
         };
-        out.push_str(&format!(
-            ", set {} of {}: {}",
-            step.n,
-            step.of,
-            amount_words(amount, units)
-        ));
+        out.push_str(&format!(", set {} of {}: {}", step.n, step.of, amount_words(amount, units)));
     } else {
         if step.of > 1 && !step.is_rest() {
             out.push_str(&format!(", round {} of {}", step.n, step.of));
@@ -541,11 +550,8 @@ fn run_current_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
     let units = Units::of(ctx);
     let mut out = view(&sitting, &units);
     out.insert("count".into(), json!(1));
-    let finished: Vec<String> = sitting
-        .work()
-        .filter(|s| !s.waiting())
-        .map(|s| step_words(s, &units))
-        .collect();
+    let finished: Vec<String> =
+        sitting.work().filter(|s| !s.waiting()).map(|s| step_words(s, &units)).collect();
     out.insert("done_so_far".into(), json!(finished));
     if sitting.exercises.is_empty() {
         let to_come: Vec<Value> = sitting
@@ -598,12 +604,15 @@ fn amount_of(sets: &[&Step]) -> Amount {
 // ---- writes -------------------------------------------------------------
 
 /// The steps of a `steps` argument.
-fn steps_from(args: &Args<'_>) -> Result<Vec<SavedStep>> {
+fn steps_from(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Vec<SavedStep>> {
     let rows = objects(args, "steps")?;
     rows.iter()
         .map(|row| {
             let rest = row.get("rest").and_then(Value::as_bool).unwrap_or(false);
             let journal = row.get("journal").and_then(Value::as_bool).unwrap_or(false);
+            if journal {
+                refuse_answer(ctx, args, &StepAsk::Journal)?;
+            }
             let what = words(row, "what");
             if what.is_empty() && !rest {
                 return Err(args.bad("every step needs `what`"));
@@ -643,7 +652,7 @@ fn run_start_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let now = Timestamp::now();
     let task: Option<TaskId> = args.opt_id("task_id", "task")?;
     let named = args.opt_str("session");
-    let steps = steps_from(args)?;
+    let steps = steps_from(ctx, args)?;
     let from = match (task, named, steps.is_empty()) {
         (Some(id), None, true) => SittingFrom::Task { id },
         (None, Some(said), true) => {
@@ -684,7 +693,12 @@ fn act(ctx: &ToolContext<'_>, sitting: &Sitting, act: Act) -> Result<Sitting> {
 }
 
 /// The step "done" means, and what was done at it.
-fn done_act(args: &Args<'_>, sitting: &Sitting, units: &Units) -> Result<Act> {
+fn done_act(
+    ctx: &ToolContext<'_>,
+    args: &Args<'_>,
+    sitting: &Sitting,
+    units: &Units,
+) -> Result<Act> {
     let reps = args.opt_u32("reps");
     let weight_kg = args.opt_f64("weight").map(|w| units.kg(args, w)).transpose()?;
     let note = args.opt_str("note");
@@ -700,6 +714,9 @@ fn done_act(args: &Args<'_>, sitting: &Sitting, units: &Units) -> Result<Act> {
     }
     let mut did = Did { reps, weight_kg, ..Did::default() };
     if let Some(note) = note {
+        if let Some(ask) = &step.ask {
+            refuse_answer(ctx, args, ask)?;
+        }
         match &step.ask {
             Some(StepAsk::Journal) => did.text = note.to_string(),
             Some(StepAsk::Tracker { .. }) => {
@@ -727,11 +744,10 @@ fn run_session_step(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         return Err(args.bad("`note` goes with done or finish"));
     }
     let pressed = match action.as_str() {
-        "done" => done_act(args, &sitting, &units)?,
+        "done" => done_act(ctx, args, &sitting, &units)?,
         "skip" => {
-            let step = sitting
-                .current
-                .ok_or_else(|| args.bad("nothing is left to skip: finish it"))?;
+            let step =
+                sitting.current.ok_or_else(|| args.bad("nothing is left to skip: finish it"))?;
             Act::Skip { step }
         }
         "undo" => Act::Undo,
@@ -742,10 +758,9 @@ fn run_session_step(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             felt: args.opt_str("note").unwrap_or_default().to_string(),
         },
         other => {
-            return Err(args.bad(format!(
-                "`action` must be one of {}, got {other:?}",
-                ACTIONS.join(", ")
-            )));
+            return Err(
+                args.bad(format!("`action` must be one of {}, got {other:?}", ACTIONS.join(", ")))
+            );
         }
     };
     let after = act(ctx, &sitting, pressed)?;
@@ -836,9 +851,13 @@ fn today_exercises(
 
 /// What is left of a list, from the call's `steps`: one that is named as a step
 /// still to come is that step.
-fn today_steps(args: &Args<'_>, sitting: &Sitting) -> Result<Vec<TodayStep>> {
+fn today_steps(
+    ctx: &ToolContext<'_>,
+    args: &Args<'_>,
+    sitting: &Sitting,
+) -> Result<Vec<TodayStep>> {
     let mut held: Vec<&Step> = sitting.steps.iter().filter(|s| s.waiting()).collect();
-    Ok(steps_from(args)?
+    Ok(steps_from(ctx, args)?
         .into_iter()
         .map(|want| {
             let place = held.iter().position(|s| {
@@ -875,12 +894,9 @@ fn run_change_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         return Err(args.bad(format!("this one is changed with `{wanted}`, not `{other}`")));
     }
     let change = if workout {
-        TodayChange {
-            exercises: today_exercises(ctx, args, &sitting, &units)?,
-            steps: Vec::new(),
-        }
+        TodayChange { exercises: today_exercises(ctx, args, &sitting, &units)?, steps: Vec::new() }
     } else {
-        TodayChange { exercises: Vec::new(), steps: today_steps(args, &sitting)? }
+        TodayChange { exercises: Vec::new(), steps: today_steps(ctx, args, &sitting)? }
     };
     let after = act(ctx, &sitting, Act::Change { change })?;
     let mut out = view(&after, &units);
@@ -888,10 +904,7 @@ fn run_change_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let changed = after.rev != sitting.rev;
     out.insert("changed".into(), json!(changed));
     if changed {
-        out.insert(
-            "note".into(),
-            json!("Changed for this time only: the saved one is unchanged."),
-        );
+        out.insert("note".into(), json!("Changed for this time only: the saved one is unchanged."));
     }
     Ok(Value::Object(out))
 }
@@ -905,10 +918,9 @@ fn kind_from(args: &Args<'_>) -> Result<Option<SessionLook>> {
         "checklist" => SessionLook::Checklist,
         "other" => SessionLook::Other,
         _ => {
-            return Err(args.bad(format!(
-                "`kind` must be one of {}, got {said:?}",
-                KINDS.join(", ")
-            )));
+            return Err(
+                args.bad(format!("`kind` must be one of {}, got {said:?}", KINDS.join(", ")))
+            );
         }
     }))
 }
@@ -916,7 +928,7 @@ fn kind_from(args: &Args<'_>) -> Result<Option<SessionLook>> {
 fn run_save_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let now = Timestamp::now();
     let kept = ctx.vault.saved_sessions()?;
-    let mut steps = steps_from(args)?;
+    let mut steps = steps_from(ctx, args)?;
     let mut saved = match args.opt_str("session") {
         Some(said) => {
             let found = kept.iter().find(|s| {
