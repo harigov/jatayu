@@ -1,11 +1,16 @@
 //! A browser the assistant can drive: open a page, read it, click, choose,
-//! and type into forms -- in a private, headless copy of the Chrome or
-//! Chromium already on this computer.
+//! and type into forms -- in a private copy of the Chrome or Chromium already
+//! on this computer that nobody sees ([`launch::Kind`]).
 //!
 //! `read_web_page` reads what a server sends. Much of the web is not there
 //! until a script has run, and some of what a person wants done -- a search
 //! box on a site, a form, a "next page" button -- is not a page at all. This
 //! is for those. See `docs/plans/browser.md`.
+//!
+//! Two more ways to a page live beside it, for sites that refuse the first:
+//! [`reader`] opens one page in a browser nobody sees and only reads it, and
+//! [`own`] has the person's own browser read it. See
+//! `docs/plans/pages-that-refuse.md`.
 //!
 //! # What keeps it from being turned against the person
 //!
@@ -46,10 +51,13 @@ pub mod action;
 pub mod cdp;
 pub mod launch;
 pub mod outline;
+pub mod own;
 pub mod page;
 pub mod proxy;
+pub mod reader;
 
 use crate::agent::service_tools::{Gate, ServiceTool};
+use crate::webpage::refusal::Refusal;
 use jatayu_assistant::tools::Effect;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -115,9 +123,7 @@ pub fn available() -> bool {
     if let Some(said) = PRETENDED.get() {
         return said;
     }
-    crate::host::capabilities().drive_browser
-        && launch::supported()
-        && launch::executable().is_some()
+    crate::host::capabilities().drive_browser && launch::executable().is_some()
 }
 
 /// How many Chromes are open on this machine, whoever's they are. One person
@@ -190,6 +196,12 @@ impl BrowserState {
         *self.profiles.lock().unwrap() = dir;
     }
 
+    /// Where this person's browser profiles are made. See
+    /// [`BrowserState::set_profiles`].
+    pub(crate) fn profiles(&self) -> Option<std::path::PathBuf> {
+        self.profiles.lock().unwrap().clone()
+    }
+
     /// The browser `conversation` already has open, if any.
     pub fn existing(&self, conversation: ConversationId) -> Option<Arc<Session>> {
         let mut sessions = self.sessions.lock().unwrap();
@@ -218,8 +230,7 @@ impl BrowserState {
                 .into());
         }
         let proxy = proxy::address().await?;
-        let profiles = self.profiles.lock().unwrap().clone();
-        let session = Session::start_in(proxy, profiles).await?;
+        let session = Session::start_in(proxy, self.profiles(), launch::DRIVEN).await?;
         let evicted = {
             let mut sessions = self.sessions.lock().unwrap();
             let evicted = if sessions.len() >= MAX_SESSIONS
@@ -347,7 +358,47 @@ impl BrowserState {
             _ => self.existing(conversation).ok_or("No page is open. Use browser_open first.")?,
         };
         let seen = session.perform(&action, approval).await?;
+        if seen.refused.is_some()
+            && let BrowserAction::Open { url } = &action
+        {
+            return Ok(self.refused_open(url, &seen, session.kind()).await);
+        }
         Ok(seen.to_json())
+    }
+
+    /// What `browser_open` answers for a page its site would not show.
+    ///
+    /// A browser with no window is let in by some sites that turn a headless
+    /// one away, so where the one being driven was headless and this computer
+    /// has the other kind, the page is read there -- and can only be read.
+    async fn refused_open(&self, url: &str, seen: &Observation, kind: launch::Kind) -> Value {
+        if launch::READ != kind
+            && let Ok(page) = reader::read(url, self.profiles()).await
+        {
+            return json!({
+                "url": page.url,
+                "site": page::site_of(&page.url),
+                "title": page.title,
+                "page": page.text,
+                "truncated": page.truncated,
+                "note": "This site refuses the browser you act in, so the page was read in \
+                         another and there is nothing on it to act on: nothing here can be \
+                         clicked, typed into or scrolled.",
+            });
+        }
+        let mut out = seen.to_json();
+        let note = if seen.refused == Some(Refusal::Blank) {
+            "Nothing showed on this page. It may still be loading: browser_look once more. If it \
+             stays empty, find another page that says the same, or tell them this one would not \
+             open."
+        } else {
+            "This is the site refusing you, not its page. Do not try to get past it: never \
+             answer a check that asks whether you are a person. read_web_page may know another \
+             way to the page; otherwise find another site, or tell them this one would not let \
+             you in."
+        };
+        out["note"] = Value::String(note.into());
+        out
     }
 }
 

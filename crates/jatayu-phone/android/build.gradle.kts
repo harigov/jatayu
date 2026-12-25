@@ -49,6 +49,9 @@ dependencies {
     compileOnly("com.fasterxml.jackson.core:jackson-databind:2.15.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.1")
+    // The proxy, the profile and the document-start script of the WebView
+    // that reads a site (`Reader`); the same version the app module uses.
+    implementation("androidx.webkit:webkit:1.14.0")
     // ComponentActivity, the back callback and ActivityResult; the same
     // version the app module uses.
     implementation("androidx.activity:activity:1.10.1")

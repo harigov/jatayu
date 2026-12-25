@@ -1,19 +1,22 @@
 //! The routes the browser extension calls beyond screen time: save a link,
-//! save a page as a note, ask the assistant about a page, and answer what the
-//! assistant asked of the page's tab.
+//! save a page as a note, ask the assistant about a page, answer what the
+//! assistant asked of the page's tab, and read a page the assistant could not
+//! open for itself.
 //!
 //! ```text
 //! POST /v1/extension/link   (scope Clip)  <= 64 KB  -> clip_link
 //! POST /v1/extension/note   (scope Clip)  <= 8 MB   -> clip_page
 //! POST /v1/extension/ask    (scope Ask)   <= 1 MB   -> send_message, read-only
 //! POST /v1/extension/result (scope Ask)   <= 1 MB   -> {taken}, to a waiting turn
+//! POST /v1/extension/wanted (scope Ask)   <= 1 KB   -> {wanted}, held up to 20 s
+//! POST /v1/extension/page   (scope Ask)   <= 1 MB   -> {taken}, to a waiting turn
 //! ```
 //!
 //! They are served by the same two doors as the screen-time routes -- the
 //! shell's loopback listener and the sharing server's TLS router -- and this
 //! module holds what the doors share: the body caps, how a body becomes a
-//! command's arguments, the ask route's stream, and which of the three
-//! things a token may do (`hello`'s `can`). Who may call, and the status each
+//! command's arguments, the ask route's stream, and which of the things a
+//! token may do (`hello`'s `can`). Who may call, and the status each
 //! refusal gets, are `crate::screentime`'s: see its module doc.
 //!
 //! # Why the ask route builds its own arguments
@@ -72,6 +75,18 @@
 //! of the same connection is waiting on, named by an id nobody can guess and
 //! taken once, and what it carries is shown to the model as a stranger's
 //! words, as the page itself is.
+//!
+//! # Reading a page in the person's own browser
+//!
+//! The assistant cannot call a browser, so the browser asks: `wanted` answers
+//! `{"wanted": {id, url}}` when there is a page to read, or `{"wanted": null}`
+//! after a while, and is asked again. The page read comes back on `page` as
+//! `{id, ok: true, page: {url, title, page, truncated}}`, or
+//! `{id, ok: false, error}`. Both are commands
+//! (`jatayu_service::domains::ownbrowser`), so a shell whose vault is on
+//! another computer passes them on. Neither tells a token anything but an
+//! address the assistant wants opened, which the person allowed for its site,
+//! and an answer is taken only from the connection that was given the page.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -103,19 +118,28 @@ pub(crate) const CLIP_REFUSAL: &str = "this browser may not save links or pages.
 pub(crate) const ASK_REFUSAL: &str = "this browser may not ask Jatayu. Connect it again in Settings → \
      Connections with “Ask Jatayu about pages” turned on.";
 
-/// Which of the extension's routes a request is for.
+/// Largest `wanted` body, which says nothing.
+const MAX_WANTED_BYTES: usize = 1024;
+
+/// Which of the extension's routes a request is for: those that are one
+/// command each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Route {
     Link,
     Note,
+    Wanted,
+    Page,
 }
 
 impl Route {
-    /// The command it is, in `jatayu_service::domains::clip`.
+    /// The command it is, in `jatayu_service::domains::clip` and
+    /// `ownbrowser`.
     pub(crate) fn command(self) -> &'static str {
         match self {
             Route::Link => "clip_link",
             Route::Note => "clip_page",
+            Route::Wanted => "wanted_page",
+            Route::Page => "answer_page",
         }
     }
 
@@ -123,6 +147,17 @@ impl Route {
         match self {
             Route::Link => MAX_LINK_BYTES,
             Route::Note => MAX_NOTE_BYTES,
+            Route::Wanted => MAX_WANTED_BYTES,
+            Route::Page => MAX_RESULT_BYTES,
+        }
+    }
+
+    /// The command's answer, as the route gives it.
+    fn answer(self, value: Value) -> Value {
+        match self {
+            Route::Link | Route::Note => value,
+            Route::Wanted => json!({ "wanted": value }),
+            Route::Page => json!({ "taken": value }),
         }
     }
 }
@@ -130,8 +165,8 @@ impl Route {
 /// The scope a route needs, and what a refusal of it says.
 pub(crate) fn scope_of(route: Option<Route>) -> (Scope, &'static str) {
     match route {
-        Some(_) => (Scope::Clip, CLIP_REFUSAL),
-        None => (Scope::Ask, ASK_REFUSAL),
+        Some(Route::Link | Route::Note) => (Scope::Clip, CLIP_REFUSAL),
+        Some(Route::Wanted | Route::Page) | None => (Scope::Ask, ASK_REFUSAL),
     }
 }
 
@@ -147,15 +182,17 @@ pub(crate) fn may(ctx: &Ctx, scope: Scope) -> bool {
 }
 
 /// What `hello` says this token can do: always heartbeats (it got this far),
-/// and clip / ask when it may. `act` comes with `ask`: this build can be lent
-/// a tab, which an older one cannot, and the panel shows **Act** by it.
+/// and clip / ask when it may. `act` and `read` come with `ask`: this build
+/// can be lent a tab and has pages to read, which an older one cannot and has
+/// not. The panel shows **Act** by the one, and the extension asks for pages
+/// by the other.
 pub(crate) fn can(ctx: &Ctx) -> Vec<String> {
     let mut can = vec!["heartbeats".to_string()];
     for (scope, name) in [(Scope::Clip, "clip"), (Scope::Ask, "ask")] {
         if may(ctx, scope) {
             can.push(name.to_string());
             if scope == Scope::Ask {
-                can.push("act".to_string());
+                can.extend(["act", "read"].map(String::from));
             }
         }
     }
@@ -166,9 +203,9 @@ fn invalid(message: impl Into<String>) -> CommandError {
     CommandError::new(codes::INVALID, message)
 }
 
-/// Read a link's or a page's body, as the command's arguments. Only ever
-/// called once the token has checked out.
-pub(crate) async fn read_clip(route: Route, body: Body) -> CommandResult<Value> {
+/// Read a body as its command's arguments. Only ever called once the token
+/// has checked out.
+pub(crate) async fn read_args(route: Route, body: Body) -> CommandResult<Value> {
     let bytes = crate::routes::read_body(body, route.cap()).await?;
     match serde_json::from_slice::<Value>(&bytes) {
         Ok(value) if value.is_object() => Ok(value),
@@ -545,7 +582,7 @@ pub(crate) async fn loopback_link(
     headers: axum::http::HeaderMap,
     body: Body,
 ) -> Response {
-    loopback_clip(&listener, Route::Link, &headers, body).await
+    loopback_command(&listener, Route::Link, &headers, body).await
 }
 
 /// `POST /v1/extension/note` on loopback.
@@ -554,10 +591,28 @@ pub(crate) async fn loopback_note(
     headers: axum::http::HeaderMap,
     body: Body,
 ) -> Response {
-    loopback_clip(&listener, Route::Note, &headers, body).await
+    loopback_command(&listener, Route::Note, &headers, body).await
 }
 
-async fn loopback_clip(
+/// `POST /v1/extension/wanted` on loopback.
+pub(crate) async fn loopback_wanted(
+    State(listener): State<Arc<Listener>>,
+    headers: axum::http::HeaderMap,
+    body: Body,
+) -> Response {
+    loopback_command(&listener, Route::Wanted, &headers, body).await
+}
+
+/// `POST /v1/extension/page` on loopback.
+pub(crate) async fn loopback_page(
+    State(listener): State<Arc<Listener>>,
+    headers: axum::http::HeaderMap,
+    body: Body,
+) -> Response {
+    loopback_command(&listener, Route::Page, &headers, body).await
+}
+
+async fn loopback_command(
     listener: &Listener,
     route: Route,
     headers: &axum::http::HeaderMap,
@@ -566,8 +621,8 @@ async fn loopback_clip(
     let outcome = async {
         let (scope, refusal) = scope_of(Some(route));
         let ctx = authenticate_for(&listener.registry, headers, scope, refusal)?;
-        let args = read_clip(route, body).await?;
-        listener.forward.call(ctx, route.command(), args).await
+        let args = read_args(route, body).await?;
+        listener.forward.call(ctx, route.command(), args).await.map(|value| route.answer(value))
     };
     answer(outcome.await)
 }
@@ -606,7 +661,7 @@ pub(crate) async fn shared_link(
     headers: axum::http::HeaderMap,
     body: Body,
 ) -> Response {
-    shared_clip(&server, transport, Route::Link, &headers, body).await
+    shared_command(&server, transport, Route::Link, &headers, body).await
 }
 
 /// `POST /v1/extension/note` on the sharing server.
@@ -615,10 +670,28 @@ pub(crate) async fn shared_note(
     headers: axum::http::HeaderMap,
     body: Body,
 ) -> Response {
-    shared_clip(&server, transport, Route::Note, &headers, body).await
+    shared_command(&server, transport, Route::Note, &headers, body).await
 }
 
-async fn shared_clip(
+/// `POST /v1/extension/wanted` on the sharing server.
+pub(crate) async fn shared_wanted(
+    State((server, transport)): Shared,
+    headers: axum::http::HeaderMap,
+    body: Body,
+) -> Response {
+    shared_command(&server, transport, Route::Wanted, &headers, body).await
+}
+
+/// `POST /v1/extension/page` on the sharing server.
+pub(crate) async fn shared_page(
+    State((server, transport)): Shared,
+    headers: axum::http::HeaderMap,
+    body: Body,
+) -> Response {
+    shared_command(&server, transport, Route::Page, &headers, body).await
+}
+
+async fn shared_command(
     server: &Arc<Server>,
     transport: Transport,
     route: Route,
@@ -628,8 +701,8 @@ async fn shared_clip(
     let outcome = async {
         let (scope, refusal) = scope_of(Some(route));
         let (ctx, rt) = shared_caller(server, transport, headers, scope, refusal).await?;
-        let args = read_clip(route, body).await?;
-        rt.service.call(ctx, route.command(), args).await
+        let args = read_args(route, body).await?;
+        rt.service.call(ctx, route.command(), args).await.map(|value| route.answer(value))
     };
     answer(outcome.await)
 }

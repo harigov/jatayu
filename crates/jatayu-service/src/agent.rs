@@ -398,7 +398,11 @@ pub enum AgentEvent {
         /// own wishes -- a memory, the profile, a skill, a routine, a task
         /// for the assistant, an accepted proposal -- written after a
         /// stranger's words were read: the subject names it and then gives
-        /// the text that would be saved, in full). See
+        /// the text that would be saved, in full) or `"own_browser"`
+        /// (`read_web_page` in the browser the person uses, signed in if they
+        /// are, for a site they have not said yes to before: the subject is
+        /// the address, and any yes covers its site from then on -- see
+        /// [`crate::browser::own`]). See
         /// [`jatayu_assistant::tools::Effect::Outward`] and
         /// `jatayu_assistant::tools::mail`'s module docs for the first two, the
         /// `web_search` doc comment below for the third, and
@@ -416,7 +420,8 @@ pub enum AgentEvent {
         /// as [`jatayu_core::agent::sites::site_of`] names it -- set only
         /// on a `"fetch"` whose address is not on a safe site already. The
         /// card offers "Always allow {site}" beside yes and no when it is
-        /// set, answered with [`ConfirmAnswer::TrustSite`].
+        /// set, answered with [`ConfirmAnswer::TrustSite`]. Never set on an
+        /// `"own_browser"`, which has only the one yes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         site: Option<String>,
         /// Whether the card may offer "later" beside confirm and decline --

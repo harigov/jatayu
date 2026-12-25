@@ -392,6 +392,8 @@ fn router(listener: Arc<Listener>) -> Router {
         .route(path::EXTENSION_NOTE, post(crate::extension::loopback_note).options(preflight))
         .route(path::EXTENSION_ASK, post(crate::extension::loopback_ask).options(preflight))
         .route(path::EXTENSION_RESULT, post(crate::extension::loopback_result).options(preflight))
+        .route(path::EXTENSION_WANTED, post(crate::extension::loopback_wanted).options(preflight))
+        .route(path::EXTENSION_PAGE, post(crate::extension::loopback_page).options(preflight))
         .layer(middleware::from_fn(guard))
         .with_state(listener)
 }

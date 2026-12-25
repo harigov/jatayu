@@ -20,6 +20,7 @@
   import { settingsParts } from '../../../lib/settings/settings-map'
   import { settingsPartShown } from '../../../lib/settings/settings-shown'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
+  import { macPlatform } from '../../../lib/platform'
   import { app } from '../../../lib/state.svelte'
   import { shownTab } from '../../../lib/ui/subtabs'
   import type { SearchSite } from '../../../lib/types'
@@ -62,6 +63,7 @@
     }
   }
   let removeProblem = $state<string | null>(null)
+  let forgetProblem = $state<string | null>(null)
 
   // ── Site shortcuts ─────────────────────────────────────────────────────
 
@@ -129,8 +131,19 @@
         <SwitchRow
           child
           label="Let Jatayu use a browser"
-          hint="For sites that need a click or a form. It asks before typing anything."
-          info="Uses a separate, signed-out Chrome that’s deleted afterwards and can’t reach your computer or network. It never types passwords, codes or card details."
+          hint="For pages that need a click or a form, or won’t open. Asks before typing."
+          info={'Uses a separate, signed-out Chrome that stays out of sight, is deleted afterwards and can’t reach your computer or network. It never types passwords, codes or card details.' +
+            // A Mac shows a program with no window all the same.
+            (macPlatform ? ' Its icon shows in the Dock meanwhile.' : '')}
+          checked={settings.browser ?? false}
+          onchange={(browser: boolean) => agent.change({ browser })}
+        />
+      {:else if app.can('readInBrowser')}
+        <SwitchRow
+          child
+          label="Let Jatayu use a browser"
+          hint="For pages that won’t open otherwise. It only reads them."
+          info="Uses a separate, signed-out browser on this phone that stays out of sight, keeps nothing and can’t reach your network."
           checked={settings.browser ?? false}
           onchange={(browser: boolean) => agent.change({ browser })}
         />
@@ -165,6 +178,27 @@
       />
       {#if removeProblem}
         <p class="set-pad set-problem" role="alert">{removeProblem}</p>
+      {/if}
+    </SettingsSection>
+    <SettingsSection
+      title="Sites read in your browser"
+      note="When a page won’t open any other way, Jatayu can read it in the browser you use."
+      info="It opens in a tab behind yours, signed in if you are, and closes once it’s read. Jatayu asks the first time for each site. Needs the browser extension, with “Let Jatayu read pages that refuse it” on."
+    >
+      <ListEditor
+        label="Sites read in your browser"
+        items={settings.ownBrowserSites ?? []}
+        key={(site: string) => site}
+        name={(site: string) => site}
+        empty="No sites yet. A site you say yes to is listed here."
+        placeholder="example.com"
+        {busy}
+        onadd={(site: string) => changeSites(() => agent.allowOwnBrowserSite(site))}
+        onremove={async (site: string) =>
+          (forgetProblem = await changeSites(() => agent.forgetOwnBrowserSite(site)))}
+      />
+      {#if forgetProblem}
+        <p class="set-pad set-problem" role="alert">{forgetProblem}</p>
       {/if}
     </SettingsSection>
   {/if}

@@ -3152,4 +3152,14 @@ export function mockTrustSite(site: string): AgentSettings {
   return agentSettings
 }
 
+/** `Vault::allow_own_browser_site`: add the one host `site` names. */
+export function mockAllowOwnBrowserSite(site: string): AgentSettings {
+  const host = mockNormalizeSite(site)
+  const sites = agentSettings.ownBrowserSites ?? []
+  if (!sites.includes(host)) {
+    setAgentSettings({ ...agentSettings, ownBrowserSites: [...sites, host] })
+  }
+  return agentSettings
+}
+
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))

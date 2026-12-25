@@ -93,6 +93,18 @@
             The menu
           </label>
         </fieldset>
+        <fieldset class="choice" id="refused-choice" hidden>
+          <legend>Pages that refuse Jatayu</legend>
+          <label>
+            <input type="checkbox" id="read-refused" />
+            Let Jatayu read pages that refuse it
+          </label>
+          <p class="muted">
+            Jatayu opens the page in a background tab, reads it and closes it.
+            It asks you in Jatayu the first time for each site.
+          </p>
+        </fieldset>
+        <p class="problem" id="refused-error" role="alert" hidden></p>
         <dl class="facts">
           <dt>Reading pages</dt>
           <dd>
@@ -178,6 +190,15 @@
             for anything that matters. It is told the page is somebody else's
             words. Its replies are drawn as text: no pictures, no code from the
             page.
+          </li>
+        </ul>
+        <h3>Pages that refuse Jatayu</h3>
+        <ul class="plain">
+          <li>
+            Only with the switch above on, for a site you agreed to in Jatayu:
+            the page’s address, title and readable text, links and buttons
+            included. The page opens signed in as you, if you are signed in
+            there.
           </li>
         </ul>
         <h3>Never</h3>

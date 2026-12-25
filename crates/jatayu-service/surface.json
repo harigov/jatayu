@@ -521,6 +521,26 @@
     {
       "args": [
         {
+          "name": "site",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "allow_own_browser_site",
+      "orScope": null,
+      "returns": "AgentSettings",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "sender",
           "required": false,
           "type": "string | null"
@@ -629,6 +649,38 @@
       "orScope": null,
       "returns": "string",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "ok",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "name": "page",
+          "required": false,
+          "type": "OwnBrowserPage | null"
+        },
+        {
+          "name": "error",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "answer_page",
+      "orScope": null,
+      "returns": "boolean",
+      "scope": "ask",
       "sensitive": false,
       "streams": false
     },
@@ -4954,6 +5006,26 @@
       "orScope": null,
       "returns": "number",
       "scope": "files",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "site",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "forget_own_browser_site",
+      "orScope": null,
+      "returns": "AgentSettings",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },
@@ -16323,6 +16395,17 @@
       "orScope": null,
       "returns": "Vouched",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "wanted_page",
+      "orScope": null,
+      "returns": "WantedPage | null",
+      "scope": "ask",
       "sensitive": false,
       "streams": false
     },

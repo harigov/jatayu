@@ -2,6 +2,13 @@
 
 use std::path::PathBuf;
 
+use super::super::Kind;
+
+/// Linux's Chrome can be an ordinary browser with nowhere to draw, so
+/// nothing is done in any other.
+pub const DRIVEN: Kind = Kind::Undrawn;
+pub const READ: Kind = Kind::Undrawn;
+
 pub fn installed() -> Option<PathBuf> {
     // A snap's Chromium last: it can only see a profile under its own
     // directory, which `profile_root` arranges, but it is the one most

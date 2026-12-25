@@ -107,8 +107,9 @@ async fn handle(mut client: TcpStream, allow_loopback: bool) -> std::io::Result<
     };
     let Some(mut upstream) = connect_public(&host, port, allow_loopback).await else {
         // A tunnel refused is a navigation error the browser reports; a
-        // plain request refused is a page it shows, so it says why.
-        return refuse(&mut client, "403 Forbidden", UNREACHABLE).await;
+        // plain request refused is a page it shows, so it says why. Not with
+        // a 403, which is how a site turns this application away.
+        return refuse(&mut client, "502 Bad Gateway", UNREACHABLE).await;
     };
     match asked {
         Asked::Tunnel { .. } => {
@@ -124,7 +125,7 @@ async fn handle(mut client: TcpStream, allow_loopback: bool) -> std::io::Result<
 }
 
 /// The page a refused plain-HTTP address shows.
-const UNREACHABLE: &str = "That site could not be reached: it does not exist, or it is on a \
+pub(super) const UNREACHABLE: &str = "That site could not be reached: it does not exist, or it is on a \
      private network, which this app's browser will not open.";
 
 async fn refuse(client: &mut TcpStream, status: &str, body: &str) -> std::io::Result<()> {
@@ -282,7 +283,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_proxy_answers_a_refused_tunnel_with_403() {
+    async fn the_proxy_says_a_place_it_will_not_go_to_is_out_of_reach() {
         let address = address().await.unwrap();
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -293,6 +294,6 @@ mod tests {
             .unwrap();
         let mut answer = String::new();
         client.read_to_string(&mut answer).await.unwrap();
-        assert!(answer.starts_with("HTTP/1.1 403"), "{answer}");
+        assert!(answer.starts_with("HTTP/1.1 502"), "{answer}");
     }
 }

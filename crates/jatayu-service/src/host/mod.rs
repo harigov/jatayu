@@ -10,6 +10,8 @@
 //!
 //! - [`pages`]: drawing an HTML page as a picture and printing one as a PDF.
 //!   Headless Chrome on a computer, the phone's own web view on a phone.
+//! - [`reader`]: opening somebody else's page in a browser nobody sees, to
+//!   read it. A phone's own web view; a computer uses the Chrome on it.
 //! - [`folders`]: a folder the person picked through the system, as a backup
 //!   destination. Android's document tree.
 //! - [`Capabilities`]: what this host can do at all.
@@ -21,5 +23,6 @@
 
 pub mod folders;
 pub mod pages;
+pub mod reader;
 
 pub use jatayu_service_base::capabilities::*;

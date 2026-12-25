@@ -869,6 +869,7 @@ mod tests {
     fn the_core_stays_under_its_budget_and_each_kit_is_measured() {
         use jatayu_assistant::tools::{CORE_BUDGET_CHARS, catalog};
         let (vault, _dir) = test_vault();
+        let service = Arc::new(crate::service::Service::new());
 
         // The core, as a routed turn on the web is offered it.
         let mut core: Vec<(String, usize)> = catalog()
@@ -880,7 +881,10 @@ mod tests {
         for tool in [
             super::super::web_search_tool(vault.clone(), Default::default()),
             crate::links::tool(vault.clone(), Default::default()),
-            super::super::read_web_page_tool(),
+            super::super::read_web_page_tool(crate::webpage::ways::Ways {
+                unseen: crate::webpage::ways::Unseen::Missing,
+                own: Some(service.state.own_browser.clone()),
+            }),
             super::super::get_weather_tool("Lisbon".into()),
             super::super::update_plan_tool(),
             super::super::offer_choices_tool(),
@@ -898,7 +902,6 @@ mod tests {
         eprintln!("the whole catalogue: {} tools, {everything} characters", catalog().len());
 
         // Each kit: the catalogue's tools, and the service's own.
-        let service = Arc::new(crate::service::Service::new());
         let origin = jatayu_core::FileOrigin::Assistant;
         let allowance = crate::images::tools::Allowance::new();
         let declared: Vec<(Kit, Vec<PortableDynamicTool>)> = vec![

@@ -418,6 +418,15 @@ export function sitesCover(sites: readonly string[], host: string): boolean {
   )
 }
 
+/** The website an address is on, as the settings list it, or the address. */
+export function siteOf(address: string): string {
+  try {
+    return new URL(address.trim()).hostname.replace(/^www\./, '') || address
+  } catch {
+    return address
+  }
+}
+
 /**
  * The pictures a turn's calls made, in the order they were made. An
  * infographic contributes its still only: its page is drawn live, by

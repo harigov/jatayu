@@ -66,6 +66,9 @@ pub(crate) struct UserState {
     pub newsletters: crate::news::newsletters::NewsletterState,
     /// The assistant's browser sessions and their approvals.
     pub browser: Arc<crate::browser::BrowserState>,
+    /// The browser the person uses, and the pages it is asked to read. See
+    /// [`crate::browser::own`].
+    pub own_browser: Arc<crate::browser::own::OwnBrowser>,
     /// Live MCP clients.
     pub hub: Arc<crate::connections::Hub>,
     /// Search-index opens in flight, which closing waits for.
@@ -78,6 +81,7 @@ impl UserState {
     pub fn on_lock(&self) {
         self.covers.forget();
         self.browser.close_all();
+        self.own_browser.on_lock();
         self.hub.close_all();
         self.backup.cancel();
         self.extract.clear();

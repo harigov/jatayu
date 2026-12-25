@@ -1,6 +1,7 @@
 use super::*;
 use crate::agent::service_tools::{Gate, ServiceTool, plain, text_of};
 use crate::links::FoundVideos;
+use crate::webpage::ways::{self, Ways};
 use jatayu_core::websearch::videos::VideoResult;
 
 /// Which page was read: its title, else where it is.
@@ -94,8 +95,9 @@ pub(in crate::agent) fn web_tools(
     vault: &Arc<Vault>,
     home: &str,
     joined: tools::KitSet,
+    ways: Ways,
 ) -> Vec<PortableDynamicTool> {
-    let mut offered = vec![read_web_page_tool(), get_weather_tool(home.to_string())];
+    let mut offered = vec![read_web_page_tool(ways), get_weather_tool(home.to_string())];
     if joined.has(tools::Kit::Library) {
         offered.push(look_up_item_tool(vault.clone()));
     }
@@ -250,14 +252,34 @@ fn noted(mut answer: Value, note: Option<String>) -> Value {
     answer
 }
 
-/// Read one page: [`webpage::read`], as a tool.
+/// Read one page: [`ways::read`], as a tool.
 ///
 /// Whether a given call may run without asking is not this function's
 /// business -- the gate has decided before the body here is reached; see
 /// [`must_confirm_fetch`]. What comes back is `{ url, title, text,
 /// truncated }`, with `url` the address the page was actually found at
 /// after redirects, which is the one to cite.
-pub(in crate::agent) fn read_web_page_tool() -> PortableDynamicTool {
+///
+/// With the person's own browser connected ([`Ways::own`]) it takes one more
+/// argument, [`THEIR_BROWSER`], for a page that refuses every other way.
+/// An argument rather than a tool of its own, so that what a page brings
+/// with it -- the addresses on it, the taint of a stranger's words, what a
+/// research job takes from it -- is handled the same however it was read.
+pub(in crate::agent) fn read_web_page_tool(ways: Ways) -> PortableDynamicTool {
+    let mut properties = serde_json::json!({
+        "url": {
+            "type": "string",
+            "description": "The page's full address, starting https:// or http://.",
+        },
+    });
+    if ways.own.is_some() {
+        properties[THEIR_BROWSER] = serde_json::json!({
+            "type": "boolean",
+            "description": "Read it in the browser they use, where they may be signed in. Only \
+                            for a page this tool has just said would not open any other way. \
+                            They are asked the first time for each site.",
+        });
+    }
     PortableDynamicTool::new(
         READ_WEB_PAGE,
         "Read one web page: an address you found with web_search, a link on a page you \
@@ -269,16 +291,12 @@ pub(in crate::agent) fn read_web_page_tool() -> PortableDynamicTool {
          first.",
         serde_json::json!({
             "type": "object",
-            "properties": {
-                "url": {
-                    "type": "string",
-                    "description": "The page's full address, starting https:// or http://.",
-                },
-            },
+            "properties": properties,
             "required": ["url"],
             "additionalProperties": false,
         }),
         move |arguments: serde_json::Value| {
+            let ways = ways.clone();
             Box::pin(async move {
                 let url = arguments
                     .get("url")
@@ -288,7 +306,12 @@ pub(in crate::agent) fn read_web_page_tool() -> PortableDynamicTool {
                     .ok_or_else(|| {
                         ToolExecutionError::invalid_args("read_web_page: `url` is required")
                     })?;
-                let page = webpage::read(url).await.map_err(|e| {
+                let read = if in_their_browser(READ_WEB_PAGE, &arguments) {
+                    ways::read_in_theirs(url, &ways).await
+                } else {
+                    ways::read(url, &ways).await
+                };
+                let page = read.map_err(|e| {
                     if e.code == codes::INVALID {
                         ToolExecutionError::invalid_args(e.message)
                     } else {

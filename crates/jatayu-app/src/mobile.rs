@@ -102,6 +102,9 @@ pub fn run() {
             jatayu_service::host::pages::set_renderer(Arc::new(phone::pages::PhoneRenderer::new(
                 app.handle().clone(),
             )));
+            jatayu_service::host::reader::set_reader(Arc::new(phone::reader::PhoneReader::new(
+                app.handle().clone(),
+            )));
             platform::install_folder_access(app.handle());
 
             // The connection's events task re-raises the server's remarks

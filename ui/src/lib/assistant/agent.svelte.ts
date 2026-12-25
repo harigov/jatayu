@@ -785,6 +785,16 @@ class AgentState {
     this.#keep(await api.untrustSite(site))
   }
 
+  /** Let `site` be read in the person's own browser. Throws as `trustSite` does. */
+  async allowOwnBrowserSite(site: string) {
+    this.#keep(await api.allowOwnBrowserSite(site))
+  }
+
+  /** Ask again before `site` is read there. Throws as `trustSite` does. */
+  async forgetOwnBrowserSite(site: string) {
+    this.#keep(await api.forgetOwnBrowserSite(site))
+  }
+
   /**
    * Have every voice say `word` as `say`. Throws the backend's refusal for
    * the pane to show. Like the safe websites, never part of `saveSettings`:

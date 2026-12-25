@@ -101,6 +101,13 @@ export interface AgentSettings {
    */
   safeSites?: string[]
   /**
+   * Websites Jatayu may read in the person's own browser, where they may be
+   * signed in, when a page won't open any other way. Each is one host and no
+   * name under it. Changed only with `allowOwnBrowserSite` /
+   * `forgetOwnBrowserSite`, and by a yes to the question. Absent when empty.
+   */
+  ownBrowserSites?: string[]
+  /**
    * How the voices say words they would otherwise say wrong. Changed only
    * with `setPronunciation` / `removePronunciation` (and by the assistant's
    * `remember_pronunciation`): `saveAgentSettings` keeps whatever is stored.
@@ -802,6 +809,9 @@ export interface LibrarySkillEntry {
  * before they go to a helper (a coding agent) Jatayu follows, when it was not
  * sure they were theirs, heard right or making sense: the subject's first line
  * is `To <helper>: "<words>"`, and a second line, when there is one, says why.
+ * `'own_browser'` is a page about to be read in the browser the person uses,
+ * signed in if they are, because its site refused every other way: the subject
+ * is the address, and a yes covers its site from then on.
  * See `jatayu_assistant::tools::mail`'s module docs in the
  * assistant crate, `ConfirmGate` in the service, and the service's `browser`
  * module, for the whole of the reasoning behind each.
@@ -821,6 +831,7 @@ export const CONFIRM_KINDS = [
   'copy',
   'control',
   'relay',
+  'own_browser',
 ] as const
 export type ConfirmKind = (typeof CONFIRM_KINDS)[number]
 

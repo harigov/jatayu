@@ -38,9 +38,11 @@
 // Activities off) and `watchLive` (`{handler: Channel}`; each button pressed
 // is sent as `{"action": "mute" | "end"}`).
 //
-// The phone's own vault adds three more, each in a file of its own: pages
+// The phone's own vault adds four more, each in a file of its own: pages
 // drawn and printed under the same locks headless Chrome has -- no page
-// scripts, no network -- (Pages.swift: `drawPage`, `printPage`), the key to
+// scripts, no network -- (Pages.swift: `drawPage`, `printPage`), a site that
+// refuses a plain request opened out of sight and read, through the app's own
+// proxy (Reader.swift: `readPage`, iOS 17), the key to
 // the vault in this phone's own keychain (VaultKey.swift: `vaultKeyStore`,
 // `vaultKeyRecall`, `vaultKeyForget`), and time while the app is not in
 // front (Background.swift: `watchBackground`, `backgroundDone`,
