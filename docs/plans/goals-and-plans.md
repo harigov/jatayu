@@ -470,7 +470,7 @@ Data-driven and idempotent.
     - update facts from what was logged, with `calculate`;
     - top up sessions to 1–2 weeks with `plan_sessions`;
     - refresh placeholders;
-    - on Push only, move missed sessions;
+    - move missed sessions (once on Push only; see `doing-not-asking.md`);
     - draft verdicts for experiments past `check_by`.
   - **Weekly:** `review_goal` with a forecast for dated goals or a trend for
     ongoing ones, and propose any strategy change in the review's `next`.

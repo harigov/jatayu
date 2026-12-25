@@ -41,10 +41,11 @@ time, often hours apart; and nothing reacts the moment mail arrives.
 
 What the phone has that the desktop's remote window does not: it reconnects
 to the last computer it paired with when it starts, its interface is laid
-out for a phone (below), and it does three things only a phone can -- sends
+out for a phone (below), and it does four things only a phone can -- sends
 its own app usage to Screen time, enforces Screen time's limits on itself,
-and sends its health data to Health (see "App usage, the focus guard and
-health data" below). It can also ask for Face ID or a fingerprint before it
+sends its health data to Health, and adds the people in its address book to
+Contacts (see "App usage, the focus guard, health data, calendars and
+contacts" below). It can also ask for Face ID or a fingerprint before it
 shows anything (`docs/plans/app-lock.md`). What it does not have: the tray,
 OS-wide keys, the small windows that work over other applications, windows of
 one app, serving a vault, the desktop's screen time collectors, recording a
@@ -910,9 +911,9 @@ of `platforms.yml`, and have not been run. The three Screen Time extensions and
 the entitlements have never been built: their first build on a Mac is the first
 check they get, and Screen Time's parts need a real iPhone besides (below).
 
-## App usage, the focus guard, health data and calendars
+## App usage, the focus guard, health data, calendars and contacts
 
-Four things only the phone itself can see or do, which the vault then has like
+Five things only the phone itself can see or do, which the vault then has like
 everything else, whether a computer keeps it or the phone does:
 
 - **App usage** -- which apps were in front, from when to when -- sent to
@@ -928,6 +929,12 @@ everything else, whether a computer keeps it or the phone does:
 - **Calendars** (iPhone only) -- the ones already on it, iCloud, Google or
   Exchange, chosen in setup or under **Add a calendar**, and read-only in
   Jatayu. See `docs/plans/iphone-calendars.md`.
+- **Contacts** -- the phone's address book (`ContactsContract` on Android,
+  `CNContactStore` on an iPhone), added to the Contacts shelf to start keeping
+  in touch from: Settings → Keeping in touch → **Contacts on this phone**, off
+  until it is turned on, and never written back. Three plugin commands:
+  `contacts`, `contactsAllow` and `contactsRead`. See
+  `docs/plans/phone-contacts.md`.
 
 `docs/plans/phone.md` is the contract. The plugin `crates/jatayu-phone`
 (Kotlin in `android/`, Swift in `ios/`) reads and applies, and never talks to
@@ -1069,6 +1076,9 @@ Android:
 - **Health Connect**: its own permission screen, opened when Health is
   turned on. Any one type allowed is enough to sync; what is not allowed is
   simply not read.
+- **Contacts** (`READ_CONTACTS`, the system's dialog): asked when contacts are
+  turned on. Refused for good, the page says where in the phone's settings to
+  allow it. Google Play's Data safety form has to say that contacts are read.
 - **Android 15 and later, an APK installed from a file** (downloaded, or
   opened from Files) cannot be given usage access or display over other apps
   until App info → ⋮ → **Allow restricted settings** has been tapped -- the
@@ -1095,6 +1105,9 @@ iPhone:
   the iPhone. Refused, it never asks again: the page says so and opens the
   iPhone's Settings. From iOS 17 it is full access that is asked for, since
   the lesser one can only add events; Jatayu only reads.
+- **Contacts**: iOS asks once, when contacts are turned on, and from iOS 18 lets
+  somebody choose only some people; those are the ones that come. App Store
+  Connect's privacy answers have to say that contacts are read.
 
 ### The iPhone build: entitlements and extensions
 
@@ -1136,7 +1149,7 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 - **iOS 16** at least: `bundle.iOS.minimumSystemVersion` in
   `tauri.conf.json` and `deploymentTarget` in `project.yml`.
 - **`Info.ios.plist`**, merged over the generated Info.plist: the privacy
-  texts (calendars', and Health's read _and_ write text -- App Store Connect refuses a
+  texts (calendars', contacts', and Health's read _and_ write text -- App Store Connect refuses a
   HealthKit app without the second, though nothing is written),
   `ITSAppUsesNonExemptEncryption` (false, so no build asks about export
   compliance), and `UIApplicationSceneManifest`. An app built with the iOS 27

@@ -241,6 +241,16 @@ class LibraryState {
     this.#fresh.markStale()
   }
 
+  /** Read again after something off the shelf wrote to it: contacts from a
+   *  phone, circles chosen in the picker. Nothing to do before the first read,
+   *  which gets it anyway. */
+  async changedElsewhere(): Promise<void> {
+    if (this.kinds.length === 0) return
+    this.markStale()
+    await this.refreshKinds()
+    await this.refresh()
+  }
+
   /**
    * Drop everything. Registered with `app.onLock` in the constructor.
    *

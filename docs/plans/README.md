@@ -56,6 +56,7 @@ line below. When a later note replaces one, say so on both lines.
 | [growth.md](growth.md)                     | Feedback: the assistant as mentor                                                                                    |
 | [understanding.md](understanding.md)       | Memory by topic, and judgments with their evidence. Its driven goals became [goals-and-plans.md](goals-and-plans.md) |
 | [dreaming.md](dreaming.md)                 | Thinking overnight: proposals and inferred memory                                                                    |
+| [doing-not-asking.md](doing-not-asking.md) | Scheduling and moving a person's own time without asking, then saying so; question cards that can be read            |
 | [jobs.md](jobs.md)                         | Long work in the background                                                                                          |
 | [watches.md](watches.md)                   | Work that sleeps and wakes, projects, and updates on both                                                            |
 | [briefs.md](briefs.md)                     | The morning, evening and weekly briefs                                                                               |
@@ -166,7 +167,9 @@ line below. When a later note replaces one, say so on both lines.
 | [phone.md](phone.md)                                     | App usage, the focus guard and health data on a phone     |
 | [phone-own-vault.md](phone-own-vault.md)                 | A phone that keeps the vault itself                       |
 | [iphone-calendars.md](iphone-calendars.md)               | The calendars already on an iPhone                        |
+| [phone-contacts.md](phone-contacts.md)                   | The people already on a phone, on the Contacts shelf      |
 | [phone-notifications.md](phone-notifications.md)         | Notifications in the phone app                            |
+| [notifications-that-open.md](notifications-that-open.md) | Where a tap on each notification goes, and its title      |
 | [phone-web-app.md](phone-web-app.md)                     | The web app on a phone: voice, notifications, calls       |
 | [app-lock.md](app-lock.md)                               | Face ID and fingerprint on a phone                        |
 | [web-access.md](web-access.md)                           | Jatayu in a browser on another device                     |

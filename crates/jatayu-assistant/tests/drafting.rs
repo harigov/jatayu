@@ -384,8 +384,9 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "update_profile",
     // An event on an account's calendar is not a record this vault holds,
     // so a proposal would have nothing to save when it was accepted -- and
-    // one with guests would send invitations from a dream. A dream that
-    // wants to suggest time uses `create_time_block`, which is proposable.
+    // one with guests would send invitations from a dream. One nobody else is
+    // in is made or moved at once instead, by a run that may: see
+    // `direct_moves.rs`. Never proposed.
     "create_event",
     "update_event",
     "delete_event",

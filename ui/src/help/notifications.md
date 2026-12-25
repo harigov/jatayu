@@ -16,6 +16,10 @@ Under **Reminders**, choose where your task reminders go: **This computer**, **Y
 
 **Time-sensitive tasks** are reminded a week, three days and one day before, that morning, two hours before, then daily until done.
 
+## Tapping a notification
+
+A tap opens what the notification is about. A question opens ready to answer, something said in a chat opens that chat at its newest message, and a reminder, mail or event opens the task, message or event itself. Anything else opens in [Settings → Activity](settings:activity) with its words. If what it was about has gone, Jatayu says so. In Activity, **Open** beside a notification takes you to the same place.
+
 ## Choosing what notifies you
 
 Under **Sources**, open a kind of thing to set **How much it matters** and where it reaches you. **Mute** stops new notifications from that source.

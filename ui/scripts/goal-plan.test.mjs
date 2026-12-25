@@ -284,12 +284,12 @@ check('quiet help', attentionHelp('quiet'), 'Jatayu only counts. No sessions, no
 check(
   'nudge help',
   attentionHelp('nudge'),
-  'Jatayu schedules sessions from your plan, reminds you and suggests changes.',
+  'Jatayu schedules sessions from your plan, moves one you miss, and tells you.',
 )
 check(
   'push help',
   attentionHelp('push'),
-  'Also moves missed sessions without asking, and follows up.',
+  'Does what Nudge does, and follows up when sessions slip.',
 )
 check('a date puts a goal on Reaching for', shelfOf({ horizon: '2027-01-01' }), 'reaching')
 check('no date, Keeping up', shelfOf({}), 'keeping')

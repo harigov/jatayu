@@ -703,6 +703,10 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_calendars',
   'phone_calendars_allow',
   'phone_calendars_choose',
+  // The contacts already on the phone. See docs/plans/phone-contacts.md.
+  'phone_contacts',
+  'phone_contacts_allow',
+  'phone_contacts_keep',
   // The camera, reading the code another computer shows to pair with.
   'phone_scan_code',
   'keyboard_status',

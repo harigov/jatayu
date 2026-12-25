@@ -12,8 +12,8 @@ use crate::keepintouch::{
     FOLLOW_UP_DAYS, Intention, KeepInTouch, KeepInTouchSettings, LOOK_BACK_DAYS, MAX_ASKS_PER_PASS,
     MAX_ENTRIES_PER_PASS, MAX_PEOPLE_AT_ONCE, Mention, NameMatch, PersonDue, TrackedTask,
     celebrates, cooling_off, every_days, fold, follow_up_task, has_address, is_catch_up,
-    last_catch_up, match_guest, match_name, meeting_via, names_in_a_line, occasion_task,
-    overdue_task, person_due, personal_dates, rank,
+    kept_close, last_catch_up, match_guest, match_name, meeting_via, names_in_a_line,
+    occasion_task, overdue_task, person_due, personal_dates, rank,
 };
 use crate::library::{CONTACT_SLUG, Item, ItemStatus, LogEntry, LogEvent, LogSource, Via};
 use crate::model::EntrySummary;
@@ -737,7 +737,8 @@ impl Vault {
         let people: Vec<Item> = self
             .contacts()?
             .into_iter()
-            .filter(|p| !matches!(p.status, ItemStatus::Abandoned))
+            // Not the whole of a phone's address book: see `kept_close`.
+            .filter(|p| !matches!(p.status, ItemStatus::Abandoned) && kept_close(p))
             .collect();
         let mut count = 0;
 

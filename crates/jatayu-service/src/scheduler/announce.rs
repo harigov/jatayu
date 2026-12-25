@@ -181,26 +181,21 @@ pub(super) fn announce(service: &Arc<Service>, routine: &Routine, run: &RoutineR
     // A daytime run of the nightly dream goes by its own name.
     let name = if is_daytime_run(routine, run) { &run.routine_name } else { &routine.name };
     let key = announce_key(routine, run);
-    match run.outcome {
-        Outcome::Done => {
-            service.events().notify(
-                Notification::new(crate::events::Level::Info, format!("{name} is ready"))
-                    .domain(Scope::Agent)
-                    .for_user()
-                    .key(key.clone()),
-            );
-        }
+    let mut notification = match run.outcome {
+        Outcome::Done => Notification::new(crate::events::Level::Info, format!("{name} is ready")),
         Outcome::Failed => {
-            service.events().notify(
-                Notification::warning(format!("{name} could not run"))
-                    .body(run.reason.clone())
-                    .domain(Scope::Agent)
-                    .for_user()
-                    .key(key.clone()),
-            );
+            Notification::warning(format!("{name} could not run")).body(run.reason.clone())
         }
         Outcome::Skipped | Outcome::Queued | Outcome::Running => return,
     }
+    .domain(Scope::Agent)
+    .for_user()
+    .key(key.clone());
+    // What it found is in its chat, which is where its record opens too.
+    if let Some(conversation) = run.conversation_id {
+        notification = notification.opens(jatayu_core::notice::chat_address(conversation));
+    }
+    service.events().notify(notification);
     record_result(service, run, name, key);
 }
 

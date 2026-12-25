@@ -7,9 +7,11 @@
 //! - **Its own memory**: filing, merging, retiring, rewriting a topic's
 //!   summary, remembering what it worked out. Organising what it knows is
 //!   its job, and the person sees what changed and can put it back.
-//! - **Their schedule**: moving when a task is due or starts, and creating or
-//!   moving their own time blocks. Never an event with other people, never a
-//!   deletion, never what a task *is* -- those are still proposals.
+//! - **Their schedule**: moving when a task is due or starts, creating or
+//!   moving their own time blocks, and creating or moving an event nobody
+//!   else is in. Never an event with other people, never a deletion, never
+//!   what a task *is* -- those are still proposals, or theirs to do. The
+//!   person is told of each (`jatayu_service::told`).
 //! - **A goal it is helping with**: updating its plan facts, writing sessions
 //!   that follow the approved plan on a Nudge or Push goal, adding a weekly
 //!   review, and drafting an experiment's verdict. The goal's attention, the
@@ -24,11 +26,20 @@
 //! back and removes what was made -- refused, record by record, when one has
 //! been changed since, the same guard an accepted proposal uses.
 //!
+//! An event is on its account's server, not in the vault, so the vault cannot
+//! put one back and keeps no stamp of one. What was done to it is an
+//! [`EventChange`], the event whole as it was and as it was left, and the
+//! service undoes it on the server ([`Change::touches_events`]).
+//!
 //! Kept for [`CHANGE_DAYS`], then purged.
 
 use crate::agent::Memory;
 use crate::agent::topics::MemoryTopic;
-use crate::id::{BlockId, ChangeId, GoalId, MemoryId, MemoryTopicId, NoteId, RoutineRunId, TaskId};
+use crate::calendar::{EventDraft, EventScope};
+use crate::id::{
+    BlockId, CalendarId, ChangeId, EventId, GoalId, MemoryId, MemoryTopicId, NoteId, RoutineRunId,
+    TaskId,
+};
 use crate::note::Note;
 use crate::purpose::Goal;
 use crate::task::{Task, TimeBlock};
@@ -68,9 +79,60 @@ pub struct Change {
     /// Undo refuses a record whose `updated_at` has moved on since.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub after: Vec<Stamp>,
+    /// What it did to an event on an account's calendar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<Box<EventChange>>,
     /// When it was undone; `None` while it stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undone_at: Option<Timestamp>,
+}
+
+impl Change {
+    /// Every record it changed or made, each once.
+    pub fn records(&self) -> Vec<RecordRef> {
+        let mut out: Vec<RecordRef> = Vec::new();
+        let event = self.event.iter().filter_map(|e| e.event_id).map(RecordRef::Event);
+        let kept = self.before.iter().map(Before::record);
+        for record in event.chain(kept).chain(self.created.iter().copied()) {
+            if !out.contains(&record) {
+                out.push(record);
+            }
+        }
+        out
+    }
+
+    /// Whether undoing it is a change on a calendar's server.
+    pub fn touches_events(&self) -> bool {
+        self.event.is_some()
+    }
+
+    /// Whether it only made something new, rather than changing what was
+    /// there.
+    pub fn only_made(&self) -> bool {
+        self.before.is_empty() && self.event.as_ref().is_none_or(|e| e.before.is_none())
+    }
+}
+
+/// What a change did to an event on an account's calendar, whole, since the
+/// event is on a server that anybody may have changed it on since: undo
+/// compares what is there with `after`, and puts `before` back.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventChange {
+    pub calendar_id: CalendarId,
+    /// The vault's copy, as it was known right after. `None` when the calendar
+    /// had not sent a new one back yet. It may be another by now -- iCloud's
+    /// are known by when they start -- so what looks for it also goes by
+    /// `after`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<EventId>,
+    /// As its server had it before. `None` for one the change made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<EventDraft>,
+    /// As the change left it.
+    pub after: EventDraft,
+    pub scope: EventScope,
 }
 
 /// What a change was about, for grouping: the Memory view shows `Memory`
@@ -124,6 +186,7 @@ pub enum RecordRef {
     Block(BlockId),
     Note(NoteId),
     Goal(GoalId),
+    Event(EventId),
 }
 
 /// A record's `updated_at` right after a change; `None` when the change
@@ -147,6 +210,7 @@ pub struct ChangeDraft {
     pub why: String,
     pub before: Vec<Before>,
     pub created: Vec<RecordRef>,
+    pub event: Option<EventChange>,
 }
 
 /// Which changes to list. Newest first.

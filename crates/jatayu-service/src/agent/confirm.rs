@@ -395,6 +395,12 @@ pub(super) struct ConfirmGate {
     /// it only beside a `chat_request`. Not a parked
     /// [`jatayu_core::proposal::Proposal`].
     pub(super) earlier_reply: Option<String>,
+    /// What the person asked this turn, typed or spoken at this computer, and
+    /// what the assistant had said before it: read by
+    /// [`ConfirmGate::asked_to_move`] and nothing else. `None` for a turn
+    /// that is not theirs, a call, and one the wake word opened.
+    pub(super) move_request: Option<String>,
+    pub(super) move_reply: Option<String>,
     /// The conversation was opened by the wake word: see [`Turn::woken`].
     pub(super) woken: bool,
     /// Whether there is anybody to ask.
@@ -540,9 +546,6 @@ pub(super) struct ConfirmGate {
     /// How sure the recogniser was of what was said, when it said:
     /// [`Turn::spoken_confidence`]. Read by the heard-right check.
     pub(super) spoken_confidence: Option<f32>,
-    /// Who the person sees asking when a question of this turn's is recorded
-    /// as a notice: the routine's name, the job's title, or "Jatayu".
-    pub(super) asks_as: String,
     /// Where this turn's own confirmation card reaches the person, when it
     /// has no [`asker`](Self::asker): the window, their phone, a voice
     /// session. What a question recorded as a notice says it was put through.
@@ -565,21 +568,40 @@ pub(super) struct OpenQuestion {
 }
 
 impl OpenQuestion {
-    /// Record `text`, asked by `asks_as` and put through `sent`, as the open
-    /// question `id`. `detail` is more of it, for "tell me more"; empty for
-    /// none.
+    /// Record a yes-or-no question of `kind` about `subject`, put through
+    /// `sent`, as the open question `id`: headed by what a yes does, with the
+    /// subject read as one line and kept whole beside it.
     pub(super) fn raise(
         service: &Arc<Service>,
-        asks_as: &str,
+        kind: &str,
+        subject: &str,
+        conversation: ConversationId,
+        id: &str,
+        sent: &[jatayu_core::notice::Channel],
+    ) -> Self {
+        let line = crate::asking_phone::summary(subject);
+        let whole = if line == subject.trim() { "" } else { subject };
+        let title = jatayu_core::notice::ask_title(kind);
+        Self::record(service, title, &line, whole, Some(conversation), id, sent)
+    }
+
+    /// Record `text`, under `title` and put through `sent`, as the open
+    /// question `id`. `detail` is more of it, for "tell me more"; empty for
+    /// none.
+    pub(super) fn record(
+        service: &Arc<Service>,
+        title: &str,
         text: &str,
         detail: &str,
+        conversation: Option<ConversationId>,
         id: &str,
         sent: &[jatayu_core::notice::Channel],
     ) -> Self {
         use jatayu_core::notice::{Notice, Reply, Urgency};
         let key = format!("question:{id}");
-        let notice = Notice::new("questions", asks_as, text, Urgency::High, service.now())
+        let notice = Notice::new("questions", title, text, Urgency::High, service.now())
             .with_detail(detail)
+            .with_conversation(conversation)
             .with_reply(Reply::Question { id: id.to_string() })
             .with_key(key.clone())
             // Only a reader holding every scope: what is asked about may be
@@ -690,7 +712,8 @@ pub(super) fn together_subject(kind: &str, asked: &[(String, Value, String)]) ->
     let what = if kind == "outward" { "to send or share" } else { "to delete" };
     let mut out = format!("{} things {what}", asked.len());
     for (name, _, shown) in asked {
-        let verb = name.replace('_', " ");
+        let mut verb = name.replace('_', " ");
+        verb[..1].make_ascii_uppercase();
         let mut lines = shown.lines();
         let first = lines.next().unwrap_or_default();
         out.push_str(&format!("\n\u{2022} {verb}: {first}"));
@@ -756,6 +779,21 @@ pub(super) fn only_moves(name: &str, arguments: &Value) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether an `update_event` is about nothing but when one event is: its day
+/// and its times, of this occurrence alone. Stricter than [`only_moves`], for
+/// a turn a stranger's words are in.
+pub(super) fn only_when(name: &str, arguments: &Value) -> bool {
+    const WHEN: &[&str] = &["date", "start_time", "end_time"];
+    name == "update_event"
+        && arguments.as_object().is_some_and(|fields| {
+            fields.iter().filter(|(_, v)| !v.is_null()).all(|(key, value)| match key.as_str() {
+                "event_id" | "why" => true,
+                "scope" => value.as_str().is_some_and(|s| s.trim() == "occurrence"),
+                key => WHEN.contains(&key),
+            }) && WHEN.iter().any(|key| fields.get(*key).is_some_and(|v| !v.is_null()))
+        })
 }
 
 pub(super) fn must_confirm(effect: Option<Effect>, enabled: bool) -> Option<&'static str> {

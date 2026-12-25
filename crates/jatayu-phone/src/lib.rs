@@ -23,6 +23,9 @@
 //! - `badge`: the number on the app's icon (iOS).
 //! - `calendars`: **the calendars already on the phone** (iPhone), read
 //!   through EventKit with the person's permission.
+//! - `contacts`: **the people on the phone**, read through `CNContactStore`
+//!   on an iPhone and `ContactsContract` on Android, with the person's
+//!   permission.
 //! - `notify`: **notifications.** The system's own, in front or behind: asking
 //!   to show them, showing one, hearing that one was tapped, and registering
 //!   with Apple or Google for pushes. The computer's pushes arrive through
@@ -76,6 +79,7 @@ mod background;
 mod badge;
 mod calendars;
 mod calls;
+mod contacts;
 mod folders;
 mod guard;
 mod health;
@@ -95,6 +99,7 @@ mod vault_key;
 pub use background::{BackgroundEvent, Wake};
 pub use calendars::{CALENDARS, CalendarAccess, CalendarKind, DeviceCalendar, DeviceCalendars};
 pub use calls::{CallAction, VoipToken};
+pub use contacts::ContactsAccess;
 pub use folders::PickedFolder;
 pub use guard::GuardConfig;
 pub use health::HealthRead;

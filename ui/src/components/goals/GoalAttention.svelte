@@ -2,8 +2,8 @@
   // How much the assistant does for a goal, as three plain words.
   //
   // Quiet only counts. Nudge writes sessions from the plan you agreed,
-  // reminds you and suggests changes. Push also moves a missed session on its
-  // own and chases. Whatever the setting, changing the strategy needs you; the
+  // reminds you and moves one you missed, then tells you. Push also chases.
+  // Whatever the setting, changing the strategy needs you; the
   // line under the control says what the chosen word means, so nobody has to
   // guess.
 

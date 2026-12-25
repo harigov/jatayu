@@ -4484,12 +4484,12 @@
           },
           {
             "const": "nudge",
-            "description": "Writes sessions that follow the plan the person approved, reminds,\nand proposes moves and plan changes for them to accept. The default\nfor a new goal.",
+            "description": "Writes sessions that follow the plan the person approved, reminds,\nand moves a session that will not happen to a time that fits, saying\nso afterwards. Changes to the plan are proposed for them to accept.\nThe default for a new goal.",
             "type": "string"
           },
           {
             "const": "push",
-            "description": "\"Hold me to it\": also moves sessions and their blocks on its own and\nchases when they slip. Strategy still needs the person.",
+            "description": "\"Hold me to it\": also chases when sessions slip. Strategy still needs\nthe person.",
             "type": "string"
           }
         ]

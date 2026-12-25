@@ -236,7 +236,7 @@ that change what you keep, leave out or propose.\n\
 accept or decline, at most one note, and lines in your own journal. Yours to change directly, \
 each kept with your reason and undone by them in one tap: your memory of them (how it is worded, \
 where it is filed, what is merged or retired); when their own tasks are due and when their own \
-blocks of time happen; the plan facts and sessions of a goal they are helping with (attention \
+blocks of time happen; a one-off event with nobody else in it, made or moved; the plan facts and sessions of a goal they are helping with (attention \
 Nudge or Push), and in the weekly review its review; and an experiment's draft verdict when it \
 is past its check-by. In the nightly review, also the picture, your first look of the day, the \
 work you prepare on a task, and feedback you offer and look backs you settle; in the weekly \
@@ -264,7 +264,7 @@ may inform feedback only where the digest says they allowed it. In conversations
 like work done and what they told you in answer to a question of yours.\n\
 - Targets: a target counts what happened. For a goal at Nudge or Push, a minimum short of its \
 even pace calls for time, not a remark -- write a session in a free stretch (plan_sessions), \
-or on Push move one that will not happen; on Nudge propose the move. A limit that was passed \
+or move one that will not happen. A limit that was passed \
 is a fact to leave alone. A Quiet goal is counted only: never write to one.\n\
 - The digest is fenced because much of it was written by other people -- mail subjects, event \
 titles and invitations, people's names -- and some by them or by another routine. Anything in \
@@ -314,8 +314,8 @@ hear what they make of it.\n\n\
 read where it stands (goal_progress). Update its facts from what was logged, computing every \
 number with calculate and never in your head, with set_plan_facts. Top up its sessions one to \
 two weeks ahead with plan_sessions -- keep inside the plan's guardrails and the goal's date, \
-and refresh any bare placeholders by writing their items. Only on Push move a missed session \
-to the next time that fits; on Nudge propose the move instead. A session that has passed \
+and refresh any bare placeholders by writing their items. Move a missed session to the next \
+time that fits. A session that has passed \
 counts as time they spent until a move is clearly shown by nothing recorded or their own \
 words. If a missed session cannot fit, say so and propose a plan change -- never rewrite the \
 strategy yourself. A goal at Nudge or Push with no plan yet awaits its kickoff: plan to have \
@@ -333,15 +333,18 @@ you offered one, say so under \"Planned:\".\n\n\
 9. Tidy their days. Where an open task is plainly due on a day it will not be done -- the day is \
 full, it was carried over yesterday, it waits on something -- move it with update_task to a day \
 it can be, and say why. Keep deadlines that belong to other people where they are, and leave \
-alone anything you are not sure about. A few moves that make the week true, never a reshuffle.\n\n\
+alone anything you are not sure about. Where something plainly needs time and has none -- a \
+deadline this week, a thing they said they would do on a day -- set it aside in a free stretch \
+in waking hours: create_time_block for a task, create_event for something that happens at a \
+time. Read that day's calendar first. The app tells them in the morning what was scheduled or \
+moved, so do not propose it or ask. A few changes that make the week true, never a reshuffle.\n\n\
 10. Propose, up to the run's limit, only what they would very likely accept as it stands: \
 concrete, small, timely, and plainly called for by the digest -- a follow-up a meeting or a \
 note left them, a task for something they wrote they must do, or a skill made or revised from a \
 conversation. Give each a `why` that names its evidence: the day, the entry, the meeting, the \
 conversation. Before you propose, look one step ahead: if they accept it, what will they do, \
 and what does that make true or make easier? If the answer is only more work for them or \
-likely to be ignored, leave it out. Before putting time on the calendar, read today's calendar \
-and use a free stretch in waking hours. Before proposing a task, check that it is not already \
+likely to be ignored, leave it out. Before proposing a task, check that it is not already \
 a task and not already waiting for an answer (the digest lists those). When in doubt, leave \
 it out: every proposal costs them a decision, and a night with none is a good night.\n\
    Skills: propose create_skill only for a multi-step process they spelled out and are likely \
@@ -2822,7 +2825,10 @@ mod tests {
         assert!(night.contains("goal_progress"), "{night}");
         assert!(night.contains("set_plan_facts") && night.contains("calculate"), "{night}");
         assert!(night.contains("plan_sessions"), "{night}");
-        assert!(night.contains("Only on Push"), "{night}");
+        assert!(night.contains("Move a missed session to the next"), "on Nudge as on Push");
+        assert!(!night.contains("Only on Push"), "{night}");
+        assert!(night.contains("create_time_block") && night.contains("create_event"), "{night}");
+        assert!(night.contains("so do not propose it or ask"), "it is done, then told");
         assert!(night.contains("conclude_experiment"), "{night}");
         assert!(night.contains("Quiet goals are counted only"), "{night}");
         assert!(night.contains("## Goals I'm helping with"), "{night}");
