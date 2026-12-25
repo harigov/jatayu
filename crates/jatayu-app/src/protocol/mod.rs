@@ -110,6 +110,13 @@
 //! -- the sandbox attribute, the child's own CSP, or `frame-src` itself --
 //! still leaves the other two standing.
 //!
+//! One page from elsewhere has been named since: `https://getjatayu.app/watch/`,
+//! the project's own, which plays a video the assistant put in a conversation
+//! (`ui/src/lib/assistant/links.ts`). It is a page rather than YouTube itself
+//! because YouTube plays only on a page that sends its address, and a page at
+//! `tauri://localhost` sends none. The path is part of the grant, so no other
+//! page of that site can be framed, and none of any other.
+//!
 //! # `jatayu://files/…`
 //!
 //! One more, for the files catalog: `jatayu://files/file/{id}`, and

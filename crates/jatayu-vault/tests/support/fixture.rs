@@ -135,6 +135,7 @@ use jatayu_core::trash::agent::TrashedSkill;
 use jatayu_core::trash::notes::TrashedTemplate;
 use jatayu_core::trash::{TrashEntry, TrashKind, TrashSummary, Trashed};
 use jatayu_core::websearch::engine::{Engine, WebSearchChange};
+use jatayu_core::websearch::video_book::KnownVideo;
 use jatayu_core::writing::{WritingAction, WritingAssist, WritingOutcome};
 
 /// Fixed test password for the encrypted fixture vault. Not a secret worth
@@ -2019,6 +2020,18 @@ impl More<'_> {
             updated_at: Some(self.clock.next()),
         };
         vault.with_store(|s| s.put_setup_progress(&progress)).unwrap();
+
+        // ---- a video somebody linked to -------------------------------------
+        vault
+            .remember_video(KnownVideo {
+                id: "Q9NqGd7464U".into(),
+                title: format!("Fixture video {tag}"),
+                by: "Fixture channel".into(),
+                seconds: Some(78),
+                plays: true,
+                picture: None,
+            })
+            .unwrap();
     }
 }
 

@@ -16148,6 +16148,23 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "url",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "write",
+      "name": "video_card",
+      "orScope": null,
+      "returns": "LinkCard",
+      "scope": "web",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",

@@ -24,7 +24,7 @@ You can also add from a document in Files. Choose **New shelf** to keep a kind o
 
 Open an item to set its status. The names fit the shelf: **To read**, **Reading**, **Read** for books, **To visit** and **Visited** for places. Every shelf also has **Paused** and **Given up**.
 
-Add **Your rating**, **Notes** and **Where you are** (pages, hours or episodes). **History** keeps what happened and when. Press **E** to start an item or mark it done, **S** to make it a favorite, and **B** to switch between covers and list.
+Add **Your rating**, **Notes** and **Where you are** (pages, hours or episodes). **History** keeps what happened and when. Press **E** to start an item or mark it done, **S** to make it a favorite, and **B** to switch between covers and list. A YouTube link in the notes plays under them.
 
 **Look up again** replaces the title, author and details with the match you pick. Your rating, notes, history and lists stay.
 

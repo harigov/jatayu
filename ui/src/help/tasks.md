@@ -38,6 +38,8 @@ Anything else stays in the title.
 
 A repeating task makes the next one when you finish this one.
 
+A YouTube link in a task’s notes plays under them. A project has notes too, at the top of its page.
+
 ## Deadlines that can’t move
 
 Check **Time-sensitive**, under **Due**, for taxes, a renewal or a payment. It needs a due date. You’re reminded a week before, three days before, the day before, that morning, two hours before if it has a time, and then each morning for up to two weeks. Dragging it to another date is refused: open the task and confirm the change there.

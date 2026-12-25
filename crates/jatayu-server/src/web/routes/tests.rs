@@ -619,15 +619,19 @@ fn media_may_only_come_from_here_and_the_website() {
             policy.split_whitespace().filter(|s| s.starts_with("https:") || *s == "*").collect();
         assert_eq!(far, ["https://getjatayu.app"], "{policy}");
     }
-    assert_eq!(CSP.matches("https://").count(), 1);
+    // Here, and the player `frames_may_only_go_to_this_origin_and_the_player`
+    // is about.
+    assert_eq!(CSP.matches("https://").count(), 2);
 }
 
 /// An infographic's page may run scripts, and nothing of its own can stop it
 /// navigating its frame elsewhere with what it holds; the interface's
-/// `frame-src` naming only itself is what does (see
-/// `routes::FILE_PAGE_POLICY`). Same for the app's window.
+/// `frame-src` is what does, by naming only itself and one page of ours that
+/// keeps nothing and tells nobody (see `routes::FILE_PAGE_POLICY`). Same for
+/// the app's window.
 #[test]
-fn frames_may_only_go_to_this_origin() {
+fn frames_may_only_go_to_this_origin_and_the_player() {
+    const PLAYER: &str = "https://getjatayu.app/watch/";
     let frame_src = |policy: &str| {
         policy
             .split(';')
@@ -635,13 +639,14 @@ fn frames_may_only_go_to_this_origin() {
             .find_map(|d| d.strip_prefix("frame-src "))
             .map(str::to_string)
     };
-    assert_eq!(frame_src(CSP).as_deref(), Some("'self'"));
+    assert_eq!(frame_src(CSP), Some(format!("'self' {PLAYER}")));
     let conf: serde_json::Value =
         serde_json::from_str(include_str!("../../../../jatayu-app/tauri.conf.json")).unwrap();
     let app = conf["app"]["security"]["csp"]["frame-src"].as_str().unwrap();
     assert!(
         app.split_whitespace()
-            .all(|s| matches!(s, "'self'" | "jatayu:" | "http://jatayu.localhost")),
+            .all(|s| matches!(s, "'self'" | "jatayu:" | "http://jatayu.localhost" | PLAYER)),
         "{app}"
     );
+    assert!(app.contains(PLAYER), "{app}");
 }

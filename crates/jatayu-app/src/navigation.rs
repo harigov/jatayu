@@ -30,7 +30,15 @@
 //!   `<a download>` on an object URL the interface made itself;
 //! * `jatayu:` -- a file attached to a note is a plain `<a>` to its blob,
 //!   which opens or downloads it. That response carries the `sandbox` policy,
-//!   so whatever the bytes are, nothing in them runs.
+//!   so whatever the bytes are, nothing in them runs;
+//! * the player for a video in a conversation -- the project's own page at
+//!   `https://getjatayu.app/watch/`, and YouTube's player inside it -- because
+//!   WebKit asks about a frame's navigations here as well, without saying that
+//!   they are a frame's. Should something steer the *window* to one of them,
+//!   what is there is a video: neither is local to Tauri, so neither can call a
+//!   command, and neither says anything of an address's choosing. What else
+//!   YouTube's player would load in frames of its own (advertisements, a sign-in)
+//!   is refused.
 //!
 //! Anything else is refused and logged. Nothing is opened in its place: a
 //! navigation can come from a frame or a script rather than a click, and
@@ -51,7 +59,9 @@
 //! the web's addresses to the system browser, and refuses the rest. That is safe
 //! to do where the top-level case above is not, because such a request can only
 //! come from a click: the frames it can come from have no script to fake one
-//! with, and the sandbox's `allow-popups` lets nothing else ask.
+//! with, and the sandbox's `allow-popups` lets nothing else ask. The one frame
+//! that does run a script is a playing video's, and there the webview's own rule
+//! holds: a script may ask only while answering a click.
 
 use tauri::Url;
 use tauri::webview::NewWindowResponse;
@@ -109,10 +119,22 @@ fn allowed(url: &Url, dev: Option<&Url>) -> bool {
             {
                 return true;
             }
-            dev.is_some_and(|dev| same_origin(url, dev))
+            plays_video(url) || dev.is_some_and(|dev| same_origin(url, dev))
         }
         _ => false,
     }
+}
+
+/// The page a video in a conversation plays in, or the player inside it. The
+/// folder is part of the match, as it is in `tauri.conf.json`'s `frame-src`.
+fn plays_video(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.port().is_none()
+        && match url.host_str() {
+            Some("getjatayu.app") => url.path().starts_with("/watch/"),
+            Some("www.youtube-nocookie.com") => url.path().starts_with("/embed/"),
+            _ => false,
+        }
 }
 
 fn same_origin(a: &Url, b: &Url) -> bool {
@@ -200,6 +222,29 @@ mod tests {
             !wry[0].contains("\nsource = "),
             "wry comes from the registry, not vendor/wry: the macOS link patch is not applied"
         );
+    }
+
+    #[test]
+    fn a_video_plays_in_its_frame_and_nothing_else_of_those_sites_opens() {
+        for ok in [
+            "https://getjatayu.app/watch/#youtube=Q9NqGd7464U&start=90",
+            "https://www.youtube-nocookie.com/embed/Q9NqGd7464U?autoplay=1",
+        ] {
+            assert!(allowed(&url(ok), None), "{ok} should be allowed");
+        }
+        for bad in [
+            "https://getjatayu.app/",
+            "https://getjatayu.app/watching",
+            "https://getjatayu.app/watch/../learn/",
+            "http://getjatayu.app/watch/",
+            "https://getjatayu.app:8443/watch/",
+            "https://getjatayu.app.evil.example/watch/",
+            "https://www.youtube.com/embed/Q9NqGd7464U",
+            "https://www.youtube-nocookie.com/watch?v=Q9NqGd7464U",
+            "https://googleads.g.doubleclick.net/pagead/id",
+        ] {
+            assert!(!allowed(&url(bad), None), "{bad} should be refused");
+        }
     }
 
     #[test]

@@ -35,6 +35,7 @@ import type {
   ConfirmKind,
   ConversationSummary,
   FileId,
+  LinkCard,
   MailLink,
   SearchSite,
 } from '../types'
@@ -88,6 +89,9 @@ export interface ToolCard {
    *  `generate_image` and `draw_illustration` only. Drawn with the reply
    *  rather than on the card, which a long turn folds away. */
   files: FileId[]
+  /** The links and videos the call showed, once it has finished:
+   *  `show_links` only. Drawn with the reply, as `files` are. */
+  links: LinkCard[]
 }
 
 /**
@@ -221,6 +225,7 @@ export function applyEvent(turn: Turn, event: AgentEvent): void {
           canPark: false,
           mailLink: null,
           files: [],
+          links: [],
         })
       break
     }
@@ -240,6 +245,7 @@ export function applyEvent(turn: Turn, event: AgentEvent): void {
         site: event.site ?? null,
         mailLink: null,
         files: [],
+        links: [],
       })
       break
 
@@ -255,6 +261,7 @@ export function applyEvent(turn: Turn, event: AgentEvent): void {
         card.summary = event.summary
         card.mailLink = event.mailLink ?? null
         card.files = event.ok ? (event.files ?? []) : []
+        card.links = event.ok ? (event.links ?? []) : []
       }
       // A result goes back to the model, which now has to read it. Unless
       // something else is still running or asking, that is thinking again --
@@ -414,6 +421,14 @@ export function madePictures(turn: Turn): FileId[] {
   })
 }
 
+/** The links and videos a turn's calls showed, in the order they were
+ *  shown. The same address twice is drawn once: a model that shows a thing
+ *  again in one turn has only repeated itself. */
+export function shownLinks(turn: Turn): LinkCard[] {
+  const all = turn.cards.flatMap((c) => (c.state === 'done' ? c.links : []))
+  return all.filter((link, i) => all.findIndex((l) => l.url === link.url) === i)
+}
+
 /** The infographics a turn's calls made, in call order. */
 export function madeInfographics(turn: Turn): { still: FileId; page: FileId; callId: string }[] {
   return turn.cards.flatMap((c) => {
@@ -457,6 +472,7 @@ export function replay(messages: AgentMessage[]): Turn[] {
           canPark: false,
           mailLink: null,
           files: [],
+          links: [],
         })),
       })
       continue
@@ -470,6 +486,7 @@ export function replay(messages: AgentMessage[]): Turn[] {
         card.summary = m.content.slice(0, 200)
         card.mailLink = m.mailLink ?? null
         card.files = m.failed ? [] : (m.files ?? [])
+        card.links = m.failed ? [] : (m.links ?? [])
       }
     }
     if (m.role === 'system') {
@@ -634,15 +651,14 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
     // and lists them.
     case 'confirm_together':
       return { text: done ? 'Agreed to' : 'All together:', detail: null }
-    case 'web_search':
-      return {
-        text: running
-          ? 'Searching the web for'
-          : done
-            ? 'Searched the web for'
-            : 'Search the web for',
-        detail: arg(args, 'query'),
-      }
+    case 'web_search': {
+      const where = arg(args, 'kind') === 'videos' ? 'YouTube' : 'the web'
+      const verb = running ? 'Searching' : done ? 'Searched' : 'Search'
+      return { text: `${verb} ${where} for`, detail: arg(args, 'query') }
+    }
+    // What it showed is drawn with the reply; how many is the summary's.
+    case 'show_links':
+      return { text: running ? 'Getting links' : done ? 'Showed' : 'Show links', detail: null }
     case 'read_web_page': {
       const url = arg(args, 'url')
       return {
@@ -1107,6 +1123,8 @@ function preparingText(name: string): string {
       return 'Deciding what to search for'
     case 'read_web_page':
       return 'Choosing a page to read'
+    case 'show_links':
+      return 'Choosing what to show you'
     case 'get_weather':
       return 'Checking the weather'
     case 'update_plan':

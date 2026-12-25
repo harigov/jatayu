@@ -19,6 +19,7 @@
   import type { Goal, PlanEdit, Task } from '../../lib/types'
   import { planMessage, reviseMessage, sessionsFrom, talkAbout } from './goalpage.svelte'
   import Icon from '../ui/Icon.svelte'
+  import VideoLinks from '../video/VideoLinks.svelte'
 
   let { goal }: { goal: Goal } = $props()
 
@@ -190,6 +191,7 @@
            comes back was written by that module. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       <div class="prose">{@html renderMarkdown(plan.prose)}</div>
+      <VideoLinks text={plan.prose} />
     {/if}
 
     {#if (plan.guardrails ?? '').trim()}

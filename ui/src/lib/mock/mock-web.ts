@@ -9,6 +9,7 @@ import type {
   SearchEngine,
   SearchRequest,
   ImageResult,
+  LinkCard,
   Profile,
   WeatherCurrent,
   WeatherDay,
@@ -17,7 +18,9 @@ import type {
 } from '../types'
 import { VaultError } from '../types'
 import { addDays, isoDate } from '../time'
+import { videoAt, watchUrl } from '../video/youtube'
 import { str, fakeResults, sleep } from './mock-db'
+import { mockVideos } from './mock-links'
 import { mockFreshVault } from './mock-setup'
 
 /** Which engine the web is searched with, and the keys, for this visit. */
@@ -208,6 +211,7 @@ export const MOCK_WEB_COMMANDS: ReadonlySet<string> = new Set([
   'check_web_search',
   'image_search',
   'image_preview',
+  'video_card',
   'weather',
 ])
 
@@ -253,6 +257,23 @@ export async function mockWeb(cmd: string, args: Record<string, unknown>): Promi
     case 'image_search': {
       await sleep(300)
       return fakeImages(str(args.query), (args.limit as number | null) ?? 12)
+    }
+
+    // One of three it knows, any other under a made-up name, and one that is
+    // not there: its id is eleven As.
+    case 'video_card': {
+      await sleep(250)
+      const at = videoAt(str(args.url))
+      if (!at || at.id === 'AAAAAAAAAAA') {
+        throw new VaultError('not_found', 'YouTube has no such video.')
+      }
+      const known = mockVideos.find((v) => v.video?.id === at.id)
+      return {
+        ...(known ?? mockVideos[1]!),
+        ...(known ? {} : { title: `Video ${at.id}` }),
+        url: watchUrl(at),
+        video: { ...known?.video, provider: 'youtube', id: at.id, start: at.start },
+      } satisfies LinkCard
     }
 
     case 'image_preview': {

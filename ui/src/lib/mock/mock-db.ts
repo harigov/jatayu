@@ -72,10 +72,18 @@ export function day(daysAgo: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
+/** One paragraph a line. A line that is an address is a link, as the editor
+ *  makes of one. */
 export function para(...lines: string[]) {
   return lines.map((text) => ({
     type: 'paragraph',
-    content: text ? [{ type: 'text', text }] : [],
+    content: text
+      ? [
+          /^https:\S+$/.test(text)
+            ? { type: 'text', text, marks: [{ type: 'link', attrs: { href: text } }] }
+            : { type: 'text', text },
+        ]
+      : [],
   }))
 }
 
@@ -1409,7 +1417,11 @@ function moreNotes(): Note[] {
       ['boats', 'sailing'],
       100,
       48,
-      ['Bowline, clove hitch, round turn and two half hitches, cleat hitch.'],
+      [
+        'Bowline, clove hitch, round turn and two half hitches, cleat hitch.',
+        'https://www.youtube.com/watch?v=Q9NqGd7464U',
+        'The bowline is the one to have in the hands first.',
+      ],
     ],
     [
       'Tax year, what to gather',

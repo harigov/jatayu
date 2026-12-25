@@ -4,6 +4,7 @@ import type { ContentRef } from './feed'
 import type { FileId } from './files'
 import type { GrowthSettings } from './growth'
 import type {
+  BlobId,
   ChangeId,
   ConversationId,
   JobId,
@@ -479,6 +480,42 @@ export interface MailLink {
   subject: string
 }
 
+/** One link shown as a card: a page to open, or a video to play in the
+ *  conversation. Everything the card draws is here, `site` included: it is
+ *  worked out from `url`, so a card cannot say it goes somewhere it does not. */
+export interface LinkCard {
+  url: string
+  title: string
+  /** The address's host, or "YouTube". */
+  site: string
+  /** Who made it: a video's channel. Absent for a page. */
+  by?: string
+  /** The assistant's line on why this one. */
+  note?: string
+  price?: LinkPrice | null
+  /** A picture of it, kept in the vault. */
+  picture?: BlobId | null
+  video?: LinkVideo | null
+}
+
+/** A price as the page gave it, on the day it was shown. */
+export interface LinkPrice {
+  /** A plain decimal: "29.95". */
+  amount: string
+  /** An ISO 4217 code. */
+  currency: string
+}
+
+/** What it takes to play a video in place. */
+export interface LinkVideo {
+  /** Whose player. One this version does not know is drawn as a link. */
+  provider: string
+  id: string
+  seconds?: number | null
+  /** Seconds in to start from. */
+  start?: number | null
+}
+
 export interface AgentMessage {
   id: MessageId
   conversationId: ConversationId
@@ -506,6 +543,9 @@ export interface AgentMessage {
   kits?: string[]
   /** Said aloud in a voice session rather than typed. Absent is typed. */
   spoken?: boolean
+  /** The links and videos a `show_links` put in the conversation -- only ever
+   *  on the `tool` message answering it. */
+  links?: LinkCard[]
   createdAt: string
 }
 
@@ -796,6 +836,9 @@ export type AgentEvent =
       /** The pictures a `generate_image` or `draw_illustration` made and
        *  kept in Files, drawn with the reply. Absent for every other tool. */
       files?: FileId[]
+      /** The links and videos a `show_links` made cards of, drawn with the
+       *  reply. Absent for every other tool. */
+      links?: LinkCard[]
     }
   | {
       type: 'confirmationRequired'

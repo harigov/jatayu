@@ -886,6 +886,11 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             for said in said {
                 provenance.person(own_words(&said.content), unattended.is_none());
             }
+            // A link shown earlier is one a search found then; it may be
+            // opened, and shown again, as it could the turn it was found.
+            for link in thread.iter().flat_map(|m| &m.links) {
+                provenance.found(&link.url);
+            }
             // A page this conversation's browser already has open is one this
             // turn has, in effect, read: its links may be followed.
             if let Some(seen) = service.state.browser.seen(conversation) {
@@ -896,6 +901,9 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // What a plain "yes" is agreeing to: the assistant's last message with
     // words in it. Computed while the thread is still here.
     let reply_before = earlier_reply(&thread, asked.id);
+    // What the assistant's last reply put on their screen, for the turn's
+    // note: "the second one" is about these.
+    let shown_links = links_before(&thread).get(&asked.id).and_then(|cards| links_line(cards));
     drop(thread);
 
     let reply = VaultMessage::assistant(conversation, String::new());
@@ -1088,6 +1096,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             typing.as_deref(),
             background.as_deref(),
             attached_in_note.as_deref(),
+            shown_links.as_deref(),
             match (meta.tab_here().is_some(), page.is_some()) {
                 (true, _) => Some(TAB_NOTE),
                 (false, true) => Some(PAGE_NOTE),
@@ -1437,7 +1446,7 @@ pub(super) async fn save_turn(
 /// the panel folds them in -- a result looks backwards for the turn that
 /// asked for it. A call with no outcome is one the run abandoned, and is
 /// left without a result rather than given a made-up one.
-fn results_of(conversation: ConversationId, ran: &[Ran]) -> Vec<VaultMessage> {
+pub(super) fn results_of(conversation: ConversationId, ran: &[Ran]) -> Vec<VaultMessage> {
     ran.iter()
         .filter_map(|entry| {
             let outcome = entry.outcome.clone()?;
@@ -1448,6 +1457,7 @@ fn results_of(conversation: ConversationId, ran: &[Ran]) -> Vec<VaultMessage> {
                 entry.mail_link.clone(),
             );
             message.files = entry.files.clone();
+            message.links = entry.links.clone();
             Some(message)
         })
         .collect()

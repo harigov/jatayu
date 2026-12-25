@@ -38,6 +38,12 @@ export const webApi = {
    */
   fetchImage: (url: string) => call('fetchImage', { url }),
   /**
+   * What the video at `url` is: its name, who made it and its picture, asked
+   * of YouTube once and kept in the vault. `lib/video/cards.svelte.ts` wraps
+   * this, so that a video drawn in two places is asked about once.
+   */
+  videoCard: (url: string) => call('videoCard', { url }),
+  /**
    * Make a picture already in the vault into a cover -- shrunk and stored as
    * a JPEG, the way `fetchImage` stores one -- and return the cover's blob
    * id, which is the same id when it was one already. For a file chosen off

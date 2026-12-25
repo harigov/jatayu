@@ -2081,7 +2081,8 @@ class Player {
    * paused.
    */
   pauseForVoice(): void {
-    // A video in help too. It is not picked up again: whoever was watching it
+    // A video too, in help or in a conversation. It is not picked up again:
+    // whoever was watching it
     // is still in front of its Play button.
     video.pause()
     this.#pauseEpoch += 1
@@ -2133,7 +2134,7 @@ class Player {
   }
 
   /**
-   * A video in help is playing: nothing else is heard over it, and what was
+   * A video in help or in a conversation is playing: nothing else is heard over it, and what was
    * put down for a conversation is not picked up on top of it when that ends.
    */
   makeWayForVideo(): void {

@@ -5,6 +5,7 @@
 use super::*;
 use crate::board::custom::CustomCard;
 use crate::board::{BoardCard, BoardId, BoardPage, Boards, CardSize};
+use crate::websearch::video_book::{KnownVideo, VideoBook};
 
 /// The arranged pages round-trip: `None` before anything is saved, one page
 /// and then two, and a page removed again leaves only the other.
@@ -74,4 +75,31 @@ pub fn custom_cards_round_trip(store: &dyn JournalStore) {
     assert_eq!(store.custom_cards().unwrap(), vec![art.clone()]);
     store.delete_custom_card(art.id).unwrap();
     eprintln!("--- custom cards conformance suite passed ---");
+}
+
+/// The video book round-trips whole, and the sweep of blobs nothing refers to
+/// leaves the pictures in it.
+pub fn video_book_round_trips(store: &dyn JournalStore) {
+    eprintln!("--- video book conformance suite ---");
+    assert_eq!(store.video_book().unwrap(), VideoBook::default(), "empty until one is kept");
+
+    let picture = store.put_blob(b"a video's picture").unwrap();
+    let mut book = VideoBook::default();
+    book.keep(KnownVideo {
+        id: "Q9NqGd7464U".into(),
+        title: "How to Tie a Bowline".into(),
+        by: "NightHawkInLight".into(),
+        seconds: Some(78),
+        plays: true,
+        picture: Some(picture),
+    });
+    store.put_video_book(&book).unwrap();
+    assert_eq!(store.video_book().unwrap(), book);
+    store.collect_garbage(std::time::Duration::ZERO).unwrap();
+    assert!(store.get_blob(picture).is_ok(), "a picture the book holds is not swept up");
+
+    store.put_video_book(&VideoBook::default()).unwrap();
+    store.collect_garbage(std::time::Duration::ZERO).unwrap();
+    assert!(store.get_blob(picture).is_err(), "and one it let go of is");
+    eprintln!("--- video book conformance suite passed ---");
 }

@@ -590,7 +590,7 @@ impl Errand {
         if has(&["weather", "forecast"]) {
             Errand::Weather
         } else if lower.starts_with("browser")
-            || has(&["web", "image", "place", "direction", "research"])
+            || has(&["web", "link", "image", "place", "direction", "research"])
         {
             Errand::Web
         } else if CHANGING.contains(&words[0]) {
@@ -1436,6 +1436,7 @@ mod tests {
                 Errand::Web,
                 &[
                     "web_search",
+                    "show_links",
                     "read_web_page",
                     "browser_open",
                     "browser_type",

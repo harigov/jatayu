@@ -86,10 +86,12 @@ const PROXY_HEADERS: &[&str] =
 /// What the interface's own pages may do. The desktop window's policy
 /// (`tauri.conf.json`) with its custom schemes swapped for this origin, and
 /// with `frame-ancestors` so no other page can frame this one. `https://getjatayu.app`
-/// is where help's videos play from (`ui/src/lib/help/videos.ts`).
+/// is where help's videos play from (`ui/src/lib/help/videos.ts`), and its one
+/// page `/watch/` is the player a video in a conversation is framed in
+/// (`ui/src/lib/assistant/links.ts`). No other page of it may be framed.
 pub(crate) const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
     img-src 'self' data: blob:; media-src 'self' https://getjatayu.app data: blob:; font-src 'self' data:; \
-    connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; \
+    connect-src 'self'; frame-src 'self' https://getjatayu.app/watch/; worker-src 'self' blob:; \
     object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 
 /// How hard the interface's own files are compressed: harder than a command's

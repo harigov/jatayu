@@ -2915,6 +2915,57 @@ or the map, which whoever wrote a mail cannot read, and asking before each one
 turned a question into a string of yeses. What can carry a stranger's words
 back to them is an address, so that is what is asked about.
 
+### Showing links and videos
+
+When seeing a thing helps more than reading about it, the assistant puts it in
+the conversation: a video on how to tie the knot, the two pans worth
+comparing, the article itself. It finds them with `web_search`, which can look
+for videos on YouTube as well as pages, and shows them with `show_links`: up to
+six cards, drawn with the reply. A page's card has its picture, a few words on
+why, its price when the page gives one, and always the site it goes to, which
+is read from the address and not taken from the page or the model. Pressing it
+opens your browser.
+
+**A video plays where it is.** Until you press Play it is a picture out of the
+vault, and YouTube has not been told you are there. Pressing Play puts
+YouTube's own player in the picture's place. It stops a conversation out loud,
+whose microphone would take the video for you, and pauses whatever else is
+playing.
+YouTube only plays on a page that says which website it is, and an app's
+window cannot, so the player sits in a small page of Jatayu's website,
+`getjatayu.app/watch/`. The video is named after the `#` in that address, a
+part browsers do not send, so the website is not told what you watch.
+
+**A card is made once and kept.** Showing a page asks its site for it, and for
+its one picture, as `read_web_page` would. A shop that answers a program with
+an empty page has its title looked up in the picture search instead. The card,
+picture and all, is then stored with the message, encrypted like the rest, so
+opening the conversation again asks nobody for anything. A price is therefore
+the price on the day.
+
+Since making a card fetches a page, the rule above about addresses holds here
+too, with one difference: an address the model put together is refused and
+not asked about, because a card is not worth a question. A video is excepted.
+All that could be sent is an eleven-character id, and only to YouTube. Jobs,
+and the drawer in the browser, have nowhere to draw a card and are not offered
+the tool.
+
+**A video you link to plays where you wrote it.** In a note or a journal entry
+that is a YouTube link on a line of its own; a link inside a sentence is only
+a link. The player is drawn under the line and is no part of what is stored,
+so the entry exports, syncs and reads as it did. Where the words are plain it
+is any YouTube link, up to four, played under the field: a task's notes, a
+project's, a time block's, an event's description, why a goal matters and what
+done looks like, a plan, and a Library item's notes. A project's notes are on
+its page, above its tasks.
+
+The first time such a link is drawn, YouTube is asked what the video is called
+and for its picture. The answer is kept in the vault with the last four hundred
+(`video_book`), so another device, or another day, asks nobody. A video that is
+gone, or that its owner keeps on YouTube, stays a link. The description of an
+event somebody else made is different: YouTube is not asked about its videos
+until you press Play, so opening an invitation tells nobody anything.
+
 ### Reading and answering your mail
 
 Once an account allows it (see [What AI may do](#what-ai-may-do)), the

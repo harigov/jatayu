@@ -10,10 +10,12 @@ use crate::command;
 use crate::covers;
 use crate::ctx::Ctx;
 use crate::error::CommandResult;
+use crate::links;
 use crate::service::{Service, blocking};
 use crate::websearch;
 use jatayu_core::ItemId;
 use jatayu_core::KindId;
+use jatayu_core::agent::LinkCard;
 use jatayu_core::library::Item;
 use jatayu_core::websearch::engine::{Engine, WebSearchChange, WebSearchInfo};
 use jatayu_core::websearch::images::{DEFAULT_IMAGES, ImageResult};
@@ -86,6 +88,13 @@ pub struct Apply {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchImage {
+    pub url: String,
+}
+
+/// A video's address, in any shape YouTube hands out.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoCard {
     pub url: String,
 }
 
@@ -218,6 +227,14 @@ async fn fetch_image(svc: Arc<Service>, _ctx: Ctx, args: FetchImage) -> CommandR
     Ok(covers::store(&vault, bytes).await?.to_hex())
 }
 
+/// The card for a video somebody linked to: its name, who made it and its
+/// picture. Asked of YouTube the first time and kept, so drawing the same
+/// note again asks nobody. "Not found" when there is no such video.
+async fn video_card(svc: Arc<Service>, _ctx: Ctx, args: VideoCard) -> CommandResult<LinkCard> {
+    let vault = svc.require_unlocked()?;
+    links::linked_video(&vault, &args.url).await
+}
+
 /// Look for pictures of something: Bing, and Wikimedia Commons when Bing has
 /// nothing. See `jatayu_core::websearch::images` for why those two.
 ///
@@ -313,6 +330,15 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: FetchImage, returns: "string",
         signature: &[("url", "string", true)],
         run: fetch_image,
+    },
+    command! {
+        name: "video_card", scope: Web, effect: Write,
+        // Keeps what YouTube said of the video. Whoever asked is answered with
+        // it, and nothing else drawn changes.
+        unannounced: true,
+        args: VideoCard, returns: "LinkCard",
+        signature: &[("url", "string", true)],
+        run: video_card,
     },
     command! {
         name: "image_search", scope: Web, effect: Read,

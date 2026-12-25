@@ -3,12 +3,14 @@
 The project’s web pages, live at https://getjatayu.app/: a home page and a
 Learn page, one stylesheet, two small scripts, and the app’s own brand assets
 and fonts. The HTML is written by hand. No framework, no build step, nothing
-fetched from anywhere else, no cookies, analytics or trackers.
+fetched from anywhere else (but by [the player](#the-player)), no cookies,
+analytics or trackers.
 `.github/workflows/pages.yml` publishes it to GitHub Pages.
 
 ```
 index.html            the home page
 learn/index.html      the Learn page: eighteen short videos and the film
+watch/                the page the app plays a video in (see “The player”)
 404.html              self-contained (served at any missing path)
 site.webmanifest      name, colors, icons
 favicon.ico           from ui/public
@@ -65,6 +67,24 @@ Without the film and the videos, the home page shows Home where the film goes,
 and Learn says that a video isn’t there. A handful of requests for them come
 back 404 in the console, which is expected. To see them, put the files in
 `assets/film/` and `assets/learn/`; the `.gitignore` keeps them out of commits.
+
+## The player
+
+`watch/` is not a page to visit. When somebody presses Play on a video the
+assistant put in a conversation, the app frames this page, and this page frames
+YouTube’s player. It exists because YouTube plays only on a page that says
+which site it is, and the app’s windows on Linux, a Mac and an iPhone have no
+address YouTube accepts.
+
+- **Every copy of the app already installed depends on it.** Its address, and
+  the words after the `#` that name the video (`#youtube=<id>&start=<seconds>`),
+  must go on working. Add to them; never rename or move them.
+- The video is named after the `#` because that part of an address stays in the
+  browser. The site is not told what anybody watches.
+- It loads one script of its own and one site’s player, and its policy lets it
+  load nothing else. Keep it that way: the app lets this one page be framed by
+  windows that also hold pages the assistant wrote, and may do so only because
+  all it ever passes on is a video’s id, to YouTube.
 
 ## The Learn page
 

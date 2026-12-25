@@ -43,6 +43,7 @@
   import GoalTargets from './GoalTargets.svelte'
   import GoalWeek from './GoalWeek.svelte'
   import Icon from '../ui/Icon.svelte'
+  import VideoLinks from '../video/VideoLinks.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
   import { goalPage, talkAbout, talkMessage, type GoalTab } from './goalpage.svelte'
   import type { GoalRow } from '../../lib/goals/purpose.svelte'
@@ -743,6 +744,7 @@
             onchange={(e) =>
               purpose.saveGoal({ ...$state.snapshot(goal), notes: e.currentTarget.value })}
           ></textarea>
+          <VideoLinks text="{goal.why ?? ''}\n{goal.notes}" />
 
           <GoalAttention {goal} disabled={!app.status?.writable} />
 

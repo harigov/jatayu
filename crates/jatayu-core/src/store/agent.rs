@@ -233,7 +233,7 @@ pub trait AgentStore: Send + Sync {
         let mut refs = Vec::new();
         for conversation in self.list_conversations(&ConversationQuery::default())? {
             for message in self.list_messages(conversation.id)? {
-                refs.extend(message.attachments.iter().map(|a| a.blob));
+                refs.extend(message.blobs());
             }
         }
         Ok(refs)

@@ -39,7 +39,7 @@
         "style-src": "'self' 'unsafe-inline'",
         "script-src": "'self'",
         "connect-src": "'self' ipc: http://ipc.localhost jatayu: http://jatayu.localhost",
-        "frame-src": "'self' jatayu: http://jatayu.localhost",
+        "frame-src": "'self' jatayu: http://jatayu.localhost https://getjatayu.app/watch/",
         "object-src": "'none'",
         "base-uri": "'self'",
         "form-action": "'none'"

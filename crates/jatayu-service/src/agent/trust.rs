@@ -320,6 +320,7 @@ pub(super) fn names_strangers_words(name: &str) -> bool {
             name,
             READ_WEB_PAGE
                 | WEB_SEARCH
+                | SHOW_LINKS
                 | tools::READ_OWN_JOURNAL
                 | GET_ITEM
                 | SUMMARIZE_THREAD
