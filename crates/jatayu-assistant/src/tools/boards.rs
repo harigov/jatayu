@@ -26,7 +26,10 @@ pub(super) const SIZES: &[&str] = &["small", "medium", "large"];
 
 pub(super) static TOOLS: &[Tool] = &[
     Tool {
-        hears: Some(Hears::Own),
+        // The names of custom cards, which the assistant may have written after
+        // reading somebody else's words. `count` is how many there are, so a
+        // page with none of them hears nobody.
+        hears: Some(Hears::Saved),
         // A page can hold cards for every app, and each card's id names its
         // type; a caller kept from one of those apps is not offered it.
         draws_from: super::memory::EVERY_DOMAIN,
@@ -51,7 +54,7 @@ pub(super) static TOOLS: &[Tool] = &[
              label, size, the sizes and day windows it may take, and any subject it is about; \
              can_add, every card the page offers with its label, note and what it asks for; and \
              custom_cards, the cards of their own HTML and CSS that save_custom_card makes, with \
-             the pages each is on. \
+             the pages each is on, and count, how many of those there are. \
              Call this before arrange_board for card ids, card types and the sizes and windows \
              each card may take.",
             run_show_board
@@ -177,6 +180,7 @@ fn run_show_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let mut shown = show_board_json(board, &page, arranged, &kept);
     shown["custom_cards"] =
         kept.iter().map(|card| custom_cards::summary(card, &boards)).collect::<Vec<_>>().into();
+    shown["count"] = kept.len().into();
     Ok(shown)
 }
 
@@ -210,7 +214,7 @@ fn run_arrange_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         "ok": true,
         "action": action.as_str(),
         "board": board.as_str(),
-        "cards": arrange_cards_json(&page.cards, &kept),
+        "cards": arrange_cards_json(&page.cards),
     }))
 }
 
@@ -476,15 +480,18 @@ fn card_json(cat: &Catalogue, card: &BoardCard, kept: &[CustomCard]) -> Value {
     })
 }
 
-fn arrange_cards_json(cards: &[BoardCard], kept: &[CustomCard]) -> Vec<Value> {
+/// What an arranged page is answered with. A custom card is only that, by its
+/// type and its subject: see [`custom_cards::summary`].
+fn arrange_cards_json(cards: &[BoardCard]) -> Vec<Value> {
     let cat = board::catalogue();
     cards
         .iter()
         .map(|card| {
             json!({
                 "id": card.id,
-                "label": label_of(cat, card, kept),
+                "label": label_of(cat, card, &[]),
                 "size": card.size.as_str(),
+                "subject": card.subject,
             })
         })
         .collect()

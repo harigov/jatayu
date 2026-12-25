@@ -8,9 +8,9 @@
 
 use super::Vault;
 use crate::board::Boards;
-use crate::board::custom::{self, CustomCard, MAX_CUSTOM_CARDS};
+use crate::board::custom::{self, CustomCard, DRAWN_TYPES, MAX_CUSTOM_CARDS};
 use crate::error::{Error, Result};
-use crate::files::FileKind;
+use crate::files::{FileKind, FileStatus, RefKind, RefOwner};
 use crate::id::{CustomCardId, FileId};
 use crate::record::RecordKind;
 
@@ -62,16 +62,23 @@ impl Vault {
                 "there are already {MAX_CUSTOM_CARDS} custom cards. Delete one to make room"
             )));
         }
+        self.put_custom_card(card)
+    }
+
+    /// Store a card and record which files it shows, without judging it: a
+    /// save's, and Recently deleted's when it puts one back.
+    pub(in crate::vault) fn put_custom_card(&self, card: &CustomCard) -> Result<()> {
         self.read(|u| u.store.put_custom_card(card))?;
+        self.track_file_refs(RefOwner::new(RefKind::CustomCard, card.id), card.files());
         self.wrote(RecordKind::CustomCard, card.id);
         Ok(())
     }
 
     /// Delete a custom card: into Recently deleted, and off every page it was
-    /// on.
+    /// on. Its pictures stay in use while it can still be put back.
     pub fn delete_custom_card(&self, id: CustomCardId) -> Result<()> {
         self.writable()?;
-        self.keep_custom_card(id)?;
+        let kept = self.keep_custom_card(id)?;
         // The pages first: one that failed here leaves the card whole, and a
         // page naming a card that is gone is what a person would see.
         self.update_boards(|boards| {
@@ -79,13 +86,20 @@ impl Vault {
             Ok(())
         })?;
         self.read(|u| u.store.delete_custom_card(id))?;
+        if kept.is_none() {
+            self.drop_file_refs(RefOwner::new(RefKind::CustomCard, id));
+        }
         self.wrote(RecordKind::CustomCard, id);
         Ok(())
     }
 
-    /// Whether a file is a picture in Files, which is what a custom card may
-    /// show.
-    pub fn is_picture(&self, id: FileId) -> bool {
-        self.file(id).is_ok_and(|file| file.kind == FileKind::Image)
+    /// Whether a custom card can show a file: a picture in Files, there and
+    /// not in its trash, of a type a webview draws.
+    pub fn shows_in_a_card(&self, id: FileId) -> bool {
+        self.file(id).is_ok_and(|file| {
+            file.kind == FileKind::Image
+                && matches!(file.status, FileStatus::Present)
+                && DRAWN_TYPES.contains(&file.mime.to_ascii_lowercase().as_str())
+        })
     }
 }

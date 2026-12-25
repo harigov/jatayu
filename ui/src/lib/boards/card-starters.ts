@@ -15,6 +15,12 @@ export const STARTERS: ReadonlyArray<{ value: Starter; label: string }> = [
 
 type Content = Pick<CustomCard, 'name' | 'html'>
 
+/** A picture in Files, and what it is of. */
+export interface Picture {
+  id: FileId
+  alt: string
+}
+
 const QUOTE: Content = {
   name: 'Quote of the day',
   // The first is Walden, the second Dickinson's poem, the third Seneca's
@@ -78,7 +84,7 @@ const BLANK: Content = {
 }
 
 /** What `starter` fills the editor with; `file` is the picture chosen for it. */
-export function startFrom(starter: Starter, file: { id: FileId; alt: string } | null): Content {
+export function startFrom(starter: Starter, file: Picture | null): Content {
   if (starter === 'quote') return QUOTE
   if (starter === 'blank') return BLANK
   return {
@@ -108,14 +114,14 @@ export function altOf(fileName: string): string {
     .trim()
 }
 
-export function pictureTag(file: { id: FileId; alt: string }): string {
+export function pictureTag(file: Picture): string {
   const alt = file.alt.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
   return `<img src="files:${file.id}" alt="${alt}">`
 }
 
 /** A picture as it is written at a place in a card: an address among its CSS, a
  *  tag anywhere else. */
-export function pictureAt(html: string, at: number, file: { id: FileId; alt: string }): string {
+export function pictureAt(html: string, at: number, file: Picture): string {
   const before = html.slice(0, at).toLowerCase()
   const inStyle = before.lastIndexOf('<style') > before.lastIndexOf('</style')
   return inStyle ? `url(files:${file.id})` : pictureTag(file)

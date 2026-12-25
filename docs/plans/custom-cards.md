@@ -68,9 +68,11 @@ somebody pasted must not restyle the app, and HTML must not reach it.
   one for mail, since that crate has the parser (ammonia). It keeps text markup,
   inline SVG without its animation elements, and pictures; everything else goes.
   What is in each `<style>` is handed over apart from the body, to go in the
-  document's head after the theme. What a card holds is what was written; it is cleaned each time
-  it is read, so a card that came from an import or an older build is cleaned by
-  the same rules. The interface only fills in pictures and writes the head.
+  document's head after the theme. What a page's own `<body>` or `<html>` was
+  styled with becomes a rule after the rest. What a card holds is what was
+  written; it is cleaned each time it is read, so a card that came from an
+  import or an older build is cleaned by the same rules. The interface only
+  fills in pictures and writes the head.
 
 ### D3. Pictures come from Files
 
@@ -80,6 +82,11 @@ names a file in a reply. The interface swaps in this device's address for it
 carry web access's media token into anything else. `data:image/…` works. An
 address on the internet does not load: a picture fetched each time Home opens
 tells somebody's server so. The editor says it, and has **Insert picture**.
+
+A card's pictures are in use, as a note's are: `RefKind::CustomCard`, kept until
+the card can no longer come back from Recently deleted. A picture has to be of a
+type every webview draws (`DRAWN_TYPES`), and not in the Files trash: an iPhone's
+HEIC is a picture in Files and an empty frame on Home.
 
 ### D4. Height and width
 
@@ -128,7 +135,9 @@ MCP:
   is on, and `problems`.
 - **`read_custom_card`** (Read, `Hears::Saved`). Its HTML, to change.
 - `show_board` names each custom card on the page by its own name, and lists
-  `custom_cards` (id, name, the pages each is on).
+  `custom_cards` (id, name, the pages each is on). A name is words the assistant
+  may have written after reading a stranger's, so `show_board` is `Hears::Saved`
+  once there is a card, and what a write answers names cards by id.
 - `arrange_board` places one: `card: "custom"`, `subject`: id or name. Everywhere
   it takes a card on the page it takes a custom card's name too, since two of
   them make "custom" ambiguous *(review)*.
@@ -139,7 +148,7 @@ No tool deletes one: Jatayu takes a card off a page, and the person deletes it i
 the editor.
 
 `problems` is what the allow-list took out, and any `files:` id that is not a
-picture in Files. Each is a sentence that says what to do instead. The card is
+picture a card can show. Each is a sentence that says what to do instead. The card is
 saved all the same; the tool's answer asks for it to be put right. The editor
 shows the same sentences under its preview.
 
@@ -151,9 +160,12 @@ from Files, `data-show`.
 
 Deleting a card takes it off every page and puts it in Recently deleted.
 Restoring brings the card back to **Your own**; it is placed again by hand.
+**Undo**, in the ten seconds after, puts it back in its places too, and leaves
+whatever else was arranged since.
 Removing it from a page deletes nothing. A page that still names a card that is
 gone (a phone that was offline saved the page again, a backup from before) draws
-"This card was deleted", with Remove.
+"This card was deleted", with Remove. The list is read once more before it says
+so: a page can arrive before the list that has its newest card.
 
 ## Interface
 
@@ -162,7 +174,8 @@ gone (a phone that was offline saved the page again, a backup from before) draws
 - **The editor**: a large sheet. Name; Show the name on the card; HTML;
   Insert picture; a live preview; the problems; Save, Delete. A new one starts
   from **Quote**, **Picture** or **Blank**. **Ask Jatayu** hands it to the
-  assistant instead.
+  assistant instead, keeping what was written first. A card changed elsewhere
+  while it was open is said once before a save goes over it.
 - **On the card**: Edit card… in its menu, and a pencil while arranging.
 - A phone shows the same sheet, one column.
 

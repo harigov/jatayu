@@ -40,11 +40,9 @@ pub struct CustomCard {
     /// [`heading`](Self::heading) is on.
     pub name: String,
     /// What it shows, as written, with its CSS in a `<style>`.
-    #[serde(default)]
     pub html: String,
     /// Whether the name is drawn over the card. Off, the HTML runs to the
     /// card's edges.
-    #[serde(default)]
     pub heading: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -78,6 +76,21 @@ impl CustomCard {
             )));
         }
         Ok(())
+    }
+
+    /// The files it names, each once: its pictures. Read from the text rather
+    /// than the markup, so one in a part that is not drawn counts too.
+    pub fn files(&self) -> Vec<FileId> {
+        let mut files = Vec::new();
+        for (at, word) in self.html.match_indices(FILE_SCHEME) {
+            let id = self.html[at + word.len()..].get(..FILE_ID_CHARS);
+            if let Some(id) = id.and_then(|id| FileId::parse(id).ok())
+                && !files.contains(&id)
+            {
+                files.push(id);
+            }
+        }
+        files
     }
 
     /// Whether this is what somebody means by `named`: its id, or its name
@@ -116,11 +129,29 @@ pub fn take_off_pages(boards: &mut Boards, id: CustomCardId, now: Timestamp) {
     }
 }
 
+/// What comes before a file's id in a picture's address.
+const FILE_SCHEME: &str = "files:";
+/// How long an id is, written out.
+const FILE_ID_CHARS: usize = 36;
+
 /// The file a picture's address names, when it is one of the vault's own:
 /// `files:` and an id, and nothing else.
 pub fn file_named(address: &str) -> Option<FileId> {
-    FileId::parse(address.trim().strip_prefix("files:")?).ok()
+    FileId::parse(address.trim().strip_prefix(FILE_SCHEME)?).ok()
 }
+
+/// The pictures every webview the app runs in can draw. Not a HEIC, which is
+/// what an iPhone takes, nor a camera's raw file: those are pictures in Files,
+/// and an empty frame on a card. `FilePicker.svelte` offers the same ones.
+pub const DRAWN_TYPES: &[&str] = &[
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "image/avif",
+    "image/bmp",
+    "image/svg+xml",
+];
 
 #[cfg(test)]
 mod tests {
@@ -196,6 +227,18 @@ mod tests {
         assert_eq!(left, ["brief:1", "custom:2"]);
         assert_eq!(boards.page(BoardId::Mail).unwrap().cards.len(), 1);
         assert!(pages_with(&boards, card.id).is_empty());
+    }
+
+    #[test]
+    fn the_files_of_a_card_are_its_pictures_each_once() {
+        let (a, b) = (FileId::new(), FileId::new());
+        let mut card = CustomCard::new("Art", now());
+        card.html = format!(
+            "<style>p {{ background: url('files:{a}') }}</style><img src=\"files:{b}\">\
+             <img src=\"files:{a}\"><p>files: files:é files:{}</p>",
+            &a.to_string()[..20]
+        );
+        assert_eq!(card.files(), vec![a, b]);
     }
 
     #[test]

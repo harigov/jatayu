@@ -279,12 +279,16 @@ fn keep_attribute<'v>(tag: &str, attribute: &str, value: &'v str) -> Option<Cow<
     keep.then_some(Cow::Borrowed(value))
 }
 
-/// Clean a card. `is_picture` answers whether a file is a picture in Files;
-/// one that is not is a problem, and is left where it is, so that a file put
-/// back shows again.
-pub fn draw(html: &str, is_picture: impl Fn(FileId) -> bool) -> Drawn {
-    let problems = RefCell::new(Problems { found: Vec::new(), is_picture });
+/// Clean a card. `shows` answers whether a file is a picture in Files that a
+/// card can draw; one that is not is a problem, and is left where it is, so
+/// that a file put back shows again.
+pub fn draw(html: &str, shows: impl Fn(FileId) -> bool) -> Drawn {
+    let problems = RefCell::new(Problems { found: Vec::new(), shows });
     let blocks = RefCell::new(String::new());
+    // A whole page's own <html> and <body> are not kept, and the frame has its
+    // own: what they were styled with is said of those, after everything else,
+    // as a style attribute is.
+    let page = RefCell::new(String::new());
     // A walk that changes nothing: what it finds is what the list below will
     // take out, and the text of each `<style>`. HTML it cannot get through is
     // cleaned all the same; its writer is only told less.
@@ -293,6 +297,10 @@ pub fn draw(html: &str, is_picture: impl Fn(FileId) -> bool) -> Drawn {
         .with_strict(false)
         .append_element_content_handler(element!("*", |el| {
             problems.borrow_mut().element(el);
+            let tag = el.tag_name();
+            if let ("html" | "body", Some(style)) = (tag.as_str(), el.get_attribute("style")) {
+                page.borrow_mut().push_str(&format!("{tag} {{ {} }}\n", plain(&style)));
+            }
             Ok(())
         }))
         .append_element_content_handler(text!("style", |chunk| {
@@ -303,7 +311,7 @@ pub fn draw(html: &str, is_picture: impl Fn(FileId) -> bool) -> Drawn {
             Ok(())
         }));
     let _ = rewrite_str(html, settings);
-    let style = blocks.into_inner().trim().to_string();
+    let style = (blocks.into_inner() + &page.into_inner()).trim().to_string();
     let mut problems = problems.into_inner();
     problems.css(&style);
     Drawn { body: CLEANER.clean(html).to_string(), style, problems: problems.found }
@@ -316,7 +324,7 @@ fn is_inline(address: &str, prefix: &str) -> bool {
 
 struct Problems<F> {
     found: Vec<String>,
-    is_picture: F,
+    shows: F,
 }
 
 impl<F: Fn(FileId) -> bool> Problems<F> {
@@ -336,6 +344,10 @@ impl<F: Fn(FileId) -> bool> Problems<F> {
                     .into(),
             ),
             "a" => {}
+            // Their style is kept, by `draw`.
+            "html" | "body" if el.has_attribute("class") || el.has_attribute("id") => self.say(
+                format!("The class or id of <{tag}> was left out. In the CSS, style {tag} itself."),
+            ),
             "link" => self.stylesheet(),
             "animate" | "animatetransform" | "animatemotion" | "animatecolor" | "set" => self.say(
                 format!("<{tag}> was left out. To move something, use @keyframes in the CSS."),
@@ -347,7 +359,7 @@ impl<F: Fn(FileId) -> bool> Problems<F> {
             _ => {}
         }
         for attribute in el.attributes() {
-            let (name, value) = (attribute.name(), attribute.value());
+            let (name, value) = (attribute.name(), plain(&attribute.value()));
             match (tag.as_str(), name.as_str()) {
                 ("img", "src") | ("image", "href" | "xlink:href") => self.picture(&value),
                 (_, "style") => self.css(&value),
@@ -390,8 +402,11 @@ impl<F: Fn(FileId) -> bool> Problems<F> {
     }
 
     fn file(&mut self, id: FileId) {
-        if !(self.is_picture)(id) {
-            self.say(format!("files:{id} is not a picture in Files."));
+        if !(self.shows)(id) {
+            self.say(format!(
+                "files:{id} does not show. It has to be a picture in Files, and a PNG, JPEG, GIF, \
+                 WebP, AVIF, BMP or SVG."
+            ));
         }
     }
 
@@ -425,6 +440,12 @@ impl<F: Fn(FileId) -> bool> Problems<F> {
             }
         }
     }
+}
+
+/// An attribute as it reads: the walk hands over what was typed, and a quote
+/// inside a quoted value has to be typed as an entity.
+fn plain(value: &str) -> String {
+    value.replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
 }
 
 /// Whether a tag, in lower case as the walk names it, is one a card keeps.
@@ -567,6 +588,29 @@ mod tests {
         assert_eq!(card.body, "<h1>Hi</h1>");
         assert_eq!(card.style, "body { padding: 0 }");
         assert_eq!(card.problems, Vec::<String>::new());
+    }
+
+    /// A pasted page is as often as not styled on its `<body>`.
+    #[test]
+    fn the_style_of_a_whole_document_is_kept() {
+        let card = drawn(
+            "<html class=\"dark\"><body style=\"background: #111; font-family: &quot;X&quot;\">\
+             <p>a</p></body></html>",
+            "body { background: white }",
+        );
+        assert_eq!(card.body, "<p>a</p>");
+        assert_eq!(
+            card.style,
+            "body { background: white }\nbody { background: #111; font-family: \"X\" }"
+        );
+        assert_eq!(card.problems.len(), 1, "{:?}", card.problems);
+        assert!(card.problems[0].contains("<html>"));
+    }
+
+    #[test]
+    fn a_picture_in_a_quoted_style_is_one_of_files() {
+        let html = format!("<p style=\"background: url(&quot;files:{PICTURE}&quot;)\">a</p>");
+        assert_eq!(drawn(&html, "").problems, Vec::<String>::new());
     }
 
     #[test]

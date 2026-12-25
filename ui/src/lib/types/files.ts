@@ -270,6 +270,7 @@ export type RefKind =
   | 'item'
   | 'story'
   | 'practiceItem'
+  | 'customCard'
 
 export interface RefOwner {
   kind: RefKind

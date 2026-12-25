@@ -3,8 +3,8 @@
 
 use super::TrashPayload;
 use crate::error::Result;
+use crate::files::{RefKind, RefOwner};
 use crate::id::{CustomCardId, TrashId};
-use crate::record::RecordKind;
 use crate::trash::Trashed;
 use crate::trash::boards::TrashedCustomCard;
 use crate::vault::Vault;
@@ -26,8 +26,11 @@ impl Vault {
 
 impl TrashPayload for TrashedCustomCard {
     fn restore(self, vault: &Vault) -> Result<()> {
-        vault.read(|u| u.store.put_custom_card(&self.card))?;
-        vault.wrote(RecordKind::CustomCard, self.card.id);
+        vault.put_custom_card(&self.card)
+    }
+
+    fn release(&self, vault: &Vault) -> Result<()> {
+        vault.drop_file_refs(RefOwner::new(RefKind::CustomCard, self.card.id));
         Ok(())
     }
 }

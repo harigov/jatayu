@@ -2537,12 +2537,10 @@
         "type": "string"
       },
       "heading": {
-        "default": false,
         "description": "Whether the name is drawn over the card. Off, the HTML runs to the\ncard's edges.",
         "type": "boolean"
       },
       "html": {
-        "default": "",
         "description": "What it shows, as written, with its CSS in a `<style>`.",
         "type": "string"
       },
@@ -2562,6 +2560,8 @@
     "required": [
       "id",
       "name",
+      "html",
+      "heading",
       "createdAt",
       "updatedAt"
     ],

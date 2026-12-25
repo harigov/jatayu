@@ -75,7 +75,12 @@
   })
   const own = $derived(custom ? customCards.get(widget.subject) : null)
   /** What it showed was deleted, here or on a device that has since said so. */
-  const gone = $derived(custom && customCards.ready && !own)
+  const gone = $derived(custom && customCards.gone(widget.subject))
+  $effect(() => {
+    // Missing, and not yet known to be gone: it may be newer than the list.
+    if (custom && customCards.ready && !own && !gone && widget.subject)
+      void customCards.look(widget.subject)
+  })
   const headed = $derived(!custom || board.editing || (own ? own.card.heading : gone))
 
   /** What the card is painted as, for the few that are. */

@@ -137,9 +137,10 @@ fn run_save_custom_card(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value>
             args.str("html")?;
             if let Some(same) = kept.iter().find(|card| card.answers_to(name)) {
                 return Err(args.bad(format!(
-                    "there is already a custom card called “{}”. To change it, pass id: \"{}\"; to \
+                    "there is already a custom card called {:?}. To change it, pass id: \"{}\"; to \
                      make another, give it another name",
-                    same.name, same.id
+                    name.trim(),
+                    same.id
                 )));
             }
             CustomCard::new(name, now)
@@ -191,7 +192,8 @@ fn run_save_custom_card(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value>
     }
 
     let boards = ctx.vault.boards()?;
-    let mut saved = summary(&card, &boards);
+    // Without its name, which only a read may hand over: see [`summary`].
+    let mut saved = json!({ "id": card.id.to_string(), "on": on(&card, &boards) });
     let problems = problems(ctx, &card);
     if custom::pages_with(&boards, card.id).is_empty() {
         saved["note"] = json!(
@@ -217,14 +219,21 @@ fn run_read_custom_card(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value>
 }
 
 fn problems(ctx: &ToolContext<'_>, card: &CustomCard) -> Vec<String> {
-    jatayu_mail::custom_card::draw(&card.html, |id| ctx.vault.is_picture(id)).problems
+    jatayu_mail::custom_card::draw(&card.html, |id| ctx.vault.shows_in_a_card(id)).problems
+}
+
+fn on(card: &CustomCard, boards: &Boards) -> Vec<&'static str> {
+    custom::pages_with(boards, card.id).into_iter().map(|board| board.label()).collect()
 }
 
 /// A card as a list names it: its id, its name and the pages it is on.
+///
+/// A name is words, and the assistant may have written them in a turn that had
+/// read a stranger's. So only the reads that say so ([`Hears::Saved`]) hand
+/// one over: what a write answers, and what a refusal says, names a card by
+/// its id.
 pub(super) fn summary(card: &CustomCard, boards: &Boards) -> Value {
-    let on: Vec<&str> =
-        custom::pages_with(boards, card.id).into_iter().map(|board| board.label()).collect();
-    json!({ "id": card.id.to_string(), "name": card.name, "on": on })
+    json!({ "id": card.id.to_string(), "name": card.name, "on": on(card, boards) })
 }
 
 /// The custom card a caller means, by id or by name.
@@ -234,29 +243,21 @@ pub(super) fn find<'c>(
     named: &str,
 ) -> Result<&'c CustomCard> {
     let matching: Vec<&CustomCard> = kept.iter().filter(|card| card.answers_to(named)).collect();
-    let list = |cards: &[&CustomCard]| {
-        cards
-            .iter()
-            .take(20)
-            .map(|card| format!("“{}” ({})", card.name, card.id))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
     match matching[..] {
         [one] => Ok(one),
         [] if kept.is_empty() => Err(args.bad(
             "there are no custom cards yet. Make one with save_custom_card, leaving out `id`",
         )),
         [] => Err(args.bad(format!(
-            "there is no custom card {:?}. There are: {}",
-            named.trim(),
-            list(&kept.iter().collect::<Vec<_>>())
+            "there is no custom card {:?}. Call show_board for the ones there are (its \
+             custom_cards)",
+            named.trim()
         ))),
         _ => Err(args.bad(format!(
             "{:?} is the name of {} custom cards: {}. Pass the id you mean",
             named.trim(),
             matching.len(),
-            list(&matching)
+            matching.iter().map(|card| card.id.to_string()).collect::<Vec<_>>().join(", ")
         ))),
     }
 }
@@ -368,13 +369,16 @@ mod tests {
                 "place": "before", "relative_to": "Morning quote",
             }),
         );
-        let labels: Vec<&str> = added["cards"]
+        assert!(!added.to_string().contains("Morning quote"), "a write names no card: {added}");
+        let shown = call(&ctx, "show_board", json!({}));
+        let labels: Vec<&str> = shown["cards"]
             .as_array()
             .unwrap()
             .iter()
             .map(|card| card["label"].as_str().unwrap())
             .collect();
         assert_eq!(labels[labels.len() - 2..], ["Art", "Morning quote"]);
+        assert_eq!(shown["count"], 2, "which is how a turn knows it read somebody's words");
 
         // By its own name alone, as a card type would be.
         call(&ctx, "arrange_board", json!({ "board": "mail", "action": "add", "card": "Art" }));
@@ -388,6 +392,6 @@ mod tests {
             "arrange_board",
             json!({ "board": "overview", "action": "add", "card": "custom", "subject": "Sunset" }),
         );
-        assert!(err.contains("Morning quote"), "says which there are: {err}");
+        assert!(err.contains("show_board"), "says where they are listed: {err}");
     }
 }

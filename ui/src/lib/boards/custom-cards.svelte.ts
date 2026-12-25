@@ -14,6 +14,7 @@ import { app, handle, quietly } from '../state.svelte'
 import { notify } from '../ui/notify.svelte'
 import {
   VaultError,
+  type BoardCard,
   type BoardId,
   type BoardPage,
   type CustomCard,
@@ -48,6 +49,9 @@ class CustomCardsState {
   /** The reads on their way. One that a save overtakes is asked for again. */
   #reading = 0
   #loading: Promise<void> | null = null
+  #look: Promise<boolean> | null = null
+  /** The cards looked for and not found. */
+  #absent = $state.raw<ReadonlySet<CustomCardId>>(new Set())
 
   constructor() {
     app.onLock(() => this.clear())
@@ -60,33 +64,59 @@ class CustomCardsState {
   /** Read them once. Everything that draws or names one calls this. */
   ensure(): Promise<void> {
     if (this.ready || !this.supported) return Promise.resolve()
-    this.#loading ??= this.#read().finally(() => (this.#loading = null))
+    this.#loading ??= this.#read()
+      .then(() => {})
+      .finally(() => (this.#loading = null))
     return this.#loading
   }
 
-  /** Read them again, if anything has asked for them. */
+  /**
+   * Read them again, if anything has asked for them. The first read may be on
+   * its way, asked before whatever this is about: this one is after it.
+   */
   async reload() {
-    if (this.ready || this.failed) await this.#read()
+    if (this.ready || this.failed || this.#loading) await this.#read()
   }
 
-  async #read() {
+  /**
+   * Whether a card a page names is gone. Not only missing from the list: the
+   * page can arrive before the list that has its newest card, so one that is
+   * missing is looked for again (`look`) before anybody is told so.
+   */
+  gone(id: CustomCardId | null): boolean {
+    if (!this.ready || this.get(id)) return false
+    return id === null || this.#absent.has(id)
+  }
+
+  /** Look for a card that is not in the list, by reading it again. */
+  async look(id: CustomCardId) {
+    this.#look ??= this.#read().finally(() => (this.#look = null))
+    // A read something else overtook says nothing. That one changes the list,
+    // and whoever draws the card asks again.
+    if ((await this.#look) && !this.get(id)) this.#absent = new Set([...this.#absent, id])
+  }
+
+  /** Whether the list is now what this read. */
+  async #read(): Promise<boolean> {
     const epoch = this.#epoch
     const turn = ++this.#turn
     this.#reading += 1
     try {
       const cards = await api.customCards()
-      if (epoch !== this.#epoch || turn !== this.#turn) return
+      if (epoch !== this.#epoch || turn !== this.#turn) return false
       this.cards = cards
       this.ready = true
       this.failed = false
+      return true
     } catch (e) {
-      if (epoch !== this.#epoch || turn !== this.#turn) return
+      if (epoch !== this.#epoch || turn !== this.#turn) return false
       if (e instanceof VaultError && TOO_OLD.has(e.code)) {
         this.supported = false
-        return
+        return false
       }
       this.failed = !this.ready
       await quietly(e)
+      return false
     } finally {
       this.#reading -= 1
     }
@@ -153,7 +183,10 @@ class CustomCardsState {
       if (!kept) return
       await api.restoreTrash(kept.id)
       await this.#read()
-      for (const [board, page] of was) boards.save(board, page.cards, page.introduced)
+      for (const [board, page] of was) {
+        const now = boards.page(board)
+        boards.save(board, putBack(page.cards, now?.cards ?? [], id), now?.introduced)
+      }
     } catch (e) {
       await handle(e)
     }
@@ -163,6 +196,8 @@ class CustomCardsState {
   clear() {
     this.#epoch += 1
     this.#loading = null
+    this.#look = null
+    this.#absent = new Set()
     this.cards = []
     this.ready = false
     this.supported = true
@@ -171,6 +206,25 @@ class CustomCardsState {
 }
 
 export const customCards = new CustomCardsState()
+
+/**
+ * `now` with the places `id` had in `was` put back: each after the card it came
+ * after, or first. Whatever else was arranged in the meantime stays as it is.
+ */
+export function putBack(
+  was: readonly BoardCard[],
+  now: readonly BoardCard[],
+  id: CustomCardId,
+): BoardCard[] {
+  const cards = [...now]
+  was.forEach((card, i) => {
+    if (card.type !== 'custom' || card.subject !== id) return
+    if (cards.some((c) => c.id === card.id)) return
+    const before = was.slice(0, i).filter((c) => cards.some((n) => n.id === c.id))
+    cards.splice(cards.findIndex((c) => c.id === before.at(-1)?.id) + 1, 0, card)
+  })
+  return cards
+}
 
 /** The pages a card is on, as they are now. */
 function pagesWith(id: CustomCardId): Array<[BoardId, BoardPage]> {

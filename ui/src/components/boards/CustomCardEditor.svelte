@@ -12,8 +12,10 @@
   import {
     altOf,
     pictureAt,
+    pictureTag,
     startFrom,
     STARTERS,
+    type Picture,
     type Starter,
   } from '../../lib/boards/card-starters'
   import { customCards, type CustomCardDraft } from '../../lib/boards/custom-cards.svelte'
@@ -62,18 +64,18 @@
 
   /** What was there when it was last filled in, to know what is worth keeping. */
   let filled = $state.raw({ name: first.name, html: first.html })
-  const changed = $derived(name !== filled.name || html !== filled.html)
+  const written = $derived(name !== filled.name || html !== filled.html)
+  const changed = $derived(written || heading !== first.heading)
   const ready = $derived(!saving && name.trim() !== '')
 
   // ── Starting ─────────────────────────────────────────────────────────
 
   type Written = Pick<CustomCardDraft, 'name' | 'html'>
   /** What was written over a starter, so going to look at another loses nothing. */
-  const written = new Map<Starter, { now: Written; filled: Written }>()
+  const drafts = new Map<Starter, { now: Written; filled: Written }>()
 
   function fill(from: Starter, now: Written, with_: Written) {
-    if (changed) written.set(starter, { now: { name, html }, filled })
-    else written.delete(starter)
+    if (written && from !== starter) drafts.set(starter, { now: { name, html }, filled })
     starter = from
     name = now.name
     html = now.html
@@ -81,15 +83,19 @@
     cursor = null
   }
 
-  function start(from: Starter, file: FileEntry | null = null) {
-    const with_ = startFrom(from, file && { id: file.id, alt: altOf(file.name) })
+  function start(from: Starter, picture: Picture | null = null) {
+    const with_ = startFrom(from, picture)
     fill(from, with_, with_)
   }
 
   function choose(from: Starter) {
-    // Another picture may be wanted; the words that are there are these.
-    if (from === starter && from !== 'picture') return
-    const before = written.get(from)
+    if (from === starter) {
+      // Another picture may be wanted; the words that are there are these.
+      if (from === 'picture') picking = 'start'
+      return
+    }
+    const before = drafts.get(from)
+    drafts.delete(from)
     if (before) fill(from, before.now, before.filled)
     else if (from === 'picture') picking = 'start'
     else start(from)
@@ -99,6 +105,8 @@
 
   /** Choosing a picture: to start from, or to put where the cursor is. */
   let picking = $state<'start' | 'insert' | null>(null)
+  /** The picture last started from. */
+  let startedWith: Picture | null = null
   /** Where in the HTML the cursor last was. Null puts a picture at its end. */
   let cursor: { from: number; to: number } | null = null
 
@@ -111,10 +119,20 @@
     const why = picking
     picking = null
     if (!file) return
-    if (why === 'start') return start('picture', file)
+    const picture: Picture = { id: file.id, alt: altOf(file.name) }
+    if (why === 'start') {
+      const was = startedWith
+      startedWith = picture
+      if (starter !== 'picture' || !written) return start('picture', picture)
+      // Another picture for a card that has been written on since: that
+      // picture, and nothing else of it.
+      if (was && html.includes(was.id)) {
+        html = html.replaceAll(pictureTag(was), pictureTag(picture)).replaceAll(was.id, picture.id)
+        return
+      }
+    }
     const { from, to } = cursor ?? { from: html.length, to: html.length }
-    const picture = pictureAt(html, from, { id: file.id, alt: altOf(file.name) })
-    html = html.slice(0, from) + picture + html.slice(to)
+    html = html.slice(0, from) + pictureAt(html, from, picture) + html.slice(to)
     cursor = null
   }
 
@@ -143,8 +161,23 @@
 
   // ── Keeping it ───────────────────────────────────────────────────────
 
+  /** The card as this began from, to know one changed since: on another device,
+   *  or by Jatayu. Moved on once it has been said. */
+  let from = kept?.updatedAt ?? null
+
   async function save(): Promise<CustomCardId | null> {
-    if (!ready) return null
+    if (saving) return null
+    if (name.trim() === '') {
+      problem = 'Give the card a name first.'
+      return null
+    }
+    const now = customCards.get(id)?.card.updatedAt ?? null
+    if (now !== null && now !== from) {
+      from = now
+      problem =
+        'This card was changed somewhere else since you opened it. Save again to keep yours, or press Cancel to keep the other.'
+      return null
+    }
     saving = true
     problem = null
     try {
@@ -175,15 +208,17 @@
   async function ask() {
     const want = wish.trim()
     if (!want || saving) return
-    // What was written here is what is to be changed.
-    if (id && changed && !(await save())) return
+    // What was written here is what is to be changed, kept or not until now.
+    if (changed && !(await save())) return
+    const mine = `my custom card “${name.trim()}”`
+    const request = id
+      ? `Change ${mine}: ${want}`
+      : changed
+        ? `Change ${mine} and put it on ${where}: ${want}`
+        : `Make a custom card and put it on ${where}: ${want}`
+    // Last: what this was opened with goes with it.
     onclose()
-    void askAssistant(
-      id
-        ? `Change my custom card “${name.trim()}”: ${want}`
-        : `Make a custom card and put it on ${where}: ${want}`,
-      'new',
-    )
+    void askAssistant(request, 'new')
   }
 </script>
 

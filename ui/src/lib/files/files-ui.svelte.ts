@@ -15,6 +15,7 @@
 
 import { agent } from '../assistant/agent.svelte'
 import { api } from '../api'
+import { boards } from '../boards/boards.svelte'
 import { isReadable } from './documents'
 import { openTranscript } from '../player/episodes'
 import { feed } from '../feed/feed.svelte'
@@ -712,6 +713,11 @@ export async function openUse(use: FileUse): Promise<void> {
       // Switches to the app itself, and opens a card on its topic's page.
       await practice.reveal(use.owner.id)
       return
+    case 'customCard':
+      // The first page it is on, or Home, where Add a card has it.
+      await boards.ensure()
+      await app.goTo(boards.showing(use.owner.id) ?? 'overview')
+      return
   }
 }
 
@@ -720,6 +726,7 @@ export async function openUse(use: FileUse): Promise<void> {
 export function useShown(use: FileUse): boolean {
   switch (use.owner.kind) {
     case 'entry':
+    case 'customCard':
       return true
     case 'note':
       return app.canShow('notes')
@@ -749,4 +756,5 @@ export const USE_LABELS: Record<FileUse['owner']['kind'], string> = {
   item: 'Library item',
   story: 'Feed story',
   practiceItem: 'Practice',
+  customCard: 'Custom card',
 }

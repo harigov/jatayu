@@ -180,7 +180,7 @@ async fn draw_custom_card(
     args: DrawCustomCardArgs,
 ) -> CommandResult<CustomCardTry> {
     svc.on_vault(move |vault| {
-        let drawn = draw(&args.html, |id| vault.is_picture(id));
+        let drawn = draw(&args.html, |id| vault.shows_in_a_card(id));
         Ok(CustomCardTry { body: drawn.body, style: drawn.style, problems: drawn.problems })
     })
     .await

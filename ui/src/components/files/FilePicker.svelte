@@ -55,12 +55,15 @@
   const uid = $props.id()
   /** What one is called, in what the list says of itself. */
   const thing = $derived(pictures ? 'picture' : 'document')
-  /** Not a HEIC or a camera's raw file, which no webview draws. */
+  /** Not a HEIC or a camera's raw file, which no webview draws: the types
+   *  `jatayu_core::board::custom::DRAWN_TYPES` lets on a card. */
   const DRAWN = /^image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)$/i
 
   /** The most the catalog is asked for at once: more than a screenful, and
    *  fewer than would make typing a name slower than scrolling. */
   const LIMIT = 200
+  /** How far back it looks for one that can be chosen, before saying so. */
+  const MOST = 2000
 
   let query = $state('')
   let rows = $state.raw<FileEntry[]>([])
@@ -83,17 +86,28 @@
       // Documents and the unclassified, not pictures or films: an EPUB or a
       // Markdown file is as likely to be catalogued as "other" as "document",
       // and `isReadable` has the last word.
-      const page = await api.listFiles({
-        kinds: pictures ? ['image'] : ['document', 'other'],
-        status: 'present',
-        text: text.trim() || null,
-        sort: 'when',
-        descending: true,
-        limit: LIMIT,
-      })
-      if (!generation.isCurrent(token)) return
-      rows = page.files.filter((f) => (pictures ? DRAWN.test(f.mime) : isReadable(f)))
-      more = Math.max(0, page.total - page.files.length)
+      let found: FileEntry[] = []
+      let read = 0
+      let total = 0
+      // Pages of it until there is something to choose: a phone's photos are a
+      // long run of pictures that cannot be drawn.
+      do {
+        const page = await api.listFiles({
+          kinds: pictures ? ['image'] : ['document', 'other'],
+          status: 'present',
+          text: text.trim() || null,
+          sort: 'when',
+          descending: true,
+          limit: LIMIT,
+          offset: read,
+        })
+        if (!generation.isCurrent(token)) return
+        found = page.files.filter((f) => (pictures ? DRAWN.test(f.mime) : isReadable(f)))
+        read += page.files.length
+        total = page.files.length > 0 ? page.total : read
+      } while (found.length === 0 && read < total && read < MOST)
+      rows = found
+      more = Math.max(0, total - read)
       failed = false
       cursor = 0
     } catch (e) {
@@ -231,10 +245,12 @@
       <p class="status err">Couldn’t list your {thing}s. Try again.</p>
     {:else if shown.length === 0}
       <p class="status">
-        {#if query.trim()}
+        {#if more > 0}
+          None of the newest can be used here. Type a name to find an older one.
+        {:else if query.trim()}
           No {thing} is named like “{query.trim()}”.
         {:else if pictures}
-          No pictures yet. Add one to Files first.
+          No pictures a card can show yet. Add a JPEG, PNG, GIF, WebP or SVG to Files first.
         {:else}
           No documents yet. Add a PDF, EPUB or text file to Files first.
         {/if}

@@ -13,19 +13,22 @@
 
   // The ext files first and without a range: where two rules match, the later
   // one is asked first, and what it lacks falls to the one before.
-  const FACES = (
-    [
-      ['Inter Variable', '100 900', 'normal', interExt],
-      ['Inter Variable', '100 900', 'normal', inter],
-      ['Inter Variable', '100 900', 'italic', interExtItalic],
-      ['Inter Variable', '100 900', 'italic', interItalic],
-      ['Source Sans 3 Variable', '200 900', 'normal', readExt],
-      ['Source Sans 3 Variable', '200 900', 'normal', read],
-      ['Source Sans 3 Variable', '200 900', 'italic', readExtItalic],
-      ['Source Sans 3 Variable', '200 900', 'italic', readItalic],
-    ] as const
-  )
-    .map(([family, weight, style, file], i) => {
+  const FACES = [
+    ['Inter Variable', '100 900', 'normal', interExt],
+    ['Inter Variable', '100 900', 'normal', inter],
+    ['Inter Variable', '100 900', 'italic', interExtItalic],
+    ['Inter Variable', '100 900', 'italic', interItalic],
+    ['Source Sans 3 Variable', '200 900', 'normal', readExt],
+    ['Source Sans 3 Variable', '200 900', 'normal', read],
+    ['Source Sans 3 Variable', '200 900', 'italic', readExtItalic],
+    ['Source Sans 3 Variable', '200 900', 'italic', readItalic],
+  ] as const
+
+  /** The rules for them, written once, with whole addresses: the frame has no
+   *  address of its own to read a short one against. */
+  let rules: string | null = null
+  function faces(): string {
+    rules ??= FACES.map(([family, weight, style, file], i) => {
       // The second of each pair covers what most text is made of.
       const range =
         i % 2 === 1
@@ -33,8 +36,9 @@
           : ''
       const address = new URL(file, document.baseURI).href
       return `@font-face{font-family:'${family}';font-weight:${weight};font-style:${style};font-display:block;${range}src:url('${address}') format('woff2-variations')}`
-    })
-    .join('')
+    }).join('')
+    return rules
+  }
 </script>
 
 <script lang="ts">
@@ -87,7 +91,7 @@
       addressOf: (id) => new URL(fileUrl(id), document.baseURI).href,
       pictures: pictures(),
       typefaces: `'self' ${location.origin}`,
-      faces: FACES,
+      faces: faces(),
       theme: untrack(() => theme(from)),
     })
   })

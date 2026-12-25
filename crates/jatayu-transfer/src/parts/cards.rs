@@ -18,6 +18,7 @@ use crate::text::safe_name;
 use crate::{Files, Mode, Options, Part, Portable, Report, Spec, land};
 use jatayu_core::Result;
 use jatayu_core::board::custom::CustomCard;
+use jatayu_core::files::{RefKind, RefOwner};
 use jatayu_core::store::JournalStore;
 
 pub struct CardsPart;
@@ -70,6 +71,10 @@ impl Portable for CardsPart {
             if let Some(card) = landing.as_mut() {
                 *card = arriving;
                 store.put_custom_card(card)?;
+                if let Some(catalog) = store.files() {
+                    catalog
+                        .set_refs(&RefOwner::new(RefKind::CustomCard, card.id), &card.files())?;
+                }
             }
             report.landed(&landing);
         }
