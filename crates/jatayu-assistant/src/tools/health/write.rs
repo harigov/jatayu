@@ -685,7 +685,13 @@ pub(super) fn run_log_sets(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Val
         if let Some(existing) = logs.iter_mut().find(|l| l.exercise == exercise_id) {
             existing.sets.extend(sets);
         } else {
-            logs.push(ExerciseLog { exercise: exercise_id, name, sets, note: String::new() });
+            logs.push(ExerciseLog {
+                exercise: exercise_id,
+                name,
+                sets,
+                note: String::new(),
+                plan: None,
+            });
         }
     }
 

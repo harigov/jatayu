@@ -877,6 +877,8 @@ fn full_settings() -> HealthSettings {
                 reps: Some(8),
                 weight_kg: Some(80.0),
                 seconds: None,
+                rest_seconds: None,
+                step_kg: None,
             }],
         }],
         training: crate::health::TrainingSettings {

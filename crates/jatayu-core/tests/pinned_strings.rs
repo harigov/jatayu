@@ -553,6 +553,20 @@ fn custom_card_aad_label_is_pinned() {
     );
 }
 
+// ---- sessions done step by step ------------------------------------------------
+
+#[test]
+fn sitting_aad_labels_are_pinned() {
+    assert_eq!(
+        jatayu_core::sitting::sitting_aad(id::<SittingId>()),
+        b"jatayu.sitting.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+    assert_eq!(
+        jatayu_core::sitting::saved_session_aad(id::<SavedSessionId>()),
+        b"jatayu.saved_session.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+}
+
 // ---- every typed id's KIND word -------------------------------------------
 
 /// `typed_id!`'s `KIND` is a record kind's wire spelling, and is folded
@@ -572,6 +586,8 @@ fn every_typed_id_kind_is_pinned() {
     assert_eq!(PracticeTopicId::KIND, "practice_topic");
     assert_eq!(PracticeItemId::KIND, "practice_item");
     assert_eq!(CustomCardId::KIND, "custom_card");
+    assert_eq!(SittingId::KIND, "sitting");
+    assert_eq!(SavedSessionId::KIND, "saved_session");
     assert_eq!(RecordingId::KIND, "recording");
     assert_eq!(TranscriptId::KIND, "transcript");
     assert_eq!(VoiceprintId::KIND, "voiceprint");

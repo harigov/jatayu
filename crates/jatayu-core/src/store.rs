@@ -1120,6 +1120,44 @@ pub trait JournalStore: Send + Sync {
         Err(Error::Unsupported("storing custom cards"))
     }
 
+    /// Sessions gone through step by step -- see [`crate::sitting`] -- the
+    /// latest begun first; `open` for only those under way.
+    fn sittings(&self, open: bool) -> Result<Vec<crate::sitting::Sitting>> {
+        let _ = open;
+        Ok(Vec::new())
+    }
+
+    fn sitting(&self, id: crate::id::SittingId) -> Result<crate::sitting::Sitting> {
+        Err(Error::not_found("session", id))
+    }
+
+    fn put_sitting(&self, sitting: &crate::sitting::Sitting) -> Result<()> {
+        let _ = sitting;
+        Err(Error::Unsupported("storing sessions"))
+    }
+
+    /// Deleting one that is not there is not an error: a sweep may meet it
+    /// twice.
+    fn delete_sitting(&self, id: crate::id::SittingId) -> Result<()> {
+        let _ = id;
+        Err(Error::Unsupported("storing sessions"))
+    }
+
+    /// Every saved session, oldest first.
+    fn saved_sessions(&self) -> Result<Vec<crate::sitting::SavedSession>> {
+        Ok(Vec::new())
+    }
+
+    fn put_saved_session(&self, saved: &crate::sitting::SavedSession) -> Result<()> {
+        let _ = saved;
+        Err(Error::Unsupported("storing sessions"))
+    }
+
+    fn delete_saved_session(&self, id: crate::id::SavedSessionId) -> Result<()> {
+        let _ = id;
+        Err(Error::Unsupported("storing sessions"))
+    }
+
     /// What a backup needs from this store, as a job to run *outside* the
     /// vault's lock -- see [`crate::backup::settings::BackupJob`].
     ///

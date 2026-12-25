@@ -637,6 +637,7 @@ pub(super) fn clean_exercises(exercises: &[ExerciseLog]) -> Result<Vec<ExerciseL
             name: person_text("an exercise’s name", &exercise.name, MAX_NAME)?,
             sets,
             note: person_text("a note", &exercise.note, MAX_NOTE)?,
+            plan: exercise.plan,
         });
     }
     Ok(cleaned)
@@ -674,6 +675,8 @@ pub(super) fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRout
             reps: item.reps,
             weight_kg,
             seconds,
+            rest_seconds: item.rest_seconds.map(|s| s.min(crate::sitting::MAX_STEP_SECONDS)),
+            step_kg: item.step_kg.filter(|v| v.is_finite() && *v >= 0.0),
         });
     }
     Ok(TrainingRoutine {
@@ -705,6 +708,7 @@ pub(super) fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog
                 if held.note.is_empty() {
                     held.note = log.note;
                 }
+                held.plan = held.plan.or(log.plan);
             }
             None => into.push(log),
         }

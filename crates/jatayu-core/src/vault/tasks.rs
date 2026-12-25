@@ -14,8 +14,8 @@ use crate::recurrence::Recurrence;
 use crate::store::EntryQuery;
 use crate::store::tasks::{BlockQuery, TaskQuery, TaskStore};
 use crate::task::{
-    Assignee, BlockKind, BlockSeries, Pins, Project, RepeatEvery, SeriesScope, Task, TaskOrigin,
-    TaskStats, TaskStatus, TimeBlock,
+    Assignee, BlockKind, BlockSeries, Pins, Project, RepeatEvery, SeriesScope, Session, Task,
+    TaskOrigin, TaskStats, TaskStatus, TimeBlock,
 };
 use crate::trash::Trashed;
 use crate::trash::tasks::{TrashedBlock, TrashedProject, TrashedTask};
@@ -823,11 +823,14 @@ fn apply_owner_pins(task: &mut Task, stored: &Task) {
     };
 }
 
+/// The hour, local, up to which a day is still the evening before.
+const SMALL_HOURS: i8 = 4;
+
 /// A task just marked done with a repeat writes its next occurrence as a new
 /// task, and drops the repeat from this one so saving it again cannot make a
 /// second copy. `None` when this is not that transition or the rule has no
-/// next day. The new task starts fresh: no session, pins, deferrals or
-/// completion stamp. Its reminder moves with its due day, so a 9 am reminder
+/// next day. The new task starts fresh: no pins, deferrals or completion
+/// stamp, and what a session holds without how this one went. Its reminder moves with its due day, so a 9 am reminder
 /// stays a 9 am reminder; and a task for the assistant with no reminder of
 /// its own waits for its day, since otherwise it would be due the moment it
 /// was made, run at once, and make the next one straight away.
@@ -837,7 +840,15 @@ fn materialise_repeat(task: &mut Task, stored: &Task, zone: &jiff::tz::TimeZone)
     }
     let repeat = task.repeat.take()?;
     let done_at = task.completed_at.unwrap_or_else(jiff::Timestamp::now);
-    let completion = done_at.to_zoned(zone.clone()).date();
+    let done = done_at.to_zoned(zone.clone());
+    // An evening's wind-down finished at half past midnight was yesterday's,
+    // and tonight's is still to come.
+    let completion = match done.date().yesterday() {
+        Ok(evening) if done.hour() < SMALL_HOURS && task.due_date.is_some_and(|d| d <= evening) => {
+            evening
+        }
+        _ => done.date(),
+    };
     let next = match &repeat.every {
         RepeatEvery::Calendar { rule } => {
             let seed = task.due_date.unwrap_or(completion);
@@ -863,6 +874,15 @@ fn materialise_repeat(task: &mut Task, stored: &Task, zone: &jiff::tz::TimeZone)
     next_task.due_date = Some(next);
     next_task.due_time = repeat.time;
     next_task.time_sensitive = task.time_sensitive;
+    next_task.starts = task.starts.clone();
+    next_task.session = task.session.clone().map(|session| Session {
+        workout_id: None,
+        unlinked: false,
+        placeholder: false,
+        effort: None,
+        felt: String::new(),
+        ..session
+    });
     let from = task.due_date.unwrap_or(completion);
     next_task.remind_at = match task.remind_at {
         Some(at) => next

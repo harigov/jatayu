@@ -1,0 +1,758 @@
+//! The rules of a session, and the fixture that holds the interface's copy of
+//! them to the same answers.
+
+use jiff::{SignedDuration, Timestamp};
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::health::training;
+use crate::health::{ExerciseLog, ExercisePlan, SetKind, WorkSet, Workout};
+
+fn t(seconds: i64) -> Timestamp {
+    "2026-12-28T18:00:00Z".parse::<Timestamp>().unwrap() + SignedDuration::from_secs(seconds)
+}
+
+fn sets(name: &str, exercise: &str, sets: u32, reps: u32, weight: f64) -> Planned {
+    Planned::Sets {
+        name: name.into(),
+        exercise: exercise.into(),
+        measure: Measure::WeightReps,
+        planned: PlannedSets {
+            sets,
+            reps: Some(reps),
+            weight_kg: Some(weight),
+            ..PlannedSets::default()
+        },
+        rest_seconds: 180,
+        why: None,
+    }
+}
+
+fn begun(name: &str, look: SessionLook, plan: Vec<Planned>) -> Sitting {
+    let mut sitting = Blueprint {
+        name: name.into(),
+        look,
+        from: SittingFrom::Workout { id: "a".into() },
+        goal_id: None,
+        task_id: None,
+        plan,
+    }
+    .sitting(t(0));
+    sitting.id = "01234567-89ab-cdef-0123-456789abcdef".parse().unwrap();
+    sitting.begin(t(0));
+    sitting
+}
+
+/// Three sets of squats, then two of rows.
+fn workout() -> Sitting {
+    begun(
+        "Workout A",
+        SessionLook::Workout,
+        vec![
+            sets("Squat", "Barbell_Squat", 3, 5, 80.0),
+            sets("Barbell row", "Bent_Over_Barbell_Row", 2, 5, 50.0),
+        ],
+    )
+}
+
+fn saved(what: &str, minutes: u32) -> SavedStep {
+    SavedStep {
+        what: what.into(),
+        seconds: (minutes > 0).then_some(minutes * 60),
+        ..SavedStep::default()
+    }
+}
+
+fn focus() -> Sitting {
+    let steps = [saved("Focus", 25), SavedStep { rest: true, ..saved("Break", 5) }];
+    begun("Focus", SessionLook::Focus, steps_of(&steps, 3))
+}
+
+fn wind_down() -> Sitting {
+    let steps = [
+        saved("Dim the lights", 0),
+        saved("Breathe slowly", 5),
+        SavedStep { ask: Some(StepAsk::Journal), ..saved("One line in the journal", 0) },
+        saved("Read something quiet", 10),
+    ];
+    begun("Wind down", SessionLook::WindDown, steps_of(&steps, 1))
+}
+
+/// Press things in turn, each with an id of its own.
+struct Hand {
+    sitting: Sitting,
+    presses: u32,
+}
+
+impl Hand {
+    fn on(sitting: Sitting) -> Self {
+        Self { sitting, presses: 0 }
+    }
+    fn press(&mut self, at: i64, act: Act) -> bool {
+        self.presses += 1;
+        self.sitting.act(&StampedAct::new(format!("op{}", self.presses), t(at), act))
+    }
+    fn done(&mut self, at: i64) -> bool {
+        let step = self.sitting.current.unwrap();
+        self.press(at, Act::Done { step, did: None })
+    }
+    fn reps(&mut self, at: i64, reps: u32) -> bool {
+        let step = self.sitting.current.unwrap();
+        self.press(at, Act::Done { step, did: Some(Did { reps: Some(reps), ..Did::default() }) })
+    }
+    fn at(&self) -> (&str, StepKind, u32) {
+        let step = self.sitting.current_step().unwrap();
+        (step.what.as_str(), step.kind, step.n)
+    }
+}
+
+/// What a [`TodayChange`] that changes nothing would say.
+fn as_it_is(sitting: &Sitting) -> TodayChange {
+    TodayChange {
+        exercises: sitting
+            .exercises
+            .iter()
+            .map(|e| {
+                let mine: Vec<_> = sitting
+                    .steps
+                    .iter()
+                    .filter(|s| s.exercise == Some(e.id) && s.kind == StepKind::Set)
+                    .collect();
+                let amount = mine
+                    .iter()
+                    .find(|s| s.waiting())
+                    .and_then(|s| s.amount)
+                    .unwrap_or(e.planned.amount());
+                TodayExercise {
+                    id: Some(e.id),
+                    name: e.name.clone(),
+                    exercise: e.exercise.clone(),
+                    measure: e.measure,
+                    sets: mine.len() as u32,
+                    reps: amount.reps,
+                    weight_kg: amount.weight_kg,
+                    seconds: amount.seconds,
+                    metres: amount.metres,
+                }
+            })
+            .collect(),
+        steps: sitting
+            .steps
+            .iter()
+            .filter(|s| s.waiting())
+            .map(|s| TodayStep {
+                id: Some(s.id),
+                what: s.what.clone(),
+                how: s.how.clone(),
+                seconds: s.seconds,
+                rest: s.is_rest(),
+                ask: s.ask.clone(),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn a_rest_comes_between_sets_and_not_after_the_last() {
+    let s = workout();
+    let kinds: Vec<_> = s.steps.iter().map(|s| (s.kind, s.exercise.unwrap(), s.n)).collect();
+    use StepKind::{Rest, Set};
+    assert_eq!(
+        kinds,
+        [
+            (Set, 1, 1),
+            (Rest, 1, 1),
+            (Set, 1, 2),
+            (Rest, 1, 1),
+            (Set, 1, 3),
+            (Set, 2, 1),
+            (Rest, 2, 1),
+            (Set, 2, 2),
+        ]
+    );
+    assert_eq!(s.current, Some(s.steps[0].id));
+    assert!(s.clock.is_none());
+}
+
+#[test]
+fn a_whole_workout_goes_through_in_order_and_ends_with_nothing_to_do() {
+    let mut hand = Hand::on(workout());
+    assert!(hand.done(60));
+    assert_eq!(hand.at(), ("Rest", StepKind::Rest, 1));
+    assert_eq!(hand.sitting.clock.unwrap().ends_at, t(240));
+    // The rest runs out by itself, and the next press lands on the next set.
+    assert!(hand.sitting.settle(t(300)));
+    assert_eq!(hand.at(), ("Squat", StepKind::Set, 2));
+    assert!(hand.done(330));
+    assert!(hand.done(400), "enough of the rest");
+    assert!(hand.reps(450, 4));
+    assert_eq!(hand.at(), ("Barbell row", StepKind::Set, 1));
+    hand.done(500);
+    hand.sitting.settle(t(9000));
+    hand.done(9000);
+    assert_eq!(hand.sitting.current, None);
+    assert!(hand.sitting.clock.is_none());
+    assert!(hand.sitting.all_done());
+    assert_eq!(hand.sitting.done(), 5);
+    let third = hand.sitting.steps.iter().filter(|s| s.kind == StepKind::Set).nth(2).unwrap();
+    assert_eq!(third.did.as_ref().unwrap().reps, Some(4));
+    assert!(hand.press(9100, Act::Finish { effort: Some(14), felt: " Heavy. ".into() }));
+    assert_eq!(hand.sitting.outcome, Some(Outcome::Finished));
+    assert_eq!((hand.sitting.effort, hand.sitting.felt.as_str()), (Some(10), "Heavy."));
+    assert!(!hand.press(9200, Act::Undo), "it is over");
+}
+
+#[test]
+fn a_press_sent_twice_counts_once_and_a_late_one_is_now() {
+    let mut s = workout();
+    let press = StampedAct::new("a", t(60), Act::Done { step: 1, did: None });
+    assert!(s.act(&press));
+    let after = s.clone();
+    assert!(!s.act(&press));
+    assert_eq!(s, after);
+    // From a phone whose clock is behind.
+    assert!(s.act(&StampedAct::new("b", t(10), Act::Done { step: 2, did: None })));
+    assert_eq!(s.step(2).unwrap().at, Some(t(60)));
+    assert_eq!(s.last_at, t(60));
+}
+
+#[test]
+fn a_press_on_the_wrong_step_changes_nothing() {
+    let mut hand = Hand::on(workout());
+    hand.done(60);
+    let before = hand.sitting.clone();
+    assert!(!hand.press(61, Act::Done { step: 1, did: None }), "done already");
+    assert!(!hand.press(62, Act::Done { step: 4, did: None }), "a rest not come to");
+    assert!(!hand.press(63, Act::Done { step: 99, did: None }), "no such step");
+    assert!(!hand.press(64, Act::Skip { step: 1 }));
+    assert_eq!(hand.sitting.steps, before.steps);
+    assert_eq!(hand.sitting.rev, before.rev);
+}
+
+#[test]
+fn skipping_a_set_skips_the_rest_after_it_and_can_be_come_back_to() {
+    let mut hand = Hand::on(workout());
+    assert!(hand.press(10, Act::Skip { step: 1 }));
+    assert_eq!(hand.at(), ("Squat", StepKind::Set, 2));
+    assert!(hand.press(20, Act::Jump { step: 1 }));
+    assert_eq!(hand.at(), ("Squat", StepKind::Set, 1));
+    hand.done(30);
+    assert_eq!(hand.at(), ("Squat", StepKind::Set, 2), "its rest was skipped with it");
+}
+
+#[test]
+fn what_is_left_behind_is_come_back_to() {
+    let mut hand = Hand::on(workout());
+    let row = hand.sitting.steps[5].id;
+    assert!(hand.press(10, Act::Jump { step: row }));
+    hand.done(20);
+    hand.done(30);
+    hand.done(40);
+    assert_eq!(hand.at(), ("Squat", StepKind::Set, 1));
+}
+
+#[test]
+fn undo_goes_back_to_the_set_with_its_rest_to_come_again() {
+    let mut hand = Hand::on(workout());
+    hand.reps(60, 3);
+    hand.done(100);
+    assert!(hand.press(110, Act::Undo));
+    assert_eq!(hand.at(), ("Squat", StepKind::Set, 1));
+    let first = &hand.sitting.steps[0];
+    assert!(first.did.is_none() && first.waiting() && hand.sitting.steps[1].waiting());
+    assert!(!hand.press(120, Act::Undo), "nothing before it");
+    hand.done(130);
+    assert_eq!(hand.at(), ("Rest", StepKind::Rest, 1));
+}
+
+#[test]
+fn another_weight_on_the_bar_stays_on_it() {
+    let mut hand = Hand::on(workout());
+    let lighter = Did { weight_kg: Some(70.0), ..Did::default() };
+    hand.press(60, Act::Done { step: 1, did: Some(lighter) });
+    let asked = |s: &Sitting, i: usize| s.steps[i].amount.unwrap().weight_kg;
+    assert_eq!(asked(&hand.sitting, 2), Some(70.0));
+    assert_eq!(asked(&hand.sitting, 5), Some(50.0), "another exercise, another bar");
+    assert!(hand.sitting.exercises[0].eased);
+    hand.press(61, Act::Undo);
+    assert_eq!(asked(&hand.sitting, 2), Some(80.0));
+    assert!(!hand.sitting.exercises[0].eased);
+}
+
+#[test]
+fn a_pause_holds_the_clock_and_is_not_counted() {
+    let mut hand = Hand::on(workout());
+    hand.done(60);
+    assert!(hand.press(100, Act::Pause));
+    assert!(!hand.press(110, Act::Pause));
+    assert!(!hand.sitting.settle(t(5000)), "a rest does not run out while paused");
+    assert!(hand.press(1100, Act::Resume));
+    assert_eq!(hand.sitting.clock.unwrap().ends_at, t(1240));
+    assert_eq!(hand.sitting.seconds(t(1100)), 100);
+    // Anything else pressed goes on with it.
+    hand.press(1110, Act::Pause);
+    hand.press(1210, Act::More { seconds: 30 });
+    assert!(hand.sitting.paused_at.is_none());
+    assert_eq!(hand.sitting.clock.unwrap().ends_at, t(1370));
+}
+
+#[test]
+fn a_rest_can_be_made_longer_or_shorter() {
+    let mut hand = Hand::on(workout());
+    hand.done(0);
+    hand.press(10, Act::More { seconds: 30 });
+    let clock = hand.sitting.clock.unwrap();
+    assert_eq!((clock.ends_at, clock.seconds), (t(210), 210));
+    assert!(hand.press(200, Act::More { seconds: -30 }));
+    assert_eq!(hand.at(), ("Squat", StepKind::Set, 2), "less than was left of it ends it");
+}
+
+#[test]
+fn a_hold_waits_to_be_started_and_is_as_long_as_it_was_held() {
+    let plank = Planned::Sets {
+        name: "Plank".into(),
+        exercise: "Plank".into(),
+        measure: Measure::Time,
+        planned: PlannedSets { sets: 2, seconds: Some(60), ..PlannedSets::default() },
+        rest_seconds: 60,
+        why: None,
+    };
+    let mut hand = Hand::on(begun("Core", SessionLook::Workout, vec![plank]));
+    assert!(hand.sitting.clock.is_none());
+    assert!(hand.press(10, Act::Clock { step: 1 }));
+    assert!(!hand.sitting.settle(t(500)), "only a rest ends by itself");
+    hand.done(55);
+    assert_eq!(hand.sitting.steps[0].did.as_ref().unwrap().seconds, Some(45));
+    hand.done(60);
+    hand.done(200);
+    let last = hand.sitting.steps[2].did.as_ref().unwrap();
+    assert_eq!(last.seconds, Some(60), "done without the clock: as asked");
+}
+
+#[test]
+fn rounds_of_focus_wait_to_be_ended_and_breaks_do_not() {
+    let mut hand = Hand::on(focus());
+    assert_eq!(hand.sitting.steps.len(), 5, "no break after the last round");
+    assert_eq!(hand.sitting.clock.unwrap().ends_at, t(1500));
+    assert!(!hand.sitting.settle(t(1600)));
+    hand.done(1600);
+    assert_eq!(hand.at(), ("Break", StepKind::Rest, 1));
+    assert!(hand.sitting.settle(t(1950)));
+    assert_eq!(hand.at(), ("Focus", StepKind::Do, 2));
+    assert_eq!(hand.sitting.clock.unwrap().started_at, t(1900), "from when the break ran out");
+}
+
+#[test]
+fn an_answer_is_kept_and_can_be_corrected() {
+    let mut hand = Hand::on(wind_down());
+    hand.done(10);
+    hand.done(20);
+    let words = |w: &str| Did { text: w.into(), ..Did::default() };
+    hand.press(30, Act::Done { step: 3, did: Some(words(" A long walk. ")) });
+    let said = |s: &Sitting| s.steps[2].did.as_ref().unwrap().text.clone();
+    assert_eq!(said(&hand.sitting), "A long walk.");
+    assert!(hand.press(40, Act::Fix { step: 3, did: words("A long walk with Asha.") }));
+    assert_eq!(said(&hand.sitting), "A long walk with Asha.");
+    assert_eq!(hand.at().0, "Read something quiet");
+}
+
+#[test]
+fn a_lighter_day_keeps_what_is_done_and_is_not_a_miss() {
+    let mut hand = Hand::on(workout());
+    hand.done(60);
+    hand.done(100);
+    let mut change = as_it_is(&hand.sitting);
+    change.exercises[0].weight_kg = Some(60.0);
+    change.exercises[1].sets = 1;
+    assert!(hand.press(110, Act::Change { change }));
+    let s = &hand.sitting;
+    assert_eq!(s.steps[0].did.as_ref().unwrap().weight_kg, Some(80.0));
+    assert_eq!(s.steps[2].amount.unwrap().weight_kg, Some(60.0));
+    assert_eq!(hand.at(), ("Squat", StepKind::Set, 2));
+    assert!(s.exercises.iter().all(|e| e.eased));
+    assert_eq!(s.exercises[0].planned.weight_kg, Some(80.0), "what was planned is remembered");
+    let rows = s.steps.iter().filter(|s| s.exercise == Some(2)).count();
+    assert_eq!(rows, 1);
+}
+
+#[test]
+fn a_change_that_changes_nothing_or_leaves_nothing_is_none() {
+    let mut hand = Hand::on(workout());
+    let change = as_it_is(&hand.sitting);
+    assert!(!hand.press(10, Act::Change { change }));
+    assert!(!hand.press(11, Act::Change { change: TodayChange::default() }));
+    assert_eq!(hand.sitting.steps.len(), 8);
+}
+
+#[test]
+fn one_exercise_for_another_keeps_the_sets_done() {
+    let mut hand = Hand::on(workout());
+    hand.done(60);
+    hand.done(100);
+    let mut change = as_it_is(&hand.sitting);
+    change.exercises[0].sets = 0;
+    change.exercises.insert(
+        1,
+        TodayExercise {
+            name: "Leg press".into(),
+            exercise: "Leg_Press".into(),
+            sets: 2,
+            reps: Some(8),
+            weight_kg: Some(100.0),
+            ..TodayExercise::default()
+        },
+    );
+    assert!(hand.press(110, Act::Change { change }));
+    let names: Vec<_> = hand.sitting.exercises.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["Squat", "Leg press", "Barbell row"]);
+    assert_eq!(hand.at(), ("Leg press", StepKind::Set, 1));
+    assert!(hand.sitting.exercises[0].eased);
+    assert!(!hand.sitting.exercises[1].eased);
+    let ids: std::collections::HashSet<_> = hand.sitting.steps.iter().map(|s| s.id).collect();
+    assert_eq!(ids.len(), hand.sitting.steps.len(), "no number is used twice");
+}
+
+#[test]
+fn a_list_can_be_cut_short_added_to_and_put_in_another_order() {
+    let mut hand = Hand::on(wind_down());
+    hand.done(10);
+    let mut change = as_it_is(&hand.sitting);
+    change.steps.remove(1);
+    change.steps.swap(0, 1);
+    change.steps.push(TodayStep { what: "Water the plant".into(), ..TodayStep::default() });
+    assert!(hand.press(20, Act::Change { change }));
+    let words: Vec<_> = hand.sitting.steps.iter().map(|s| s.what.as_str()).collect();
+    assert_eq!(
+        words,
+        ["Dim the lights", "Read something quiet", "Breathe slowly", "Water the plant"]
+    );
+    assert_eq!(hand.at().0, "Breathe slowly", "still where it was");
+}
+
+#[test]
+fn finished_or_thrown_away_it_takes_no_more_presses() {
+    let mut hand = Hand::on(workout());
+    hand.done(10);
+    hand.press(20, Act::Drop);
+    assert_eq!(hand.sitting.outcome, Some(Outcome::Dropped));
+    assert!(!hand.press(30, Act::Done { step: 3, did: None }));
+    assert_eq!(hand.sitting.seconds(t(500)), 20);
+}
+
+#[test]
+fn a_saved_list_is_checked() {
+    let mut list = SavedSession::new("  Wind down ", SessionLook::WindDown, t(0));
+    assert!(list.check().is_err(), "no steps");
+    list.steps = vec![
+        saved(" Dim the lights ", 0),
+        saved("", 0),
+        SavedStep { rest: true, ..saved("", 5) },
+        SavedStep { rest: true, ..saved("No time, so no rest", 0) },
+    ];
+    list.check().unwrap();
+    assert_eq!(list.name, "Wind down");
+    let words: Vec<_> = list.steps.iter().map(|s| (s.what.as_str(), s.rest)).collect();
+    assert_eq!(
+        words,
+        [("Dim the lights", false), ("Rest", true), ("No time, so no rest", false)]
+    );
+    list.look = SessionLook::Workout;
+    assert!(list.check().is_err(), "those are Health's");
+}
+
+// ---- what goes on the bar ------------------------------------------------------
+
+fn log(day: i64, weight: f64, reps: &[u32], eased: bool) -> Workout {
+    let mut workout: Workout = serde_json::from_value(serde_json::json!({
+        "id": crate::id::WorkoutId::new(),
+        "activity": "strengthTraining",
+        "start": t(day * 86400),
+        "end": t(day * 86400 + 3600),
+    }))
+    .unwrap();
+    workout.exercises = vec![ExerciseLog {
+        exercise: "Barbell_Squat".into(),
+        name: "Squat".into(),
+        sets: reps
+            .iter()
+            .map(|r| WorkSet {
+                reps: Some(*r),
+                weight_kg: Some(weight),
+                seconds: None,
+                metres: None,
+                rpe: None,
+                kind: SetKind::Working,
+                done_at: None,
+            })
+            .collect(),
+        note: String::new(),
+        plan: Some(ExercisePlan {
+            sets: 5,
+            reps: Some(5),
+            weight_kg: Some(weight),
+            eased,
+        }),
+    }];
+    workout
+}
+
+fn next(planned: f64, workouts: &[Workout]) -> (Option<f64>, Option<WhyKind>) {
+    let planned = PlannedSets {
+        sets: 5,
+        reps: Some(5),
+        weight_kg: Some(planned),
+        ..PlannedSets::default()
+    };
+    let next = next_weight("Barbell_Squat", "Squat", &planned, Some(2.5), workouts);
+    (next.weight_kg, next.why.map(|w| w.kind))
+}
+
+#[test]
+fn every_rep_made_puts_more_on_the_bar() {
+    assert_eq!(next(80.0, &[]), (Some(80.0), None));
+    assert_eq!(next(80.0, &[log(1, 80.0, &[5; 5], false)]), (Some(82.5), Some(WhyKind::Up)));
+    // The plan already says more than last time: somebody put it there.
+    assert_eq!(next(85.0, &[log(1, 80.0, &[5; 5], false)]), (Some(85.0), None));
+}
+
+#[test]
+fn a_miss_keeps_the_weight_and_three_say_so() {
+    let missed = |day| log(day, 80.0, &[5, 5, 4, 3, 3], false);
+    assert_eq!(next(80.0, &[missed(1)]), (Some(80.0), Some(WhyKind::Again)));
+    assert_eq!(next(82.5, &[missed(1)]), (Some(80.0), Some(WhyKind::Again)), "never up over one");
+    assert_eq!(next(70.0, &[missed(1)]), (Some(70.0), None), "less was chosen");
+    let three = [missed(1), missed(3), missed(5)];
+    assert_eq!(next(80.0, &three), (Some(80.0), Some(WhyKind::Stuck)));
+    let sets_left_out = log(1, 80.0, &[5, 5], false);
+    assert_eq!(next(80.0, &[sets_left_out]).1, Some(WhyKind::Again));
+}
+
+#[test]
+fn a_lighter_day_says_nothing_about_the_next() {
+    let days = [log(1, 80.0, &[5; 5], false), log(3, 60.0, &[5; 5], true)];
+    assert_eq!(next(80.0, &days), (Some(82.5), Some(WhyKind::Up)));
+}
+
+#[test]
+fn with_nothing_planned_it_is_what_was_last_lifted() {
+    let planned = PlannedSets { sets: 3, reps: Some(8), ..PlannedSets::default() };
+    let days = [log(1, 80.0, &[5; 5], false), log(3, 60.0, &[5; 5], true)];
+    let next = next_weight("Barbell_Squat", "Squat", &planned, None, &days);
+    assert_eq!(next.weight_kg, Some(60.0));
+    assert_eq!(next.why.unwrap().kind, WhyKind::LastTime);
+}
+
+// ---- words and kits ------------------------------------------------------------
+
+#[test]
+fn sets_are_read_the_way_people_write_them() {
+    let read = |text: &str| {
+        parse_sets(text).map(|w| {
+            let p = w.planned;
+            (p.sets, p.reps, p.weight_kg, p.seconds, p.metres, w.rest_seconds)
+        })
+    };
+    assert_eq!(read("5×5 @ 140 kg"), Some((5, Some(5), Some(140.0), None, None, None)));
+    assert_eq!(read("3x8-10 60kg"), Some((3, Some(10), Some(60.0), None, None, None)));
+    assert_eq!(read("5 x 5 at 82.5 kg, rest 3 min"), {
+        Some((5, Some(5), Some(82.5), None, None, Some(180)))
+    });
+    assert_eq!(read("3 sets of 12 reps"), Some((3, Some(12), None, None, None, None)));
+    assert_eq!(read("3 × 60 s"), Some((3, None, None, Some(60), None, None)));
+    assert_eq!(read("20 min"), Some((1, None, None, Some(1200), None, None)));
+    assert_eq!(read("5 km"), Some((1, None, None, None, Some(5000.0), None)));
+    let pounds = read("5×5 @ 225 lb").unwrap().2.unwrap();
+    assert!((pounds - 102.06).abs() < 0.01);
+    for no in ["", "5", "two chapters", "5×5, then stretch", "RPE 8", "0×5", "140 kg", "5x"] {
+        assert_eq!(read(no), None, "{no}");
+    }
+}
+
+#[test]
+fn sets_in_words_read_back_as_themselves() {
+    for words in ["5×5 @ 140 kg", "3×8 @ 62.5 kg", "3 × 45 s", "20 min", "5 km", "4×12"] {
+        let read = parse_sets(words).unwrap().planned;
+        assert_eq!(sets_words(&read), words);
+    }
+}
+
+#[test]
+fn the_ready_made_ones_can_be_started() {
+    for kit in kits() {
+        if kit.look == SessionLook::Workout {
+            assert!(kit.steps.is_empty());
+            continue;
+        }
+        let mut list = SavedSession::new(kit.name.clone(), kit.look, t(0));
+        list.steps = kit.steps.clone();
+        list.rounds = kit.rounds;
+        list.check().unwrap();
+        assert_eq!(list.steps, kit.steps, "{} is trimmed already", kit.id);
+    }
+    for routine in workout_kit_routines() {
+        for item in routine.items {
+            let info = training::exercise(&item.exercise)
+                .unwrap_or_else(|| panic!("{} is not in the library", item.exercise));
+            assert_eq!(info.equipment, "barbell");
+        }
+    }
+}
+
+// ---- the fixture ---------------------------------------------------------------
+
+/// A sitting, what was pressed on it, and how it stood after each press. The
+/// interface plays the same presses through its own copy of the rules
+/// (`ui/scripts/sittings.test.mjs`).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Case {
+    name: String,
+    start: Sitting,
+    presses: Vec<Press>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Press {
+    /// Time passing with nothing pressed, to this moment; else an act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settle: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    act: Option<StampedAct>,
+    changed: bool,
+    after: Sitting,
+}
+
+struct Recorder {
+    hand: Hand,
+    presses: Vec<Press>,
+}
+
+impl Recorder {
+    fn on(sitting: Sitting) -> Self {
+        Self { hand: Hand::on(sitting), presses: Vec::new() }
+    }
+    fn act(&mut self, at: i64, act: Act) -> &mut Self {
+        let op = format!("op{}", self.presses.len() + 1);
+        let act = StampedAct::new(op, t(at), act);
+        let changed = self.hand.sitting.act(&act);
+        let after = self.hand.sitting.clone();
+        self.presses.push(Press { settle: None, act: Some(act), changed, after });
+        self
+    }
+    fn done(&mut self, at: i64) -> &mut Self {
+        let step = self.hand.sitting.current.unwrap_or(1);
+        self.act(at, Act::Done { step, did: None })
+    }
+    fn reps(&mut self, at: i64, reps: u32) -> &mut Self {
+        let step = self.hand.sitting.current.unwrap();
+        self.act(at, Act::Done { step, did: Some(Did { reps: Some(reps), ..Did::default() }) })
+    }
+    fn wait(&mut self, at: i64) -> &mut Self {
+        let changed = self.hand.sitting.settle(t(at));
+        let after = self.hand.sitting.clone();
+        self.presses.push(Press { settle: Some(t(at)), act: None, changed, after });
+        self
+    }
+    fn change(&mut self, at: i64, edit: impl FnOnce(&mut TodayChange)) -> &mut Self {
+        let mut change = as_it_is(&self.hand.sitting);
+        edit(&mut change);
+        self.act(at, Act::Change { change })
+    }
+}
+
+fn case(name: &str, start: Sitting, presses: impl FnOnce(&mut Recorder)) -> Case {
+    let mut recorder = Recorder::on(start.clone());
+    presses(&mut recorder);
+    Case { name: name.into(), start, presses: recorder.presses }
+}
+
+fn cases() -> Vec<Case> {
+    let weight = |kg: f64| Did { weight_kg: Some(kg), ..Did::default() };
+    vec![
+        case("a workout, start to finish", workout(), |r| {
+            r.done(60).wait(100).wait(300).reps(330, 4).done(400).done(450).done(500);
+            r.wait(900).done(910).act(950, Act::Finish { effort: Some(8), felt: "Good.".into() });
+        }),
+        case("skip, jump and undo", workout(), |r| {
+            r.act(10, Act::Skip { step: 1 }).act(20, Act::Jump { step: 6 }).done(30);
+            r.act(40, Act::Undo).done(50).act(60, Act::Skip { step: 7 }).act(70, Act::Undo);
+            r.act(80, Act::Undo).act(90, Act::Undo).act(100, Act::Jump { step: 99 }).done(110);
+        }),
+        case("another weight, corrected", workout(), |r| {
+            r.act(10, Act::Done { step: 1, did: Some(weight(70.0)) });
+            r.act(20, Act::Fix { step: 1, did: Did { reps: Some(3), ..Did::default() } });
+            r.act(30, Act::Fix { step: 1, did: weight(80.0) }).act(40, Act::Undo);
+            r.act(50, Act::Fix { step: 1, did: weight(80.0) });
+        }),
+        case("pauses and longer rests", workout(), |r| {
+            r.done(10).act(20, Act::Pause).wait(9000).act(9010, Act::Resume);
+            r.act(9020, Act::More { seconds: 30 }).act(9030, Act::More { seconds: -500 });
+            r.act(9040, Act::Pause).act(9050, Act::Done { step: 3, did: None });
+            r.act(9000, Act::Drop).act(9100, Act::Resume);
+        }),
+        case("a lighter day", workout(), |r| {
+            r.done(10).done(20);
+            r.change(30, |c| c.exercises[0].weight_kg = Some(60.0));
+            r.change(40, |c| c.exercises[1].sets = 1);
+            r.change(50, |c| c.exercises[0].sets = 5);
+            r.done(60).change(70, |c| {
+                c.exercises.remove(0);
+            });
+            r.change(80, |c| c.exercises.clear());
+        }),
+        case("one exercise for another", workout(), |r| {
+            r.done(10).change(20, |c| {
+                c.exercises[0].sets = 1;
+                c.exercises.insert(
+                    1,
+                    TodayExercise {
+                        name: "Plank".into(),
+                        measure: Measure::Time,
+                        sets: 2,
+                        seconds: Some(45),
+                        ..TodayExercise::default()
+                    },
+                );
+            });
+            let plank = r.hand.sitting.current.unwrap();
+            r.act(30, Act::Clock { step: plank }).wait(500).done(60);
+            r.act(70, Act::Clock { step: plank }).done(300).done(400);
+        }),
+        case("focus, in rounds", focus(), |r| {
+            r.wait(1600).done(1610).wait(1700).wait(2000).done(3600).done(3700);
+            r.act(3710, Act::Pause).act(3800, Act::Done { step: 5, did: None });
+            r.act(3900, Act::Finish { effort: None, felt: String::new() });
+        }),
+        case("a wind-down, changed", wind_down(), |r| {
+            r.done(10).change(20, |c| {
+                c.steps.remove(1);
+                c.steps.swap(0, 1);
+                c.steps[1].seconds = Some(120);
+                c.steps.push(TodayStep {
+                    what: "How rested?".into(),
+                    ask: Some(StepAsk::Journal),
+                    ..TodayStep::default()
+                });
+            });
+            r.done(30).act(40, Act::Done { step: 4, did: None });
+            let words = Did { text: " Well. ".into(), ..Did::default() };
+            r.act(50, Act::Done { step: 5, did: Some(words) });
+        }),
+    ]
+}
+
+#[test]
+fn the_fixture_the_interface_is_held_to_is_these_rules() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sittings.json");
+    let now = cases();
+    if std::env::var_os("UPDATE_SITTINGS").is_some() {
+        let mut text = serde_json::to_string_pretty(&now).unwrap();
+        text.push('\n');
+        std::fs::write(&path, text).unwrap();
+    }
+    let kept: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for (now, kept) in now.iter().zip(&kept) {
+        assert_eq!(now, kept, "{}: run with UPDATE_SITTINGS=1 if the rules changed", now.name);
+    }
+    assert_eq!(now.len(), kept.len());
+}

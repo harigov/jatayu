@@ -35,7 +35,7 @@
 
 use crate::completable::Completable;
 use crate::health::Activity;
-use crate::id::{BlockId, GoalId, ProjectId, TaskId, WorkoutId};
+use crate::id::{BlockId, GoalId, ProjectId, SavedSessionId, TaskId, WorkoutId};
 use crate::purpose::Purpose;
 use crate::timestamped::Timestamped;
 use jiff::{
@@ -444,6 +444,11 @@ pub struct Task {
     /// out. See `docs/plans/goals-and-plans.md`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<Session>,
+    /// What pressing Start on it goes through, when that is a saved session
+    /// or a saved workout. A goal's session says so itself, in its items. See
+    /// [`crate::sitting`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts: Option<TaskStarts>,
     /// Who wrote this task: the person, the assistant in a chat, a goal's
     /// plan, or a repeat. What the assistant may move on its own depends on
     /// it.
@@ -452,6 +457,16 @@ pub struct Task {
     /// What the person set by hand, which the assistant then leaves alone.
     #[serde(default, skip_serializing_if = "Pins::is_empty")]
     pub pins: Pins,
+}
+
+/// What a task starts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum TaskStarts {
+    Saved { id: SavedSessionId },
+    /// One of Health's saved workouts, by its id there.
+    Workout { id: String },
 }
 
 /// How many of the dates a task was put off from it keeps.
@@ -894,6 +909,7 @@ impl Task {
             deferred_from: Vec::new(),
             repeat: None,
             session: None,
+            starts: None,
             origin: TaskOrigin::User,
             pins: Pins::default(),
         }

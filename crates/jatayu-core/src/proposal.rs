@@ -218,7 +218,9 @@ impl TryFrom<RecordKind> for ProposalKind {
             | RecordKind::HealthEntry
             | RecordKind::PracticeTopic
             | RecordKind::PracticeItem
-            | RecordKind::CustomCard => Err(()),
+            | RecordKind::CustomCard
+            | RecordKind::Sitting
+            | RecordKind::SavedSession => Err(()),
         }
     }
 }
@@ -517,7 +519,9 @@ impl TryFrom<RecordKind> for AboutKind {
             | RecordKind::HealthEntry
             | RecordKind::PracticeTopic
             | RecordKind::PracticeItem
-            | RecordKind::CustomCard => Err(()),
+            | RecordKind::CustomCard
+            | RecordKind::Sitting
+            | RecordKind::SavedSession => Err(()),
         }
     }
 }

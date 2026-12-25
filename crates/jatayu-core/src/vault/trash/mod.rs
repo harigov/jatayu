@@ -26,6 +26,7 @@ mod health;
 mod library;
 mod notes;
 mod practice;
+mod sittings;
 mod tasks;
 
 use super::Vault;
@@ -88,6 +89,7 @@ impl TrashPayload for Trashed {
             Trashed::PracticeTopic(p) => p.restore(vault),
             Trashed::PracticeItem(p) => p.restore(vault),
             Trashed::CustomCard(p) => p.restore(vault),
+            Trashed::SavedSession(p) => p.restore(vault),
         }
     }
 
@@ -129,6 +131,7 @@ impl TrashPayload for Trashed {
             Trashed::PracticeTopic(p) => p.release(vault),
             Trashed::PracticeItem(p) => p.release(vault),
             Trashed::CustomCard(p) => p.release(vault),
+            Trashed::SavedSession(p) => p.release(vault),
         }
     }
 }

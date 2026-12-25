@@ -53,10 +53,13 @@ impl Vault {
             Err(Error::Unsupported(_)) => Vec::new(),
             Err(e) => return Err(e),
         };
+        // One being done step by step now says for itself when it is done.
+        let under_way = self.tasks_under_way()?;
         let mut candidates: Vec<Task> = sessions
             .into_iter()
             .filter(|t| {
                 t.status.is_open()
+                    && !under_way.contains(&t.id)
                     && t.session.as_ref().is_some_and(|s| !s.unlinked && s.workout_id.is_none())
                     && t.due_date.is_some_and(|d| d >= from && d <= to)
             })
@@ -113,6 +116,38 @@ impl Vault {
             self.wrote(RecordKind::Task, task.id);
         }
         Ok(count)
+    }
+
+    /// A logged workout that went onto a watch's own record of the same hour
+    /// has that one's id from then on, so what pointed at `gone` points at
+    /// `kept`.
+    pub(in crate::vault) fn follow_merged_workout(
+        &self,
+        gone: WorkoutId,
+        kept: WorkoutId,
+    ) -> Result<()> {
+        if !self.supports_tasks() {
+            return Ok(());
+        }
+        let mut moved: Vec<Task> = self
+            .tasks(&TaskQuery { sessions: Some(true), ..Default::default() })?
+            .into_iter()
+            .filter(|t| t.session.as_ref().is_some_and(|s| s.workout_id == Some(gone)))
+            .collect();
+        if moved.is_empty() {
+            return Ok(());
+        }
+        for task in &mut moved {
+            if let Some(session) = task.session.as_mut() {
+                session.workout_id = Some(kept);
+            }
+            task.updated_at = Timestamp::now();
+        }
+        self.with_tasks(|t| t.put_tasks(&moved))?;
+        for task in &moved {
+            self.wrote(RecordKind::Task, task.id);
+        }
+        Ok(())
     }
 
     /// Writes how a session went -- effort 1 to 10 and a note -- and fills

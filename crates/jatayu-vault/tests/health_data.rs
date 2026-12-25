@@ -1677,6 +1677,8 @@ fn saving_the_whole_settings_keeps_the_stored_exercises_and_routines() {
                 reps: Some(8),
                 weight_kg: Some(80.0),
                 seconds: None,
+                rest_seconds: None,
+                step_kg: None,
             }],
         })
         .unwrap();
@@ -1745,6 +1747,7 @@ fn logged_session(start: Timestamp, end: Timestamp) -> Workout {
                 done_at: Some(start),
             }],
             note: String::new(),
+            plan: None,
         }],
         key: String::new(),
         hidden: false,

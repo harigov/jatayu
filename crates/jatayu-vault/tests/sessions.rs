@@ -51,6 +51,7 @@ fn workout(activity: Activity, start: Timestamp, end: Timestamp, with_exercises:
                 name: "Squat".into(),
                 sets: Vec::new(),
                 note: String::new(),
+                plan: None,
             }]
         } else {
             Vec::new()

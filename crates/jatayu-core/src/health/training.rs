@@ -1069,7 +1069,13 @@ mod tests {
     }
 
     fn log(exercise: &str, name: &str, sets: Vec<WorkSet>) -> ExerciseLog {
-        ExerciseLog { exercise: exercise.into(), name: name.into(), sets, note: String::new() }
+        ExerciseLog {
+            exercise: exercise.into(),
+            name: name.into(),
+            sets,
+            note: String::new(),
+            plan: None,
+        }
     }
 
     fn set(reps: Option<u32>, weight: Option<f64>, kind: SetKind, at: Option<&str>) -> WorkSet {

@@ -49,6 +49,8 @@
 //!   lets any of the above answer "what was this *for*".
 //! - [`practice`] — what you want to be better at, and the cards, cases and
 //!   rounds of questions that get you there.
+//! - [`sitting`] — a session gone through step by step, and the ones saved to
+//!   be done again.
 //! - [`routine`] — the assistant's standing work, and the log of what it did.
 //! - [`agent`] — the assistant itself: its configuration, the threads you
 //!   have had with it, and what you asked it to remember. The only domain
@@ -147,6 +149,7 @@ pub mod screentime;
 pub mod search;
 pub mod server_backup;
 pub mod setup;
+pub mod sitting;
 pub mod speech;
 pub mod store;
 pub mod task;
@@ -185,16 +188,7 @@ pub use files::{
 };
 pub use host::is_private_network_host;
 pub use id::{
-    AccountId, AlbumId, AllergyId, AreaId, BankAccountId, BankLinkId, BlobId, BlockId,
-    BodyCheckinId, CalendarId, ChangeId, ConditionId, ConnectionId, ConsumptionId, ConversationId,
-    CustomCardId, DoseId, DraftId, EntryId, EventId, FileId, FoodId, GoalId, HealthDocumentId,
-    HealthEntryId, HealthSourceId, ItemId, JobId, JournalId, KindId, LabResultId, LogId,
-    MailMessageId, MailboxId, MealId, MedicationId, MemoryId, MemoryTopicId, MessageId,
-    MoneyCategoryId, MoneyRuleId, NewsSourceId, NoteId, NoticeId, OpId, PackId, PracticeItemId,
-    PracticeTopicId, ProjectId, ProposalId, QueueEntryId, ReadingId, RecordingId, RoutineId,
-    RoutineRunId, ScreenAppId, ScreenCategoryId, ScreenSpanId, SkillId, StoryId, TaskId,
-    TemplateId, ThreadId, TrackerId, TranscriptId, TrashId, TxnId, VoiceprintId, WorkoutId,
-    WritingId,
+    AccountId, AlbumId, AllergyId, AreaId, BankAccountId, BankLinkId, BlobId, BlockId, BodyCheckinId, CalendarId, ChangeId, ConditionId, ConnectionId, ConsumptionId, ConversationId, CustomCardId, DoseId, DraftId, EntryId, EventId, FileId, FoodId, GoalId, HealthDocumentId, HealthEntryId, HealthSourceId, ItemId, JobId, JournalId, KindId, LabResultId, LogId, MailMessageId, MailboxId, MealId, MedicationId, MemoryId, MemoryTopicId, MessageId, MoneyCategoryId, MoneyRuleId, NewsSourceId, NoteId, NoticeId, OpId, PackId, PracticeItemId, PracticeTopicId, ProjectId, ProposalId, QueueEntryId, ReadingId, RecordingId, RoutineId, RoutineRunId, SavedSessionId, ScreenAppId, ScreenCategoryId, ScreenSpanId, SittingId, SkillId, StoryId, TaskId, TemplateId, ThreadId, TrackerId, TranscriptId, TrashId, TxnId, VoiceprintId, WorkoutId, WritingId,
 };
 pub use job::{Job, JobKind, JobOutput, JobRules, JobStatus, JobUpdate, Observed, Probe};
 pub use library::{

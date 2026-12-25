@@ -380,6 +380,11 @@ impl Vault {
         if let Some(gone) = gone {
             self.wrote(RecordKind::Workout, gone);
         }
+        if saved.id != workout.id
+            && let Err(error) = self.follow_merged_workout(workout.id, saved.id)
+        {
+            tracing::warn!(error = %error, "following a merged workout failed");
+        }
         let zone = self.zone();
         let from = saved.start.to_zoned(zone.clone()).date();
         let to = saved.end.to_zoned(zone).date().max(from);

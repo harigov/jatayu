@@ -188,6 +188,11 @@ typed_id!(PracticeItemId, "practice_item");
 // A card somebody wrote in HTML and CSS. See `crate::board::custom`.
 typed_id!(CustomCardId, "custom_card");
 
+// A session done step by step: one doing of it, and a list saved to be done
+// again. `Session` belongs to a goal's plan. See `crate::sitting`.
+typed_id!(SittingId, "sitting");
+typed_id!(SavedSessionId, "saved_session");
+
 // The tracking domain. A `TrackerId` names a thing you decided to record --
 // a habit, a supplement, a symptom -- and is a vault record in its own right,
 // not a setting of any one journal; a `ReadingId` names one recorded value. The split matters more here than

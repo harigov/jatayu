@@ -322,6 +322,14 @@ record_kinds! {
     /// [`crate::board::custom::CustomCard`].
     CustomCard => "custom_card", "custom card", None, None,
         Export::Part("cards");
+    /// A session under way, or lately done -- see
+    /// [`crate::sitting::Sitting`].
+    Sitting => "sitting", "session", None, None,
+        Export::LeftOut("the working state of a session; what came of it is in Health, the calendar and the journal");
+    /// A session saved to be done again -- see
+    /// [`crate::sitting::SavedSession`].
+    SavedSession => "saved_session", "saved session", None, None,
+        Export::Part("sessions");
 }
 
 /// The identity of one record type: its kind, its id type, and how an id
@@ -419,6 +427,8 @@ record_descriptors! {
     crate::practice::PracticeTopic, PracticeTopic, crate::id::PracticeTopicId, aad::practice::practice_topic_aad;
     crate::practice::PracticeItem, PracticeItem, crate::id::PracticeItemId, aad::practice::practice_item_aad;
     crate::board::custom::CustomCard, CustomCard, crate::id::CustomCardId, aad::boards::custom_card_aad;
+    crate::sitting::Sitting, Sitting, crate::id::SittingId, aad::sittings::sitting_aad;
+    crate::sitting::SavedSession, SavedSession, crate::id::SavedSessionId, aad::sittings::saved_session_aad;
 }
 
 #[cfg(test)]
@@ -512,6 +522,8 @@ mod tests {
         check::<crate::practice::PracticeTopic>(id());
         check::<crate::practice::PracticeItem>(id());
         check::<crate::board::custom::CustomCard>(id());
+        check::<crate::sitting::Sitting>(id());
+        check::<crate::sitting::SavedSession>(id());
     }
 
     #[test]
@@ -523,9 +535,14 @@ mod tests {
             } else if kind == RecordKind::Area {
                 assert_eq!(kind.not_found_noun(), "area");
                 assert_eq!(kind.aad_word(), "role");
+            } else if kind == RecordKind::Sitting {
+                assert_eq!(kind.not_found_noun(), "session");
             } else if matches!(
                 kind,
-                RecordKind::PracticeTopic | RecordKind::PracticeItem | RecordKind::CustomCard
+                RecordKind::PracticeTopic
+                    | RecordKind::PracticeItem
+                    | RecordKind::CustomCard
+                    | RecordKind::SavedSession
             ) {
                 assert_eq!(kind.not_found_noun(), kind.aad_word().replace('_', " "));
             } else {
