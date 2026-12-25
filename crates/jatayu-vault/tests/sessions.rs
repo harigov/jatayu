@@ -51,6 +51,7 @@ fn workout(activity: Activity, start: Timestamp, end: Timestamp, with_exercises:
                 name: "Squat".into(),
                 sets: Vec::new(),
                 note: String::new(),
+                plan: None,
             }]
         } else {
             Vec::new()
@@ -129,6 +130,29 @@ fn activity_must_match_and_a_session_with_none_takes_a_workout_with_exercises() 
     assert_eq!(done.status, TaskStatus::Done);
     assert_eq!(done.session.as_ref().unwrap().workout_id, Some(strength.id));
     assert_eq!(done.completed_at, Some(strength.end));
+}
+
+#[test]
+fn opening_a_workout_to_write_in_does_not_finish_a_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let day = date(2026, 10, 15);
+    let start = at_local(&v, day, 7, 0);
+    let session =
+        session_task(GoalId::new(), day, time(7, 0, 0, 0), Some(Activity::StrengthTraining));
+    v.save_task(&session).unwrap();
+
+    let mut opened = workout(Activity::StrengthTraining, start, start, true);
+    v.save_workout(&opened).unwrap();
+    v.match_sessions(day, day).unwrap();
+    assert_eq!(v.task(session.id).unwrap().status, TaskStatus::Todo, "nothing was done yet");
+
+    opened.end = at_local(&v, day, 7, 45);
+    v.save_workout(&opened).unwrap();
+    v.match_sessions(day, day).unwrap();
+    let done = v.task(session.id).unwrap();
+    assert_eq!(done.status, TaskStatus::Done);
+    assert_eq!(done.session.unwrap().workout_id, Some(opened.id));
 }
 
 #[test]

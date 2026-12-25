@@ -48,6 +48,9 @@
 //!   in the Dynamic Island and on the Lock Screen (iPhone), a Live Update in
 //!   the status bar and its ongoing notification (Android). Its state, never
 //!   its words; Mute and End come back through a channel.
+//! - `sitting`: **a session done step by step** on the Lock Screen (iPhone)
+//!   or an ongoing notification (Android), with what is pressed there queued
+//!   until the shell has applied it.
 //! - `keyboard`: **the custom keyboard's connection**, stored where the
 //!   keyboard process can read it -- the App Group and its keychain on an
 //!   iPhone, an app-private file on Android.
@@ -94,6 +97,7 @@ mod pages;
 mod player;
 mod reader;
 mod scan;
+mod sitting;
 mod speech;
 mod status;
 mod usage;
@@ -113,6 +117,7 @@ pub use notify::{Later, NotifyPermission, NotifyStatus, Post, PushKeys, PushToke
 pub use pages::{DrawPage, DrawnPage, PrintPage};
 pub use player::{MAX_READ, PlayerBytes, PlayerEvent, PlayerFailure, PlayerLoad};
 pub use reader::{ReadAnswer, ReadPage};
+pub use sitting::{SittingPress, SittingPressKind};
 pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, SpokenSamples};
 pub use status::{NativeStatus, Permission, Platform};
 pub use usage::{UsageRead, UsageRun};

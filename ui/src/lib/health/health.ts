@@ -31,6 +31,7 @@ import type {
   DailyValues,
   DocKind,
   ExerciseInfo,
+  ExerciseLog,
   BodyRegion,
   ExerciseMeasure,
   Food,
@@ -1349,6 +1350,20 @@ export function recomputeSessionTimes(workout: Workout): void {
   const { start, end } = sessionTimes(workout)
   workout.start = start
   workout.end = end
+}
+
+/** One exercise of a workout being logged. The same exercise can be in it
+ *  twice, five heavy sets and then three light: `nth` counts from 0. */
+export interface LoggedExercise {
+  exercise: string
+  nth: number
+}
+
+export function loggedExercise(
+  workout: Pick<Workout, 'exercises'>,
+  { exercise, nth }: LoggedExercise,
+): ExerciseLog | undefined {
+  return (workout.exercises ?? []).filter((log) => log.exercise === exercise)[nth]
 }
 
 /** Working (not warm-up, drop or failure is working too) sets done in a

@@ -107,11 +107,14 @@ pub enum Kit {
     Planning,
     /// Practice: topics, cards and cases, what is due, and being quizzed.
     Practice,
+    /// Sessions gone through step by step: starting one, ticking off its
+    /// steps and saving a list to do again.
+    Sessions,
 }
 
 impl Kit {
     /// Every kit, in the order a turn offers them.
-    pub const ALL: [Kit; 21] = [
+    pub const ALL: [Kit; 22] = [
         Kit::Mail,
         Kit::Health,
         Kit::Money,
@@ -133,6 +136,7 @@ impl Kit {
         Kit::Pages,
         Kit::Planning,
         Kit::Practice,
+        Kit::Sessions,
     ];
 
     /// The name the model uses for it in `load_tools`, and the index.
@@ -159,6 +163,7 @@ impl Kit {
             Kit::Pages => "pages",
             Kit::Planning => "planning",
             Kit::Practice => "practice",
+            Kit::Sessions => "sessions",
         }
     }
 
@@ -219,6 +224,11 @@ impl Kit {
             Kit::Practice => {
                 "what they are practising: topics, cards and cases, what is due, and teaching \
                  or quizzing them"
+            }
+            Kit::Sessions => {
+                "going through something step by step (a workout set by set, a wind-down, \
+                 focus rounds, a checklist, \"walk me through\"): starting one, what is next, \
+                 done and skip, and saving a list to do again"
             }
         }
     }
@@ -741,6 +751,22 @@ impl Kit {
                 "what's due",
                 "teach me",
             ],
+            Kit::Sessions => &[
+                "walk me through",
+                "step by step",
+                "wind down",
+                "wind-down",
+                "focus session",
+                "pomodoro",
+                "my session",
+                "saved session",
+                "start a session",
+                "start my workout",
+                "start workout",
+                "next set",
+                "next step",
+                "rest timer",
+            ],
         }
     }
 
@@ -989,6 +1015,10 @@ fn catalogue_kit(name: &str, domain: Domain) -> Option<Kit> {
         // calendar; planning is neither.
         "read_period_plans" | "period_numbers" | "write_period_plan" | "agree_period_plan"
         | "review_period_plan" => return Some(Kit::Planning),
+        // Filed with tasks, and only wanted while something is being gone
+        // through.
+        "list_sessions" | "current_session" | "start_session" | "session_step"
+        | "change_session" | "save_session" => return Some(Kit::Sessions),
         _ => {}
     }
     match domain {
@@ -1231,6 +1261,12 @@ mod tests {
             "write_period_plan",
             "agree_period_plan",
             "review_period_plan",
+            "list_sessions",
+            "current_session",
+            "start_session",
+            "session_step",
+            "change_session",
+            "save_session",
         ] {
             assert!(find(name).is_some(), "{name} is not a tool: a rename left the table behind");
         }

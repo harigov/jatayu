@@ -2,6 +2,7 @@
 //! in the order it does so. A new periodic pass is one function here and one
 //! line in [`SWEEPS`].
 
+use crate::domains::sittings::{announce_written, watching_settings};
 use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
 use futures::future::BoxFuture;
@@ -48,6 +49,10 @@ pub(super) const SWEEPS: &[(&str, Sweep)] = &[
     ("health.reminders", health_reminders),
     // Beside the snooze release above, on the same reasoning.
     ("proposals", proposals),
+    // Sessions left alone for hours are ended where they were left, and long
+    // ended ones forgotten. Before the blocks, which settle what this puts on
+    // the calendar.
+    ("sessions", sessions),
     ("blocks", settle_blocks),
     // Neither this nor the briefs is a routine or needs the assistant, so
     // both run here rather than waiting on `supports_routines`.
@@ -225,6 +230,34 @@ fn sweep_proposals(vault: &Vault, now: Timestamp) -> bool {
     closed
 }
 
+/// Sessions under way that have gone quiet, ended -- see
+/// `Vault::tidy_sittings` -- and whatever that logged, announced.
+fn sessions<'a>(service: &'a Arc<Service>, vault: &'a Arc<Vault>) -> BoxFuture<'a, ()> {
+    Box::pin(async move {
+        let vault = vault.clone();
+        let now = service.now();
+        let (tidied, touched) = crate::touched::scope(blocking(move || {
+            let lifting = vault.open_sittings()?.iter().any(|s| !s.exercises.is_empty());
+            Ok(watching_settings(&vault, lifting, || vault.tidy_sittings(now))?)
+        }))
+        .await;
+        match tidied {
+            Ok((_, settings)) => {
+                let sink = service.events();
+                crate::events::emit_touched(
+                    sink.as_ref(),
+                    None,
+                    &touched,
+                    Kind::Sitting,
+                    Op::Updated,
+                );
+                announce_written(service, &touched, settings);
+            }
+            Err(e) => tracing::warn!(error = %e, "could not tidy sessions"),
+        }
+    })
+}
+
 /// Time blocks that have just ended become time spent -- see
 /// `Vault::settle_blocks`. The calendar draws plans and records alike,
 /// so this, not a button, is what moves an hour from one to the other.
@@ -326,6 +359,7 @@ mod tests {
                 "daily",
                 "health.reminders",
                 "proposals",
+                "sessions",
                 "blocks",
                 "meetings.watch",
                 "meetings.brief",

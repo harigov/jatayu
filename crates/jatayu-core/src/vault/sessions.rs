@@ -8,13 +8,24 @@ use jiff::civil::Date;
 
 use super::Vault;
 use crate::error::{Error, Result};
+use crate::health::Workout;
 use crate::id::{TaskId, WorkoutId};
 use crate::record::RecordKind;
+use crate::sitting::Outcome;
 use crate::store::tasks::TaskQuery;
 use crate::task::{Task, TaskStatus};
 
 /// How long a session's note may be, in characters.
 const MAX_FELT_CHARS: usize = 1000;
+
+/// Whether a workout typed in has only just been opened to write in: no time
+/// has gone by in it and no set in it is done. Opening the page is not training.
+fn only_opened(workout: &Workout) -> bool {
+    workout.source_id.is_none()
+        && workout.external_id.is_empty()
+        && workout.end.as_second() - workout.start.as_second() < 60
+        && !workout.exercises.iter().flat_map(|e| &e.sets).any(|s| s.done_at.is_some())
+}
 
 impl Vault {
     /// Marks open session tasks due between `from` and `to` (inclusive) done
@@ -53,10 +64,19 @@ impl Vault {
             Err(Error::Unsupported(_)) => Vec::new(),
             Err(e) => return Err(e),
         };
+        // One being done step by step now says for itself when it is done, and
+        // one left half way was not: its workout finishes nothing.
+        let under_way = self.tasks_under_way()?;
+        let half_way = self
+            .sittings()?
+            .into_iter()
+            .filter(|s| s.task_id.is_some() && s.outcome == Some(Outcome::Closed) && !s.all_done());
+        linked.extend(half_way.filter_map(|s| s.workout_id));
         let mut candidates: Vec<Task> = sessions
             .into_iter()
             .filter(|t| {
                 t.status.is_open()
+                    && !under_way.contains(&t.id)
                     && t.session.as_ref().is_some_and(|s| !s.unlinked && s.workout_id.is_none())
                     && t.due_date.is_some_and(|d| d >= from && d <= to)
             })
@@ -77,7 +97,7 @@ impl Vault {
                 .unwrap_or(12 * 3600);
             let best = workouts
                 .iter()
-                .filter(|w| !linked.contains(&w.id))
+                .filter(|w| !linked.contains(&w.id) && !only_opened(w))
                 .filter(|w| w.start.to_zoned(zone.clone()).date() == due)
                 .filter(|w| match wanted_activity {
                     Some(activity) => w.activity == activity,
@@ -113,6 +133,46 @@ impl Vault {
             self.wrote(RecordKind::Task, task.id);
         }
         Ok(count)
+    }
+
+    /// A logged workout that went onto a watch's own record of the same hour
+    /// has that one's id from then on, so what pointed at `gone` points at
+    /// `kept`.
+    pub(in crate::vault) fn follow_merged_workout(
+        &self,
+        gone: WorkoutId,
+        kept: WorkoutId,
+    ) -> Result<()> {
+        // One still open is being finished now, and is told by whoever does.
+        for mut sitting in self.sittings()? {
+            if !sitting.is_open() && sitting.workout_id == Some(gone) {
+                sitting.workout_id = Some(kept);
+                self.read(|u| u.store.put_sitting(&sitting))?;
+                self.wrote(RecordKind::Sitting, sitting.id);
+            }
+        }
+        if !self.supports_tasks() {
+            return Ok(());
+        }
+        let mut moved: Vec<Task> = self
+            .tasks(&TaskQuery { sessions: Some(true), ..Default::default() })?
+            .into_iter()
+            .filter(|t| t.session.as_ref().is_some_and(|s| s.workout_id == Some(gone)))
+            .collect();
+        if moved.is_empty() {
+            return Ok(());
+        }
+        for task in &mut moved {
+            if let Some(session) = task.session.as_mut() {
+                session.workout_id = Some(kept);
+            }
+            task.updated_at = Timestamp::now();
+        }
+        self.with_tasks(|t| t.put_tasks(&moved))?;
+        for task in &moved {
+            self.wrote(RecordKind::Task, task.id);
+        }
+        Ok(())
     }
 
     /// Writes how a session went -- effort 1 to 10 and a note -- and fills

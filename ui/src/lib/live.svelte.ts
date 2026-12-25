@@ -59,6 +59,7 @@ import { practice } from './practice/practice.svelte'
 import { proposals } from './assistant/proposals.svelte'
 import { purpose } from './goals/purpose.svelte'
 import { screentime } from './screentime/screentime.svelte'
+import { sessions } from './sessions/sessions.svelte'
 import { stocks } from './money/stocks.svelte'
 import { isSettingsTab, panels } from './ui/panels.svelte'
 import { app } from './state.svelte'
@@ -324,6 +325,10 @@ export const RELOAD = {
   // reads in full when it next is.
   practice: () =>
     practice.loaded && onScreen('practice') ? practice.reload() : practice.markStale(),
+  // A session started, pressed or saved on another device, by the assistant
+  // or from a phone's lock screen. Wherever it is shown, at once: the bar draws
+  // what is under way in every app.
+  sessions: () => sessions.refresh(),
   // Something went into Recently deleted, or came back out of it, on another
   // machine. Read again only once something has drawn the list. A delete in
   // any app is a `*Deleted` change that adds to it too: see `#note`.
@@ -601,6 +606,8 @@ export const RELOADS: Record<Routed, ReloadTarget | null> = {
   healthSample: 'healthSamples',
   practiceTopic: 'practice',
   practiceItem: 'practice',
+  sitting: 'sessions',
+  savedSession: 'sessions',
   trash: 'trash',
   // A standing request made or ended, a choice changed, being away. The
   // notices store keeps the list current by polling for the router's own log.
@@ -735,6 +742,7 @@ class Live {
         void customCards.reload()
         moneyHome.refreshSoon()
         stocks.refreshSoon()
+        void sessions.refresh()
         this.#catchUp()
       }
       return
@@ -773,6 +781,8 @@ class Live {
     // read at most.
     if (target === 'money') moneyHome.refreshSoon()
     if (target === 'stocks' || target === 'subscriptions') void RELOAD[target]()
+    // A session this window's assistant started or changed.
+    if (target === 'sessions') void sessions.refresh()
     for (const held of HELD) {
       if (held.targets.includes(target) && !onScreen(held.section)) held.store.markStale()
     }
@@ -798,6 +808,8 @@ class Live {
     // tried again. And the cards of their own that are on them.
     void boards.reload()
     void customCards.reload()
+    // A rest may have run out, or a phone pressed something, meanwhile.
+    void sessions.refresh()
   }
 
   /**
@@ -818,6 +830,7 @@ class Live {
     // Money's cards likewise, which the Overview and Money both keep drawn.
     onOwnWrite((kind) => {
       overview.noteChange(kind)
+      sessions.noteChange(kind)
       if (onScreen('overview')) overview.wroteHere(kind)
       if (RELOADS[kind] === 'money') moneyHome.refreshSoon()
     })
@@ -917,6 +930,8 @@ class Live {
     // stale, so it hears every change, this window's own writes included
     // (a task ticked in Todo must still move the Overview's card).
     overview.noteChange(change.kind)
+    // Today's sessions, which the bar draws in every app, likewise.
+    sessions.noteChange(change.kind)
     // A delete of anything puts it in Recently deleted -- this window's own
     // included, which is why it is above the early return. A `trash` change
     // is the list's own and is routed by `RELOADS` like the rest.

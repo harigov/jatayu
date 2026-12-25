@@ -46,7 +46,7 @@ use jatayu_core::store::JournalStore;
 use jatayu_core::store::tasks::{BlockQuery, TaskQuery, TaskStore};
 use jatayu_core::task::{
     Assignee, BlockKind, BlockSubject, Pins, Priority, Project, ProjectStatus, Repeat, Session,
-    Task, TaskOrigin, TaskPerson, TaskStatus, TimeBlock,
+    Task, TaskOrigin, TaskPerson, TaskStarts, TaskStatus, TimeBlock,
 };
 use jatayu_core::{BlockId, ProjectId, Result, TaskId};
 use jiff::civil::{Date, Time};
@@ -234,12 +234,16 @@ fn render_task(
     }
     // A repeat, a plan session, who wrote the task and what was pinned by
     // hand: without these a repeating to-do comes back as a one-off and a
-    // session as a plain inbox task with no goal.
+    // session as a plain inbox task with no goal, and what Start goes through
+    // is lost.
     if let Some(repeat) = &task.repeat {
         let _ = write!(hidden, "; repeat:{}", json_field(repeat));
     }
     if let Some(session) = &task.session {
         let _ = write!(hidden, "; session:{}", json_field(session));
+    }
+    if let Some(starts) = &task.starts {
+        let _ = write!(hidden, "; starts:{}", json_field(starts));
     }
     if !task.origin.is_user() {
         let _ = write!(hidden, "; origin:{}", json_field(&task.origin));
@@ -342,6 +346,7 @@ struct Parsed {
     with: Vec<TaskPerson>,
     repeat: Option<Repeat>,
     session: Option<Session>,
+    starts: Option<TaskStarts>,
     origin: TaskOrigin,
     pins: Pins,
 }
@@ -434,6 +439,7 @@ fn read_project(
         task.raise_with = parsed.with;
         task.repeat = parsed.repeat;
         task.session = parsed.session;
+        task.starts = parsed.starts;
         task.origin = parsed.origin;
         task.pins = parsed.pins;
         task.sort_order = order;
@@ -547,6 +553,7 @@ fn parse_task_line(depth: usize, done: bool, rest: &str) -> Parsed {
         with: Vec::new(),
         repeat: None,
         session: None,
+        starts: None,
         origin: TaskOrigin::User,
         pins: Pins::default(),
     };
@@ -572,6 +579,7 @@ fn parse_task_line(depth: usize, done: bool, rest: &str) -> Parsed {
             "with" => parsed.with = serde_json::from_str(value).unwrap_or_default(),
             "repeat" => parsed.repeat = from_json_field(value),
             "session" => parsed.session = from_json_field(value),
+            "starts" => parsed.starts = from_json_field(value),
             "origin" => parsed.origin = from_json_field(value).unwrap_or_default(),
             "pins" => parsed.pins = from_json_field(value).unwrap_or_default(),
             _ => {}

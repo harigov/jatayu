@@ -16,7 +16,8 @@
   import { renderMarkdown } from '../../lib/editor/markdown'
   import { planNeedsRefresh, sessionSummary, upcomingSessions } from '../../lib/goals/goal-plan'
   import { todayIso } from '../../lib/time'
-  import type { Goal, PlanEdit, Task } from '../../lib/types'
+  import { taskStart } from '../../lib/todo/start'
+  import { isOpen, type Goal, type PlanEdit, type Task } from '../../lib/types'
   import { planMessage, reviseMessage, sessionsFrom, talkAbout } from './goalpage.svelte'
   import Icon from '../ui/Icon.svelte'
   import VideoLinks from '../video/VideoLinks.svelte'
@@ -281,6 +282,13 @@
         <li>
           <span class="when">{s.dueDate ? friendlyDate(s.dueDate) : ''}</span>
           <span class="sum">{sessionSummary(s)}</span>
+          {#if s.dueDate === today && isOpen(s.status)}
+            {@const start = taskStart(s)}
+            <button class="btn btn-sm start" onclick={start.run}>
+              <Icon name="play" size={12} />
+              {start.label}
+            </button>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -456,7 +464,13 @@
   }
   .sessions li {
     display: flex;
+    align-items: baseline;
     gap: var(--sp-2);
+  }
+  .start {
+    flex: none;
+    margin-left: auto;
+    white-space: nowrap;
   }
   .sessions .when {
     flex: none;

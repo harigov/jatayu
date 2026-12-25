@@ -60,7 +60,9 @@ At first, new events go to the **Jatayu** calendar. Those are time blocks kept i
 
 ## Tracking what you’re doing
 
-At the top of the side panel (on a phone, under **To schedule**), start tracking the event or block under way, or type what you’re doing. The block grows until you press stop.
+At the top of the side panel (on a phone, under **To schedule**), start tracking the event or block under way, or type what you’re doing. This runs a clock until you press **Stop**, and then puts the time on the calendar. A clock started on your computer shows on your phone too.
+
+**Start** on a block, or on an event named exactly like something saved, opens a [session](help:sessions).
 
 ## Keeping calendars current
 

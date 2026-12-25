@@ -325,6 +325,34 @@ impl JournalStore for SqlStore {
         self.remove_custom_card(id)
     }
 
+    fn sittings(&self, open: bool) -> Result<Vec<jatayu_core::sitting::Sitting>> {
+        self.read_sittings(open)
+    }
+
+    fn sitting(&self, id: jatayu_core::SittingId) -> Result<jatayu_core::sitting::Sitting> {
+        self.read_sitting(id)
+    }
+
+    fn put_sitting(&self, sitting: &jatayu_core::sitting::Sitting) -> Result<()> {
+        self.write_sitting(sitting)
+    }
+
+    fn delete_sitting(&self, id: jatayu_core::SittingId) -> Result<()> {
+        self.remove_sitting(id)
+    }
+
+    fn saved_sessions(&self) -> Result<Vec<jatayu_core::sitting::SavedSession>> {
+        self.read_saved_sessions()
+    }
+
+    fn put_saved_session(&self, saved: &jatayu_core::sitting::SavedSession) -> Result<()> {
+        self.write_saved_session(saved)
+    }
+
+    fn delete_saved_session(&self, id: jatayu_core::SavedSessionId) -> Result<()> {
+        self.remove_saved_session(id)
+    }
+
     // ---- journals -------------------------------------------------------
 
     fn list_journals(&self) -> Result<Vec<Journal>> {

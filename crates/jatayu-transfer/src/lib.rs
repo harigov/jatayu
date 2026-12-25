@@ -140,6 +140,7 @@ pub static PARTS: &[&dyn Portable] = &[
     &parts::notes::NOTES,
     &parts::templates::TEMPLATES,
     &parts::tasks::TASKS,
+    &parts::sessions::SESSIONS,
     &parts::calendar::CALENDAR,
     &parts::library::LIBRARY,
     &parts::news::NEWS,

@@ -32,6 +32,9 @@
   import { taskMenu } from '../../lib/shell/menus'
   import { purpose } from '../../lib/goals/purpose.svelte'
   import { repeatLabel, sessionSummary } from '../../lib/goals/goal-plan'
+  import { hasSteps, taskStart } from '../../lib/todo/start'
+  import { sessions } from '../../lib/sessions/sessions.svelte'
+  import { isOpen } from '../../lib/types'
   import { lateLabel, nextReminder, reminderLabel, zoneAt } from '../../lib/todo/tasklist'
   import { addDays, todayIso } from '../../lib/time'
   import type { SwipeAction } from '../../lib/ui/swipe'
@@ -141,6 +144,16 @@
       : '',
   )
   const done = $derived(task.status === 'done')
+  /** Start, or Go on, for a task with something to go through. */
+  const openSubtasks = $derived(node.children.some((c) => isOpen(c.task.status)))
+  const start = $derived(
+    isOpen(task.status) && (sessions.forTask(task.id) || hasSteps(task, openSubtasks))
+      ? taskStart(task, openSubtasks)
+      : null,
+  )
+  /** Under way, or for today. One left over from another day has its button
+   *  on hover, like any other. */
+  const today = $derived(task.dueDate === todayIso() || !!sessions.forTask(task.id))
   const tickName = $derived(
     `${done ? 'Mark as not done' : 'Mark as done'}${priorityName ? `, ${priorityName}` : ''}`,
   )
@@ -296,6 +309,7 @@
 <div
   class="wrap"
   class:sub={depth > 0}
+  class:starts={!!start && !phone.on && !today}
   style="--depth: {depth}"
   out:slide={leaving(ticked ? 0 : null)}
 >
@@ -537,6 +551,12 @@
       <!-- On hover, or when the keyboard is in the row: the things done to a
          task often enough to be worth one click rather than a right-click. -->
       <div class="actions" class:held={menu.at !== null && menuOwner.id === task.id}>
+        {#if start && !phone.on && !today}
+          <button class="btn btn-sm act start" onclick={start.run}>
+            <Icon name="play" size={12} filled />
+            {start.label}
+          </button>
+        {/if}
         <IconButton
           class="act"
           size="small"
@@ -587,6 +607,14 @@
           </span>
           <span class="progress">{progress[0]}/{progress[1]}</span>
           <Icon name="chevron" size={13} weight={1.8} />
+        </button>
+      {/if}
+
+      <!-- What is for today is one press away, with nothing to hover over. -->
+      {#if start && today}
+        <button class="btn btn-sm start" onclick={start.run}>
+          <Icon name="play" size={12} filled />
+          {start.label}
         </button>
       {/if}
     </div>
@@ -1001,10 +1029,18 @@
   }
   /* Room for the three buttons; a subtask has two. */
   .wrap {
-    --acts: 88px;
+    --start: 0px;
+    --acts: calc(88px + var(--start));
   }
   .wrap.sub {
-    --acts: 60px;
+    --acts: calc(60px + var(--start));
+  }
+  .wrap.starts {
+    --start: 72px;
+  }
+  .start {
+    flex: none;
+    white-space: nowrap;
   }
   .row:hover .body.desk .titletext,
   .row:focus-within .body.desk .titletext,

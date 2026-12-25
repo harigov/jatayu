@@ -23,6 +23,7 @@ use jatayu_core::practice::{
 };
 use jatayu_core::purpose::{Area, Goal, Purpose};
 use jatayu_core::richtext::RichDoc;
+use jatayu_core::sitting::{SavedSession, SavedStep, SessionLook};
 use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::library::{ItemQuery, LogQuery};
 use jatayu_core::store::notes::NoteQuery;
@@ -160,6 +161,14 @@ fn fill(vault: &Vault) {
     own.html = "<style>\np { margin: 0 }\n</style>\n<p>Be here.</p>\n".into();
     own.heading = true;
 
+    let mut wind_down = SavedSession::new("Wind down", SessionLook::WindDown, event_start);
+    wind_down.steps = vec![SavedStep {
+        what: "Stretch".into(),
+        how: "Slowly".into(),
+        seconds: Some(300),
+        ..SavedStep::default()
+    }];
+
     vault.save_journal(&journal).unwrap();
     vault
         .with_store(|store| {
@@ -186,6 +195,7 @@ fn fill(vault: &Vault) {
             practice.put_practice_topic(&topic)?;
             practice.put_practice_item(&card)?;
             store.put_custom_card(&own)?;
+            store.put_saved_session(&wind_down)?;
             Ok(())
         })
         .unwrap();
@@ -228,6 +238,7 @@ fn a_vault_comes_back_out_of_its_own_archive() {
         "library",
         "practice",
         "cards",
+        "sessions",
         "trackers",
         "purpose",
     ] {
@@ -345,6 +356,12 @@ fn a_vault_comes_back_out_of_its_own_archive() {
             assert_eq!(cards[0].name, "Quote: morning");
             assert_eq!(cards[0].html, "<style>\np { margin: 0 }\n</style>\n<p>Be here.</p>\n");
             assert!(cards[0].heading);
+
+            let sessions = store.saved_sessions()?;
+            assert_eq!(sessions.len(), 1);
+            assert_eq!(sessions[0].name, "Wind down");
+            assert_eq!(sessions[0].look, SessionLook::WindDown);
+            assert_eq!(sessions[0].steps[0].seconds, Some(300));
             Ok(())
         })
         .unwrap();
@@ -1037,8 +1054,11 @@ fn a_goal_keeps_its_why_attention_targets_and_plan() {
 #[test]
 fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
     use jatayu_core::GoalId;
+    use jatayu_core::id::SavedSessionId;
     use jatayu_core::recurrence::{Frequency, Recurrence, Weekday};
-    use jatayu_core::task::{Pins, Repeat, RepeatEvery, Session, SessionItem, TaskOrigin};
+    use jatayu_core::task::{
+        Pins, Repeat, RepeatEvery, Session, SessionItem, TaskOrigin, TaskStarts,
+    };
 
     let dir = tempfile::tempdir().unwrap();
     let source = vault(dir.path());
@@ -1057,6 +1077,7 @@ fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
         },
         time: None,
     });
+    weekly.starts = Some(TaskStarts::Saved { id: SavedSessionId::new() });
     let mut session = Task::new("Long run");
     let mut held = Session::new(GoalId::new());
     held.items = vec![
@@ -1092,6 +1113,7 @@ fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
             let tasks = store.tasks().unwrap();
             let got_weekly = tasks.get_task(weekly.id)?;
             assert_eq!(got_weekly.repeat, weekly.repeat, "the repeat was dropped");
+            assert_eq!(got_weekly.starts, weekly.starts, "Start has nothing to go through");
             assert_eq!(got_weekly.origin, TaskOrigin::User);
             assert!(got_weekly.pins.is_empty());
             let got = tasks.get_task(session.id)?;

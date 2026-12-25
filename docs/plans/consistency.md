@@ -260,6 +260,8 @@ reader, because a story is not moved anywhere.
 | `Ctrl/Cmd [` `]`           | back and forward through the apps visited | Slack, Finder              |
 | `Ctrl/Cmd \`, `Ctrl/Cmd .` | the sidebar; the assistant's side         | Linear; Slack              |
 | `Ctrl/Cmd Enter`           | send, save or add what is being written   | Slack, Gmail, Claude       |
+| `Ctrl/Cmd Shift L`         | open Sessions                             |                            |
+| `Ctrl/Cmd Shift D`         | done with this step of a session          |                            |
 | `Ctrl/Cmd ,`               | settings                                  | every Mac app              |
 
 A browser keeps `Ctrl/Cmd 1`–`9` and `[` `]` for itself, so web access has

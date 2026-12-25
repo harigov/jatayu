@@ -3,7 +3,7 @@
 // answered in the JSON shapes defined there. docs/plans/phone.md is the
 // contract in prose.
 //
-// Nine things only the iPhone can do:
+// Ten things only the iPhone can do:
 //
 // - App usage, from Screen Time's activity data -- iOS 26.4's
 //   `DeviceActivityData.activityData(filteredBy:using:)`, for a person who
@@ -29,6 +29,9 @@
 //   on the Lock Screen, state only and never a word, with Mute and End
 //   buttons from iOS 17 (LiveVoice.swift, drawn by the JatayuLive widget
 //   extension; the commands are at the end of this file).
+// - A session done step by step: a Live Activity with the current step and
+//   buttons that work with the app asleep, and an alarm at the end of a rest
+//   (SittingActivity.swift, drawn by JatayuLive).
 //
 // The commands, by the name Rust calls them: `status`, `request`,
 // `usageSince`, `setGuard`, `pickApps`, `healthRead`, `healthCommit`,
@@ -37,6 +40,12 @@
 // takes the activity down; `unsupported` below iOS 16.2 or with Live
 // Activities off) and `watchLive` (`{handler: Channel}`; each button pressed
 // is sent as `{"action": "mute" | "end"}`).
+//
+// A session's are `showSitting` (`{cards}`, a `SittingCards`; `unsupported`
+// as `liveVoice`, the alarm set all the same), `hideSitting`,
+// `sittingPresses` (`{presses: [...]}`, the buttons pressed and not yet
+// taken), `sittingPressesDone` (`{ops}`) and `watchSitting`
+// (`{handler: Channel}`; `{}` is sent when a press is queued).
 //
 // The phone's own vault adds four more, each in a file of its own: pages
 // drawn and printed under the same locks headless Chrome has -- no page
@@ -185,6 +194,23 @@ struct CallEndArgs: Decodable {
 struct LiveWatchArgs: Decodable {
   /// A Rust `Channel`: every button pressed is sent through it.
   let handler: Channel
+}
+
+struct ShowSittingArgs: Decodable {
+  let cards: SittingCards
+}
+
+struct SittingPressesDoneArgs: Decodable {
+  let ops: [String]
+}
+
+struct SittingWatchArgs: Decodable {
+  /// A Rust `Channel`: told whenever a press is queued.
+  let handler: Channel
+}
+
+struct SittingPressesOut: Encodable {
+  let presses: [SittingPress]
 }
 
 struct PlayerWatchArgs: Decodable {
@@ -837,7 +863,8 @@ class PhonePlugin: Plugin {
 
   /// An activity left over from a run that was killed would show a
   /// conversation that is not going on, its timer still counting. The plugin
-  /// loads once a run, before any conversation.
+  /// loads once a run, before any conversation. A session's activity is left
+  /// up: the session goes on without the app.
   func endLeftoverLiveActivities() {
     guard #available(iOS 16.2, *) else { return }
     Task {
@@ -845,6 +872,62 @@ class PhonePlugin: Plugin {
         await activity.end(nil, dismissalPolicy: .immediate)
       }
     }
+  }
+
+  // ---- a session done step by step ----------------------------------------------
+
+  /// Show these cards on the Lock Screen and the Dynamic Island, and set the
+  /// alarm for the end of a rest. The alarm is set where there can be no
+  /// activity too.
+  @objc public func showSitting(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(ShowSittingArgs.self)
+    SittingStore.show(args.cards, now: Date())
+    Notifications.shared.install()
+    Task {
+      await SittingAlarm.refresh(seen: false)
+      guard #available(iOS 16.2, *) else {
+        invoke.reject("Live Activities need iOS 16.2", code: "unsupported")
+        return
+      }
+      guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+        invoke.reject("Live Activities are turned off for Jatayu", code: "unsupported")
+        return
+      }
+      do {
+        try await SittingLive.refresh(start: true)
+        invoke.resolve(Self.emptyAnswer)
+      } catch {
+        invoke.reject("The session could not be shown live: \(error.localizedDescription)")
+      }
+    }
+  }
+
+  @objc public func hideSitting(_ invoke: Invoke) throws {
+    SittingStore.clear()
+    Task {
+      await SittingAlarm.refresh(seen: true)
+      if #available(iOS 16.2, *) {
+        // With nothing kept this only ends activities, which cannot fail.
+        try? await SittingLive.refresh(start: false)
+      }
+      invoke.resolve(Self.emptyAnswer)
+    }
+  }
+
+  @objc public func sittingPresses(_ invoke: Invoke) throws {
+    invoke.resolve(SittingPressesOut(presses: SittingStore.presses()))
+  }
+
+  @objc public func sittingPressesDone(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(SittingPressesDoneArgs.self)
+    SittingStore.forget(args.ops)
+    invoke.resolve(Self.emptyAnswer)
+  }
+
+  @objc public func watchSitting(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(SittingWatchArgs.self)
+    SittingWatch.shared.watch(args.handler)
+    invoke.resolve(Self.emptyAnswer)
   }
 
   // ---- calls ------------------------------------------------------------------
@@ -1118,6 +1201,35 @@ final class LivePresses {
       let channel = self.channel
       self.lock.unlock()
       _ = try? channel?.send(LivePressOut(action: action))
+    }
+  }
+}
+
+/// Tells the channel of `watchSitting` that a press is waiting. The shell then
+/// asks for the queue, so a press made before anything watched is not lost.
+final class SittingWatch {
+  static let shared = SittingWatch()
+
+  private let lock = NSLock()
+  private var channel: Channel?
+  private var observing = false
+
+  func watch(_ channel: Channel) {
+    lock.lock()
+    self.channel = channel
+    let add = !observing
+    observing = true
+    lock.unlock()
+    guard add else { return }
+    NotificationCenter.default.addObserver(
+      forName: SittingStore.pressed, object: nil, queue: nil
+    ) { [weak self] _ in
+      guard let self else { return }
+      self.lock.lock()
+      let channel = self.channel
+      self.lock.unlock()
+      let nothing: JsonObject = [:]
+      channel?.send(nothing)
     }
   }
 }

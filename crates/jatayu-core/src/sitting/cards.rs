@@ -1,0 +1,413 @@
+//! The cards of a phone's lock screen: the step somebody is on and those after
+//! it, in words ready to show. The phone moves through them by itself as its
+//! buttons are pressed, with the app asleep and no signal, so they are made
+//! here by pressing Done on a copy of the sitting.
+
+use jiff::{SignedDuration, Timestamp};
+use serde::Serialize;
+
+use super::{Act, Amount, SessionLook, Sitting, StampedAct, Step, StepKind};
+use crate::health::Metric;
+use crate::health::units::from_canonical;
+use crate::id::SittingId;
+
+/// The most cards handed to a phone at once.
+const MAX_CARDS: usize = 60;
+/// All that is said when the phone is to show no words.
+const HIDDEN: &str = "Session in progress";
+
+/// A sitting as a lock screen shows it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SittingCards {
+    pub sitting: SittingId,
+    pub rev: u32,
+    pub name: String,
+    pub look: SessionLook,
+    /// When it began, later by the time it was paused: the phone counts from
+    /// here.
+    pub started_at: Timestamp,
+    pub paused_at: Option<Timestamp>,
+    /// The end of the clock on the first card, when one is running.
+    pub ends_at: Option<Timestamp>,
+    /// From the current step on. Empty once there is nothing left but to finish.
+    pub cards: Vec<SittingCard>,
+}
+
+/// One step, as a lock screen shows it. Words that do not apply are empty.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SittingCard {
+    pub step: u32,
+    pub kind: StepKind,
+    pub title: String,
+    pub place: String,
+    /// The number worth reading from across a room, and its unit.
+    pub big: String,
+    pub unit: String,
+    pub line: String,
+    /// "3 of 5", for a status bar.
+    pub chip: String,
+    pub reps: Option<u32>,
+    pub seconds: Option<u32>,
+    /// Whether the phone goes on by itself when `seconds` are up.
+    pub moves_on: bool,
+    /// What the main button says. A question's opens the app, where the
+    /// answer is written, and does not end the step.
+    pub button: String,
+    /// The card Skip leads to; none when it leads past the last one.
+    pub after_skip: Option<usize>,
+    pub done: usize,
+    pub total: usize,
+}
+
+/// The cards of `sitting` at `now`. With `hide` they say nothing of what the
+/// session is.
+pub fn cards(sitting: &Sitting, now: Timestamp, pounds: bool, hide: bool) -> SittingCards {
+    let mut walk = sitting.clone();
+    walk.settle(now);
+    let ends_at = walk.clock.map(|c| c.ends_at);
+    let paused_at = walk.paused_at;
+    let paused_seconds = i64::from(walk.paused_seconds);
+    let mut cards: Vec<SittingCard> = Vec::new();
+    // The step a skip from each card leads to, found among the cards at the end.
+    let mut skips = Vec::new();
+    while cards.len() < MAX_CARDS
+        && let Some(id) = walk.current
+        && let Some(step) = walk.step(id)
+    {
+        let done = pressed(&walk, Act::Done { step: id, did: None }, now);
+        let mut card = card(&walk, step, done.current_step(), pounds);
+        // Only the first card can have a clock that has been running.
+        if cards.is_empty()
+            && let Some(clock) = walk.clock
+        {
+            card.seconds = Some(clock.seconds);
+            if clock.ends_at <= now && walk.paused_at.is_none() {
+                time_is_up(&mut card, &walk, step, done.current_step());
+            }
+        }
+        if hide {
+            hide_words(&mut card, &walk, id);
+        }
+        cards.push(card);
+        skips.push(pressed(&walk, Act::Skip { step: id }, now).current);
+        if done.current == walk.current {
+            break;
+        }
+        walk = done;
+    }
+    for i in 0..cards.len() {
+        cards[i].after_skip = cards.iter().position(|c| Some(c.step) == skips[i]);
+    }
+    SittingCards {
+        sitting: sitting.id,
+        rev: sitting.rev,
+        name: if hide { HIDDEN.to_string() } else { sitting.name.clone() },
+        // Its picture and colour say as much as its name.
+        look: if hide { SessionLook::Other } else { sitting.look },
+        started_at: walk.started_at + SignedDuration::from_secs(paused_seconds),
+        paused_at,
+        ends_at,
+        cards,
+    }
+}
+
+/// A copy of `sitting` with `act` pressed on it.
+fn pressed(sitting: &Sitting, act: Act, now: Timestamp) -> Sitting {
+    let mut next = sitting.clone();
+    next.act(&StampedAct::new(format!("card-{}", sitting.rev), now, act));
+    next
+}
+
+/// The card of `step`, with `then` the step Done leads to.
+fn card(sitting: &Sitting, step: &Step, then: Option<&Step>, pounds: bool) -> SittingCard {
+    let amount = step.amount.filter(|_| step.kind == StepKind::Set);
+    let (big, unit) = amount.map_or_else(Default::default, |a| figure(a, pounds));
+    let timed = step.kind == StepKind::Do && step.seconds.is_some();
+    // A rest is counted as the step it is the rest before.
+    let counted = if step.is_rest() { then } else { Some(step) };
+    SittingCard {
+        step: step.id,
+        kind: step.kind,
+        title: step.what.clone(),
+        place: if step.is_rest() {
+            match then {
+                Some(next) => format!("Then {}", next_words(step, next, pounds)),
+                None => sitting.name.clone(),
+            }
+        } else {
+            joined(&count_words(sitting, step), &sitting.name)
+        },
+        big,
+        unit,
+        line: match amount {
+            Some(a) if a.weight_kg.is_some() && a.reps.is_some() => {
+                format!("{} reps", amount_words(a, pounds))
+            }
+            Some(a) => amount_words(a, pounds),
+            None => step.how.clone(),
+        },
+        chip: counted
+            .and_then(|s| count(sitting, s))
+            .map_or_else(String::new, |(n, of)| format!("{n} of {of}")),
+        reps: amount.and_then(|a| a.reps),
+        // A set held for a time waits to be told to start its clock.
+        seconds: step.seconds.filter(|_| matches!(step.kind, StepKind::Rest | StepKind::Do)),
+        moves_on: step.is_rest(),
+        button: if step.is_rest() {
+            "Skip rest"
+        } else if step.kind == StepKind::Ask {
+            "Answer"
+        } else if timed {
+            "Next step"
+        } else {
+            "Done"
+        }
+        .to_string(),
+        after_skip: None,
+        done: sitting.done(),
+        total: sitting.work().count(),
+    }
+}
+
+/// A step that waits to be ended, past the end of its clock.
+fn time_is_up(card: &mut SittingCard, sitting: &Sitting, step: &Step, then: Option<&Step>) {
+    card.title = format!("Time’s up: {}", lower_first(&step.what));
+    let count = count_words(sitting, step);
+    if let Some(next) = then {
+        card.place = joined(&format!("Then {}", lower_first(&next.what)), &count);
+    }
+}
+
+fn hide_words(card: &mut SittingCard, sitting: &Sitting, id: u32) {
+    // The place of this step among those to be done; a rest has the next one's.
+    let before = sitting.steps.iter().take_while(|s| s.id != id).filter(|s| !s.is_rest()).count();
+    card.title = HIDDEN.to_string();
+    card.place = format!("Step {} of {}", (before + 1).min(card.total), card.total);
+    card.big.clear();
+    card.unit.clear();
+    card.line.clear();
+    card.chip.clear();
+    card.reps = None;
+}
+
+/// Which one `step` is of how many: its set or round, else its place in the
+/// list. None for a lone step.
+fn count(sitting: &Sitting, step: &Step) -> Option<(usize, usize)> {
+    if step.of > 1 {
+        return Some((step.n as usize, step.of as usize));
+    }
+    let total = sitting.work().count();
+    let place = sitting.work().position(|s| s.id == step.id)?;
+    (total > 1).then_some((place + 1, total))
+}
+
+/// "Set 3 of 5", "Round 2 of 4", "4 of 6", or nothing.
+fn count_words(sitting: &Sitting, step: &Step) -> String {
+    let Some((n, of)) = count(sitting, step) else { return String::new() };
+    match step.kind {
+        StepKind::Set => format!("Set {n} of {of}"),
+        _ if step.of > 1 => format!("Round {n} of {of}"),
+        _ => format!("{n} of {of}"),
+    }
+}
+
+/// What comes after `rest`: "set 4 of 5, 60 kg × 5".
+fn next_words(rest: &Step, next: &Step, pounds: bool) -> String {
+    if next.kind != StepKind::Set {
+        let what = lower_first(&next.what);
+        return if next.of > 1 { format!("{what}, round {} of {}", next.n, next.of) } else { what };
+    }
+    let mut words = format!("set {} of {}", next.n, next.of);
+    if next.exercise != rest.exercise {
+        words = format!("{}, {words}", next.what);
+    }
+    if let Some(amount) = next.amount {
+        words = format!("{words}, {}", amount_words(amount, pounds));
+    }
+    words
+}
+
+/// "60 kg × 5", "8 reps", "45 s", "5 km".
+fn amount_words(amount: Amount, pounds: bool) -> String {
+    let (big, unit) = figure(amount, pounds);
+    match amount.reps {
+        Some(reps) if amount.weight_kg.is_some() => format!("{big} {unit} × {reps}"),
+        _ if big.is_empty() => big,
+        _ => format!("{big} {unit}"),
+    }
+}
+
+/// The number that says most about a set, and its unit.
+fn figure(amount: Amount, pounds: bool) -> (String, String) {
+    // One decimal, as Health shows a weight; a whole number has none.
+    let short = |n: f64| ((n * 10.0).round() / 10.0).to_string();
+    let (big, unit) = if let Some(kg) = amount.weight_kg {
+        let unit = if pounds { "lb" } else { "kg" };
+        (short(from_canonical(Metric::Weight, kg, unit)), unit)
+    } else if let Some(reps) = amount.reps {
+        (reps.to_string(), if reps == 1 { "rep" } else { "reps" })
+    } else if let Some(s) = amount.seconds {
+        if s >= 60 && s % 60 == 0 { ((s / 60).to_string(), "min") } else { (s.to_string(), "s") }
+    } else if let Some(m) = amount.metres {
+        if m >= 1000.0 { (short(m / 1000.0), "km") } else { (short(m), "m") }
+    } else {
+        return Default::default();
+    };
+    (big, unit.to_string())
+}
+
+/// The parts that say something, with a dot between them.
+fn joined(a: &str, b: &str) -> String {
+    if a.is_empty() { b.to_string() } else { format!("{a} · {b}") }
+}
+
+/// A step's words inside a sentence. One that starts with capitals, "PT", is
+/// left as it is.
+fn lower_first(words: &str) -> String {
+    let mut chars = words.chars();
+    let Some(first) = chars.next() else { return String::new() };
+    let rest = chars.as_str();
+    if rest.starts_with(char::is_uppercase) {
+        return words.to_string();
+    }
+    first.to_lowercase().chain(rest.chars()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{
+        Blueprint, Planned, PlannedSets, SavedStep, SittingFrom, StepAsk, steps_of,
+    };
+    use super::*;
+    use crate::health::training::Measure;
+
+    fn t(seconds: i64) -> Timestamp {
+        "2026-12-28T18:00:00Z".parse::<Timestamp>().unwrap() + SignedDuration::from_secs(seconds)
+    }
+
+    fn sets(name: &str, sets: u32, weight: f64) -> Planned {
+        Planned::Sets {
+            name: name.into(),
+            exercise: String::new(),
+            measure: Measure::WeightReps,
+            planned: PlannedSets {
+                sets,
+                reps: Some(5),
+                weight_kg: Some(weight),
+                ..PlannedSets::default()
+            },
+            rest_seconds: 180,
+            why: None,
+        }
+    }
+
+    fn begun(name: &str, plan: Vec<Planned>) -> Sitting {
+        let mut sitting = Blueprint {
+            name: name.into(),
+            look: SessionLook::Workout,
+            from: SittingFrom::Workout { id: "a".into() },
+            goal_id: None,
+            task_id: None,
+            plan,
+        }
+        .sitting(t(0));
+        sitting.begin(t(0));
+        sitting
+    }
+
+    fn workout() -> Sitting {
+        begun("Workout A", vec![sets("Squat", 3, 80.0), sets("Barbell row", 2, 50.0)])
+    }
+
+    #[test]
+    fn the_cards_are_what_pressing_done_would_show() {
+        let made = cards(&workout(), t(10), false, false);
+        assert_eq!(made.cards.len(), 8);
+        assert_eq!(made.ends_at, None);
+        let set = &made.cards[0];
+        assert_eq!((set.title.as_str(), set.place.as_str()), ("Squat", "Set 1 of 3 · Workout A"));
+        assert_eq!((set.big.as_str(), set.unit.as_str()), ("80", "kg"));
+        assert_eq!((set.line.as_str(), set.chip.as_str()), ("80 kg × 5 reps", "1 of 3"));
+        assert_eq!((set.reps, set.seconds, set.button.as_str()), (Some(5), None, "Done"));
+        // Skipping a set skips the rest after it too.
+        assert_eq!((set.after_skip, set.done, set.total), (Some(2), 0, 5));
+        let rest = &made.cards[1];
+        assert_eq!(rest.place, "Then set 2 of 3, 80 kg × 5");
+        assert_eq!((rest.seconds, rest.moves_on), (Some(180), true));
+        assert_eq!(rest.button, "Skip rest");
+        assert_eq!((rest.after_skip, rest.done), (Some(2), 1));
+        assert_eq!(made.cards[7].after_skip, None);
+    }
+
+    #[test]
+    fn a_running_rest_says_when_it_ends() {
+        let mut sitting = workout();
+        let step = sitting.current.unwrap();
+        sitting.act(&StampedAct::new("1", t(30), Act::Done { step, did: None }));
+        let made = cards(&sitting, t(40), false, false);
+        assert_eq!(made.ends_at, Some(t(210)));
+        assert_eq!(made.cards[0].kind, StepKind::Rest);
+        // Once its time is up the cards begin at the set after it.
+        assert_eq!(cards(&sitting, t(211), false, false).cards[0].kind, StepKind::Set);
+    }
+
+    #[test]
+    fn weights_are_in_the_persons_unit_with_no_trailing_zeros() {
+        let sitting = begun("Workout A", vec![sets("Squat", 1, 135.0 * 0.453_592_37)]);
+        assert_eq!(cards(&sitting, t(0), true, false).cards[0].line, "135 lb × 5 reps");
+    }
+
+    #[test]
+    fn a_timed_step_past_its_end_says_so() {
+        let steps = [
+            SavedStep { what: "Breathe slowly".into(), seconds: Some(300), ..SavedStep::default() },
+            SavedStep { what: "One line in the journal".into(), ..SavedStep::default() },
+        ];
+        let sitting = begun("Wind down", steps_of(&steps, 1));
+        let running = &cards(&sitting, t(10), false, false).cards[0];
+        assert_eq!(running.title, "Breathe slowly");
+        assert_eq!(running.button, "Next step");
+        let over = &cards(&sitting, t(301), false, false).cards[0];
+        assert_eq!(over.title, "Time’s up: breathe slowly");
+        assert_eq!(over.place, "Then one line in the journal · 1 of 2");
+    }
+
+    #[test]
+    fn a_question_is_answered_in_the_app() {
+        let steps = [
+            SavedStep {
+                what: "One line in the journal".into(),
+                ask: Some(StepAsk::Journal),
+                ..SavedStep::default()
+            },
+            SavedStep { what: "Phone away".into(), ..SavedStep::default() },
+        ];
+        let made = cards(&begun("Wind down", steps_of(&steps, 1)), t(0), false, false);
+        let buttons: Vec<_> = made.cards.iter().map(|c| c.button.as_str()).collect();
+        assert_eq!(buttons, ["Answer", "Done"]);
+        assert_eq!(made.cards[0].after_skip, Some(1));
+    }
+
+    #[test]
+    fn hidden_cards_say_nothing_of_the_session() {
+        let made = cards(&workout(), t(0), false, true);
+        assert_eq!(made.name, HIDDEN);
+        assert_eq!(made.look, SessionLook::Other);
+        assert_eq!(made.cards[1].place, "Step 2 of 5");
+        for card in &made.cards {
+            assert_eq!(card.title, HIDDEN);
+            assert!([&card.big, &card.unit, &card.line, &card.chip].iter().all(|w| w.is_empty()));
+            assert_eq!(card.reps, None);
+        }
+    }
+
+    #[test]
+    fn a_workout_of_twenty_five_sets_stays_small() {
+        let plan = (1..=5).map(|n| sets(&format!("Exercise {n}"), 5, 60.0)).collect();
+        let made = cards(&begun("Workout A", plan), t(0), false, false);
+        assert_eq!(made.cards.len(), 45);
+        assert!(serde_json::to_vec(&made).unwrap().len() < 16 * 1024);
+    }
+}

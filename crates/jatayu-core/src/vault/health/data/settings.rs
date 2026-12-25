@@ -5,8 +5,9 @@ use super::*;
 use crate::error::{Error, Result};
 use crate::health::{
     ActivityGoals, HEALTH_KEYS_OWNER_KIND, HealthKeys, HealthKeysInfo, HealthSettings, HealthUnits,
-    MAX_CONNECTOR_STATE, OwnExercise, TrainingRoutine,
+    MAX_CONNECTOR_STATE, OwnExercise, RoutineItem, TrainingRoutine, training,
 };
+use crate::sitting::{PlannedSets, measure_of};
 use crate::store::JournalStore;
 use crate::store::health::HealthStore;
 use crate::vault::Vault;
@@ -104,10 +105,37 @@ impl Vault {
         })
     }
 
-    /// Save one workout routine, minting an id when it is new.
+    /// The exercise an item of a routine is by its name: one of theirs, the
+    /// library's, or else one of theirs from now on.
+    fn exercise_named(&self, item: &RoutineItem) -> Result<String> {
+        let name = item.name.trim();
+        let own = self.health_settings()?.exercises;
+        if let Some(own) = own.into_iter().find(|e| e.name.trim().eq_ignore_ascii_case(name)) {
+            return Ok(own.id);
+        }
+        if let Some(known) = training::best_exercise(name) {
+            return Ok(known.id);
+        }
+        let planned = PlannedSets {
+            reps: item.reps,
+            weight_kg: item.weight_kg,
+            seconds: item.seconds.map(|s| s.round() as u32),
+            ..PlannedSets::default()
+        };
+        Ok(self.own_exercise(name, measure_of(None, &planned)))
+    }
+
+    /// Save one workout routine, minting an id when it is new. An exercise
+    /// typed by its name alone is looked up by it.
     pub fn save_training_routine(&self, routine: &TrainingRoutine) -> Result<TrainingRoutine> {
         self.writable()?;
-        let mut cleaned = cleaning_routine(routine)?;
+        let mut named = routine.clone();
+        for item in &mut named.items {
+            if item.exercise.trim().is_empty() && !item.name.trim().is_empty() {
+                item.exercise = self.exercise_named(item)?;
+            }
+        }
+        let mut cleaned = cleaning_routine(&named)?;
         if cleaned.id.is_empty() {
             cleaned.id = format!("routine:{}", uuid::Uuid::now_v7());
         }

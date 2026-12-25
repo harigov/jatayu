@@ -1937,6 +1937,37 @@ export const tasks: Task[] = [
   // One was run and matched to the workout; one is a time trial; the long run
   // has its time pinned.
   ...marathonSessions(),
+  // Today's two, gone through step by step: see `mock-sessions.ts`. Last, so
+  // that no id above them moves.
+  seedTask({
+    id: 't-sess-workout',
+    title: 'Workout A',
+    dueDate: ahead(0),
+    dueTime: '18:00:00',
+    estimateMinutes: 50,
+    origin: 'plan',
+    pins: {},
+    session: {
+      goalId: 'g-run',
+      items: [
+        { what: 'Squat', target: '5×5 @ 80 kg' },
+        { what: 'Bench press', target: '5×5 @ 60 kg' },
+        { what: 'Barbell row', target: '5×5 @ 50 kg' },
+      ],
+      activity: 'strength_training',
+    },
+  }),
+  seedTask({
+    id: 't-sess-wind',
+    title: 'Wind down',
+    dueDate: ahead(0),
+    dueTime: '21:30:00',
+    estimateMinutes: 20,
+    origin: 'plan',
+    pins: {},
+    session: { goalId: 'g-run', items: [] },
+    starts: { type: 'saved', id: 'saved-wind-down' },
+  }),
 ]
 
 export function blockAt(

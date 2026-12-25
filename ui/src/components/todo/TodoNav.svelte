@@ -5,9 +5,10 @@
   // apart from the project list: "Today" is a question about every project
   // at once, and filing something into it is not a thing you can do.
 
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { todo, type Scope } from '../../lib/todo/todo.svelte'
   import { purpose } from '../../lib/goals/purpose.svelte'
+  import { sessions } from '../../lib/sessions/sessions.svelte'
   import { targets } from '../../lib/goals/targets.svelte'
   import { describeProgress } from '../../lib/trackers/tracker'
   import { panels } from '../../lib/ui/panels.svelte'
@@ -61,6 +62,9 @@
   })
 
   const openGoals = $derived(purpose.openGoals.length)
+
+  onMount(() => void sessions.refresh())
+  const sessionsLeft = $derived(sessions.overview?.today.filter((s) => !s.done).length ?? 0)
 
   /**
    * Every goal still being pursued, one row each, in area order.
@@ -302,6 +306,17 @@
       {/if}
     </SideRow>
   {/each}
+
+  <!-- Not a query of tasks: it opens the session pane on its list. -->
+  <SideRow
+    label="Sessions"
+    count={sessionsLeft > 0 ? sessionsLeft : null}
+    onclick={() => void sessions.showList()}
+  >
+    {#snippet leading()}
+      <span class="side-icon"><Icon name="play" size={16} /></span>
+    {/snippet}
+  </SideRow>
 
   <!-- Goals sit under the four queries and above the projects, because that
        is the order of the answers they give: what is on today, what is left

@@ -122,6 +122,7 @@ line below. When a later note replaces one, say so on both lines.
 | Note                                     | What it covers                                                                                 |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | [goals-and-plans.md](goals-and-plans.md) | Goals, plans, sessions, experiments and targets as they are now                                |
+| [step-by-step-sessions.md](step-by-step-sessions.md)| A workout set by set, a wind-down, rounds of focus or any list, one step at a time, on every screen|
 | [planning.md](planning.md)               | Planning a week, month, quarter or year with the assistant                                     |
 | [overview.md](overview.md)               | The first goals and the Overview. Its roles are called areas now, and its screens have changed |
 | [karma.md](karma.md)                     | Points for each day's deeds                                                                    |

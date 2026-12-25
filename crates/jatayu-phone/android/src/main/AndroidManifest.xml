@@ -30,6 +30,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- A rest of three minutes that ends at three minutes, and an event's
+         reminder at its time (Alarms). Without it Android rings them when it
+         suits the battery, minutes late. From Android 13 it is there for apps
+         with a calendar or timers, and nobody has to turn it on. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
     <!-- The assistant calling: a ringing full-screen notification (Ringer),
          with vibration. From Android 14 the person can turn full-screen
          intents off; the call then shows as a heads-up. -->
@@ -197,6 +206,13 @@
              Only its own pending intents reach it. -->
         <receiver
             android:name="app.jatayu.phone.LiveVoiceReceiver"
+            android:exported="false" />
+
+        <!-- The buttons of a session's notification, its swipe away and the
+             alarm at the end of a rest (Sittings). Only its own pending
+             intents reach it. -->
+        <receiver
+            android:name="app.jatayu.phone.SittingReceiver"
             android:exported="false" />
 
         <!-- Shows a notification set for a time (Alarms), with the app's

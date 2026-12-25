@@ -49,6 +49,20 @@ object Alarms {
     apply(context, list)
   }
 
+  /** Wake at `at` (Unix ms): exactly when the phone allows it, else near it. */
+  fun set(manager: AlarmManager, at: Long, intent: PendingIntent) {
+    try {
+      if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) {
+        manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+      } else {
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+      }
+    } catch (e: SecurityException) {
+      Log.w(TAG, "alarms: exact alarms are not allowed, setting an inexact one", e)
+      manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+    }
+  }
+
   private fun apply(context: Context, items: List<JSONObject>) {
     val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -72,21 +86,8 @@ object Alarms {
       .filter { it.optString("id").isNotEmpty() && it.optLong("at") * 1000 > now }
       .sortedBy { it.optLong("at") }
       .take(MAX)
-    val exact = Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()
     for (item in upcoming) {
-      val id = item.optString("id")
-      val at = item.optLong("at") * 1000
-      val intent = pending(context, id, item)
-      try {
-        if (exact) {
-          manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
-        } else {
-          manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
-        }
-      } catch (e: SecurityException) {
-        Log.w(TAG, "alarms: exact alarms are not allowed, setting an inexact one", e)
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
-      }
+      set(manager, item.optLong("at") * 1000, pending(context, item.optString("id"), item))
     }
     prefs.edit().putString(KEY_ITEMS, JSONArray(upcoming).toString()).apply()
   }

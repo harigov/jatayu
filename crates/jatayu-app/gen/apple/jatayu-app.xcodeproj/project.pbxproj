@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		0CE9E2F0E1B5EBFFC7622188 /* LiveVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = B44B753720074BE899B36841 /* LiveVoice.swift */; };
+		5E551A0E00000000000000B2 /* SittingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551A0E00000000000000A2 /* SittingActivity.swift */; };
+		5E551A0E00000000000000B3 /* SittingActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551A0E00000000000000A2 /* SittingActivity.swift */; };
+		5E551A0E00000000000000B1 /* SittingWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551A0E00000000000000A1 /* SittingWidget.swift */; };
 		282ECEBBA520786DC296BFB3 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A461069B81C1587E673B6E0 /* WidgetKit.framework */; };
 		2EA4705896DA40316DF66CA3 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 52C94B57E89A1D99D68A4BE6 /* assets */; };
 		38F9BC1611580928840EFB2A /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 1804D2D648061F14F1E547BF /* libapp.a */; };
@@ -272,6 +275,8 @@
 		ADF6F4DDC5670D87EB77DB52 /* commands.rs */ = {isa = PBXFileReference; path = commands.rs; sourceTree = "<group>"; };
 		AFEB2E4361B666EA0FB53C94 /* player.rs */ = {isa = PBXFileReference; path = player.rs; sourceTree = "<group>"; };
 		B44B753720074BE899B36841 /* LiveVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveVoice.swift; sourceTree = "<group>"; };
+		5E551A0E00000000000000A2 /* SittingActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SittingActivity.swift; sourceTree = "<group>"; };
+		5E551A0E00000000000000A1 /* SittingWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SittingWidget.swift; sourceTree = "<group>"; };
 		B494326AD14CAB74D20744A7 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
 		B7B09B7AF028E9E9CE8B127B /* device_name.rs */ = {isa = PBXFileReference; path = device_name.rs; sourceTree = "<group>"; };
 		B8B1E74048CEE1BE7F99E741 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
@@ -491,6 +496,7 @@
 			children = (
 				B44B753720074BE899B36841 /* LiveVoice.swift */,
 				859AB4B5C353F35655F046C0 /* Sealed.swift */,
+				5E551A0E00000000000000A2 /* SittingActivity.swift */,
 			);
 			name = Sources;
 			path = "../../../jatayu-phone/ios/Sources";
@@ -913,6 +919,7 @@
 				3EDBEF20A4A2E5E427EE17CF /* Info.plist */,
 				C68C9B3BCC36CB666002D0FA /* JatayuLiveBundle.swift */,
 				97BDE93696E0681EAC2D4D8F /* LiveVoiceWidget.swift */,
+				5E551A0E00000000000000A1 /* SittingWidget.swift */,
 			);
 			path = JatayuLive;
 			sourceTree = "<group>";
@@ -1444,6 +1451,8 @@
 				99A988AE086FC1C248BB92FA /* JatayuLiveBundle.swift in Sources */,
 				EC239C46E423696F428BFAC8 /* LiveVoice.swift in Sources */,
 				A6F025621155CA9663C45700 /* LiveVoiceWidget.swift in Sources */,
+				5E551A0E00000000000000B3 /* SittingActivity.swift in Sources */,
+				5E551A0E00000000000000B1 /* SittingWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1452,6 +1461,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0CE9E2F0E1B5EBFFC7622188 /* LiveVoice.swift in Sources */,
+				5E551A0E00000000000000B2 /* SittingActivity.swift in Sources */,
 				B34F25526E6462743378F99D /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -46,6 +46,7 @@ pub mod health;
 pub mod library;
 pub mod notes;
 pub mod practice;
+pub mod sittings;
 pub mod tasks;
 
 use crate::id::{BlobId, TrashId};
@@ -126,6 +127,7 @@ trash_kinds! {
     PracticeTopic => "Practice topic", Practice;
     PracticeItem => "Practice card or case", Practice;
     CustomCard => "Custom card", Agent;
+    SavedSession => "Saved session", Tasks;
 }
 
 /// One thing in Recently deleted, as a list shows it. Sealed on its own,
@@ -205,6 +207,7 @@ pub enum Trashed {
     PracticeTopic(practice::TrashedPracticeTopic),
     PracticeItem(practice::TrashedPracticeItem),
     CustomCard(boards::TrashedCustomCard),
+    SavedSession(sittings::TrashedSavedSession),
 }
 
 impl Trashed {
@@ -247,6 +250,7 @@ impl Trashed {
             Trashed::PracticeTopic(_) => TrashKind::PracticeTopic,
             Trashed::PracticeItem(_) => TrashKind::PracticeItem,
             Trashed::CustomCard(_) => TrashKind::CustomCard,
+            Trashed::SavedSession(_) => TrashKind::SavedSession,
         }
     }
 
@@ -305,7 +309,8 @@ impl Trashed {
             | Trashed::Event(_)
             | Trashed::PracticeTopic(_)
             | Trashed::PracticeItem(_)
-            | Trashed::CustomCard(_) => Vec::new(),
+            | Trashed::CustomCard(_)
+            | Trashed::SavedSession(_) => Vec::new(),
         }
     }
 }

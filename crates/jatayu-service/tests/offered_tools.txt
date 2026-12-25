@@ -31,6 +31,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -322,6 +328,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -625,6 +637,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -933,6 +951,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -1225,6 +1249,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -1500,6 +1530,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -1802,6 +1838,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -2078,6 +2120,8 @@ list_projects
 list_tasks
 get_task
 list_talking_points
+list_sessions
+current_session
 list_events
 list_time_blocks
 list_calendars
@@ -2202,6 +2246,8 @@ list_projects
 list_tasks
 get_task
 list_talking_points
+list_sessions
+current_session
 list_events
 list_time_blocks
 list_calendars
@@ -2336,6 +2382,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -2613,6 +2665,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -2874,6 +2932,8 @@ list_projects
 list_tasks
 get_task
 list_talking_points
+list_sessions
+current_session
 list_events
 list_time_blocks
 list_calendars
@@ -3003,11 +3063,17 @@ update_project e6d075801243b055
 delete_project cb6372a6a316865c
 list_tasks
 get_task
-create_task a5495ec7c750e9b8
-update_task 631ccbfcd1f54ee2
+create_task 2b22996caeb5db63
+update_task a9f58710cb34f1c2
 delete_task 81254afbd5b59c9e
 add_talking_point 46a1fdfab31c1f24
 list_talking_points
+list_sessions
+current_session
+start_session 42fabab45e28e2cb
+session_step fc359fdfece854a3
+change_session 1cb9a3332ea6c116
+save_session cca6b53403628e2f
 list_events
 list_time_blocks
 create_time_block 2f5a0ad429f095ca
@@ -3048,7 +3114,7 @@ goal_progress
 set_attention 934953511c0342f5
 write_plan 0fe6e5b60f5579ef
 set_plan_facts c8bd6fd24240373e
-plan_sessions 87a00306a0a1825f
+plan_sessions ca7a6c439d5bfe6d
 review_goal c3d0a4ea6a92ddd6
 start_experiment eb3d94a443fdfd38
 experiment_numbers
@@ -3257,11 +3323,17 @@ update_project e6d075801243b055
 delete_project cb6372a6a316865c
 list_tasks
 get_task
-create_task a5495ec7c750e9b8
-update_task 631ccbfcd1f54ee2
+create_task 2b22996caeb5db63
+update_task a9f58710cb34f1c2
 delete_task 81254afbd5b59c9e
 add_talking_point 46a1fdfab31c1f24
 list_talking_points
+list_sessions
+current_session
+start_session 42fabab45e28e2cb
+session_step fc359fdfece854a3
+change_session 1cb9a3332ea6c116
+save_session cca6b53403628e2f
 list_events
 list_time_blocks
 create_time_block 2f5a0ad429f095ca
@@ -3302,7 +3374,7 @@ goal_progress
 set_attention 934953511c0342f5
 write_plan 0fe6e5b60f5579ef
 set_plan_facts c8bd6fd24240373e
-plan_sessions 87a00306a0a1825f
+plan_sessions ca7a6c439d5bfe6d
 review_goal c3d0a4ea6a92ddd6
 start_experiment eb3d94a443fdfd38
 experiment_numbers
@@ -3511,11 +3583,17 @@ update_project e6d075801243b055
 delete_project cb6372a6a316865c
 list_tasks
 get_task
-create_task a5495ec7c750e9b8
-update_task 631ccbfcd1f54ee2
+create_task 2b22996caeb5db63
+update_task a9f58710cb34f1c2
 delete_task 81254afbd5b59c9e
 add_talking_point 46a1fdfab31c1f24
 list_talking_points
+list_sessions
+current_session
+start_session 42fabab45e28e2cb
+session_step fc359fdfece854a3
+change_session 1cb9a3332ea6c116
+save_session cca6b53403628e2f
 list_events
 list_time_blocks
 create_time_block 2f5a0ad429f095ca
@@ -3556,7 +3634,7 @@ goal_progress
 set_attention 934953511c0342f5
 write_plan 0fe6e5b60f5579ef
 set_plan_facts c8bd6fd24240373e
-plan_sessions 87a00306a0a1825f
+plan_sessions ca7a6c439d5bfe6d
 review_goal c3d0a4ea6a92ddd6
 start_experiment eb3d94a443fdfd38
 experiment_numbers
@@ -3772,6 +3850,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -3940,6 +4024,8 @@ list_projects
 list_tasks
 get_task
 list_talking_points
+list_sessions
+current_session
 list_events
 list_time_blocks
 list_calendars
@@ -4027,6 +4113,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -4214,6 +4306,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -4827,6 +4925,12 @@ list_practice_cards
 add_practice_cards
 add_practice_case
 record_practice_answer
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 
 == routed: voice, the core ==
 overview
@@ -4942,7 +5046,7 @@ show_links
 read_web_page
 get_weather
 update_plan
-load_tools f734479381738236
+load_tools 9e4d73a944b12767
 
 == routed: routine, every kit ==
 overview
@@ -4990,7 +5094,7 @@ show_links
 read_web_page
 get_weather
 update_plan
-load_tools f734479381738236
+load_tools 9e4d73a944b12767
 list_accounts
 search_mail
 find_address
@@ -5221,6 +5325,12 @@ list_practice_cards
 add_practice_cards
 add_practice_case
 record_practice_answer
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 
 == routed: chat, the core and mail ==
 overview
@@ -6806,6 +6916,76 @@ add_practice_cards
 add_practice_case
 record_practice_answer
 
+== routed: chat, the core and sessions ==
+overview
+search
+list_journals
+list_entries
+get_entry
+create_entry
+update_entry
+write_own_journal
+read_own_journal
+delete_entry
+list_notes
+get_note
+list_templates
+create_note
+update_note
+delete_note
+list_projects
+create_project
+update_project
+delete_project
+list_tasks
+get_task
+create_task
+update_task
+delete_task
+list_events
+list_calendars
+create_event
+update_event
+remember
+read_memory_topic
+update_profile
+search_conversations
+read_conversation
+read_skill
+set_priority
+add_pause
+stuck_tasks
+prepare_task
+set_growth_focus
+web_search
+show_links
+read_web_page
+get_weather
+list_notices
+answer_notice
+update_plan
+offer_choices
+remember_pronunciation
+open
+search_site
+control_media
+set_volume
+desktop_setting
+lock_screen
+copy_to_clipboard
+set_timer
+list_timers
+cancel_timer
+look_at_screen
+use_computer
+load_tools
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
+
 == chat, the web off ==
 overview
 search
@@ -6839,6 +7019,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -7124,6 +7310,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -7418,6 +7610,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -7709,6 +7907,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -8010,6 +8214,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -8312,6 +8522,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -8605,6 +8821,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -8884,6 +9106,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -9125,6 +9353,12 @@ update_task
 delete_task
 add_talking_point
 list_talking_points
+list_sessions
+current_session
+start_session
+session_step
+change_session
+save_session
 list_events
 list_time_blocks
 create_time_block
@@ -9379,6 +9613,7 @@ calculate 3a4bf9521bddb1d5
 cancel_job c518005f946ca261 86c30e4dca61e1a4
 cancel_timer 016c6087ea9533c7
 categorize_transactions bf9d978c5c274e87 de7bf888f8d03077
+change_session ce6c90e1c139bf16 1cb9a3332ea6c116
 check_in_body bf810eb5d8508999 2155938c546ae694
 conclude_experiment a28c239aa2520bf3 e6b7dc7e53875fd9
 condition_status f71846c61ec6fea4
@@ -9394,9 +9629,10 @@ create_note 75ac96102bbdefe8 f5f29104a8b04bcd
 create_project 30f3e98725805376 d2868b60f4598b57
 create_routine e9f3907782f27c72 6937420083145467
 create_skill e50c1329c98dda91 8c7f0dc980b76358
-create_task d036b53187bfd8b9 a5495ec7c750e9b8
+create_task b21e4772d9054b38 2b22996caeb5db63
 create_time_block 4847d31172134d16 2f5a0ad429f095ca
 create_tracker 73751bc29d542f4f 428aa2e98d963c9c
+current_session 7f704772dd83c285
 decline_proposal de289397aee891c9 d7c48c6926e68954
 delete_entry d01be92586baab93 ac05bf4b245ade5e
 delete_event 5397f794857a17e5 81d31ef4ee491617
@@ -9488,6 +9724,7 @@ list_readings e1337693f2b9a6ff
 list_recurring 4676518603bfbfb8
 list_routines 1c22f9116ef59288
 list_runs 03f44857bc917bf9
+list_sessions af2162106b81272e
 list_shelves 66fb26e5745b7d09
 list_skills 1bfde5df099f2d53
 list_stocks 501362c766c6a489
@@ -9502,7 +9739,7 @@ list_timers 32bd53d796a7c9fd
 list_trackers 21c1dd0212209f1a
 list_up_next 65141fa33193e1a9
 list_workouts 8dc06534fbc654f7
-load_tools ad600901094bb401 f734479381738236
+load_tools a46b91c19299f307 9e4d73a944b12767
 lock_screen 1a61b665d196353c
 log_dose f4bb49d22d0e8f50 dcf52c1d00f410e6
 log_health_reading 4ecd7f4d96d2670d bffab338020fcb30
@@ -9537,7 +9774,7 @@ outreach_record 96d38dbbad704c8f
 overview 57aad025298a6e69
 people_due 3e6e7ce1b683fef8
 period_numbers 308178ae2878411e
-plan_sessions ebf7a096ae0560c0 87a00306a0a1825f
+plan_sessions 3fc771812110936f ca7a6c439d5bfe6d
 prepare_task 5947f41e77f7ea29 15a4db5542701061
 preview_mail_category 72a41d023bfb2af9
 reach_owner ce7e23fcb59d17dd
@@ -9579,6 +9816,7 @@ run_routine c2c7f9e169bede81 7496898b8c714252
 save_custom_card 1b0b4426acbaf16d 4a2a2d5e7aeb1bf9
 save_file 637c45d8276bf0fa 1fff18c08784dea9
 save_mail_category ae9abda56172db56 8d358c3a31ab8b73
+save_session 00f60e72c056a6c9 cca6b53403628e2f
 save_stock e0efdef79d76cbb5 3dce0f33873ee6b0
 save_story 4fcbd4e18b9417f2 8012975cbcaef69f
 screen_sender 4c41d168d97811e2 4e50bb20fa499051
@@ -9593,6 +9831,7 @@ search_mail 105b834fa029d29c
 search_places 4345cffeb9ac2ca2
 search_site 82cad1886c6b2291 a66eb255ba58874a
 send_draft cd94d5aa5cddac04 13d3e36e709f539d
+session_step fbd8855fcb87da69 fc359fdfece854a3
 set_attention 99e5c568863538fd 934953511c0342f5
 set_away af71cbd70392af7f
 set_brief 2e21a7069a96cd66 8ae2e365288d2979
@@ -9622,6 +9861,7 @@ start_dictation 9eb6b401e0f4830d
 start_experiment 3eaf8c92c2dee9de eb3d94a443fdfd38
 start_project c998a05005597dd2
 start_research 60a26110790cd5ff
+start_session b56875fe6b8574a9 42fabab45e28e2cb
 start_watch f1f080dbb30535f5
 stock_history c6552b7b4128560e
 stop_standing_request de45700158a53b4b
@@ -9657,7 +9897,7 @@ update_project 57ae1198000397dc e6d075801243b055
 update_reading 8d8e287084c37e3f 35900fcab09cd125
 update_routine 48f2a6e474629ba3 2347d1d7259a455c
 update_skill 02be5f32010b976e d9b632edc25d811c
-update_task 317ddea27da6284c 631ccbfcd1f54ee2
+update_task 490bd99b148a7fd9 a9f58710cb34f1c2
 update_time_block 25925187a6cc1224 d89d00f556ee9f10
 update_transactions d5a843bc61da3319 1e134572f7a9486e
 use_computer 2463496f1876cb8a

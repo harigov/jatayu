@@ -716,7 +716,11 @@ async fn exercise_history(
             query.clone()
         };
         let workouts = vault.all_workouts()?;
-        Ok(training::exercise_history(&workouts, &key, limit))
+        let found = training::exercise_history(&workouts, &key, limit);
+        Ok(match training::once_filed_as(&query, &key).filter(|_| found.is_empty()) {
+            Some(before) => training::exercise_history(&workouts, &before, limit),
+            None => found,
+        })
     })
     .await
 }

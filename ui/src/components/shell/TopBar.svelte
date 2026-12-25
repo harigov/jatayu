@@ -44,6 +44,7 @@
   import Logo from '../ui/Logo.svelte'
   import PlayerBar from '../player/PlayerBar.svelte'
   import RecordingPill from '../meetings/RecordingPill.svelte'
+  import SessionPill from '../sessions/SessionPill.svelte'
   import TopBarApp from './TopBarApp.svelte'
   import UpdatePill from './UpdatePill.svelte'
   import WindowControls from './WindowControls.svelte'
@@ -153,6 +154,7 @@
          recordings and films stands beside it for the same reason. A phone's
          are at the foot of its screen (`PhoneStrip`). -->
     {#if !phone.on}
+      <SessionPill />
       <PlayerBar />
       <ListenPlayer />
     {/if}

@@ -23,6 +23,7 @@ use jatayu_core::note::Note;
 use jatayu_core::packstore::{PackRef, run_pack_store_suite};
 use jatayu_core::phonebook::{PhoneBook, Remembered};
 use jatayu_core::search::SearchScope;
+use jatayu_core::sitting::{SavedSession, SavedStep, SessionLook};
 use jatayu_core::store::BackendRegistry;
 use jatayu_core::store::calendars::{CalendarStore, EventQuery};
 use jatayu_core::store::conformance;
@@ -453,7 +454,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 16);
+        assert_eq!(v, 17);
     }
 }
 
@@ -778,6 +779,35 @@ fn a_version_13_database_steps_up_and_gains_the_custom_cards() {
     // Opening it again is not another step.
     let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
     assert_eq!(store.custom_cards().unwrap(), [card]);
+}
+
+#[test]
+fn a_version_16_database_steps_up_and_gains_sessions_done_step_by_step() {
+    // A vault made by a build before them: every table but theirs.
+    let dir = tempfile::tempdir().unwrap();
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE sittings; DROP TABLE saved_sessions;").unwrap();
+        db.pragma_update(None, "user_version", 16i64).unwrap();
+    }
+
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    let v =
+        raw(dir.path()).pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    let mut saved = SavedSession::new(
+        "Wind down",
+        SessionLook::WindDown,
+        "2026-12-25T21:00:00Z".parse().unwrap(),
+    );
+    saved.steps = vec![SavedStep { what: "Dim the lights".into(), ..SavedStep::default() }];
+    store.put_saved_session(&saved).unwrap();
+    drop(store);
+
+    // Opening it again is not another step.
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    assert_eq!(store.saved_sessions().unwrap(), [saved]);
 }
 
 #[test]

@@ -169,6 +169,11 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     let id = notification.request.identifier
+    // A rest is over, and the app on screen says so itself.
+    if id.hasPrefix(SittingAlarm.prefix) {
+      completionHandler([])
+      return
+    }
     let now = Date()
     lock.lock()
     let again = presented[id].map { now.timeIntervalSince($0) < Self.repeatWindow } ?? false
@@ -209,6 +214,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
   /// opened when it arrived (the phone not unlocked since a restart) is opened
   /// now, and one with no address at all shows the recent notifications.
   static func tapAddress(_ request: UNNotificationRequest) -> String? {
+    // A tap on the end of a rest only opens the app, where the session is.
+    if request.identifier.hasPrefix(SittingAlarm.prefix) { return nil }
     let userInfo = request.content.userInfo
     if let url = address(in: userInfo), !url.isEmpty { return url }
     if let url = sealedAddress(in: userInfo), !url.isEmpty { return url }

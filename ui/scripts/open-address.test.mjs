@@ -17,6 +17,8 @@ const WEB = 'https://home.tailnet.ts.net:7400'
 assert.deepEqual(openedBy('/?notice=0194abc-def', BASE), { notice: '0194abc-def' })
 assert.deepEqual(openedBy('/?conversation=c_1', BASE), { conversation: 'c_1' })
 assert.deepEqual(openedBy('/?app=mail', BASE), { app: 'mail' })
+assert.deepEqual(openedBy('/?sessions=1', BASE), { sessions: true })
+assert.equal(openedBy('/?sessions=all', BASE), null)
 assert.deepEqual(openedBy('/?call=0a1b2c', BASE), { call: { id: '0a1b2c', token: null } })
 assert.deepEqual(openedBy('/?call=0a1b2c&token=s3cret-_x', BASE), {
   call: { id: '0a1b2c', token: 's3cret-_x' },

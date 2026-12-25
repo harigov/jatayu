@@ -37,7 +37,7 @@ Then choose **At least**, **At most** or **Between**, over a day, week, month, q
 
 Open the **Plan** tab and choose **Plan it with Jatayu**, or **Or write one yourself**. A plan says what you’ll do and, under **Never more than**, the limits. Editing it asks why, and earlier versions are kept.
 
-From a plan, Jatayu writes sessions: tasks for the coming days. Change a session’s time or text and Jatayu leaves yours alone.
+From a plan, Jatayu writes sessions: tasks for the coming days. **Start** beside today’s goes through it [step by step](help:sessions). Change a session’s time or text and Jatayu leaves yours alone.
 
 ## Choosing how much Jatayu helps
 

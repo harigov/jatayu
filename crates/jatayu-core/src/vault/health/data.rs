@@ -250,8 +250,13 @@ impl Vault {
             health.put_source(&connection)?;
             Ok((tally, touched, workout_range))
         })?;
-        for id in &workouts {
+        for id in &workouts.touched {
             self.wrote(RecordKind::Workout, id);
+        }
+        for (gone, kept) in &workouts.moved {
+            if let Err(error) = self.follow_merged_workout(*gone, *kept) {
+                tracing::warn!(error = %error, "following a merged workout failed");
+            }
         }
         self.wrote(RecordKind::HealthSource, source);
         if let Some((start, end)) = workout_range {
@@ -319,6 +324,7 @@ impl Vault {
                 if source.note.trim().is_empty() {
                     source.note = note.clone();
                 }
+                source.effort = source.effort.or(workout.effort);
                 source.updated_at = now;
                 health.put_workouts(std::slice::from_ref(&source))?;
                 if let Some(old) = &held
@@ -379,6 +385,11 @@ impl Vault {
         self.wrote(RecordKind::Workout, saved.id);
         if let Some(gone) = gone {
             self.wrote(RecordKind::Workout, gone);
+        }
+        if saved.id != workout.id
+            && let Err(error) = self.follow_merged_workout(workout.id, saved.id)
+        {
+            tracing::warn!(error = %error, "following a merged workout failed");
         }
         let zone = self.zone();
         let from = saved.start.to_zoned(zone.clone()).date();

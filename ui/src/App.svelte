@@ -79,6 +79,7 @@
   import { startCallsAndNotifications } from './lib/phone/calls.svelte'
   import { push } from './lib/phone/push.svelte'
   import { phoneNotify } from './lib/phone/phone-notify.svelte'
+  import { watchLockScreen } from './lib/phone/sitting-lock.svelte'
   import MailUndo from './components/mail/MailUndo.svelte'
   import ContextMenu from './components/ui/ContextMenu.svelte'
   import Tooltips from './components/ui/Tooltips.svelte'
@@ -93,6 +94,7 @@
   import PhoneNotifyOffer from './components/shell/PhoneNotifyOffer.svelte'
   import PhoneStrip from './components/player/PhoneStrip.svelte'
   import PlayerHost from './components/player/PlayerHost.svelte'
+  import SessionHost from './components/sessions/SessionHost.svelte'
   import TopBar from './components/shell/TopBar.svelte'
   import HelpButton from './components/help/HelpButton.svelte'
   import WindowControls from './components/shell/WindowControls.svelte'
@@ -160,6 +162,9 @@
   // machine, and this is what keeps a list from going stale under somebody's
   // cursor.
   live.start()
+
+  // The phone's lock screen follows the session under way.
+  watchLockScreen()
 
   if (!pinned) {
     // Put the quick actions in the menu bar, and keep them in step with the
@@ -835,6 +840,8 @@
          goes on. Only here, once the vault is open -- what it plays is files
          from it -- and gone with the lock, which stops it. -->
     <PlayerHost />
+    <!-- After the player's, so its pane is the one on top. -->
+    <SessionHost />
 
     <!-- Over everything, and outside the pane switch: the shortcut sheet is
          the window's, not any one app's. Settings used to be drawn here

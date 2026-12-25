@@ -215,8 +215,9 @@ pub(super) static TOOLS: &[Tool] = &[
                                                 },
                                                 "target": {
                                                     "type": "string",
-                                                    "description": "The target for it, e.g. \
-                                                        '5x5 @ 140 kg'.",
+                                                    "description": "For sets or a time, \
+                                                        only that: '5×5 @ 80 kg, rest 3 min', \
+                                                        '3 × 45 s', '20 min'.",
                                                 },
                                             },
                                             "required": ["what"],
@@ -256,7 +257,8 @@ pub(super) static TOOLS: &[Tool] = &[
              wrote. With replace it first removes the unpinned, open, future sessions the plan \
              wrote over the same span. Direct in a dream when the goal's attention is nudge or \
              push; each session counts as one direct schedule move. Read goal_progress first \
-             and keep sessions inside the plan's guardrails.",
+             and keep sessions inside the plan's guardrails. They can go through a session step \
+             by step in the Sessions pane: tell them that rather than reciting its sets.",
             run_plan_sessions
         )
     },

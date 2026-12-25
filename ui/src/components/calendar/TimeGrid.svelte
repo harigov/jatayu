@@ -44,6 +44,7 @@
   import { cascade } from '../../lib/calendar/week-layout'
   import { dayDropTarget, startDayMove } from '../../lib/calendar/day-move'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { blockStart } from '../../lib/calendar/start'
   import type { CalendarEvent, Proposal, TimeBlock } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import Symbol from '../ui/Symbol.svelte'
@@ -852,6 +853,21 @@
                     <span class="slotsub">{p.slot.subtitle}</span>
                   {/if}
                 {/if}
+                {#if p.slot.block?.kind === 'planned' && iso === currentDay && p.height >= TWO_LINES}
+                  {@const start = blockStart(p.slot.block)}
+                  <!-- The press stays here: on the block it would begin a drag. -->
+                  <button
+                    class="play"
+                    aria-label={start.label}
+                    onpointerdown={(e) => e.stopPropagation()}
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      start.run()
+                    }}
+                  >
+                    <Icon name="play" size={11} />
+                  </button>
+                {/if}
                 {#if p.slot.movable}<span class="handle"></span>{/if}
               </div>
             {/if}
@@ -1224,6 +1240,32 @@
   .slot.sel {
     outline: 2px solid var(--c);
     z-index: 4;
+  }
+  .play {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-pill);
+    background: var(--stage);
+    color: var(--fg);
+  }
+  .play:hover {
+    background: var(--bg-hover);
+  }
+  @container (min-width: 91px) {
+    .slot:has(> .play) > .slottitle {
+      width: calc(100% - 28px);
+    }
+  }
+  /* Room for the title first. */
+  @container (max-width: 90px) {
+    .play {
+      display: none;
+    }
   }
 
   /* What a crowded week column folds away. Sits on the right edge, over the

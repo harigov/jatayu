@@ -1135,6 +1135,27 @@ pub struct ExerciseLog {
     pub sets: Vec<WorkSet>,
     #[serde(default)]
     pub note: String,
+    /// What it was to be, when it was done from a plan. The next weight is
+    /// read off this and [`ExerciseLog::sets`]: see
+    /// [`crate::sitting::next_weight`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<ExercisePlan>,
+}
+
+/// The sets an exercise was planned to have, kept beside the ones it had.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ExercisePlan {
+    #[serde(default)]
+    pub sets: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reps: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_kg: Option<f64>,
+    /// Made lighter or shorter on the day by choice, which is not a miss.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub eased: bool,
 }
 
 /// One of the person's own exercises, for what the library lacks.
@@ -1173,6 +1194,14 @@ pub struct RoutineItem {
     pub weight_kg: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<f64>,
+    /// How long to rest after each set but the last; none is what
+    /// [`TrainingSettings::rest_seconds`] says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest_seconds: Option<u32>,
+    /// What goes on once every rep was made. None is the usual jump for a
+    /// barbell and nothing for anything else; 0 never adds any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_kg: Option<f64>,
 }
 
 /// A named workout routine: the exercises and numbers to start from.

@@ -6,6 +6,7 @@
 
   import { onMount, untrack } from 'svelte'
   import { calendar, type View } from '../../lib/calendar/calendar.svelte'
+  import { sessions } from '../../lib/sessions/sessions.svelte'
   import { dateFormat, dayHeading, formatMinutes, monthYear } from '../../lib/format'
   import { closesOnBack, details, phone } from '../../lib/phone/phone.svelte'
   import { proposals } from '../../lib/assistant/proposals.svelte'
@@ -28,6 +29,8 @@
   onMount(() => {
     void calendar.refreshReadings()
     void calendar.reloadCalendars()
+    // Which blocks and events are a saved session by name.
+    void sessions.refresh()
   })
 
   // Every pending block proposal in the window on screen -- the week grid's

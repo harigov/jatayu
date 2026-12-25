@@ -78,6 +78,7 @@ mod server_backup;
 mod session;
 mod sessions;
 mod setup;
+mod sittings;
 mod stocks;
 mod subscriptions;
 mod tasks;
@@ -360,6 +361,8 @@ struct EditLocks {
     /// A practice topic or item, changed as it is now -- see
     /// `Vault::update_practice_item`.
     practice: Mutex<()>,
+    /// A session under way -- see `Vault::act_on_sitting`.
+    sitting: Mutex<()>,
 }
 
 impl Vault {

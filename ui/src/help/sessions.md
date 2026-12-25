@@ -1,0 +1,83 @@
+---
+title: Sessions
+about: Do something step by step: a workout, a wind-down, focus rounds or a checklist.
+group: Apps
+order: 16
+related: health, tasks, calendar, goals, assistant
+words: workout, gym, sets, reps, rest timer, stopwatch, focus, pomodoro, wind down, weekly review, checklist, packing list, routine, walk me through, step by step, lock screen, live activity
+---
+
+A session is something you go through step by step. You do it, and Jatayu keeps what’s next, the clock, the count and what you did. Press **Ctrl+Shift+L** (**⌘⇧L** on a Mac) to open **Sessions**, or choose **Sessions** in the Tasks sidebar.
+
+## Starting one
+
+The pane lists what’s under way, **Today**’s sessions, your **Saved** ones and, while you have fewer than three, **Ready-made** ones: **5×5 strength**, **Focus** (4 × 25 minutes, with breaks), **Wind down**, **Weekly review** and **Leave for a trip**. Press a name to look first, then **Start**. A ready-made one is saved as you start it, so you can change it.
+
+You can also start from:
+
+- **A task**: **Start** on a goal’s session, a task with subtasks, or one with something under **Starts**. Right-click any open task for **Start**.
+- **The calendar**: **Start** on a time block, or on an event with exactly the name of something saved.
+- **A goal**: **Start** beside today’s session on the **Plan** tab.
+- **Health**: **Start** under **Saved workouts** in **Training**.
+- **Jatayu**: “Start my wind-down”, or “Walk me through repotting a plant”.
+
+## Going through it
+
+Every step ends when you say so: press **Done**, or **Ctrl+Shift+D** (**⌘⇧D**). Only a rest moves on by itself. A step with a time shows the clock, and waits for you when it runs out.
+
+In a workout, change the weight or reps before **Done**. During the rest you can **Change** the set before it, add **+30 s** or **Skip rest**. **Undo** and **Skip** are under the step.
+
+While you’re elsewhere in Jatayu, the session stays in the top bar, or in a strip above the bottom bar on a phone. The **⋯** menu in the pane has **Pause**, **Finish early**, **Throw away** and **Sound at the end**.
+
+## Changing today
+
+**Change today** makes what’s left lighter or shorter, swaps an exercise, or adds or takes out steps. You can also type how you feel, such as “slept badly”, and Jatayu suggests the change. It’s for this time only: what you saved stays as it was.
+
+A day you chose to make lighter is not a miss. Next time starts from where you were.
+
+## The next weight
+
+Jatayu works it out from your logged workouts, comparing the same sets and reps.
+
+| Last time                        | Today                              |
+| -------------------------------- | ---------------------------------- |
+| Every rep made at the weight set | A barbell goes up: 2.5 kg, or 5 lb |
+| Reps missed                      | The same again                     |
+| Missed three times in a row      | The same again, and it says so     |
+| Made lighter by choice           | The day before it counts           |
+
+The ready-made **5×5 strength** starts with an empty bar: 20 kg, or 45 lb. A lift’s plain name, such as “squat”, means the barbell one. A deadlift goes up by 5 kg, or 10 lb. A weight you change in the plan yourself is used, though it never goes up after a miss. Dumbbells and other equipment don’t go up by themselves.
+
+## On your phone’s lock screen
+
+With the phone app, the lock screen shows the exercise, weight and reps, with **Done** and the rest counting down. It works with no signal, and what you press is sent later. A step that asks something has **Answer** instead, which opens Jatayu.
+
+- **iPhone**: a Live Activity. Buttons need iOS 17.
+- **Android**: a notification that stays. Notifications have to be allowed.
+
+To show no words there, set **What notifications show** to **Only “You have a new notification”** under **Devices** in [Settings → Notifications](settings:notices). The lock screen then says only which step you’re on. For a session started on your computer, open Jatayu on the phone once. A phone’s browser has no lock screen card.
+
+## Finishing and what’s logged
+
+At the end, say how hard it was if you like, then press **Finish**. Nothing is logged until then.
+
+| You did                    | It goes to                              |
+| -------------------------- | --------------------------------------- |
+| A workout                  | [Health](help:health)                   |
+| Focus, a review, a clock   | Your [calendar](help:calendar), as time |
+| A step that asks something | Your [journal](help:journal) or tracker |
+| A task’s session           | The task is marked done                 |
+
+Subtasks are the exception: each is checked as you do it. **Throw away** logs nothing. If you press **Finish** long after the last step, the time logged still ends with that step. A session left alone for four hours ends at the last thing you pressed, and what you did is kept. Its task is marked done only if every step was.
+
+## Saving your own
+
+- In the pane, press **+** (**New session**), name it and add steps, with minutes, breaks and rounds.
+- Or type in **Walk me through…**, press **Enter**, then **Save to do again**. Your words go to your AI provider.
+- A workout is saved in [Health](help:health): finish one under **Start workout**, then press **Save for next time**. The pencil under **Saved workouts** changes it.
+
+To repeat one, open its **⋯** menu and choose **Add to tasks**. Then give that task a day and **Repeat**.
+
+## Just a clock
+
+**Just start a clock** times anything, with **Stop** when you’re done. It’s the same clock as tracking time on the calendar, so a clock started on your computer shows on your phone too. A clock is never ended for you, except by starting another.

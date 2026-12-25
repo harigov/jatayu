@@ -129,6 +129,9 @@ pub fn run() {
             // The phone's own audio player, watched before the page can load
             // anything into it. See `phone::player`.
             phone::player::start(app.handle());
+            // A session on the lock screen, and what is pressed there. See
+            // `phone::sitting`.
+            phone::sitting::start(app.handle());
             // The time the system hands out while the app is closed. See
             // `phone::background`.
             phone::background::start(app.handle());
@@ -261,6 +264,9 @@ pub fn run() {
             // A call answered on the phone's system call screen, and the last
             // call event the page may have missed. See `phone::calls`.
             phone::calls::phone_take_call,
+            // The session under way, put on the lock screen. See
+            // `phone::sitting`.
+            phone::sitting::phone_show_sitting,
             // Podcasts and recordings, played by the phone's own player. See
             // `phone::player`.
             phone::player::shell::player_order,

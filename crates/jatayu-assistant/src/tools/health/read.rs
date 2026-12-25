@@ -7,7 +7,8 @@ use jatayu_core::health::glucose as ranges;
 use jatayu_core::health::micros::MICROS;
 use jatayu_core::health::{
     BucketSize, ExerciseLog, Figure, HealthDocument, LabFlag, LabResult, Metric, MindSummary,
-    Nutrients, NutritionDay, Standing, Stat, Workout, micros, mind, nutrition, report, units,
+    Nutrients, NutritionDay, Standing, Stat, Workout, micros, mind, nutrition, report, training,
+    units,
 };
 use jatayu_core::id::MealId;
 use jatayu_core::text::one_line_ellipsized;
@@ -336,17 +337,21 @@ pub(super) fn run_training(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Val
         let query = one_line(raw);
         let key = exercise_key(&frame.settings.exercises, &query);
         let workouts = ctx.vault.all_workouts()?;
-        let mut found: Option<(&Workout, &ExerciseLog)> = None;
-        for w in &workouts {
-            for log in &w.exercises {
-                if (log.exercise == key || log.name.eq_ignore_ascii_case(&query))
-                    && found.is_none_or(|(fw, _)| w.start > fw.start)
-                {
-                    found = Some((w, log));
+        let latest = |key: &str| {
+            let mut found: Option<(&Workout, &ExerciseLog)> = None;
+            for w in &workouts {
+                for log in &w.exercises {
+                    if (log.exercise == key || log.name.eq_ignore_ascii_case(&query))
+                        && found.is_none_or(|(fw, _)| w.start > fw.start)
+                    {
+                        found = Some((w, log));
+                    }
                 }
             }
-        }
-        match found {
+            found
+        };
+        let before = || latest(&training::once_filed_as(&query, &key)?);
+        match latest(&key).or_else(before) {
             Some((w, log)) => {
                 let mut row = Map::new();
                 row.insert("name".into(), json!(log.name));

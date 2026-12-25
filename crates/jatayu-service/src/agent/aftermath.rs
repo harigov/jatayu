@@ -108,6 +108,8 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             // A session of sets. An own exercise it saved along the way is in
             // Health's settings, which a workout's reload reads again too.
             "log_sets" => Kind::Workout,
+            "start_session" | "session_step" | "change_session" => Kind::Sitting,
+            "save_session" => Kind::SavedSession,
             _ => match tool.domain {
                 tools::Domain::Journals => Kind::Entry,
                 tools::Domain::Notes => Kind::Note,
@@ -177,7 +179,38 @@ pub(super) fn written_in_turn(ran: &[Ran], site_trusted: &AtomicBool) -> Vec<(Ki
     }) {
         wrote.push((Kind::Observation, Vec::new()));
     }
+    // A step of a session may be a subtask, and finishing one leaves what came
+    // of it wherever such a thing goes. A ready-made one is kept as it starts.
+    let stepped = ran.iter().any(|r| r.call.name == "session_step" && succeeded(r));
+    let finished = ran.iter().any(|r| r.call.name == "session_step" && logged(r));
+    let started = ran.iter().any(|r| r.call.name == "start_session" && succeeded(r));
+    let mut also = |kinds: &[Kind]| {
+        for kind in kinds {
+            if !wrote.iter().any(|(have, _)| have == kind) {
+                wrote.push((*kind, Vec::new()));
+            }
+        }
+    };
+    if stepped {
+        also(&[Kind::Task]);
+    }
+    if started || finished {
+        also(&[Kind::SavedSession, Kind::Settings]);
+    }
+    if finished {
+        also(&[Kind::Workout, Kind::Block, Kind::Entry, Kind::Reading, Kind::Goal]);
+    }
     wrote
+}
+
+fn succeeded(ran: &Ran) -> bool {
+    matches!(ran.outcome, Some(Ok(_)))
+}
+
+/// Whether the call finished a session and said what it left.
+fn logged(ran: &Ran) -> bool {
+    let Some(Ok(answer)) = &ran.outcome else { return false };
+    serde_json::from_str::<serde_json::Value>(answer).is_ok_and(|v| v.get("logged").is_some())
 }
 
 // ---- what a direct call wrote ----
@@ -220,6 +253,8 @@ pub(crate) fn change_of_direct_call(name: &str) -> Option<(Kind, Op)> {
         "save_mail_category" | "delete_mail_category" => Some((Kind::Settings, Op::Updated)),
         "arrange_board" => Some((Kind::Board, Op::Updated)),
         "save_custom_card" => Some((Kind::CustomCard, Op::Updated)),
+        "start_session" | "session_step" | "change_session" => Some((Kind::Sitting, Op::Updated)),
+        "save_session" => Some((Kind::SavedSession, Op::Updated)),
         "save_stock" => Some((Kind::Stock, Op::Updated)),
         "remove_stock" => Some((Kind::Stock, Op::Deleted)),
         "mark_subscription" => Some((Kind::Subscription, Op::Updated)),

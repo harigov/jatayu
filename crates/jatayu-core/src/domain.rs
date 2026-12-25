@@ -320,6 +320,7 @@ impl TryFrom<RecordKind> for Domain {
             // The pages' tools are the assistant's own domain's, and a card of
             // somebody's own is placed on those pages.
             RecordKind::CustomCard => Ok(Domain::Agent),
+            RecordKind::Sitting | RecordKind::SavedSession => Ok(Domain::Tasks),
             // Proposed work, not a domain a tool list is offered for.
             RecordKind::Proposal => Err(()),
             // No tools read writing help yet. The feedback pass that will is

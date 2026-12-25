@@ -247,9 +247,11 @@ impl Vault {
                 .filter(|b| b.pinned)
                 .filter_map(|b| b.subject.task_id())
                 .collect();
+            let under_way = self.tasks_under_way()?;
             let old: Vec<Task> = self
                 .tasks(&TaskQuery::default())?
                 .into_iter()
+                .filter(|t| !under_way.contains(&t.id))
                 .filter(|t| t.session.as_ref().is_some_and(|s| s.goal_id == id))
                 .filter(|t| t.origin == TaskOrigin::Plan)
                 .filter(|t| t.status.is_open())

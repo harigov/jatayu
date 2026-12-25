@@ -14,8 +14,10 @@
   import { health } from '../../lib/health/health.svelte'
   import { purpose } from '../../lib/goals/purpose.svelte'
   import { todo } from '../../lib/todo/todo.svelte'
+  import { hasSteps, taskStart } from '../../lib/todo/start'
+  import { sessions } from '../../lib/sessions/sessions.svelte'
   import { activityName } from '../../lib/health/health'
-  import type { Task } from '../../lib/types'
+  import { isOpen, type Task } from '../../lib/types'
   import { openGoalPage } from '../goals/goalpage.svelte'
   import Icon from '../ui/Icon.svelte'
 
@@ -25,6 +27,11 @@
   const goal = $derived(session ? purpose.goal(session.goalId) : undefined)
   const items = $derived(session?.items ?? [])
   const done = $derived(task.status === 'done')
+  const start = $derived(
+    isOpen(task.status) && (sessions.forTask(task.id) || hasSteps(task, false))
+      ? taskStart(task)
+      : null,
+  )
   const linked = $derived(!!session?.workoutId && !session.unlinked)
   const recorded = $derived(session?.effort != null || !!session?.felt)
 
@@ -104,6 +111,15 @@
       </ul>
     {:else if session.placeholder}
       <p class="hint">Nothing planned yet. Jatayu fills this in with your next plan.</p>
+    {/if}
+
+    {#if start}
+      <div class="foot">
+        <button class="btn btn-sm btn-primary" onclick={start.run}>
+          <Icon name="play" size={12} />
+          {start.label}
+        </button>
+      </div>
     {/if}
 
     {#if linked}

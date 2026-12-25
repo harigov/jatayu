@@ -40,6 +40,8 @@ pub struct MemStore {
     /// The arranged pages of cards, or `None` before one was saved.
     boards: Mutex<Option<crate::board::Boards>>,
     custom_cards: Mutex<BTreeMap<crate::id::CustomCardId, crate::board::custom::CustomCard>>,
+    sittings: Mutex<BTreeMap<crate::id::SittingId, crate::sitting::Sitting>>,
+    saved_sessions: Mutex<BTreeMap<crate::id::SavedSessionId, crate::sitting::SavedSession>>,
     video_book: Mutex<crate::websearch::video_book::VideoBook>,
 }
 
@@ -161,6 +163,37 @@ impl JournalStore for MemStore {
         match self.custom_cards.lock().unwrap().remove(&id) {
             Some(_) => Ok(()),
             None => Err(Error::not_found("custom card", id)),
+        }
+    }
+    fn sittings(&self, open: bool) -> Result<Vec<crate::sitting::Sitting>> {
+        let mut all: Vec<_> = self.sittings.lock().unwrap().values().cloned().collect();
+        all.retain(|s| !open || s.is_open());
+        all.sort_by_key(|s| std::cmp::Reverse((s.started_at, s.id)));
+        Ok(all)
+    }
+    fn sitting(&self, id: crate::id::SittingId) -> Result<crate::sitting::Sitting> {
+        let found = self.sittings.lock().unwrap().get(&id).cloned();
+        found.ok_or_else(|| Error::not_found("session", id))
+    }
+    fn put_sitting(&self, sitting: &crate::sitting::Sitting) -> Result<()> {
+        self.sittings.lock().unwrap().insert(sitting.id, sitting.clone());
+        Ok(())
+    }
+    fn delete_sitting(&self, id: crate::id::SittingId) -> Result<()> {
+        self.sittings.lock().unwrap().remove(&id);
+        Ok(())
+    }
+    fn saved_sessions(&self) -> Result<Vec<crate::sitting::SavedSession>> {
+        Ok(self.saved_sessions.lock().unwrap().values().cloned().collect())
+    }
+    fn put_saved_session(&self, saved: &crate::sitting::SavedSession) -> Result<()> {
+        self.saved_sessions.lock().unwrap().insert(saved.id, saved.clone());
+        Ok(())
+    }
+    fn delete_saved_session(&self, id: crate::id::SavedSessionId) -> Result<()> {
+        match self.saved_sessions.lock().unwrap().remove(&id) {
+            Some(_) => Ok(()),
+            None => Err(Error::not_found("saved session", id)),
         }
     }
     fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
@@ -308,6 +341,27 @@ impl JournalStore for Handle {
     fn delete_custom_card(&self, id: crate::id::CustomCardId) -> Result<()> {
         self.0.delete_custom_card(id)
     }
+    fn sittings(&self, open: bool) -> Result<Vec<crate::sitting::Sitting>> {
+        self.0.sittings(open)
+    }
+    fn sitting(&self, id: crate::id::SittingId) -> Result<crate::sitting::Sitting> {
+        self.0.sitting(id)
+    }
+    fn put_sitting(&self, sitting: &crate::sitting::Sitting) -> Result<()> {
+        self.0.put_sitting(sitting)
+    }
+    fn delete_sitting(&self, id: crate::id::SittingId) -> Result<()> {
+        self.0.delete_sitting(id)
+    }
+    fn saved_sessions(&self) -> Result<Vec<crate::sitting::SavedSession>> {
+        self.0.saved_sessions()
+    }
+    fn put_saved_session(&self, saved: &crate::sitting::SavedSession) -> Result<()> {
+        self.0.put_saved_session(saved)
+    }
+    fn delete_saved_session(&self, id: crate::id::SavedSessionId) -> Result<()> {
+        self.0.delete_saved_session(id)
+    }
     fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
         self.0.video_book()
     }
@@ -345,6 +399,8 @@ impl StoreFactory for Arc<MemFactory> {
             blobs: Mutex::new(store.blobs.lock().unwrap().clone()),
             boards: Mutex::new(store.boards.lock().unwrap().clone()),
             custom_cards: Mutex::new(store.custom_cards.lock().unwrap().clone()),
+            sittings: Mutex::new(store.sittings.lock().unwrap().clone()),
+            saved_sessions: Mutex::new(store.saved_sessions.lock().unwrap().clone()),
             video_book: Mutex::new(store.video_book.lock().unwrap().clone()),
         });
         g.insert(ctx.root, rebound.clone());

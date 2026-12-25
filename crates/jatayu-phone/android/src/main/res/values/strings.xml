@@ -55,6 +55,23 @@
     <string name="jatayu_phone_notice_quiet_channel">Quiet notifications</string>
     <string name="jatayu_phone_notice_quiet_channel_about">Notifications that wait for you without a sound.</string>
 
+    <!-- A session done step by step, on the Lock Screen. Its words come from
+         the app; these are the channels and the buttons the app does not
+         name. -->
+    <string name="jatayu_phone_sitting_channel">Sessions</string>
+    <string name="jatayu_phone_sitting_channel_about">The step you’re on in a session, with its buttons.</string>
+    <string name="jatayu_phone_rest_channel">Rest is over</string>
+    <string name="jatayu_phone_rest_channel_about">Sounds and vibrates when a rest in a session ends.</string>
+    <string name="jatayu_phone_sitting_over">All steps done</string>
+    <string name="jatayu_phone_sitting_finish">Open Jatayu to finish</string>
+    <string name="jatayu_phone_sitting_skip">Skip</string>
+    <string name="jatayu_phone_sitting_more_rest">+30 s</string>
+    <string name="jatayu_phone_sitting_more_step">+1 min</string>
+    <plurals name="jatayu_phone_sitting_reps">
+        <item quantity="one">%d rep</item>
+        <item quantity="other">%d reps</item>
+    </plurals>
+
     <!-- The block screen. -->
     <string name="jatayu_phone_block_label">Out of time</string>
     <string name="jatayu_phone_block_limit">Limit: %1$s</string>

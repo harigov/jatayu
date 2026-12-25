@@ -23,7 +23,8 @@
 // this package: it must not import Tauri. So is `Sources/Sealed.swift`, into
 // the extension that opens sealed notifications. `Sources/LiveVoice.swift` is
 // compiled into the JatayuLive widget extension and the app target too (the
-// conversation's Live Activity), and likewise depends on no Tauri.
+// conversation's Live Activity), and likewise depends on no Tauri; so is
+// `Sources/SittingActivity.swift` (the Live Activity of a session).
 
 import PackageDescription
 

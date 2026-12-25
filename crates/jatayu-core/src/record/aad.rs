@@ -366,6 +366,20 @@ pub mod practice {
     }
 }
 
+pub mod sittings {
+    use crate::id::{SavedSessionId, SittingId};
+
+    /// The label one doing of a session is sealed under.
+    pub fn sitting_aad(id: SittingId) -> Vec<u8> {
+        format!("jatayu.sitting.v1:{id}").into_bytes()
+    }
+
+    /// The label a saved session is sealed under.
+    pub fn saved_session_aad(id: SavedSessionId) -> Vec<u8> {
+        format!("jatayu.saved_session.v1:{id}").into_bytes()
+    }
+}
+
 pub mod boards {
     use crate::id::CustomCardId;
 

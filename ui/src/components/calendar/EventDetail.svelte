@@ -26,6 +26,7 @@
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { app } from '../../lib/state.svelte'
   import { calendar } from '../../lib/calendar/calendar.svelte'
+  import { blockStart, eventStart } from '../../lib/calendar/start'
   import { errorMessage } from '../../lib/errors'
   import {
     dayHeading,
@@ -70,6 +71,7 @@
   import TrackNow from './TrackNow.svelte'
   import { settledBrief } from '../../lib/meetings/meetingbrief'
   import RepeatField from './RepeatField.svelte'
+  import type { StartButton } from '../../lib/todo/start'
   import type {
     CalendarEvent,
     CalendarId,
@@ -402,13 +404,24 @@
     'Track time on this',
   ])
 
-  /** A block of time on this computer: nothing to do first, and deleting it. */
+  /** Start, or Go on, as a pane's main button: the whole label is said. */
+  const startAction = (start: StartButton): TopBarAction => ({
+    id: 'start',
+    label: start.label,
+    word: start.label,
+    icon: 'play',
+    run: start.run,
+  })
+
+  /** A block of time on this computer: starting what was planned, and
+   *  deleting it. */
   const blockSpec = $derived.by<ActionPaneSpec | null>(() => {
     const now = block
     if (!now) return null
     return {
       // A phone's way back is in its top bar.
       back: phone.on ? undefined : { label: 'Close', run: () => (calendar.selection = null) },
+      main: now.kind === 'planned' ? startAction(blockStart(now)) : null,
       voice: askByVoice(),
       actions: [
         {
@@ -467,8 +480,11 @@
           run: () => void openExternal(joinHref(join)),
         }
       : null
+    // Only an event named exactly as a saved session or workout can be started.
+    const start = eventStart(now.title)
+    const startMain = start ? startAction(start) : null
     // What the event is opened to do, else changing it.
-    const main = joinAction ?? takeNotesAction ?? edit
+    const main = joinAction ?? startMain ?? takeNotesAction ?? edit
     const rows: (TopBarAction | false | null)[] = [
       main !== takeNotesAction && takeNotesAction,
       notes &&
@@ -515,7 +531,8 @@
             title: now.title,
           }),
       },
-      {
+      main !== startMain && startMain,
+      !start && {
         id: 'timer',
         label: 'Track time on this',
         icon: 'hourglass',
@@ -549,7 +566,9 @@
         tidyMenu([
           ...rows.filter((a) => !!a).map((a) => asMenuItem(a, app.section)),
           SEP,
-          ...eventMenu(now).filter((row) => row.kind || !EVENT_IN_PANE.has(row.label)),
+          ...eventMenu(now).filter(
+            (row) => row.kind || (!EVENT_IN_PANE.has(row.label) && row.label !== start?.label),
+          ),
         ]),
     }
   })

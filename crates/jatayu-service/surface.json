@@ -67,6 +67,31 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "SittingId"
+        },
+        {
+          "name": "acts",
+          "required": true,
+          "type": "StampedAct[]"
+        }
+      ],
+      "changes": {
+        "kind": "sitting",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "act_on_sitting",
+      "orScope": null,
+      "returns": "Sitting",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -3526,6 +3551,26 @@
         {
           "name": "id",
           "required": true,
+          "type": "SavedSessionId"
+        }
+      ],
+      "changes": {
+        "kind": "savedSession",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "delete_saved_session",
+      "orScope": null,
+      "returns": "void",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
           "type": "ScreenAppId"
         }
       ],
@@ -4240,6 +4285,23 @@
       "orScope": null,
       "returns": "InterviewDraft",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "text",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "draft_session",
+      "orScope": null,
+      "returns": "DraftedSession",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -9245,6 +9307,28 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "look",
+          "required": true,
+          "type": "SessionLook"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "new_saved_session",
+      "orScope": null,
+      "returns": "SavedSession",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -9774,6 +9858,23 @@
       "orScope": null,
       "returns": "string",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "from",
+          "required": true,
+          "type": "SittingFrom"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "preview_sitting",
+      "orScope": null,
+      "returns": "Sitting",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -12856,6 +12957,26 @@
     {
       "args": [
         {
+          "name": "session",
+          "required": true,
+          "type": "SavedSession"
+        }
+      ],
+      "changes": {
+        "kind": "savedSession",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_saved_session",
+      "orScope": null,
+      "returns": "SavedSession",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "app",
           "required": true,
           "type": "ScreenApp"
@@ -13165,6 +13286,17 @@
       "orScope": null,
       "returns": "Workout",
       "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "saved_sessions",
+      "orScope": null,
+      "returns": "SavedSession[]",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -13745,6 +13877,17 @@
       "orScope": null,
       "returns": "Recording",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "sessions_overview",
+      "orScope": null,
+      "returns": "SessionsOverview",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -14599,6 +14742,23 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "SittingId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "sitting",
+      "orScope": null,
+      "returns": "Sitting",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -14890,6 +15050,31 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "from",
+          "required": true,
+          "type": "SittingFrom"
+        },
+        {
+          "name": "change",
+          "required": false,
+          "type": "TodayChange | null"
+        }
+      ],
+      "changes": {
+        "kind": "sitting",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "start_sitting",
+      "orScope": null,
+      "returns": "Sitting",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -15136,6 +15321,33 @@
       "orScope": null,
       "returns": "ReplySuggestions",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "text",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "required": false,
+          "type": "SittingFrom | null"
+        },
+        {
+          "name": "id",
+          "required": false,
+          "type": "SittingId | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "suggest_today",
+      "orScope": null,
+      "returns": "SuggestedChange",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },

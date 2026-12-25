@@ -181,6 +181,8 @@
     "practiceItem",
     "board",
     "customCard",
+    "sitting",
+    "savedSession",
     "settings",
     "assistantBook",
     "backgroundTask",

@@ -6358,6 +6358,15 @@
               "null"
             ]
           },
+          "restSeconds": {
+            "description": "How long to rest after each set but the last; none is what\n[`TrainingSettings::rest_seconds`] says.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "seconds": {
             "format": "double",
             "type": [
@@ -6370,6 +6379,14 @@
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "stepKg": {
+            "description": "What goes on once every rep was made. None is the usual jump for a\nbarbell and nothing for anything else; 0 never adds any.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "weightKg": {
             "format": "double",
@@ -15871,6 +15888,17 @@
               "null"
             ]
           },
+          "starts": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TaskStarts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What pressing Start on it goes through, when that is a saved session\nor a saved workout. A goal's session says so itself, in its items. See\n[`crate::sitting`]."
+          },
           "status": {
             "$ref": "#/$defs/TaskStatus"
           },
@@ -15977,6 +16005,45 @@
               "accountId",
               "threadId",
               "messageId"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TaskStarts": {
+        "description": "What a task starts.",
+        "oneOf": [
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "saved",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One of Health's saved workouts, by its id there.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "workout",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
             ],
             "type": "object"
           }
@@ -19335,6 +19402,166 @@
     "title": "RoutineRun",
     "type": "object"
   },
+  "SavedSession": {
+    "$defs": {
+      "SavedStep": {
+        "description": "One step of a [`SavedSession`].",
+        "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StepAsk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "how": {
+            "description": "How it is done, in a line: \"In for 4, out for 6\".",
+            "type": "string"
+          },
+          "rest": {
+            "description": "A break: it starts and moves on by itself. Needs `seconds`.",
+            "type": "boolean"
+          },
+          "seconds": {
+            "description": "How long it is for, when it is for a time.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
+      "SessionLook": {
+        "description": "What sort of session it is: its picture and colour, and where it is logged\nwhen it is done.",
+        "oneOf": [
+          {
+            "enum": [
+              "windDown",
+              "focus",
+              "review",
+              "checklist",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "workout",
+            "description": "Sets and rests. Logged as a workout in Health.",
+            "type": "string"
+          },
+          {
+            "const": "clock",
+            "description": "A clock on something, and nothing else.",
+            "type": "string"
+          }
+        ]
+      },
+      "StepAsk": {
+        "description": "A question a step puts, and where the answer goes.",
+        "oneOf": [
+          {
+            "description": "A line or two, written in the journal when the session is finished.",
+            "properties": {
+              "to": {
+                "const": "journal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "to"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A reading for a tracker of theirs.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "to": {
+                "const": "tracker",
+                "type": "string"
+              }
+            },
+            "required": [
+              "to",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A list worth doing again. A workout is not one: the exercises and weights\nof those are Health's saved workouts ([`crate::health::TrainingRoutine`]).",
+    "properties": {
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "kit": {
+        "description": "The ready-made one it was, so that one is not offered beside it.",
+        "type": "string"
+      },
+      "lastDone": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "look": {
+        "$ref": "#/$defs/SessionLook",
+        "default": "other"
+      },
+      "name": {
+        "type": "string"
+      },
+      "rounds": {
+        "default": 1,
+        "description": "How many times the steps are gone through.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "steps": {
+        "items": {
+          "$ref": "#/$defs/SavedStep"
+        },
+        "type": "array"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "steps",
+      "createdAt",
+      "updatedAt"
+    ],
+    "title": "SavedSession",
+    "type": "object"
+  },
   "ScreenApp": {
     "$defs": {
       "SpanKind": {
@@ -19605,6 +19832,1941 @@
     "title": "ScreenTimeSettings",
     "type": "object"
   },
+  "SessionsOverview": {
+    "$defs": {
+      "Amount": {
+        "description": "What a set is, or was: whichever of these the exercise is counted in.",
+        "properties": {
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "BlockSubject": {
+        "description": "What a block of time was spent on.\n\n`Adhoc` is not a placeholder: a calendar has to hold the dentist\nappointment as well as the work, and giving it a home here means the\ncalendar does not need its own storage layer when it arrives.",
+        "oneOf": [
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "task",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "project",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Time that belongs to no task: a meeting, lunch, the commute.",
+            "properties": {
+              "type": {
+                "const": "adhoc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Did": {
+        "description": "What was done at a step, as far as it differs from what it asked for, or\nwhat was answered.",
+        "properties": {
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The answer to a [`StepAsk::Journal`].",
+            "type": "string"
+          },
+          "value": {
+            "description": "The answer to a [`StepAsk::Tracker`].",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Exercise": {
+        "description": "An exercise of a workout under way: what was planned for today, and how\ntoday has turned out against it.",
+        "properties": {
+          "eased": {
+            "description": "Lighter or fewer than planned, by choice. Such a day is not held\nagainst the next one.",
+            "type": "boolean"
+          },
+          "exercise": {
+            "description": "A library id or an own exercise's; empty when it is neither.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "measure": {
+            "$ref": "#/$defs/Measure",
+            "default": "weightReps"
+          },
+          "name": {
+            "type": "string"
+          },
+          "planned": {
+            "$ref": "#/$defs/PlannedSets",
+            "description": "What it was to be when the workout was started, before any change today."
+          },
+          "restSeconds": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Why"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the planned weight is what it is, when last time decided it."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "planned"
+        ],
+        "type": "object"
+      },
+      "Measure": {
+        "description": "How a set is measured, by default, for an exercise.",
+        "enum": [
+          "weightReps",
+          "reps",
+          "time",
+          "distanceTime"
+        ],
+        "type": "string"
+      },
+      "Outcome": {
+        "description": "How a sitting ended.",
+        "oneOf": [
+          {
+            "enum": [
+              "finished"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "closed",
+            "description": "Left alone for hours, and ended where it was left.",
+            "type": "string"
+          },
+          {
+            "const": "dropped",
+            "description": "Thrown away: nothing is logged.",
+            "type": "string"
+          }
+        ]
+      },
+      "PlannedSets": {
+        "description": "The sets of an exercise, as planned: \"5×5 @ 140 kg\", \"3 × 60 s\".",
+        "properties": {
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sets": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SavedStep": {
+        "description": "One step of a [`SavedSession`].",
+        "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StepAsk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "how": {
+            "description": "How it is done, in a line: \"In for 4, out for 6\".",
+            "type": "string"
+          },
+          "rest": {
+            "description": "A break: it starts and moves on by itself. Needs `seconds`.",
+            "type": "boolean"
+          },
+          "seconds": {
+            "description": "How long it is for, when it is for a time.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
+      "SessionLook": {
+        "description": "What sort of session it is: its picture and colour, and where it is logged\nwhen it is done.",
+        "oneOf": [
+          {
+            "enum": [
+              "windDown",
+              "focus",
+              "review",
+              "checklist",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "workout",
+            "description": "Sets and rests. Logged as a workout in Health.",
+            "type": "string"
+          },
+          {
+            "const": "clock",
+            "description": "A clock on something, and nothing else.",
+            "type": "string"
+          }
+        ]
+      },
+      "Sitting": {
+        "description": "One doing of a session. See the module docs.",
+        "properties": {
+          "answered": {
+            "description": "The steps whose answers are written down.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "blockId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StepClock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "description": "The current step. `None` once there is nothing left to do but finish.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "effort": {
+            "description": "How hard it was, 1 to 10, and a word on how it went.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "endedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entryId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exercises": {
+            "items": {
+              "$ref": "#/$defs/Exercise"
+            },
+            "type": "array"
+          },
+          "felt": {
+            "type": "string"
+          },
+          "from": {
+            "$ref": "#/$defs/SittingFrom"
+          },
+          "goalId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastAt": {
+            "description": "When something was last pressed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "look": {
+            "$ref": "#/$defs/SessionLook",
+            "default": "other"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ops": {
+            "description": "The ids of the acts it has had.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "order": {
+            "description": "The steps done or skipped, in the order they were, for Undo.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Outcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pausedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pausedSeconds": {
+            "default": 0,
+            "description": "How long it has been paused for, over every pause that has ended.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rev": {
+            "default": 0,
+            "description": "Goes up with every act. The higher of two copies is the newer.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/$defs/Step"
+            },
+            "type": "array"
+          },
+          "taskId": {
+            "description": "The task it does, marked done with it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "workoutId": {
+            "description": "What came of it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "from",
+          "steps",
+          "startedAt",
+          "lastAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "SittingFrom": {
+        "description": "What a sitting was started from.",
+        "oneOf": [
+          {
+            "description": "A task: a session of a goal's plan, one that starts something saved, one\nwith subtasks, or just a task to put a clock on.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "task",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "saved",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One of Health's saved workouts, by its id there.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "workout",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One of the ready-made lists ([`kits`]).",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "kit",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Only a clock, on a task, a project or nothing in particular. With\n`seconds` it counts down.",
+            "properties": {
+              "seconds": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "subject": {
+                "$ref": "#/$defs/BlockSubject"
+              },
+              "title": {
+                "default": "",
+                "type": "string"
+              },
+              "type": {
+                "const": "clock",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "subject"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A list written for this once: \"walk me through descaling the coffee\nmachine\".",
+            "properties": {
+              "look": {
+                "$ref": "#/$defs/SessionLook",
+                "default": "other"
+              },
+              "name": {
+                "type": "string"
+              },
+              "rounds": {
+                "default": 1,
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "steps": {
+                "items": {
+                  "$ref": "#/$defs/SavedStep"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "steps",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name",
+              "steps"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Startable": {
+        "description": "Something Start can be pressed on, with what a row says about it.",
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "eachSeconds": {
+            "description": "How long one step is, when every one is as long: \"4 × 25 min\".",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "exercises": {
+            "description": "The exercises of a workout, in order.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "from": {
+            "$ref": "#/$defs/SittingFrom"
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastDone": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "look": {
+            "$ref": "#/$defs/SessionLook"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rounds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "About how long it takes, when enough of its steps say.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sitting": {
+            "description": "The one under way that was started from this.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "description": "The steps to be done, breaks left out, once through.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "taskId": {
+            "description": "The task it does, for one of today's, and the goal that is for.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time": {
+            "description": "When it is due today, for one that is.",
+            "format": "partial-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "name",
+          "look",
+          "steps",
+          "rounds"
+        ],
+        "type": "object"
+      },
+      "Step": {
+        "description": "One step of a [`Sitting`].",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a set asks for."
+          },
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StepAsk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "description": "When it was done or skipped.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "did": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Did"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exercise": {
+            "description": "The [`Exercise`] a set, or the rest after one, belongs to.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "how": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Its number in this sitting, never used again: a step taken away today\nleaves a gap.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/$defs/StepKind",
+            "default": "do"
+          },
+          "n": {
+            "default": 1,
+            "description": "Which one this is of how many: set 3 of 5, round 2 of 4. `of` is 1 when\nthere is only the one.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "of": {
+            "default": 1,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "How long it is for, on a clock of its own.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/$defs/StepState",
+            "default": "waiting"
+          },
+          "taskId": {
+            "description": "The subtask this step stands for, checked off with it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "what"
+        ],
+        "type": "object"
+      },
+      "StepAsk": {
+        "description": "A question a step puts, and where the answer goes.",
+        "oneOf": [
+          {
+            "description": "A line or two, written in the journal when the session is finished.",
+            "properties": {
+              "to": {
+                "const": "journal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "to"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A reading for a tracker of theirs.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "to": {
+                "const": "tracker",
+                "type": "string"
+              }
+            },
+            "required": [
+              "to",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "StepClock": {
+        "description": "A clock running on the current step.",
+        "properties": {
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "The whole of it, for drawing how far along it is.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startedAt",
+          "endsAt",
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "StepKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "do",
+              "ask"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "set",
+            "description": "One set of an exercise.",
+            "type": "string"
+          },
+          {
+            "const": "rest",
+            "description": "A break. The only kind that ends by itself.",
+            "type": "string"
+          }
+        ]
+      },
+      "StepState": {
+        "enum": [
+          "waiting",
+          "done",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "Why": {
+        "description": "Why today's weight is what it is.",
+        "properties": {
+          "kind": {
+            "$ref": "#/$defs/WhyKind"
+          },
+          "lastKg": {
+            "description": "The weight last time.",
+            "format": "double",
+            "type": "number"
+          },
+          "short": {
+            "default": 0,
+            "description": "How many reps short it was, over all its sets.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "lastKg"
+        ],
+        "type": "object"
+      },
+      "WhyKind": {
+        "oneOf": [
+          {
+            "const": "up",
+            "description": "More than last time, as every rep was made.",
+            "type": "string"
+          },
+          {
+            "const": "again",
+            "description": "The same again, as some were missed.",
+            "type": "string"
+          },
+          {
+            "const": "stuck",
+            "description": "The same again, and it has been missed three times in a row.",
+            "type": "string"
+          },
+          {
+            "const": "lastTime",
+            "description": "Nothing was planned, so it is what was last lifted.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Everything the pane lists.",
+    "properties": {
+      "open": {
+        "description": "Under way, the latest begun first.",
+        "items": {
+          "$ref": "#/$defs/Sitting"
+        },
+        "type": "array"
+      },
+      "ready": {
+        "description": "The ready-made ones not among the saved.",
+        "items": {
+          "$ref": "#/$defs/Startable"
+        },
+        "type": "array"
+      },
+      "saved": {
+        "description": "Saved sessions and saved workouts, the ones lately done first.",
+        "items": {
+          "$ref": "#/$defs/Startable"
+        },
+        "type": "array"
+      },
+      "today": {
+        "items": {
+          "$ref": "#/$defs/Startable"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "open",
+      "today",
+      "saved",
+      "ready"
+    ],
+    "title": "SessionsOverview",
+    "type": "object"
+  },
+  "Sitting": {
+    "$defs": {
+      "Amount": {
+        "description": "What a set is, or was: whichever of these the exercise is counted in.",
+        "properties": {
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "BlockSubject": {
+        "description": "What a block of time was spent on.\n\n`Adhoc` is not a placeholder: a calendar has to hold the dentist\nappointment as well as the work, and giving it a home here means the\ncalendar does not need its own storage layer when it arrives.",
+        "oneOf": [
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "task",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "project",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Time that belongs to no task: a meeting, lunch, the commute.",
+            "properties": {
+              "type": {
+                "const": "adhoc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Did": {
+        "description": "What was done at a step, as far as it differs from what it asked for, or\nwhat was answered.",
+        "properties": {
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The answer to a [`StepAsk::Journal`].",
+            "type": "string"
+          },
+          "value": {
+            "description": "The answer to a [`StepAsk::Tracker`].",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Exercise": {
+        "description": "An exercise of a workout under way: what was planned for today, and how\ntoday has turned out against it.",
+        "properties": {
+          "eased": {
+            "description": "Lighter or fewer than planned, by choice. Such a day is not held\nagainst the next one.",
+            "type": "boolean"
+          },
+          "exercise": {
+            "description": "A library id or an own exercise's; empty when it is neither.",
+            "type": "string"
+          },
+          "id": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "measure": {
+            "$ref": "#/$defs/Measure",
+            "default": "weightReps"
+          },
+          "name": {
+            "type": "string"
+          },
+          "planned": {
+            "$ref": "#/$defs/PlannedSets",
+            "description": "What it was to be when the workout was started, before any change today."
+          },
+          "restSeconds": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Why"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the planned weight is what it is, when last time decided it."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "planned"
+        ],
+        "type": "object"
+      },
+      "Measure": {
+        "description": "How a set is measured, by default, for an exercise.",
+        "enum": [
+          "weightReps",
+          "reps",
+          "time",
+          "distanceTime"
+        ],
+        "type": "string"
+      },
+      "Outcome": {
+        "description": "How a sitting ended.",
+        "oneOf": [
+          {
+            "enum": [
+              "finished"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "closed",
+            "description": "Left alone for hours, and ended where it was left.",
+            "type": "string"
+          },
+          {
+            "const": "dropped",
+            "description": "Thrown away: nothing is logged.",
+            "type": "string"
+          }
+        ]
+      },
+      "PlannedSets": {
+        "description": "The sets of an exercise, as planned: \"5×5 @ 140 kg\", \"3 × 60 s\".",
+        "properties": {
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sets": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SavedStep": {
+        "description": "One step of a [`SavedSession`].",
+        "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StepAsk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "how": {
+            "description": "How it is done, in a line: \"In for 4, out for 6\".",
+            "type": "string"
+          },
+          "rest": {
+            "description": "A break: it starts and moves on by itself. Needs `seconds`.",
+            "type": "boolean"
+          },
+          "seconds": {
+            "description": "How long it is for, when it is for a time.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
+      "SessionLook": {
+        "description": "What sort of session it is: its picture and colour, and where it is logged\nwhen it is done.",
+        "oneOf": [
+          {
+            "enum": [
+              "windDown",
+              "focus",
+              "review",
+              "checklist",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "workout",
+            "description": "Sets and rests. Logged as a workout in Health.",
+            "type": "string"
+          },
+          {
+            "const": "clock",
+            "description": "A clock on something, and nothing else.",
+            "type": "string"
+          }
+        ]
+      },
+      "SittingFrom": {
+        "description": "What a sitting was started from.",
+        "oneOf": [
+          {
+            "description": "A task: a session of a goal's plan, one that starts something saved, one\nwith subtasks, or just a task to put a clock on.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "task",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "saved",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One of Health's saved workouts, by its id there.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "workout",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One of the ready-made lists ([`kits`]).",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "kit",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Only a clock, on a task, a project or nothing in particular. With\n`seconds` it counts down.",
+            "properties": {
+              "seconds": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "subject": {
+                "$ref": "#/$defs/BlockSubject"
+              },
+              "title": {
+                "default": "",
+                "type": "string"
+              },
+              "type": {
+                "const": "clock",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "subject"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A list written for this once: \"walk me through descaling the coffee\nmachine\".",
+            "properties": {
+              "look": {
+                "$ref": "#/$defs/SessionLook",
+                "default": "other"
+              },
+              "name": {
+                "type": "string"
+              },
+              "rounds": {
+                "default": 1,
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "steps": {
+                "items": {
+                  "$ref": "#/$defs/SavedStep"
+                },
+                "type": "array"
+              },
+              "type": {
+                "const": "steps",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "name",
+              "steps"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Step": {
+        "description": "One step of a [`Sitting`].",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Amount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a set asks for."
+          },
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StepAsk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "description": "When it was done or skipped.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "did": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Did"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exercise": {
+            "description": "The [`Exercise`] a set, or the rest after one, belongs to.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "how": {
+            "type": "string"
+          },
+          "id": {
+            "description": "Its number in this sitting, never used again: a step taken away today\nleaves a gap.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/$defs/StepKind",
+            "default": "do"
+          },
+          "n": {
+            "default": 1,
+            "description": "Which one this is of how many: set 3 of 5, round 2 of 4. `of` is 1 when\nthere is only the one.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "of": {
+            "default": 1,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "How long it is for, on a clock of its own.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/$defs/StepState",
+            "default": "waiting"
+          },
+          "taskId": {
+            "description": "The subtask this step stands for, checked off with it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "what"
+        ],
+        "type": "object"
+      },
+      "StepAsk": {
+        "description": "A question a step puts, and where the answer goes.",
+        "oneOf": [
+          {
+            "description": "A line or two, written in the journal when the session is finished.",
+            "properties": {
+              "to": {
+                "const": "journal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "to"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A reading for a tracker of theirs.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "to": {
+                "const": "tracker",
+                "type": "string"
+              }
+            },
+            "required": [
+              "to",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "StepClock": {
+        "description": "A clock running on the current step.",
+        "properties": {
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "The whole of it, for drawing how far along it is.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startedAt",
+          "endsAt",
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "StepKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "do",
+              "ask"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "set",
+            "description": "One set of an exercise.",
+            "type": "string"
+          },
+          {
+            "const": "rest",
+            "description": "A break. The only kind that ends by itself.",
+            "type": "string"
+          }
+        ]
+      },
+      "StepState": {
+        "enum": [
+          "waiting",
+          "done",
+          "skipped"
+        ],
+        "type": "string"
+      },
+      "Why": {
+        "description": "Why today's weight is what it is.",
+        "properties": {
+          "kind": {
+            "$ref": "#/$defs/WhyKind"
+          },
+          "lastKg": {
+            "description": "The weight last time.",
+            "format": "double",
+            "type": "number"
+          },
+          "short": {
+            "default": 0,
+            "description": "How many reps short it was, over all its sets.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "lastKg"
+        ],
+        "type": "object"
+      },
+      "WhyKind": {
+        "oneOf": [
+          {
+            "const": "up",
+            "description": "More than last time, as every rep was made.",
+            "type": "string"
+          },
+          {
+            "const": "again",
+            "description": "The same again, as some were missed.",
+            "type": "string"
+          },
+          {
+            "const": "stuck",
+            "description": "The same again, and it has been missed three times in a row.",
+            "type": "string"
+          },
+          {
+            "const": "lastTime",
+            "description": "Nothing was planned, so it is what was last lifted.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One doing of a session. See the module docs.",
+    "properties": {
+      "answered": {
+        "description": "The steps whose answers are written down.",
+        "items": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "blockId": {
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "clock": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/StepClock"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "current": {
+        "description": "The current step. `None` once there is nothing left to do but finish.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "effort": {
+        "description": "How hard it was, 1 to 10, and a word on how it went.",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "endedAt": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "entryId": {
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "exercises": {
+        "items": {
+          "$ref": "#/$defs/Exercise"
+        },
+        "type": "array"
+      },
+      "felt": {
+        "type": "string"
+      },
+      "from": {
+        "$ref": "#/$defs/SittingFrom"
+      },
+      "goalId": {
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "lastAt": {
+        "description": "When something was last pressed.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "look": {
+        "$ref": "#/$defs/SessionLook",
+        "default": "other"
+      },
+      "name": {
+        "type": "string"
+      },
+      "ops": {
+        "description": "The ids of the acts it has had.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "order": {
+        "description": "The steps done or skipped, in the order they were, for Undo.",
+        "items": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": "array"
+      },
+      "outcome": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Outcome"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "pausedAt": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "pausedSeconds": {
+        "default": 0,
+        "description": "How long it has been paused for, over every pause that has ended.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "rev": {
+        "default": 0,
+        "description": "Goes up with every act. The higher of two copies is the newer.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "startedAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "steps": {
+        "items": {
+          "$ref": "#/$defs/Step"
+        },
+        "type": "array"
+      },
+      "taskId": {
+        "description": "The task it does, marked done with it.",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "workoutId": {
+        "description": "What came of it.",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "from",
+      "steps",
+      "startedAt",
+      "lastAt",
+      "updatedAt"
+    ],
+    "title": "Sitting",
+    "type": "object"
+  },
   "Skill": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "A process the assistant was given for a certain kind of request. See the\nmodule docs' \"Skills, and progressive disclosure\".",
@@ -19662,6 +21824,488 @@
       "updatedAt"
     ],
     "title": "Skill",
+    "type": "object"
+  },
+  "StampedAct": {
+    "$defs": {
+      "Act": {
+        "description": "Something pressed.",
+        "oneOf": [
+          {
+            "description": "The step is done, as it asked unless `did` says otherwise. For a rest:\nenough of it.",
+            "properties": {
+              "did": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Did"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "step": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "const": "done",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "step": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "const": "skip",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Take back the last step done or skipped, and be on it again.",
+            "properties": {
+              "type": {
+                "const": "undo",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Correct what was done at a step already done.",
+            "properties": {
+              "did": {
+                "$ref": "#/$defs/Did"
+              },
+              "step": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "const": "fix",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "step",
+              "did"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Start the clock of a set held for a time.",
+            "properties": {
+              "step": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "const": "clock",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Do this one now. What was left is come back to at the end.",
+            "properties": {
+              "step": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "const": "jump",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "step"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Give the clock more, or with a negative number less. `step` is whose\nclock was meant: pressed on a phone with no signal, it is not for the\none running by the time it arrives.",
+            "properties": {
+              "seconds": {
+                "format": "int32",
+                "type": "integer"
+              },
+              "step": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "more",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "seconds"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "pause",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "resume",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Change what is left, for this once.",
+            "properties": {
+              "change": {
+                "$ref": "#/$defs/TodayChange"
+              },
+              "type": {
+                "const": "change",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "change"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "effort": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "felt": {
+                "type": "string"
+              },
+              "type": {
+                "const": "finish",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Throw it away. Nothing is logged.",
+            "properties": {
+              "type": {
+                "const": "drop",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Did": {
+        "description": "What was done at a step, as far as it differs from what it asked for, or\nwhat was answered.",
+        "properties": {
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "The answer to a [`StepAsk::Journal`].",
+            "type": "string"
+          },
+          "value": {
+            "description": "The answer to a [`StepAsk::Tracker`].",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Measure": {
+        "description": "How a set is measured, by default, for an exercise.",
+        "enum": [
+          "weightReps",
+          "reps",
+          "time",
+          "distanceTime"
+        ],
+        "type": "string"
+      },
+      "StepAsk": {
+        "description": "A question a step puts, and where the answer goes.",
+        "oneOf": [
+          {
+            "description": "A line or two, written in the journal when the session is finished.",
+            "properties": {
+              "to": {
+                "const": "journal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "to"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A reading for a tracker of theirs.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "to": {
+                "const": "tracker",
+                "type": "string"
+              }
+            },
+            "required": [
+              "to",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TodayChange": {
+        "description": "What is left, as it is to be. `exercises` for a workout, `steps` for\nanything else: whole lists, in order, and whatever is not in one is not\ndone today.",
+        "properties": {
+          "exercises": {
+            "items": {
+              "$ref": "#/$defs/TodayExercise"
+            },
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/$defs/TodayStep"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TodayExercise": {
+        "description": "One exercise of a [`TodayChange`].",
+        "properties": {
+          "exercise": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The [`Exercise`] it is; none for one added today.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "measure": {
+            "$ref": "#/$defs/Measure",
+            "default": "weightReps"
+          },
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "default": "",
+            "description": "For one added today, or put in the place of another.",
+            "type": "string"
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sets": {
+            "default": 0,
+            "description": "How many sets in all, those done already among them.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TodayStep": {
+        "description": "One step of a [`TodayChange`].",
+        "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StepAsk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "how": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The step it is; none for one added today.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rest": {
+            "type": "boolean"
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "what": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "An [`Act`], when it was pressed, and an id of its own so that sending it\ntwice does it once.",
+    "properties": {
+      "act": {
+        "$ref": "#/$defs/Act"
+      },
+      "at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "op": {
+        "type": "string"
+      },
+      "sitting": {
+        "description": "Which sitting it was pressed on, where a list of them is kept apart\nfrom the sitting: the queue of a phone's lock screen.",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "op",
+      "at",
+      "act"
+    ],
+    "title": "StampedAct",
     "type": "object"
   },
   "Stock": {
@@ -20915,6 +23559,45 @@
           }
         ]
       },
+      "TaskStarts": {
+        "description": "What a task starts.",
+        "oneOf": [
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "saved",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One of Health's saved workouts, by its id there.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "type": {
+                "const": "workout",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "TaskStatus": {
         "description": "Where a task is on its way to being done.\n\nA closed set rather than user-defined columns. Board columns *are* these\nstatuses, which means \"how long do things sit in Blocked\" is a question\nthat can be asked across every project at once — the whole reason for\nwanting analytics later. Per-project columns would make that\nunanswerable.",
         "oneOf": [
@@ -21156,6 +23839,17 @@
           "string",
           "null"
         ]
+      },
+      "starts": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/TaskStarts"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What pressing Start on it goes through, when that is a saved session\nor a saved workout. A goal's session says so itself, in its items. See\n[`crate::sitting`]."
       },
       "status": {
         "$ref": "#/$defs/TaskStatus"
@@ -23561,12 +26255,54 @@
             "default": "",
             "type": "string"
           },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ExercisePlan"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it was to be, when it was done from a plan. The next weight is\nread off this and [`ExerciseLog::sets`]: see\n[`crate::sitting::next_weight`]."
+          },
           "sets": {
             "default": [],
             "items": {
               "$ref": "#/$defs/WorkSet"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ExercisePlan": {
+        "description": "The sets an exercise was planned to have, kept beside the ones it had.",
+        "properties": {
+          "eased": {
+            "description": "Made lighter or shorter on the day by choice, which is not a miss.",
+            "type": "boolean"
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sets": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "type": "object"

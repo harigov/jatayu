@@ -22,6 +22,7 @@ pub mod observations;
 pub mod practice;
 pub mod purpose;
 pub mod screentime;
+pub mod sessions;
 pub mod tasks;
 pub mod templates;
 pub mod trackers;

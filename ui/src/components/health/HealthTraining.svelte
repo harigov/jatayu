@@ -13,6 +13,8 @@
   // on screen until dismissed.
 
   import { health } from '../../lib/health/health.svelte'
+  import { sessions as running } from '../../lib/sessions/sessions.svelte'
+  import { startButton } from '../../lib/todo/start'
   import {
     MUSCLES,
     muscleName,
@@ -29,9 +31,10 @@
     plural,
     relativeTime,
   } from '../../lib/format'
-  import type { Freshness, PersonalRecord, TrainingLoad } from '../../lib/types'
+  import type { Freshness, PersonalRecord, TrainingLoad, TrainingRoutine } from '../../lib/types'
   import HealthBody from './HealthBody.svelte'
   import HealthLoadChart from './HealthLoadChart.svelte'
+  import HealthWorkoutEditor from './HealthWorkoutEditor.svelte'
   import HealthWorkoutLogger from './HealthWorkoutLogger.svelte'
   import HealthWorkoutSummary from './HealthWorkoutSummary.svelte'
   import InfoTip from '../ui/InfoTip.svelte'
@@ -47,6 +50,8 @@
     settings?.training ?? { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
   )
   const sessions = $derived(health.trainingSessions)
+  /** The saved workout open in its editor. */
+  let editing = $state<TrainingRoutine | null>(null)
 
   const open = $derived(openSession(sessions, new Date()))
   const openLast = $derived(open ? sessionLastSetAt(open) : null)
@@ -295,11 +300,13 @@
           <h2 class="eyebrow" id="ht-routines">Saved workouts</h2>
           <ul class="routines">
             {#each settings.routines as routine (routine.id)}
+              {@const start = startButton(
+                { type: 'workout', id: routine.id },
+                running.open.find((s) => s.from.type === 'workout' && s.from.id === routine.id) ??
+                  null,
+              )}
               <li>
-                <button
-                  class="routine-row"
-                  onclick={() => void health.startSessionFromRoutine(routine)}
-                >
+                <button class="routine-row" onclick={start.run}>
                   <span class="routine-what">
                     <span class="routine-name">{routine.name}</span>
                     <span class="routine-note">
@@ -310,8 +317,14 @@
                       )}
                     </span>
                   </span>
-                  <span class="routine-start">Start</span>
+                  <span class="routine-start">{start.label}</span>
                 </button>
+                <IconButton
+                  icon="pencil"
+                  size="small"
+                  label="Edit saved workout {routine.name}"
+                  onclick={() => (editing = routine)}
+                />
                 <IconButton
                   icon="trash"
                   size="small"
@@ -332,6 +345,10 @@
   <HealthWorkoutLogger />
 {:else if health.sessionSummary}
   <HealthWorkoutSummary workout={health.sessionSummary} />
+{/if}
+
+{#if editing}
+  <HealthWorkoutEditor routine={editing} onclose={() => (editing = null)} />
 {/if}
 
 <style>

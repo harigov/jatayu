@@ -33,7 +33,7 @@ stubBrowser({
 })
 
 const {
-  modules: [calendarModule, stateModule, apiModule, timeModule],
+  modules: [calendarModule, stateModule, apiModule, timeModule, sessionsModule],
   close,
 } = await load(
   [
@@ -41,10 +41,12 @@ const {
     '/src/lib/state.svelte.ts',
     '/src/lib/api.ts',
     '/src/lib/time.ts',
+    '/src/lib/sessions/sessions.svelte.ts',
   ],
   { svelte: true },
 )
 const { offsetInDay } = timeModule
+const { sessions } = sessionsModule
 const { calendar } = calendarModule
 const { app } = stateModule
 const { api } = apiModule
@@ -706,15 +708,12 @@ const lengthOf = (e) => (Date.parse(e.end) - Date.parse(e.start)) / 60_000
 {
   // A hidden calendar still draws the live timer and counts its minutes in
   // the day header, so the header and the grid agree.
-  const saved = calendar.timer
-  const now = Date.now()
-  calendar.timer = {
-    since: new Date(now - 10 * 60_000).toISOString(),
-    subject: { type: 'adhoc' },
-    title: 'tracking while hidden',
-  }
-  calendar.now = now
-  calendar.tick = now
+  await calendar.startTimer({ type: 'adhoc' }, 'tracking while hidden')
+  // The read that starting set off would move the clock back to now.
+  await sessions.refresh()
+  const later = Date.parse(calendar.timer.since) + 10 * 60_000
+  sessions.nowMs = later
+  calendar.tick = later
   calendar.setThisComputerVisible(false)
   assert.equal(calendar.runningMinutes, 10)
   assert.equal(calendar.minutesOn(localToday), 10, 'the running timer still counts in the header')
@@ -722,7 +721,8 @@ const lengthOf = (e) => (Date.parse(e.end) - Date.parse(e.start)) / 60_000
     calendar.slotsOn(localToday).some((s) => s.live),
     'and the live slot is still drawn',
   )
-  calendar.timer = saved
+  await calendar.stopTimer()
+  assert.equal(calendar.timer, null)
   calendar.setThisComputerVisible(true)
 }
 

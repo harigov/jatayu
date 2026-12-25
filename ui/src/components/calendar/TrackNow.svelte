@@ -4,10 +4,8 @@
   // One line while something runs -- under the calendar's title, or in its
   // right-hand pane -- and, at the head of the list of what is not scheduled,
   // the way to start: the answer to the question the whole planned/actual
-  // split exists for. Pressing
-  // start writes an *actual* time block that begins now; pressing stop puts
-  // an end on it. Two writes for a two-hour session, because between them
-  // the length is drawn from the wall clock rather than from storage.
+  // split exists for. It is the same clock the session pane shows, and
+  // stopping it writes the block of time.
   //
   // What it offers to track, in order of how likely it is to be right:
   //
@@ -17,6 +15,7 @@
   //   4. anything at all, as a note to yourself
 
   import { calendar } from '../../lib/calendar/calendar.svelte'
+  import { clockWords } from '../../lib/sessions/sessions'
   import { formatMinutes, timeOfDay } from '../../lib/format'
   import { minutesOfDay, todayIso } from '../../lib/time'
   import Icon from '../ui/Icon.svelte'
@@ -64,19 +63,6 @@
     await calendar.startTimer({ type: 'adhoc' }, title)
   }
 
-  /** Elapsed time, as a clock rather than a phrase: it is changing. */
-  const elapsed = $derived.by(() => {
-    const timer = running
-    if (!timer) return '0:00'
-    const secs = Math.max(0, Math.floor((calendar.now - Date.parse(timer.since)) / 1000))
-    const h = Math.floor(secs / 3600)
-    const m = Math.floor((secs % 3600) / 60)
-    const s = secs % 60
-    return h > 0
-      ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-      : `${m}:${String(s).padStart(2, '0')}`
-  })
-
   /** When it started, so "since 14:05" can be shown. */
   const startedAt = $derived.by(() => {
     const timer = running
@@ -98,7 +84,7 @@
         <span class="pulse" aria-hidden="true"></span>
         <span class="title">{running.title || calendar.titleOfSubject(running.subject)}</span>
         <span aria-hidden="true">·</span>
-        <span class="elapsed">{elapsed}</span>
+        <span class="elapsed">{clockWords(calendar.runningSeconds)}</span>
         <span aria-hidden="true">·</span>
         <button
           class="btn btn-sm stop"

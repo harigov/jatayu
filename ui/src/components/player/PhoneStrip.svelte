@@ -10,11 +10,16 @@
   while what is playing is open on the screen with its own play and pause
   there: two of them stood one over the other. Not under the assistant, which
   covers the page and its buttons.
+
+  A session under way has the strip instead, with a pause button for what is
+  playing (`SessionStrip`).
 -->
 <script lang="ts">
   import { agent } from '../../lib/assistant/agent.svelte'
   import { listening } from '../../lib/player/listen.svelte'
   import { player } from '../../lib/player/player.svelte'
+  import { sessions } from '../../lib/sessions/sessions.svelte'
+  import SessionStrip from '../sessions/SessionStrip.svelte'
   import ListenPlayer from './ListenPlayer.svelte'
   import { onScreen } from './on-screen.svelte'
   import PlayerBar from './PlayerBar.svelte'
@@ -27,15 +32,23 @@
   )
   const shown = $derived(!player.expanded && !onScreen.tools && (reading || (loaded && !doubled)))
 
+  const session = $derived(sessions.expanded || onScreen.tools ? null : sessions.front)
+
   $effect(() => {
-    document.documentElement.toggleAttribute('data-player', shown)
+    document.documentElement.toggleAttribute('data-player', shown || !!session)
     return () => document.documentElement.removeAttribute('data-player')
   })
 </script>
 
-{#if shown}
+{#if shown || session}
   <div class="strip">
-    {#if reading}<ListenPlayer />{:else}<PlayerBar />{/if}
+    {#if session}
+      <SessionStrip sitting={session} />
+    {:else if reading}
+      <ListenPlayer />
+    {:else}
+      <PlayerBar />
+    {/if}
   </div>
 {/if}
 

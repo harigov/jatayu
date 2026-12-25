@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 16;
+pub const SCHEMA_VERSION: i64 = 17;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -52,6 +52,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (14, custom_cards(d)),
         (15, video_book(d)),
         (16, phone_book(d)),
+        (17, sittings(d)),
     ]
 }
 
@@ -464,6 +465,32 @@ fn phone_book(d: Dialect) -> Vec<String> {
              data        {blob} NOT NULL
          )"
     )]
+}
+
+/// Version 17: sessions gone through step by step --
+/// `jatayu_core::sitting::Sitting` -- and the ones saved to be done again.
+/// When one began and whether it is under way are in the clear, to find the one
+/// that is without opening the rest.
+fn sittings(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS sittings (
+                 id         TEXT PRIMARY KEY NOT NULL,
+                 started_us {int} NOT NULL,
+                 open       {int} NOT NULL,
+                 data       {blob} NOT NULL
+             )"
+        ),
+        "CREATE INDEX IF NOT EXISTS idx_sittings_open ON sittings (open, started_us)".to_string(),
+        format!(
+            "CREATE TABLE IF NOT EXISTS saved_sessions (
+                 id         TEXT PRIMARY KEY NOT NULL,
+                 created_us {int} NOT NULL,
+                 data       {blob} NOT NULL
+             )"
+        ),
+    ]
 }
 
 /// The journal domain.

@@ -48,7 +48,8 @@
 //! the contacts, `badge` the icon's number,
 //! `notify_shell` the notifications' commands and their registration with the
 //! computer, `calls` answering and ending the calls that ring the phone
-//! natively, `keyboard` the phone's keyboard kept connected to the computer,
+//! natively, `sitting` a session under way on the lock screen, `keyboard` the
+//! phone's keyboard kept connected to the computer,
 //! `native` the one way every call reaches the plugin, and
 //! `platform` what this phone is called and says on each system
 //! (`platform/android.rs`, `platform/ios.rs`).
@@ -96,6 +97,8 @@ pub(crate) mod pages;
 mod platform;
 #[cfg(mobile)]
 pub(crate) mod reader;
+#[cfg(mobile)]
+pub(crate) mod sitting;
 #[cfg(mobile)]
 pub(crate) mod sync;
 

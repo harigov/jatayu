@@ -17,6 +17,8 @@ export interface Opened {
   call?: { id: string; token: string | null }
   conversation?: string
   notice?: string
+  /** The session under way, or the list of them. */
+  sessions?: true
   /** A page of Settings, and the tab of it to show first. */
   settings?: { tab: SettingsTab; part: string | null }
   /** An app to show, by its section id -- for the caller to know or not. */
@@ -68,6 +70,7 @@ export function openedBy(address: string, base: string): Opened | null {
   if (conversation && ID.test(conversation)) return { conversation }
   const notice = params.get('notice')
   if (notice && ID.test(notice)) return { notice }
+  if (params.get('sessions') === '1') return { sessions: true }
   const tab = SETTINGS_TABS.find((t) => t === params.get('settings'))
   if (tab) {
     const part = params.get('part')
@@ -238,6 +241,7 @@ const PARAMETERS = [
   'token',
   'conversation',
   'notice',
+  'sessions',
   'settings',
   'part',
   'app',
@@ -255,5 +259,7 @@ export function withoutOpening(search: string): string {
 /** Whether a page's address carries something to open. */
 export function hasOpening(search: string): boolean {
   const params = new URLSearchParams(search)
-  return ['call', 'conversation', 'notice', 'settings', 'app'].some((key) => params.has(key))
+  return ['call', 'conversation', 'notice', 'sessions', 'settings', 'app'].some((key) =>
+    params.has(key),
+  )
 }

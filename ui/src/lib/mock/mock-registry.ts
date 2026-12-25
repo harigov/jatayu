@@ -35,6 +35,7 @@ import { MOCK_PUSH_COMMANDS, MOCK_PUSH_SHELL_COMMANDS, mockPush } from './mock-p
 import { MOCK_SPEAKING_COMMANDS, mockSpeaking } from './mock-speaking'
 import { MOCK_TRASH_COMMANDS, mockTrash } from './mock-trash'
 import { MOCK_SERVER_COMMANDS, MOCK_SERVER_SHELL_COMMANDS, mockServer } from './mock-server'
+import { MOCK_SESSION_COMMANDS, mockSessions } from './mock-sessions'
 import { MOCK_SETUP_COMMANDS, MOCK_SETUP_SHELL_COMMANDS, mockSetup } from './mock-setup'
 import {
   MOCK_SCREENTIME_COMMANDS,
@@ -110,6 +111,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_SETUP_COMMANDS, MOCK_SETUP_SHELL_COMMANDS, mockSetup),
   domain(MOCK_MONEY_COMMANDS, NONE, mockMoney),
   domain(MOCK_PRACTICE_COMMANDS, NONE, mockPractice),
+  domain(MOCK_SESSION_COMMANDS, NONE, mockSessions),
   domain(MOCK_SCREENTIME_COMMANDS, MOCK_SCREENTIME_SHELL_COMMANDS, mockScreenTime),
   domain(MOCK_HEALTH_COMMANDS, MOCK_HEALTH_SHELL_COMMANDS, mockHealth),
   domain(NONE, MOCK_ADMIN_SHELL_COMMANDS, mockAdmin),

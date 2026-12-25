@@ -46,6 +46,7 @@ mod purpose;
 mod routines;
 mod screentime;
 mod secrets;
+mod sittings;
 mod tasks;
 mod trackers;
 mod trash;
@@ -71,6 +72,7 @@ pub use purpose::run_purpose_suite;
 pub use routines::run_routine_suite;
 pub use screentime::run_screen_time_suite;
 pub use secrets::run_secret_suite;
+pub use sittings::sittings_round_trip;
 pub use tasks::run_task_suite;
 pub use trackers::run_tracker_suite;
 pub use trash::run_trash_suite;
@@ -125,6 +127,7 @@ pub fn run_all(store: &dyn JournalStore) {
     boards::boards_round_trip(store);
     boards::custom_cards_round_trip(store);
     boards::video_book_round_trips(store);
+    sittings::sittings_round_trip(store);
 
     // The task domain is optional. A backend that has one must implement all
     // of it, so this is run whenever `tasks()` answers, and skipped -- with a

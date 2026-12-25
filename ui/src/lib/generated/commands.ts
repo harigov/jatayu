@@ -118,6 +118,7 @@ import type {
   Draft,
   DraftCheckReport,
   DraftId,
+  DraftedSession,
   DueDose,
   EditableEvent,
   EloquenceCheckView,
@@ -429,6 +430,8 @@ import type {
   RuleAlert,
   RunQuery,
   SamplePoint,
+  SavedSession,
+  SavedSessionId,
   ScanReport,
   ScheduledSend,
   ScreenApp,
@@ -453,8 +456,13 @@ import type {
   SeriesQuery,
   SeriesResult,
   SeriesScope,
+  SessionLook,
+  SessionsOverview,
   SetupProgress,
   SignInFields,
+  Sitting,
+  SittingFrom,
+  SittingId,
   Skill,
   SkillId,
   SleepNight,
@@ -463,6 +471,7 @@ import type {
   SourceInfo,
   SourcePref,
   SourceSummary,
+  StampedAct,
   StandingRequest,
   Stock,
   StockId,
@@ -474,6 +483,7 @@ import type {
   StoryQuery,
   SubscriptionReport,
   SubscriptionVerdict,
+  SuggestedChange,
   SupplementLabel,
   Surface,
   SymbolMatch,
@@ -498,6 +508,7 @@ import type {
   ThreadSummary,
   TidyRunView,
   TimeBlock,
+  TodayChange,
   ToolInfo,
   ToolPolicy,
   Track,
@@ -561,6 +572,7 @@ export interface Commands {
     result: Proposal
   }
   accountPresets: { args: Record<string, never>; result: MailProviderInfo[] }
+  actOnSitting: { args: { id: SittingId; acts: StampedAct[] }; result: Sitting }
   activeRecording: { args: Record<string, never>; result: Recording | null }
   addAppPhone: {
     args: {
@@ -877,6 +889,7 @@ export interface Commands {
   deleteRecording: { args: { id: RecordingId }; result: void }
   deleteRoutine: { args: { id: RoutineId }; result: void }
   deleteRun: { args: { id: RoutineRunId }; result: void }
+  deleteSavedSession: { args: { id: SavedSessionId }; result: void }
   deleteScreenApp: { args: { id: ScreenAppId }; result: void }
   deleteScreenCategory: { args: { id: ScreenCategoryId }; result: void }
   deleteScreenTime: { args: { from: string; to: string }; result: number }
@@ -918,6 +931,7 @@ export interface Commands {
   downloadSpeechModel: { args: { id: string }; result: void }
   downloadVoiceModel: { args: { id: string }; result: void }
   draftInterview: { args: { answers: InterviewAnswers }; result: InterviewDraft }
+  draftSession: { args: { text: string }; result: DraftedSession }
   draftWithAi: {
     args: {
       account: AccountId
@@ -1346,6 +1360,7 @@ export interface Commands {
   newPracticeTopic: { args: Record<string, never>; result: PracticeTopic }
   newProject: { args: { name: string }; result: Project }
   newRoutine: { args: Record<string, never>; result: Routine }
+  newSavedSession: { args: { name: string; look: SessionLook }; result: SavedSession }
   newSkill: { args: Record<string, never>; result: Skill }
   newTask: {
     args: { projectId?: ProjectId | null; parentId?: TaskId | null; status?: TaskStatus | null }
@@ -1392,6 +1407,7 @@ export interface Commands {
     result: ImportPreview
   }
   previewMeetingTemplate: { args: { body: string }; result: string }
+  previewSitting: { args: { from: SittingFrom }; result: Sitting }
   pricesSetup: { args: Record<string, never>; result: PricesSetup }
   profile: { args: Record<string, never>; result: Profile }
   pushPublicKey: { args: Record<string, never>; result: string }
@@ -1611,6 +1627,7 @@ export interface Commands {
   saveReading: { args: { reading: Reading }; result: void }
   saveResultsContact: { args: { contact: string }; result: string }
   saveRoutine: { args: { routine: Routine }; result: Routine }
+  saveSavedSession: { args: { session: SavedSession }; result: SavedSession }
   saveScreenApp: { args: { app: ScreenApp }; result: void }
   saveScreenCategory: { args: { category: ScreenCategory }; result: void }
   saveScreenTimeSettings: { args: { settings: ScreenTimeSettings }; result: void }
@@ -1629,6 +1646,7 @@ export interface Commands {
     result: WebSearchInfo
   }
   saveWorkout: { args: { workout: Workout }; result: Workout }
+  savedSessions: { args: Record<string, never>; result: SavedSession[] }
   sayInPracticeCase: { args: { id: PracticeItemId; text: string }; result: PracticeItem }
   scheduledSends: { args: { account?: AccountId | null }; result: ScheduledSend[] }
   scoreEloquence: { args: { noteId: NoteId }; result: MeetingSpeaking }
@@ -1696,6 +1714,7 @@ export interface Commands {
   }
   senderMail: { args: { senders: SenderRef[] }; result: SenderMail[] }
   separateRecording: { args: { id: RecordingId; title?: string | null }; result: Recording }
+  sessionsOverview: { args: Record<string, never>; result: SessionsOverview }
   setAgentAccess: {
     args: { id: AccountId; caller: AgentCallerKind; access: AgentMailAccess }
     result: void
@@ -1767,6 +1786,7 @@ export interface Commands {
   setupProgress: { args: Record<string, never>; result: SetupProgress | null }
   shrinkCover: { args: { blob: string }; result: string }
   signOutConnection: { args: { id: ConnectionId }; result: ConnectionView }
+  sitting: { args: { id: SittingId }; result: Sitting }
   skillLibrary: { args: Record<string, never>; result: LibrarySkillEntry[] }
   snooze: { args: { threads: ThreadId[]; until: string }; result: Op[] }
   sortCounts: { args: { mailbox: MailboxId }; result: CategoryTabCount[] }
@@ -1787,6 +1807,7 @@ export interface Commands {
     args: { question: string; brief?: string; conversationId?: ConversationId | null }
     result: Job
   }
+  startSitting: { args: { from: SittingFrom; change?: TodayChange | null }; result: Sitting }
   status: { args: Record<string, never>; result: VaultStatus }
   stockHistory: { args: { id: StockId; days: number }; result: DayPrice[] }
   stocks: { args: Record<string, never>; result: Portfolio }
@@ -1800,6 +1821,10 @@ export interface Commands {
   suggestGoalArea: { args: { title: string; notes?: string }; result: AreaSuggestion }
   suggestNewsCategories: { args: { ids: NewsSourceId[] }; result: NewsCategorySuggestion[] }
   suggestReplies: { args: { id: ThreadId }; result: ReplySuggestions }
+  suggestToday: {
+    args: { text: string; from?: SittingFrom | null; id?: SittingId | null }
+    result: SuggestedChange
+  }
   summarizeStory: { args: { id: StoryId }; result: void }
   summarizeThread: { args: { id: ThreadId }; result: ThreadSummary }
   syncAccount: { args: { id: AccountId }; result: void }
@@ -1894,6 +1919,7 @@ export const COMMAND_NAMES = {
   acceptDocumentLabs: 'accept_document_labs',
   acceptProposal: 'accept_proposal',
   accountPresets: 'account_presets',
+  actOnSitting: 'act_on_sitting',
   activeRecording: 'active_recording',
   addAppPhone: 'add_app_phone',
   addConnection: 'add_connection',
@@ -2049,6 +2075,7 @@ export const COMMAND_NAMES = {
   deleteRecording: 'delete_recording',
   deleteRoutine: 'delete_routine',
   deleteRun: 'delete_run',
+  deleteSavedSession: 'delete_saved_session',
   deleteScreenApp: 'delete_screen_app',
   deleteScreenCategory: 'delete_screen_category',
   deleteScreenTime: 'delete_screen_time',
@@ -2084,6 +2111,7 @@ export const COMMAND_NAMES = {
   downloadSpeechModel: 'download_speech_model',
   downloadVoiceModel: 'download_voice_model',
   draftInterview: 'draft_interview',
+  draftSession: 'draft_session',
   draftWithAi: 'draft_with_ai',
   drawCustomCard: 'draw_custom_card',
   editThreadDraft: 'edit_thread_draft',
@@ -2349,6 +2377,7 @@ export const COMMAND_NAMES = {
   newPracticeTopic: 'new_practice_topic',
   newProject: 'new_project',
   newRoutine: 'new_routine',
+  newSavedSession: 'new_saved_session',
   newSkill: 'new_skill',
   newTask: 'new_task',
   newTemplate: 'new_template',
@@ -2380,6 +2409,7 @@ export const COMMAND_NAMES = {
   previewCategory: 'preview_category',
   previewImport: 'preview_import',
   previewMeetingTemplate: 'preview_meeting_template',
+  previewSitting: 'preview_sitting',
   pricesSetup: 'prices_setup',
   profile: 'profile',
   pushPublicKey: 'push_public_key',
@@ -2528,6 +2558,7 @@ export const COMMAND_NAMES = {
   saveReading: 'save_reading',
   saveResultsContact: 'save_results_contact',
   saveRoutine: 'save_routine',
+  saveSavedSession: 'save_saved_session',
   saveScreenApp: 'save_screen_app',
   saveScreenCategory: 'save_screen_category',
   saveScreenTimeSettings: 'save_screen_time_settings',
@@ -2543,6 +2574,7 @@ export const COMMAND_NAMES = {
   saveVoiceLearning: 'save_voice_learning',
   saveWebSearch: 'save_web_search',
   saveWorkout: 'save_workout',
+  savedSessions: 'saved_sessions',
   sayInPracticeCase: 'say_in_practice_case',
   scheduledSends: 'scheduled_sends',
   scoreEloquence: 'score_eloquence',
@@ -2569,6 +2601,7 @@ export const COMMAND_NAMES = {
   sendMessage: 'send_message',
   senderMail: 'sender_mail',
   separateRecording: 'separate_recording',
+  sessionsOverview: 'sessions_overview',
   setAgentAccess: 'set_agent_access',
   setAutoLock: 'set_auto_lock',
   setAutomaticRemoteImages: 'set_automatic_remote_images',
@@ -2603,6 +2636,7 @@ export const COMMAND_NAMES = {
   setupProgress: 'setup_progress',
   shrinkCover: 'shrink_cover',
   signOutConnection: 'sign_out_connection',
+  sitting: 'sitting',
   skillLibrary: 'skill_library',
   snooze: 'snooze',
   sortCounts: 'sort_counts',
@@ -2617,6 +2651,7 @@ export const COMMAND_NAMES = {
   startExport: 'start_export',
   startImport: 'start_import',
   startResearch: 'start_research',
+  startSitting: 'start_sitting',
   status: 'status',
   stockHistory: 'stock_history',
   stocks: 'stocks',
@@ -2630,6 +2665,7 @@ export const COMMAND_NAMES = {
   suggestGoalArea: 'suggest_goal_area',
   suggestNewsCategories: 'suggest_news_categories',
   suggestReplies: 'suggest_replies',
+  suggestToday: 'suggest_today',
   summarizeStory: 'summarize_story',
   summarizeThread: 'summarize_thread',
   syncAccount: 'sync_account',
@@ -2722,6 +2758,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'accept_document_labs',
   'accept_proposal',
   'account_presets',
+  'act_on_sitting',
   'active_recording',
   'add_app_phone',
   'add_connection',
@@ -2877,6 +2914,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_recording',
   'delete_routine',
   'delete_run',
+  'delete_saved_session',
   'delete_screen_app',
   'delete_screen_category',
   'delete_screen_time',
@@ -2912,6 +2950,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'download_speech_model',
   'download_voice_model',
   'draft_interview',
+  'draft_session',
   'draft_with_ai',
   'draw_custom_card',
   'edit_thread_draft',
@@ -3177,6 +3216,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'new_practice_topic',
   'new_project',
   'new_routine',
+  'new_saved_session',
   'new_skill',
   'new_task',
   'new_template',
@@ -3208,6 +3248,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'preview_category',
   'preview_import',
   'preview_meeting_template',
+  'preview_sitting',
   'prices_setup',
   'profile',
   'push_public_key',
@@ -3356,6 +3397,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_reading',
   'save_results_contact',
   'save_routine',
+  'save_saved_session',
   'save_screen_app',
   'save_screen_category',
   'save_screen_time_settings',
@@ -3371,6 +3413,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_voice_learning',
   'save_web_search',
   'save_workout',
+  'saved_sessions',
   'say_in_practice_case',
   'scheduled_sends',
   'score_eloquence',
@@ -3396,6 +3439,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'send_draft',
   'sender_mail',
   'separate_recording',
+  'sessions_overview',
   'set_agent_access',
   'set_auto_lock',
   'set_automatic_remote_images',
@@ -3430,6 +3474,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'setup_progress',
   'shrink_cover',
   'sign_out_connection',
+  'sitting',
   'skill_library',
   'snooze',
   'sort_counts',
@@ -3444,6 +3489,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'start_export',
   'start_import',
   'start_research',
+  'start_sitting',
   'status',
   'stock_history',
   'stocks',
@@ -3457,6 +3503,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'suggest_goal_area',
   'suggest_news_categories',
   'suggest_replies',
+  'suggest_today',
   'summarize_story',
   'summarize_thread',
   'sync_account',
@@ -3544,6 +3591,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
 export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'accept_document_labs',
   'accept_proposal',
+  'act_on_sitting',
   'add_app_phone',
   'add_connection',
   'add_health_document',
@@ -3670,6 +3718,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_recording',
   'delete_routine',
   'delete_run',
+  'delete_saved_session',
   'delete_screen_app',
   'delete_screen_category',
   'delete_screen_time',
@@ -3884,6 +3933,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_reading',
   'save_results_contact',
   'save_routine',
+  'save_saved_session',
   'save_screen_app',
   'save_screen_category',
   'save_screen_time_settings',
@@ -3949,6 +3999,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'start_eloquence_check',
   'start_experiment',
   'start_research',
+  'start_sitting',
   'stop_send',
   'stop_sorting_older_mail',
   'subscribe_account_calendar',
@@ -4003,6 +4054,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
 export const CHANGE_KINDS = {
   accept_document_labs: 'labResult',
   accept_proposal: 'proposal',
+  act_on_sitting: 'sitting',
   add_app_phone: 'notice',
   add_connection: 'settings',
   add_health_document: 'healthDocument',
@@ -4109,6 +4161,7 @@ export const CHANGE_KINDS = {
   delete_recording: 'recording',
   delete_routine: 'routine',
   delete_run: 'routineRun',
+  delete_saved_session: 'savedSession',
   delete_screen_app: 'screenApp',
   delete_screen_category: 'screenCategory',
   delete_screen_time: 'screenSpan',
@@ -4298,6 +4351,7 @@ export const CHANGE_KINDS = {
   save_reading: 'reading',
   save_results_contact: 'stock',
   save_routine: 'routine',
+  save_saved_session: 'savedSession',
   save_screen_app: 'screenApp',
   save_screen_category: 'screenCategory',
   save_screen_time_settings: 'settings',
@@ -4359,6 +4413,7 @@ export const CHANGE_KINDS = {
   start_eloquence_check: 'transcript',
   start_experiment: 'goal',
   start_research: 'job',
+  start_sitting: 'sitting',
   stop_send: 'draft',
   subscribe_account_calendar: 'calendar',
   subscribe_calendar: 'calendar',
