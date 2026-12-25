@@ -59,7 +59,9 @@ the Library, as the start of keeping in touch.
 - **A new name is not a new person.** Android writes the name of a contact kept only
   on the phone into its `LOOKUP_KEY`, so that part is left off and the phone's own id
   put in front. Linking two contacts still changes the key; then an email, a number or
-  the name finds the card.
+  the name finds the card. The other way round, those ids start again when a phone's
+contacts are cleared and read back in: an id whose name shares no word with the last,
+and who is reached some other way, is somebody else and is looked for afresh.
 
 ## The shape of it
 

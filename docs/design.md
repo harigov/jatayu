@@ -3215,8 +3215,8 @@ moves what will not happen, and makes or moves a one-off event with nobody else
 in it, all by itself: at most twelve changes a run, never something pinned,
 time-sensitive or repeating, never what a task says, and never on a goal set to
 Quiet. Each is kept in **What Jatayu did** with why, and with **Undo**; an event
-is put back on its own calendar's server, and left alone if you have moved it or
-invited somebody since. Once the run is over one notification says what is
+is put back on its own calendar's server, and left alone if it has been changed or
+somebody invited since. Once the run is over one notification says what is
 scheduled now and when, and opens it; what a night did is said in the morning.
 In a chat it is the same: it does it, then says when it is and that you can have
 another time. It still asks before other people are told, before a delete where

@@ -70,6 +70,10 @@ const PHONE_DIGITS: usize = 9;
 /// The fewest digits that are somebody's own number.
 const MIN_PHONE_DIGITS: usize = 6;
 
+/// The fewest digits in a number written without its area code, where two are
+/// written side by side.
+const MIN_LOCAL_DIGITS: usize = 7;
+
 /// One contact as the phone has it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -246,12 +250,22 @@ fn phone_key(number: &str) -> Option<String> {
 }
 
 /// The numbers in a card's one line. A `/` between two whole numbers parts
-/// them; one after an area code ("0711/123456") is part of the number, or that
-/// code would be a number half a city has.
+/// them; one after an area code ("0711/123456", "+49 4101/555555") is part of
+/// the number, or that code would be a number half a town has.
 fn phone_keys(line: &str) -> impl Iterator<Item = String> {
     line.split([',', ';', '\n']).flat_map(|part| {
-        let parts: Option<Vec<String>> = part.split('/').map(phone_key).collect();
-        parts.unwrap_or_else(|| phone_key(part).into_iter().collect())
+        let parts: Vec<&str> = part.split('/').collect();
+        // A code is written in front of a number, with its 0 or its country:
+        // where there is one, only a number long enough to have its own is
+        // whole.
+        let coded = parts.iter().any(|p| p.trim_start().starts_with(['+', '0', '(']));
+        let whole = if coded { PHONE_DIGITS } else { MIN_LOCAL_DIGITS };
+        let digits = |p: &str| p.chars().filter(char::is_ascii_digit).count();
+        if parts.iter().all(|p| digits(p) >= whole) {
+            parts.into_iter().filter_map(phone_key).collect()
+        } else {
+            Vec::from_iter(phone_key(part))
+        }
     })
 }
 
@@ -431,6 +445,20 @@ impl Shelf {
     }
 }
 
+/// Whether an id has come to be another person's: not a word of the name the
+/// phone last sent under it is there any more, and they are reached some other
+/// way. Android numbers its own contacts, and starts again when its contacts
+/// are cleared and read back in. Somebody it cannot tell by is only renamed.
+fn somebody_else(last: &Remembered, now: &Card) -> bool {
+    let (was, is) = (Details::of(&last.facts), Details::of(&now.facts));
+    let name = fold(&last.name);
+    let words: HashSet<&str> = name.split(' ').collect();
+    !was.is_empty()
+        && !is.is_empty()
+        && !was.shares(&is)
+        && !fold(&now.name).split(' ').any(|word| words.contains(word))
+}
+
 /// Bring a card up to what the phone says now, leaving whatever the person has
 /// made of it. Whether the card changed.
 fn follow(card: &mut Item, last: &mut Remembered, contact: Card) -> bool {
@@ -484,6 +512,9 @@ pub fn take_in(
             continue;
         };
         let id = contact.id.trim();
+        if book.contacts.get(id).is_some_and(|last| somebody_else(last, &card)) {
+            book.contacts.remove(id);
+        }
         if let Some(last) = book.contacts.get_mut(id) {
             let Some(&at) = known.by_id.get(&last.item) else {
                 report.skipped += 1;
@@ -654,6 +685,14 @@ mod tests {
         assert_eq!(keys("0711/123456"), ["711123456"]);
         assert_eq!(keys("+1 415 555 0100 / 415 555 0101"), ["155550100", "155550101"]);
         assert_eq!(keys("0711/123456, 030 1234567"), ["711123456", "301234567"]);
+        assert_eq!(keys("555 0100/555 0101"), ["5550100", "5550101"]);
+        assert_eq!(keys("(415) 555 0100/(415) 555 0101"), ["155550100", "155550101"]);
+        // With its country in front, an area code has a number's worth of
+        // digits.
+        for whole in ["+49 4101/555555", "04101/555555", "(04101) 555555", "+49 4101 555555"] {
+            assert_eq!(keys(whole), ["101555555"], "{whole}");
+        }
+        assert_eq!(keys("+358 40123/4567890"), ["234567890"]);
 
         let (mut book, mut cards) = (PhoneBook::default(), Vec::new());
         let both = [
@@ -661,6 +700,31 @@ mod tests {
             reached(contact("2", "Anna Muller"), "b@example.com", "0711/987654"),
         ];
         assert_eq!(take(&mut book, &mut cards, &both).added, 2);
+    }
+
+    #[test]
+    fn an_id_that_is_another_person_now_does_not_take_over_a_card() {
+        let (mut book, mut cards) = (PhoneBook::default(), Vec::new());
+        let ann = reached(contact("p:0r1", "Ann Lee"), "ann@example.com", "+1 415 555 0100");
+        let ben = reached(contact("p:0r2", "Ben Roe"), "ben@example.com", "+1 415 555 0199");
+        take(&mut book, &mut cards, &[ann.clone(), ben.clone()]);
+        let card = |cards: &[Item], name: &str| cards.iter().find(|c| c.title == name).unwrap().id;
+        let (anns, bens) = (card(&cards, "Ann Lee"), card(&cards, "Ben Roe"));
+
+        // The phone's contacts cleared, and read back in the other order.
+        let swapped = [
+            PhoneContact { id: "p:0r2".into(), ..ann.clone() },
+            PhoneContact { id: "p:0r1".into(), ..ben },
+        ];
+        let report = take(&mut book, &mut cards, &swapped);
+        assert_eq!((report.added, report.updated, cards.len()), (0, 0, 2));
+        assert_eq!((card(&cards, "Ann Lee"), card(&cards, "Ben Roe")), (anns, bens));
+        assert_eq!(book.contacts["p:0r2"].item, anns);
+
+        // A new name for somebody reached the same way is still them.
+        let renamed = PhoneContact { id: "p:0r2".into(), name: "Dr Bell".into(), ..ann };
+        assert_eq!(take(&mut book, &mut cards, &[renamed]).updated, 1);
+        assert_eq!(card(&cards, "Dr Bell"), anns);
     }
 
     #[test]

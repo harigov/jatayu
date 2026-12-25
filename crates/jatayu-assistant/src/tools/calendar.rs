@@ -835,7 +835,7 @@ fn id_now(
     if ctx.vault.event(was).is_ok() {
         return was;
     }
-    let found = ctx.vault.event_starting(calendar, draft.start, &draft.title);
+    let found = ctx.vault.event_written(calendar, draft);
     found.ok().flatten().map_or(was, |e| e.id)
 }
 

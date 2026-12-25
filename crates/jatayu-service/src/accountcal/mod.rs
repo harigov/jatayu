@@ -487,7 +487,7 @@ pub async fn create_event(
     resync_after_write(svc, vault, calendar_id).await;
 
     let vault = vault.clone();
-    blocking(move || Ok(vault.event_starting(calendar_id, draft.start, &draft.title)?)).await
+    blocking(move || Ok(vault.event_written(calendar_id, &draft)?)).await
 }
 
 /// Read one event fresh from its server, ready to be changed.

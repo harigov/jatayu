@@ -1171,7 +1171,10 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         spoken_request: said.spoken_request,
         chat_request: said.chat_request,
         earlier_reply,
-        move_request: said.move_request.filter(|_| !woken),
+        // Nor where the prompt is not the person's words alone: the writing
+        // popup's has what is around the cursor in it, which others may have
+        // written.
+        move_request: said.move_request.filter(|_| !woken && !reach.reply_is_the_view),
         move_reply,
         woken,
         unattended: nobody_to_ask,

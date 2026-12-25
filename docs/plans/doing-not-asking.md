@@ -33,11 +33,12 @@ It still asks before anything that:
   still does.
 - **Moving an event with guests** when the person has just asked for that event to
   be moved does not ask again, even after the calendar was read, when their
-  message names it and could mean no other: a word of its title or of somebody in
-  it, not a day, a month, a time or a direction, and no word that fits another
-  event as well (`voice/confirm.rs`, `names_only`). "Move my dentist appointment
-  to January 5" does not let the January planning move. Only a move: an
-  invitation, new words or a cancellation ask.
+  message says to move it and could mean no other. `agent/moving.rs` reads that
+  from the sentence, without a model: what comes between "move" and "to" has to
+  be this event's title and people, all of it, and no other event's coming up.
+  "Move my dentist appointment to January 5" does not let the January planning
+  move, nor does "move my gym session to after lunch with Sam" move the lunch.
+  Only a move: an invitation, new words or a cancellation ask.
 - **On its own** (the nightly review, a look during the day), it can now create and
   move events with nobody else in them, not only time blocks, within the same
   twelve changes a run. Each is in **What Jatayu did** with **Undo**. An event is

@@ -1549,13 +1549,11 @@ impl ConfirmGate {
     /// Read though a stranger's words are in the turn, because they always
     /// are: finding the event reads the calendar, and an event's title may be
     /// its organiser's. What those words could still do is choose the time,
-    /// not the event -- the message has to ask for a move *and* mean this
-    /// event and no other on the calendar around now
-    /// ([`names_only`](crate::voice::confirm::names_only)), and the call may
-    /// change nothing but when it is ([`only_when`]). A plain yes counts for
-    /// the event the assistant had just offered to move, the same way.
+    /// not the event: the person's own sentence has to say to move this one
+    /// and no other coming up ([`moving`]), and the call may change nothing
+    /// but when it is ([`only_when`]). A plain yes counts for the event the
+    /// assistant had just offered to move, the same way.
     fn asked_to_move(&self, arguments: &Value) -> bool {
-        use crate::voice::confirm::{agrees, names_only, proposal_asks_for, request_asks_for};
         let Some(asked) = &self.move_request else { return false };
         let event = arguments
             .get("event_id")
@@ -1563,27 +1561,17 @@ impl ConfirmGate {
             .and_then(|id| id.trim().parse::<jatayu_core::EventId>().ok())
             .and_then(|id| self.vault.event(id).ok());
         let Some(event) = event else { return false };
-        // What else they could have meant. A calendar that cannot be read is
-        // no reason to take their word for more than it says.
-        let near = jatayu_core::EventQuery::between(
-            self.today.saturating_sub(jiff::Span::new().days(MEANT_DAYS_BACK)),
-            self.today.saturating_add(jiff::Span::new().days(MEANT_DAYS_AHEAD)),
-        );
-        let Ok(near) = self.vault.events(&near) else { return false };
-        let mine = names_of(&event);
-        // The same event on another day, or on a second calendar, is called
-        // the same and is not another one.
-        let mut others: Vec<Vec<String>> = near.iter().map(names_of).collect();
-        others.sort();
-        others.dedup();
-        others.retain(|names| *names != mine);
-        let means = |text: &str| names_only(text, &mine, &others);
-        (request_asks_for("move", asked) && means(asked))
-            || (agrees(asked)
+        let until = self.today.saturating_add(jiff::Span::new().days(moving::AHEAD));
+        // What else they could have meant. A calendar that cannot be read is no
+        // reason to take their word for more than it says.
+        let coming = self.vault.events(&jatayu_core::EventQuery::between(self.today, until));
+        let Ok(coming) = coming else { return false };
+        moving::asked_for(asked, &event, &coming, self.today)
+            || (crate::voice::confirm::agrees(asked)
                 && self
                     .move_reply
                     .as_deref()
-                    .is_some_and(|offered| proposal_asks_for("move", offered) && means(offered)))
+                    .is_some_and(|reply| moving::offered(reply, &event, &coming, self.today)))
     }
 
     /// Whether this call saves something that outlives the turn *and is read

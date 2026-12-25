@@ -12,13 +12,12 @@
 
 use super::Vault;
 use super::session::Domain;
-use crate::calendar::{AccountSyncCursor, Calendar, CalendarOrigin, Event, SyncReport};
+use crate::calendar::{AccountSyncCursor, Calendar, CalendarOrigin, Event, EventDraft, SyncReport};
 use crate::error::{Error, Result};
 use crate::id::{AccountId, CalendarId, EventId};
 use crate::record::RecordKind;
 use crate::store::calendars::{CalendarStore, EventQuery};
 use crate::timestamped::Timestamped;
-use jiff::Timestamp;
 
 impl Vault {
     /// Does this vault's backend store subscribed calendars?
@@ -227,23 +226,23 @@ impl Vault {
         self.with_calendars(|c| c.get_event(id))
     }
 
-    /// The event on `calendar` that starts then and is called that: how one just
-    /// written to its server is found once the sync brings it back.
-    pub fn event_starting(
-        &self,
-        calendar: CalendarId,
-        start: Timestamp,
-        title: &str,
-    ) -> Result<Option<Event>> {
+    /// The event on `calendar` that is `draft`, by when it starts and what it
+    /// is called: how one just written to its server is found once the sync
+    /// brings it back. An all-day event starts on a day, which each server
+    /// says as an instant of its own.
+    pub fn event_written(&self, calendar: CalendarId, draft: &EventDraft) -> Result<Option<Event>> {
         // A day either side: which day it is on depends on whose zone.
-        let day = start.to_zoned(jiff::tz::TimeZone::UTC).date();
+        let day = draft.start_date();
         let found = self.events(&EventQuery {
             calendar_id: Some(calendar),
             from: Some(day.yesterday().unwrap_or(day)),
             to: Some(day.tomorrow().unwrap_or(day)),
             ..Default::default()
         })?;
-        Ok(found.into_iter().find(|e| e.start == start && e.title.trim() == title.trim()))
+        Ok(found.into_iter().find(|e| {
+            let then = if draft.all_day { e.local_date == day } else { e.start == draft.start };
+            then && e.all_day == draft.all_day && e.title.trim() == draft.title.trim()
+        }))
     }
 
     /// Write one event back to its calendar under its own id, for Recently

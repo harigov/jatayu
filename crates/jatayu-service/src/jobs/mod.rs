@@ -79,7 +79,7 @@ use crate::ctx::Scope;
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::reach::Update;
 use crate::service::{Service, blocking};
-use jatayu_core::notice::chat_address;
+use jatayu_core::notice::{Channel, chat_address};
 use jatayu_core::{Conversation, ConversationId, Job, JobId, JobKind, JobQuery, JobStatus, Vault};
 use jiff::Timestamp;
 use std::collections::HashSet;
@@ -1269,7 +1269,15 @@ fn announce(service: &Arc<Service>, job: &Job) {
     if let Some(conversation) = job.asked_in {
         notification = notification.opens(chat_address(conversation));
     }
-    service.events().notify(notification);
+    service.events().notify(notification.clone());
+    // And a call about it carries on there. The record, made after the
+    // notification, replaces the one the router's sink made of it, as a
+    // routine's does: a notification does not say which chat it is about.
+    if let Some(conversation) = job.asked_in {
+        let notice = crate::notices::sink::notice_of(&notification, service.now())
+            .with_conversation(Some(conversation));
+        service.notice_delivered(notice, &[Channel::Desktop]);
+    }
 }
 
 /// One line for a card saying what the job has just started doing.
@@ -1369,7 +1377,8 @@ mod tests {
         let notices = service.notices_now();
         assert_eq!(notices.len(), 1, "{notices:?}");
         assert_eq!(notices[0].text, "Which e-bike?");
-        assert_eq!(notices[0].address(), format!("/?conversation={asked_in}"));
+        assert_eq!(notices[0].address(), chat_address(asked_in));
+        assert_eq!(notices[0].conversation, Some(asked_in), "a call carries on there");
     }
 
     #[test]

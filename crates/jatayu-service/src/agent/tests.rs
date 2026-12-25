@@ -3203,6 +3203,8 @@ fn moving_the_event_they_named_is_not_asked_about_again() {
         let gate = ConfirmGate {
             move_request: asked.map(str::to_string),
             move_reply: before.map(str::to_string),
+            // Two days before the events.
+            today: jiff::civil::date(2030, 6, 1),
             ..test_gate(vault.clone(), ConversationId::new())
         };
         gate.mail_read_this_turn.store(true, Ordering::Release);

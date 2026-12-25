@@ -656,7 +656,14 @@ class MailState {
           this.mailboxes.find((m) => m.role === 'inbox')
         if (inbox) {
           selected = true
-          await this.selectMailbox(inbox.id)
+          // The first list, put up behind whatever was opened while it was
+          // being read: a notification's message, tapped before Mail had been
+          // looked at, or a draft waiting in the Outbox.
+          if (!this.selectedMailbox) {
+            this.selectedMailbox = inbox.id
+            void this.refreshCategoryCounts()
+            await this.refresh()
+          } else await this.selectMailbox(inbox.id)
         }
       }
       void this.refreshUnreadCounts()
