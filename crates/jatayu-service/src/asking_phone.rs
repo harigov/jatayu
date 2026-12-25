@@ -257,6 +257,14 @@ impl PhoneAsker {
         }
         let text = match subject.trim() {
             "" => kind.replace('_', " "),
+            // The notice is all of the question there is on a lock screen, and
+            // an address can be long: what the yes is to comes before it.
+            subject if kind == "own_browser" => {
+                format!(
+                    "Read this in your browser? {}\n{subject}",
+                    crate::asking::OWN_BROWSER_TERMS
+                )
+            }
             subject => subject.to_string(),
         };
         let put = self.put(&text, answers, false);
@@ -432,6 +440,20 @@ mod tests {
         assert_eq!(notice.state, NoticeState::Answered);
         assert_eq!(notice.answer.unwrap().by, Channel::Push);
         assert_eq!(svc.phone_questions.len(), 0);
+    }
+
+    /// An address says neither that it opens signed in nor that the site is
+    /// not asked about again.
+    #[tokio::test]
+    async fn a_page_for_their_own_browser_says_what_a_yes_is_to() {
+        let (svc, asker) = asker();
+        let address = "https://shop.example/orders";
+        let waiting = tokio::spawn(asker.confirm("own_browser", address, false, None));
+        let notice = the_question(&svc).await;
+        assert!(notice.text.contains(crate::asking::OWN_BROWSER_TERMS), "{}", notice.text);
+        assert!(notice.text.ends_with(address), "{}", notice.text);
+        svc.answer_notice(notice.id, "No", Channel::Push).await.unwrap();
+        assert_eq!(waiting.await.unwrap(), ConfirmAnswer::Decline);
     }
 
     #[tokio::test]

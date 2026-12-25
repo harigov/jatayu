@@ -36,6 +36,8 @@ struct ReadPageArgs: Decodable {
 struct ReadPageOut: Encodable {
   let url: String
   let answer: String
+  /// What the site answered with. A page in WebKit cannot say it of itself.
+  let status: Int?
 }
 
 /// Reads pages, one at a time. Main thread only.
@@ -193,19 +195,22 @@ final class SiteReader {
       if left <= 0 { break }
       if watcher.committed {
         let answer = await ask(webView, args.ready, seconds: min(left, Self.answerSeconds))
-        if let answer, !answer.isEmpty { return out(webView, args, answer) }
+        if let answer, !answer.isEmpty { return out(webView, args, watcher, answer) }
       }
       try await Task.sleep(nanoseconds: Self.askEvery)
     }
     if watcher.committed {
       let answer = await ask(webView, args.last, seconds: Self.answerSeconds)
-      if let answer, !answer.isEmpty { return out(webView, args, answer) }
+      if let answer, !answer.isEmpty { return out(webView, args, watcher, answer) }
     }
     throw PageError(message: "The page took too long to load")
   }
 
-  private func out(_ webView: WKWebView, _ args: ReadPageArgs, _ answer: String) -> ReadPageOut {
-    ReadPageOut(url: webView.url?.absoluteString ?? args.url, answer: answer)
+  private func out(
+    _ webView: WKWebView, _ args: ReadPageArgs, _ watcher: SiteWatcher, _ answer: String
+  ) -> ReadPageOut {
+    ReadPageOut(
+      url: webView.url?.absoluteString ?? args.url, answer: answer, status: watcher.status)
   }
 
   /// Ask the page in the app's own world, and give up after `seconds`.
@@ -231,6 +236,8 @@ final class SiteWatcher: NSObject, WKNavigationDelegate, WKUIDelegate {
   private(set) var committed = false
   /// Why there will never be one, in a sentence.
   private(set) var failure: String?
+  /// The status the page itself came with.
+  private(set) var status: Int?
 
   /// A failure only counts before there is a document: after it, what has
   /// loaded is still there to read.
@@ -261,9 +268,9 @@ final class SiteWatcher: NSObject, WKNavigationDelegate, WKUIDelegate {
     _ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
   ) {
-    let disposition =
-      (navigationResponse.response as? HTTPURLResponse)?
-      .value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
+    let answer = navigationResponse.response as? HTTPURLResponse
+    if navigationResponse.isForMainFrame { status = answer?.statusCode }
+    let disposition = answer?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
     if navigationResponse.canShowMIMEType && !disposition.hasPrefix("attachment") {
       decisionHandler(.allow)
     } else {

@@ -46,6 +46,9 @@ pub struct Opened {
     pub url: String,
     /// What [`Opening::ready`] or [`Opening::last`] answered.
     pub answer: String,
+    /// The status the site answered with, where the page cannot say it of
+    /// itself: WebKit tells its web view and not the page.
+    pub status: Option<u16>,
 }
 
 /// What opens a page and reads it on this host. See the module doc.

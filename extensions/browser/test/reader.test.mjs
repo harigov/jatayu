@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
+require("../lib.js");
 require("../pagelib.js");
 require("../actlib.js");
 const R = require("../reader.js");
@@ -15,6 +16,7 @@ const R = require("../reader.js");
 const APP = "http://127.0.0.1:7399";
 const HOME = "chrome-extension://me/";
 const PAGE = "https://news.example/story";
+const WORDS = "The ferry leaves at seven. ".repeat(10);
 
 let b;
 let reader;
@@ -52,9 +54,12 @@ function browser() {
     look: async (tab) => ({
       url: tab.url,
       title: tab.title,
-      page: "outline",
+      page: WORDS,
       parts: 1,
     }),
+    needed: [],
+    downloads: [],
+    stopped: [],
   };
   const area = (store) => ({
     get: async (key) =>
@@ -83,8 +88,25 @@ function browser() {
     runtime: {
       getURL: (path) => HOME + path,
       getPlatformInfo: async () => ++it.pings,
+      getManifest: () => ({ optional_permissions: ["downloads"] }),
     },
-    permissions: { contains: async () => it.permitted },
+    permissions: {
+      contains: async (needs) => {
+        it.needed.push(needs);
+        return it.permitted;
+      },
+    },
+    downloads: {
+      onCreated: {
+        addListener: (f) => it.downloads.push(f),
+        removeListener: (f) => it.downloads.splice(it.downloads.indexOf(f), 1),
+      },
+      cancel: async (id) => it.stopped.push(["cancel", id]),
+      removeFile: async () => {
+        throw new Error("Download must be complete");
+      },
+      erase: async ({ id }) => it.stopped.push(["erase", id]),
+    },
     storage: {
       local: area(it.local),
       session: area(it.session),
@@ -268,7 +290,7 @@ test("a page is opened out of the way, read and closed", async () => {
     {
       id: "w1",
       ok: true,
-      page: { url: PAGE, title: "Story", page: "outline", truncated: false },
+      page: { url: PAGE, title: "Story", page: WORDS, truncated: false },
     },
   ]);
   assert.deepEqual(b.removed, [10]);
@@ -312,7 +334,8 @@ test("a page that ends up on the network is not read", async () => {
 test("a page that goes on to another site is not read, with or without www", async () => {
   const lands = async (url, look) => {
     b.arrive = (tab) => Object.assign(tab, { status: "complete", url });
-    if (look) b.look = async () => ({ url: look, title: "", page: "x", parts: 1 });
+    if (look)
+      b.look = async () => ({ url: look, title: "", page: "x", parts: 1 });
     b.answers = [want("https://www.news.example/story")];
     await reader.wake();
     return b.posted.at(-1);
@@ -323,7 +346,10 @@ test("a page that goes on to another site is not read, with or without www", asy
   assert.deepEqual(b.injected, []);
   assert.equal((await lands("https://news.example/story?x=1")).ok, true);
   // Moved between the check and the reading.
-  assert.equal((await lands("https://news.example/", "https://evil.example/")).ok, false);
+  assert.equal(
+    (await lands("https://news.example/", "https://evil.example/")).ok,
+    false,
+  );
 });
 
 test("a site under a limit is said to be so", async () => {
@@ -442,4 +468,66 @@ test("a tab left by a stopped worker is closed at the next start", async () => {
   await reader.wake();
   assert.deepEqual(b.removed, [left.id]);
   assert.equal(b.session.readerTab, undefined);
+});
+
+test("a page that fetches its words after loading is given time to", async () => {
+  let looks = 0;
+  const { look } = b;
+  b.look = async (tab) => ({
+    ...(await look(tab)),
+    page: ++looks < 4 ? "[e1] link “Home”" : WORDS,
+  });
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].page.page, WORDS);
+  assert.equal(looks, 4);
+
+  // One that never has more is read as it is.
+  b.look = async (tab) => ({ ...(await look(tab)), page: "Closed today." });
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[1].page.page, "Closed today.");
+});
+
+test("an address that is a file leaves nothing in the downloads", async () => {
+  b.arrive = (tab) => {
+    Object.assign(tab, { status: "complete", url: "about:blank" });
+    for (const heard of b.downloads) {
+      heard({ id: 4, url: "https://other.example/their-own.zip" });
+      heard({ id: 5, url: PAGE, finalUrl: "https://files.example/a.pdf" });
+    }
+  };
+  b.answers = [want()];
+  await reader.wake();
+  assert.match(b.posted[0].error, /is a file/);
+  assert.deepEqual(b.stopped, [
+    ["cancel", 5],
+    ["erase", 5],
+  ]);
+  assert.deepEqual(b.downloads, [], "nobody listens once it is read");
+});
+
+test("a file a page starts down is stopped and the page still read", async () => {
+  const { look } = b;
+  b.look = async (tab) => {
+    for (const heard of b.downloads) {
+      heard({ id: 6, url: "https://cdn.example/x.exe", referrer: PAGE + "#a" });
+    }
+    return look(tab);
+  };
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].ok, true);
+  assert.deepEqual(b.stopped[0], ["cancel", 6]);
+});
+
+test("a say over downloads is needed only where a browser can give it", async () => {
+  await reader.wake();
+  assert.deepEqual(b.needed[0].permissions, ["downloads"]);
+  b.ext.runtime.getManifest = () => ({});
+  delete b.ext.downloads;
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.needed.at(-1).permissions, undefined);
+  assert.equal(b.posted[0].ok, true);
 });

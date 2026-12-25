@@ -135,6 +135,8 @@ function manifestFor(browser, base) {
     delete m.sidebar_action;
     delete m.browser_specific_settings;
     m.permissions = without("sidePanel", "idle");
+    // Safari has no downloads API: it asks before a site's first one itself.
+    delete m.optional_permissions;
   }
   return m;
 }

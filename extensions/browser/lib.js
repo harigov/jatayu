@@ -444,6 +444,17 @@
     return Math.min(10 * 60 * 1000, 30 * 1000 * Math.pow(2, n));
   }
 
+  // What the browser must allow before pages that refuse Jatayu are read in it
+  // (reader.js): every site, and a say over downloads, so that an address that
+  // turns out to be a file leaves nothing behind. Safari's copy of the
+  // manifest does not offer the second.
+  function readNeeds(ext) {
+    const needs = { origins: ["https://*/*", "http://*/*"] };
+    const offered = ext.runtime.getManifest().optional_permissions || [];
+    if (offered.includes("downloads")) needs.permissions = ["downloads"];
+    return needs;
+  }
+
   return {
     CODE_PREFIX,
     GAP_MS,
@@ -467,5 +478,6 @@
     beatsFor,
     heartbeatBody,
     backoffMs,
+    readNeeds,
   };
 });

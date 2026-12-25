@@ -40,6 +40,11 @@ now.
   nothing on it. "Not there" is not a refusal and is not tried again.
 - **A check that passes by itself is waited for**, up to ten seconds. One that
   wants something done is left alone.
+- **A page that is slow to fill in is waited for too.** Many send a frame and
+  fetch the words after, so one with next to nothing on it is looked at again
+  for some seconds, in all three browsers, before it counts as empty.
+- **A line or two is the page only when nothing was refused.** "Please turn on
+  JavaScript" followed by a refusal of the browser that did is a refusal.
 - **The second way is under the switch that was there**, "Let Jatayu use a
   browser". It opens a stranger's page and runs its scripts, which is what
   that switch is about. When it is off, the model may say once that it would
@@ -74,7 +79,17 @@ own way to have a window that is not drawn.
 - Each page read this way has a browser and a profile of its own, deleted
   after. Two at once on a computer, a minute each at most.
 - It goes through the same proxy as the other, so it cannot reach this
-  computer or its network.
+  computer or its network. What the proxy will not connect to is said to be out
+  of reach (a 502), never a site's refusal.
+- **It can open no other program.** Chrome hands a `mailto:` address to the
+  person's mail program without a click, from any page that sends itself to
+  one, headless or not. So each profile starts with the lists an administrator
+  blocks addresses with, set to let pages through and nothing else
+  (`launch::set_up`).
+- **On a Mac a Chrome icon is in the Dock while a page is read.** No window
+  opens and the focus stays where it was. Asking macOS to treat it as a
+  background program was tried and changed nothing, and headless Chrome is the
+  one the sites refuse. So it is said under the switch.
 - **On a phone** it is the phone's own web view, out of sight, on the same
   terms: `host::reader`, and "Reading a site, natively" in
   [phone-own-vault.md](phone-own-vault.md). A phone that cannot promise them
@@ -94,7 +109,17 @@ tab. It clicks nothing and types nothing.
   opened. No switch turns the question off, and no model can vouch for a site.
 - A routine or a job with nobody to ask may use a site already on the list.
 - An address that would be asked about anywhere else, because it could carry
-  something out, is asked about here too.
+  something out, is asked about here too. So is one that reads as doing
+  something (`own::acts`): `/orders/cancel?id=5`, a sign-out, an unsubscribe.
+  Some sites act on an address alone, as whoever is signed in, and a yes to a
+  site is a yes to reading it.
+- **Every card says what a yes is to** (`asking::OWN_BROWSER_TERMS`): the page
+  opens signed in, and the site is not asked about again. On a phone's lock
+  screen the address alone would have said neither.
+- **A file is not kept.** An address can turn out to be one, and a page can
+  start one down. The extension stops it and takes it off the list of
+  downloads, which needs a permission of its own (`downloads`), asked for with
+  the switch. Safari has no such list and asks the person itself.
 - **A page that sends the tab to another site is not read** (`own::page_of`,
   and the extension before it). You said yes to one site.
 - Never an address on this computer or its network, checked on both sides.
@@ -118,8 +143,17 @@ the last minute. `hello` says `read` when the app can do this.
   would be a lot of Chrome.
 - Signing Jatayu's own browser in to anything.
 
-## Not tried yet
+## Tried, and not
+
+A person's Linux computer, and GitHub's Mac and Windows with Chrome 159: a
+hidden tab opened, read pages and ended with its pipe, and no window was on the
+screen, not even after a page asked for one. Edge does the same on Windows. The
+iPhone's rules against local addresses were tried in a Mac's WebKit, which
+without them goes to this computer past the proxy.
+
+Not tried yet:
 
 - A real phone of either kind.
+- Safari and Firefox with the extension.
 - A site with a check that has to be answered, in your own browser: it is
   reported as one, and the page is left for you to open.

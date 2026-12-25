@@ -10,15 +10,6 @@ env:
   CARGO_PROFILE_TEST_DEBUG: "0"
   CARGO_INCREMENTAL: "0"
 jobs:
-  hidden:
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - run: python3 .github/try/hidden_tab.py
-        if: ${{ !cancelled() }}
-      - run: python3 .github/try/rules.py
-        if: ${{ !cancelled() }}
   code:
     strategy:
       fail-fast: false

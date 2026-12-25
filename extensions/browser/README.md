@@ -154,7 +154,9 @@ read pages that refuse it** on (in the options, off by default), Jatayu can
 ask this browser to open such a page. The switch is there only when the Jatayu
 you are connected to can ask, which needs a connection that may **Ask Jatayu
 about pages**. Turning it on asks the browser for permission to read any page,
-the same one as **Reading pages**.
+the same one as **Reading pages**, and to manage your downloads, so that an
+address that turns out to be a file leaves nothing in your folder (Safari has
+no such permission and asks you itself).
 
 The page opens in a background tab of your last ordinary window, muted (with
 no such window open, in a minimized one). It is read once and the tab is

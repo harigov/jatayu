@@ -134,10 +134,7 @@ impl Confirm {
             "outward" => "This goes to someone besides you.",
             "search" => "This sends the search to a search engine.",
             "fetch" => "This opens the page.",
-            "own_browser" => {
-                "This opens the page in a tab behind yours, signed in if you are, reads it and \
-                 closes it. You won’t be asked again for this site."
-            }
+            "own_browser" => jatayu_service::asking::OWN_BROWSER_TERMS,
             _ => return None,
         };
         Some(line.to_string())

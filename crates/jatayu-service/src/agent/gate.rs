@@ -478,7 +478,8 @@ impl ConfirmGate {
             self.always_allow(site);
         }
         // Their own browser is asked about once for each site, so any yes is
-        // a yes to the site. The card says so.
+        // a yes to the site. Every card says so
+        // ([`crate::asking::OWN_BROWSER_TERMS`]).
         if let Some(address) = &own_browser
             && matches!(answer, Some(ConfirmAnswer::Confirm | ConfirmAnswer::TrustSite))
         {
@@ -1367,6 +1368,8 @@ impl ConfirmGate {
     ///
     /// On a site they have said yes to, the page rule still holds: an
     /// address that would be asked about anywhere else is asked about here.
+    /// So is one that reads as doing something, wherever it was found
+    /// ([`crate::browser::own::acts`]).
     pub(super) fn own_browser_question(&self, address: &str) -> Option<&'static str> {
         // One the tool will refuse is not put to the person.
         let url = crate::browser::own::website(address).ok()?;
@@ -1374,7 +1377,8 @@ impl ConfirmGate {
             &self.own_browser_sites.lock().unwrap(),
             url.host_str().unwrap_or_default(),
         );
-        (!allowed || self.fetch_question(address).is_some()).then_some("own_browser")
+        (!allowed || crate::browser::own::acts(&url) || self.fetch_question(address).is_some())
+            .then_some("own_browser")
     }
 
     /// A yes to reading `address` in the person's own browser: its site is

@@ -85,7 +85,7 @@ impl PageReader for PhoneReader {
                 )
                 .await
                 .map_err(failed)?;
-            Ok(Opened { url: read.url, answer: read.answer })
+            Ok(Opened { url: read.url, answer: read.answer, status: read.status })
         })
     }
 }

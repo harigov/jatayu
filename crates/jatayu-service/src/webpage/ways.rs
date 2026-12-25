@@ -43,30 +43,37 @@ pub enum Unseen {
 
 /// Read `address`, by whichever way it opens.
 pub async fn read(address: &str, ways: &Ways) -> CommandResult<Page> {
-    let (refusal, thin) = match webpage::attempt(address).await? {
+    let asked = match webpage::attempt(address).await? {
         Attempt::Read(page) => return Ok(page),
-        Attempt::Thin(page) => (Refusal::Blank, Some(page)),
-        Attempt::Refused(refusal) => (refusal, None),
+        other => other,
     };
-    let refusal = match &ways.unseen {
+    let opened = match &ways.unseen {
         Unseen::On(browsers) => match reader::read(address, browsers.profiles()).await {
             Ok(page) => return Ok(page),
-            // The browser's is the later word on it, unless all it can say
-            // is that it saw nothing.
-            Err(Unread::Refused(Refusal::Blank)) => refusal,
-            Err(Unread::Refused(refusal)) => refusal,
+            Err(Unread::Refused(refusal)) => Some(refusal),
             Err(Unread::Failed(e)) => {
                 tracing::info!(error = %e, "a page could not be opened in a browser");
-                refusal
+                None
             }
         },
-        Unseen::Off | Unseen::Missing => refusal,
+        Unseen::Off | Unseen::Missing => None,
     };
-    // A page with a line or two on it may be all there is to it.
-    if let Some(page) = thin.filter(|page| !page.text.is_empty()) {
-        return Ok(page);
+    left(asked, opened).map_err(|no| CommandError::new(codes::NETWORK, refused(no, ways)))
+}
+
+/// What is left of a page that would not open: `asked` is what asking for it
+/// brought, and `opened` how a browser was refused it, if one was.
+fn left(asked: Attempt, opened: Option<Refusal>) -> Result<Page, Refusal> {
+    // A browser's is the later word on it, unless all it can say is that it
+    // saw nothing.
+    match (asked, opened) {
+        (Attempt::Read(page), _) => Ok(page),
+        (_, Some(no)) if no != Refusal::Blank => Err(no),
+        // A page with a line or two on it may be all there is to it.
+        (Attempt::Thin(page), _) if !page.text.is_empty() => Ok(page),
+        (Attempt::Thin(_), _) => Err(Refusal::Blank),
+        (Attempt::Refused(no), _) => Err(no),
     }
-    Err(CommandError::new(codes::NETWORK, refused(refusal, ways)))
 }
 
 /// Read `address` in the person's own browser. The gate has settled that it
@@ -120,6 +127,31 @@ mod tests {
 
     fn ways(unseen: Unseen, own: bool) -> Ways {
         Ways { unseen, own: own.then(Arc::default) }
+    }
+
+    /// "Please turn on JavaScript", and then a refusal of the browser that
+    /// did, is a refusal. The same words with nothing against them are the
+    /// page.
+    #[test]
+    fn a_line_or_two_is_the_page_only_when_no_browser_was_refused_it() {
+        let thin = |text: &str| {
+            Attempt::Thin(Page {
+                url: "https://example.com/".into(),
+                title: String::new(),
+                text: text.into(),
+                truncated: false,
+            })
+        };
+        let line = "Please turn on JavaScript.";
+        assert_eq!(left(thin(line), None).unwrap().text, line);
+        assert_eq!(left(thin(line), Some(Refusal::Blank)).unwrap().text, line);
+        for no in [Refusal::Check, Refusal::Status(403), Refusal::HungUp] {
+            assert_eq!(left(thin(line), Some(no)), Err(no));
+        }
+        assert_eq!(left(thin(""), None), Err(Refusal::Blank));
+        let refused = || Attempt::Refused(Refusal::Status(403));
+        assert_eq!(left(refused(), Some(Refusal::Blank)), Err(Refusal::Status(403)));
+        assert_eq!(left(refused(), Some(Refusal::Check)), Err(Refusal::Check));
     }
 
     #[test]

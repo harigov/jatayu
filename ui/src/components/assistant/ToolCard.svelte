@@ -172,7 +172,7 @@
    */
   const ask = $derived(
     card.confirmKind === 'own_browser'
-      ? `${asking.ask} You won’t be asked again for ${siteOf(card.subject)}.`
+      ? `${asking.ask} After that, most pages on ${siteOf(card.subject)} are read without asking.`
       : card.site
       ? `${asking.ask} “Always allow” opens pages on ${card.site} without asking again. ` +
           'Undo this in Settings → Web search.'

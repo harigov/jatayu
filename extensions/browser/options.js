@@ -116,9 +116,9 @@
     });
   }
 
-  async function hasReadPermission() {
+  async function allowed(what) {
     try {
-      return await ext.permissions.contains(READ_ORIGINS);
+      return await ext.permissions.contains(what);
     } catch (_) {
       return false;
     }
@@ -130,9 +130,10 @@
   const REFUSED_KEY = "readRefusedPages";
   let asking = false;
 
-  async function refreshRefused(granted) {
+  async function refreshRefused() {
     const got = await ext.storage.local.get(REFUSED_KEY);
-    if (!asking) refusedSwitch.checked = got[REFUSED_KEY] === true && granted;
+    const can = await allowed(L.readNeeds(ext));
+    if (!asking) refusedSwitch.checked = got[REFUSED_KEY] === true && can;
   }
 
   // The permission is asked for here, in the click, as for Grant below.
@@ -144,7 +145,7 @@
     }
     let asked;
     try {
-      asked = ext.permissions.request(READ_ORIGINS);
+      asked = ext.permissions.request(L.readNeeds(ext));
     } catch (e) {
       asked = Promise.reject(e);
     }
@@ -155,7 +156,7 @@
         if (!granted) {
           show(
             $("refused-error"),
-            "This stays off: the browser didn’t let Jatayu read other sites.",
+            "This stays off: the browser didn’t allow what it needs.",
           );
         }
       })
@@ -167,8 +168,8 @@
   });
 
   async function refreshReading() {
-    const granted = await hasReadPermission();
-    await refreshRefused(granted);
+    const granted = await allowed(READ_ORIGINS);
+    await refreshRefused();
     $("read-state").textContent = granted
       ? "allowed on every page"
       : "only the page you act on";

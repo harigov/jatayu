@@ -44,6 +44,13 @@ const HIDDEN_TABS_SINCE: u32 = 137;
 /// scripts, there was no page.
 const BLANK_PAGE_CHARS: usize = 20;
 
+/// What a page that is only read is looked at again for not having: many send
+/// a frame first and fetch the words after.
+const SHORT_PAGE_CHARS: usize = 200;
+
+/// How long a page with too little on it is given to put more there.
+const DRAWING_TIMEOUT: Duration = Duration::from_secs(6);
+
 /// How long an action's page may take to finish loading before it is looked
 /// at anyway.
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(12);
@@ -617,7 +624,7 @@ impl Session {
                 if approval.url.as_deref() != Some(url.trim()) {
                     return Err("That address was not the one approved.".into());
                 }
-                return self.open(url).await;
+                return self.open(url, BLANK_PAGE_CHARS).await;
             }
             BrowserAction::Close => return Ok(Observation::default()),
             _ => {
@@ -674,7 +681,7 @@ impl Session {
     pub async fn read(&self, url: &str) -> Result<Observation, String> {
         let _busy = self.busy.lock().await;
         self.touch();
-        self.open(url).await
+        self.open(url, SHORT_PAGE_CHARS).await
     }
 
     /// Whether the page in this browser can be scrolled, clicked and typed
@@ -684,8 +691,9 @@ impl Session {
     }
 
     /// Open `url` and look at it. A site that will not show it is an answer,
-    /// not an error: see [`Observation::refused`].
-    async fn open(&self, url: &str) -> Result<Observation, String> {
+    /// not an error: see [`Observation::refused`]. One with under `enough`
+    /// characters on it is given a while to draw the rest.
+    async fn open(&self, url: &str, enough: usize) -> Result<Observation, String> {
         let parsed = webpage::parse(url)?;
         if let Some(ip) = webpage::literal_ip(&parsed)
             && crate::http::is_forbidden_address(ip, false)
@@ -710,9 +718,22 @@ impl Session {
         }
         self.settle().await;
         self.wait_out_check().await;
-        let mut seen = self.observe_locked().await?;
-        seen.refused = self.refused(&seen).await;
-        Ok(seen)
+        let drawing = Instant::now();
+        loop {
+            let mut seen = self.observe_locked().await?;
+            let text = outline::without_refs(&seen.page);
+            if text.trim() == super::proxy::UNREACHABLE {
+                return Err(super::proxy::UNREACHABLE.into());
+            }
+            seen.refused = self.refused(&seen.title, &text).await;
+            let settled = seen.refused.is_some_and(|refused| refused != Refusal::Blank)
+                || text.trim().chars().count() >= enough
+                || drawing.elapsed() > DRAWING_TIMEOUT;
+            if settled {
+                return Ok(seen);
+            }
+            tokio::time::sleep(Duration::from_millis(700)).await;
+        }
     }
 
     /// Wait while a check decides by itself whether to let the page through.
@@ -731,13 +752,13 @@ impl Session {
         }
     }
 
-    /// Whether what `seen` shows is the site's refusal and not its page.
-    async fn refused(&self, seen: &Observation) -> Option<Refusal> {
+    /// Whether a page called `title`, saying `text`, is the site's refusal
+    /// and not its page.
+    async fn refused(&self, title: &str, text: &str) -> Option<Refusal> {
         // The status is the browser's own word, read where the page cannot
         // reach.
         let status = self.evaluate(STATUS).await.ok().and_then(|s| s.as_u64()).unwrap_or(0);
-        let text = outline::without_refs(&seen.page);
-        if refusal::is_check(&seen.title, &text) {
+        if refusal::is_check(title, text) {
             return Some(Refusal::Check);
         }
         if let Some(status) = u16::try_from(status).ok().filter(|s| refusal::is_no(*s)) {

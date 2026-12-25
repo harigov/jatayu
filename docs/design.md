@@ -2923,8 +2923,9 @@ it: Chrome with no window on a computer, the phone's own web view on a phone
 that keeps its own vault. If the site refuses that too, the browser you use can
 read it, through the browser extension: a tab behind yours, signed in if you
 are, read and closed, nothing clicked. That one asks the first time for each
-site, whatever the other switches say, and the sites you said yes to are listed
-under Settings → Web search → Access. Nothing pretends to be a person: a site
+site, whatever the other switches say, and again for an address that reads as
+doing something, like a cancellation or a sign-out. The sites you said yes to
+are listed under Settings → Web search → Access. Nothing pretends to be a person: a site
 that wants proof of one has said no, and Jatayu says so and looks elsewhere.
 See [`docs/plans/pages-that-refuse.md`](plans/pages-that-refuse.md).
 

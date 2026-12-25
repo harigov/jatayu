@@ -57,6 +57,7 @@ pub mod proxy;
 pub mod reader;
 
 use crate::agent::service_tools::{Gate, ServiceTool};
+use crate::webpage::refusal::Refusal;
 use jatayu_assistant::tools::Effect;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -386,13 +387,17 @@ impl BrowserState {
             });
         }
         let mut out = seen.to_json();
-        out["note"] = Value::String(
+        let note = if seen.refused == Some(Refusal::Blank) {
+            "Nothing showed on this page. It may still be loading: browser_look once more. If it \
+             stays empty, find another page that says the same, or tell them this one would not \
+             open."
+        } else {
             "This is the site refusing you, not its page. Do not try to get past it: never \
              answer a check that asks whether you are a person. read_web_page may know another \
              way to the page; otherwise find another site, or tell them this one would not let \
              you in."
-                .into(),
-        );
+        };
+        out["note"] = Value::String(note.into());
         out
     }
 }

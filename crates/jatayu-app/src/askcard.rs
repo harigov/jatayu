@@ -47,7 +47,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use futures_util::future::BoxFuture;
 use jatayu_service::Service;
 use jatayu_service::agent::{AgentEvent, ConfirmAnswer};
-use jatayu_service::asking::{DeskAsk, DeskAsker, DeskQuestion};
+use jatayu_service::asking::{DeskAsk, DeskAsker, DeskQuestion, OWN_BROWSER_TERMS};
 use jatayu_service::ctx::Ctx;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
@@ -676,6 +676,13 @@ pub(crate) fn confirm_card(
             text: subject.to_string(),
         });
     }
+    if kind == "own_browser" {
+        card.blocks.push(Block::Text {
+            heading: None,
+            text: OWN_BROWSER_TERMS.to_string(),
+            folded: false,
+        });
+    }
     card.actions = confirm_actions(site, can_park);
     card
 }
@@ -1090,6 +1097,12 @@ mod tests {
             [Block::Quote { label: Some("To send".into()), text: subject.into() }]
         );
         assert_eq!(ids(&card.actions), ["allow", "deny"]);
+
+        // What the address alone does not say of a page read as them.
+        let card = confirm_card("ask:q1", "", "own_browser", "https://a.example/", None, false);
+        assert_eq!(card.title, "Read this in your browser?");
+        assert!(matches!(&card.blocks[..], [Block::Quote { .. }, Block::Text { text, .. }]
+            if text == OWN_BROWSER_TERMS));
 
         // Nobody named: the assistant asks. Nothing to show: no well.
         let card = confirm_card("confirm:c1", "  ", "destructive", "", None, true);

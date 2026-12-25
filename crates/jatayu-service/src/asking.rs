@@ -48,6 +48,15 @@ use tokio::sync::watch;
 
 use crate::agent::{Asker, ConfirmAnswer};
 
+/// What a yes to reading a page in the person's own browser (`"own_browser"`)
+/// is a yes to: the page opens as them, and the site is not asked about again
+/// (`ConfirmGate::own_browser_question` has the exceptions). Said wherever the
+/// question is put, since the address alone says neither. The conversation's
+/// card says it in its own words (`ToolCard.svelte`).
+pub const OWN_BROWSER_TERMS: &str = "The page opens in a tab behind yours, signed in if you \
+     are, and closes once it\u{2019}s read. After that, most pages on this site are read \
+     without asking.";
+
 /// A yes-or-no question about a call the assistant wants to make. Serde for
 /// the wire: a paired desktop's panel is shown it over `/v1/desk`.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

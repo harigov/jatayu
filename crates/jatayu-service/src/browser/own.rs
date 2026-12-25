@@ -217,6 +217,55 @@ pub fn website(address: &str) -> Result<reqwest::Url, String> {
     Ok(url)
 }
 
+/// Whether going to `url` reads as doing something rather than reading
+/// something: `/orders/cancel?id=5`, `?action=logout`. Sites should not act on
+/// an address alone, and some do -- as whoever is signed in. A yes to a site
+/// is a yes to reading it, so such an address is asked about every time. The
+/// extension asks about the same ones before it opens a link beside a page
+/// (`actsAddress` in `actlib.js`).
+pub fn acts(url: &reqwest::Url) -> bool {
+    const ONE: [&str; 13] = [
+        "approve",
+        "cancel",
+        "confirm",
+        "deactivate",
+        "delete",
+        "logoff",
+        "logout",
+        "remove",
+        "revoke",
+        "signoff",
+        "signout",
+        "unsubscribe",
+        "unsub",
+    ];
+    const TWO: [[&str; 2]; 4] = [["log", "off"], ["log", "out"], ["sign", "off"], ["sign", "out"]];
+    let query = url
+        .query_pairs()
+        .fold(String::new(), |all, (name, value)| all + " " + &name + " " + &value);
+    let words = words_of(&format!("{} {query}", webpage::percent_decoded(url.path())));
+    words.iter().any(|word| ONE.contains(&word.as_str()))
+        || words.windows(2).any(|two| TWO.iter().any(|t| t[0] == two[0] && t[1] == two[1]))
+}
+
+/// The words in part of an address, in lower case: split at anything that is
+/// not a letter and inside `cancelOrder`.
+fn words_of(text: &str) -> Vec<String> {
+    let mut words = vec![String::new()];
+    let mut lower = false;
+    for c in text.chars() {
+        if !c.is_alphabetic() || (c.is_uppercase() && lower) {
+            words.push(String::new());
+        }
+        if c.is_alphabetic() {
+            words.last_mut().expect("never empty").extend(c.to_lowercase());
+        }
+        lower = c.is_lowercase();
+    }
+    words.retain(|word| !word.is_empty());
+    words
+}
+
 /// What the extension read of `asked`, as a page.
 ///
 /// The site must be the one that was asked for, which is the one the person
@@ -363,6 +412,29 @@ mod tests {
         assert!(page_of(&asked, read("https://example.com/", "  \n")).is_err());
         let check = read("https://example.com/", "Verify you are human by completing this.");
         assert!(page_of(&asked, check).unwrap_err().contains("check for robots"));
+    }
+
+    #[test]
+    fn an_address_that_does_something_is_told_from_one_that_shows_something() {
+        let acts = |address: &str| acts(&webpage::parse(address).unwrap());
+        for address in [
+            "https://shop.example/orders/cancel?id=5",
+            "https://shop.example/orders/cancelOrder/5",
+            "https://shop.example/account?action=log-out",
+            "https://shop.example/LogOut",
+            "https://shop.example/do%5Fdelete/5",
+            "https://list.example/u/unsubscribe?u=1",
+        ] {
+            assert!(acts(address), "{address}");
+        }
+        for address in [
+            "https://news.example/2026/shop-cancels-its-sale",
+            "https://news.example/story?id=5",
+            "https://shop.example/orders",
+            "https://shop.example/confirmation-bias",
+        ] {
+            assert!(!acts(address), "{address}");
+        }
     }
 
     #[test]

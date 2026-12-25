@@ -480,10 +480,16 @@ async fn their_own_browser_is_not_used_on_a_no_or_unasked() {
     learn_addresses(
         &mut gate.provenance.lock().unwrap(),
         WEB_SEARCH,
-        &serde_json::json!({ "results": [{ "url": "https://news.example/found" }] }),
+        &serde_json::json!({ "results": [
+            { "url": "https://news.example/found" },
+            { "url": "https://news.example/orders/cancel/5" },
+        ] }),
     );
     let found = theirs("https://news.example/found");
     assert_eq!(gate.confirmation(READ_WEB_PAGE, &found), None);
+    // Found as well, and allowed as well: but opening it may do something.
+    let acts = theirs("https://news.example/orders/cancel/5");
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &acts), Some("own_browser"));
     let made_up = theirs("https://news.example/x?token=abc");
     assert_eq!(gate.confirmation(READ_WEB_PAGE, &made_up), Some("own_browser"));
 }

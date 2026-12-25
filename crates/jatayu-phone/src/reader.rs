@@ -36,6 +36,9 @@ pub struct ReadAnswer {
     pub url: String,
     /// What the expression answered.
     pub answer: String,
+    /// The status the site answered with, where only the web view knows it.
+    #[serde(default)]
+    pub status: Option<u16>,
 }
 
 impl<R: Runtime> Phone<R> {
@@ -68,5 +71,10 @@ mod tests {
         let read: ReadAnswer =
             serde_json::from_str(r#"{"url":"https://example.com/a","answer":"Hello"}"#).unwrap();
         assert_eq!((read.url.as_str(), read.answer.as_str()), ("https://example.com/a", "Hello"));
+        assert_eq!(read.status, None);
+        let read: ReadAnswer =
+            serde_json::from_str(r#"{"url":"https://example.com/a","answer":"No","status":403}"#)
+                .unwrap();
+        assert_eq!(read.status, Some(403));
     }
 }

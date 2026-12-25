@@ -38,6 +38,7 @@
     "sidePanel"
   ],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],
+  "optional_permissions": ["downloads"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "options_ui": {
     "page": "options.html",

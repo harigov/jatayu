@@ -17,9 +17,10 @@
 // by asking about its tab, and the background's tick starts the loop again if
 // it has died.
 //
-// Uses `globalThis.JatayuBackground` (the config and the call), `JatayuAct`
-// (actlib.js: where an address leads), `JatayuPage` (our own files) and
-// `JatayuUpdate` (no reload while a page is open). Found on
+// Uses `globalThis.JatayuBackground` (the config and the call), `ScreenTimeLib`
+// (lib.js: what the browser must allow), `JatayuAct` (actlib.js: where an
+// address leads), `JatayuPage` (our own files) and `JatayuUpdate` (no reload
+// while a page is open). Found on
 // `globalThis.JatayuReader`, and by the tests through node's `require`.
 
 (function (root, factory) {
@@ -34,7 +35,6 @@
   const SWITCH = "readRefusedPages"; // storage.local, off unless true
   const HELD = "readerTab"; // storage.session: {tab, window} we opened
   const REFUSED = "readerRefused"; // storage.session: when the app said no
-  const ORIGINS = { origins: ["https://*/*", "http://*/*"] };
 
   // The app answers after twenty seconds with nothing wanted.
   const WANTED_MS = 35 * 1000;
@@ -44,6 +44,11 @@
   const LOAD_MS = 20 * 1000;
   const SETTLE_MS = 500;
   const CHECK_MS = 12 * 1000;
+  // A page with less on it than this may still be fetching its words, and is
+  // looked at again for a while.
+  const SHORT_CHARS = 200;
+  const DRAW_MS = 8 * 1000;
+  const AGAIN_MS = 1000;
   // The app gives a page sixty seconds. A page that hangs the reading is
   // given up, and its tab closed, inside that.
   const DEADLINE_MS = 45 * 1000;
@@ -70,6 +75,7 @@
     noTab: "The browser couldn’t open a tab for the page.",
     closed: "The tab was closed before the page was read.",
     noLoad: "The page didn’t load.",
+    file: "That address is a file, not a page, so it wasn’t kept.",
     limit: "Your website limit is on for this site, so it wasn’t opened.",
     checking: "The site is still checking the browser, so it wasn’t read.",
     refused: "The site refused to show this page.",
@@ -139,7 +145,8 @@
       if (!config || !(config.can || []).includes("read")) return null;
       const local = await ext().storage.local.get(SWITCH);
       if (local[SWITCH] !== true) return null;
-      if (!(await ext().permissions.contains(ORIGINS))) return null;
+      const needs = root.ScreenTimeLib.readNeeds(ext());
+      if (!(await ext().permissions.contains(needs))) return null;
       const status = await B().getStatus();
       if (status.revoked) return null;
       // Refused since the last hello: wait for one that says "read" again.
@@ -235,6 +242,49 @@
       if (got[HELD]) await close(got[HELD]);
     }
 
+    // ----- Files ----------------------------------------------------------
+
+    // An address may turn out to be a file, and a page may start one down.
+    // While a page is read, what it or its address sends to the person's
+    // downloads is stopped and taken off the list again. Only what comes from
+    // the very page: they may be downloading something themselves.
+    function guardDownloads(url) {
+      const api = ext().downloads;
+      const pages = new Set();
+      const bare = (address) => String(address || "").split("#")[0];
+      const from = (address) => pages.add(bare(address));
+      from(url);
+      let met = false;
+      const discard = async (id) => {
+        for (const step of [
+          () => api.cancel(id),
+          // Refused for one that was stopped in time.
+          () => api.removeFile(id),
+          () => api.erase({ id }),
+        ]) {
+          try {
+            await step();
+          } catch (_) {
+            // Gone already.
+          }
+        }
+      };
+      const onCreated = (item) => {
+        const whence = [item.url, item.finalUrl, item.referrer];
+        if (!whence.some((address) => pages.has(bare(address)))) return;
+        met = true;
+        void discard(item.id);
+      };
+      // Safari has no such list, and asks the person before each site's first.
+      const can = !!(api && api.onCreated);
+      if (can) api.onCreated.addListener(onCreated);
+      return {
+        from,
+        met: () => met,
+        stop: () => can && api.onCreated.removeListener(onCreated),
+      };
+    }
+
     // ----- Reading --------------------------------------------------------
 
     async function getTab(id) {
@@ -254,7 +304,7 @@
 
     // Wait for the page, and for a site's check of the browser to pass. The
     // asking about the tab is also what keeps the worker alive meanwhile.
-    async function settle(id) {
+    async function settle(id, files) {
       const until = async (ms, done) => {
         const end = now() + ms;
         let tab = await getTab(id);
@@ -264,7 +314,7 @@
         }
         return tab;
       };
-      await until(LOAD_MS, loaded);
+      await until(LOAD_MS, (tab) => loaded(tab) || files.met());
       await sleep(SETTLE_MS);
       let tab = await getTab(id);
       if (checking(tab.title)) {
@@ -289,17 +339,42 @@
       if (why) throw fail(why);
     }
 
-    async function read(id, asked, endpoint) {
-      let tab = await settle(id);
+    async function read(id, asked, endpoint, files) {
+      let tab = await settle(id, files);
       mayRead(tab, asked, endpoint);
+      files.from(tab.url);
       if (REFUSAL.test(String(tab.title || "").trim())) throw fail(SAY.refused);
+      const until = now() + DRAW_MS;
+      for (;;) {
+        const seen = await look(tab);
+        // It may have moved since it was checked: both are checked again.
+        tab = await getTab(id);
+        mayRead(tab, asked, endpoint);
+        mayRead({ url: seen.url }, asked, endpoint);
+        const page = seen.page || "";
+        if (page.trim().length >= SHORT_CHARS || now() >= until) {
+          return {
+            url: tab.url,
+            title: seen.title || tab.title || "",
+            page,
+            truncated: seen.parts > 1,
+          };
+        }
+        await sleep(AGAIN_MS);
+        tab = await getTab(id);
+        mayRead(tab, asked, endpoint);
+      }
+    }
+
+    // What the page agent sees in the tab now.
+    async function look(tab) {
       const { ownFile } = root.JatayuPage;
       // A page still loading after all that is read as it stands: without
       // this the browser would wait for it to finish.
       const at = loaded(tab) ? {} : { injectImmediately: true };
       const run = async (details) => {
         const results = await ext().scripting.executeScript({
-          target: { tabId: id },
+          target: { tabId: tab.id },
           ...at,
           ...details,
         });
@@ -315,38 +390,37 @@
           args: [LOOK_CHARS],
         });
       } catch (error) {
-        await getTab(id);
-        const broken = /showing error page/i.test(String(error && error.message));
+        await getTab(tab.id);
+        const broken = /showing error page/i.test(
+          String(error && error.message),
+        );
         throw fail(broken ? SAY.noLoad : SAY.unreadable);
       }
       if (!seen) throw fail(SAY.unreadable);
-      // It may have moved since it was checked: both are checked again.
-      tab = await getTab(id);
-      mayRead(tab, asked, endpoint);
-      mayRead({ url: seen.url }, asked, endpoint);
-      return {
-        url: tab.url,
-        title: seen.title || tab.title || "",
-        page: seen.page || "",
-        truncated: seen.parts > 1,
-      };
+      return seen;
     }
 
     async function readPage(url, endpoint) {
       const why = barred(url, endpoint);
       if (why) throw fail(why);
-      const held = await open(url);
+      const files = guardDownloads(url);
+      let held;
       let timer;
       try {
+        held = await open(url);
         return await Promise.race([
-          read(held.tab, url, endpoint),
+          read(held.tab, url, endpoint, files),
           new Promise((_, reject) => {
             timer = setTimeout(() => reject(fail(SAY.slow)), deadlineMs);
           }),
         ]);
+      } catch (error) {
+        // A browser leaves such a tab empty, or closes it.
+        throw files.met() ? fail(SAY.file) : error;
       } finally {
         clearTimeout(timer);
-        await close(held);
+        files.stop();
+        if (held) await close(held);
       }
     }
 

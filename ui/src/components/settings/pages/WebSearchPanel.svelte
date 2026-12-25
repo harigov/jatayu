@@ -20,6 +20,7 @@
   import { settingsParts } from '../../../lib/settings/settings-map'
   import { settingsPartShown } from '../../../lib/settings/settings-shown'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
+  import { macPlatform } from '../../../lib/platform'
   import { app } from '../../../lib/state.svelte'
   import { shownTab } from '../../../lib/ui/subtabs'
   import type { SearchSite } from '../../../lib/types'
@@ -131,7 +132,9 @@
           child
           label="Let Jatayu use a browser"
           hint="For pages that need a click or a form, or won’t open. Asks before typing."
-          info="Uses a separate, signed-out Chrome that stays out of sight, is deleted afterwards and can’t reach your computer or network. It never types passwords, codes or card details."
+          info={'Uses a separate, signed-out Chrome that stays out of sight, is deleted afterwards and can’t reach your computer or network. It never types passwords, codes or card details.' +
+            // A Mac shows a program with no window all the same.
+            (macPlatform ? ' Its icon shows in the Dock meanwhile.' : '')}
           checked={settings.browser ?? false}
           onchange={(browser: boolean) => agent.change({ browser })}
         />

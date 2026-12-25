@@ -834,7 +834,7 @@ pub fn plain_addresses_in(text: &str) -> Vec<String> {
 }
 
 /// `%XX` escapes decoded, so `%31%32%33%34%35` is read as the digits it is.
-fn percent_decoded(text: &str) -> String {
+pub(crate) fn percent_decoded(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

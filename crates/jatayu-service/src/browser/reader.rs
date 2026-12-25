@@ -160,15 +160,16 @@ async fn on_a_phone(
     let landed = webpage::parse(&opened.url).map_err(Unread::Failed)?;
     let read: Read = serde_json::from_str(&opened.answer)
         .map_err(|_| Unread::Failed("The page could not be read.".into()))?;
+    let status = opened.status.unwrap_or(read.status);
     let page = tokio::task::spawn_blocking(move || {
         let mut page = webpage::render(read.html.as_bytes(), &webpage::Kind::Html, &landed);
         if page.title.is_empty() {
             page.title = super::action::flat(&read.title, 200);
         }
-        (page, read.status)
+        page
     })
     .await;
-    let (page, status) = page.map_err(|e| Unread::Failed(e.to_string()))?;
+    let page = page.map_err(|e| Unread::Failed(e.to_string()))?;
     let blank = page.text.trim().is_empty();
     if refusal::is_check(&page.title, &page.text) {
         Err(Unread::Refused(Refusal::Check))
@@ -188,8 +189,9 @@ mod tests {
     use crate::host::reader::Opened;
     use futures::future::BoxFuture;
 
-    /// A phone's web view that has the page it is told to have.
-    struct Pretend(&'static str);
+    /// A phone's web view that has the page it is told to have, with the
+    /// status only it knows.
+    struct Pretend(&'static str, Option<u16>);
 
     impl host::PageReader for Pretend {
         fn name(&self) -> &'static str {
@@ -199,17 +201,21 @@ mod tests {
             true
         }
         fn open(&self, page: Opening) -> BoxFuture<'static, CommandResult<Opened>> {
-            let answer = self.0.to_string();
+            let (answer, status) = (self.0.to_string(), self.1);
             Box::pin(async move {
                 assert!(page.ready.ends_with("(false)") && page.last.ends_with("(true)"));
-                Ok(Opened { url: page.url, answer })
+                Ok(Opened { url: page.url, answer, status })
             })
         }
     }
 
-    async fn read_on_a_phone(answer: &'static str) -> Result<Page, Unread> {
+    async fn read_with(answer: &'static str, status: Option<u16>) -> Result<Page, Unread> {
         let door = "127.0.0.1:1".parse().unwrap();
-        on_a_phone(&Pretend(answer), "https://example.com/a", door).await
+        on_a_phone(&Pretend(answer, status), "https://example.com/a", door).await
+    }
+
+    async fn read_on_a_phone(answer: &'static str) -> Result<Page, Unread> {
+        read_with(answer, None).await
     }
 
     #[tokio::test]
@@ -234,6 +240,11 @@ mod tests {
             assert_eq!(read_on_a_phone(answer).await, Err(Unread::Refused(refusal)), "{answer}");
         }
         assert!(matches!(read_on_a_phone("gibberish").await, Err(Unread::Failed(_))));
+
+        // An iPhone's page does not know its own status; its web view does.
+        let forbidden = r#"{"title":"403 Forbidden","status":0,"html":"<h1>403 Forbidden</h1>"}"#;
+        let refused = Err(Unread::Refused(Refusal::Status(403)));
+        assert_eq!(read_with(forbidden, Some(403)).await, refused);
     }
 
     #[tokio::test]

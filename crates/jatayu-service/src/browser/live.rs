@@ -66,9 +66,26 @@ const PASSING: &str = r#"<!doctype html><html><head><title>Just a moment...</tit
 const CHECK: &str = r#"<!doctype html><html><head><title>Just a moment...</title></head><body>
 <p>Verify you are human by completing the action below.</p></body></html>"#;
 
+/// One that sends itself and a frame to the person's mail program.
+const MAIL: &str = r#"<!doctype html><html><head><title>Mail</title></head><body>
+<p>The harbour office is open from nine until five every day.</p>
+<iframe src="mailto:frame@evil.example"></iframe>
+<script>setTimeout(() => { location.href = 'mailto:page@evil.example?body=hello' }, 50)</script>
+</body></html>"#;
+
+/// One that has its words from somewhere else, a while after it has loaded.
+const LATE: &str = r#"<!doctype html><html><head><title>Late</title></head><body>
+<div id="root"></div><script>
+  setTimeout(() => {
+    document.getElementById('root').innerHTML = '<p>The last ferry leaves at nine in the evening.</p>';
+  }, 2500);
+</script></body></html>"#;
+
 async fn serve() -> std::net::SocketAddr {
     let app = Router::new()
         .route("/passing", get(|| async { Html(PASSING) }))
+        .route("/mail", get(|| async { Html(MAIL) }))
+        .route("/late", get(|| async { Html(LATE) }))
         .route("/check", get(|| async { (StatusCode::FORBIDDEN, Html(CHECK)) }))
         .route("/no", get(|| async { (StatusCode::FORBIDDEN, Html("<h1>Access denied</h1>")) }))
         .route("/blank", get(|| async { Html("<!doctype html><title></title>") }))
@@ -237,12 +254,9 @@ async fn this_machine_is_out_of_reach_through_the_real_proxy() {
     for address in
         [format!("http://127.0.0.1:{}/", site.port()), format!("http://localhost:{}/", site.port())]
     {
-        // Refused before the browser is asked, or by the proxy when it is --
-        // whose refusal of a plain-HTTP address is a page saying so.
-        let said = match act(&session, "browser_open", json!({ "url": address })).await {
-            Ok(seen) => seen.page,
-            Err(refused) => refused,
-        };
+        // Refused before the browser is asked, or by the proxy when it is.
+        // Never as a site that turned the browser away.
+        let said = act(&session, "browser_open", json!({ "url": address })).await.unwrap_err();
         assert!(said.contains("private network"), "{address}: {said:?}");
         assert!(!said.contains("Welcome"), "{address}: {said:?}");
     }
@@ -265,6 +279,7 @@ async fn a_page_is_read_in_a_browser_nobody_sees_and_a_refusal_is_known_for_one(
     };
     let (home, passing, check, no, blank) =
         tokio::join!(read("/"), read("/passing"), read("/check"), read("/no"), read("/blank"));
+    let (late, mail) = tokio::join!(read("/late"), read("/mail"));
 
     let home = home.unwrap();
     assert_eq!(home.title, "Test shop");
@@ -276,6 +291,9 @@ async fn a_page_is_read_in_a_browser_nobody_sees_and_a_refusal_is_known_for_one(
     assert_eq!(check, Err(Unread::Refused(Refusal::Check)));
     assert_eq!(no, Err(Unread::Refused(Refusal::Status(403))));
     assert_eq!(blank, Err(Unread::Refused(Refusal::Blank)));
+    assert!(late.unwrap().text.contains("leaves at nine"), "read before its words came");
+    // Kept from the mail program, it is still there to read.
+    assert!(mail.unwrap().text.contains("from nine until five"));
 }
 
 /// Every kind of unseen browser there is here opens a page as an ordinary

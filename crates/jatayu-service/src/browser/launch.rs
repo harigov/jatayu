@@ -25,6 +25,9 @@
 //!   notifications, no new windows (pop-ups are blocked outright), no
 //!   extensions, no sync, no background networking of Chrome's own, and a
 //!   basic password store so that it never asks the system keyring.
+//! - **No other program.** A page may go to another page and nowhere else: a
+//!   `mailto:` it sends itself to would open the person's mail program, with
+//!   the page's words in it ([`set_up`]).
 //! - **Gone when this process is.** On Linux the browser is told to die
 //!   with its parent, everywhere it ends by itself when its pipe closes, and
 //!   the session kills it on drop.
@@ -198,7 +201,30 @@ fn new_profile(root: &Path) -> Result<PathBuf, String> {
     jatayu_os::file::owner_only_dirs(std::fs::DirBuilder::new().recursive(true))
         .create(&profile)
         .map_err(|e| format!("could not make the browser's profile: {e}"))?;
+    if let Err(e) = set_up(&profile) {
+        let _ = std::fs::remove_dir_all(&profile);
+        return Err(format!("could not set up the browser's profile: {e}"));
+    }
     Ok(profile)
+}
+
+/// Every kind of address a page may go to. Any other is a program's: Chrome
+/// hands `mailto:` to the person's mail program without asking anybody, from
+/// a page that nobody clicked in, and offers the rest. The last is Chrome's
+/// own built-in extensions, one of which a hidden tab needs (see
+/// [`switches`]).
+const GOES_TO: [&str; 6] =
+    ["http://*", "https://*", "about:*", "blob:*", "data:*", "chrome-extension://*"];
+
+/// Settings a new profile starts with: the lists an administrator would block
+/// addresses with, so that a page can open no other program.
+fn set_up(profile: &Path) -> std::io::Result<()> {
+    let settings = serde_json::json!({
+        "policy": { "url_blocklist": ["*"], "url_allowlist": GOES_TO },
+    });
+    let folder = profile.join("Default");
+    std::fs::create_dir(&folder)?;
+    std::fs::write(folder.join("Preferences"), settings.to_string())
 }
 
 /// Remove profiles left behind by a process that has gone -- one that
@@ -307,6 +333,16 @@ mod tests {
             assert_eq!(opens, kind != Kind::Windowless, "{kind:?}");
         }
         assert!(with(Kind::Windowless).iter().any(|s| s == "--no-startup-window"));
+    }
+
+    #[test]
+    fn a_new_profile_lets_a_page_go_to_pages_only() {
+        let root = tempfile::tempdir().unwrap();
+        let profile = new_profile(root.path()).unwrap();
+        let settings = std::fs::read(profile.join("Default/Preferences")).unwrap();
+        let settings: serde_json::Value = serde_json::from_slice(&settings).unwrap();
+        assert_eq!(settings["policy"]["url_blocklist"], serde_json::json!(["*"]));
+        assert_eq!(settings["policy"]["url_allowlist"], serde_json::json!(GOES_TO));
     }
 
     #[test]
