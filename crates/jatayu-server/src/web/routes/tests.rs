@@ -606,6 +606,22 @@ async fn a_person_named_by_the_client_is_not_believed_either() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
+/// Help's videos are the one thing either window plays from somewhere else:
+/// one site, and nothing but sound and pictures from it.
+#[test]
+fn media_may_only_come_from_here_and_the_website() {
+    let conf: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../jatayu-app/tauri.conf.json")).unwrap();
+    let app = conf["app"]["security"]["csp"]["media-src"].as_str().unwrap();
+    let web = CSP.split(';').find_map(|d| d.trim().strip_prefix("media-src ")).unwrap();
+    for policy in [app, web] {
+        let far: Vec<_> =
+            policy.split_whitespace().filter(|s| s.starts_with("https:") || *s == "*").collect();
+        assert_eq!(far, ["https://getjatayu.app"], "{policy}");
+    }
+    assert_eq!(CSP.matches("https://").count(), 1);
+}
+
 /// An infographic's page may run scripts, and nothing of its own can stop it
 /// navigating its frame elsewhere with what it holds; the interface's
 /// `frame-src` naming only itself is what does (see

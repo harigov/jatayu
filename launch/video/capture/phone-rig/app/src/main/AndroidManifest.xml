@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Jatayu"
+        android:supportsRtl="true"
+        android:theme="@style/Stage">
+
+        <activity
+            android:name="app.jatayu.rig.StageActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:exported="true"
+            android:label="Messages"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize|stateVisible">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- As jatayu-phone/android/src/main/AndroidManifest.xml has it. -->
+        <service
+            android:name="app.jatayu.phone.JatayuKeyboardService"
+            android:exported="true"
+            android:label="@string/jatayu_keyboard_label"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:process=":keyboard">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/jatayu_keyboard_method" />
+        </service>
+    </application>
+</manifest>

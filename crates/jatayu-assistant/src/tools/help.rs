@@ -10,6 +10,7 @@
 
 use std::sync::LazyLock;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{Args, Domain, Hears, Tool, ToolContext, schema, text};
@@ -75,6 +76,29 @@ struct Page {
     sections: Vec<(&'static str, &'static str)>,
 }
 
+/// The two-minute videos on the website, and which pages each belongs on: the
+/// window's own list (`ui/src/lib/help/videos.ts`).
+#[derive(Deserialize)]
+struct Video {
+    id: String,
+    title: String,
+    help: Vec<String>,
+}
+
+static VIDEOS: LazyLock<Vec<Video>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../ui/src/lib/help/videos.json"))
+        .unwrap_or_default()
+});
+
+/// The videos about a page, each a link somebody can press.
+fn videos(page: &str) -> Vec<String> {
+    VIDEOS
+        .iter()
+        .filter(|v| v.help.iter().any(|h| h == page))
+        .map(|v| format!("[{}](https://getjatayu.app/learn/#{})", v.title, v.id))
+        .collect()
+}
+
 static PAGES: LazyLock<Vec<Page>> =
     LazyLock::new(|| FILES.iter().filter_map(|(id, source)| parse(id, source)).collect());
 
@@ -129,7 +153,8 @@ pub(super) static TOOLS: &[Tool] = &[Tool {
         ),
         "Jatayu's own help pages: what each app and setting is for, how to do something in Jatayu, \
          where a setting is, what a word on screen means, what is encrypted and what leaves the \
-         computer. Search it before answering any question about Jatayu itself, and answer from \
+         computer. `videos` are two-minute videos on the subject: offer one when they are new to \
+         it. Search it before answering any question about Jatayu itself, and answer from \
          what it says.",
         run_search_help
     )
@@ -142,7 +167,12 @@ fn run_search_help(_: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             let ids: Vec<_> = PAGES.iter().map(|p| p.id).collect();
             return Err(args.bad(format!("no help page {id:?}; the pages are {}", ids.join(", "))));
         };
-        return Ok(json!({ "page": page.id, "title": page.title, "text": plain(page.body) }));
+        return Ok(json!({
+            "page": page.id,
+            "title": page.title,
+            "text": plain(page.body),
+            "videos": videos(page.id),
+        }));
     }
     let query = args.opt_str("query").unwrap_or_default();
     let found = search(query);
@@ -161,7 +191,13 @@ fn run_search_help(_: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                 text.truncate(at);
                 text.push('\u{2026}');
             }
-            json!({ "page": page.id, "title": page.title, "section": heading, "text": text })
+            json!({
+                "page": page.id,
+                "title": page.title,
+                "section": heading,
+                "text": text,
+                "videos": videos(page.id),
+            })
         })
         .collect();
     Ok(json!({ "results": results }))
@@ -302,6 +338,19 @@ mod tests {
         here.sort();
         assert_eq!(here, there, "a help page is missing from FILES, or gone from the folder");
         assert_eq!(PAGES.len(), FILES.len(), "a page does not parse");
+    }
+
+    #[test]
+    fn every_video_belongs_on_a_page() {
+        assert!(!VIDEOS.is_empty(), "videos.json does not parse");
+        for video in VIDEOS.iter() {
+            assert!(!video.help.is_empty(), "{} is on no page", video.id);
+            for page in &video.help {
+                assert!(PAGES.iter().any(|p| p.id == page), "{}: no page {page}", video.id);
+            }
+        }
+        let mail = "[Mail](https://getjatayu.app/learn/#mail)".to_string();
+        assert!(videos("mail").contains(&mail), "{:?}", videos("mail"));
     }
 
     #[test]

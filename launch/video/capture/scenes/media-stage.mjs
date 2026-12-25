@@ -1,24 +1,35 @@
 // Staging for the media group (Monday podcast + voice, Tuesday reader + chat):
 // capture-time rewrites of the mock's seed modules and small in-page helpers.
 // Nothing here touches product code; the rewrites change the served module
-// text in flight, and every edit is asserted so a drift in the mock fails
-// loudly instead of quietly leaving the old names on screen.
+// text in flight. An edit whose words are not in the module, or a module the
+// page never asked for, stops the run (`checkRewrites`), so a drift in the
+// mock cannot quietly leave the old names on screen.
 
-/** Rewrite a served module's text. `edits` = [[from (string|RegExp), to]]. */
-export async function rewrite(context, pathRe, edits, name = String(pathRe)) {
-  await context.route(pathRe, async (route) => {
-    const res = await route.fetch()
+const wanted = new WeakMap()
+
+/** Rewrite /src/lib/mock/<file> as it is served. `edits` = [[from (string|RegExp), to]]. */
+export async function rewrite(context, file, edits) {
+  const state = { file, served: 0, missed: [] }
+  wanted.set(context, [...(wanted.get(context) ?? []), state])
+  await context.route((url) => url.pathname === `/src/lib/mock/${file}`, async (route) => {
+    const res = await route.fetch({ timeout: 120_000 })
     let js = await res.text()
     for (const [from, to] of edits) {
       const hit = typeof from === 'string' ? js.includes(from) : from.test(js)
-      if (!hit) {
-        console.error(`[media] rewrite missed in ${name}: ${from}`)
-        continue
-      }
+      if (!hit) state.missed.push(String(from).slice(0, 90))
       js = typeof from === 'string' ? js.split(from).join(to) : js.replace(from, to)
     }
+    state.served++
     await route.fulfill({ response: res, body: js, headers: { ...res.headers(), 'cache-control': 'no-store' } })
   })
+}
+
+/** Throws unless every rewrite of this context was asked for and found its words. */
+export function checkRewrites(context) {
+  for (const { file, served, missed } of wanted.get(context) ?? []) {
+    if (!served) throw new Error(`[media] ${file} was never served: has the mock moved?`)
+    if (missed.length) throw new Error(`[media] ${file} no longer says:\n  ${missed.join('\n  ')}`)
+  }
 }
 
 const MIN = 'MINUTE'
@@ -79,8 +90,14 @@ export const FEED_EDITS = [
   ['"Episode 35: Tide tables, read aloud"', '"Zeno and the painted porch"'],
   // Seneca's show notes (the generic list stays for every other episode)
   [
-    '<ul><li>Opening, and what the week held</li><li>The main piece</li>',
-    '<ul>${item.title.startsWith("Seneca") ? "<li>A letter to a friend who was always busy</li><li>Why life only feels short</li>" : "<li>Opening, and what the week held</li><li>The main piece</li>"}',
+    '<ul><li>0:00 Opening, and what the week held</li><li>4:10 The main piece</li>',
+    '<ul>${item.title.startsWith("Seneca") ? "<li>0:00 A letter to a friend who was always busy</li><li>4:10 Why life only feels short</li>" : "<li>0:00 Opening, and what the week held</li><li>4:10 The main piece</li>"}',
+  ],
+  // 18:37 is where Sam is: well inside what the episode is about, so the last
+  // of its three lines is that and not the letters.
+  [
+    '<li>(12:30) Listeners’ letters</li>',
+    '<li>${item.title.startsWith("Seneca") ? "12:30 Where our hours actually go" : "(12:30) Listeners’ letters"}</li>',
   ],
   // Sam is part-way through the Seneca episode (heard on the walk to the
   // studio), so Play resumes at 18:40 and every readout agrees.
@@ -115,6 +132,127 @@ export const VOICE_EDITS = [
   ['at(t += 200, () => state("listening"));', 'at(t += 200, () => state("listening")); if (globalThis.__jlQuietVoice) return;'],
 ]
 
+/** Nothing of the demo's own waits to be answered in Sam's week, so the
+ *  Assistant has no count and no page has a suggestion on it. */
+export const PROPOSAL_EDITS = [['\n//# sourceMappingURL=', '\n;proposals.length = 0\n//# sourceMappingURL=']]
+
+/** Sam has looked at what the assistant did overnight: no count beside it. Called
+ *  again before the first shot, for an answer that was on its way the first time. */
+export async function lookedAt(page) {
+  await page.evaluate(async () => {
+    const { api } = await window.__jl.mod('/src/lib/api.ts')
+    api.unseenRuns = api.unseenJobs = api.unseenProposals = async () => 0
+    for (const name of ['assistant', 'jobs', 'proposals'])
+      (await window.__jl.mod(`/src/lib/assistant/${name}.svelte.ts`))[name].unseen = 0
+  })
+}
+
+/** Where a run of words is drawn inside `root`, in CSS px (its own line box, not its
+ *  paragraph's). Throws if they are not there, so no sidecar loses one quietly. */
+export async function phrase(page, root, words) {
+  return page.evaluate(
+    ({ root, words }) => {
+      for (const el of document.querySelectorAll(root)) {
+        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+          // A field draws its own text: measure the same words in the same type.
+          const at = el.value.indexOf(words)
+          if (at < 0) continue
+          const s = getComputedStyle(el)
+          const g = document.createElement('canvas').getContext('2d')
+          g.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
+          g.letterSpacing = s.letterSpacing
+          const r = el.getBoundingClientRect()
+          const left = r.x + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth)
+          const m = g.measureText(words)
+          return { x: left + g.measureText(el.value.slice(0, at)).width, y: r.y, w: m.width, h: r.height }
+        }
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        while (walk.nextNode()) {
+          const at = walk.currentNode.data.indexOf(words)
+          if (at < 0) continue
+          const range = document.createRange()
+          range.setStart(walk.currentNode, at)
+          range.setEnd(walk.currentNode, at + words.length)
+          const r = range.getBoundingClientRect()
+          return { x: r.x, y: r.y, w: r.width, h: r.height }
+        }
+      }
+      throw new Error(`[media] "${words}" is not on screen in ${root}`)
+    },
+    { root, words },
+  )
+}
+
+// ── film time: the page clock and its animations, moved on by hand ───────
+
+/**
+ * The rail's eaglet (Young Jatayu) is built at the window's first quiet
+ * moment after the rail opens; wait for it so no shot has an empty header.
+ */
+export async function eagletReady(page) {
+  await page
+    .waitForFunction(() => {
+      const c = document.querySelector('aside[aria-label="Jatayu"] canvas')
+      return !!c && c.width > 0
+    }, null, { timeout: 20000 })
+    .catch(() => console.error('[media] no eaglet canvas'))
+  await page.waitForTimeout(2500)
+}
+
+/** Stop the page clock (a moment ahead of where it is: the page's clock
+ *  runs on while we ask it the time). */
+export async function holdClock(page) {
+  for (const ahead of [250, 1000, 4000]) {
+    const now = await page.evaluate(() => Date.now())
+    try {
+      await page.clock.pauseAt(now + ahead)
+      return
+    } catch (e) {
+      if (!String(e).includes('past')) throw e
+    }
+  }
+  throw new Error('could not pause the page clock')
+}
+
+/** Pause every running animation where it is; from now on `tick` moves them. */
+export async function holdAnimations(page) {
+  await page.evaluate(() => {
+    const seen = (window.__jlAnims ??= new WeakMap())
+    for (const a of document.getAnimations()) {
+      if (!seen.has(a)) {
+        a.pause()
+        seen.set(a, a.currentTime ?? 0)
+      }
+    }
+  })
+}
+
+/** Move every animation on by `dt` ms; ones that just started begin at 0. */
+export async function tick(page, dt = 1000 / 30) {
+  await page.evaluate((dt) => {
+    const seen = (window.__jlAnims ??= new WeakMap())
+    for (const a of document.getAnimations()) {
+      if (!seen.has(a)) {
+        a.pause()
+        a.currentTime = 0
+        seen.set(a, 0)
+      } else {
+        const t = seen.get(a) + dt
+        seen.set(a, t)
+        a.currentTime = t
+      }
+    }
+  }, dt)
+}
+
+/** Let every animation run on its own again. */
+export async function releaseAnimations(page) {
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) if (a.playState === 'paused') a.play()
+    window.__jlAnims = new WeakMap()
+  })
+}
+
 /** Uint8Array of a base64 string, inside the page. */
 export const B64 = `(b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))`
 
@@ -125,7 +263,7 @@ export const B64 = `(b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))`
 // same clock, zone, seed, theme, viewport and film CSS -- with a hook that
 // runs before navigation.
 
-import { BASE, DAYS, DPR, FILM_CSS, VIEWPORT, browser, settle } from '../lib.mjs'
+import { BASE, DAYS, DPR, FILM_CSS, VIEWPORT, browser, installHelpers, settle } from '../lib.mjs'
 
 const SEED = `(() => {
   let seed = 42
@@ -162,15 +300,26 @@ export async function openDay(opts = {}, before = async () => {}) {
     { t: theme, prefs: opts.prefs ?? {} },
   )
   await before(context)
+  await rewrite(context, 'mock-proposals.ts', PROPOSAL_EDITS)
   const page = await context.newPage()
+  page.setDefaultTimeout(60_000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const q = new URLSearchParams({ theme, ...(opts.query ?? {}) })
   if (opts.section) q.set('section', opts.section)
   q.set('unlocked', '')
-  await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   await page.addStyleTag({ content: FILM_CSS + (opts.css ?? '') })
-  await page.locator('.shell').first().waitFor({ timeout: 30000 }).catch(() => {})
+  // The dev server hands over some hundreds of modules, slowly when others ask too.
+  await page.locator('.shell').first().waitFor({ timeout: 180_000 })
+  checkRewrites(context)
+  await installHelpers(page)
+  // Sam has a recovery code: the app's own answer to its offer of one.
+  await page.evaluate(async () => {
+    const { onboarding } = await window.__jl.mod('/src/lib/onboarding/onboarding.svelte.ts')
+    await onboarding.tookUp('recovery')
+  })
   await settle(page, 800)
+  await lookedAt(page)
   return { context, page, errors, close: () => context.close() }
 }

@@ -1,384 +1,173 @@
-// The friday group: scenes `friday` (Files proposals, the rail request and its
-// create_routine reply, the sent mail) and `private` (Lock, the lock screen,
-// unlock). Run from launch/video:
-//   PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH node capture/scenes/friday.mjs [friday|private]
+// The friday group on the desktop: scenes `friday` (the three proposals, the
+// request typed in the rail beside them, the routine it makes) and `private`
+// (Lock, the lock screen, unlock). The phone is friday-phone.mjs. Run from
+// launch/video:
+//   PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH node capture/scenes/friday.mjs [folder|rail|private]
+//
+// `rail` is the only part shot closer than the rest, the same 1440x900 window
+// at 3.5x (5040x3150), because the film moves in until Jatayu's panel fills
+// the frame, and the request and the reply have to be sharp there.
 
-import { join } from 'node:path'
-import { readFileSync, existsSync } from 'node:fs'
-import { settle, shot, writeJson, done, SHOTS } from '../lib.mjs'
-import { openStaged, stagePersona, quietBadges, stageProposals, stageSentMail, seq, closeBrowser } from './friday-stage.mjs'
+import { settle } from '../lib.mjs'
+import { openStaged, stageProposals, stageGlance, filmClock, still, frames, box, union, pad, closeBrowser, writeManifest } from './friday-stage.mjs'
 import { privateScene } from './friday-private.mjs'
-
-const ASK =
-  'At three, read the three proposals in my files, check them against our budget and my calendar, and call me with what you find.'
-const REPLY = 'I’ll call you at three.'
-const ROUTINE = {
-  name: 'Call me about the proposals',
-  instructions:
-    'Read the three proposals in Files → Documents → Proposals (Atelier Mar, Casa Verde Studio, Northlight). ' +
-    'Check each against our budget and against my calendar, and tell me which fits, and what clashes.',
-  at: '15:00',
-  days: ['fri'],
-  call_me: true,
-}
+import { ASK, FRIDAY_GLANCE, REPLY, ROUTINE } from './friday-words.mjs'
 
 const manifest = []
-function add(entry) {
+const add = (entry) => {
   manifest.push(entry)
-  console.log(`  ${entry.kind} ${entry.scene}/${entry.name}${entry.frames ? ` (${entry.frames} frames)` : ''}`)
+  console.log(`  ${entry.kind} ${entry.scene}/${entry.name}`)
 }
-
-/** A CSS-px rect of the first match, or null. */
-async function box(page, selector) {
-  const r = await page.locator(selector).first().boundingBox().catch(() => null)
-  return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null
-}
-function union(...rs) {
-  const xs = rs.filter(Boolean)
-  if (!xs.length) return null
-  const x = Math.min(...xs.map((r) => r.x))
-  const y = Math.min(...xs.map((r) => r.y))
-  return {
-    x,
-    y,
-    w: Math.max(...xs.map((r) => r.x + r.w)) - x,
-    h: Math.max(...xs.map((r) => r.y + r.h)) - y,
-  }
-}
-function pad(r, p) {
-  return r ? { x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2 * p } : null
-}
-const marksOf = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v))
 
 // ── friday ──────────────────────────────────────────────────────────────
 
-async function fridayScene() {
-  const scene = 'friday'
-  const { page, errors, close } = await openStaged({ day: 'friday', section: 'files' })
-  await stagePersona(page)
-  await quietBadges(page)
-  await page.evaluate(async () => {
-    const { files } = await window.__jl.mod('/src/lib/files/files.svelte.ts')
-    files.setLayout('list')
-  })
-  await stageProposals(page)
-  await settle(page, 1200)
+const RAIL = 'aside[aria-label="Jatayu"]'
+const COMPOSER = `${RAIL} textarea`
+const SEND = `${RAIL} button[aria-label="Send"]`
+const row = (name) => `.list-row:has-text("${name}")`
 
-  // (a) The folder.
-  const row = (name) => `.list-row:has-text("${name}")`
+const scene = 'friday'
+
+/** Files, open on the Proposals folder. */
+async function openFolder(opts = {}) {
+  const opened = await openStaged({ day: 'friday', section: 'files', ticking: true, ...opts })
+  const { page } = opened
+  await stageProposals(page)
+  await stageGlance(page, { ...FRIDAY_GLANCE, tasksToday: 2, unreadMail: 2 })
+  await page.locator(row('Northlight')).first().waitFor()
+  await settle(page, 1500)
+  return opened
+}
+
+const folderMarks = async (page) => {
   const rows = {
     fileAtelier: await box(page, row('Atelier Mar')),
     fileCasaVerde: await box(page, row('Casa Verde Studio')),
     fileNorthlight: await box(page, row('Northlight')),
   }
-  const head = await box(page, '.pane-titles')
-  const folder = pad(union(head, rows.fileAtelier, rows.fileCasaVerde, rows.fileNorthlight), 12)
-  await shot(page, scene, 'files-proposals', {
-    marks: marksOf({ folder, ...rows, breadcrumb: head, sidebarFolder: await box(page, 'nav a:has-text("Proposals"), button:has-text("Proposals")') }),
-    note: 'Files → Documents → Proposals, list view, sorted A to Z. Three fictional PDFs (Tue, Wed, Thu).',
+  const head = union(await box(page, 'nav.crumbs[aria-label="Folder"]'), await box(page, '.listbar .pane-title'))
+  return { ...rows, head, files: union(...Object.values(rows)), folder: pad(union(head, ...Object.values(rows)), 12) }
+}
+
+/** The folder, which floats beside the phone while Jatayu reports. */
+async function folderPart() {
+  const { page, errors, close } = await openFolder()
+  await still(page, scene, 'files-proposals', {
+    marks: await folderMarks(page),
+    note: 'Files → Documents → Proposals, as a list, A to Z. Three fictional PDFs.',
   })
   add({
     scene,
     name: 'files-proposals',
     kind: 'still',
-    shows: 'Files app, folder Documents › Proposals with Atelier Mar, Casa Verde Studio and Northlight proposal PDFs',
-    beat: 'Friday: the three proposals in my files',
-    rects: ['folder', 'fileAtelier', 'fileCasaVerde', 'fileNorthlight', 'breadcrumb', 'sidebarFolder'],
-    notes: 'Real Files list view; PDFs have no thumbnail in the real app either (icon tiles).',
+    shows: 'Files, the folder Documents › Proposals: Atelier Mar, Casa Verde Studio and Northlight, a proposal PDF each',
+    beat: 'Friday: what Jatayu read, beside the phone',
+    notes: '`folder` is the title and the three rows; `files` the rows alone.',
   })
+  if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
+  await close()
+}
 
-  // (b) The rail beside the folder: Files' own sidebar folded so the folder
-  // keeps its whole breadcrumb at the rail's default width.
+/** The rail beside the folder. Files' own sidebar is folded, so that the folder keeps its room. */
+async function railPart() {
+  const dpr = 3.5
+  const { page, errors, close } = await openFolder({ dpr })
   await page.evaluate(async () => {
     const { sidebar } = await window.__jl.mod('/src/lib/shell/sidebar.svelte.ts')
     if (!sidebar.folded('files')) sidebar.toggle('files')
     const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
     if (!agent.open) await agent.toggle()
     await agent.startThread()
+    window.__agent = agent
   })
-  await settle(page, 1500)
-  const composer = page.getByPlaceholder('Ask, or tell it what to do…')
-  await composer.click()
-  await settle(page, 200)
+  await page.locator(COMPOSER).waitFor()
+  await settle(page, 4000) // the bird is built in a quiet moment
+  await page.locator(COMPOSER).click()
+  const clock = await filmClock(page, '2026-12-11T11:31:00Z')
+  await settle(page, 300)
 
-  const railSel = 'aside[aria-label="Jatayu"]'
-  const chunks = []
-  for (let i = 0; i < ASK.length; i += 2) chunks.push(ASK.slice(i, i + 2))
+  // Two characters a frame, played at a quarter of film speed: 15 a second.
+  const chunks = ASK.match(/.{1,2}/gs)
   const LEAD = 6
   const TAIL = 10
-  await seq(
+  const typed = LEAD + chunks.length
+  const exchange = { rail: RAIL, composer: COMPOSER, send: SEND, ...(await folderMarks(page)) }
+  await frames(
     page,
     scene,
     'rail-typing',
-    LEAD + chunks.length + TAIL,
+    typed + TAIL,
     async (i) => {
       const c = i - LEAD
       if (c >= 0 && c < chunks.length) await page.keyboard.type(chunks[c])
     },
-    {
-      marks: { rail: railSel, composer: 'textarea[placeholder="Ask, or tell it what to do…"]', send: 'button[aria-label="Send"]' },
-      note: `Sam types the request in the rail, two characters a frame (${chunks.length} frames of typing), not sent.`,
-      settleMs: 20,
-    },
+    { clock, dpr, ms: 4000 / 30, marks: exchange, caret: 'initial', extra: { beats: { typed: typed - 1 } }, note: `Typed over frames ${LEAD}-${typed - 1}, two characters each; held at both ends; not sent.` },
   )
   add({
     scene,
     name: 'rail-typing',
     kind: 'sequence',
-    frames: LEAD + chunks.length + TAIL,
-    shows: 'Jatayu rail beside the Proposals folder; the request typed into the composer',
+    shows: 'Jatayu’s rail beside the Proposals folder; the request typed into the message box',
     beat: 'Friday: typed in the rail before leaving',
-    rects: ['rail', 'composer', 'send'],
-    notes: `Typing runs frames ${LEAD}-${LEAD + chunks.length - 1} (2 chars/frame); holds at both ends. Ends unsent.`,
-  })
-  await shot(page, scene, 'rail-typed', {
-    marks: marksOf({
-      rail: await box(page, railSel),
-      composer: await box(page, 'textarea[placeholder="Ask, or tell it what to do…"]'),
-      send: await box(page, 'button[aria-label="Send"]'),
-      folder: pad(union(await box(page, '.pane-titles'), await box(page, row('Atelier Mar')), await box(page, row('Northlight'))), 12),
-    }),
-    note: 'The request typed in full, about to be sent.',
-  })
-  add({
-    scene,
-    name: 'rail-typed',
-    kind: 'still',
-    shows: 'The full request in the composer, before Send',
-    beat: 'Friday: typed in the rail before leaving',
-    rects: ['rail', 'composer', 'send', 'folder'],
-    notes: 'Last frame of rail-typing as a clean PNG.',
+    notes: `Typing is frames ${LEAD}-${typed - 1}. Play it at a quarter of film speed.`,
   })
 
-  // The reply: the user's turn, thinking, a real create_routine card, the words.
-  await composer.fill('')
-  const T = { prepare: 10, start: 16, finish: 30, words: 36 }
+  // The reply: the request as a sent turn, then create_routine, then the words.
+  await page.locator(COMPOSER).fill('')
+  const T = { prepare: 8, start: 14, finish: 30, words: 36 }
   const words = REPLY.split(/(?<= )/)
-  const END = T.words + words.length * 2 + 2
-  const FRAMES = END + 18
-  await seq(
+  const end = T.words + words.length * 2 + 2
+  // It runs on past the last word until the desk has gone (scenes/Friday.tsx),
+  // so the bird comes back to rest instead of stopping in the air.
+  await frames(
     page,
     scene,
     'rail-reply',
-    FRAMES,
+    end + 150,
     async (i) => {
-      await page.evaluate(
-        async ({ i, T, words, END, ASK, ROUTINE }) => {
-          const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
-          const ev = (e) => agent.applySpoken(e)
-          if (i === 0) {
-            agent.beginSpoken(ASK)
-            ev({ type: 'started', messageId: 'film-fri-1' })
-          }
-          if (i === T.prepare) ev({ type: 'toolPreparing', name: 'create_routine' })
-          if (i === T.start) ev({ type: 'toolStarted', callId: 'film-call-routine', name: 'create_routine', arguments: ROUTINE })
-          if (i === T.finish)
-            ev({
-              type: 'toolFinished',
-              callId: 'film-call-routine',
-              name: 'create_routine',
-              ok: true,
-              // What summary.rs says for a mutating tool: "{action} {kind} {name}".
-              summary: `created routine ${ROUTINE.name}`,
-              mailLink: null,
-              files: [],
-            })
-          const w = i - T.words
-          if (w >= 0 && w % 2 === 0 && w / 2 < words.length) ev({ type: 'delta', text: words[w / 2] })
-          // The clock beside "Thinking…" counts up as the frames go (the page's
-          // clock is pinned, so the turn's start is moved back instead): a
-          // second for every ten frames, the film's time-lapse of the wait.
-          const live = agent.turns.at(-1)
-          if (live && live.role === 'assistant' && live.phase !== 'done') live.startedAt = Date.now() - Math.floor(i / 10) * 1000
-          if (i === END) {
-            const t = agent.turns.at(-1)
-            ev({ type: 'finished', messageId: 'film-fri-1' })
-            if (t) {
-              t.endedAt = Date.now()
-              t.startedAt = t.endedAt - 6_000
-            }
-          }
-        },
-        { i, T, words, END, ASK, ROUTINE },
-      )
+      const tell = (...events) => page.evaluate((list) => list.forEach((e) => window.__agent.applySpoken(e)), events)
+      if (i === 0) {
+        await page.evaluate((ask) => window.__agent.beginSpoken(ask), ASK)
+        await tell({ type: 'started', messageId: 'film-fri-1' })
+      }
+      if (i === T.prepare) await tell({ type: 'toolPreparing', name: 'create_routine' })
+      if (i === T.start) await tell({ type: 'toolStarted', callId: 'film-routine', name: 'create_routine', arguments: ROUTINE })
+      // What the service says of a tool that changed something: "{action} {kind} {name}".
+      if (i === T.finish)
+        await tell({ type: 'toolFinished', callId: 'film-routine', name: 'create_routine', ok: true, summary: `created routine ${ROUTINE.name}`, mailLink: null, files: [] })
+      const w = i - T.words
+      if (w >= 0 && w % 2 === 0 && w / 2 < words.length) await tell({ type: 'delta', text: words[w / 2] })
+      if (i === end) await tell({ type: 'finished', messageId: 'film-fri-1' })
     },
     {
-      marks: {
-        rail: railSel,
-        userTurn: 'article.turn.user',
-        toolCard: 'article.turn.assistant .card',
-        reply: 'article.turn.assistant .reply',
-        composer: 'textarea[placeholder="Ask, or tell it what to do…"]',
-      },
-      note: 'Sent: thinking, "Getting ready to create routine", the create_routine card running then done, then the reply.',
-      settleMs: 40,
+      clock,
+      dpr,
+      ms: 1000 / 30,
+      extra: { beats: { made: T.finish, words: T.words, said: end - 3 } },
+      marks: { rail: RAIL, userTurn: `${RAIL} article.turn.user`, toolCard: `${RAIL} article.turn.assistant .card`, reply: `${RAIL} article.turn.assistant .reply`, composer: COMPOSER, ...(await folderMarks(page)) },
+      note: `Sent at 0; create_routine from ${T.start}, done at ${T.finish}; the words from ${T.words}, all there at ${T.words + words.length * 2 - 1}.`,
     },
   )
   add({
     scene,
     name: 'rail-reply',
     kind: 'sequence',
-    frames: FRAMES,
-    shows: 'The request as a sent turn; Jatayu thinks, runs create_routine ("Created routine … Call me about the proposals"), replies "I’ll call you at three."',
-    beat: 'Friday: "I’ll call you at three." (create_routine, call_me)',
-    rects: ['rail', 'userTurn', 'toolCard', 'reply', 'composer'],
-    notes: `Frame 0 = sent (composer cleared). Preparing at ${T.prepare}, card running ${T.start}, done ${T.finish}, words from ${T.words}, finished ${END}, hold to ${FRAMES - 1}. Card arguments carry call_me: true, at 15:00, days fri.`,
+    shows: `The request as a sent turn; Jatayu makes the routine (“Created routine”, “${ROUTINE.name}”) and says “${REPLY}”`,
+    beat: `Friday: “${REPLY}” (create_routine, call_me)`,
+    notes: `Sent at 0, the routine done at ${T.finish}, the words finished at ${T.words + words.length * 2 - 1}; then it is held.`,
   })
-  await settle(page, 400)
-  await shot(page, scene, 'rail-done', {
-    marks: marksOf({
-      rail: await box(page, railSel),
-      userTurn: await box(page, 'article.turn.user'),
-      toolCard: await box(page, 'article.turn.assistant .card'),
-      reply: await box(page, 'article.turn.assistant .reply'),
-      exchange: pad(union(await box(page, 'article.turn.user'), await box(page, 'article.turn.assistant')), 10),
-    }),
-    note: 'The finished exchange.',
-  })
-  add({
-    scene,
-    name: 'rail-done',
-    kind: 'still',
-    shows: 'Finished exchange in the rail: the request, the Created routine card, "I’ll call you at three."',
-    beat: 'Friday: "I’ll call you at three."',
-    rects: ['rail', 'userTurn', 'toolCard', 'reply', 'exchange'],
-    notes: 'Clean PNG of the end state of rail-reply.',
-  })
-  // The routine create_routine saved, as the person finds it: Settings →
-  // Routines, open in the editor, "Call me with it" on. Saved through the
-  // mock's own save_routine with what the card's arguments said.
-  await page.evaluate(async (R) => {
-    const mod = window.__jl.mod
-    const { api } = await mod('/src/lib/api.ts')
-    const { assistant } = await mod('/src/lib/assistant/assistant.svelte.ts')
-    const { panels } = await mod('/src/lib/ui/panels.svelte.ts')
-    // Sam's chat link: the Matrix room the calls come through (fictional
-    // homeserver). The mock starts with none, and "Call me with it" is only
-    // offered once there is a chat to call on.
-    let links = await api.chatLinks()
-    if (!links.length) {
-      const link = await api.newChatLink()
-      link.service = {
-        kind: 'matrix',
-        homeserver: 'https://matrix.weatherby.studio',
-        userId: '@jatayu:weatherby.studio',
-        owner: '@sam:weatherby.studio',
-        trustedDevices: [],
-      }
-      await api.saveChatLink(link, 'film')
-      links = await api.chatLinks()
-    }
-    const routine = await api.newRoutine()
-    await api.saveRoutine({
-      ...routine,
-      name: R.name,
-      instructions: R.instructions,
-      trigger: { type: 'schedule', at: R.at, days: R.days },
-      graceMinutes: 60,
-      delivery: { chat: links[0]?.link?.id ?? null, ask: false, call: true },
-    })
-    panels.openSettings('routines')
-    await assistant.refresh()
-    const info = assistant.routines.find((r) => r.name === R.name)
-    if (info) assistant.edit(info)
-  }, ROUTINE)
-  await settle(page, 1500)
-  const callToggle = 'label.toggle:has-text("Call me with it")'
-  // Scrolled so the delivery choices sit mid-pane: Chrome draws the time
-  // field in the browser's locale (03:00 PM), unlike the app's own 24-hour
-  // times, so the shot is framed below it.
-  await page.evaluate(() => {
-    // Only the settings pane's own scroller moves (scrollIntoView would drag
-    // the whole shell up with it): "In your chat" a third of the way down.
-    const label = [...document.querySelectorAll('label.toggle')].find((l) => l.textContent.includes('In your chat'))
-    let el = label?.parentElement
-    while (el && !(el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement
-    if (el && label) el.scrollTop += label.getBoundingClientRect().top - el.getBoundingClientRect().top - 250
-    for (const s of [document.scrollingElement, document.documentElement, document.body]) if (s) s.scrollTop = 0
-  })
-  await settle(page, 600)
-  await shot(page, scene, 'routine', {
-    marks: marksOf({
-      callToggle: await box(page, callToggle),
-      delivery: pad(
-        union(
-          await box(page, 'label.toggle:has-text("In your chat")'),
-          await box(page, 'label.toggle:has-text("Ask me there")'),
-          await box(page, callToggle),
-        ),
-        10,
-      ),
-    }),
-    note: 'Settings → Routines: the routine create_routine made, 15:00 Fridays, "Call me with it" on.',
-  })
-  add({
-    scene,
-    name: 'routine',
-    kind: 'still',
-    shows: 'Settings → Routines with “Call me about the proposals” open: 15:00 on Fridays, “Call me with it” ticked',
-    beat: 'Friday: proof of call_me (optional insert after "I’ll call you at three.")',
-    rects: ['callToggle', 'delivery'],
-    notes: 'The routine as create_routine (call_me: true) would save it; its chat is the mock’s Matrix link.',
-  })
-
-  if (errors.length) console.log('  page errors:', errors)
+  if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   await close()
-
-  // (c) Sent, at 15:06: the reply Jatayu drafted on the call, sent after Sam's yes.
-  const m = await openStaged({ day: '2026-12-11T15:06:00Z', section: 'mail' })
-  await stagePersona(m.page)
-  await quietBadges(m.page)
-  await stageSentMail(m.page)
-  await m.page.getByRole('button', { name: /^Sent$/ }).first().click()
-  await settle(m.page, 1200)
-  await m.page.locator('[data-thread="th-film-casa"]').first().click()
-  await settle(m.page, 1500)
-  await m.page.getByRole('button', { name: 'Who this was sent to' }).last().click().catch(() => {})
-  await settle(m.page, 800)
-  await shot(m.page, scene, 'sent-mail', {
-    marks: marksOf({
-      threadRow: await box(m.page, '[data-thread="th-film-casa"]'),
-      message: await box(m.page, 'article.message.open'),
-      details: await box(m.page, 'article.message.open dl.details'),
-      recentActions: await box(m.page, '.recent-actions'),
-      subject: await box(m.page, '[data-mail-pane] h1'),
-    }),
-    note: 'Mail → Sent at 15:06: "Re: Your proposal — an April start?" to Inês Duarte (Casa Verde Studio), Cc Ana Ferreira, 15:04, "Sent by the assistant".',
-  })
-  add({
-    scene,
-    name: 'sent-mail',
-    kind: 'still',
-    shows: 'Mail → Sent with the reply to Casa Verde Studio open: Cc Ana Ferreira, sent 15:04, marked "Sent by the assistant"',
-    beat: 'Friday: the sent email (after the yes in the chat)',
-    rects: ['threadRow', 'message', 'details', 'recentActions', 'subject'],
-    notes: 'Clock 15:06 Friday. Account renamed to Sam’s fictional addresses (no Gmail/Fastmail on screen).',
-  })
-  if (m.errors.length) console.log('  page errors:', m.errors)
-  await m.close()
 }
 
 // ── run ─────────────────────────────────────────────────────────────────
 
 const only = process.argv[2]
 try {
-  if (!only || only === 'friday') await fridayScene()
+  if (!only || only === 'folder') await folderPart()
+  if (!only || only === 'rail') await railPart()
   if (!only || only === 'private') await privateScene(add)
 } finally {
   await closeBrowser()
-  await done()
 }
-// The manifest covers both scenes; a partial run keeps the other scene's entries.
-const path = join(SHOTS, 'friday.manifest.json')
-const old = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : []
-const ran = new Set(manifest.map((e) => e.scene))
-// Each entry's rects as its sidecar has them: only names with a rect.
-for (const e of manifest) {
-  const side = e.kind === 'still' ? join(SHOTS, e.scene, `${e.name}.json`) : join(SHOTS, e.scene, e.name, 'index.json')
-  if (!existsSync(side)) continue
-  const meta = JSON.parse(readFileSync(side, 'utf8'))
-  e.rects = Object.entries(meta.rects ?? {}).filter(([, v]) => v).map(([k]) => k)
-  e.size = { width: meta.width, height: meta.height }
-}
-writeJson(path, [...old.filter((e) => !ran.has(e.scene)), ...manifest])
-console.log(`manifest: ${path}`)
+writeManifest('friday', manifest)

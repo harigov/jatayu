@@ -1,6 +1,7 @@
 // The end card's parts: the three pillars (a line icon that draws itself, a
-// short bold title, a small sublabel) and the platform row (icons with small
-// labels; the phone apps marked "soon", as they are not released yet).
+// short bold title, a sublabel that keeps it true to the letter) and the
+// platform row (icons with their names; the phone apps marked "Soon" as large
+// and as bright as the names, as they are not released yet).
 import React from 'react'
 import { interpolate, useCurrentFrame } from 'remotion'
 import { siAndroid, siApple, siLinux } from 'simple-icons'
@@ -24,11 +25,12 @@ const PILLAR_ICONS: Record<'lock' | 'code' | 'chip', React.ReactNode[]> = {
   ],
 }
 
+/** `sub`: a break is where it goes onto a second row under its title; beside its icon (the tall cut) it is one row. */
 export type PillarSpec = { icon: keyof typeof PILLAR_ICONS; title: string; sub: string }
 export const PILLARS: PillarSpec[] = [
-  { icon: 'lock', title: 'Private and encrypted', sub: 'Your vault, sealed with your key' },
-  { icon: 'code', title: 'Free and open source', sub: 'MIT licence' },
-  { icon: 'chip', title: 'Fully local', sub: 'Run every model on your own machine' },
+  { icon: 'lock', title: 'An encrypted vault', sub: 'Your mail, notes and journal,\nsealed with your key' },
+  { icon: 'code', title: 'Free and open source', sub: 'MIT license' },
+  { icon: 'chip', title: 'Fully local, if you want it', sub: 'Bring your own AI, or run\nevery model on your machine' },
 ]
 
 const PillarIcon: React.FC<{ kind: PillarSpec['icon']; size: number; draw: number }> = ({ kind, size, draw }) => (
@@ -93,14 +95,15 @@ export const Pillar: React.FC<{
           fontSize: sub,
           fontWeight: 480,
           letterSpacing: '-0.004em',
-          lineHeight: 1.25,
-          color: color.textDim,
-          whiteSpace: 'nowrap',
+          lineHeight: 1.32,
+          color: 'rgba(245,243,238,0.74)',
+          textAlign: row ? 'left' : 'center',
+          whiteSpace: 'pre',
           opacity: sIn,
           transform: `translateY(${(1 - sIn) * 10}px)`,
         }}
       >
-        {p.sub}
+        {row ? p.sub.replace('\n', ' ') : p.sub}
       </div>
     </div>
   )
@@ -152,33 +155,12 @@ export const PLATFORMS: Array<{ label: string; path: string; soon?: boolean }> =
   { label: 'Android', path: siAndroid.path, soon: true },
 ]
 
-/** A small "soon" tag: hairline gold outline, quiet gold text. */
-const Soon: React.FC<{ size: number }> = ({ size }) => (
-  <span
-    style={{
-      display: 'inline-block',
-      fontFamily: font.sans,
-      fontSize: size,
-      fontWeight: 600,
-      letterSpacing: '0.08em',
-      textTransform: 'uppercase',
-      lineHeight: 1,
-      color: 'rgba(255,179,71,0.82)',
-      padding: `${size * 0.32}px ${size * 0.55}px ${size * 0.28}px`,
-      borderRadius: size,
-      border: '1px solid rgba(255,179,71,0.38)',
-    }}
-  >
-    soon
-  </span>
-)
-
 /**
- * The platforms in a row: each icon in warm white with its label under it,
- * the phones tagged "soon"; a short divider between the computers and the
- * phones. Item j starts at at + j * stagger.
+ * The platforms in a row: each icon in warm white with its name under it, and
+ * under the phones' names, in gold and at the same size, "Soon"; a short
+ * divider between the computers and the phones. Item j starts at at + j * stagger.
  */
-export const Platforms: React.FC<{ at: number; pace: number; icon: number; label: number; gap: number; tag: number }> = ({ at, pace, icon, label, gap, tag }) => {
+export const Platforms: React.FC<{ at: number; pace: number; icon: number; label: number; gap: number }> = ({ at, pace, icon, label, gap }) => {
   const f = useCurrentFrame()
   const stagger = 4 * pace
   const divT = prog(f, at + 3 * stagger, 20 * pace, glide)
@@ -188,7 +170,7 @@ export const Platforms: React.FC<{ at: number; pace: number; icon: number; label
       <div
         key={p.label}
         style={{
-          width: icon * 2.3,
+          width: label * 4.3,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -201,13 +183,9 @@ export const Platforms: React.FC<{ at: number; pace: number; icon: number; label
         <svg width={icon} height={icon} viewBox="0 0 24 24" style={{ display: 'block' }}>
           <path d={p.path} fill={color.text} fillOpacity={0.85} />
         </svg>
-        <div style={{ position: 'relative', fontFamily: font.sans, fontSize: label, fontWeight: 520, letterSpacing: '-0.002em', lineHeight: 1, color: color.textDim, whiteSpace: 'nowrap' }}>
-          {p.label}
-          {p.soon && (
-            <div style={{ position: 'absolute', left: '50%', top: `calc(100% + ${label * 0.55}px)`, transform: 'translateX(-50%)' }}>
-              <Soon size={tag} />
-            </div>
-          )}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: label * 0.42, fontFamily: font.sans, fontSize: label, fontWeight: 540, letterSpacing: '-0.004em', lineHeight: 1, color: 'rgba(245,243,238,0.86)', whiteSpace: 'nowrap' }}>
+          <span>{p.label}</span>
+          {p.soon && <span style={{ color: color.gold }}>Soon</span>}
         </div>
       </div>
     )

@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Jatayu: a private assistant for everything you do</title>
-  <meta name="description" content="Your mail, calendar, meetings, notes, books, podcasts and health, all in one quiet place, and yours alone. It runs on your computer, keeps your vault sealed with your key, and speaks up on your terms.">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0d1038">
+  <meta name="description" content="Your mail, calendar, tasks, notes, files and more, all in one quiet place, and yours alone. Jatayu runs on your computer, keeps your vault encrypted, and speaks up on your terms.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131318" media="(prefers-color-scheme: dark)">
 
   <!-- Open Graph and Twitter. The image and page URLs are made absolute by
        .github/workflows/pages.yml at deploy time, for whatever address the
@@ -14,18 +15,19 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Jatayu">
   <meta property="og:title" content="Jatayu: a private assistant for everything you do">
-  <meta property="og:description" content="Your mail, calendar, meetings, notes, books, podcasts and health, all in one quiet place, and yours alone. Free and open source for macOS, Windows and Linux.">
+  <meta property="og:description" content="Your mail, calendar, tasks, notes, files and more, all in one quiet place, and yours alone. Free and open source for macOS, Windows and Linux.">
   <meta property="og:url" content="./">
   <meta property="og:image" content="assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="The Jatayu app icon, a gold wing on midnight, beside the words: A private assistant for everything you do.">
+  <meta property="og:image:alt" content="The Jatayu icon and name over the words: A private assistant for everything you do. Below them, the symbols of its thirteen apps in their own colors.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Jatayu: a private assistant for everything you do">
-  <meta name="twitter:description" content="Mail, calendar, meetings, notes, books, podcasts and health in one quiet place, and yours alone. Free and open source.">
+  <meta name="twitter:description" content="Mail, calendar, tasks, notes, files and more in one quiet place, and yours alone. Free and open source.">
   <meta name="twitter:image" content="assets/og.png">
-  <meta name="twitter:image:alt" content="The Jatayu app icon, a gold wing on midnight, beside the words: A private assistant for everything you do.">
+  <meta name="twitter:image:alt" content="The Jatayu icon and name over the words: A private assistant for everything you do. Below them, the symbols of its thirteen apps in their own colors.">
 
+  <link rel="canonical" href="./">
   <link rel="icon" href="favicon.ico" sizes="32x32">
   <link rel="icon" href="assets/brand/tile.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
@@ -39,405 +41,526 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
-  <header class="nav" data-nav>
-    <div class="nav-inner">
-      <a class="nav-brand" href="#top" aria-label="Jatayu, back to the top">
-        <img src="assets/brand/tile.svg" width="28" height="28" alt="">
-        <span class="wordmark">Jatayu</span>
-      </a>
-      <nav aria-label="On this page">
-        <ul class="nav-links">
-          <li><a href="#apps">Apps</a></li>
-          <li><a href="#assistant">Assistant</a></li>
-          <li><a href="#privacy">Privacy</a></li>
+  <header class="bar" data-bar>
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="Jatayu, back to the top"><img src="assets/brand/tile.svg" width="28" height="28" alt="">Jatayu</a>
+      <nav aria-label="Site">
+        <ul>
+          <li class="wide"><a href="#apps">Apps</a></li>
+          <li><a href="learn/">Learn</a></li>
+          <li class="wide"><a href="#privacy">Privacy</a></li>
         </ul>
       </nav>
-      <a class="btn btn-primary btn-small" href="#get">Download</a>
+      <a class="btn" href="#get" data-get>Download</a>
     </div>
   </header>
 
-  <main id="main">
-    <!-- Hero -->
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <div class="wrap-wide hero-copy">
-        <div class="hero-mark">
-          <img class="hero-icon" src="assets/brand/icon.svg" width="1024" height="1024" alt="The Jatayu icon: a gold wing of nine feathers on a midnight tile" fetchpriority="high">
-        </div>
-        <p class="hero-name wordmark">Jatayu</p>
-        <h1 id="hero-title" class="hero-title">
-          <span class="line">A private assistant</span>
-          <span class="line gold">for everything you do.</span>
-        </h1>
-        <p class="hero-sub">Your mail, calendar, meetings, notes, books, podcasts and health, all in one quiet place, and yours alone. It runs on your computer, keeps your vault sealed with your key, and speaks up on your terms.</p>
-      </div>
+  <!-- The app's own symbols. Written by _build/learn.mjs, like the videos
+       further down: change them there. -->
+  <!-- learn:symbols -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="s-compass" viewBox="0 0 24 24"><mask id="s-compass-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><circle cx="12" cy="12" r="1.3"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="9.5"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-compass-cut)"><path d="M16.6 7.4 13.7 13.7 7.4 16.6 10.3 10.3Z"/></g></symbol>
+    <symbol id="s-mail" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="2.5" y="4.5" width="19" height="15" rx="3.2"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M3.1 6.4A3.2 3.2 0 0 1 5.7 4.5h12.6a3.2 3.2 0 0 1 2.6 1.9L12 13.2Z"/></g></symbol>
+    <symbol id="s-calendar" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="3" y="4" width="18" height="17.5" rx="3.2"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M3 7.2A3.2 3.2 0 0 1 6.2 4h11.6A3.2 3.2 0 0 1 21 7.2V9.6H3Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><text x="12" y="19" text-anchor="middle" font-size="9" font-weight="760" font-family="Inter Variable, Inter, sans-serif">7</text></g></symbol>
+    <symbol id="s-check" viewBox="0 0 24 24"><mask id="s-check-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="m8.4 12.2 2.5 2.5 4.8-5"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="10.5"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-check-cut)"><circle cx="12" cy="12" r="8"/></g></symbol>
+    <symbol id="s-note" viewBox="0 0 24 24"><mask id="s-note-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><rect x="6.8" y="10" width="8" height="1.7" rx=".85"/><rect x="6.8" y="13.6" width="8" height="1.7" rx=".85"/><rect x="6.8" y="17.2" width="5" height="1.7" rx=".85"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="7" y="2" width="13" height="16" rx="2.6"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-note-cut)"><rect x="4" y="5" width="13.5" height="17" rx="2.6"/></g></symbol>
+    <symbol id="s-notebook" viewBox="0 0 24 24"><mask id="s-notebook-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><rect x="13.2" y="2" width="1.8" height="20"/><rect x="6.5" y="6.5" width="4.5" height="2.6" rx="1.1"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="15" y="3.5" width="5.5" height="17" rx="2"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-notebook-cut)"><rect x="3.5" y="2" width="15" height="20" rx="3"/></g></symbol>
+    <symbol id="s-book" viewBox="0 0 24 24"><mask id="s-book-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path d="M13 2h4v6.5l-2-1.4-2 1.4Z"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M5 18.5A2.5 2.5 0 0 1 7.5 16H20v6H7.5A2.5 2.5 0 0 1 5 19.5Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-book-cut)"><path d="M5 4A2 2 0 0 1 7 2h12a1 1 0 0 1 1 1v13H7.5A2.5 2.5 0 0 0 5 18.5Z"/></g></symbol>
+    <symbol id="s-rss" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M3.5 3a17.5 17.5 0 0 1 17.5 17.5H3.5Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><circle cx="6.4" cy="17.6" r="2.4"/><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M4.5 10.6a8.9 8.9 0 0 1 8.9 8.9"/></g></symbol>
+    <symbol id="s-folder" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3h4.2a2.5 2.5 0 0 1 1.9.9L12 5.5h7.5A2.5 2.5 0 0 1 22 8v2H2Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M2 9.5A2.5 2.5 0 0 1 4.5 7h15A2.5 2.5 0 0 1 22 9.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 18.5Z"/></g></symbol>
+    <symbol id="s-heart-pulse" viewBox="0 0 24 24"><mask id="s-heart-pulse-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="stroke-width:1.9" d="M5.5 12.4h3.6l1.3-2.1 2.2 5 2.3-7.2 1.5 4.3h2.6"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-heart-pulse-cut)"><path d="M12 21.5 4.6 14.2C2.9 12.6 2 10.9 2 8.9 2 5.9 4.3 3.5 7.3 3.5c1.8 0 3.3.9 4.7 2.6 1.4-1.7 2.9-2.6 4.7-2.6 3 0 5.3 2.4 5.3 5.4 0 2-.9 3.7-2.6 5.3Z"/></g></symbol>
+    <symbol id="s-wallet" viewBox="0 0 24 24"><mask id="s-wallet-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><rect x="14.5" y="11.6" width="7" height="4.8" rx="2.4"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="5.5" y="2" width="13" height="8.5" rx="2" transform="rotate(-9 12 6)"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-wallet-cut)"><rect x="2.5" y="6.5" width="19" height="15" rx="3.5"/></g></symbol>
+    <symbol id="s-hourglass" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M7 4.4h10v2.2c0 1.7-.9 2.9-2.4 3.9L12 12.3l-2.6-1.8C7.9 9.5 7 8.3 7 6.6Z"/><path d="M7 19.6h10v-2.2c0-1.7-.9-2.9-2.4-3.9L12 11.7l-2.6 1.8C7.9 14.5 7 15.7 7 17.4Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><rect x="4.5" y="2" width="15" height="2.6" rx="1.3"/><rect x="4.5" y="19.4" width="15" height="2.6" rx="1.3"/><path d="M8.6 19.4c.4-1.8 1.7-3 3.4-3s3 1.2 3.4 3Z"/><path d="M9 6.6h6c-.5 1.1-1.5 1.9-3 2.8-1.5-.9-2.5-1.7-3-2.8Z"/></g></symbol>
+    <symbol id="s-flashcards" viewBox="0 0 24 24"><mask id="s-flashcards-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="stroke-width:1.9" d="M7.6 11.6a2.4 2.4 0 1 1 3.4 2.2c-.7.3-1 .8-1 1.5"/><circle cx="10" cy="18.4" r="1.2"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="7" y="2" width="15" height="16" rx="3"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-flashcards-cut)"><rect x="2.5" y="6" width="15" height="16" rx="3"/></g></symbol>
+    <symbol id="s-mic" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M5.5 11a6.5 6.5 0 0 0 13 0"/><rect x="11" y="17" width="2" height="4"/><rect x="8" y="19.8" width="8" height="2" rx="1"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5"/></g></symbol>
+    <symbol id="s-wing" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M16.79 3.36L15.90 3.64L15.14 3.97L14.20 4.50L13.26 5.18L12.75 5.62L12.11 6.30L11.49 7.10L10.91 8.05L10.42 9.16L10.14 10.02L9.95 10.88L9.83 11.99L9.83 12.96L9.96 14.11L10.21 15.17L10.49 15.98L10.87 16.82L11.39 17.70L11.90 18.40L12.31 18.87L12.35 17L12.52 15.19L12.82 13.39L13.27 11.61L13.60 10.56L13.96 9.58L14.36 8.62L14.83 7.63L15.39 6.58L15.86 5.78L16.48 4.82L17.16 3.85L17.19 3.67L17.12 3.50L16.98 3.39L16.79 3.36Z"/><path d="M12.66 4.35L12.48 4.41L12.05 4.68L11.20 5.34L10.52 6.03L9.88 6.84L9.36 7.69L8.92 8.65L8.66 9.46L8.43 10.56L8.36 11.40L8.40 12.52L8.55 13.47L8.85 14.55L9.17 15.32L9.59 16.11L10.29 17.09L10.94 17.81L11.58 18.36L12.05 18.71L12.31 18.86L11.91 17.27L11.64 15.67L11.48 14.11L11.44 12.43L11.49 11.34L11.58 10.44L11.72 9.37L11.91 8.38L12.13 7.45L12.39 6.50L13 4.76L13 4.60L12.93 4.47L12.80 4.38L12.66 4.35Z"/><path d="M9.25 6.19L9.11 6.24L8.98 6.36L8.28 7.25L7.82 8.01L7.39 8.98L7.13 9.86L6.98 10.82L6.94 11.39L6.95 11.97L7.05 12.90L7.29 13.87L7.56 14.59L7.99 15.45L8.50 16.21L9.16 16.98L9.71 17.47L10.40 17.98L11.18 18.43L11.81 18.71L12.31 18.87L11.59 17.58L10.98 16.26L10.45 14.84L10.04 13.39L9.70 11.65L9.51 9.88L9.49 8.30L9.61 6.47L9.57 6.35L9.49 6.26L9.38 6.20L9.25 6.19Z"/><path d="M6.75 8.58L6.62 8.64L6.51 8.77L6.20 9.44L5.94 10.22L5.75 11.17L5.71 11.72L5.74 12.67L5.86 13.45L6.03 14.10L6.32 14.85L6.62 15.44L6.96 15.96L7.42 16.55L8.06 17.19L8.54 17.57L9.13 17.96L9.78 18.29L10.23 18.48L11.01 18.71L11.66 18.83L12.30 18.88L11.35 17.88L10.47 16.83L9.69 15.70L8.99 14.52L8.28 13.03L7.75 11.60L7.38 10.26L7.08 8.77L6.95 8.62L6.75 8.58Z"/><path d="M5.16 11.24L5.02 11.30L4.96 11.36L4.89 11.52L4.76 12.51L4.76 13.15L4.83 13.81L5.01 14.62L5.23 15.22L5.55 15.87L5.92 16.45L6.27 16.90L6.72 17.37L7.31 17.86L7.74 18.14L8.41 18.49L8.80 18.65L9.59 18.89L10.30 19L11.07 19.04L11.84 18.98L12.30 18.88L11.44 18.37L10.32 17.59L9.51 16.93L9.03 16.49L8.30 15.75L7.50 14.81L6.62 13.58L5.97 12.46L5.44 11.37L5.32 11.26L5.16 11.24Z"/><path d="M4.37 13.92L4.24 13.99L4.19 14.05L4.15 14.29L4.24 14.98L4.39 15.59L4.59 16.15L4.91 16.77L5.26 17.30L5.62 17.73L5.95 18.05L6.55 18.54L6.96 18.79L7.42 19.03L7.80 19.19L8.48 19.39L9.05 19.49L9.59 19.53L10.41 19.48L11.07 19.36L11.71 19.16L12.30 18.88L11.18 18.56L10.12 18.16L9.05 17.65L8.12 17.11L7.34 16.58L6.53 15.95L5.63 15.12L4.61 13.99L4.50 13.93L4.37 13.92Z"/><path d="M4.36 16.42L4.25 16.46L4.17 16.55L4.13 16.65L4.14 16.78L4.32 17.23L4.65 17.85L4.89 18.20L5.23 18.62L5.65 19.01L6.03 19.31L6.54 19.62L7.14 19.90L8.03 20.14L8.60 20.21L9.07 20.22L9.96 20.11L10.58 19.94L11.12 19.71L11.67 19.40L12.08 19.09L12.29 18.89L11.22 18.87L10.30 18.77L9.24 18.58L8.24 18.32L7.43 18.04L6.54 17.65L5.64 17.18L4.54 16.46L4.36 16.42Z"/><path d="M4.90 18.60L4.79 18.65L4.72 18.74L4.70 18.86L4.73 18.97L5.10 19.46L5.42 19.79L5.79 20.10L6.37 20.46L7.18 20.80L7.69 20.92L8.17 20.98L9 20.96L9.83 20.79L10.60 20.47L11.10 20.17L11.58 19.78L12.06 19.25L12.29 18.90L11.41 19.11L10.49 19.27L9.59 19.34L8.63 19.35L7.79 19.28L6.94 19.15L6.03 18.93L5.04 18.61L4.90 18.60Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M21.38 3.50L20.41 3.57L19.18 3.79L18.18 4.08L16.98 4.58L15.88 5.21L14.84 5.98L14.04 6.73L13.31 7.58L12.65 8.54L12.08 9.62L11.60 10.84L11.35 11.81L11.18 12.83L11.11 14.09L11.20 15.33L11.37 16.31L11.60 17.15L11.83 17.81L12.11 18.46L12.32 18.85L12.86 16.96L13.23 15.90L13.65 14.84L14.32 13.38L15.31 11.55L15.99 10.47L16.60 9.59L17.26 8.71L18.05 7.76L18.72 7.01L19.65 6.07L20.74 5.06L21.89 4.10L21.95 3.99L21.97 3.86L21.94 3.74L21.88 3.63L21.69 3.51L21.38 3.50Z"/></g></symbol>
+  </svg>
+  <!-- /learn:symbols -->
 
-      <div class="wrap-wide">
-        <figure class="stage" id="film" data-film>
-          <div class="stage-frame">
-            <img class="stage-still" src="assets/shots/home.webp" width="1600" height="1000" alt="Jatayu&rsquo;s Home in the Dusk theme on a Saturday morning, led by today&rsquo;s brief: &lsquo;Your morning&rsquo;s clear until one, a good time to finish the chapter four sketches&rsquo;, with the day&rsquo;s meetings, free time, a task due and the weather, and Read and Listen buttons. Today&rsquo;s events, tasks and weather sit beneath it." decoding="async" data-film-still>
-            <video class="stage-film" controls preload="none" playsinline poster="assets/film/poster.jpg" hidden data-film-video>
+  <main id="main">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="wrap">
+        <h1 class="h1" id="hero-title"><span class="line">A private assistant</span> <span class="line">for everything you do.</span></h1>
+        <p class="lead">Your mail, calendar, tasks, notes, files and more, all in one quiet place, and yours alone. Jatayu runs on your computer, keeps your vault encrypted, and speaks up on your terms.</p>
+        <div class="downloads" id="download" data-downloads>
+          <a class="btn main" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_aarch64.dmg" data-for="mac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span><span class="verb">Download for </span>macOS</span></a>
+          <a class="btn" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe" data-for="windows"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h9.4v9.4H2zM12.6 2H22v9.4h-9.4zM2 12.6h9.4V22H2zm10.6 0H22V22h-9.4z"/></svg><span><span class="verb">Download for </span>Windows</span></a>
+          <a class="btn" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb" data-for="linux"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z"/></svg><span><span class="verb">Download for </span>Linux</span></a>
+          <button class="btn" type="button" hidden data-film-go>Watch the film <span class="len time">2:45</span></button>
+        </div>
+        <p class="small downloads-note">Free and open source, in alpha. <a href="#get">What it needs, and other downloads</a></p>
+        <p class="small downloads-note" data-phone hidden>Free and open source, in alpha. Jatayu is set up on a computer first: open this page there to download it.</p>
+
+        <figure class="plate" id="film" data-film>
+          <div class="stage film">
+            <picture>
+              <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-overview-phone-dark.webp">
+              <source media="(max-width: 640px)" srcset="assets/shots/app-overview-phone.webp">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/home-dark.webp">
+              <img class="still" src="assets/shots/home.webp" width="2240" height="1260" alt="Home in Jatayu, on Monday, December 7. The app bar down the left lists the apps. The brief says: The cover is due Thursday at noon, and this morning is clear until one. It counts two meetings, four and a half free hours, three things due and two replies owed. Today’s events and tasks are below it." decoding="async" data-film-still>
+            </picture>
+            <video controls preload="none" playsinline poster="assets/film/poster.jpg" hidden data-film-video>
               <source src="assets/film/jatayu-film.webm" type="video/webm">
               <source src="assets/film/jatayu-film.mp4" type="video/mp4">
               <track kind="captions" src="assets/film/jatayu-film.vtt" srclang="en" label="English" default>
               <p>Your browser cannot play this film. <a href="assets/film/jatayu-film.mp4">Download it</a> instead.</p>
             </video>
-            <button class="stage-play" type="button" hidden data-film-play>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg>
-              <span>Watch the film <span class="stage-play-len">2:42</span></span>
+            <button class="stage-play" type="button" hidden data-film-play aria-label="Watch the film, 2 minutes 45 seconds">
+              <span class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg><span class="time">2:45</span></span>
             </button>
           </div>
-          <figcaption class="stage-caption" hidden data-film-caption>A week with Sam Weatherby, an illustrator in Lisbon. Jatayu plans their week, talks through a podcast and a novel, takes meeting notes, drafts a reply to a client, and reads proposals in their files before calling them on a walk.</figcaption>
+          <figcaption hidden data-film-caption>A week with Sam Weatherby, an illustrator in Lisbon. Jatayu plans their week, talks through a podcast and a novel, takes meeting notes, drafts a reply to a client, and reads proposals in their files before calling them on a walk. The phone app is coming soon. It opens the vault on your computer, so the computer stays on with Jatayu running.</figcaption>
         </figure>
       </div>
+    </section>
 
-      <div class="wrap downloads" id="download">
-        <div class="dl-row">
-          <a class="dl" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_aarch64.dmg"><svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg><span class="dl-text"><span class="dl-top">Download .dmg</span><span class="dl-name">macOS</span></span></a>
-          <a class="dl" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe"><svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h9.4v9.4H2zM12.6 2H22v9.4h-9.4zM2 12.6h9.4V22H2zm10.6 0H22V22h-9.4z"/></svg><span class="dl-text"><span class="dl-top">Download .exe</span><span class="dl-name">Windows</span></span></a>
-          <a class="dl" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb"><svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z"/></svg><span class="dl-text"><span class="dl-top">Download .deb</span><span class="dl-name">Linux</span></span></a>
+    <section class="section" id="apps" aria-labelledby="apps-title">
+      <div class="wrap">
+        <h2 class="h2" id="apps-title">Real apps you use yourself.</h2>
+        <p class="lead">They share one window, one vault, one password and one lock. Use the ones you like, and turn the others off.</p>
+
+        <div class="window">
+        <details class="app" name="apps" style="--hue:264">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-compass"/></svg><div><h3>Home</h3><p>Your day, on cards you arrange</p></div></summary>
+          <div class="app-pane">
+            <p>Your brief, today’s events and tasks, mail that needs a look and your habits. You decide which cards are on it and where they sit.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-overview-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-overview-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-overview-dark.webp">
+              <img src="assets/shots/app-overview.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="Home on Monday, December 7. The brief says: The cover is due Thursday at noon, and this morning is clear until one. It counts two meetings, four and a half free hours, three things due and two replies owed, and draws the day as a line from morning to evening.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:244" open>
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-mail"/></svg><div><h3>Mail</h3><p>Every inbox, what matters first</p></div></summary>
+          <div class="app-pane">
+            <p>All your accounts in one inbox, kept on your computer so you can read and search offline. What needs an answer from you comes first.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-mail-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-mail-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-mail-dark.webp">
+              <img src="assets/shots/app-mail.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="All inboxes. Two conversations are under Your turn, from Petra Raman about a book cover and from Marcus Webb about a market stall. One is under Follow up, with no reply for eight days. Petra’s message is open, with three replies to choose from: Yes to both, Later on Wednesday, and Ask about the title.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:343">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-calendar"/></svg><div><h3>Calendar</h3><p>Events, and time for your work</p></div></summary>
+          <div class="app-pane">
+            <p>Your other calendars beside the time you set aside yourself, with the tasks due each day. Drag a task in to make time for it.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-calendar-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-calendar-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-calendar-dark.webp">
+              <img src="assets/shots/app-calendar.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="The week of December 6 to 12, with the tasks due each day beside its events: raise the title on the cover, leave 12 mm for the spine, and a morning set aside for the cover.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:148">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-check"/></svg><div><h3>Tasks</h3><p>What to do next, goals and plans</p></div></summary>
+          <div class="app-pane">
+            <p>Projects, due dates, reminders and repeats. File a task under a goal, and you can see what your work adds up to.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-todo-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-todo-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-todo-dark.webp">
+              <img src="assets/shots/app-todo.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="The Lantern Keeper, a project with ten open tasks. Raise the title on the cover and leave 12 mm for the spine are for today; inking spread 16 is for tomorrow.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:220">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-note"/></svg><div><h3>Notes</h3><p>Ideas, lists and meeting notes</p></div></summary>
+          <div class="app-pane">
+            <p>For anything you want to find again: a recipe, a list, what was said on a call.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-notes-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-notes-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-notes-dark.webp">
+              <img src="assets/shots/app-notes.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="Sam’s notes, grouped by when they last changed: cover notes, a wall for a bookshop, three card printers compared, a packing list, and one about the light at the end of a pier, with a drawing of it.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:313">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-notebook"/></svg><div><h3>Journal</h3><p>A page for every day</p></div></summary>
+          <div class="app-pane">
+            <p>Write about your days, with photos and places, and track habits and numbers on the same page.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-journal-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-journal-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-journal-dark.webp">
+              <img src="assets/shots/app-journal.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="All entries in the journal. Monday’s is called Cover week and begins: Rain on the skylight. Sunday’s is Called Dad, and Saturday’s is Eight kilometers.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:298">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-book"/></svg><div><h3>Library</h3><p>Books, films, recipes, people</p></div></summary>
+          <div class="app-pane">
+            <p>What you mean to get to, and what you thought of it. A shelf for each kind of thing, and one for the people you know.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-library-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-library-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-library-dark.webp">
+              <img src="assets/shots/app-library.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="Covers on shelves, each with where it stands: Middlemarch, reading; the lighthouse walk, visited and given five stars; sourdough, cooked.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:328">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-rss"/></svg><div><h3>Feed</h3><p>Sites, newsletters, podcasts</p></div></summary>
+          <div class="app-pane">
+            <p>What you follow in one reading list, kept for reading offline. Press play, and a podcast goes with you from app to app.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-feed-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-feed-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-feed-dark.webp">
+              <img src="assets/shots/app-feed.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="Unread stories and episodes, newest first: Seven links for Monday, One drawing a day, Why the last hour of light matters for sleep, and a podcast, The ferry that waits for the water.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:128">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-folder"/></svg><div><h3>Files</h3><p>An ordinary folder, searchable</p></div></summary>
+          <div class="app-pane">
+            <p>A folder your other apps can use too, with photos, albums and search inside documents. Encrypt the files you choose.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-files-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-files-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-files-dark.webp">
+              <img src="assets/shots/app-files.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="Three albums in Files: Harbors for the book, Lanterns, and Weekend with Tom, each with a drawing on its cover.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:10">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-heart-pulse"/></svg><div><h3>Health</h3><p>Sleep, workouts, meals, labs</p></div></summary>
+          <div class="app-pane">
+            <p>What your watch and phone measure beside what you take, eat and feel, and the papers from your doctors.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-health-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-health-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-health-dark.webp">
+              <img src="assets/shots/app-health.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="Health at a glance: readiness 74 out of 100, seven hours and sixteen minutes of sleep, steps, food, mood and medications. A figure of the body is below.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:172">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-wallet"/></svg><div><h3>Money</h3><p>Accounts, spending, budgets</p></div></summary>
+          <div class="app-pane">
+            <p>What is in your accounts, what went through them and what you meant to spend. It can only read: nothing here can move money. Connect a bank in the US or Canada with your own Plaid account, or import statement files from any bank.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-money-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-money-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-money-dark.webp">
+              <img src="assets/shots/app-money.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="The month in figures: net worth, what came in, what went out and what is left over, with a year of net worth drawn below.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:196">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-hourglass"/></svg><div><h3>Screen time</h3><p>Where the hours go</p></div></summary>
+          <div class="app-pane">
+            <p>Which apps and websites had your attention, on which computer or phone. It blocks nothing unless you set a limit.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-screentime-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-screentime-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-screentime-dark.webp">
+              <img src="assets/shots/app-screentime.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="Screen time at a glance: the hours at a screen as one figure, with columns below that show when they were.">
+            </picture>
+          </div>
+        </details>
+        <details class="app" name="apps" style="--hue:160">
+          <summary><svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-flashcards"/></svg><div><h3>Practice</h3><p>What you want to remember</p></div></summary>
+          <div class="app-pane">
+            <p>Cards for what you want to keep, and cases for the hard talks you’d like to rehearse. No levels and no streaks.</p>
+            <picture>
+              <source media="(max-width: 859px) and (prefers-color-scheme: dark)" srcset="assets/shots/app-practice-phone-dark.webp" width="786" height="1120">
+              <source media="(max-width: 859px)" srcset="assets/shots/app-practice-phone.webp" width="786" height="1120">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/shots/app-practice-dark.webp">
+              <img src="assets/shots/app-practice.webp" width="1524" height="1280" loading="lazy" decoding="async" alt="A topic in Practice, Portuguese verbs. Cards are due, with a button to start. Below are its ten cards, and the first says that estar is for how things are now: moods, weather, where someone is.">
+            </picture>
+          </div>
+        </details>
         </div>
-        <p class="dl-note">
-          macOS 11+ on Apple silicon &middot; Windows x64, also as an <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi">.msi</a> &middot;
-          Linux x86_64 with glibc 2.38+, also as an <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm">.rpm</a> or <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.AppImage">AppImage</a><br>
-          Free and open source &middot; <a href="#get">Opening it the first time</a> &middot; <a href="https://github.com/harigov/jatayu/releases">All releases</a>
-        </p>
       </div>
     </section>
 
-    <!-- One quiet place -->
-    <section class="section apps" id="apps" aria-labelledby="apps-title">
-      <div class="wrap center" data-reveal>
-        <p class="eyebrow">One quiet place</p>
-        <h2 id="apps-title" class="h2">Real apps you use yourself.</h2>
-        <p class="lead">Mail, a calendar, meeting notes, files, podcasts, books and more, in one window, sharing one vault, one password and one lock.</p>
-      </div>
-
-      <div class="wrap-wide bento">
-        <figure class="shot shot-wide" data-reveal>
-          <div class="shot-frame">
-            <img src="assets/shots/mail.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="The Mail app: mailboxes on the left, the split inbox in the middle, and an editor&rsquo;s note about the chapter four sketches open on the right, with Reply, Reply all and Forward beneath it.">
-          </div>
-          <figcaption>Read and write your mail.</figcaption>
-        </figure>
-        <figure class="shot" data-reveal>
-          <div class="shot-frame">
-            <img src="assets/shots/calendar.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="The Calendar in week view: meetings, tasks due on their days, and a block of time for the chapter four sketches on Wednesday morning, open in the pane on the right with its times.">
-          </div>
-          <figcaption>Plan your days on a real calendar.</figcaption>
-        </figure>
-        <figure class="shot" data-reveal>
-          <div class="shot-frame">
-            <img src="assets/shots/podcast.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="A podcast episode, Seneca and the shortness of life, playing in Feed with its notes, transcript and summary tabs, the player in the top bar, and the player opened out on the right with the scrubber, speeds, Ask about this and Up Next.">
-          </div>
-          <figcaption>Listen to podcasts.</figcaption>
-        </figure>
-      </div>
-
+    <section class="section" id="assistant" aria-labelledby="assistant-title">
       <div class="wrap">
-        <h3 class="list-title" data-reveal>Everything in its place.</h3>
-        <ul class="app-list" role="list">
-          <li class="app" style="--hue:244" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3 7.5 7.94 5.3a1.9 1.9 0 0 0 2.12 0L21 7.5"/></svg></span>
-            <div><h4>Mail</h4><p>A split inbox, undo send and snooze, with every message kept on your computer.</p></div>
+        <h2 class="h2" id="assistant-title">One assistant, in&nbsp;every&nbsp;app.</h2>
+        <p class="lead">Its name is Jatayu. It knows the page you’re on when you ask, and keeps one chat going wherever you pick it up. This is a day with it.</p>
+
+        <ol class="day">
+          <li class="hour">
+            <time datetime="08:00">8:00 AM</time>
+            <div class="hour-words">
+              <h3 class="h3">A brief to start the day.</h3>
+              <p class="read">Each morning, at the time you choose, Jatayu writes a page from your calendar, tasks, mail and goals, and suggests a free stretch for work that has no time set aside yet. There’s one for the evening too, and a longer one on Sundays. Read it, or press Listen.</p>
+            </div>
+            <div class="hour-look">
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/shots/day-brief-phone-dark.webp" width="786" height="1016">
+                <source media="(max-width: 640px)" srcset="assets/shots/day-brief-phone.webp" width="786" height="1016">
+                <source media="(prefers-color-scheme: dark)" srcset="assets/shots/day-brief-dark.webp">
+                <img src="assets/shots/day-brief.webp" width="1264" height="956" loading="lazy" decoding="async" alt="The morning brief for Monday, December 7. It opens: Good morning, Sam. The cover is due Thursday at noon, and this morning is clear until one. Under Your day it lists work on the cover at 9:30, lunch with Tom, a call with Yuki and a run.">
+              </picture>
+            </div>
           </li>
-          <li class="app" style="--hue:343" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg></span>
-            <div><h4>Calendar</h4><p>Day, week and month, your own time beside everyone else&rsquo;s. Scheduling is dragging.</p></div>
+          <li class="hour">
+            <time datetime="08:40">8:40 AM</time>
+            <div class="hour-words">
+              <h3 class="h3">A reply, the way you’d write it.</h3>
+              <p class="read">Say what you want to answer in a few words. Jatayu reads the conversation, and how you’ve written to that person before, and the reply waits for you to check. Nothing goes until you press Send.</p>
+            </div>
+            <div class="hour-look">
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/shots/day-draft-phone-dark.webp" width="786" height="660">
+                <source media="(max-width: 640px)" srcset="assets/shots/day-draft-phone.webp" width="786" height="660">
+                <source media="(prefers-color-scheme: dark)" srcset="assets/shots/day-draft-dark.webp">
+                <img src="assets/shots/day-draft.webp" width="1264" height="936" loading="lazy" decoding="async" alt="A draft to Marcus Webb, written by Jatayu and not sent yet: Yes please, I’ll take stall 14 on Saturday the 19th. The corner by the café is a good spot. What time can I set up in the morning, and should I bring my own table? The Send button waits beside it.">
+              </picture>
+            </div>
           </li>
-          <li class="app" style="--hue:220" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M18.5 11a6.5 6.5 0 0 1-13 0M12 17.5v4"/></svg></span>
-            <div><h4>Meeting notes</h4><p>It asks before it records a call, then writes the notes. The audio is deleted once they exist.</p></div>
+          <li class="hour">
+            <time datetime="15:59">3:59 PM</time>
+            <div class="hour-words">
+              <h3 class="h3">What to raise, before you sit down.</h3>
+              <p class="read">A minute before a meeting, a card in the corner brings what you wanted to raise and what is still open between you. Afterwards the notes are written, and your own action items wait for you to accept or dismiss them.</p>
+              <p class="small">Jatayu asks before it records, unless you tell it to always record. It deletes the audio once the note is written.</p>
+            </div>
+            <div class="hour-look">
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/shots/day-meeting-phone-dark.webp" width="786" height="1060">
+                <source media="(max-width: 640px)" srcset="assets/shots/day-meeting-phone.webp" width="786" height="1060">
+                <source media="(prefers-color-scheme: dark)" srcset="assets/shots/day-meeting-dark.webp">
+                <img src="assets/shots/day-meeting.webp" width="1264" height="1120" loading="lazy" decoding="async" alt="A card in the corner of the screen, a minute before a call with Yuki at four. It says who Yuki is and when the two last met, what the call is for, one thing to raise about the book’s spine and one worth covering. Its buttons are Not now and Start recording.">
+              </picture>
+            </div>
           </li>
-          <li class="app" style="--hue:128" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 19.5a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3.5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z"/></svg></span>
-            <div><h4>Files</h4><p>Ordinary files in a folder you can see, with your photos, documents and recordings in reach.</p></div>
+          <li class="hour">
+            <time datetime="17:30">5:30 PM</time>
+            <div class="hour-words">
+              <h3 class="h3">And it can call you with the answer.</h3>
+              <p class="read">Ask Jatayu to look into something and ring you with what it found. Talk it through on your walk. Whatever it wants to send waits on a card for your yes or no.</p>
+              <p class="small">Calls ring the Jatayu app on your phone. It isn’t in the app stores yet: for now, you build it <a href="https://github.com/harigov/jatayu/blob/main/docs/mobile.md">from source</a>.</p>
+            </div>
+            <div class="hour-look phones">
+              <div class="phone" role="img" aria-label="A phone. A card over the screen says: Jatayu is calling. Three card printers compared. Under it are two buttons, Decline and Answer.">
+                <div class="screen ringing" aria-hidden="true">
+                  <p class="status"><span>5:30</span><i></i></p>
+                  <picture class="behind">
+                    <source media="(prefers-color-scheme: dark)" srcset="assets/shots/phone-home-dark.webp">
+                    <img src="assets/shots/phone-home.webp" width="786" height="1572" loading="lazy" decoding="async" alt="">
+                  </picture>
+                  <div class="call">
+                    <img src="assets/brand/tile.svg" width="56" height="56" alt="">
+                    <strong>Jatayu is calling</strong>
+                    <p>Three card printers compared</p>
+                    <div class="two"><span class="no">Decline</span><span class="yes">Answer</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="phone" role="img" aria-label="The same phone after the call, on the chat with Jatayu. Sam said: Go with Rita, and ask for a proof. Jatayu answered: Here is the message. Under it a card asks before sending it to Rita Mendes, shows the whole message, says that this sends something to someone else, and has three buttons: Don’t, Later and Send.">
+                <div class="screen" aria-hidden="true">
+                  <p class="status"><span>5:34</span><i></i></p>
+                  <p class="chat-top"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg>Three card printers</p>
+                  <div class="chat">
+                    <p>Oficina Mendes suits you best: 40 cards for 34 euros, ready in three working days, with a proof.</p>
+                    <p class="you">Go with Rita, and ask for a proof</p>
+                    <p>Here’s the message.</p>
+                    <div class="approve">
+                      <p class="what"><span>Send draft <b>to Rita Mendes</b></span></p>
+                      <p class="long">Hi Rita, could you print 40 cards for the market on the 19th? I’d love to see a proof on Friday. Thank you, Sam</p>
+                      <p class="ask">This sends something to someone else.</p>
+                      <p class="answer"><span class="quiet">Don’t</span><span>Later</span><span class="yes">Send</span></p>
+                    </div>
+                  </div>
+                  <p class="box">Ask or tell Jatayu anything…</p>
+                </div>
+              </div>
+            </div>
           </li>
-          <li class="app" style="--hue:328" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 18v-5a8.5 8.5 0 0 1 17 0v5"/><rect x="3.5" y="13.5" width="4.5" height="7" rx="1.8"/><rect x="16" y="13.5" width="4.5" height="7" rx="1.8"/></svg></span>
-            <div><h4>Podcasts</h4><p>Find a show, download its episodes, and keep listening as you move between apps.</p></div>
+          <li class="hour">
+            <time datetime="21:30">9:30 PM</time>
+            <div class="hour-words">
+              <h3 class="h3">Talk about what you’re reading, or listening to.</h3>
+              <p class="read">Ask about the book that’s open or the episode that’s playing, by typing or by voice. Jatayu knows the page in view and the moment you’re at, and its answers cite the page. Start talking and the episode pauses for you.</p>
+            </div>
+            <div class="hour-look">
+              <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/shots/day-reader-phone-dark.webp" width="786" height="680">
+                <source media="(max-width: 640px)" srcset="assets/shots/day-reader-phone.webp" width="786" height="680">
+                <source media="(prefers-color-scheme: dark)" srcset="assets/shots/day-reader-dark.webp">
+                <img src="assets/shots/day-reader.webp" width="1520" height="864" loading="lazy" decoding="async" alt="A chat with Jatayu about the book that is open, Seneca’s Letters from a Stoic. Sam asks: What is he asking Lucilius to do? Jatayu answers: To guard his time as if it were money, and names the letter it is in.">
+              </picture>
+            </div>
           </li>
-          <li class="app" style="--hue:298" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 4.5h6a3.5 3.5 0 0 1 3.5 3.5v12.5a2.5 2.5 0 0 0-2.5-2.5h-7Z"/><path d="M21.5 4.5h-6A3.5 3.5 0 0 0 12 8v12.5a2.5 2.5 0 0 1 2.5-2.5h7Z"/></svg></span>
-            <div><h4>Books &amp; newsletters</h4><p>A shelf for what you mean to read, a reader that opens where you left off, and the newsletters you follow.</p></div>
+          <li class="hour last">
+            <time datetime="22:00">10:00 PM</time>
+            <div class="hour-words">
+              <h3 class="h3">Then it’s quiet. It speaks up on your terms.</h3>
+              <p class="read">Jatayu never calls at night, and it messages you first only if you let it. New mail notifies you when it’s important, unless you change that.</p>
+            </div>
           </li>
-          <li class="app" style="--hue:313" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4.5A2 2 0 0 1 7 2.5h12v19H7a2 2 0 0 1-2-2Z"/><path d="M5 18.5a2 2 0 0 1 2-2h12M9.5 7.5h5"/></svg></span>
-            <div><h4>Journal</h4><p>Rich text with photos and video, for the days worth remembering.</p></div>
-          </li>
-          <li class="app" style="--hue:10" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 14.5c1.5-1.5 2.5-3.2 2.5-5.5A5 5 0 0 0 16.5 4c-1.8 0-3 .6-4.5 2.1C10.5 4.6 9.3 4 7.5 4a5 5 0 0 0-5 5c0 2.3 1 4 2.5 5.5l7 7Z"/><path d="M3.5 12h5l1.5-3 2.5 6 2-4h6"/></svg></span>
-            <div><h4>Health</h4><p>What your watch measured, what you take and eat, and your medical records, on one timeline.</p></div>
-          </li>
-          <li class="app" style="--hue:172" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 7.5V5a1.5 1.5 0 0 0-1.5-1.5H5a2 2 0 0 0 0 4h14.5A1.5 1.5 0 0 1 21 9v3"/><path d="M3 5.5v13a2 2 0 0 0 2 2h14.5A1.5 1.5 0 0 0 21 19v-3"/><path d="M21 12h-3.5a2 2 0 0 0 0 4H21Z"/></svg></span>
-            <div><h4>Money</h4><p>Your bank accounts and what went through them, linked with your own keys or kept by hand.</p></div>
-          </li>
-          <li class="app" style="--hue:196" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 2.5h14M5 21.5h14"/><path d="M7 2.5v3.7a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2.5M7 21.5v-3.7a2 2 0 0 1 .6-1.4L12 12l4.4 4.4a2 2 0 0 1 .6 1.4v3.7"/></svg></span>
-            <div><h4>Screen time</h4><p>Which app or website had your attention, and for how long. Nothing nags.</p></div>
-          </li>
-          <li class="app" style="--hue:160" data-reveal>
-            <span class="app-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="2.5" width="13" height="16" rx="2"/><path d="M7 21.5h11.5a2 2 0 0 0 2-2V7"/><path d="M7 7h5M7 10.5h5"/></svg></span>
-            <div><h4>Practice</h4><p>Short things to keep and longer cases to talk through, asked back to you over time. The last word on every mark is yours.</p></div>
-          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section" id="learn" aria-labelledby="learn-title">
+      <div class="wrap beside">
+        <div>
+          <h2 class="h2" id="learn-title">Learn it two minutes at a time.</h2>
+          <p class="lead"><!-- learn:count -->Eighteen<!-- /learn:count --> short videos. Each one takes a part of Jatayu and shows the quickest way through it.</p>
+          <a class="btn" href="learn/">Watch <!-- learn:all -->all 18<!-- /learn:all --></a>
+        </div>
+        <ul class="shelf" role="list">
+          <!-- learn:videos -->
+          <li><a href="learn/#first-day" style="--hue:264">
+            <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-compass"/></svg>
+            <div><h3>Your first day</h3><p>A few small habits, morning to night.</p></div>
+            <time class="time" datetime="PT2M7S" aria-label="2 minutes 7 seconds">2:07</time>
+          </a></li>
+          <li><a href="learn/#mail" style="--hue:244">
+            <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-mail"/></svg>
+            <div><h3>Mail</h3><p>Answer who’s waiting. Clear the rest.</p></div>
+            <time class="time" datetime="PT2M5S" aria-label="2 minutes 5 seconds">2:05</time>
+          </a></li>
+          <li><a href="learn/#planning" style="--hue:148">
+            <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-check"/></svg>
+            <div><h3>Plan your work</h3><p>Know what to do today, and why.</p></div>
+            <time class="time" datetime="PT2M5S" aria-label="2 minutes 5 seconds">2:05</time>
+          </a></li>
+          <li><a href="learn/#meetings" style="--hue:343">
+            <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-mic"/></svg>
+            <div><h3>Meeting notes</h3><p>Listen. Jatayu writes it down.</p></div>
+            <time class="time" datetime="PT2M7S" aria-label="2 minutes 7 seconds">2:07</time>
+          </a></li>
+          <li><a href="learn/#files" style="--hue:128">
+            <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-folder"/></svg>
+            <div><h3>Files</h3><p>Ask your files, your books, your recordings.</p></div>
+            <time class="time" datetime="PT2M3S" aria-label="2 minutes 3 seconds">2:03</time>
+          </a></li>
+          <li><a href="learn/#assistant" style="--hue:282">
+            <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-wing"/></svg>
+            <div><h3>Working with Jatayu</h3><p>Small jobs to hand over today.</p></div>
+            <time class="time" datetime="PT2M8S" aria-label="2 minutes 8 seconds">2:08</time>
+          </a></li>
+          <!-- /learn:videos -->
         </ul>
-        <p class="list-more" data-reveal>And notes, tasks, a library for everything you mean to read, watch and cook, and a Home page where it all adds up.</p>
       </div>
     </section>
 
-    <!-- The turn -->
-    <section class="turn" aria-label="One assistant">
-      <div class="wrap center">
-        <p class="turn-line" data-reveal>Everything you do, in one place.</p>
-        <p class="turn-line gold" data-reveal>And one assistant who knows it all.</p>
-      </div>
-    </section>
-
-    <!-- Beside you -->
-    <section class="section beside" id="assistant" aria-labelledby="beside-title">
-      <div class="wrap center" data-reveal>
-        <div class="beside-wing"><svg class="wing" viewBox="2.88 2.01 20.33 20.33" aria-hidden="true" focusable="false"><path d="M4.90 18.60L4.79 18.65L4.72 18.74L4.70 18.86L4.73 18.97L5.10 19.46L5.42 19.79L5.79 20.10L6.37 20.46L7.18 20.80L7.69 20.92L8.17 20.98L9 20.96L9.83 20.79L10.60 20.47L11.10 20.17L11.58 19.78L12.06 19.25L12.29 18.90L11.41 19.11L10.49 19.27L9.59 19.34L8.63 19.35L7.79 19.28L6.94 19.15L6.03 18.93L5.04 18.61L4.90 18.60Z" fill="#ff7424" style="--close:19.6deg;--open:-13.2deg;animation-delay:-3.28s"/><path d="M4.36 16.42L4.25 16.46L4.17 16.55L4.13 16.65L4.14 16.78L4.32 17.23L4.65 17.85L4.89 18.20L5.23 18.62L5.65 19.01L6.03 19.31L6.54 19.62L7.14 19.90L8.03 20.14L8.60 20.21L9.07 20.22L9.96 20.11L10.58 19.94L11.12 19.71L11.67 19.40L12.08 19.09L12.29 18.89L11.22 18.87L10.30 18.77L9.24 18.58L8.24 18.32L7.43 18.04L6.54 17.65L5.64 17.18L4.54 16.46L4.36 16.42Z" fill="#ff862b" style="--close:17.3deg;--open:-11.7deg;animation-delay:-3.37s"/><path d="M4.37 13.92L4.24 13.99L4.19 14.05L4.15 14.29L4.24 14.98L4.39 15.59L4.59 16.15L4.91 16.77L5.26 17.30L5.62 17.73L5.95 18.05L6.55 18.54L6.96 18.79L7.42 19.03L7.80 19.19L8.48 19.39L9.05 19.49L9.59 19.53L10.41 19.48L11.07 19.36L11.71 19.16L12.30 18.88L11.18 18.56L10.12 18.16L9.05 17.65L8.12 17.11L7.34 16.58L6.53 15.95L5.63 15.12L4.61 13.99L4.50 13.93L4.37 13.92Z" fill="#ff9932" style="--close:15.0deg;--open:-10.2deg;animation-delay:-3.46s"/><path d="M5.16 11.24L5.02 11.30L4.96 11.36L4.89 11.52L4.76 12.51L4.76 13.15L4.83 13.81L5.01 14.62L5.23 15.22L5.55 15.87L5.92 16.45L6.27 16.90L6.72 17.37L7.31 17.86L7.74 18.14L8.41 18.49L8.80 18.65L9.59 18.89L10.30 19L11.07 19.04L11.84 18.98L12.30 18.88L11.44 18.37L10.32 17.59L9.51 16.93L9.03 16.49L8.30 15.75L7.50 14.81L6.62 13.58L5.97 12.46L5.44 11.37L5.32 11.26L5.16 11.24Z" fill="#ffab3b" style="--close:12.7deg;--open:-8.7deg;animation-delay:-3.55s"/><path d="M6.75 8.58L6.62 8.64L6.51 8.77L6.20 9.44L5.94 10.22L5.75 11.17L5.71 11.72L5.74 12.67L5.86 13.45L6.03 14.10L6.32 14.85L6.62 15.44L6.96 15.96L7.42 16.55L8.06 17.19L8.54 17.57L9.13 17.96L9.78 18.29L10.23 18.48L11.01 18.71L11.66 18.83L12.30 18.88L11.35 17.88L10.47 16.83L9.69 15.70L8.99 14.52L8.28 13.03L7.75 11.60L7.38 10.26L7.08 8.77L6.95 8.62L6.75 8.58Z" fill="#ffbe49" style="--close:10.4deg;--open:-7.2deg;animation-delay:-3.64s"/><path d="M9.25 6.19L9.11 6.24L8.98 6.36L8.28 7.25L7.82 8.01L7.39 8.98L7.13 9.86L6.98 10.82L6.94 11.39L6.95 11.97L7.05 12.90L7.29 13.87L7.56 14.59L7.99 15.45L8.50 16.21L9.16 16.98L9.71 17.47L10.40 17.98L11.18 18.43L11.81 18.71L12.31 18.87L11.59 17.58L10.98 16.26L10.45 14.84L10.04 13.39L9.70 11.65L9.51 9.88L9.49 8.30L9.61 6.47L9.57 6.35L9.49 6.26L9.38 6.20L9.25 6.19Z" fill="#ffd057" style="--close:8.1deg;--open:-5.7deg;animation-delay:-3.73s"/><path d="M12.66 4.35L12.48 4.41L12.05 4.68L11.20 5.34L10.52 6.03L9.88 6.84L9.36 7.69L8.92 8.65L8.66 9.46L8.43 10.56L8.36 11.40L8.40 12.52L8.55 13.47L8.85 14.55L9.17 15.32L9.59 16.11L10.29 17.09L10.94 17.81L11.58 18.36L12.05 18.71L12.31 18.86L11.91 17.27L11.64 15.67L11.48 14.11L11.44 12.43L11.49 11.34L11.58 10.44L11.72 9.37L11.91 8.38L12.13 7.45L12.39 6.50L13 4.76L13 4.60L12.93 4.47L12.80 4.38L12.66 4.35Z" fill="#ffdd76" style="--close:5.8deg;--open:-4.2deg;animation-delay:-3.82s"/><path d="M16.79 3.36L15.90 3.64L15.14 3.97L14.20 4.50L13.26 5.18L12.75 5.62L12.11 6.30L11.49 7.10L10.91 8.05L10.42 9.16L10.14 10.02L9.95 10.88L9.83 11.99L9.83 12.96L9.96 14.11L10.21 15.17L10.49 15.98L10.87 16.82L11.39 17.70L11.90 18.40L12.31 18.87L12.35 17L12.52 15.19L12.82 13.39L13.27 11.61L13.60 10.56L13.96 9.58L14.36 8.62L14.83 7.63L15.39 6.58L15.86 5.78L16.48 4.82L17.16 3.85L17.19 3.67L17.12 3.50L16.98 3.39L16.79 3.36Z" fill="#ffe89d" style="--close:3.5deg;--open:-2.7deg;animation-delay:-3.91s"/><path d="M21.38 3.50L20.41 3.57L19.18 3.79L18.18 4.08L16.98 4.58L15.88 5.21L14.84 5.98L14.04 6.73L13.31 7.58L12.65 8.54L12.08 9.62L11.60 10.84L11.35 11.81L11.18 12.83L11.11 14.09L11.20 15.33L11.37 16.31L11.60 17.15L11.83 17.81L12.11 18.46L12.32 18.85L12.86 16.96L13.23 15.90L13.65 14.84L14.32 13.38L15.31 11.55L15.99 10.47L16.60 9.59L17.26 8.71L18.05 7.76L18.72 7.01L19.65 6.07L20.74 5.06L21.89 4.10L21.95 3.99L21.97 3.86L21.94 3.74L21.88 3.63L21.69 3.51L21.38 3.50Z" fill="#fff3c4" style="--close:1.2deg;--open:-1.2deg;animation-delay:-4.00s"/></svg></div>
-        <p class="eyebrow">Beside you</p>
-        <h2 id="beside-title" class="h2">In every app, one assistant.</h2>
-        <p class="lead">Its name is Jatayu. It follows you from app to app, sees what is on your screen when you ask, and keeps one conversation going wherever you pick it up.</p>
-      </div>
-
-      <div class="wrap-wide features">
-        <!-- Briefs -->
-        <article class="feature" data-reveal>
-          <div class="feature-copy">
-            <p class="feature-kicker">Briefs</p>
-            <h3 class="h3">A brief to start the day.</h3>
-            <p>Each morning it writes a brief from your calendar, tasks, mail and goals, and suggests a free stretch for work that has no time set aside yet. There is one for the evening too, and a longer one for the week on Sundays. Read it, or press Listen.</p>
-          </div>
-          <div class="feature-visual">
-            <div class="card brief-card" role="img" aria-label="A morning brief. Saturday. Good morning, Sam. Your morning's clear until one: a good time to finish the chapter four sketches.">
-              <p class="brief-eyebrow">Morning brief &middot; Saturday</p>
-              <p class="brief-hello">Good morning, Sam</p>
-              <p class="brief-line">Your morning&rsquo;s clear until one&thinsp;&mdash;&thinsp;a good time to finish the <strong>chapter four sketches</strong>.</p>
-              <div class="brief-meta">
-                <span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg>Listen</span>
-                <span class="brief-time">1 min to hear</span>
-              </div>
-              <div class="brief-day" aria-hidden="true">
-                <span class="seg free">Free until one</span>
-                <span class="seg busy">Studio</span>
-                <span class="seg busy dim">Dinner</span>
-              </div>
-              <div class="brief-hours" aria-hidden="true"><span>08</span><span>13</span><span>20</span></div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Reading and hearing -->
-        <article class="feature flip" data-reveal>
-          <div class="feature-copy">
-            <p class="feature-kicker">Reading and listening</p>
-            <h3 class="h3">Talk about what you&rsquo;re reading, or listening to.</h3>
-            <p>Ask about the book open in the reader or the episode that is playing, by typing or by voice. It knows the page in view and the moment you&rsquo;re at, reads what it needs, and its answers cite the page. Start talking and the episode pauses for you.</p>
-          </div>
-          <div class="feature-visual">
-            <div class="shot-frame">
-              <img src="assets/shots/reader.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="The Hound of the Baskervilles open in the reader, with the assistant beside it. Asked &lsquo;Remind me who Mortimer is&rsquo;, it answers: Dr James Mortimer, the country doctor from Devonshire who brings Holmes the old Baskerville legend.">
-            </div>
-          </div>
-        </article>
-
-        <!-- Meetings -->
-        <article class="feature" data-reveal>
-          <div class="feature-copy">
-            <p class="feature-kicker">Meetings</p>
-            <h3 class="h3">It knows what&rsquo;s worth raising.</h3>
-            <p>Before a meeting, a card in the corner brings what you wanted to raise and what is still open between you. Afterwards the notes are already written, and your own action items wait for you to accept or dismiss them.</p>
-          </div>
-          <div class="feature-visual">
-            <div class="shot-frame">
-              <img src="assets/shots/meeting-card.webp" width="1600" height="1000" loading="lazy" decoding="async" alt="A meeting card in the corner of the screen, a minute before Studio plans with Ana Ferreira: when and where, who is coming, what Ana wants to settle, a point to raise from Monday, the reply she is still waiting on, and a Start recording button.">
-            </div>
-          </div>
-        </article>
-
-        <!-- Drafting -->
-        <article class="feature flip" data-reveal>
-          <div class="feature-copy">
-            <p class="feature-kicker">Writing</p>
-            <h3 class="h3">Drafts with everything it knows.</h3>
-            <p>Ask for a reply and it brings your calendar, what the two of you talked about and what it remembers. The draft waits under the thread, marked for you to review before sending.</p>
-          </div>
-          <div class="feature-visual">
-            <div class="card draft-card" role="img" aria-label="A reply to Ana Ferreira, drafted by the assistant for review before sending. It offers two times next week, sums up the Seneca point, and links his first letter, On saving time.">
-              <div class="draft-head">
-                <span class="avatar" aria-hidden="true">AF</span>
-                <div><p class="draft-to">Re: Studio plans</p><p class="draft-sub">To Ana Ferreira</p></div>
-              </div>
-              <p class="draft-flag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9Z" fill="currentColor"/><path d="M18.5 15l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8Z" fill="currentColor"/></svg>Drafted by Jatayu. Check it before sending.</p>
-              <div class="draft-body">
-                <p>Hi Ana, lovely to talk today!</p>
-                <p>Next week I&rsquo;m free on <mark>Tuesday at 10:00</mark> or <mark>Wednesday at 15:00</mark>, whichever suits you.</p>
-                <p>The Seneca thing: he leans on time more than control. His first letter, <span class="link">On saving time</span>, says it best.</p>
-                <p>Sam</p>
-              </div>
-              <div class="draft-actions" aria-hidden="true"><span class="btn-fake primary">Send</span><span class="btn-fake">Edit</span></div>
-            </div>
-          </div>
-        </article>
-
-        <!-- Calls -->
-        <article class="feature" data-reveal>
-          <div class="feature-copy">
-            <p class="feature-kicker">Away from the desk</p>
-            <h3 class="h3">And it can call you with the answer.</h3>
-            <p>Ask it to look into something at three and ring you with what it found. Talk it through on your walk; anything it drafts waits in the app for one tap.</p>
-            <p class="fine">Calls ring the Jatayu app on your phone.</p>
-          </div>
-          <div class="feature-visual">
-            <div class="phone" role="img" aria-label="A phone showing the chat with Jatayu after a voice call. Jatayu says: Drafted. You'll need to approve that in our chat. Below it a card reads: This reaches someone outside your vault. Reply yes or no. A check-mark reaction has answered yes.">
-              <div class="phone-screen">
-                <div class="phone-bar">
-                  <span class="phone-avatar"><svg class="wing" viewBox="2.88 2.01 20.33 20.33" aria-hidden="true" focusable="false"><path d="M4.90 18.60L4.79 18.65L4.72 18.74L4.70 18.86L4.73 18.97L5.10 19.46L5.42 19.79L5.79 20.10L6.37 20.46L7.18 20.80L7.69 20.92L8.17 20.98L9 20.96L9.83 20.79L10.60 20.47L11.10 20.17L11.58 19.78L12.06 19.25L12.29 18.90L11.41 19.11L10.49 19.27L9.59 19.34L8.63 19.35L7.79 19.28L6.94 19.15L6.03 18.93L5.04 18.61L4.90 18.60Z" fill="#ff7424" style="--close:19.6deg;--open:-13.2deg;animation-delay:-3.28s"/><path d="M4.36 16.42L4.25 16.46L4.17 16.55L4.13 16.65L4.14 16.78L4.32 17.23L4.65 17.85L4.89 18.20L5.23 18.62L5.65 19.01L6.03 19.31L6.54 19.62L7.14 19.90L8.03 20.14L8.60 20.21L9.07 20.22L9.96 20.11L10.58 19.94L11.12 19.71L11.67 19.40L12.08 19.09L12.29 18.89L11.22 18.87L10.30 18.77L9.24 18.58L8.24 18.32L7.43 18.04L6.54 17.65L5.64 17.18L4.54 16.46L4.36 16.42Z" fill="#ff862b" style="--close:17.3deg;--open:-11.7deg;animation-delay:-3.37s"/><path d="M4.37 13.92L4.24 13.99L4.19 14.05L4.15 14.29L4.24 14.98L4.39 15.59L4.59 16.15L4.91 16.77L5.26 17.30L5.62 17.73L5.95 18.05L6.55 18.54L6.96 18.79L7.42 19.03L7.80 19.19L8.48 19.39L9.05 19.49L9.59 19.53L10.41 19.48L11.07 19.36L11.71 19.16L12.30 18.88L11.18 18.56L10.12 18.16L9.05 17.65L8.12 17.11L7.34 16.58L6.53 15.95L5.63 15.12L4.61 13.99L4.50 13.93L4.37 13.92Z" fill="#ff9932" style="--close:15.0deg;--open:-10.2deg;animation-delay:-3.46s"/><path d="M5.16 11.24L5.02 11.30L4.96 11.36L4.89 11.52L4.76 12.51L4.76 13.15L4.83 13.81L5.01 14.62L5.23 15.22L5.55 15.87L5.92 16.45L6.27 16.90L6.72 17.37L7.31 17.86L7.74 18.14L8.41 18.49L8.80 18.65L9.59 18.89L10.30 19L11.07 19.04L11.84 18.98L12.30 18.88L11.44 18.37L10.32 17.59L9.51 16.93L9.03 16.49L8.30 15.75L7.50 14.81L6.62 13.58L5.97 12.46L5.44 11.37L5.32 11.26L5.16 11.24Z" fill="#ffab3b" style="--close:12.7deg;--open:-8.7deg;animation-delay:-3.55s"/><path d="M6.75 8.58L6.62 8.64L6.51 8.77L6.20 9.44L5.94 10.22L5.75 11.17L5.71 11.72L5.74 12.67L5.86 13.45L6.03 14.10L6.32 14.85L6.62 15.44L6.96 15.96L7.42 16.55L8.06 17.19L8.54 17.57L9.13 17.96L9.78 18.29L10.23 18.48L11.01 18.71L11.66 18.83L12.30 18.88L11.35 17.88L10.47 16.83L9.69 15.70L8.99 14.52L8.28 13.03L7.75 11.60L7.38 10.26L7.08 8.77L6.95 8.62L6.75 8.58Z" fill="#ffbe49" style="--close:10.4deg;--open:-7.2deg;animation-delay:-3.64s"/><path d="M9.25 6.19L9.11 6.24L8.98 6.36L8.28 7.25L7.82 8.01L7.39 8.98L7.13 9.86L6.98 10.82L6.94 11.39L6.95 11.97L7.05 12.90L7.29 13.87L7.56 14.59L7.99 15.45L8.50 16.21L9.16 16.98L9.71 17.47L10.40 17.98L11.18 18.43L11.81 18.71L12.31 18.87L11.59 17.58L10.98 16.26L10.45 14.84L10.04 13.39L9.70 11.65L9.51 9.88L9.49 8.30L9.61 6.47L9.57 6.35L9.49 6.26L9.38 6.20L9.25 6.19Z" fill="#ffd057" style="--close:8.1deg;--open:-5.7deg;animation-delay:-3.73s"/><path d="M12.66 4.35L12.48 4.41L12.05 4.68L11.20 5.34L10.52 6.03L9.88 6.84L9.36 7.69L8.92 8.65L8.66 9.46L8.43 10.56L8.36 11.40L8.40 12.52L8.55 13.47L8.85 14.55L9.17 15.32L9.59 16.11L10.29 17.09L10.94 17.81L11.58 18.36L12.05 18.71L12.31 18.86L11.91 17.27L11.64 15.67L11.48 14.11L11.44 12.43L11.49 11.34L11.58 10.44L11.72 9.37L11.91 8.38L12.13 7.45L12.39 6.50L13 4.76L13 4.60L12.93 4.47L12.80 4.38L12.66 4.35Z" fill="#ffdd76" style="--close:5.8deg;--open:-4.2deg;animation-delay:-3.82s"/><path d="M16.79 3.36L15.90 3.64L15.14 3.97L14.20 4.50L13.26 5.18L12.75 5.62L12.11 6.30L11.49 7.10L10.91 8.05L10.42 9.16L10.14 10.02L9.95 10.88L9.83 11.99L9.83 12.96L9.96 14.11L10.21 15.17L10.49 15.98L10.87 16.82L11.39 17.70L11.90 18.40L12.31 18.87L12.35 17L12.52 15.19L12.82 13.39L13.27 11.61L13.60 10.56L13.96 9.58L14.36 8.62L14.83 7.63L15.39 6.58L15.86 5.78L16.48 4.82L17.16 3.85L17.19 3.67L17.12 3.50L16.98 3.39L16.79 3.36Z" fill="#ffe89d" style="--close:3.5deg;--open:-2.7deg;animation-delay:-3.91s"/><path d="M21.38 3.50L20.41 3.57L19.18 3.79L18.18 4.08L16.98 4.58L15.88 5.21L14.84 5.98L14.04 6.73L13.31 7.58L12.65 8.54L12.08 9.62L11.60 10.84L11.35 11.81L11.18 12.83L11.11 14.09L11.20 15.33L11.37 16.31L11.60 17.15L11.83 17.81L12.11 18.46L12.32 18.85L12.86 16.96L13.23 15.90L13.65 14.84L14.32 13.38L15.31 11.55L15.99 10.47L16.60 9.59L17.26 8.71L18.05 7.76L18.72 7.01L19.65 6.07L20.74 5.06L21.89 4.10L21.95 3.99L21.97 3.86L21.94 3.74L21.88 3.63L21.69 3.51L21.38 3.50Z" fill="#fff3c4" style="--close:1.2deg;--open:-1.2deg;animation-delay:-4.00s"/></svg></span>
-                  <span class="phone-name">Jatayu</span>
-                </div>
-                <p class="phone-call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l1.5 4-2 1.3a11 11 0 0 0 5.2 5.2L14 12.5l4 1.5v3a2 2 0 0 1-2 2A13 13 0 0 1 3 6a2 2 0 0 1 2-2Z" fill="currentColor"/></svg>Voice call &middot; 3 min</p>
-                <p class="bubble">I&rsquo;ve read all three. The second fits the budget, but its timeline clashes with your trip in March.</p>
-                <p class="bubble">Drafted. You&rsquo;ll need to approve that in our chat.</p>
-                <div class="confirm">
-                  <p class="confirm-title">This reaches someone outside your vault.</p>
-                  <p class="confirm-quote">Could we start in April rather than March? Ana copied.</p>
-                  <p class="confirm-ask">Reply <b>yes</b> or <b>no</b>.</p>
-                </div>
-                <div class="reactions" aria-hidden="true"><span class="reaction on">&#x2705;<small>2</small></span><span class="reaction">&#x274C;<small>1</small></span>
-                </div>
-                <div class="composer" aria-hidden="true"><span>Message</span><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M18 11a6 6 0 0 1-12 0M12 17v3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
-              </div>
-            </div>
-          </div>
-        </article>
-      </div>
-
-      <div class="wrap center terms" data-reveal>
-        <h3 class="h3">It speaks up on your terms.</h3>
-        <p class="lead">Mail notifies you for Priority and Important only, unless you change that. The assistant reaches out on its own only if you let it, and it never calls at night.</p>
-      </div>
-    </section>
-
-    <!-- Yours alone -->
-    <section class="section private" id="privacy" aria-labelledby="private-title">
-      <div class="private-glow" aria-hidden="true"></div>
-      <div class="wrap center" data-reveal>
-        <p class="eyebrow">Yours alone</p>
-        <h2 id="private-title" class="h2">Your vault, your keys, your&nbsp;say.</h2>
-      </div>
+    <section class="section" id="privacy" aria-labelledby="privacy-title">
       <div class="wrap">
+        <h2 class="h2" id="privacy-title">Your vault, your keys, your&nbsp;say.</h2>
+        <p class="lead">Jatayu keeps what you write in an encrypted vault on your own computer. There is no account to make, no telemetry, and no server of ours that holds your data.</p>
+
+        <!-- The everyday rows of the table in ui/src/help/privacy.md, in its words. -->
+        <div class="ledger">
+          <table>
+            <caption>What leaves your computer</caption>
+            <thead>
+              <tr><th scope="col">When you</th><th scope="col">This is sent</th><th scope="col">To</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Ask Jatayu something</th><td>Your question, the recent chat, what you told Jatayu about yourself, what’s on screen, and what it looks up to answer</td><td>Your AI provider</td></tr>
+              <tr><th scope="row">Allow AI for a mail account</th><td>The start of each new message to sort it, and the whole conversation to draft or summarize</td><td>Your AI provider</td></tr>
+              <tr><th scope="row">Record a meeting</th><td>The sound, with silence cut out</td><td>Your speech provider</td></tr>
+              <tr><th scope="row">Have a meeting written up</th><td>The transcript</td><td>Your AI provider</td></tr>
+              <tr><th scope="row">See the weather</th><td>The name of your town</td><td>Open-Meteo</td></tr>
+              <tr><th scope="row">Get notifications on your phone</th><td>The notification, encrypted so only your phone can read it</td><td>Jatayu’s relay, then Apple or Google</td></tr>
+              <tr><th scope="row">Leave update checks on</th><td>Once a day, a request for the newest version</td><td>GitHub</td></tr>
+            </tbody>
+          </table>
+          <p>Run the models on your own computer, and the first four stay there. <a href="https://github.com/harigov/jatayu/blob/main/ui/src/help/privacy.md#what-leaves-your-computer">The full list</a> has every feature that sends something.</p>
+        </div>
+
         <ul class="vows" role="list">
-          <li class="vow" data-reveal>
-            <span class="vow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="11" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5M12 15v2.5"/></svg></span>
-            <h3>Your vault lives on your computer, sealed with your key.</h3>
-            <p>A folder on your own disk, or a Postgres server you choose, encrypted with XChaCha20-Poly1305 under a key that only your password unwraps.</p>
+          <li>
+            <h3 class="h3">A vault only you can open.</h3>
+            <div>
+              <p class="read">It’s a folder on your own disk, or a Postgres server you choose, encrypted with XChaCha20-Poly1305 under a key that only your password or recovery code opens. Somebody who copies it sees no words, names or titles.</p>
+              <p class="read">Your Files folder stays an ordinary folder, so your other apps can use it. You choose what in it to encrypt.</p>
+            </div>
           </li>
-          <li class="vow" data-reveal>
-            <span class="vow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M6.3 6.3A6.5 6.5 0 0 0 8.5 19h9a4 4 0 0 0 1-.13M21.2 16.4A4 4 0 0 0 17.5 11h-1.2a6.5 6.5 0 0 0-6.7-5.4"/></svg></span>
-            <h3>No account. No telemetry. No Jatayu cloud.</h3>
-            <p>No crash reporter, no analytics. The one thing it asks on its own is whether there is a new version, and you can turn that off. Jatayu talks to the services you connect, like your mail and the AI you choose, and to public sources such as weather, maps and feeds when you use them.</p>
+          <li>
+            <h3 class="h3">Your own AI account, or no account at all.</h3>
+            <div>
+              <p class="read">Use OpenRouter, OpenAI, Google or Anthropic. The key is encrypted in the vault, and sent only to the address it was saved for.</p>
+              <p class="read">Or run the language models through Ollama or LM Studio. Mail sorting, speech, the voice and pictures can run inside Jatayu after a one-time download. Pictures need a graphics card.</p>
+            </div>
           </li>
-          <li class="vow" data-reveal>
-            <span class="vow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span>
-            <h3>Bring your own AI, or run every model on your own machine.</h3>
-            <p>Use a key from OpenAI, Google, Anthropic or OpenRouter, sealed in the vault and sent only to the address it was saved for. Or run the language models through Ollama or LM Studio; mail sorting, speech, the voice and pictures run inside Jatayu after a one-time download (pictures need a graphics card).</p>
+          <li>
+            <h3 class="h3">No mail goes out without your yes.</h3>
+            <div>
+              <p class="read">Sending mail, answering an invitation, putting an event with guests on a calendar: Jatayu always asks first, and shows you who it goes to and what it says. Jatayu has no setting that sends mail to somebody else without asking. If you turn it on, it emails your own briefs, routine results and notifications to you. A service you connect, such as Slack, follows the permission you give it.</p>
+            </div>
           </li>
-          <li class="vow" data-reveal>
-            <span class="vow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8 12.3 2.8 2.7L16.5 9"/></svg></span>
-            <h3>Nothing is sent without your yes.</h3>
-            <p>Sending mail, answering an invitation, putting an event with guests on a calendar: the assistant always asks first, and names the recipients and the opening lines. There is no setting that sends without asking.</p>
+          <li>
+            <h3 class="h3">Leave whenever you like.</h3>
+            <div>
+              <p class="read">Most of what you keep exports as Markdown, iCalendar, CSV or OPML, for any app to open.</p>
+            </div>
           </li>
         </ul>
-        <p class="vow-more" data-reveal>And you can leave whenever you like: every app writes itself out as Markdown, iCalendar and CSV.</p>
       </div>
     </section>
 
-    <!-- Get Jatayu -->
-    <section class="section get" id="get" aria-labelledby="get-title">
-      <div class="get-glow" aria-hidden="true"></div>
-      <div class="wrap center" data-reveal>
-        <img class="get-icon" src="assets/brand/icon.svg" width="1024" height="1024" alt="" loading="lazy" decoding="async">
-        <h2 id="get-title" class="h2">Get Jatayu.</h2>
-        <p class="lead">Free and open source, under the MIT license, for macOS, Windows and Linux.</p>
-      </div>
-
+    <section class="section" id="get" aria-labelledby="get-title">
       <div class="wrap">
-        <aside class="alpha" aria-labelledby="alpha-title" data-reveal>
-          <p id="alpha-title" class="alpha-title"><span class="pill-dot" aria-hidden="true"></span>Jatayu is in alpha.</p>
-          <p>Expect rough edges, and expect things to change between releases. Back up your vault before you rely on it: set up Backup in Settings. Windows&rsquo; installers are not signed with a Microsoft certificate yet, nor was the Mac app before 1.0.0-alpha.4, so your system may ask you to confirm, once.</p>
-        </aside>
+        <h2 class="h2" id="get-title">Get Jatayu.</h2>
+        <p class="lead">Free and open source, under the MIT license, for macOS, Windows and Linux.</p>
+        <p class="read alpha"><strong>Jatayu is in alpha.</strong> Expect rough edges, and expect things to change between releases. Set up Backup in Settings before you rely on it.</p>
 
-        <ul class="platforms" role="list">
-          <li class="platform" data-reveal>
-            <h3>macOS</h3>
-            <p class="platform-req">macOS 11 or later &middot; Apple silicon</p>
-            <p class="platform-files"><a class="file" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_aarch64.dmg">Download .dmg</a></p>
-            <p>Drag Jatayu to Applications. If it is refused the first time, allow it in System Settings &rarr; Privacy &amp; Security &rarr; <strong>Open Anyway</strong>.</p>
-            <details>
-              <summary>If macOS still refuses</summary>
-              <p>Run this in Terminal, then open it again:</p>
-              <pre><code>xattr -dr com.apple.quarantine /Applications/Jatayu.app</code></pre>
-            </details>
+        <ul class="places" role="list" data-downloads>
+          <li>
+            <div><h3>macOS</h3><p class="small">macOS 12 or later, Apple silicon. Hearing the other side of a call needs macOS 14.6.</p></div>
+            <p class="files"><a class="btn" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_aarch64.dmg" data-for="mac">Download .dmg</a></p>
+            <p class="read">Drag Jatayu to Applications and open it from there. It is signed, and notarized by Apple.</p>
           </li>
-          <li class="platform" data-reveal>
-            <h3>Windows</h3>
-            <p class="platform-req">x64</p>
-            <p class="platform-files"><a class="file" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe">Download .exe</a><a class="file" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi">.msi</a></p>
-            <p>SmartScreen warns about an unknown publisher: choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+          <li>
+            <div><h3>Windows</h3><p class="small">x64</p></div>
+            <p class="files"><a class="btn" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe" data-for="windows">Download .exe</a> <a class="btn" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi">.msi</a></p>
+            <p class="read">The installers are not signed yet, so SmartScreen warns about an unknown publisher. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
           </li>
-          <li class="platform" data-reveal>
-            <h3>Linux</h3>
-            <p class="platform-req">x86_64 &middot; glibc 2.38 or newer</p>
-            <p class="platform-files"><a class="file" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb">Download .deb</a><a class="file" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm">.rpm</a><a class="file" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.AppImage">AppImage</a></p>
-            <p>Ubuntu 24.04, Debian 13, Fedora 39 or anything newer: the <code>.deb</code> for Ubuntu and Debian, the <code>.rpm</code> for Fedora.</p>
+          <li>
+            <div><h3>Linux</h3><p class="small">x86_64, glibc 2.38 or newer</p></div>
+            <p class="files"><a class="btn" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb" data-for="linux">Download .deb</a> <a class="btn" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm">.rpm</a> <a class="btn" href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.AppImage">AppImage</a></p>
+            <p class="read">Ubuntu 24.04, Debian 13, Fedora 39 or anything newer. The .deb is for Ubuntu and Debian, the .rpm for Fedora.</p>
           </li>
         </ul>
 
-        <div class="cta-row center" data-reveal>
-          <a class="btn btn-ghost" href="https://github.com/harigov/jatayu/releases">
-            All releases
-            <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </a>
-          <a class="btn btn-ghost" href="https://github.com/harigov/jatayu#building">Build from source</a>
-        </div>
-
-        <div class="get-more" data-reveal>
-          <details>
+        <div class="asides">
+          <details class="fold">
             <summary>Check a download</summary>
-            <p>Each release lists a SHA-256 sum for every file in <a href="https://github.com/harigov/jatayu/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>, and GitHub keeps a signed record that this repository&rsquo;s release workflow built it:</p>
-            <pre><code>sha256sum -c SHA256SUMS.txt --ignore-missing
+            <div class="in">
+              <p class="read">Each release lists a SHA-256 sum for every file in <a href="https://github.com/harigov/jatayu/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>, and GitHub keeps a signed record that this repository’s release workflow built it:</p>
+              <pre tabindex="0"><code>sha256sum -c SHA256SUMS.txt --ignore-missing
 gh attestation verify &lt;file&gt; --repo harigov/jatayu</code></pre>
+            </div>
           </details>
-          <details>
+          <details class="fold">
             <summary>Try the interface without installing</summary>
-            <p>From a clone of the repository, <code>make ui</code> runs the interface in a browser with sample content. The demo password is <code>jatayu</code>.</p>
+            <div class="in">
+              <p class="read">From a clone of the repository, <code>make ui</code> runs the interface in a browser with sample content. The demo password is <code>jatayu</code>.</p>
+            </div>
           </details>
         </div>
+        <p class="more">
+          <a class="btn" href="https://github.com/harigov/jatayu/releases">All releases</a>
+          <a class="btn" href="https://github.com/harigov/jatayu#building">Build from source</a>
+        </p>
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <div class="wrap footer-inner">
-      <div class="footer-brand">
-        <img src="assets/brand/tile-feathers.svg" width="40" height="40" alt="">
-        <div>
-          <p class="wordmark footer-name">Jatayu</p>
-          <p class="footer-tag">A private assistant for everything you do.</p>
-        </div>
-      </div>
-      <nav aria-label="Project links">
-        <ul class="footer-links">
+  <footer class="foot">
+    <div class="wrap">
+      <a class="brand" href="#top" aria-label="Jatayu, back to the top"><img src="assets/brand/tile.svg" width="28" height="28" alt="">Jatayu</a>
+      <nav aria-label="Project">
+        <ul>
           <li><a href="https://github.com/harigov/jatayu">GitHub</a></li>
           <li><a href="https://github.com/harigov/jatayu/releases">Releases</a></li>
           <li><a href="https://github.com/harigov/jatayu/blob/main/LICENSE">MIT license</a></li>
           <li><a href="https://github.com/harigov/jatayu/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</a></li>
         </ul>
       </nav>
-      <p class="footer-note">This page has no cookies, no analytics and no trackers. Set in Inter and Source Sans&nbsp;3.</p>
+      <p class="small">This page has no cookies, no analytics and no trackers. Set in Inter and Source Sans&nbsp;3.</p>
     </div>
   </footer>
 </body>

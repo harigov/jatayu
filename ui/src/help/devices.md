@@ -20,7 +20,18 @@ On your computer:
 
 On your phone, open the Jatayu app, choose **Connect to my computer**, and scan the code or paste the link. Then type the vault’s password.
 
-At home the phone needs to be on the same network as the computer. To reach it from elsewhere, put both on [Tailscale](https://tailscale.com), a private network between your own devices.
+At home the phone needs to be on the same network as the computer.
+
+To dictate, rewrite and ask Jatayu while you type in any app on the phone, set up the [Jatayu keyboard](help:voice#the-jatayu-keyboard-on-a-phone).
+
+## Away from home
+
+This takes [Tailscale](https://tailscale.com), a private network between your own devices.
+
+1. Install Tailscale on the computer and the phone, and sign in to the same account on both.
+2. With Tailscale on, press **Add a phone or computer…** and connect the phone with the new code. That connection works at home and away.
+
+The phone keeps the address it was connected with. If you connected it before turning Tailscale on, connect it again with a new code.
 
 ## Starting on a phone alone
 

@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/a8d50b7c-cfbe-44e7-a051-aed9b2603351
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb"><img src="docs/assets/download-linux.svg" alt="Download for Linux (.deb)" height="60"></a>
 </p>
 <p align="center"><sub>
-  macOS 11+ on Apple silicon · Windows x64, also as an
+  macOS 12+ on Apple silicon · Windows x64, also as an
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi">.msi</a> ·
   Linux x86_64 with glibc 2.38+, also as an
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm">.rpm</a> or
@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/a8d50b7c-cfbe-44e7-a051-aed9b2603351
   <a href="https://github.com/harigov/jatayu/releases">All releases</a>
 </sub></p>
 
-*The launch film (2:42): a week with Sam Weatherby, an illustrator in Lisbon.
+*The launch film (2:45): a week with Sam Weatherby, an illustrator in Lisbon.
 Jatayu plans their week, talks through a podcast and a novel, takes meeting
 notes, drafts a reply to a client, and reads proposals in their files before
 calling them on a walk.*
@@ -27,14 +27,16 @@ calling them on a walk.*
 ## Overview
 
 Jatayu keeps your journal, notes, tasks, mail, calendar, library, feeds,
-money, screen time, files, health and practice in one encrypted vault on your own
+money, screen time, files, health and practice in one place, on your own
 computer. An assistant works across all of it: in every app it opens beside
 what you are looking at, and it writes morning, evening and weekly briefs. It
 is a desktop app for macOS, Windows and Linux, built from a Rust core, a
 [Tauri 2](https://tauri.app) shell and a Svelte interface.
 
-- **Private and encrypted.** Everything is sealed under a key that only your
-  password unlocks. There is no telemetry and no analytics.
+- **Private and encrypted.** The vault is sealed under a key that only your
+  password unlocks. The Files folder stays an ordinary folder that your other
+  apps can use, and you choose what in it to encrypt. There is no telemetry and
+  no analytics.
 - **Fully local, if you want it.** The assistant uses the model provider you
   choose, or models running on your own machine, speech and voice included.
 - **Yours to take elsewhere.** Most of what you keep exports to Markdown,
@@ -141,7 +143,7 @@ by hand; the version is in each release's title.
 
 | Platform | Download | Notes |
 |---|---|---|
-| macOS 11 or later, **Apple silicon only** | [`.dmg`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_aarch64.dmg) | No Intel build |
+| macOS 12 or later, **Apple silicon only** | [`.dmg`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_aarch64.dmg) | No Intel build |
 | Windows, **x64 only** | [`-setup.exe`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe) · [`.msi`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi) | Downloads WebView2 during install if it is missing |
 | Linux, **x86_64 only**, glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39 or newer) | [`.deb`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb) · [`.rpm`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm) · [`.AppImage`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.AppImage) | Needs the runtime libraries below |
 

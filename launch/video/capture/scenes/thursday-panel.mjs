@@ -19,7 +19,7 @@
 
 const ANA = {
   name: 'Ana Ferreira',
-  email: 'ana@ferreira.studio',
+  email: 'ana@ferreira.example.com',
   status: 'accepted',
   // `person_of` never marks an organiser or the person themself.
   organizer: false,

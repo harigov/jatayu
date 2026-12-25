@@ -1,107 +1,178 @@
 # The Jatayu site
 
-The project's web page: one hand-written `index.html`, a stylesheet, a small
-script, and the app's own brand assets and fonts. No framework, no build step,
-nothing fetched from anywhere else, no cookies, analytics or trackers.
+The project’s web pages, live at https://getjatayu.app/: a home page and a
+Learn page, one stylesheet, two small scripts, and the app’s own brand assets
+and fonts. The HTML is written by hand. No framework, no build step, nothing
+fetched from anywhere else, no cookies, analytics or trackers.
 `.github/workflows/pages.yml` publishes it to GitHub Pages.
 
 ```
-index.html            the page
+index.html            the home page
+learn/index.html      the Learn page: eighteen short videos and the film
 404.html              self-contained (served at any missing path)
-site.webmanifest      name, colours, icons
+site.webmanifest      name, colors, icons
 favicon.ico           from ui/public
+CNAME                 the domain, getjatayu.app
 assets/css/site.css   all the styling
-assets/js/site.js     film detection, reveal-on-scroll
-assets/fonts/         Inter and Source Sans 3 (woff2, OFL-1.1, licences beside them)
-assets/brand/         icon.svg (the master icon), tile.svg, tile-feathers.svg
+assets/js/site.js     the home page: the download for this computer, the list of apps, the film
+assets/js/learn.js    the Learn page: choosing a video, its captions and chapters
+assets/fonts/         Inter and Source Sans 3 (woff2, OFL-1.1, licenses beside them)
+assets/brand/         icon.svg (the master icon), tile.svg, tile-feathers.svg, wing.svg
 assets/icons/         PNG icons from ui/public
-assets/og.png         the 1200x630 link-preview card (source: _build/og-card.html)
-assets/shots/         screenshots of the app (see its README)
+assets/og*.png        the 1200x630 link-preview cards (source: _build/og-card.html)
+assets/shots/         pictures of the app (see its README)
 assets/film/          the launch film, filled in at deploy time (see its README)
-_build/               sources for og.png and the screenshots; not deployed
-CNAME.example         how to add a custom domain later
+assets/learn/         the Learn videos, filled in at deploy time (see its README)
+_build/               what makes the pictures, the cards and the list of videos, and fetches the films; not deployed
 ```
 
-Every URL in the page is relative, so it works as a project page
-(`https://harigov.github.io/jatayu/`), under a custom domain, or from any
-folder on disk. The link-preview tags (`og:image`, `og:url`,
-`twitter:image`) need absolute URLs; the workflow fills in the address Pages
-reports when it deploys.
+Every URL in the pages is relative, so they work under the domain, as a
+project page (`https://harigov.github.io/jatayu/`), or from any folder on
+disk. The link-preview tags (`og:image`, `og:url`, `twitter:image`) need
+absolute URLs; the workflow fills in the address Pages reports when it
+deploys.
+
+## How it looks
+
+Like the app: `docs/plans/design-language.md`. The page is the app’s default
+theme, Paper, and its dark counterpart, Ink, for somebody whose computer is
+set to dark. The tokens at the top of `site.css` are those themes’ values.
+
+- One accent, for the one filled button on a screen, for links and for focus.
+  Each app’s color is a mark (its symbol), never a wash. Gold is Jatayu’s own
+  and is only on its icon.
+- The film is the one dark thing on a light page. It sits in a frame of paper
+  with its caption, like a plate in a book.
+- One left edge, from the bar to the foot. Sizes come from the scale in
+  `site.css`; a new section should not need a new one.
+- Words follow `docs/plans/words.md`.
 
 ## Preview it
 
 ```sh
-cd site
-python3 -m http.server 8000
+node ui/node_modules/vite/bin/vite.js preview --outDir site --port 8000
 # open http://localhost:8000/
 ```
 
-To check it under a sub-path, the way a project page is served, run the server
-from the repository root instead and open `http://localhost:8000/site/`.
+Run it from the repository root, after `npm ci` in `ui`. `python3 -m http.server`
+serves the pages too, but it can't start a video partway through, so chapters
+don't work with it.
 
-Without the film files the page shows a still of the app where the film goes
-(a handful of requests for them come back 404 in the console, which is
-expected). To see the film, drop the files into `assets/film/`; a `.gitignore` there keeps
-them out of commits.
+To check it under a sub-path, the way a project page is served, use
+`--outDir .` instead and open `http://localhost:8000/site/`.
 
-## The film
+Without the film and the videos, the home page shows Home where the film goes,
+and Learn says that a video isn’t there. A handful of requests for them come
+back 404 in the console, which is expected. To see them, put the files in
+`assets/film/` and `assets/learn/`; the `.gitignore` keeps them out of commits.
 
-Videos are too big for git, so they live on a GitHub release instead and the
-workflow copies them in at deploy time.
+## The Learn page
 
-1. Create a release tagged **`launch-film`** (it can be a pre-release; it is
-   not a software release, so mark it as such and do not make it "latest").
-2. Attach any of these assets, with exactly these names:
-   - `jatayu-film.mp4`: the main cut, H.264/AAC, 16:9 (1920x1080)
-   - `jatayu-film.webm`: the same cut in VP9 or AV1 with Opus (optional, smaller)
-   - `jatayu-film.vtt`: English captions for it (WebVTT)
-   - `poster.jpg`: the film's poster frame, 1920x1080
-3. Run the workflow by hand on `main`: Actions, **Pages**, **Run workflow**
-   (or `gh workflow run pages.yml --ref main`). Publishing the release does
-   not redeploy by itself: a release event runs on the tag, and the
-   `github-pages` environment only deploys from `main`.
+`_build/learn.mjs` writes the list of videos into `learn/index.html`, the six
+on the home page into `index.html`, and the symbols into both, between comments
+like `<!-- learn:videos -->`. Everything outside those comments is written by
+hand, and nothing inside them should be. On Learn each group is a heading
+beside its rows, and the film stands under them on a dark plate.
 
-Whatever is missing, the page copes: no film file, and the top of the page
-shows the Overview screenshot instead; no poster, and the player shows the
-film's first frame. The film never plays by itself.
+```sh
+(cd launch/video && node scripts/lessons.mjs data)   # writes lessons/index.json
+node site/_build/learn.mjs                           # puts it in the pages
+node site/_build/learn.mjs --check                   # says whether the pages are up to date
+```
+
+Run it after a video’s title, promise, chapters, length or words change, or
+after a symbol does in `ui/src/lib/symbols.ts`, and commit what it writes with
+`lessons/index.json`. The Check workflow runs `--check` on every change, and
+Pages runs it again and publishes nothing when they differ. `data` goes by the
+films as they were rendered, so a transcript nobody said cannot go out. A
+video’s address is `learn/#<id>`, so keep an id once it has been shared.
+
+## The film and the videos
+
+They are too big for git, so they live on two GitHub releases and the workflow
+copies them in at deploy time (`_build/fetch.sh`). Both can be pre-releases;
+they are not software releases, so do not make either “latest”.
+
+**Put the files on the release before the page that names them reaches
+`main`.** A push that touches `site/` publishes at once, and until the files
+are there Learn lists videos it can’t play. What isn’t on a release is a
+warning on the run. GitHub not answering is not the same thing: that is tried
+three times and then stops the deploy, so the site keeps what it had.
+
+- **`launch-film`**, with exactly these names:
+  - `jatayu-film.mp4`: the main cut, H.264/AAC, 16:9 (1920x1080)
+  - `jatayu-film.webm`: the same cut in VP9 or AV1 with Opus (optional, smaller)
+  - `jatayu-film.vtt`: English captions for it (WebVTT)
+  - `poster.jpg`: the film’s poster frame, 1920x1080
+- **`learn-videos`**: `<id>.mp4`, `<id>.webm`, `<id>.vtt` and `<id>.jpg` for
+  each video, as `launch/video/out/web/learn/` holds them.
+
+The film’s length (2:45) and the sentence about what is in it are typed by hand,
+in `index.html` and at the top of `_build/learn.mjs`. When the film is cut
+again, change them there, and look at its `poster.jpg`: that is the largest
+picture on the home page.
+
+After changing either, run the workflow by hand on `main`: Actions, **Pages**,
+**Run workflow**. Publishing a release does not redeploy by itself: a release
+event runs on the tag, and the `github-pages` environment only deploys from
+`main`.
+
+Whatever is missing, the pages cope: no film, and the home page shows a picture
+of Home instead; no poster, and the player shows the first frame; no video, and
+Learn says so and still gives its words to read. Nothing plays by itself.
 
 ```sh
 gh release create launch-film --prerelease --latest=false --title "Launch film" \
   --notes "Video files for the web page; not a software release." \
   jatayu-film.mp4 jatayu-film.webm jatayu-film.vtt poster.jpg
+gh release create learn-videos --prerelease --latest=false --title "Learn videos" \
+  --notes "Video files for the web page; not a software release." \
+  launch/video/out/web/learn/*
 gh workflow run pages.yml --ref main
 # later, to replace one:
-gh release upload launch-film jatayu-film.mp4 --clobber
+gh release upload learn-videos launch/video/out/web/learn/mail.* --clobber
 gh workflow run pages.yml --ref main
 ```
 
-## Turn on GitHub Pages
+GitHub Pages publishes at most 1 GB, so keep the two formats of all the videos
+together well under that.
 
-Once, in the repository: **Settings, Pages, Build and deployment, Source:
-GitHub Actions**. Then push a change under `site/` to `main`, or run the
-**Pages** workflow by hand. The `github-pages` environment it creates only
-deploys from `main` by default, which is what you want.
+## Pictures and preview cards
 
-## A custom domain, later
+- `node site/_build/shots.mjs` makes every picture of the app, in Paper and in
+  Ink; see `assets/shots/README.md`. When a picture changes, read its `alt` in
+  `index.html` again.
+- `assets/og.png` and `assets/og-learn.png` are rendered from
+  `_build/og-card.html` with headless Chrome (the command is at the top of that
+  file).
+- The phones beside 5:30 PM are drawn in HTML, from the app’s own
+  `IncomingCall.svelte` and `ToolCard.svelte`. If either changes, change them.
 
-See `CNAME.example`. In short: add the domain in Settings, Pages, put a file
-named `CNAME` (one line, the domain) in `site/`, and point DNS at GitHub. The
-page needs no other change, because nothing in it assumes where it is served
-from.
+## GitHub Pages and the domain
 
-## Screenshots and the preview card
-
-- `assets/shots/` holds placeholder captures of the mock interface; see
-  `assets/shots/README.md` for what each slot shows and how to replace them.
-- `assets/og.png` is rendered from `_build/og-card.html` with headless Chrome
-  (the command is at the top of that file).
+Settings, Pages, Build and deployment, Source: **GitHub Actions**. The
+`github-pages` environment only deploys from `main`. The domain is the one line
+in `CNAME`, and the same in Settings, Pages; `CNAME.example` says what its DNS
+needs. Nothing in the pages assumes where they are served from.
 
 ## What the words may claim
 
-The page's claims about privacy, the assistant and the apps were checked
-against the code before launch. In particular: say "your vault" is sealed
-(files that apps keep are plain files unless you choose otherwise), "bring
-your own AI, or run every model on your own machine" (not "everything runs
-offline"), and "speaks up on your terms" (not "only when something matters").
-Do not copy the README's "What to call it" or "Not yet built" sections; both
-are out of date.
+Every claim is checked against the code and against `ui/src/help/`, and should
+be again when either changes. In particular:
+
+- “Your vault” is encrypted. The Files folder is an ordinary folder, unless you
+  choose otherwise.
+- “Your own AI account, or no account at all”: every kind of model can run on
+  the person’s own computer. Not “everything runs offline”.
+- “Speaks up on your terms”, not “only when something matters”.
+- Mail is never sent to somebody else without a yes. That is about mail: a
+  service you connect can be allowed to act without asking, and the page says
+  so.
+- The table under Privacy is the everyday part of the one in
+  `ui/src/help/privacy.md`, in its words. “No server of ours that holds your
+  data”, not “no server”: notifications go to a phone through a relay.
+- Jatayu asks before it records a meeting, unless somebody chose Always. The
+  card comes a minute before (`OFFER_LOOKAHEAD_SECS`).
+- What each system needs: macOS from `minimumSystemVersion` in
+  `crates/jatayu-app/tauri.conf.json`, and the file names from `release.yml`.
+- The phone apps are not in the app stores yet.

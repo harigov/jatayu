@@ -1,20 +1,17 @@
 // Jatayu, the site: the few things a static page cannot do by itself.
 //
+// - Give the bar a hairline once the page has moved, and keep one filled
+//   button on the screen: the bar's Download, when no other is in sight.
+// - Offer the download for the computer in front of you.
 // - Find out whether the film has been published yet (assets/film/ is filled
 //   from a GitHub release at deploy time, so it may well be empty) and put
-//   it in the hero, or leave the still of the app there.
-// - Reveal sections as they scroll in, and give the bar a hairline once the
-//   page has moved.
+//   it at the top of the page, or leave the still of the app there.
 //
 // No dependencies, no network beyond this site's own files, no storage.
 (() => {
   'use strict'
 
-  const doc = document.documentElement
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const FILM = 'assets/film/'
-
-  // true: there; false: not there; null: cannot tell (file://, offline).
+  // Is a file there? true; false; or null: cannot tell (file://, offline).
   const cache = new Map()
   function exists(url) {
     if (!cache.has(url)) {
@@ -27,54 +24,91 @@
     }
     return cache.get(url)
   }
+  window.jatayu = { exists }
 
   // ---- The bar ----
-  const nav = document.querySelector('[data-nav]')
-  const hero = document.querySelector('.hero')
-  if (nav && hero && 'IntersectionObserver' in window) {
-    const sentinel = document.createElement('div')
-    sentinel.setAttribute('aria-hidden', 'true')
-    sentinel.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:8px;pointer-events:none'
-    hero.prepend(sentinel)
-    new IntersectionObserver(([e]) => nav.classList.toggle('scrolled', !e.isIntersecting)).observe(sentinel)
+  const bar = document.querySelector('[data-bar]')
+  if (bar && 'IntersectionObserver' in window) {
+    const top = document.createElement('div')
+    top.setAttribute('aria-hidden', 'true')
+    top.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:8px;pointer-events:none'
+    document.body.prepend(top)
+    new IntersectionObserver(([e]) => bar.classList.toggle('scrolled', !e.isIntersecting)).observe(top)
+
+    const button = bar.querySelector('[data-get]')
+    const seen = new Set()
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)
+      button.classList.toggle('main', seen.size === 0)
+    })
+    if (button) document.querySelectorAll('[data-downloads]').forEach((el) => io.observe(el))
   }
 
-  // ---- Reveal on scroll ----
-  const revealables = document.querySelectorAll('[data-reveal]')
-  if (!reduce.matches && 'IntersectionObserver' in window && revealables.length) {
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          if (e.isIntersecting) {
-            e.target.classList.add('in')
-            io.unobserve(e.target)
-          }
-        }
-      },
-      { rootMargin: '0px 0px -6% 0px', threshold: 0.08 },
-    )
-    revealables.forEach((el) => io.observe(el))
-    doc.classList.add('motion')
-    // Never leave anything hidden: a print, a find-in-page or a long jump
-    // straight to the bottom should still find every word.
-    const showAll = () => revealables.forEach((el) => el.classList.add('in'))
-    window.addEventListener('beforeprint', showAll)
-    reduce.addEventListener?.('change', (m) => m.matches && showAll())
+  // ---- The computer in front of you ----
+  function computer() {
+    const said = navigator.userAgentData
+    const p = `${(said && said.platform) || navigator.platform || ''} ${navigator.userAgent}`
+    if ((said && said.mobile) || /android|iphone|ipad|ipod/i.test(p) || (/mac/i.test(p) && navigator.maxTouchPoints > 1)) return 'phone'
+    if (/mac/i.test(p)) return 'mac'
+    if (/win/i.test(p)) return 'windows'
+    return /linux|x11/i.test(p) ? 'linux' : ''
+  }
+  const here = computer()
+  for (const list of document.querySelectorAll('[data-downloads]')) {
+    const mine = list.querySelector(`[data-for="${here}"]`)
+    if (mine) {
+      list.querySelectorAll('.main').forEach((b) => b.classList.remove('main'))
+      mine.classList.add('main')
+    }
+    // At the top of the page, only the one that is wanted: the others are under
+    // Get Jatayu, with what each needs. A phone cannot use any of them.
+    if (list.classList.contains('downloads') && (mine || here === 'phone')) {
+      for (const b of list.querySelectorAll('[data-for]')) b.hidden = b !== mine
+    }
+  }
+  const phone = document.querySelector('[data-phone]')
+  if (phone && here === 'phone') {
+    phone.previousElementSibling.hidden = true
+    phone.hidden = false
   }
 
-  // ---- The film, in the hero ----
+  // ---- The apps' window ----
+  // The list is <details>, one open at a time, and works by itself. Beside a
+  // pane, though, pressing the open one again must not leave the pane empty.
+  const apps = [...document.querySelectorAll('.app')]
+  const wide = window.matchMedia('(min-width: 860px)')
+  for (const app of apps) {
+    const summary = app.querySelector('summary')
+    summary.addEventListener('click', (e) => {
+      if (app.open && wide.matches) e.preventDefault()
+    })
+    // For a browser that does not know details[name] yet.
+    app.addEventListener('toggle', () => {
+      if (app.open) apps.forEach((a) => a !== app && (a.open = false))
+      else if (wide.matches && !apps.some((a) => a.open)) app.open = true
+    })
+    // Its picture is on its way before it is asked for.
+    const soon = () => app.querySelectorAll('img').forEach((i) => (i.loading = 'eager'))
+    summary.addEventListener('pointerenter', soon, { once: true })
+    summary.addEventListener('focus', soon, { once: true })
+  }
+
+  // ---- The film, at the top of the page ----
+  const FILM = 'assets/film/'
   async function film() {
     const stage = document.querySelector('[data-film]')
     const video = stage && stage.querySelector('[data-film-video]')
     if (!video) return
     const still = stage.querySelector('[data-film-still]')
     const play = stage.querySelector('[data-film-play]')
+    const go = document.querySelector('[data-film-go]')
     const caption = stage.querySelector('[data-film-caption]')
 
     // No film: the still stays, and nothing else shows.
     const without = () => {
       video.remove()
       if (play) play.remove()
+      if (go) go.remove()
       if (caption) caption.remove()
       if (still) still.hidden = false
     }
@@ -100,20 +134,29 @@
     video.hidden = false
     if (still) still.hidden = true
     if (caption) caption.hidden = false
-    if (play) {
-      // The big button stands alone on the poster; the player's own controls
-      // come back the moment it plays.
-      video.controls = false
-      play.hidden = false
-      play.addEventListener('click', () => {
-        video.controls = true
-        const p = video.play()
-        if (p && p.catch) p.catch(() => {})
-        video.focus()
-      })
-      video.addEventListener('play', () => {
-        play.hidden = true
-        video.controls = true
+    if (!play) return
+    // The button stands alone on the poster; the player's own controls come
+    // the moment it plays.
+    video.controls = false
+    play.hidden = false
+    const start = () => {
+      video.controls = true
+      const p = video.play()
+      if (p && p.catch) p.catch(() => {})
+      video.focus({ preventScroll: true })
+    }
+    play.addEventListener('click', start)
+    video.addEventListener('play', () => {
+      play.hidden = true
+      video.controls = true
+    })
+    // And by its name beside the download, where the film may be out of sight.
+    if (go) {
+      go.hidden = false
+      if (here === 'phone') go.classList.add('main')
+      go.addEventListener('click', () => {
+        stage.scrollIntoView({ block: 'center' })
+        start()
       })
     }
   }

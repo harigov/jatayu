@@ -1,0 +1,1595 @@
+{
+ "id": "health",
+ "beats": {
+  "page": {
+   "duration": 13.34,
+   "words": [
+    {
+     "word": "You",
+     "start": 0.04,
+     "end": 0.201
+    },
+    {
+     "word": "wake",
+     "start": 0.322,
+     "end": 0.443
+    },
+    {
+     "word": "up",
+     "start": 0.524,
+     "end": 0.604
+    },
+    {
+     "word": "tired,",
+     "start": 0.685,
+     "end": 1.249
+    },
+    {
+     "word": "and",
+     "start": 1.572,
+     "end": 1.652
+    },
+    {
+     "word": "can’t",
+     "start": 1.733,
+     "end": 1.975
+    },
+    {
+     "word": "say",
+     "start": 2.055,
+     "end": 2.216
+    },
+    {
+     "word": "why.",
+     "start": 2.297,
+     "end": 2.7
+    },
+    {
+     "word": "Health",
+     "start": 3.26,
+     "end": 3.603
+    },
+    {
+     "word": "puts",
+     "start": 3.689,
+     "end": 3.946
+    },
+    {
+     "word": "sleep,",
+     "start": 4.031,
+     "end": 4.46
+    },
+    {
+     "word": "workouts",
+     "start": 4.65,
+     "end": 5.176
+    },
+    {
+     "word": "and",
+     "start": 5.308,
+     "end": 5.439
+    },
+    {
+     "word": "food",
+     "start": 5.527,
+     "end": 5.965
+    },
+    {
+     "word": "on",
+     "start": 6.053,
+     "end": 6.141
+    },
+    {
+     "word": "one",
+     "start": 6.228,
+     "end": 6.404
+    },
+    {
+     "word": "page.",
+     "start": 6.492,
+     "end": 6.93
+    },
+    {
+     "word": "Readiness",
+     "start": 7.38,
+     "end": 7.938
+    },
+    {
+     "word": "compares",
+     "start": 8.018,
+     "end": 8.417
+    },
+    {
+     "word": "today",
+     "start": 8.656,
+     "end": 8.895
+    },
+    {
+     "word": "with",
+     "start": 8.975,
+     "end": 9.054
+    },
+    {
+     "word": "your",
+     "start": 9.134,
+     "end": 9.214
+    },
+    {
+     "word": "last",
+     "start": 9.294,
+     "end": 9.613
+    },
+    {
+     "word": "thirty",
+     "start": 9.692,
+     "end": 9.932
+    },
+    {
+     "word": "days.",
+     "start": 10.011,
+     "end": 10.41
+    },
+    {
+     "word": "It’s",
+     "start": 10.79,
+     "end": 10.928
+    },
+    {
+     "word": "a",
+     "start": 10.984,
+     "end": 11.039
+    },
+    {
+     "word": "rough",
+     "start": 11.122,
+     "end": 11.288
+    },
+    {
+     "word": "guide,",
+     "start": 11.371,
+     "end": 11.703
+    },
+    {
+     "word": "not",
+     "start": 12.035,
+     "end": 12.284
+    },
+    {
+     "word": "a",
+     "start": 12.367,
+     "end": 12.409
+    },
+    {
+     "word": "medical",
+     "start": 12.45,
+     "end": 12.782
+    },
+    {
+     "word": "device.",
+     "start": 13.031,
+     "end": 13.28
+    }
+   ]
+  },
+  "sources": {
+   "duration": 7.33,
+   "words": [
+    {
+     "word": "It",
+     "start": 0.06,
+     "end": 0.224
+    },
+    {
+     "word": "only",
+     "start": 0.306,
+     "end": 0.551
+    },
+    {
+     "word": "knows",
+     "start": 0.633,
+     "end": 0.92
+    },
+    {
+     "word": "what",
+     "start": 0.961,
+     "end": 1.125
+    },
+    {
+     "word": "it’s",
+     "start": 1.207,
+     "end": 1.37
+    },
+    {
+     "word": "sent.",
+     "start": 1.575,
+     "end": 1.78
+    },
+    {
+     "word": "In",
+     "start": 2.39,
+     "end": 2.473
+    },
+    {
+     "word": "Jatayu",
+     "start": 2.557,
+     "end": 3.14
+    },
+    {
+     "word": "on",
+     "start": 3.223,
+     "end": 3.307
+    },
+    {
+     "word": "your",
+     "start": 3.39,
+     "end": 3.473
+    },
+    {
+     "word": "phone,",
+     "start": 3.557,
+     "end": 3.89
+    },
+    {
+     "word": "open",
+     "start": 4.17,
+     "end": 4.368
+    },
+    {
+     "word": "Settings,",
+     "start": 4.467,
+     "end": 5.16
+    },
+    {
+     "word": "then",
+     "start": 5.35,
+     "end": 5.523
+    },
+    {
+     "word": "Health,",
+     "start": 5.609,
+     "end": 6.04
+    },
+    {
+     "word": "and",
+     "start": 6.21,
+     "end": 6.298
+    },
+    {
+     "word": "press",
+     "start": 6.387,
+     "end": 6.652
+    },
+    {
+     "word": "Connect.",
+     "start": 6.74,
+     "end": 7.27
+    }
+   ]
+  },
+  "older": {
+   "duration": 4.45,
+   "words": [
+    {
+     "word": "An",
+     "start": 0.06,
+     "end": 0.221
+    },
+    {
+     "word": "iPhone’s",
+     "start": 0.302,
+     "end": 0.867
+    },
+    {
+     "word": "older",
+     "start": 1.029,
+     "end": 1.19
+    },
+    {
+     "word": "data",
+     "start": 1.352,
+     "end": 1.513
+    },
+    {
+     "word": "comes",
+     "start": 1.594,
+     "end": 1.756
+    },
+    {
+     "word": "in",
+     "start": 1.836,
+     "end": 1.917
+    },
+    {
+     "word": "here,",
+     "start": 1.998,
+     "end": 2.24
+    },
+    {
+     "word": "and",
+     "start": 2.49,
+     "end": 2.576
+    },
+    {
+     "word": "so",
+     "start": 2.663,
+     "end": 2.835
+    },
+    {
+     "word": "can",
+     "start": 2.922,
+     "end": 3.095
+    },
+    {
+     "word": "some",
+     "start": 3.181,
+     "end": 3.267
+    },
+    {
+     "word": "glucose",
+     "start": 3.354,
+     "end": 3.785
+    },
+    {
+     "word": "sensors.",
+     "start": 3.872,
+     "end": 4.39
+    }
+   ]
+  },
+  "prefer": {
+   "duration": 5.96,
+   "words": [
+    {
+     "word": "If",
+     "start": 0.06,
+     "end": 0.223
+    },
+    {
+     "word": "two",
+     "start": 0.304,
+     "end": 0.467
+    },
+    {
+     "word": "devices",
+     "start": 0.753,
+     "end": 1.038
+    },
+    {
+     "word": "count",
+     "start": 1.119,
+     "end": 1.282
+    },
+    {
+     "word": "the",
+     "start": 1.364,
+     "end": 1.445
+    },
+    {
+     "word": "same",
+     "start": 1.527,
+     "end": 1.771
+    },
+    {
+     "word": "steps,",
+     "start": 1.853,
+     "end": 2.26
+    },
+    {
+     "word": "the",
+     "start": 2.5,
+     "end": 2.583
+    },
+    {
+     "word": "higher",
+     "start": 2.666,
+     "end": 2.916
+    },
+    {
+     "word": "one",
+     "start": 2.999,
+     "end": 3.165
+    },
+    {
+     "word": "here",
+     "start": 3.248,
+     "end": 3.498
+    },
+    {
+     "word": "wins.",
+     "start": 3.581,
+     "end": 4.08
+    },
+    {
+     "word": "Move",
+     "start": 4.66,
+     "end": 4.926
+    },
+    {
+     "word": "your",
+     "start": 5.014,
+     "end": 5.103
+    },
+    {
+     "word": "watch",
+     "start": 5.191,
+     "end": 5.457
+    },
+    {
+     "word": "up.",
+     "start": 5.634,
+     "end": 5.9
+    }
+   ]
+  },
+  "body": {
+   "duration": 8.09,
+   "words": [
+    {
+     "word": "What",
+     "start": 0.06,
+     "end": 0.223
+    },
+    {
+     "word": "can",
+     "start": 0.304,
+     "end": 0.385
+    },
+    {
+     "word": "you",
+     "start": 0.467,
+     "end": 0.507
+    },
+    {
+     "word": "train",
+     "start": 0.548,
+     "end": 0.873
+    },
+    {
+     "word": "today?",
+     "start": 0.955,
+     "end": 1.28
+    },
+    {
+     "word": "In",
+     "start": 1.81,
+     "end": 1.972
+    },
+    {
+     "word": "Training,",
+     "start": 2.053,
+     "end": 2.54
+    },
+    {
+     "word": "red",
+     "start": 2.77,
+     "end": 3.121
+    },
+    {
+     "word": "is",
+     "start": 3.208,
+     "end": 3.296
+    },
+    {
+     "word": "tired,",
+     "start": 3.384,
+     "end": 3.91
+    },
+    {
+     "word": "and",
+     "start": 4.16,
+     "end": 4.244
+    },
+    {
+     "word": "amber",
+     "start": 4.328,
+     "end": 4.747
+    },
+    {
+     "word": "is",
+     "start": 4.915,
+     "end": 4.999
+    },
+    {
+     "word": "recovering.",
+     "start": 5.251,
+     "end": 5.67
+    },
+    {
+     "word": "Click",
+     "start": 6.11,
+     "end": 6.274
+    },
+    {
+     "word": "your",
+     "start": 6.357,
+     "end": 6.521
+    },
+    {
+     "word": "arm:",
+     "start": 6.686,
+     "end": 6.85
+    },
+    {
+     "word": "it’s",
+     "start": 7.22,
+     "end": 7.49
+    },
+    {
+     "word": "fresh.",
+     "start": 7.58,
+     "end": 8.03
+    }
+   ]
+  },
+  "workout": {
+   "duration": 12.19,
+   "words": [
+    {
+     "word": "Press",
+     "start": 0.06,
+     "end": 0.384
+    },
+    {
+     "word": "Start",
+     "start": 0.547,
+     "end": 0.871
+    },
+    {
+     "word": "workout,",
+     "start": 0.952,
+     "end": 1.52
+    },
+    {
+     "word": "and",
+     "start": 1.73,
+     "end": 1.813
+    },
+    {
+     "word": "pick",
+     "start": 1.896,
+     "end": 2.062
+    },
+    {
+     "word": "a",
+     "start": 2.117,
+     "end": 2.173
+    },
+    {
+     "word": "saved",
+     "start": 2.228,
+     "end": 2.478
+    },
+    {
+     "word": "one.",
+     "start": 2.561,
+     "end": 2.81
+    },
+    {
+     "word": "You",
+     "start": 3.26,
+     "end": 3.425
+    },
+    {
+     "word": "see",
+     "start": 3.507,
+     "end": 3.59
+    },
+    {
+     "word": "what",
+     "start": 3.672,
+     "end": 3.755
+    },
+    {
+     "word": "you",
+     "start": 3.838,
+     "end": 3.92
+    },
+    {
+     "word": "lifted",
+     "start": 4.044,
+     "end": 4.25
+    },
+    {
+     "word": "last",
+     "start": 4.332,
+     "end": 4.58
+    },
+    {
+     "word": "time.",
+     "start": 4.662,
+     "end": 4.91
+    },
+    {
+     "word": "Check",
+     "start": 5.37,
+     "end": 5.628
+    },
+    {
+     "word": "off",
+     "start": 5.714,
+     "end": 5.8
+    },
+    {
+     "word": "a",
+     "start": 5.843,
+     "end": 5.886
+    },
+    {
+     "word": "set,",
+     "start": 5.972,
+     "end": 6.23
+    },
+    {
+     "word": "and",
+     "start": 6.43,
+     "end": 6.471
+    },
+    {
+     "word": "the",
+     "start": 6.554,
+     "end": 6.637
+    },
+    {
+     "word": "rest",
+     "start": 6.719,
+     "end": 6.968
+    },
+    {
+     "word": "timer",
+     "start": 7.174,
+     "end": 7.381
+    },
+    {
+     "word": "starts.",
+     "start": 7.671,
+     "end": 7.96
+    },
+    {
+     "word": "Finish",
+     "start": 8.35,
+     "end": 8.865
+    },
+    {
+     "word": "shows",
+     "start": 9.036,
+     "end": 9.294
+    },
+    {
+     "word": "your",
+     "start": 9.379,
+     "end": 9.465
+    },
+    {
+     "word": "bests,",
+     "start": 9.68,
+     "end": 9.98
+    },
+    {
+     "word": "and",
+     "start": 10.21,
+     "end": 10.293
+    },
+    {
+     "word": "can",
+     "start": 10.419,
+     "end": 10.544
+    },
+    {
+     "word": "save",
+     "start": 10.669,
+     "end": 10.794
+    },
+    {
+     "word": "the",
+     "start": 10.836,
+     "end": 10.878
+    },
+    {
+     "word": "workout",
+     "start": 10.961,
+     "end": 11.379
+    },
+    {
+     "word": "for",
+     "start": 11.462,
+     "end": 11.546
+    },
+    {
+     "word": "next",
+     "start": 11.671,
+     "end": 11.796
+    },
+    {
+     "word": "time.",
+     "start": 11.963,
+     "end": 12.13
+    }
+   ]
+  },
+  "say": {
+   "duration": 9.89,
+   "words": [
+    {
+     "word": "Food",
+     "start": 0.06,
+     "end": 0.489
+    },
+    {
+     "word": "is",
+     "start": 0.532,
+     "end": 0.575
+    },
+    {
+     "word": "where",
+     "start": 0.661,
+     "end": 0.918
+    },
+    {
+     "word": "most",
+     "start": 1.004,
+     "end": 1.176
+    },
+    {
+     "word": "people",
+     "start": 1.262,
+     "end": 1.605
+    },
+    {
+     "word": "give",
+     "start": 1.691,
+     "end": 1.777
+    },
+    {
+     "word": "up.",
+     "start": 1.863,
+     "end": 2.12
+    },
+    {
+     "word": "Press",
+     "start": 2.56,
+     "end": 2.819
+    },
+    {
+     "word": "A,",
+     "start": 2.991,
+     "end": 3.25
+    },
+    {
+     "word": "and",
+     "start": 3.46,
+     "end": 3.544
+    },
+    {
+     "word": "type",
+     "start": 3.628,
+     "end": 3.964
+    },
+    {
+     "word": "or",
+     "start": 4.049,
+     "end": 4.217
+    },
+    {
+     "word": "say",
+     "start": 4.301,
+     "end": 4.385
+    },
+    {
+     "word": "it",
+     "start": 4.469,
+     "end": 4.553
+    },
+    {
+     "word": "like",
+     "start": 4.637,
+     "end": 4.805
+    },
+    {
+     "word": "you’d",
+     "start": 4.847,
+     "end": 4.973
+    },
+    {
+     "word": "tell",
+     "start": 5.057,
+     "end": 5.141
+    },
+    {
+     "word": "a",
+     "start": 5.226,
+     "end": 5.31
+    },
+    {
+     "word": "friend.",
+     "start": 5.52,
+     "end": 5.73
+    },
+    {
+     "word": "Jatayu",
+     "start": 6.15,
+     "end": 6.719
+    },
+    {
+     "word": "logs",
+     "start": 6.8,
+     "end": 7.044
+    },
+    {
+     "word": "it",
+     "start": 7.125,
+     "end": 7.206
+    },
+    {
+     "word": "without",
+     "start": 7.369,
+     "end": 7.531
+    },
+    {
+     "word": "asking,",
+     "start": 7.816,
+     "end": 8.1
+    },
+    {
+     "word": "even",
+     "start": 8.46,
+     "end": 8.803
+    },
+    {
+     "word": "yesterday’s",
+     "start": 8.845,
+     "end": 9.402
+    },
+    {
+     "word": "coffee.",
+     "start": 9.616,
+     "end": 9.83
+    }
+   ]
+  },
+  "photo": {
+   "duration": 7.46,
+   "words": [
+    {
+     "word": "In",
+     "start": 0.06,
+     "end": 0.103
+    },
+    {
+     "word": "Nutrition,",
+     "start": 0.189,
+     "end": 0.88
+    },
+    {
+     "word": "press",
+     "start": 1.12,
+     "end": 1.295
+    },
+    {
+     "word": "C",
+     "start": 1.382,
+     "end": 1.732
+    },
+    {
+     "word": "to",
+     "start": 1.819,
+     "end": 1.907
+    },
+    {
+     "word": "start",
+     "start": 1.994,
+     "end": 2.256
+    },
+    {
+     "word": "from",
+     "start": 2.343,
+     "end": 2.431
+    },
+    {
+     "word": "a",
+     "start": 2.518,
+     "end": 2.606
+    },
+    {
+     "word": "photo.",
+     "start": 2.868,
+     "end": 3.13
+    },
+    {
+     "word": "The",
+     "start": 3.54,
+     "end": 3.582
+    },
+    {
+     "word": "amounts",
+     "start": 3.792,
+     "end": 4.087
+    },
+    {
+     "word": "are",
+     "start": 4.171,
+     "end": 4.255
+    },
+    {
+     "word": "guesses,",
+     "start": 4.381,
+     "end": 4.76
+    },
+    {
+     "word": "marked",
+     "start": 4.98,
+     "end": 5.36
+    },
+    {
+     "word": "Estimated,",
+     "start": 5.51,
+     "end": 6.24
+    },
+    {
+     "word": "until",
+     "start": 6.43,
+     "end": 6.622
+    },
+    {
+     "word": "you",
+     "start": 6.718,
+     "end": 6.814
+    },
+    {
+     "word": "check",
+     "start": 6.91,
+     "end": 7.102
+    },
+    {
+     "word": "them.",
+     "start": 7.198,
+     "end": 7.39
+    }
+   ]
+  },
+  "checkin": {
+   "duration": 10.83,
+   "words": [
+    {
+     "word": "Some",
+     "start": 0.06,
+     "end": 0.191
+    },
+    {
+     "word": "changes",
+     "start": 0.278,
+     "end": 0.713
+    },
+    {
+     "word": "are",
+     "start": 0.8,
+     "end": 0.974
+    },
+    {
+     "word": "too",
+     "start": 1.061,
+     "end": 1.235
+    },
+    {
+     "word": "slow",
+     "start": 1.409,
+     "end": 1.671
+    },
+    {
+     "word": "to",
+     "start": 1.758,
+     "end": 1.932
+    },
+    {
+     "word": "see.",
+     "start": 2.106,
+     "end": 2.28
+    },
+    {
+     "word": "Once",
+     "start": 2.77,
+     "end": 2.947
+    },
+    {
+     "word": "a",
+     "start": 3.036,
+     "end": 3.081
+    },
+    {
+     "word": "month,",
+     "start": 3.125,
+     "end": 3.48
+    },
+    {
+     "word": "press",
+     "start": 3.72,
+     "end": 3.905
+    },
+    {
+     "word": "Add",
+     "start": 4.183,
+     "end": 4.367
+    },
+    {
+     "word": "photos.",
+     "start": 4.553,
+     "end": 5.2
+    },
+    {
+     "word": "They’re",
+     "start": 5.57,
+     "end": 5.703
+    },
+    {
+     "word": "encrypted.",
+     "start": 6.056,
+     "end": 6.41
+    },
+    {
+     "word": "They",
+     "start": 6.73,
+     "end": 6.812
+    },
+    {
+     "word": "go",
+     "start": 6.893,
+     "end": 6.975
+    },
+    {
+     "word": "to",
+     "start": 7.057,
+     "end": 7.138
+    },
+    {
+     "word": "your",
+     "start": 7.22,
+     "end": 7.302
+    },
+    {
+     "word": "AI",
+     "start": 7.383,
+     "end": 7.628
+    },
+    {
+     "word": "provider",
+     "start": 7.71,
+     "end": 8.2
+    },
+    {
+     "word": "only",
+     "start": 8.35,
+     "end": 8.7
+    },
+    {
+     "word": "when",
+     "start": 8.787,
+     "end": 8.875
+    },
+    {
+     "word": "you",
+     "start": 8.962,
+     "end": 9.05
+    },
+    {
+     "word": "press",
+     "start": 9.225,
+     "end": 9.4
+    },
+    {
+     "word": "Read",
+     "start": 9.58,
+     "end": 9.852
+    },
+    {
+     "word": "my",
+     "start": 9.943,
+     "end": 10.034
+    },
+    {
+     "word": "photos.",
+     "start": 10.215,
+     "end": 10.76
+    }
+   ]
+  },
+  "growth": {
+   "duration": 7.75,
+   "words": [
+    {
+     "word": "Jatayu",
+     "start": 0.05,
+     "end": 0.636
+    },
+    {
+     "word": "makes",
+     "start": 0.761,
+     "end": 0.887
+    },
+    {
+     "word": "an",
+     "start": 0.971,
+     "end": 1.054
+    },
+    {
+     "word": "estimate.",
+     "start": 1.347,
+     "end": 1.64
+    },
+    {
+     "word": "Correct",
+     "start": 1.99,
+     "end": 2.356
+    },
+    {
+     "word": "it,",
+     "start": 2.447,
+     "end": 2.63
+    },
+    {
+     "word": "and",
+     "start": 2.87,
+     "end": 2.963
+    },
+    {
+     "word": "save.",
+     "start": 3.149,
+     "end": 3.52
+    },
+    {
+     "word": "Growth",
+     "start": 4.12,
+     "end": 4.546
+    },
+    {
+     "word": "compares",
+     "start": 4.632,
+     "end": 5.058
+    },
+    {
+     "word": "the",
+     "start": 5.143,
+     "end": 5.228
+    },
+    {
+     "word": "months,",
+     "start": 5.314,
+     "end": 5.74
+    },
+    {
+     "word": "in",
+     "start": 5.96,
+     "end": 6.046
+    },
+    {
+     "word": "numbers",
+     "start": 6.133,
+     "end": 6.566
+    },
+    {
+     "word": "and",
+     "start": 6.739,
+     "end": 6.998
+    },
+    {
+     "word": "pictures.",
+     "start": 7.085,
+     "end": 7.69
+    }
+   ]
+  },
+  "lab": {
+   "duration": 10.83,
+   "words": [
+    {
+     "word": "Got",
+     "start": 0.06,
+     "end": 0.146
+    },
+    {
+     "word": "a",
+     "start": 0.233,
+     "end": 0.319
+    },
+    {
+     "word": "lab",
+     "start": 0.405,
+     "end": 0.492
+    },
+    {
+     "word": "report?",
+     "start": 0.578,
+     "end": 1.01
+    },
+    {
+     "word": "Drop",
+     "start": 1.38,
+     "end": 1.618
+    },
+    {
+     "word": "it",
+     "start": 1.658,
+     "end": 1.697
+    },
+    {
+     "word": "on",
+     "start": 1.776,
+     "end": 1.856
+    },
+    {
+     "word": "Records,",
+     "start": 1.935,
+     "end": 2.49
+    },
+    {
+     "word": "press",
+     "start": 2.72,
+     "end": 2.872
+    },
+    {
+     "word": "Add,",
+     "start": 3.176,
+     "end": 3.48
+    },
+    {
+     "word": "then",
+     "start": 3.76,
+     "end": 3.898
+    },
+    {
+     "word": "Read",
+     "start": 4.173,
+     "end": 4.448
+    },
+    {
+     "word": "results.",
+     "start": 4.54,
+     "end": 5.09
+    },
+    {
+     "word": "Check",
+     "start": 5.54,
+     "end": 5.789
+    },
+    {
+     "word": "each",
+     "start": 5.955,
+     "end": 6.12
+    },
+    {
+     "word": "number",
+     "start": 6.203,
+     "end": 6.535
+    },
+    {
+     "word": "against",
+     "start": 6.618,
+     "end": 6.95
+    },
+    {
+     "word": "the",
+     "start": 6.991,
+     "end": 7.032
+    },
+    {
+     "word": "page,",
+     "start": 7.115,
+     "end": 7.53
+    },
+    {
+     "word": "and",
+     "start": 7.71,
+     "end": 7.804
+    },
+    {
+     "word": "save.",
+     "start": 7.993,
+     "end": 8.37
+    },
+    {
+     "word": "Each",
+     "start": 8.82,
+     "end": 9.074
+    },
+    {
+     "word": "test",
+     "start": 9.286,
+     "end": 9.498
+    },
+    {
+     "word": "gets",
+     "start": 9.583,
+     "end": 9.753
+    },
+    {
+     "word": "its",
+     "start": 9.88,
+     "end": 10.007
+    },
+    {
+     "word": "own",
+     "start": 10.092,
+     "end": 10.261
+    },
+    {
+     "word": "chart.",
+     "start": 10.346,
+     "end": 10.77
+    }
+   ]
+  },
+  "ask": {
+   "duration": 15.52,
+   "words": [
+    {
+     "word": "Now,",
+     "start": 0.06,
+     "end": 0.403
+    },
+    {
+     "word": "that",
+     "start": 0.788,
+     "end": 0.917
+    },
+    {
+     "word": "tired",
+     "start": 1.002,
+     "end": 1.516
+    },
+    {
+     "word": "morning.",
+     "start": 1.602,
+     "end": 2.03
+    },
+    {
+     "word": "“Why",
+     "start": 2.45,
+     "end": 2.535
+    },
+    {
+     "word": "am",
+     "start": 2.62,
+     "end": 2.706
+    },
+    {
+     "word": "I",
+     "start": 2.876,
+     "end": 2.919
+    },
+    {
+     "word": "so",
+     "start": 2.961,
+     "end": 3.217
+    },
+    {
+     "word": "tired",
+     "start": 3.26,
+     "end": 3.728
+    },
+    {
+     "word": "this",
+     "start": 3.813,
+     "end": 3.984
+    },
+    {
+     "word": "week?”",
+     "start": 4.069,
+     "end": 4.41
+    },
+    {
+     "word": "Four",
+     "start": 4.89,
+     "end": 5.158
+    },
+    {
+     "word": "short",
+     "start": 5.336,
+     "end": 5.604
+    },
+    {
+     "word": "nights,",
+     "start": 5.694,
+     "end": 6.14
+    },
+    {
+     "word": "each",
+     "start": 6.37,
+     "end": 6.635
+    },
+    {
+     "word": "after",
+     "start": 6.723,
+     "end": 6.988
+    },
+    {
+     "word": "a",
+     "start": 7.032,
+     "end": 7.076
+    },
+    {
+     "word": "late",
+     "start": 7.164,
+     "end": 7.429
+    },
+    {
+     "word": "coffee,",
+     "start": 7.649,
+     "end": 7.87
+    },
+    {
+     "word": "like",
+     "start": 8.02,
+     "end": 8.114
+    },
+    {
+     "word": "yesterday’s.",
+     "start": 8.208,
+     "end": 8.96
+    },
+    {
+     "word": "What",
+     "start": 9.47,
+     "end": 9.555
+    },
+    {
+     "word": "Jatayu",
+     "start": 9.64,
+     "end": 10.236
+    },
+    {
+     "word": "reads",
+     "start": 10.322,
+     "end": 10.747
+    },
+    {
+     "word": "goes",
+     "start": 10.79,
+     "end": 11.003
+    },
+    {
+     "word": "to",
+     "start": 11.045,
+     "end": 11.088
+    },
+    {
+     "word": "your",
+     "start": 11.173,
+     "end": 11.343
+    },
+    {
+     "word": "AI",
+     "start": 11.428,
+     "end": 11.684
+    },
+    {
+     "word": "provider.",
+     "start": 11.769,
+     "end": 12.28
+    },
+    {
+     "word": "It",
+     "start": 12.73,
+     "end": 12.896
+    },
+    {
+     "word": "finds",
+     "start": 13.02,
+     "end": 13.227
+    },
+    {
+     "word": "the",
+     "start": 13.269,
+     "end": 13.31
+    },
+    {
+     "word": "pattern,",
+     "start": 13.393,
+     "end": 13.89
+    },
+    {
+     "word": "but",
+     "start": 14.09,
+     "end": 14.223
+    },
+    {
+     "word": "doesn’t",
+     "start": 14.355,
+     "end": 14.665
+    },
+    {
+     "word": "diagnose.",
+     "start": 14.753,
+     "end": 15.46
+    }
+   ]
+  },
+  "recap": {
+   "duration": 6.09,
+   "words": [
+    {
+     "word": "Today,",
+     "start": 0.06,
+     "end": 0.55
+    },
+    {
+     "word": "connect",
+     "start": 0.78,
+     "end": 1.069
+    },
+    {
+     "word": "your",
+     "start": 1.142,
+     "end": 1.286
+    },
+    {
+     "word": "phone,",
+     "start": 1.503,
+     "end": 1.72
+    },
+    {
+     "word": "and",
+     "start": 1.9,
+     "end": 1.995
+    },
+    {
+     "word": "say",
+     "start": 2.089,
+     "end": 2.184
+    },
+    {
+     "word": "what",
+     "start": 2.278,
+     "end": 2.373
+    },
+    {
+     "word": "you",
+     "start": 2.467,
+     "end": 2.562
+    },
+    {
+     "word": "ate.",
+     "start": 2.656,
+     "end": 2.94
+    },
+    {
+     "word": "Next",
+     "start": 3.42,
+     "end": 3.67
+    },
+    {
+     "word": "time",
+     "start": 3.795,
+     "end": 3.92
+    },
+    {
+     "word": "you",
+     "start": 3.962,
+     "end": 4.003
+    },
+    {
+     "word": "wake",
+     "start": 4.087,
+     "end": 4.253
+    },
+    {
+     "word": "up",
+     "start": 4.337,
+     "end": 4.42
+    },
+    {
+     "word": "tired,",
+     "start": 4.503,
+     "end": 4.92
+    },
+    {
+     "word": "ask",
+     "start": 5.22,
+     "end": 5.49
+    },
+    {
+     "word": "why.",
+     "start": 5.58,
+     "end": 6.03
+    }
+   ]
+  }
+ }
+}

@@ -152,6 +152,32 @@ const NO_WEATHER: WeatherOutcome = { report: null, noLocation: false, error: nul
  */
 const FRESH_MS = 5 * 60_000
 
+/** How long the page waits after this window's own write, so that a change
+ *  heard twice, or two made together, is one read. */
+const WROTE_MS = 150
+
+/**
+ * The open tasks just read, in the places they had, with the ones ticked on
+ * the page still where they were: a list read again under the pointer that
+ * ticked it does not move.
+ */
+function withTicked(drawn: Task[], open: Task[]): Task[] {
+  const read = new Map(open.map((t) => [t.id, t]))
+  const kept = drawn.flatMap((t) => read.get(t.id) ?? (t.status === 'done' ? t : []))
+  const had = new Set(drawn.map((t) => t.id))
+  return [...kept, ...open.filter((t) => !had.has(t.id))]
+}
+
+/**
+ * The cards a write made from the page moves, for the kinds people write from
+ * it: a habit ticked on its card or logged from the bar, a task added there.
+ */
+const WROTE_MOVES: Partial<Record<ChangeKind, readonly Need[]>> = {
+  reading: ['trackerDays', 'karma'],
+  tracker: ['trackerDays', 'karma'],
+  task: ['todayTasks', 'weekTasks', 'taskStats', 'karma'],
+}
+
 /**
  * The same, for a window that is never told of its own writes -- a phone or
  * a browser, whose server leaves them out of its stream, and the preview,
@@ -389,6 +415,9 @@ class OverviewState {
   #fetched = new Map<Need, { at: number; day: string }>()
   /** Needs a change has made stale since they were last read -- see `noteChange`. */
   #dirty = new Set<Need>()
+  /** Needs this window's own writes moved, to be read in a moment -- see `wroteHere`. */
+  #wrote = new Set<Need>()
+  #wroteTimer: ReturnType<typeof setTimeout> | null = null
   /**
    * The needs a read has already answered, so `loading` is true only for what
    * has never been fetched. The page refreshes itself on every live change,
@@ -823,6 +852,24 @@ class OverviewState {
   }
 
   /**
+   * Told by the live router of this window's own write, while the page is on
+   * screen. A store redraws what it writes, but the cards here draw what was
+   * last read, so a habit ticked on its own card stayed empty until the next
+   * visit. Only the kinds in `WROTE_MOVES`: the rest stay marked for that
+   * visit, as `noteChange` left them.
+   */
+  wroteHere(kind: ChangeKind): void {
+    for (const need of WROTE_MOVES[kind] ?? []) this.#wrote.add(need)
+    if (this.#wrote.size === 0 || this.#wroteTimer !== null) return
+    this.#wroteTimer = setTimeout(() => {
+      this.#wroteTimer = null
+      const want = new Set(this.#wrote)
+      this.#wrote.clear()
+      void this.refresh(want, { keepTicked: true })
+    }, WROTE_MS)
+  }
+
+  /**
    * Whether every write reaches `noteChange`, this window's own included: a
    * desktop window over a vault in this process. Anywhere else a visit reads
    * the page again, at most once in `REVISIT_MS`.
@@ -910,6 +957,9 @@ class OverviewState {
 
   reset() {
     this.#visited = false
+    this.#wrote.clear()
+    if (this.#wroteTimer !== null) clearTimeout(this.#wroteTimer)
+    this.#wroteTimer = null
     this.#reading.clear()
     this.#fetched.clear()
     this.#dirty.clear()
@@ -1009,8 +1059,12 @@ class OverviewState {
    * The first failure is kept and handed to `handle` *after* the assignments,
    * so a lock still locks -- and the `reset` that follows from it clears the
    * partial results this call just wrote, which is the order that has to hold.
+   *
+   * `keepTicked` leaves the rows of "Tasks for today" that are done where they
+   * are, though the read has only open ones: after a tick made on the page,
+   * the row stays for a mistaken one to be taken back.
    */
-  async refresh(want?: ReadonlySet<Need>) {
+  async refresh(want?: ReadonlySet<Need>, { keepTicked = false } = {}) {
     if (!this.enabled) return
     const mine = ++this.#reads
     const needs = this.needs
@@ -1286,7 +1340,9 @@ class OverviewState {
         this.goingShelves = goingShelves
       }
       if (landed.has('people')) this.peopleDue = peopleDue
-      if (landed.has('todayTasks')) this.todayTasks = todayTasks
+      if (landed.has('todayTasks')) {
+        this.todayTasks = keepTicked ? withTicked(this.todayTasks, todayTasks) : todayTasks
+      }
       if (landed.has('importantMail')) this.importantMail = importantMail
       if (landed.has('snoozedMail')) this.snoozedMail = snoozedMail
       if (landed.has('mailFollowUps')) this.followUps = followUps

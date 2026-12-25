@@ -42,6 +42,7 @@
   import { menu } from './lib/ui/menu.svelte'
   import { notify } from './lib/ui/notify.svelte'
   import { help } from './lib/help/help.svelte'
+  import { video } from './lib/help/video.svelte'
   import { panels } from './lib/ui/panels.svelte'
   import { shortcuts } from './lib/shell/shortcuts.svelte'
   import { sidebar } from './lib/shell/sidebar.svelte'
@@ -146,6 +147,9 @@
   // A peeking sidebar is drawn over whatever was open, and an unlock should
   // not find it still out.
   app.onLock(() => sidebar.hide())
+  // A video is drawn over whatever screen is showing, the lock screen as well,
+  // where it would go on talking on top of the password.
+  app.onLock(() => video.close())
 
   // Notice writes that happened somewhere else. On a local vault that is this
   // window's own commands and it already knows; under server mode it is another
@@ -251,6 +255,9 @@
   $effect(() => {
     if (help.open) void views.ensure('help')
   })
+  $effect(() => {
+    if (video.id) void views.ensure('video')
+  })
   const viewKey = $derived<ViewKey>(reader.open && stage === reader.host ? 'reader' : stage)
   // Until the reader has loaded, the app it was opened from goes on showing
   // -- and if it cannot be, until the reader has been closed.
@@ -260,6 +267,7 @@
   const Settings = $derived(panels.settings !== null ? views.view('settings') : undefined)
   const Shortcuts = $derived(panels.shortcuts ? views.view('shortcuts') : undefined)
   const Help = $derived(help.open ? views.view('help') : undefined)
+  const Video = $derived(video.id ? views.view('video') : undefined)
 
   // A tab on web access can outlive the build that served it, and then
   // cannot load the apps it had not opened yet: it reloads, once, for what
@@ -268,7 +276,8 @@
     (!View && views.failed(viewKey)) ||
       (panels.settings !== null && views.failed('settings')) ||
       (panels.shortcuts && views.failed('shortcuts')) ||
-      (help.open && views.failed('help')),
+      (help.open && views.failed('help')) ||
+      (video.id !== null && views.failed('video')),
   )
   $effect(() => {
     if (unloaded) untrack(reloadStale)
@@ -826,6 +835,9 @@
        run have a way to it too, and nothing in it comes from the vault. -->
   {#if Help}
     <Help />
+  {/if}
+  {#if Video}
+    <Video />
   {/if}
 </div>
 

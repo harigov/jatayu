@@ -60,14 +60,14 @@ A deleted task goes to [Recently deleted](settings:trash) with its subtasks and 
 
 ## What Jatayu does here
 
-- With an AI provider connected, it files new tasks and projects under a project, goal or area, and may make a project for one that fits none. It asks before making a goal or area, and you can **Undo** a filing. Turn off **File new tasks and projects** in [Settings → AI features](settings:ai).
+- With an AI provider connected, it files new tasks and projects under a project, goal or area, and may make a project for one that fits none. It asks before making a goal or area. To take a task out of its project, open **More** on the task, then **Project**, and choose **Inbox**. Where Jatayu filed a whole project, press **Undo** on its page. Turn off **File new tasks and projects** in [Settings → AI features](settings:ai).
 - It suggests tasks, for example from the nightly review. Press **Accept** or **Dismiss**.
 - A goal with a plan can have tasks written for it, called sessions. See [Goals and plans](help:goals).
 
 ## Questions
 
 **Why did a task move to a project by itself?**
-Jatayu filed it. Press **Undo** beside the note, or turn filing off.
+Jatayu filed it. Open **More** on the task and choose **Remove from** with the project’s name, or turn filing off.
 
 **Why won’t a task’s date move?**
 It is time-sensitive. Open it, press the lock beside **Due** and confirm the change.

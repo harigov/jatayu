@@ -38,9 +38,21 @@ On a computer:
 2. Press **Ctrl+Alt+M** (**⌃⌥M** on a Mac) and speak.
 3. Stop talking for a moment, or press it again.
 
-**Clean up the text** removes ums and false starts and punctuates. It needs your Everyday model; turn it off to type your words exactly. On GNOME, **Type while you speak** needs the extension from [Settings → Screen time](settings:screentime). Log out and back in once. Your computer may ask once to allow the shortcut and pasting.
+**Clean up the text** removes ums and false starts and punctuates. It needs your Everyday model; turn it off to type your words exactly. On GNOME, **Type while you speak** needs the extension from [Settings → Screen time](settings:screentime). Log out and back in once. On Windows, a Mac and Linux with X11, words typed while you speak go in as you said them. Turn off **Type while you speak** there to have them cleaned up. Your computer may ask once to allow the shortcut and pasting.
 
-On a phone, set up the **Jatayu keyboard** in [Settings → Keyboard & voice](settings:keys). It needs your computer, which holds your vault.
+On a phone, use the [Jatayu keyboard](help:voice#the-jatayu-keyboard-on-a-phone).
+
+## The Jatayu keyboard on a phone
+
+It has the keys you know, without autocorrect, suggestions or swipe typing, and adds three buttons that work in any app:
+
+- **The microphone.** Tap it, talk and tap it again. Your words go in, tidied up.
+- **Rewrite** improves what you selected, or what you just typed. You see the new text before you press **Replace**.
+- **Ask** answers a question you say aloud, such as when you’re free on Thursday. Press **Insert** to put the answer in. It can only look things up, and never sees Money, Health, Files or Screen time.
+
+To set it up, open [Settings → Keyboard & voice](settings:keys) on the phone, press **Set up keyboard** and allow the microphone. Then press **Keyboard settings** and turn on the Jatayu keyboard. On an iPhone, turn on **Allow Full Access** too. Then switch to it with the globe or keyboard button under the keys.
+
+The three buttons need your computer to be on and reachable, with your vault unlocked. Nothing you type is sent until you press one of them, and in password fields all three are off.
 
 ## Listening
 

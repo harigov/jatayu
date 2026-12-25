@@ -3,10 +3,10 @@ import { interpolate, useCurrentFrame, useVideoConfig } from 'remotion'
 import { clamp } from '../lib/ease'
 import { font } from '../theme'
 
-export type Cue = { start: number; end: number; text: string; who?: string } // seconds, film-absolute
+export type Cue = { start: number; end: number; text: string; who?: string; over?: boolean } // seconds, film-absolute; `over`: at the top
 
 /** Burned-in subtitles for the social cut (muted autoplay). One cue at a time. */
-export const Subtitles: React.FC<{ cues: Cue[]; bottom?: number; size?: number; width?: number }> = ({ cues, bottom = 160, size = 44, width = 940 }) => {
+export const Subtitles: React.FC<{ cues: Cue[]; bottom?: number; top?: number; size?: number; width?: number }> = ({ cues, bottom = 160, top = 130, size = 44, width = 940 }) => {
   const f = useCurrentFrame()
   const { fps } = useVideoConfig()
   const t = f / fps
@@ -17,7 +17,7 @@ export const Subtitles: React.FC<{ cues: Cue[]; bottom?: number; size?: number; 
     interpolate(t, [cue.end, cue.end + 0.15], [1, 0], clamp),
   )
   return (
-    <div style={{ position: 'absolute', left: 0, right: 0, bottom, display: 'flex', justifyContent: 'center', opacity: o }}>
+    <div style={{ position: 'absolute', left: 0, right: 0, ...(cue.over ? { top } : { bottom }), display: 'flex', justifyContent: 'center', opacity: o }}>
       <div
         style={{
           maxWidth: width, padding: '14px 26px', borderRadius: 18, background: 'rgba(5,6,26,0.72)', backdropFilter: 'blur(10px)',

@@ -39,6 +39,7 @@ line below. When a later note replaces one, say so on both lines.
 | [panels-library.md](panels-library.md)                             | One catalogue of cards, and app pages made of them                                                  |
 | [layouts-in-vault.md](layouts-in-vault.md)                         | Those pages kept in the vault, and arranged by the assistant                                        |
 | [first-run-words-help.md](first-run-words-help.md)                 | The first run, the review of every word, and help                                                   |
+| [videos.md](videos.md)                                             | The two-minute videos: which there are, where they are shown, and how one is made                   |
 | [words.md](words.md)                                               | How Jatayu speaks: the voice, and one word for each thing. A rule for every change                  |
 | [onboarding.md](onboarding.md)                                     | The first setup wizard and the interview. Its flow is replaced by first-run-words-help.md           |
 | [trash.md](trash.md)                                               | Recently deleted                                                                                    |

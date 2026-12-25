@@ -1,4 +1,7 @@
-# The film is published as a release (launch-film) and fetched by pages.yml at
-# deploy time; local preview copies must never be committed.
+# The film and the lessons are published as releases (launch-film and
+# learn-videos) and fetched by pages.yml at deploy time; local preview copies
+# must never be committed.
 assets/film/*
 !assets/film/README.md
+assets/learn/*
+!assets/learn/README.md

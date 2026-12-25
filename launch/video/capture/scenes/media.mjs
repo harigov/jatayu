@@ -4,7 +4,9 @@
 //
 //   PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH node capture/scenes/media.mjs
 //
-// ONLY=monday,journal,tuesday picks parts (the manifest keeps the others).
+// ONLY=monday,journal,tuesday picks parts (the manifest keeps the others);
+// STOP=playing ends Monday before voice begins; DRAFT=12 runs every beat and
+// keeps each twelfth frame, small, in ~/.cache/jatayu-lessons/tmp/film/media.
 //
 // Everything is the real UI on the mock backend, staged at capture time:
 // - mock-feed.ts is rewritten in flight so its audio show is Lantern (Clara
@@ -12,6 +14,8 @@
 // - mock-voice.ts is rewritten so its built-in exchange stops at Listening,
 //   and the film's own exchange is driven through the real voice path
 //   (mockVoiceEmit -> voice.#hear -> agent.beginSpoken/applySpoken);
+// - mock-documents.ts is rewritten so Chapter II of the Hound is the book's own
+//   words (media-book.mjs), not the mock's telling of it;
 // - the Tuesday reply is streamed through agent.beginSpoken/applySpoken (the
 //   typed text is really typed; Enter is never pressed, which would run the
 //   mock's canned reply).
@@ -19,21 +23,38 @@
 // so the voice bar's breathing and the streamed words play at true speed.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { DPR, SHOTS, browser, done, installHelpers, rects, sequence, settle, shot, writeJson } from '../lib.mjs'
+import { DPR, PUBLIC, SHOTS, browser, done, installHelpers, rects, sequence, settle, shot, writeJson } from '../lib.mjs'
 import { LANTERN_SVG, renderArtwork } from './media-art.mjs'
-import { FEED_EDITS, VOICE_EDITS, openDay, rewrite } from './media-stage.mjs'
+import { BOOK_EDITS } from './media-book.mjs'
+import { FEED_EDITS, VOICE_EDITS, eagletReady, holdAnimations, holdClock, lookedAt, openDay, phrase, releaseAnimations, rewrite, tick } from './media-stage.mjs'
 
 const DRAFT = Number(process.env.DRAFT || 0)
+const DRAFT_DIR = join(homedir(), '.cache/jatayu-lessons/tmp/film/media')
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null
 const want = (part) => !ONLY || ONLY.includes(part)
 const MANIFEST = join(SHOTS, 'media.manifest.json')
 const manifest = []
 const add = (entry) => manifest.push(entry)
 
-// Cosmetic only: the Assistant button's unseen-count badge ("9+") is mock
-// background noise and pulls the eye in every frame.
-const CSS = `.foot .barbtn .badge { display: none !important; }`
+// A tooltip comes after half a second of rest, and a captured frame takes
+// longer than that to take: at film speed the pointer never rests so long.
+// The Esc key on the voice bar's white End button is drawn pale on pale in
+// Dusk; here its letters take the button's own ink (opening-stage.mjs too).
+const CSS = `
+  .tooltip { display: none !important; }
+  .voice .end .esc { color: inherit !important; }
+`
+
+// The shape of the film's own window (1536x900), so the whole app is in it and
+// the rail, from the eaglet to the voice bar, fills it when the camera is close.
+const WIDE = { width: 1440, height: 844 }
+// Tuesday is the same shape a little closer, so the answer is large enough to
+// read with the book's title and the whole page still in the window beside it.
+// (At this height the page ends on a paragraph and the app bar on an app: a
+// little less and both are cut across the middle.)
+const BOOK = { width: 1328, height: 778 }
 
 const AGENT = '/src/lib/assistant/agent.svelte.ts'
 const VOICE = '/src/lib/voice/voice.svelte.ts'
@@ -42,35 +63,13 @@ const PLAYER = '/src/lib/player/player.svelte.ts'
 const FEED = '/src/lib/feed/feed.svelte.ts'
 const API = '/src/lib/api.ts'
 
-// ── animation stepping ───────────────────────────────────────────────────
+// ── stills and film time ─────────────────────────────────────────────────
 
-/**
- * The rail's eaglet (Young Jatayu) is built at the window's first quiet
- * moment after the rail opens; wait for it so no shot has an empty header.
- */
-async function eagletReady(page) {
-  await page
-    .waitForFunction(() => {
-      const c = document.querySelector('aside[aria-label="Jatayu"] canvas')
-      return !!c && c.width > 0
-    }, null, { timeout: 20000 })
-    .catch(() => console.error('[media] no eaglet canvas'))
-  await page.waitForTimeout(2500)
-}
-
-/** Stop the page clock (a moment ahead of where it is: the page's clock
- *  runs on while we ask it the time). */
-async function holdClock(page) {
-  for (const ahead of [250, 1000, 4000]) {
-    const now = await page.evaluate(() => Date.now())
-    try {
-      await page.clock.pauseAt(now + ahead)
-      return
-    } catch (e) {
-      if (!String(e).includes('past')) throw e
-    }
-  }
-  throw new Error('could not pause the page clock')
+/** With DRAFT set: where the page has got to, small, in the scratch folder. */
+async function peek(page, name) {
+  if (!DRAFT) return
+  mkdirSync(DRAFT_DIR, { recursive: true })
+  await page.screenshot({ path: `${DRAFT_DIR}/${name}.jpg`, type: 'jpeg', quality: 70 })
 }
 
 /**
@@ -88,71 +87,35 @@ async function still(page, scene, name, opts) {
   }
 }
 
-/** Pause every running animation where it is; from now on `tick` moves them. */
-async function holdAnimations(page) {
-  await page.evaluate(() => {
-    const seen = (window.__jlAnims ??= new WeakMap())
-    for (const a of document.getAnimations()) {
-      if (!seen.has(a)) {
-        a.pause()
-        seen.set(a, a.currentTime ?? 0)
-      }
-    }
-  })
-}
-
-/** Move every animation on by `dt` ms; ones that just started begin at 0. */
-async function tick(page, dt = 1000 / 30) {
-  await page.evaluate((dt) => {
-    const seen = (window.__jlAnims ??= new WeakMap())
-    for (const a of document.getAnimations()) {
-      if (!seen.has(a)) {
-        a.pause()
-        a.currentTime = 0
-        seen.set(a, 0)
-      } else {
-        const t = seen.get(a) + dt
-        seen.set(a, t)
-        a.currentTime = t
-      }
-    }
-  }, dt)
-}
-
-/** Let every animation run on its own again. */
-async function releaseAnimations(page) {
-  await page.evaluate(() => {
-    for (const a of document.getAnimations()) if (a.playState === 'paused') a.play()
-    window.__jlAnims = new WeakMap()
-  })
-}
-
 /**
  * A frame sequence driven by a timeline: `beats` maps a frame number to an
  * async action (run before that frame is taken). Time is the film's: the
  * page clock (Date, timers, requestAnimationFrame -- the eaglet, the
- * streamed words, elapsed readouts) is paused and moved on 1/30 s a frame,
- * and so is every CSS/Web animation.
+ * streamed words, elapsed readouts) is paused and moved on 1/30 s a frame
+ * (`every2nd`: 1/15 s, for a sequence shown at two film frames a frame), and
+ * so is every CSS/Web animation.
  */
 async function timeline(page, scene, name, frames, beats, opts = {}) {
   await holdClock(page)
   await holdAnimations(page)
-  const step = (i) => Math.round(((i + 1) * 1000) / 30) - Math.round((i * 1000) / 30)
+  const dt = opts.every2nd ? 2000 / 30 : 1000 / 30
+  const step = (i) => Math.round((i + 1) * dt) - Math.round(i * dt)
   try {
     if (DRAFT) {
-      // Quick look: every beat runs, a few frames are kept in /tmp.
-      mkdirSync('/tmp/jl-draft', { recursive: true })
+      // Quick look: every beat runs, a few frames are kept in the scratch folder.
+      mkdirSync(DRAFT_DIR, { recursive: true })
       for (let i = 0; i < frames; i++) {
         if (beats[i]) await beats[i](i)
         if (opts.every) await opts.every(i)
         await page.clock.runFor(step(i))
         await tick(page, i === 0 ? 0 : step(i))
         if (i % DRAFT === 0 || i === frames - 1)
-          await page.screenshot({ path: `/tmp/jl-draft/${name}-${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 70 })
+          await page.screenshot({ path: `${DRAFT_DIR}/${name}-${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 70 })
       }
       return null
     }
-    return await sequence(
+    const { film, ...rest } = opts
+    const dir = await sequence(
       page,
       scene,
       name,
@@ -165,8 +128,14 @@ async function timeline(page, scene, name, frames, beats, opts = {}) {
         await tick(page, i === 0 ? 0 : step(i))
         return r
       },
-      { settleMs: 20, ...opts },
+      { settleMs: 20, ...rest, fps: opts.every2nd ? 15 : 30 },
     )
+    // what the scene needs to lay it under its line
+    if (film) {
+      const index = join(dir, 'index.json')
+      writeJson(index, { ...JSON.parse(readFileSync(index, 'utf8')), film })
+    }
+    return dir
   } finally {
     await releaseAnimations(page)
     await page.clock.resume()
@@ -179,6 +148,32 @@ function deltas(text, per = 1) {
   const out = []
   for (let i = 0; i < words.length; i += per) out.push(words.slice(i, i + per).join(''))
   return out
+}
+
+/**
+ * What happens in a spoken turn, by captured frame. A turn is taken in the
+ * film's own time, one frame for every second film frame, so the bars, the
+ * eaglet and the seconds beside "Writing" run true under the voice.
+ * `at` holds [film frame, action], counted from the line's first frame; the
+ * sequence begins at film frame `from`.
+ */
+function spokenBeats(from, at) {
+  const beats = {}
+  for (const [film, run] of at) {
+    const i = Math.max(0, Math.round((film - from) / 2))
+    const prev = beats[i]
+    beats[i] = async (k) => {
+      if (prev) await prev(k)
+      await run(k)
+    }
+  }
+  return beats
+}
+
+/** The words of a recorded line, with the film frame each begins and ends on. */
+function spoken(id) {
+  const { words } = JSON.parse(readFileSync(join(PUBLIC, 'audio/vo', `${id}.json`), 'utf8'))
+  return { starts: words.map((w) => Math.round(w.start * 30)), end: Math.ceil(words.at(-1).end * 30) }
 }
 
 // ── the manifest ─────────────────────────────────────────────────────────
@@ -197,7 +192,7 @@ function writeManifest() {
 // MONDAY: Lantern playing in the Feed, then voice
 // ════════════════════════════════════════════════════════════════════════
 
-const SAM_1 = 'She says the Stoics were mostly about control. Is that fair?'
+const SAM_1 = 'Were the Stoics really all about control?'
 const J_1 = 'Mostly. Though Seneca leans more on time than control. You wrote about Seneca and time in your journal last month.'
 const SAM_2 = 'Hm. Bring that up with Ana on Thursday.'
 const J_2 = 'Added. It’ll be on your brief for Thursday.'
@@ -216,6 +211,7 @@ const BAR_MARKS = {
 async function monday() {
   const scene = 'monday'
   const artPng = await renderArtwork(await browser(), 1200)
+  mkdirSync(join(SHOTS, scene), { recursive: true })
   writeFileSync(join(SHOTS, scene, 'lantern-artwork.png'), artPng)
   writeFileSync(join(SHOTS, scene, 'lantern-artwork.svg'), LANTERN_SVG)
   add({
@@ -229,9 +225,9 @@ async function monday() {
     notes: 'Made for the film (media-art.mjs); uploaded as the mock show icon, so the Feed, the player pill and the player panel draw it.',
   })
 
-  const { page, errors, close } = await openDay({ day: 'monday', section: 'feed', css: CSS, ticking: true, prefs: { 'jatayu.sidebar.folded': '["feed"]' } }, async (ctx) => {
-    await rewrite(ctx, /\/src\/lib\/mock-feed\.ts(\?|$)/, FEED_EDITS, 'mock-feed')
-    await rewrite(ctx, /\/src\/lib\/mock-voice\.ts(\?|$)/, VOICE_EDITS, 'mock-voice')
+  const { page, errors, close } = await openDay({ day: 'monday', section: 'feed', viewport: WIDE, css: CSS, ticking: true, prefs: { 'jatayu.sidebar.folded': '["feed"]' } }, async (ctx) => {
+    await rewrite(ctx, 'mock-feed.ts', FEED_EDITS)
+    await rewrite(ctx, 'mock-voice.ts', VOICE_EDITS)
   })
   await installHelpers(page)
 
@@ -258,10 +254,12 @@ async function monday() {
     { b64: artPng.toString('base64'), FEED, API, AGENT },
   )
   await settle(page, 600)
+  await lookedAt(page)
+  await peek(page, 'monday-0')
 
   // Play, with a real click on the episode's Play (a user gesture, so the
   // autoplay policy is satisfied). It resumes where Sam left off.
-  await page.locator('[aria-label="Episode actions"] .btn.btn-primary').first().click()
+  await page.locator('[aria-label="Actions for this story"] [data-action="listen"]').first().click()
   await page.waitForFunction(
     async (PLAYER) => (await window.__jl.mod(PLAYER)).player.playing,
     PLAYER,
@@ -295,7 +293,11 @@ async function monday() {
     pillAsk: '.player[aria-label="Player"] [aria-label="Ask about this"]',
     pillPause: '.player[aria-label="Player"] .ctl.main',
     episodeHead: 'header.subject-block',
-    pauseButton: '[aria-label="Episode actions"] .btn.btn-primary',
+    storyPane: 'article.story',
+    actionPane: '[aria-label="Actions for this story"]',
+    episodeArt: 'header.subject-block .art',
+    episodeTitle: 'header.subject-block h1',
+    pauseButton: '[aria-label="Actions for this story"] [data-action="listen"]',
     episodeRow: '.row.list-row.sel',
   }
 
@@ -345,24 +347,29 @@ async function monday() {
     notes: '',
   })
 
-  // 2b. The same, with the time running: 18:38 -> 18:40.5 over 75 frames.
-  await timeline(page, scene, 'podcast-playing', 75, {}, {
-    every: (i) => setPos(AT_MS + (i * 1000) / 30),
-    marks: panelMarks,
-    note: 'The player panel while Lantern plays: the position counts up 18:38 -> 18:40 at real speed (scrubber moves a hair).',
+  // 2b. The same, with the time running: the whole of Clara's line, up to the
+  //     click, at two film frames a frame.
+  const playFrames = 131
+  await timeline(page, scene, 'podcast-playing', playFrames, {}, {
+    every2nd: true,
+    every: (i) => setPos(AT_MS + 2500 - ((playFrames - 1 - i) * 2000) / 30),
+    marks: { ...episodeMarks, ...panelMarks },
+    note: 'The player panel while Lantern plays: the position counts up 18:31 -> 18:40 at real speed, a frame for every second film frame (15 a second).',
   })
   add({
     order: 130,
     scene,
     name: 'podcast-playing',
     kind: 'sequence',
-    frames: 75,
-    shows: 'The player panel playing Lantern, the clock counting 18:38 -> 18:40 in real time.',
+    frames: playFrames,
+    shows: 'The player panel playing Lantern, the clock counting 18:31 -> 18:40 in real time (15 frames a second).',
     beat: 'Monday: Clara speaking ("...the Stoics were all about control...")',
-    rects: Object.keys(panelMarks),
-    notes: 'Lay Clara\'s line over it; loop-safe only for its own length.',
+    rects: [...Object.keys(episodeMarks), ...Object.keys(panelMarks)],
+    notes: 'Lay Clara\'s line over it; its last frame is the click.',
   })
   await releaseAnimations(page)
+  // STOP=playing: only the player's own shots, the conversation left as it was.
+  if (process.env.STOP === 'playing') return close()
 
   // Back to the episode, the panel put away, at 18:40.5; the element's own
   // clock lined up so the pause lands on the same second.
@@ -377,14 +384,34 @@ async function monday() {
   )
   await settle(page, 500)
 
+  // 2c. The episode playing in the width it has beside the rail: what the tall
+  //     cut keeps above the conversation, before and after the click.
+  const toggleRail = () => page.evaluate(async (AGENT) => (await window.__jl.mod(AGENT)).agent.toggle(), AGENT)
+  await toggleRail()
+  await eagletReady(page)
+  await still(page, scene, 'episode-playing', {
+    marks: { ...episodeMarks, rail: RAIL },
+    note: 'The episode playing beside the open rail, before voice mode: the page as it is laid out in voice-listening.',
+  })
+  add({
+    order: 135,
+    scene,
+    name: 'episode-playing',
+    kind: 'still',
+    shows: 'Feed on "Seneca and the shortness of life", playing, with the Jatayu rail open and empty: the same layout as voice-listening, a moment earlier.',
+    beat: 'Monday, tall cut: the episode card above the player',
+    rects: [...Object.keys(episodeMarks), 'rail'],
+    notes: 'Same layout as every rail capture, so only Pause becomes Play when voice begins.',
+  })
+  await toggleRail()
+  await settle(page, 500)
+
   // 3. Voice mode begins: the real mic button in the pill. The rail opens on
   //    the fresh conversation, the episode pauses, the bar listens.
   const askBox = await rects(page, { pillAsk: episodeMarks.pillAsk })
   await page.evaluate(() => (window.__jlHold = false))
   await page.locator(episodeMarks.pillAsk).click()
-  await page.waitForFunction(async (VOICE) => (await window.__jl.mod(VOICE)).voice.state === 'listening', VOICE, {
-    timeout: 10000,
-  })
+  await page.locator(`${RAIL} .voice .label`, { hasText: 'Listening' }).waitFor()
   await eagletReady(page)
   const voiceState = await page.evaluate(
     async ({ PLAYER, VOICE, AGENT }) => {
@@ -399,7 +426,7 @@ async function monday() {
   if (voiceState.playing) console.error('[monday] the player did not pause for voice!')
 
   await still(page, scene, 'voice-listening', {
-    marks: { ...BAR_MARKS, pillAsk: episodeMarks.pillAsk },
+    marks: { ...BAR_MARKS, ...episodeMarks },
     note: 'Voice mode on: the Jatayu rail open with the voice bar "Listening", the pill paused (play icon).',
   })
   add({
@@ -409,7 +436,7 @@ async function monday() {
     kind: 'still',
     shows: 'Voice mode just started from the pill: the Jatayu rail beside the Feed with the voice bar "Listening" (breathing ring), an empty conversation, and the player pill now paused.',
     beat: 'Monday: voice mode starts, the episode pauses',
-    rects: [...Object.keys(BAR_MARKS), 'pillAsk'],
+    rects: [...Object.keys(BAR_MARKS), ...Object.keys(episodeMarks)],
     notes: `Before the click the pill's mic was at ${JSON.stringify(askBox.pillAsk)} (image px) -- the cursor's target; the rail appears at once (no slide).`,
   })
 
@@ -433,35 +460,33 @@ async function monday() {
     kind: 'sequence',
     frames: 33,
     shows: 'Sam talking: the voice bar says "Listening" with the dot swelling, the conversation still empty, the pill paused.',
-    beat: 'Monday: S "She says the Stoics were mostly about control. Is that fair?"',
+    beat: 'Monday: S "Were the Stoics really all about control?"',
     rects: Object.keys(BAR_MARKS),
     notes: 'Exactly one cycle of the hearing animation: loop it for the length of Sam\'s line.',
   })
 
-  // 5. Heard -> thinking -> the journal search -> speaking, reply 1 streams.
-  const reply1 = deltas(J_1, 1)
-  const b1 = {
-    0: () => emit({ type: 'state', state: 'understanding' }),
-    8: async () => {
-      await emit({ type: 'heard', text: SAM_1 })
-      await emit({ type: 'state', state: 'thinking' })
-      await agentEv({ type: 'started', messageId: 'film-mon-1' })
-    },
-    20: () => agentEv({ type: 'toolStarted', callId: 'film-s1', name: 'search', arguments: { query: 'Seneca time' } }),
-    34: () => agentEv({ type: 'toolFinished', callId: 'film-s1', name: 'search', ok: true, summary: '1 result' }),
-    42: () => emit({ type: 'state', state: 'speaking' }),
-  }
-  reply1.forEach((w, k) => {
-    const f = 44 + k * 2
-    const prev = b1[f]
-    b1[f] = async () => {
-      if (prev) await prev()
-      await agentEv({ type: 'delta', text: w })
-    }
-  })
-  const end1 = 44 + reply1.length * 2
-  // the words are all in; the voice is still speaking them
-  b1[end1 + 4] = () => agentEv({ type: 'finished', messageId: 'film-mon-1' })
+  // 5. Heard -> thinking -> the journal search -> speaking, reply 1 streams:
+  //    each word as the voice says it. Film frames from the line's start.
+  const v1 = spoken('j03_seneca')
+  const FROM_1 = -25
+  const turn1 = [
+    [-25, () => emit({ type: 'state', state: 'understanding' })],
+    [
+      -19,
+      async () => {
+        await emit({ type: 'heard', text: SAM_1 })
+        await emit({ type: 'state', state: 'thinking' })
+        await agentEv({ type: 'started', messageId: 'film-mon-1' })
+      },
+    ],
+    [-13, () => agentEv({ type: 'toolStarted', callId: 'film-s1', name: 'search', arguments: { query: 'Seneca time' } })],
+    [-1, () => agentEv({ type: 'toolFinished', callId: 'film-s1', name: 'search', ok: true, summary: '1 result' })],
+    [1, () => emit({ type: 'state', state: 'speaking' })],
+    ...deltas(J_1, 1).map((text, k) => [v1.starts[k], () => agentEv({ type: 'delta', text })]),
+    // the words are all in; the voice is still speaking the last of them
+    [v1.starts.at(-1) + 4, () => agentEv({ type: 'finished', messageId: 'film-mon-1' })],
+  ]
+  const frames1 = Math.ceil((v1.end + 6 - FROM_1) / 2)
   const turnMarks = {
     ...BAR_MARKS,
     samTurn: `${RAIL} article.turn.user`,
@@ -470,7 +495,9 @@ async function monday() {
     toolCard: `${RAIL} article.turn.assistant .steps`,
     contextChip: `${RAIL} .seen`,
   }
-  await timeline(page, scene, 'turn-1', end1 + 16, b1, {
+  await timeline(page, scene, 'turn-1', frames1, spokenBeats(FROM_1, turn1), {
+    every2nd: true,
+    film: { line: 'j03_seneca', lead: -FROM_1 },
     marks: turnMarks,
     note: 'Working it out -> Sam\'s words appear, Thinking -> "Searched · 1 result" (the journal) -> Speaking, the reply streams in.',
   })
@@ -479,11 +506,11 @@ async function monday() {
     scene,
     name: 'turn-1',
     kind: 'sequence',
-    frames: end1 + 16,
-    shows: 'Bar "Working it out…" -> Sam\'s turn appears ("She says the Stoics were mostly about control. Is that fair?") with "Thinking…" -> a search tool card ("Searched", 1 result) -> bar "Speaking" (bars) while the reply streams word by word: "Mostly. Though Seneca leans more on time than control. You wrote about Seneca and time in your journal last month."',
+    frames: frames1,
+    shows: 'Bar "Working it out…" -> Sam\'s turn appears ("Were the Stoics really all about control?") with "Thinking…" -> a search tool card ("Searched", 1 result) -> bar "Speaking" (bars) while the reply streams word by word: "Mostly. Though Seneca leans more on time than control. You wrote about Seneca and time in your journal last month."',
     beat: 'Monday: J reply 1 (cut to journal/flash on "your journal")',
     rects: Object.keys(turnMarks),
-    notes: `Frames: 0 understanding; 8 Sam's text + Thinking; 20 search card running; 34 done; 42 Speaking; 44-${end1} words (2 frames each); ${end1 + 4} turn finished (bar still Speaking); hold.`,
+    notes: `Frame i is film frame j03 ${FROM_1} + 2i (15 a second): every word lands as the voice says it, and the seconds beside "Writing" are the film's.`,
   })
   await releaseAnimations(page)
   await still(page, scene, 'voice-speaking', {
@@ -539,41 +566,49 @@ async function monday() {
     notes: 'One cycle; loop it for the line.',
   })
 
-  const reply2 = deltas(J_2, 1)
-  const b2 = {
-    0: () => emit({ type: 'state', state: 'understanding' }),
-    6: async () => {
-      await emit({ type: 'heard', text: SAM_2 })
-      await emit({ type: 'state', state: 'thinking' })
-      await agentEv({ type: 'started', messageId: 'film-mon-2' })
-    },
-    16: () =>
-      agentEv({
-        type: 'toolStarted',
-        callId: 'film-tp',
-        name: 'add_talking_point',
-        arguments: { person: 'Ana', point: POINT },
-      }),
-    30: () =>
-      agentEv({
-        type: 'toolFinished',
-        callId: 'film-tp',
-        name: 'add_talking_point',
-        ok: true,
-        summary: `created talking point ${POINT}`,
-      }),
-    38: () => emit({ type: 'state', state: 'speaking' }),
-  }
-  reply2.forEach((w, k) => {
-    const f = 40 + k * 2
-    const prev = b2[f]
-    b2[f] = async () => {
-      if (prev) await prev()
-      await agentEv({ type: 'delta', text: w })
-    }
-  })
-  const end2 = 40 + reply2.length * 2
-  b2[end2 + 4] = () => agentEv({ type: 'finished', messageId: 'film-mon-2' })
+  // Film frames from the moment the card is added, two before J's line.
+  const v2 = spoken('j04_added')
+  const FROM_2 = -25
+  const LINE_2 = -2
+  const turn2 = [
+    [-25, () => emit({ type: 'state', state: 'understanding' })],
+    [
+      -19,
+      async () => {
+        await emit({ type: 'heard', text: SAM_2 })
+        await emit({ type: 'state', state: 'thinking' })
+        await agentEv({ type: 'started', messageId: 'film-mon-2' })
+      },
+    ],
+    [
+      -13,
+      () =>
+        agentEv({
+          type: 'toolStarted',
+          callId: 'film-tp',
+          name: 'add_talking_point',
+          arguments: { person: 'Ana', point: POINT },
+        }),
+    ],
+    [
+      -1,
+      () =>
+        agentEv({
+          type: 'toolFinished',
+          callId: 'film-tp',
+          name: 'add_talking_point',
+          ok: true,
+          summary: `created talking point ${POINT}`,
+        }),
+    ],
+    [1, () => emit({ type: 'state', state: 'speaking' })],
+    ...deltas(J_2, 1).map((text, k) => [LINE_2 + v2.starts[k] + 2, () => agentEv({ type: 'delta', text })]),
+    [LINE_2 + v2.starts.at(-1) + 6, () => agentEv({ type: 'finished', messageId: 'film-mon-2' })],
+    // the line is over: the bar is back to listening for what is left of the beat
+    [LINE_2 + v2.end + 10, () => emit({ type: 'state', state: 'listening' })],
+  ]
+  // to the end of the scene (its card is added 128 frames before it is over)
+  const frames2 = Math.ceil((130 - FROM_2) / 2)
   const lastMarks = {
     ...BAR_MARKS,
     samTurn2: `${RAIL} article.turn.user >> nth=1`,
@@ -581,7 +616,9 @@ async function monday() {
     reply2Text: `${RAIL} article.turn.assistant >> nth=1 >> .reply`,
     talkingPointCard: `${RAIL} article.turn.assistant >> nth=1 >> .steps`,
   }
-  await timeline(page, scene, 'turn-2', end2 + 18, b2, {
+  await timeline(page, scene, 'turn-2', frames2, spokenBeats(FROM_2, turn2), {
+    every2nd: true,
+    film: { line: 'j04_added', lead: -FROM_2 },
     marks: lastMarks,
     note: 'Sam\'s second line appears -> "Adding talking point" -> "Added talking point · created talking point Seneca: time, not control" -> "Added. It’ll be on your brief for Thursday."',
   })
@@ -590,23 +627,23 @@ async function monday() {
     scene,
     name: 'turn-2',
     kind: 'sequence',
-    frames: end2 + 18,
+    frames: frames2,
     shows: 'Bar "Working it out…" -> Sam\'s turn "Hm. Bring that up with Ana on Thursday." -> the add_talking_point card running ("Adding talking point") then done ("Added talking point", "created talking point Seneca: time, not control") -> "Speaking" while "Added. It’ll be on your brief for Thursday." streams.',
     beat: 'Monday: J "Added. It\'ll be on your brief for Thursday."',
     rects: Object.keys(lastMarks),
-    notes: `Frames: 0 understanding; 6 Sam's text; 16 card running; 30 card done; 38 Speaking; 40-${end2} words; ${end2 + 4} turn finished (bar still Speaking); hold.`,
+    notes: `Frame i is film frame cardAdded ${FROM_2} + 2i (15 a second), to the end of the scene.`,
   })
   await releaseAnimations(page)
   await still(page, scene, 'talking-point-added', {
     marks: lastMarks,
-    note: 'The talking point added; reply 2 complete; bar Speaking.',
+    note: 'The talking point added; reply 2 complete; bar Listening.',
   })
   add({
     order: 200,
     scene,
     name: 'talking-point-added',
     kind: 'still',
-    shows: 'The whole conversation in the rail: both of Sam\'s lines, the search card, reply 1, the "Added talking point" card (created talking point Seneca: time, not control) and "Added. It’ll be on your brief for Thursday.", bar "Speaking", the episode paused in the pill.',
+    shows: 'The whole conversation in the rail: both of Sam\'s lines, the search card, reply 1, the "Added talking point" card (created talking point Seneca: time, not control) and "Added. It’ll be on your brief for Thursday.", bar "Listening", the episode paused in the pill.',
     beat: 'Monday: end of the voice exchange',
     rects: Object.keys(lastMarks),
     notes: 'The talking point text matches Thursday\'s "To raise".',
@@ -676,10 +713,14 @@ async function journal() {
     { API, title: ENTRY_TITLE, lines: ENTRY_LINES },
   )
   await settle(page, 900)
+  await lookedAt(page)
   const marks = {
     entry: 'main.main',
     entryDate: 'main.main :text("Monday, 9 November 2026")',
     entryTitle: 'main.main .head .title',
+    // the two words of the title the film underlines as they are said
+    titleSeneca: await phrase(page, 'main.main .head .title', 'Seneca'),
+    titleTime: await phrase(page, 'main.main .head .title', 'time'),
     entryBody: 'main.main .ProseMirror',
     listRow: `:is(button, a, li):has-text("${ENTRY_TITLE}") >> nth=0`,
     calendarDay: '[aria-label^="Monday, 9 November 2026"]',
@@ -717,8 +758,11 @@ async function journal() {
 // ════════════════════════════════════════════════════════════════════════
 
 const ASK = 'Remind me who Mortimer is.'
+// Right about the book as well as the page: in it he does not ask Holmes to look
+// into the death ("I did not say that I desired you to do it."), he asks what he
+// should do now that Sir Charles is dead.
 const ANSWER =
-  'Dr James Mortimer — the country doctor from Devonshire who brings Holmes the old Baskerville legend, and asks him to look into Sir Charles’s death.'
+  'Dr James Mortimer — the country doctor from Devonshire who brings Holmes the old Baskerville legend, and asks his advice after Sir Charles’s death.'
 
 /** Where the first "Mortimer" in view is on the page, and its paragraph (CSS px). */
 async function mortimerOnPage(page) {
@@ -754,11 +798,12 @@ async function tuesday() {
   const { page, errors, close } = await openDay({
     day: 'tuesday',
     section: 'library',
+    viewport: BOOK,
     css: CSS,
     ticking: true,
     // The Library's own sidebar folded away: the book and the rail have the window.
     prefs: { 'jatayu.sidebar.folded': '["library"]' },
-  })
+  }, (ctx) => rewrite(ctx, 'mock-documents.ts', BOOK_EDITS))
   await installHelpers(page)
   // The Hound on the Books shelf (as Add to library does), opened from it in
   // the reader at Chapter II with the contents put away; a fresh
@@ -785,12 +830,16 @@ async function tuesday() {
   )
   console.log('[tuesday] opened', opened)
   await settle(page, 1200)
+  // A touch above where the reader opens a chapter, so the page ends with a
+  // paragraph: from there the first line of the next is half in the window.
+  await page.evaluate(() => (document.querySelector('.flow').scrollTop -= 12))
   await page.evaluate(async () => {
     const { reader } = await window.__jl.mod('/src/lib/reader/reader.svelte.ts')
     reader.ask()
   })
   await settle(page, 600)
   await eagletReady(page)
+  await lookedAt(page)
 
   const composer = `${RAIL} textarea`
   const where = await mortimerOnPage(page)
@@ -901,7 +950,8 @@ async function tuesday() {
   })
   const endWords = 30 + words.length
   replyBeats[endWords + 2] = () => ap({ type: 'finished', messageId: 'film-tue-1' })
-  const replyFrames = endWords + 20
+  // (the scene holds on frame 74)
+  const replyFrames = Math.max(75, endWords + 20)
   const replyMarks = {
     ...readerMarks,
     question: `${RAIL} article.turn.user`,

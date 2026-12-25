@@ -165,8 +165,11 @@ export const Roll: React.FC<SceneProps> = ({ spec }) => {
       ))}
       {beats.flatMap((b, i) =>
         b.sfx.map((s, j) => (
-          <Sequence key={`s${i}-${j}`} from={Math.max(0, Math.round(from[i] + s.at))} durationInFrames={20} layout="none">
-            <Audio src={staticFile(s.file)} volume={s.vol} />
+          <Sequence key={`s${i}-${j}`} from={Math.max(0, Math.round(from[i] + s.at))} durationInFrames={s.dur ?? 20} layout="none">
+            <Audio
+              src={staticFile(s.file)}
+              volume={s.fade ? (t) => s.vol * interpolate(t, [(s.dur ?? 20) - s.fade!, s.dur ?? 20], [1, 0], clamp) : s.vol}
+            />
           </Sequence>
         )),
       )}

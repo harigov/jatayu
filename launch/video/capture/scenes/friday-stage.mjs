@@ -1,17 +1,17 @@
-// Staging for the friday group (scenes `friday` and `private`).
+// Staging for the friday group: scenes `friday` (the desk before the walk) and
+// `private` on the desktop, and the clock its phone (friday-phone.mjs) shares.
 //
 // Everything here happens at capture time, in the browser: the app's own
-// stores, its mock commands, and a few in-flight rewrites of mock modules so
-// their private seeds can be reached. Nothing in ui/ or crates/ is touched.
-//
-// Why a second `open`: lib.mjs's `open()` navigates before a caller can add
-// `context.route` rewrites, and the rewrites below must be in place for the
-// first module load. This is lib's `open()` with one extra step (routes) and
-// the same clock, seed, theme and film CSS.
+// stores, its mock commands, and in-flight rewrites of the mock's modules.
+// Nothing in ui/ or crates/ is touched. The world is the roll call's
+// (rollcall-stage.mjs: Sam's calendars, accounts, projects, no real brand),
+// so a screen here agrees with the ones before it, with one edit of its own:
+// the vault is called "Sam's vault", as Setup would have had them name it.
 
 import { chromium } from 'playwright-core'
-import { BASE, DAYS, FILM_CSS, VIEWPORT, DPR, SHOTS, settle, installHelpers } from '../lib.mjs'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { BASE, DAYS, FILM_CSS, VIEWPORT, DPR, SHOTS, settle, rects as rectsAt, writeJson } from '../lib.mjs'
+import { TRANSFORMS, quietShell } from './rollcall-stage.mjs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const SEED = `(() => {
@@ -24,64 +24,33 @@ const SEED = `(() => {
   }
 })()`
 
-/** The persona's own addresses. Fictional domain, as Ana's is. */
-export const SAM = { name: 'Sam Weatherby', email: 'sam@weatherby.studio' }
-export const STUDIO = 'studio@weatherby.studio'
-export const ANA = { name: 'Ana Ferreira', email: 'ana@ferreira.studio' }
-export const INES = { name: 'Inês Duarte', email: 'ines@casaverde.studio' }
-
+/** The three files the request is about, sorted as a list sorts them. */
 export const PROPOSALS = [
-  { name: 'Atelier Mar — proposal.pdf', size: 2_184_533, at: '2026-12-07T16:42:00Z' },
-  { name: 'Casa Verde Studio — proposal.pdf', size: 3_412_870, at: '2026-12-09T10:17:00Z' },
-  { name: 'Northlight — proposal.pdf', size: 1_906_114, at: '2026-12-08T09:40:00Z' },
+  { name: 'Atelier Mar — proposal.pdf', dir: 'Documents/Proposals', size: 2_184_533, at: '2026-12-07T16:42:00Z' },
+  { name: 'Casa Verde Studio — proposal.pdf', dir: 'Documents/Proposals', size: 3_412_870, at: '2026-12-09T10:17:00Z' },
+  { name: 'Northlight — proposal.pdf', dir: 'Documents/Proposals', size: 1_906_114, at: '2026-12-08T09:40:00Z' },
 ]
 
-/**
- * In-flight edits to served mock modules. Each must apply, or the capture
- * fails loudly (Vite 8 reprints modules with oxc, so match quote-tolerantly).
- */
-const REWRITES = [
-  {
-    // The files catalog, so a staged file can carry a real size and date.
-    path: /\/src\/lib\/mock-files\.ts(\?|$)/,
-    edits: [[/export function mockTextFile\(/, 'globalThis.__jlFilesDb = () => db();\nexport function mockTextFile(']],
-  },
-  {
-    // The mail seed and the "me" address every seeded message points at.
-    path: /\/src\/lib\/mock-mail\.ts(\?|$)/,
-    edits: [[/const seed = buildSeed\(\);?/, 'const seed = buildSeed();\nglobalThis.__jlMail = { seed, ME };']],
-  },
-  {
-    // The vault's name, as the person named it when they made it (Setup asks
-    // "What should we call it?"; the mock hard-codes "My Journal").
-    path: /\/src\/lib\/mock\.ts(\?|$)/,
-    edits: [[/name:\s*["']My Journal["'],(\s*recoverySet)/, `name: "Sam\u2019s vault",$1`]],
-  },
-]
+/** What Sam types on the lock screen: only its dots are seen, but as many as a real one has (the app takes no fewer than 8). */
+export const PASSWORD = 'a quiet evening'
 
-async function addRewrites(context) {
-  for (const { path, edits } of REWRITES) {
-    await context.route(path, async (route) => {
-      const res = await route.fetch()
-      let js = await res.text()
-      for (const [re, to] of edits) {
-        if (!re.test(js)) throw new Error(`rewrite missed ${re} in ${route.request().url()}`)
-        js = js.replace(re, to)
-      }
-      const headers = { ...res.headers() }
-      delete headers['content-length']
-      delete headers['etag']
-      headers['cache-control'] = 'no-store'
-      await route.fulfill({ status: res.status(), headers, body: js })
-    })
-  }
+/** Edits of this group's own, made after the roll call's to the same module. */
+const VAULT = /name:\s*["']My Journal["']/g
+const MOCK_PASSWORD = /let mockPassword = ["']jatayu["']/
+const MORE = {
+  'mock.ts': (js) => {
+    if (!VAULT.test(js)) throw new Error('friday stage: the vault’s name was not found in mock.ts')
+    if (!MOCK_PASSWORD.test(js)) throw new Error('friday stage: the mock’s password was not found in mock.ts')
+    return js.replace(VAULT, 'name: "Sam\u2019s vault"').replace(MOCK_PASSWORD, `let mockPassword = ${JSON.stringify(PASSWORD)}`)
+  },
 }
 
+// ── A page of the app ────────────────────────────────────────────────────
+
 /**
- * lib's browser, launched with the same arguments but a British locale in its
- * environment: Chrome draws native time fields (the routine editor's "When")
- * in the process locale, not the context's, and lib's launch leaves it
- * en-US -- "03:00 PM" beside an app that says 15:04 everywhere else.
+ * Headless Chrome on the GPU, as the roll call's (a glass frame takes a third
+ * of a second, and tens with software rendering on a loaded machine), in a
+ * British locale so that times read 15:04.
  */
 let own
 function browser() {
@@ -93,19 +62,29 @@ function browser() {
       '--disable-extensions',
       '--no-first-run',
       '--font-render-hinting=none',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
       '--hide-scrollbars',
+      '--use-angle=vulkan',
+      '--enable-features=Vulkan',
+      '--ignore-gpu-blocklist',
+      '--enable-gpu-rasterization',
+      '--lang=en-GB',
+      '--disable-features=IsolateSandboxedIframes',
     ],
-    env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' },
+    env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB:en', LC_ALL: 'en_GB.UTF-8' },
   })
   return own
 }
 export async function closeBrowser() {
   if (own) await (await own).close()
+  own = null
 }
 
-/** lib.open() plus the rewrites above. Same options. */
+/**
+ * The app pinned to one film day, with the world staged. opts: { day, section,
+ * viewport, dpr, prefs, ticking (the clock runs until `filmClock` stops it) }.
+ * Fails if any rewrite was not made: one whose path has moved never runs, and
+ * says nothing by itself.
+ */
 export async function openStaged(opts = {}) {
   const b = await browser()
   const when = new Date(DAYS[opts.day] ?? opts.day ?? DAYS.friday)
@@ -117,326 +96,201 @@ export async function openStaged(opts = {}) {
     colorScheme: 'dark',
     reducedMotion: 'no-preference',
   })
-  await addRewrites(context)
+  const did = new Map()
+  for (const [file, edit] of Object.entries(TRANSFORMS)) {
+    await context.route(new RegExp(`/src/lib/mock/${file.replace('.', '\\.')}(\\?|$)`), async (route) => {
+      const res = await route.fetch()
+      let body = await res.text()
+      try {
+        body = edit(body)
+        body = MORE[file]?.(body) ?? body
+        did.set(file, 'ok')
+      } catch (e) {
+        did.set(file, String(e?.message ?? e))
+      }
+      await route.fulfill({ response: res, body, headers: { ...res.headers(), 'cache-control': 'no-store' } })
+    })
+  }
   if (opts.ticking) await context.clock.install({ time: when })
   else await context.clock.setFixedTime(when)
   await context.addInitScript(SEED)
-  const theme = opts.theme ?? 'dusk'
   await context.addInitScript(
-    ({ t, prefs }) => {
+    (prefs) => {
       try {
-        localStorage.setItem('jatayu.theme', t)
         for (const [k, v] of Object.entries(prefs)) localStorage.setItem(k, v)
       } catch {}
     },
-    { t: theme, prefs: opts.prefs ?? {} },
+    { 'jatayu.theme': 'dusk', ...(opts.prefs ?? {}) },
   )
   const page = await context.newPage()
-  // A 2880x1800 glass screenshot can take tens of seconds on a loaded machine.
-  page.setDefaultTimeout(180_000)
+  page.setDefaultTimeout(60_000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  const q = new URLSearchParams({ theme, ...(opts.query ?? {}) })
+  const q = new URLSearchParams({ theme: 'dusk' })
   if (opts.section) q.set('section', opts.section)
-  if (opts.unlocked !== false) q.set('unlocked', '')
-  await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded' })
-  await page.addStyleTag({ content: FILM_CSS })
+  q.set('unlocked', '')
+  await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
+  // Headless Chrome draws no pointer, and a tooltip under none reads as a slip.
+  await page.addStyleTag({ content: `${FILM_CSS} .tooltip { display: none !important; }` })
+  await page.locator('.shell').first().waitFor({ timeout: 180_000 })
+  const missed = Object.keys(TRANSFORMS).filter((f) => did.get(f) !== 'ok')
+  if (missed.length) throw new Error(missed.map((f) => `${f}: ${did.get(f) ?? 'never asked for'}`).join('\n'))
+  await quietShell(page)
   await settle(page, 600)
-  await installHelpers(page)
   return { context, page, errors, close: () => context.close() }
 }
 
-/**
- * The persona's mail accounts: fictional names and addresses instead of the
- * mock's "Personal Gmail" / me@gmail.com and "Fastmail" / me@fastmail.com,
- * and the seed's "Me" pointed at the same address so every seeded message
- * of Sam's still reads as Sam's own.
- */
-export async function stagePersona(page) {
-  await page.evaluate(
-    async ({ SAM, STUDIO }) => {
-      const mod = window.__jl.mod
-      const { accounts } = await mod('/src/lib/accounts/accounts.svelte.ts')
-      if (!accounts.list.length) await accounts.refresh()
-      const mail = globalThis.__jlMail
-      if (mail) Object.assign(mail.ME, SAM)
-      for (const a of accounts.list) {
-        const plain = JSON.parse(JSON.stringify(a))
-        delete plain.hasPassword
-        delete plain.signedIn
-        if (a.id === 'acct-google') {
-          await accounts.save({ ...plain, displayName: 'Personal', address: SAM.email })
-        } else if (a.id === 'acct-fastmail') {
-          await accounts.save({
-            ...plain,
-            displayName: 'Studio',
-            address: STUDIO,
-            identities: [{ name: SAM.name, address: SAM.email, signatureHtml: '' }],
-            auth: { type: 'password', username: STUDIO },
-          })
-        }
-      }
-    },
-    { SAM, STUDIO },
-  )
-}
-
-/** Nothing waiting on the Assistant button: the badge is noise in a shot. */
-export async function quietBadges(page) {
-  await page.evaluate(async () => {
-    const mod = window.__jl.mod
-    const { proposals } = await mod('/src/lib/assistant/proposals.svelte.ts')
-    const { api } = await mod('/src/lib/api.ts')
-    // Answer what the mock's dreams proposed (off-persona: Ada Byron, Rafa…),
-    // in the backend, so an unlock does not bring them back.
-    try {
-      const list = await api.proposals({})
-      const rows = Array.isArray(list) ? list : (list?.proposals ?? list?.items ?? [])
-      for (const p of rows) await api.declineProposal(p.id).catch(() => {})
-      await proposals.refresh(true).catch(() => {})
-    } catch {}
-    try {
-      const { assistant } = await mod('/src/lib/assistant/assistant.svelte.ts')
-      // What it noticed and nobody answered yet, stood behind (the "True"
-      // button's own call), so Needs attention has nothing left to ask.
-      for (const m of (await api.memories().catch(() => [])) ?? []) {
-        if (m.origin === 'inferred') await assistant.answerNoticed(m.id, 'confirmed')
-      }
-      await assistant.refreshMemories?.()
-      await assistant.refresh?.().catch(() => {})
-      await assistant.markSeen?.().catch(() => {})
-    } catch {}
-    try {
-      const { jobs } = await mod('/src/lib/assistant/jobs.svelte.ts')
-      await jobs.refresh?.().catch(() => {})
-      await jobs.markSeen?.().catch(() => {})
-    } catch {}
-  })
-}
-
-/** The three proposals in Documents/Proposals, each with its own size and date. */
+/** The three proposals, in Files → Documents → Proposals, as a list. */
 export async function stageProposals(page) {
   await page.evaluate(async (docs) => {
-    const mod = window.__jl.mod
-    const { mockTextFile } = await mod('/src/lib/mock/mock-files.ts')
-    const { files } = await mod('/src/lib/files/files.svelte.ts')
-    const db = globalThis.__jlFilesDb?.()
-    for (const d of docs) {
-      if (db?.files.some((f) => f.name === d.name)) continue
-      const made = mockTextFile(d.name, 'proposal', 'Documents/Proposals', 'files')
-      const f = db?.files.find((x) => x.id === made.id)
-      if (f) {
-        f.size = d.size
-        f.modifiedAt = d.at
-        f.addedAt = d.at
-        f.updatedAt = d.at
-      }
-    }
+    const { files } = await window.__jl.mod('/src/lib/files/files.svelte.ts')
+    globalThis.__filmFiles.add(docs)
+    files.setLayout('list')
     files.setSort('name', false)
     await files.reload()
     files.openFolder('Documents/Proposals')
   }, PROPOSALS)
 }
 
-/** Lines of the reply Jatayu drafted on the call and Sam approved in the chat. */
-export const SENT_HTML = [
-  '<p>Hi Inês,</p>',
-  '<p>Thank you for the proposal — we’d love to work with Casa Verde Studio on this. ' +
-    'It fits our budget, but the timeline starts in March, when I’m away.</p>',
-  '<p>Could we start in April instead? Everything after that could move by four weeks.</p>',
-  '<p>I’ve copied Ana Ferreira, who’s working on this with me.</p>',
-  '<p>Best,<br>Sam</p>',
-].join('')
+/** What the top bar counts: `data` in place of the mock's. */
+export async function stageGlance(page, data) {
+  await page.evaluate(async (d) => {
+    const { api } = await window.__jl.mod('/src/lib/api.ts')
+    const { glance } = await window.__jl.mod('/src/lib/shell/glance.svelte.ts')
+    api.glance = async () => d
+    await glance.refresh()
+    if (glance.data?.nextEvent?.id !== d.nextEvent.id) throw new Error('the top bar kept the mock’s counts')
+  }, data)
+}
 
-/**
- * The thread with Casa Verde Studio: Inês's proposal (Wednesday, with the PDF
- * attached) and Sam's reply at 15:04 on Friday, Cc Ana, sent by the
- * assistant after Sam's yes in the chat. Put straight into the mail seed
- * (exposed by the rewrite above): the mock files a sent message only when it
- * answers a seeded one, and no seeded thread is with Casa Verde.
- */
-export async function stageSentMail(page) {
-  return page.evaluate(
-    async ({ SAM, ANA, INES, SENT_HTML }) => {
-      // The rest of Sent, made Sam's: no automated senders filed there (one
-      // is a real brand), each row named by who it went to rather than a
-      // column of "Me", and the two office subjects made a freelancer's.
-      function tidySent(seed, me) {
-        const SENT = ['mb-g-sent', 'mb-f-sent']
-        // Keyed by the bare subject and who the row names, so each reads as
-        // something Sam would write to that person.
-        const RENAME = {
-          "Ana's birthday — thoughts?|Harold at the boat club": 'Sunday sail — still on?',
-          'the leak in the utility room|Ana Ferreira': 'colour proofs for the cover',
-          'renewal — a few questions|Ana Ferreira': 'the cover — a few questions',
-          'Interview debrief: the 2pm candidate|Ana Ferreira': 'Chapter four sketches',
-          'Design review moved to Thursday|Harold at the boat club': 'Boat club AGM — count me in',
-          'Design review moved to Thursday|Ana Ferreira': 'Spring schedule — first thoughts',
-        }
-        for (const t of seed.threads) {
-          if (t.id === 'th-film-casa') continue
-          const boxes = seed.threadMailboxes.get(t.id) ?? []
-          if (!boxes.some((b) => SENT.includes(b))) continue
-          if (t.category === 'newsletter' || t.category === 'notification') {
-            seed.threadMailboxes.set(t.id, boxes.filter((b) => !SENT.includes(b)).concat(t.accountId === 'acct-google' ? ['mb-g-archive'] : ['mb-f-archive']))
-            continue
-          }
-          const msgs = [...seed.messages.values()].filter((m) => m.threadId === t.id)
-          const people = new Map()
-          for (const m of msgs) for (const a of [m.from, ...m.to, ...m.cc]) people.set(a.email, a)
-          t.participants = [...people.values()]
-          const who = t.participants.find((a) => a.email !== me.email)?.name ?? ''
-          const bare = t.subject.replace(/^Re: /, '')
-          const to = RENAME[`${bare}|${who}`]
-          if (to) {
-            t.subject = t.subject.startsWith('Re: ') ? `Re: ${to}` : to
-            for (const m of msgs) m.subject = m.subject.startsWith('Re: ') ? `Re: ${to}` : to
-          }
-        }
-        void me
-      }
-      const mail = globalThis.__jlMail
-      if (!mail) throw new Error('mail seed not exposed')
-      const { seed } = mail
-      const threadId = 'th-film-casa'
-      if (seed.threads.some((t) => t.id === threadId)) return threadId
-      const account = 'acct-google'
-      const pack = { account, pack: `pack-${account}`, offset: 0, len: 0 }
-      const base = {
-        accountId: account,
-        threadId,
-        bcc: [],
-        replyTo: [],
-        labels: [],
-        category: 'important',
-        pack,
-        invite: null,
-      }
-      const theirs = {
-        ...base,
-        id: 'msg-film-casa-1',
-        messageIdHeader: 'proposal-1@casaverde.studio',
-        date: '2026-12-09T10:12:00Z',
-        from: INES,
-        to: [SAM],
-        cc: [],
-        subject: 'Our proposal for the spring series',
-        snippet: 'Hi Sam, as promised, here is our proposal for the spring series — scope, schedule and fees are all in the PDF.',
-        flags: { seen: true, answered: true, flagged: false, draft: false, deleted: false },
-        hasAttachments: true,
-        size: 3_420_000,
-      }
-      const reply = SENT_HTML.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
-      const ours = {
-        ...base,
-        id: 'msg-film-casa-2',
-        messageIdHeader: 'reply-1@weatherby.studio',
-        date: '2026-12-11T15:04:00Z',
-        from: SAM,
-        to: [INES],
-        cc: [ANA],
-        subject: 'Re: Your proposal — an April start?',
-        snippet: reply.slice(0, 120),
-        flags: { seen: true, answered: false, flagged: false, draft: false, deleted: false },
-        hasAttachments: false,
-        size: 5_400,
-      }
-      seed.messages.set(theirs.id, theirs)
-      seed.messages.set(ours.id, ours)
-      seed.bodies.set(
-        theirs.id,
-        '<p>Hi Sam,</p><p>As promised, here is our proposal for the spring series — scope, ' +
-          'schedule and fees are all in the PDF. We could begin in the first week of March.</p>' +
-          '<p>Warmly,<br>Inês Duarte<br>Casa Verde Studio</p>',
-      )
-      seed.bodies.set(ours.id, SENT_HTML)
-      seed.attachments.set(theirs.id, [
-        {
-          index: 0,
-          filename: 'Casa Verde Studio — proposal.pdf',
-          mimeType: 'application/pdf',
-          size: 3_412_870,
-          contentId: null,
-          inline: false,
-          available: true,
-          preview: 'pdf',
-        },
-      ])
-      seed.threads.push({
-        id: threadId,
-        accountId: account,
-        subject: 'Re: Your proposal — an April start?',
-        participants: [INES, SAM, ANA],
-        lastDate: ours.date,
-        messageCount: 2,
-        unreadCount: 0,
-        category: 'important',
-        snoozedUntil: null,
-        snippet: ours.snippet,
-        starred: false,
-        hasAttachments: true,
-        sortedAs: null,
-      })
-      seed.threadMailboxes.set(threadId, ['mb-g-inbox', 'mb-g-sent'])
-      tidySent(seed, SAM)
-      seed.recentActions.set(threadId, [
-        {
-          kind: { type: 'send' },
-          origin: { type: 'assistant', conversation: 'film-call' },
-          at: ours.date,
-          state: { type: 'done' },
-        },
-      ])
-      return threadId
+// ── Film time ────────────────────────────────────────────────────────────
+//
+// A captured frame takes a third of a second and a film frame a thirtieth, so
+// whatever moves by itself (the bird, a light, the seconds beside "Thinking…")
+// would jump. The page's clock is stopped and moved on by hand, and every CSS
+// animation is held at the same moment.
+
+/** Stop the page's clock (opened with `ticking`) at `iso`, and move it from there. */
+export async function filmClock(page, iso) {
+  await page.clock.pauseAt(new Date(iso))
+  let now = 0
+  return {
+    /** Move on by `ms`. `page: false` leaves the page's own clock standing. */
+    async on(ms, { page: move = true } = {}) {
+      const next = now + ms
+      const whole = Math.round(next) - Math.round(now)
+      now = next
+      if (move && whole > 0) await page.clock.runFor(whole)
     },
-    { SAM, ANA, INES, SENT_HTML },
-  )
+    /** Hold every CSS animation at this moment: call after the frame's change, before the picture. */
+    hold: () =>
+      page.evaluate((t) => {
+        const seen = (window.__filmSeen ??= new WeakMap())
+        for (const a of document.getAnimations()) {
+          const end = Number(a.effect?.getComputedTiming().endTime ?? 0)
+          // One that goes on for ever is well into its round, whenever it is met.
+          if (!seen.has(a)) seen.set(a, end === Infinity ? t - 36_000 : t)
+          const at = t - seen.get(a)
+          if (end !== Infinity && at >= end) a.finish()
+          else {
+            a.pause()
+            a.currentTime = at
+          }
+        }
+      }, Math.round(now)),
+  }
+}
+
+// ── Pictures ─────────────────────────────────────────────────────────────
+
+/** Rects of `marks` (selectors, or CSS-px boxes) in image px; one that is not there is an error. */
+async function rects(page, marks, dpr, name) {
+  const out = await rectsAt(page, marks, dpr)
+  const lost = Object.keys(out).filter((k) => !out[k])
+  if (lost.length) throw new Error(`${name}: no rect for ${lost.join(', ')}`)
+  return out
+}
+const size = (page, dpr) => {
+  const v = page.viewportSize()
+  return { width: v.width * dpr, height: v.height * dpr, dpr }
+}
+
+/** One still: <scene>/<name>.png and its sidecar. */
+export async function still(page, scene, name, { marks = {}, note = '', dpr = DPR, extra = {} } = {}) {
+  mkdirSync(join(SHOTS, scene), { recursive: true })
+  await page.screenshot({ path: join(SHOTS, scene, `${name}.png`), animations: 'allow', caret: 'hide' })
+  writeJson(join(SHOTS, scene, `${name}.json`), { ...size(page, dpr), ...extra, rects: await rects(page, marks, dpr, name), note })
 }
 
 /**
- * lib's `sequence`, or -- with JL_STILLS=1, or a JL_SEQ list that leaves it
- * out -- the same steps run without a
- * screenshot, so the state the stills after it need is still reached. For
- * iterating on stills on a loaded machine (a 2880x1800 frame costs seconds).
+ * Frames: <scene>/<name>/0000.jpg ... and index.json. `step(i)` makes frame
+ * i's change and may return { cursor: { x, y, down } } in CSS px. With a film
+ * `clock`, `ms` of the film's time pass between frames (`page: false` for a
+ * loop: the page's own clock stands). `before` are rects of things the action
+ * will have removed by its end. `shoot: false` runs it without pictures.
  */
-export async function seq(page, scene, name, frames, step, opts = {}) {
-  // JL_SEQ=a,b captures only those sequences (the rest run without frames).
-  const only = process.env.JL_SEQ ? process.env.JL_SEQ.split(',') : null
-  if (process.env.JL_STILLS !== '1' && (!only || only.includes(name))) {
-    const { sequence } = await import('../lib.mjs')
-    return sequence(page, scene, name, frames, step, opts)
+export async function frames(page, scene, name, n, step, { clock, ms = 1000 / 30, move = true, marks = {}, before = {}, note = '', dpr = DPR, extra = {}, shoot = true, caret = 'hide' } = {}) {
+  const dir = join(SHOTS, scene, name)
+  if (shoot) {
+    rmSync(dir, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
   }
-  for (let i = 0; i < frames; i++) {
-    await step(i, frames)
-    await page.waitForTimeout(opts.settleMs ?? 30)
+  const first = await rectsAt(page, before, dpr)
+  const cursor = []
+  for (let i = 0; i < n; i++) {
+    if (i > 0) await clock?.on(ms, { page: move })
+    const r = (await step(i)) ?? {}
+    if (r.cursor) cursor.push({ i, x: r.cursor.x * dpr, y: r.cursor.y * dpr, down: !!r.cursor.down })
+    if (clock) await clock.hold()
+    else await page.waitForTimeout(30)
+    if (shoot) await page.screenshot({ path: join(dir, `${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92, animations: 'allow', caret })
   }
-  return null
+  await clock?.on(ms, { page: move })
+  if (!shoot) return
+  const after = await rects(page, marks, dpr, name)
+  writeJson(join(dir, 'index.json'), { frames: n, fps: 30, ext: 'jpg', ...size(page, dpr), ...extra, rects: { ...first, ...after }, cursor, note })
 }
 
-/** Eased pointer path from `a` to `b` over `n` steps (CSS px). */
+// ── Boxes and paths ──────────────────────────────────────────────────────
+
+/** A CSS-px rect of the first match, or an error: a sidecar never loses one quietly. */
+export async function box(page, selector) {
+  const r = await page.locator(selector).first().boundingBox({ timeout: 5000 })
+  if (!r) throw new Error(`not on screen: ${selector}`)
+  return { x: r.x, y: r.y, w: r.width, h: r.height }
+}
+export function union(...rs) {
+  const x = Math.min(...rs.map((r) => r.x))
+  const y = Math.min(...rs.map((r) => r.y))
+  return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y }
+}
+export const pad = (r, p) => ({ x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2 * p })
+export const centre = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
+
+/** Eased pointer path from `a` to `b` over `n` steps (CSS px), with a hand's slight arc. */
 export function path(a, b, n) {
   const out = []
   for (let i = 0; i <= n; i++) {
     const t = i / n
     const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-    // A slight arc, as a hand moves.
     const arc = Math.sin(Math.PI * t) * Math.min(40, Math.hypot(b.x - a.x, b.y - a.y) * 0.08)
     out.push({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e - arc })
   }
   return out
 }
 
-/**
- * Merge rects measured before a sequence's action into its index.json (lib's
- * `sequence` measures after the last frame, when the button that was clicked
- * may be gone). `css` = { name: {x,y,w,h} in CSS px }.
- */
-export function patchRects(scene, name, css) {
-  const file = join(SHOTS, scene, name, 'index.json')
-  if (!existsSync(file)) return
-  const meta = JSON.parse(readFileSync(file, 'utf8'))
-  for (const [k, r] of Object.entries(css)) {
-    if (r) meta.rects[k] = { x: r.x * DPR, y: r.y * DPR, w: r.w * DPR, h: r.h * DPR }
-  }
-  writeFileSync(file, JSON.stringify(meta, null, 2))
+/** Write `entries` ({ scene, name, kind, ... }) into <group>.manifest.json, over older ones of the same name. */
+export function writeManifest(group, entries) {
+  const file = join(SHOTS, `${group}.manifest.json`)
+  const old = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
+  const now = entries.map((e) => {
+    const side = JSON.parse(readFileSync(e.kind === 'still' ? join(SHOTS, e.scene, `${e.name}.json`) : join(SHOTS, e.scene, e.name, 'index.json'), 'utf8'))
+    return { ...e, ...(e.kind === 'sequence' ? { frames: side.frames } : {}), rects: Object.keys(side.rects), size: { width: side.width, height: side.height } }
+  })
+  const key = (e) => `${e.scene}/${e.name}`
+  const names = new Set(now.map(key))
+  // An entry whose picture is gone goes with it.
+  const there = (e) => existsSync(join(SHOTS, e.scene, e.kind === 'still' ? `${e.name}.png` : e.name))
+  writeFileSync(file, JSON.stringify([...old.filter((e) => !names.has(key(e)) && there(e)), ...now], null, 2))
+  console.log(`  ${file}`)
 }

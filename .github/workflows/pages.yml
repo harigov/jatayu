@@ -3,11 +3,19 @@
 # The site is hand-written HTML, CSS and a little JavaScript: nothing is
 # built. What this does is put it together for publishing:
 #
+# - checks that the list of videos in the pages is the one the videos say
+#   (`launch/video/lessons/index.json`), and stops if it is not: a transcript
+#   nobody said must not be published;
 # - copies `site/` without its working files (`_build/`, the READMEs and
 #   `CNAME.example`);
 # - fetches the launch film from the release tagged `launch-film`, so large
 #   videos never live in git. Each file is optional: whatever is missing, the
-#   page notices and shows a still of the app in the player's place;
+#   page notices and shows a still of the app in the player's place. GitHub
+#   failing to answer is not the same as missing, and stops the deploy
+#   (`site/_build/fetch.sh`);
+# - fetches the Learn page's videos from the release tagged `learn-videos` in
+#   the same way: a video that is not there yet is not offered to be played.
+#   Run this by hand after changing that release, as for the film;
 # - makes the link-preview URLs (og:image, og:url, twitter:image) absolute
 #   for whatever address Pages serves the site from, project page or custom
 #   domain, since previews need absolute URLs and the source keeps relative
@@ -52,32 +60,37 @@ jobs:
         id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: ui/.nvmrc
+
+      - name: Check the list of videos is up to date
+        run: node site/_build/learn.mjs --check
+
       - name: Copy the site
         run: |
           mkdir -p _site
           cp -R site/. _site/
-          rm -rf _site/_build _site/CNAME.example
+          rm -rf _site/_build _site/.gitignore _site/CNAME.example
           find _site -name README.md -delete
 
       - name: Fetch the film from the launch-film release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+        run: site/_build/fetch.sh launch-film _site/assets/film jatayu-film.mp4 jatayu-film.webm jatayu-film.vtt poster.jpg
+
+      # The page names the videos, so what is fetched is what it offers.
+      - name: Fetch the Learn videos from the learn-videos release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          dir=_site/assets/film
-          mkdir -p "$dir"
-          if ! gh release view launch-film --repo "$REPO" >/dev/null 2>&1; then
-            echo "::notice title=No film yet::No release tagged launch-film; the page goes out without the film."
-            exit 0
-          fi
-          for name in jatayu-film.mp4 jatayu-film.webm poster.jpg jatayu-film.vtt; do
-            if gh release download launch-film --repo "$REPO" --pattern "$name" --dir "$dir" --clobber; then
-              echo "Fetched $name ($(du -h "$dir/$name" | cut -f1))"
-            else
-              echo "::notice title=Film file missing::$name is not on the launch-film release; the page does without it."
-            fi
+          files=()
+          for id in $(grep -o 'data-files="\.\./assets/learn/[^"]*"' _site/learn/index.html | cut -d/ -f4 | tr -d '"'); do
+            files+=("$id.mp4" "$id.webm" "$id.vtt" "$id.jpg")
           done
-          ls -la "$dir"
+          site/_build/fetch.sh learn-videos _site/assets/learn "${files[@]}"
 
       - name: Make link-preview URLs absolute
         env:
@@ -87,8 +100,14 @@ jobs:
           sed -i \
             -e "s#property=\"og:url\" content=\"\./\"#property=\"og:url\" content=\"$base/\"#" \
             -e "s#content=\"assets/og\.png\"#content=\"$base/assets/og.png\"#g" \
+            -e "s#rel=\"canonical\" href=\"\./\"#rel=\"canonical\" href=\"$base/\"#" \
             _site/index.html
-          grep -E 'og:url|og:image"|twitter:image"' _site/index.html
+          sed -i \
+            -e "s#property=\"og:url\" content=\"\./\"#property=\"og:url\" content=\"$base/learn/\"#" \
+            -e "s#content=\"\.\./assets/og-learn\.png\"#content=\"$base/assets/og-learn.png\"#g" \
+            -e "s#rel=\"canonical\" href=\"\./\"#rel=\"canonical\" href=\"$base/learn/\"#" \
+            _site/learn/index.html
+          grep -E 'og:url|og:image"|twitter:image"|canonical' _site/index.html _site/learn/index.html
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

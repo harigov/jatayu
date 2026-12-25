@@ -255,6 +255,11 @@
 
   .end .esc {
     margin-left: var(--sp-1);
+    /* On a button filled with the text's color, a key's own gray and its own
+       box are lost in one theme or the other. */
+    border-color: currentColor;
+    background: none;
+    color: inherit;
     font: inherit;
     font-size: var(--text-xs);
     font-weight: 500;

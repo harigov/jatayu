@@ -1,14 +1,15 @@
 import React from 'react'
-import { interpolate, useCurrentFrame, useVideoConfig } from 'remotion'
-import { clamp, rise } from '../lib/ease'
+import { useCurrentFrame, useVideoConfig } from 'remotion'
 import { color, font } from '../theme'
+import { AppWindow } from './AppWindow'
 import { Mark } from './Mark'
 
 /**
  * A generic modern phone (no brand), 390x844 CSS screen inside a slim bezel.
- * The ring and the approval happen in a Matrix chat app on the phone, so the
- * screens below are deliberately neutral system-style UI with "Jatayu" as the
- * caller/sender -- never presented as a Jatayu phone app.
+ * Two things are ever on it: Jatayu's own phone app, always a real capture
+ * (`AppScreen`, or Roll-phone.tsx in the roll call), and the phone's own
+ * incoming call screen (`IncomingCall`), which belongs to the phone and not to
+ * the app, so it is drawn, in no maker's likeness.
  */
 export const PhoneFrame: React.FC<{ scale?: number; children: React.ReactNode; style?: React.CSSProperties }> = ({ scale = 1, children, style }) => (
   <div
@@ -32,12 +33,35 @@ export const PhoneFrame: React.FC<{ scale?: number; children: React.ReactNode; s
   </div>
 )
 
+/** The status bar, as mobile-stage.mjs lays it over a capture: the two never jump between the ring and the app. */
 const statusBar = (time = '15:00') => (
-  <div style={{ position: 'absolute', top: 16, left: 34, right: 30, display: 'flex', justifyContent: 'space-between', color: '#fff', fontFamily: font.sans, fontSize: 16, fontWeight: 600, zIndex: 5 }}>
+  <div
+    style={{
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: 47,
+      boxSizing: 'border-box',
+      padding: '9px 26px 0 34px',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      color: '#fff',
+      fontFamily: font.sans,
+      fontSize: 16.5,
+      lineHeight: 1,
+      fontWeight: 600,
+      letterSpacing: '-0.01em',
+      fontVariantNumeric: 'tabular-nums',
+      zIndex: 5,
+    }}
+  >
     <span>{time}</span>
-    <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-      <svg width="18" height="12" viewBox="0 0 18 12"><g fill="#fff">{[0, 1, 2, 3].map((i) => <rect key={i} x={i * 4.5} y={9 - i * 3} width="3" height={3 + i * 3} rx="1" />)}</g></svg>
-      <svg width="26" height="12" viewBox="0 0 26 12"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="#fff" opacity="0.5" /><rect x="2" y="2" width="16" height="8" rx="2" fill="#fff" /><rect x="23.5" y="4" width="2" height="4" rx="1" fill="#fff" opacity="0.5" /></svg>
+    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.2c2.4 0 4.6.9 6.3 2.5l1.2-1.3C13.5 1.5 10.9.4 8 .4S2.5 1.5.5 3.4l1.2 1.3C3.4 3.1 5.6 2.2 8 2.2Z" /><path d="M8 5.6c1.5 0 2.8.5 3.9 1.5l1.2-1.3C11.7 4.5 9.9 3.8 8 3.8s-3.7.7-5.1 2l1.2 1.3c1.1-1 2.4-1.5 3.9-1.5Z" /><path d="M8 9c.6 0 1.1.2 1.5.6L8 11.6 6.5 9.6C6.9 9.2 7.4 9 8 9Z" /></svg>
+      <svg width="27" height="13" viewBox="0 0 27 13" fill="none"><rect x=".5" y=".5" width="23" height="12" rx="3.6" stroke="currentColor" strokeOpacity=".4" /><rect x="2" y="2" width="16.5" height="9" rx="2.2" fill="currentColor" /><path d="M25 4.4v4.2c.8-.3 1.4-1.1 1.4-2.1s-.6-1.8-1.4-2.1Z" fill="currentColor" fillOpacity=".45" /></svg>
     </span>
   </div>
 )
@@ -89,7 +113,14 @@ const wallpaper = (
   </div>
 )
 
-/** Incoming call: caller "Jatayu", ringing pulse; `accept` = frame (relative) the green button is pressed. */
+/**
+ * The phone's own screen for an incoming call, as the phone app has it ring:
+ * CallKit on an iPhone, a full-screen call notification on Android. What the
+ * phone is told is "Jatayu is calling" (crates/jatayu-service/src/push/calls.rs),
+ * and that is what stands here, on two lines. The buttons say what the app's own
+ * do (ui shell/IncomingCall.svelte): Decline and Answer. `accept` = frame
+ * (relative) the green one is pressed.
+ */
 export const IncomingCall: React.FC<{ accept?: number; time?: string }> = ({ accept = Infinity, time }) => {
   const f = useCurrentFrame()
   const { fps } = useVideoConfig()
@@ -102,118 +133,26 @@ export const IncomingCall: React.FC<{ accept?: number; time?: string }> = ({ acc
       <div style={{ position: 'absolute', top: 130, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22, fontFamily: font.sans }}>
         <Avatar size={120} ring={ring} />
         <div style={{ color: '#fff', fontSize: 40, fontWeight: 600, letterSpacing: '-0.02em' }}>Jatayu</div>
-        <div style={{ color: 'rgba(255,255,255,0.65)', fontSize: 18 }}>Incoming voice call</div>
+        <div style={{ color: 'rgba(255,255,255,0.65)', fontSize: 18 }}>is calling</div>
       </div>
       <div style={{ position: 'absolute', bottom: 90, width: '100%', display: 'flex', justifyContent: 'space-around', padding: '0 40px' }}>
         <RoundBtn bg="#ff3b30" icon={phoneIcon(135)} label="Decline" />
-        <RoundBtn bg="#34c759" icon={phoneIcon(0)} label="Accept" press={press} />
+        <RoundBtn bg="#34c759" icon={phoneIcon(0)} label="Answer" press={press} />
       </div>
     </div>
   )
 }
 
-/** On the call: timer and a live waveform. `level(f)` 0..1 drives the bars (who is talking). */
-export const OnCall: React.FC<{ startSeconds?: number; level?: (f: number) => number; time?: string }> = ({ startSeconds = 0, level, time }) => {
-  const f = useCurrentFrame()
-  const { fps } = useVideoConfig()
-  const secs = Math.floor(startSeconds + f / fps)
-  const lv = level ? level(f) : 0.5
-  return (
-    <div style={{ position: 'absolute', inset: 0 }}>
-      {wallpaper}
-      {statusBar(time)}
-      <div style={{ position: 'absolute', top: 120, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, fontFamily: font.sans }}>
-        <Avatar size={96} />
-        <div style={{ color: '#fff', fontSize: 34, fontWeight: 600, letterSpacing: '-0.02em' }}>Jatayu</div>
-        <div style={{ color: 'rgba(255,255,255,0.65)', fontSize: 18, fontVariantNumeric: 'tabular-nums' }}>
-          {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
-        </div>
-      </div>
-      <div style={{ position: 'absolute', top: 420, left: 60, right: 60, height: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
-        {Array.from({ length: 23 }).map((_, i) => {
-          const wob = Math.abs(Math.sin(f * 0.37 + i * 0.9) * Math.cos(f * 0.21 + i * 1.7))
-          const center = 1 - Math.abs(i - 11) / 12
-          const h = 6 + lv * 80 * (0.25 + 0.75 * wob) * (0.35 + 0.65 * center)
-          return <div key={i} style={{ width: 6, height: h, borderRadius: 3, background: `linear-gradient(${color.goldHi}, ${color.goldLo})`, opacity: 0.55 + lv * 0.45 }} />
-        })}
-      </div>
-      <div style={{ position: 'absolute', bottom: 90, width: '100%', display: 'flex', justifyContent: 'space-around', padding: '0 34px' }}>
-        <RoundBtn bg="rgba(255,255,255,0.16)" icon={<svg width="30" height="30" viewBox="0 0 24 24"><path fill="#fff" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z" /></svg>} label="Mute" />
-        <RoundBtn bg="rgba(255,255,255,0.16)" icon={<svg width="30" height="30" viewBox="0 0 24 24"><path fill="#fff" d="M3 10v4h4l5 5V5L7 10H3zm13.5 2A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z" /></svg>} label="Speaker" />
-        <RoundBtn bg="#ff3b30" icon={phoneIcon(135)} label="End" />
-      </div>
-    </div>
-  )
-}
+/** A phone capture's size in image px: 390x844 at 3x (capture/scenes/mobile-stage.mjs). */
+export const PHONE_IMG = { w: 1170, h: 2532, dpr: 3 }
 
 /**
- * The Matrix chat with the bot, showing the real outward question:
- * "**This reaches someone outside your vault.**" + the quoted draft +
- * "Reply **yes** or **no**." with ✅ ❌ reactions under it (relay/say.rs,
- * matrix/speaking.rs). `tap` = frame the ✅ is tapped; `sent` = frame the
- * bot's confirmation appears.
+ * Jatayu's phone app on the PhoneFrame's screen: real captures, 1170x2532,
+ * layered and timed as AppWindow's are. The status bar and the home indicator
+ * are in the capture; the frame draws the camera over the middle.
  */
-export const ChatApproval: React.FC<{
-  to: string
-  cc?: string
-  subject: string
-  quote: string
-  tap?: number
-  sent?: number
-  sentText?: string
-  time?: string
-}> = ({ to, cc, subject, quote, tap = Infinity, sent = Infinity, sentText = 'Sent.', time }) => {
-  const f = useCurrentFrame()
-  const inT = interpolate(f, [0, 14], [0, 1], { ...clamp, easing: rise })
-  const tapped = f >= tap
-  const press = f >= tap - 3 && f <= tap + 5 ? 1 - Math.abs(f - tap) / 5 : 0
-  const sentT = interpolate(f, [sent, sent + 12], [0, 1], { ...clamp, easing: rise })
-  return (
-    <div style={{ position: 'absolute', inset: 0, background: '#0f1020', fontFamily: font.sans }}>
-      {statusBar(time)}
-      <div style={{ position: 'absolute', top: 54, left: 0, right: 0, height: 64, display: 'flex', alignItems: 'center', gap: 12, padding: '0 18px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-        <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 28, marginRight: 4 }}>‹</span>
-        <Avatar size={38} />
-        <div>
-          <div style={{ color: '#fff', fontSize: 17, fontWeight: 600 }}>Jatayu</div>
-          <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>end-to-end encrypted</div>
-        </div>
-      </div>
-      <div style={{ position: 'absolute', top: 140, left: 14, right: 40, opacity: inT, transform: `translateY(${(1 - inT) * 20}px)` }}>
-        <div style={{ background: '#22244a', borderRadius: '20px 20px 20px 6px', padding: '14px 16px', color: '#fff', fontSize: 16, lineHeight: 1.4 }}>
-          <div style={{ fontWeight: 700 }}>This reaches someone outside your vault.</div>
-          <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: 'rgba(255,214,92,0.08)', color: 'rgba(255,255,255,0.85)', fontSize: 15 }}>
-            <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13 }}>To {to}{cc ? ` · Cc ${cc}` : ''}</div>
-            <div style={{ fontWeight: 600, margin: '4px 0' }}>{subject}</div>
-            <div>{quote}</div>
-          </div>
-          <div style={{ marginTop: 10 }}>
-            Reply <b>yes</b> or <b>no</b>.
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          {[['✅', tapped ? 2 : 1, tapped], ['❌', 1, false]].map(([e, n, on], i) => (
-            <div
-              key={i}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 16,
-                background: on ? 'rgba(255,179,71,0.22)' : 'rgba(255,255,255,0.08)',
-                border: on ? `1px solid ${color.gold}` : '1px solid rgba(255,255,255,0.12)',
-                color: '#fff', fontSize: 16, transform: i === 0 ? `scale(${1 + press * 0.15})` : undefined,
-              }}
-            >
-              <span>{e as string}</span>
-              <span style={{ fontSize: 13, opacity: 0.8 }}>{n as number}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-      {f >= sent && (
-        <div style={{ position: 'absolute', top: 470, left: 14, right: 80, opacity: sentT, transform: `translateY(${(1 - sentT) * 16}px)` }}>
-          <div style={{ display: 'inline-block', background: '#22244a', borderRadius: '20px 20px 20px 6px', padding: '12px 16px', color: '#fff', fontSize: 16 }}>{sentText}</div>
-        </div>
-      )}
-      <div style={{ position: 'absolute', bottom: 30, left: 14, right: 14, height: 48, borderRadius: 24, background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)', display: 'flex', alignItems: 'center', padding: '0 18px', fontSize: 16 }}>Message</div>
-    </div>
-  )
-}
+export const AppScreen: React.FC<Pick<React.ComponentProps<typeof AppWindow>, 'layers' | 'cam' | 'children'>> = ({ layers, cam, children }) => (
+  <AppWindow layers={layers} cam={cam} imgW={PHONE_IMG.w} imgH={PHONE_IMG.h} w={390} h={844} chrome={false} radius={0} style={{ position: 'absolute', left: 0, top: 0 }}>
+    {children}
+  </AppWindow>
+)

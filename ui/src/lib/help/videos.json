@@ -1,0 +1,586 @@
+[
+  {
+    "id": "first-day",
+    "group": "Start here",
+    "title": "Your first day",
+    "promise": "A few small habits, morning to night.",
+    "app": "overview",
+    "symbol": "compass",
+    "help": ["getting-started", "welcome", "home"],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Start the day"
+      },
+      {
+        "at": 32.5,
+        "title": "Catch it while you think of it"
+      },
+      {
+        "at": 43.1,
+        "title": "Ask about what you see"
+      },
+      {
+        "at": 69.2,
+        "title": "Find help"
+      },
+      {
+        "at": 76.5,
+        "title": "Open it on your phone"
+      },
+      {
+        "at": 92.3,
+        "title": "End the day"
+      }
+    ]
+  },
+  {
+    "id": "fast",
+    "group": "Start here",
+    "title": "Get around fast",
+    "promise": "Reach any app without the mouse.",
+    "app": "overview",
+    "symbol": "send",
+    "help": ["search-and-shortcuts"],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Start from anywhere"
+      },
+      {
+        "at": 10.3,
+        "title": "Type what you want"
+      },
+      {
+        "at": 34.2,
+        "title": "Go by letter"
+      },
+      {
+        "at": 60.1,
+        "title": "Keys worth learning first"
+      },
+      {
+        "at": 95.6,
+        "title": "Put it together"
+      }
+    ]
+  },
+  {
+    "id": "mail",
+    "group": "Apps",
+    "title": "Mail",
+    "promise": "Answer who’s waiting. Clear the rest.",
+    "app": "mail",
+    "symbol": "mail",
+    "help": ["mail"],
+    "seconds": 125,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "See who’s waiting for you"
+      },
+      {
+        "at": 24.5,
+        "title": "Read less"
+      },
+      {
+        "at": 42,
+        "title": "Reply in seconds"
+      },
+      {
+        "at": 62.3,
+        "title": "Say it your way"
+      },
+      {
+        "at": 81.9,
+        "title": "Clear the rest"
+      },
+      {
+        "at": 104,
+        "title": "Keep strangers out"
+      }
+    ]
+  },
+  {
+    "id": "planning",
+    "group": "Apps",
+    "title": "Plan your work",
+    "promise": "Know what to do today, and why.",
+    "app": "todo",
+    "symbol": "check",
+    "help": ["tasks", "calendar"],
+    "seconds": 125,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "What it’s all for"
+      },
+      {
+        "at": 17.4,
+        "title": "Catch it, make it small"
+      },
+      {
+        "at": 48.2,
+        "title": "On the right day"
+      },
+      {
+        "at": 75.4,
+        "title": "Give it time"
+      },
+      {
+        "at": 108.2,
+        "title": "What it adds up to"
+      }
+    ]
+  },
+  {
+    "id": "goals",
+    "group": "Apps",
+    "title": "Goals that move",
+    "promise": "Count it, plan it, find what helps.",
+    "app": "health",
+    "symbol": "target",
+    "help": ["goals", "karma"],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Give it something to count"
+      },
+      {
+        "at": 28.7,
+        "title": "Turn it into a plan"
+      },
+      {
+        "at": 51.1,
+        "title": "Choose how much it helps"
+      },
+      {
+        "at": 63.2,
+        "title": "When a week goes wrong"
+      },
+      {
+        "at": 83.3,
+        "title": "Find out what helps"
+      }
+    ]
+  },
+  {
+    "id": "notes-library",
+    "group": "Apps",
+    "title": "Notes and Library",
+    "promise": "Put it down once. Find it again.",
+    "app": "notes",
+    "symbol": "note",
+    "help": ["notes", "library"],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Write it down once"
+      },
+      {
+        "at": 32,
+        "title": "Give the book a shelf"
+      },
+      {
+        "at": 52,
+        "title": "Find it again"
+      },
+      {
+        "at": 75.4,
+        "title": "Pick your next book"
+      },
+      {
+        "at": 95.5,
+        "title": "Keep up with people"
+      }
+    ]
+  },
+  {
+    "id": "files",
+    "group": "Apps",
+    "title": "Files",
+    "promise": "Ask your files, your books, your recordings.",
+    "app": "files",
+    "symbol": "folder",
+    "help": ["files"],
+    "seconds": 123,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Find it by what’s inside"
+      },
+      {
+        "at": 32.7,
+        "title": "Get the answer and the page"
+      },
+      {
+        "at": 42.7,
+        "title": "Read with Jatayu"
+      },
+      {
+        "at": 62.5,
+        "title": "Listen with Jatayu"
+      },
+      {
+        "at": 88.9,
+        "title": "Choose what it reads"
+      }
+    ]
+  },
+  {
+    "id": "feed",
+    "group": "Apps",
+    "title": "Feed",
+    "promise": "Follow everything. Read what matters.",
+    "app": "feed",
+    "symbol": "rss",
+    "help": ["feed"],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "One list for everything"
+      },
+      {
+        "at": 29.3,
+        "title": "The best first"
+      },
+      {
+        "at": 50.7,
+        "title": "Read, queue or listen"
+      },
+      {
+        "at": 71.5,
+        "title": "Ask a podcast a question"
+      },
+      {
+        "at": 94.7,
+        "title": "Your own show every morning"
+      }
+    ]
+  },
+  {
+    "id": "health",
+    "group": "Apps",
+    "title": "Health",
+    "promise": "Find out why you’re tired.",
+    "app": "health",
+    "symbol": "heart-pulse",
+    "help": ["health"],
+    "seconds": 129,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "See how you are"
+      },
+      {
+        "at": 33.8,
+        "title": "Train what’s rested"
+      },
+      {
+        "at": 54.9,
+        "title": "Say what you ate"
+      },
+      {
+        "at": 73.1,
+        "title": "See what changes"
+      },
+      {
+        "at": 103.7,
+        "title": "Ask why"
+      }
+    ]
+  },
+  {
+    "id": "screen-time",
+    "group": "Apps",
+    "title": "Screen time",
+    "promise": "Find the lost afternoon. Keep the next one.",
+    "app": "screentime",
+    "symbol": "hourglass",
+    "help": ["screen-time"],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Find the lost hours"
+      },
+      {
+        "at": 27.1,
+        "title": "Name it once"
+      },
+      {
+        "at": 51.2,
+        "title": "Set a limit"
+      },
+      {
+        "at": 79.6,
+        "title": "Know what closes what"
+      },
+      {
+        "at": 95,
+        "title": "Aim for less"
+      }
+    ]
+  },
+  {
+    "id": "assistant",
+    "group": "What Jatayu does for you",
+    "title": "Working with Jatayu",
+    "promise": "Small jobs to hand over today.",
+    "app": "assistant",
+    "symbol": "wing",
+    "help": ["assistant", "memory"],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Ask about what you see"
+      },
+      {
+        "at": 20.2,
+        "title": "Hand over the whole job"
+      },
+      {
+        "at": 44.2,
+        "title": "Let it do the legwork"
+      },
+      {
+        "at": 81.4,
+        "title": "Let it use a website"
+      },
+      {
+        "at": 102.2,
+        "title": "You stay in charge"
+      }
+    ]
+  },
+  {
+    "id": "briefs",
+    "group": "What Jatayu does for you",
+    "title": "Briefs",
+    "promise": "Know what matters before you open anything.",
+    "app": "overview",
+    "symbol": "sun",
+    "help": ["briefs", "home"],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Know your day in a minute"
+      },
+      {
+        "at": 22.7,
+        "title": "It suggests, you decide"
+      },
+      {
+        "at": 37.3,
+        "title": "Make it yours"
+      },
+      {
+        "at": 75.2,
+        "title": "All through the day"
+      },
+      {
+        "at": 93.8,
+        "title": "Let it come to you"
+      }
+    ]
+  },
+  {
+    "id": "meetings",
+    "group": "What Jatayu does for you",
+    "title": "Meeting notes",
+    "promise": "Listen. Jatayu writes it down.",
+    "app": "calendar",
+    "symbol": "mic",
+    "help": ["meetings"],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Go in prepared"
+      },
+      {
+        "at": 26,
+        "title": "Listen, don’t type"
+      },
+      {
+        "at": 57.5,
+        "title": "Read what you agreed"
+      },
+      {
+        "at": 87.5,
+        "title": "Make the notes yours"
+      },
+      {
+        "at": 106.8,
+        "title": "Find it later"
+      }
+    ]
+  },
+  {
+    "id": "voice",
+    "group": "What Jatayu does for you",
+    "title": "Voice",
+    "promise": "Say it. Don’t type it.",
+    "app": "assistant",
+    "symbol": "mic",
+    "help": ["voice"],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Talk instead of typing"
+      },
+      {
+        "at": 40.4,
+        "title": "Ask out loud"
+      },
+      {
+        "at": 72.9,
+        "title": "Say its name"
+      },
+      {
+        "at": 84.8,
+        "title": "Have it read to you"
+      },
+      {
+        "at": 102.3,
+        "title": "What it hears"
+      }
+    ]
+  },
+  {
+    "id": "writing",
+    "group": "What Jatayu does for you",
+    "title": "Writing help",
+    "promise": "Say what you mean, in any program.",
+    "app": "assistant",
+    "symbol": "pencil",
+    "help": ["search-and-shortcuts"],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Fix it where you wrote it"
+      },
+      {
+        "at": 31.1,
+        "title": "Ask for exactly what you want"
+      },
+      {
+        "at": 66.7,
+        "title": "In Mail, give the gist"
+      },
+      {
+        "at": 90.6,
+        "title": "Teach it how you write"
+      }
+    ]
+  },
+  {
+    "id": "keyboard",
+    "group": "What Jatayu does for you",
+    "title": "Your phone’s keyboard",
+    "promise": "Say it, fix it, look it up.",
+    "app": "assistant",
+    "symbol": "smartphone",
+    "help": ["devices", "voice"],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Turn it on once"
+      },
+      {
+        "at": 30.8,
+        "title": "Talk, don’t type"
+      },
+      {
+        "at": 50.9,
+        "title": "Fix what you typed"
+      },
+      {
+        "at": 61.9,
+        "title": "Let it look things up"
+      },
+      {
+        "at": 80,
+        "title": "What gets sent"
+      },
+      {
+        "at": 97.1,
+        "title": "Swipes and calls"
+      }
+    ]
+  },
+  {
+    "id": "browser",
+    "group": "What Jatayu does for you",
+    "title": "In your browser",
+    "promise": "Save it. Ask it. Skip the form.",
+    "app": "library",
+    "symbol": "globe",
+    "help": ["connections", "screen-time"],
+    "seconds": 124,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Save it for later"
+      },
+      {
+        "at": 27.4,
+        "title": "Connect your browser"
+      },
+      {
+        "at": 49.9,
+        "title": "Ask the page"
+      },
+      {
+        "at": 74.6,
+        "title": "Leave the form to Jatayu"
+      },
+      {
+        "at": 102.6,
+        "title": "Watch the clock"
+      }
+    ]
+  },
+  {
+    "id": "routines",
+    "group": "What Jatayu does for you",
+    "title": "Routines",
+    "promise": "Say it once. It happens every week.",
+    "app": "assistant",
+    "symbol": "clock",
+    "help": ["routines"],
+    "seconds": 123,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Say it once"
+      },
+      {
+        "at": 17.1,
+        "title": "Try it before Friday"
+      },
+      {
+        "at": 42.4,
+        "title": "Hand over the awkward one"
+      },
+      {
+        "at": 63.5,
+        "title": "While you’re away"
+      },
+      {
+        "at": 101.5,
+        "title": "Three to start with"
+      }
+    ]
+  }
+]

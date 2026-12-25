@@ -7,7 +7,7 @@
 // world, so the seven apps agree with each other.
 
 import { chromium } from 'playwright-core'
-import { DAYS, VIEWPORT, DPR, FILM_CSS, BASE, settle, browser } from '../lib.mjs'
+import { DAYS, VIEWPORT, DPR, FILM_CSS, BASE, settle, browser, installHelpers } from '../lib.mjs'
 
 // ── Opening a page with the world staged ─────────────────────────────────
 
@@ -20,12 +20,6 @@ const SEED = `(() => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 })()`
-
-/** What the roll call adds to lib's film CSS: the Assistant's unseen-count
- *  badge (a count of mock jobs, noise on film). */
-export const ROLL_CSS = `${FILM_CSS}
-  .foot .badge { display: none !important; }
-`
 
 // lib's browser() forces SwiftShader, which renders a 2880x1800 glass frame
 // in 3-16 s on a loaded machine; the same headless Chrome on the GPU (Vulkan)
@@ -48,6 +42,9 @@ async function rollBrowser() {
       '--enable-gpu-rasterization',
       '--autoplay-policy=no-user-gesture-required',
       '--lang=en-GB',
+      // As lib's: a sandboxed frame of its own process gets the scale factor
+      // twice over, and an email is drawn in half its width.
+      '--disable-features=IsolateSandboxedIframes',
     ],
     // Form controls (the time inputs beside the calendar) follow the
     // process locale, not the context's: 14:30, not 02:30 PM, in Lisbon.
@@ -61,6 +58,12 @@ export async function closeRoll() {
   if (gpuBrowser) await (await gpuBrowser).close()
   gpuBrowser = null
 }
+
+// A tooltip comes after half a second of rest, and a captured frame takes
+// longer than that to take: at film speed the pointer never rests so long.
+const ROLL_CSS = `${FILM_CSS}
+  .tooltip { display: none !important; }
+`
 
 /**
  * lib.mjs's open(), with the module rewrites registered before the first
@@ -93,6 +96,7 @@ export async function openStaged(opts = {}) {
   )
   await stageWorld(context, opts.stage ?? {})
   const page = await context.newPage()
+  page.setDefaultTimeout(60_000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
@@ -101,10 +105,26 @@ export async function openStaged(opts = {}) {
   const q = new URLSearchParams({ theme, ...(opts.query ?? {}) })
   if (opts.section) q.set('section', opts.section)
   if (opts.unlocked !== false) q.set('unlocked', '')
-  await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   await page.addStyleTag({ content: ROLL_CSS })
+  // The dev server hands over some hundreds of modules, slowly when others ask too.
+  await page.locator('.shell').first().waitFor({ timeout: 180_000 })
+  checkStage(context)
+  await quietShell(page)
   await settle(page, 600)
   return { context, page, errors, close: () => context.close() }
+}
+
+/**
+ * What the shell asks for once and Sam has long answered: a recovery code,
+ * through the app's own store.
+ */
+export async function quietShell(page) {
+  await installHelpers(page)
+  await page.evaluate(async () => {
+    const { onboarding } = await window.__jl.mod('/src/lib/onboarding/onboarding.svelte.ts')
+    await onboarding.tookUp('recovery')
+  })
 }
 
 // ── Rewriting served modules ─────────────────────────────────────────────
@@ -159,19 +179,40 @@ function iife(fn, ...args) {
   return `(() => { try { (${fn.toString()})(${args.map((a) => JSON.stringify(a)).join(', ')}) } catch (e) { console.error('film stage ${fn.name}', e) } })()`
 }
 
+/** What each context's rewrites did: file -> 'ok' or the miss. */
+const applied = new WeakMap()
+/** And which files each was to rewrite. */
+const asked = new WeakMap()
+
 async function rewrite(context, file, edit) {
-  const re = new RegExp(`/src/lib/${file.replace('.', '\\.')}(\\?|$)`)
+  const did = applied.get(context) ?? new Map()
+  applied.set(context, did)
+  const re = new RegExp(`/src/lib/mock/${file.replace('.', '\\.')}(\\?|$)`)
   await context.route(re, async (route) => {
     const res = await route.fetch()
-    let js = await res.text()
+    const js = await res.text()
+    let body = js
     try {
-      js = edit(js)
+      body = edit(js)
+      did.set(file, 'ok')
     } catch (e) {
-      console.error(String(e))
-      throw e
+      // The page gets the module as it is; checkStage throws the miss.
+      did.set(file, String(e?.message ?? e))
     }
-    await route.fulfill({ response: res, body: js, headers: { ...res.headers(), 'cache-control': 'no-store' } })
+    await route.fulfill({ response: res, body, headers: { ...res.headers(), 'cache-control': 'no-store' } })
   })
+}
+
+/**
+ * Throws unless every module of the staged world was asked for and rewritten:
+ * a rewrite whose path has moved never runs, and says nothing by itself.
+ */
+export function checkStage(context) {
+  const did = applied.get(context) ?? new Map()
+  const bad = (asked.get(context) ?? Object.keys(TRANSFORMS))
+    .filter((f) => did.get(f) !== 'ok')
+    .map((f) => did.get(f) ?? `film stage: ${f} was never asked for`)
+  if (bad.length) throw new Error(bad.join('\n'))
 }
 
 // ── The cast ─────────────────────────────────────────────────────────────
@@ -183,25 +224,25 @@ const addrs = (list) => `[${list.map(([n, e]) => `addr(${lit(n)}, ${lit(e)})`).j
 // person lands in which mailbox), so the shape of the old list is kept:
 // the first three are who the Priority asks land on.
 const PEOPLE = [
-  ['Marta Quintela', 'marta@tintapress.pt'],
-  ['Joel Okafor', 'joel@harbourquarterly.com'],
-  ['Priya Nair', 'priya@nairagency.co.uk'],
-  ['Lena Hart', 'lena@lenahart.com'],
-  ['Rui Matos', 'rui@graficasol.pt'],
-  ['Inês Duarte', 'ines@duarte.pt'],
-  ['Tomás Reis', 'tomas.reis@clubenaval.pt'],
-  ['Mum', 'helen@weatherby.me'],
-  ['Ana Ferreira', 'ana@ferreira.studio'],
-  ['Bea at the sailing school', 'bea@escoladevela.pt'],
+  ['Marta Quintela', 'marta@tintapress.example.com'],
+  ['Joel Okafor', 'joel@harbourquarterly.example.com'],
+  ['Priya Nair', 'priya@nairagency.example'],
+  ['Lena Hart', 'lena@lenahart.example'],
+  ['Rui Matos', 'rui@graficasol.example.com'],
+  ['Inês Duarte', 'ines@duarte.example.com'],
+  ['Tomás Reis', 'tomas.reis@clubenaval.example.com'],
+  ['Mum', 'helen@weatherby.example.com'],
+  ['Ana Ferreira', 'ana@ferreira.example.com'],
+  ['Bea at the sailing school', 'bea@escoladevela.example.com'],
 ]
 const AUTOMATED = [
-  ['Folio Invoicing', 'billing@folio-invoicing.com'],
+  ['Folio Invoicing', 'billing@folio-invoicing.example.com'],
   ['Portfolio', 'hello@portfolio-hosting.example'],
-  ['Correio Rápido', 'tracking@correiorapido.pt'],
-  ['Folio Invoicing', 'receipts@folio-invoicing.com'],
-  ['The Margin', 'odile@themargin.email'],
+  ['Correio Rápido', 'tracking@correiorapido.example.com'],
+  ['Folio Invoicing', 'receipts@folio-invoicing.example.com'],
+  ['The Margin', 'odile@themargin.example.com'],
   ['Studio Bookings', 'bookings@studiobookings.example'],
-  ['CP Comboios', 'noreply@trains.example'],
+  ['Estação', 'noreply@trains.example'],
   ['Finanças', 'no-reply@financas.example'],
 ]
 
@@ -245,35 +286,41 @@ const SNIPPETS = [
   "Here's the latest from the author. Happy to talk it through",
 ]
 
-/** The thread the roll call opens: a client's warm note about the sketches. */
+/**
+ * The thread the roll call opens: a client's warm note about the first of the
+ * chapter four sketches. The first, not all of them: the brief on Saturday,
+ * the day after her answer, tells Sam it is a good time to finish them, and
+ * Monday's meeting note has the pencils due to her on Friday.
+ */
 export const OPEN_THREAD = {
-  subject: 'The chapter four sketches',
-  from: ['Marta Quintela', 'marta@tintapress.pt'],
-  snippet: "We've just been through the chapter four sketches and we're all a little in love with the harbour spread.",
+  subject: 'A first look at chapter four',
+  from: ['Marta Quintela', 'marta@tintapress.example.com'],
+  snippet: "We've just been through your first chapter four sketches and we're all a little in love with the harbour spread.",
   // Sam's message first (collapsed), then Marta's answer (open).
-  sent: `<p>Hi Marta,</p><p>Here are the chapter four sketches — the harbour at dawn, the lighthouse and the little boats. Pencils only for now; colour once you're happy with the layouts.</p><p>Best,<br>Sam</p>`,
+  sentSnippet: 'Here is a first look at chapter four — the harbour at dawn, the lighthouse and the little boats.',
+  sent: `<p>Hi Marta,</p><p>Here is a first look at chapter four — the harbour at dawn, the lighthouse and the little boats. Pencils only for now, with the rest of the chapter to come; colour once you're happy with the layouts.</p><p>Best,<br>Sam</p>`,
   reply: `<p>Hi Sam,</p>
-<p>We've just been through the chapter four sketches with the team, and we're all a little in love with the harbour spread. The way the first light falls across the boats is exactly the feeling Lena describes in the manuscript.</p>
+<p>We've just been through your first chapter four sketches with the team, and we're all a little in love with the harbour spread. The way the first light falls across the boats is exactly the feeling Lena describes in the manuscript.</p>
 <p>Two small things, neither of them urgent: could the lighthouse sit a touch further left, so it clears the gutter? And could the girl's scarf be the same ochre as on the cover?</p>
-<p>Otherwise, please carry on just as you are. Friday for the finished pencils still suits us perfectly.</p>
+<p>Otherwise, please carry on just as you are. Friday for the rest of the pencils suits us perfectly.</p>
 <p>Warmly,<br>Marta</p>
-<p style="color:#8a8a8a;font-size:13px">Marta Quintela · Editor, Tinta Press · Rua das Flores 28, Lisboa</p>`,
+<p style="color:#8a8a8a;font-size:13px">Marta Quintela · Editor, Tinta Press</p>`,
 }
 
 // ── mock-mail.ts ─────────────────────────────────────────────────────────
 
 /** Who writes about what, and what the list shows of it. */
 const BY_SENDER = {
-  'marta@tintapress.pt': ['Re: cover roughs — one more pass'],
-  'joel@harbourquarterly.com': ['Spring issue: the commission brief', 'Proofs for the tide poster'],
-  'priya@nairagency.co.uk': ['Re: the Bologna book fair', 'Contract for the picture book'],
-  'lena@lenahart.com': ['Notes from the author call', 'Re: the colour palette'],
-  'rui@graficasol.pt': ['Paper samples arriving Tuesday', 'Re: the print run'],
-  'ines@duarte.pt': ['Re: Saturday', 'Photos from the regatta'],
-  'tomas.reis@clubenaval.pt': ['Sailing club AGM — Thursday 8pm'],
-  'helen@weatherby.me': ['Recipe you asked about', 'Flights for the wedding'],
-  'ana@ferreira.studio': ['Re: are you free next week'],
-  'bea@escoladevela.pt': ['Lessons start again in March'],
+  'marta@tintapress.example.com': ['Re: cover roughs — one more pass'],
+  'joel@harbourquarterly.example.com': ['Spring issue: the commission brief', 'Proofs for the tide poster'],
+  'priya@nairagency.example': ['Re: the Bologna book fair', 'Contract for the picture book'],
+  'lena@lenahart.example': ['Notes from the author call', 'Re: the colour palette'],
+  'rui@graficasol.example.com': ['Paper samples arriving Tuesday', 'Re: the print run'],
+  'ines@duarte.example.com': ['Re: Saturday', 'Photos from the regatta'],
+  'tomas.reis@clubenaval.example.com': ['Sailing club AGM — Thursday 8pm'],
+  'helen@weatherby.example.com': ['Recipe you asked about', 'Flights for the wedding'],
+  'ana@ferreira.example.com': ['Re: are you free next week'],
+  'bea@escoladevela.example.com': ['Lessons start again in March'],
 }
 const SNIP = {
   'Re: cover roughs — one more pass': 'Love where this is going. One small note on the second spread before we lock it —',
@@ -303,13 +350,30 @@ const SNIP = {
 
 /** Notifications, one of each rather than the same receipt five times. */
 const NOTICES = [
-  ['Folio Invoicing', 'billing@folio-invoicing.com', 'Invoice 041 has been paid', 'Tinta Press paid invoice 041. It is on its way to your account.'],
+  ['Folio Invoicing', 'billing@folio-invoicing.example.com', 'Invoice 041 has been paid', 'Tinta Press paid invoice 041. It is on its way to your account.'],
   ['Studio Bookings', 'bookings@studiobookings.example', 'New booking: studio visit, 14 Dec', 'Ana Ferreira booked the studio for Monday 14 December, 10:00.'],
-  ['Correio Rápido', 'tracking@correiorapido.pt', 'Your parcel has been delivered', 'Delivered to the studio door at 11:42. Signed for by S. Weatherby.'],
+  ['Correio Rápido', 'tracking@correiorapido.example.com', 'Your parcel has been delivered', 'Delivered to the studio door at 11:42. Signed for by S. Weatherby.'],
   ['Portfolio', 'hello@portfolio-hosting.example', 'Your portfolio this week', '212 visits, most of them to the harbour series. Two new messages.'],
-  ['CP Comboios', 'noreply@trains.example', 'Your tickets for Porto', 'Lisboa Santa Apolónia to Porto Campanhã, Saturday 19 December, 09:09.'],
-  ['Folio Invoicing', 'billing@folio-invoicing.com', 'Invoice 042 was sent', 'Invoice 042 to Harbour Quarterly was sent. Due in 30 days.'],
+  ['Estação', 'noreply@trains.example', 'Your tickets for Porto', 'Lisboa Santa Apolónia to Porto Campanhã, Saturday 19 December, 09:09.'],
+  ['Folio Invoicing', 'billing@folio-invoicing.example.com', 'Invoice 042 was sent', 'Invoice 042 to Harbour Quarterly was sent. Due in 30 days.'],
 ]
+
+// Everybody is matched by address, here and in the page, where a miss is only
+// a sender without their subjects: so the cast has to agree before anything
+// opens. And every address is one nobody can own (RFC 2606).
+{
+  const ADDRESS = /[\w.+-]+@[\w.-]+\w/g
+  const cast = new Set(PEOPLE.map(([, email]) => email))
+  const named = [...Object.keys(BY_SENDER), OPEN_THREAD.from[1], ...mailRestage.toString().match(ADDRESS)]
+  const strangers = named.filter((email) => !cast.has(email))
+  const silent = [...cast].filter((email) => !BY_SENDER[email])
+  if (strangers.length || silent.length) throw new Error(`film stage: not in PEOPLE: ${strangers.join(', ') || 'none'}; without subjects: ${silent.join(', ') || 'none'}`)
+  const real = [...cast, ...AUTOMATED.map(([, email]) => email), ...NOTICES.map(([, email]) => email)].filter((email) => !/\.example(\.com)?$/.test(email))
+  if (real.length) throw new Error(`film stage: somebody could own ${real.join(', ')}`)
+  // Nor a street with a number on it: Lisbon has a Rua of nearly any name.
+  const street = [OPEN_THREAD.sent, OPEN_THREAD.reply, ...Object.values(SNIP), ...NOTICES.flat()].find((t) => /\b(Rua|Avenida|Av\.|Travessa|Largo|Praça)\b/.test(t))
+  if (street) throw new Error(`film stage: a real address could be in: ${street.slice(0, 80)}`)
+}
 
 function mailRestage(m, open, bySender, snip, notices) {
   const { seed } = m
@@ -347,7 +411,7 @@ function mailRestage(m, open, bySender, snip, notices) {
     for (const x of msgsOf(t)) x.subject = x === msgsOf(t)[0] ? subject : `Re: ${bare(subject)}`
   }
   // A printer sends proofs, not the magazine's art director.
-  const reassign = { 'Proofs for the tide poster': { name: 'Rui Matos', email: 'rui@graficasol.pt' } }
+  const reassign = { 'Proofs for the tide poster': { name: 'Rui Matos', email: 'rui@graficasol.example.com' } }
   for (const t of seed.threads) {
     const who = reassign[t.subject]
     if (!who) continue
@@ -389,7 +453,7 @@ function mailRestage(m, open, bySender, snip, notices) {
   }
   if (keep.length === 2) {
     const first = keep[0]
-    Object.assign(first, { from: me, to: [marta], subject: open.subject, date: at(4, 19, 5), snippet: 'Here are the chapter four sketches — the harbour at dawn, the lighthouse and the little boats.', hasAttachments: false, invite: null })
+    Object.assign(first, { from: me, to: [marta], subject: open.subject, date: at(4, 19, 5), snippet: open.sentSnippet, hasAttachments: false, invite: null })
     first.flags = { ...first.flags, seen: true }
     seed.bodies.set(first.id, open.sent)
     seed.attachments.delete(first.id)
@@ -411,7 +475,7 @@ function mailRestage(m, open, bySender, snip, notices) {
     sortedAs: null,
   })
   // Marta once in the Inbox: her other thread is Lena's.
-  const lena = { name: 'Lena Hart', email: 'lena@lenahart.com' }
+  const lena = { name: 'Lena Hart', email: 'lena@lenahart.example' }
   const alt = [
     ['The endpapers', 'What if the endpapers were the tide table from chapter one? Just a thought —'],
     ['The dedication page', "I'd like to dedicate it to my grandmother. Could there be a tiny lighthouse under the words?"],
@@ -443,9 +507,10 @@ function stageMail(js) {
   js = replaceConst(js, 'AUTOMATED_SUBJECTS', lit(AUTOMATED_SUBJECTS), W)
   js = replaceConst(js, 'SNIPPETS', lit(SNIPPETS), W)
   // Newsletters: same four ways out, fictional senders.
-  js = must(js, 'addr("The Economist", "newsletter@economist.example.com"),\n\t\tsubject: "The week in five stories"', 'addr("The Margin", "odile@themargin.email"),\n\t\tsubject: "Drawing the same tree for a year"', W)
-  js = must(js, 'addr("Northwind Outfitters", "offers@northwind.example.com"),\n\t\tsubject: "Up to 40% off, this weekend only"', 'addr("Papelaria Aurora", "ola@papelaria-aurora.pt"),\n\t\tsubject: "New watercolour papers are in"', W)
-  js = must(js, 'addr("Amazon", "shipment-tracking@amazon.example.com"),\n\t\tsubject: "Your order has shipped"', 'addr("Correio Rápido", "tracking@correiorapido.pt"),\n\t\tsubject: "Your parcel is on its way"', W)
+  js = must(js, 'addr("The Economist", "newsletter@economist.example.com"),\n\t\tsubject: "The week in five stories"', 'addr("The Margin", "odile@themargin.example.com"),\n\t\tsubject: "Drawing the same tree for a year"', W)
+  js = must(js, '"The Morning Edition", "hello@morning-edition.example.com"', '"The Morning Sketch", "hello@morningsketch.example.com"', W)
+  js = must(js, 'addr("Northwind Outfitters", "offers@northwind.example.com"),\n\t\tsubject: "Up to 40% off, this weekend only"', 'addr("Papelaria do Farolim", "ola@farolim.example.com"),\n\t\tsubject: "New watercolour papers are in"', W)
+  js = must(js, 'addr("Amazon", "shipment-tracking@amazon.example.com"),\n\t\tsubject: "Your order has shipped"', 'addr("Correio Rápido", "tracking@correiorapido.example.com"),\n\t\tsubject: "Your parcel is on its way"', W)
   js = must(js, '"Can you confirm the Saturday booking by tonight?"', '"Can you confirm the spring cover by tonight?"', W)
   js = must(js, '"Just need a yes or no so I can tell the venue —"', '"Just need a yes or no so I can tell the printer —"', W)
   js = must(js, '"Need your sign-off on the renewal before Friday"', '"Need your signature on the contract before Friday"', W)
@@ -454,7 +519,7 @@ function stageMail(js) {
   js = must(js, '"Claude Desktop"', '"Phone"', W)
   js = must(js, /"Design review",\s+"Boat club committee",\s+"1:1",\s+"Client call",\s+"Interview debrief"/, '"Cover review", "Sailing club committee", "Studio visit", "Client call", "Print check"', W)
   js = must(js, '"Meeting room 2"', '"The studio"', W)
-  js = must(js, 'to: [addr("Petra Raman", "petra@example.com")]', 'to: [addr("Marta Quintela", "marta@tintapress.pt")]', W)
+  js = must(js, 'to: [addr("Petra Raman", "petra@example.com")]', 'to: [addr("Marta Quintela", "marta@tintapress.example.com")]', W)
   js = must(js, 'subject: "Re: Q3 numbers — one more pass"', 'subject: "Re: cover roughs — one more pass"', W)
   js = must(js, '"<p>Looks right to me, one small note on the second table —</p>"', '"<p>Looks right to me, one small note on the second spread —</p>"', W)
   js = append(js, iife(function filmMail(open, bySender, snip, notices) {
@@ -463,15 +528,15 @@ function stageMail(js) {
   return js
 }
 
-// ── mock.ts: accounts, calendars, events, tasks, the Lantern artwork ─────
+// ── mock-db.ts: accounts, calendars, events, projects, tasks, notes ──────
 
-function calendarRestage(cfg) {
+function dbRestage() {
   // Accounts: names and addresses of Sam's own.
   for (const a of accounts) {
-    if (a.id === 'acct-google') Object.assign(a, { displayName: 'Studio', address: 'sam@weatherby.studio' })
+    if (a.id === 'acct-google') Object.assign(a, { displayName: 'Studio', address: 'sam@studio.weatherby.example.com' })
     if (a.id === 'acct-fastmail') {
-      Object.assign(a, { displayName: 'Personal', address: 'sam@weatherby.me' })
-      a.identities = (a.identities ?? []).map((i) => ({ ...i, name: 'Sam Weatherby', address: 'sam@weatherby.me', signatureHtml: '' }))
+      Object.assign(a, { displayName: 'Personal', address: 'sam@weatherby.example.com' })
+      a.identities = (a.identities ?? []).map((i) => ({ ...i, name: 'Sam Weatherby', address: 'sam@weatherby.example.com', signatureHtml: '' }))
     }
   }
   // Calendars: the publisher's shared one (read-only), Home and Studio.
@@ -481,20 +546,20 @@ function calendarRestage(cfg) {
     if (c.id === 'c-holidays') calendars.splice(i, 1)
     if (c.id === 'c-google-work') c.name = 'Studio'
   }
-  // Events: a freelancer's week, not an office's.
-  for (const key of ['mock-seed-sync', 'mock-seed-review']) {
-    try { dropMockSeries(key) } catch {}
-  }
-  const drop = new Set(['Stand-up', 'Retro', 'Workshop', 'Team sync', 'Quarterly review', 'All hands', 'Design sync', 'Spring bank holiday'])
+  // Events: a freelancer's week, not an office's, and the week the brief
+  // describes (opening-data.mjs, WEEK_EVENTS): the cover review is Monday's
+  // one meeting and Tuesday is clear. rollCalendar adds the other three.
+  const elsewhere = new Set(['ev-3', 'ev-5'])
+  const drop = new Set(['Stand-up', 'Retro', 'Workshop', 'All hands', 'Design sync', 'Spring bank holiday'])
   const rename = {
-    'Design review': ['Cover review', 'Tinta Press, Rua das Flores'],
+    'Design review': ['Cover review', 'Tinta Press'],
     'One-to-one': ['Proof check', ''],
     'Quarterly planning': ['Production meeting', ''],
     'Focus time': ['Studio time', ''],
   }
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i]
-    if (drop.has(e.title) || e.id === 'ev-now') {
+    if (drop.has(e.title) || elsewhere.has(e.id) || e.id === 'ev-now') {
       events.splice(i, 1)
       continue
     }
@@ -503,34 +568,64 @@ function calendarRestage(cfg) {
       e.title = r[0]
       e.location = r[1]
       e.description = ''
+      if (e.attendees) e.attendees = ['Marta Quintela <marta@tintapress.example.com>', 'Lena Hart <lena@lenahart.example>', 'sam@studio.weatherby.example.com']
+      if (e.organizer) e.organizer = 'Marta Quintela'
     }
-    if (e.title === 'Cover review') {
-      e.organizer = 'Marta Quintela'
-      e.attendees = ['Marta Quintela <marta@tintapress.pt>', 'Lena Hart <lena@lenahart.com>', 'me@gmail.com']
-    }
-    if (e.title === 'Lunch with Ana') e.attendees = (e.attendees ?? []).map((a) => (typeof a === 'string' ? a : { ...a, email: 'ana@ferreira.studio' }))
   }
+  // Two projects of Sam's own: the new studio, and the portfolio.
+  const project = { 'Move house': 'The new studio', 'Rebuild the site': 'The portfolio' }
+  for (const p of projects) p.name = project[p.name] ?? p.name
   // Tasks that read as a developer's.
-  for (const t of tasks) {
-    if (t.title === 'Move the build to the new runner') t.title = 'Photograph the finished spreads'
-    if (t.title === 'Import the old archive') t.title = 'Scan the old sketchbooks'
+  const task = {
+    'Move the build to the new runner': 'Photograph the finished spreads',
+    'Import the old archive': 'Scan the old sketchbooks',
+    'Pack the study': 'Pack the drawing desk',
+    'Box up the books': 'Box up the picture books',
   }
-  // A note nobody asked for, waiting on Accept/Decline at the top of Notes.
-  for (let i = proposals.length - 1; i >= 0; i--) if (proposals[i].id === 'prop-note') proposals.splice(i, 1)
-  // The Lantern artwork, as a blob the Feed and player can draw.
-  if (cfg.lantern) BLOBS['film-lantern'] = cfg.lantern
+  for (const t of tasks) t.title = task[t.title] ?? t.title
+  // Sam has looked at what the assistant did (the count beside Assistant).
+  for (const r of runs) r.seen = true
 }
 
-function stageMock(js, cfg) {
-  const W = 'mock.ts'
+function stageDb(js) {
+  const W = 'mock-db.ts'
   // "Sam" is the person using the app, not a colleague.
   js = must(js, '"Planning with Sam"', '"Planning with Ana"', W)
   js = must(js, '"Sam and you went through the spring schedule. The launch moves a week later."', '"Ana and you went through the spring schedule. The studio move is a week later."', W)
   js = must(js, '"Sam — send the revised timeline by Thursday."', '"Ana — send the revised timeline by Thursday."', W)
-  js = must(js, '"Deep work: the insurance claim"', '"Renew the car insurance"', W)
-  js = must(js, '"The claim is due Friday and tomorrow morning is clear."', '"The renewal is due Thursday and tomorrow morning is clear."', W)
-  js = append(js, iife(calendarRestage, { lantern: cfg.lantern ?? null }))
-  return js
+  // On 19 November, when Thursday's meeting card says they last met.
+  js = must(js, /("Planning with Ana",\s*"meeting",\s*\[[^\]]*\],\s*)1,(\s*)1,/, '$118,$218,', W)
+  return append(js, iife(dbRestage))
+}
+
+// ── mock-calendar.ts: no office series; mock-proposals.ts: nothing waiting ─
+
+function stageCalendar(js) {
+  return append(
+    js,
+    iife(function filmSeries() {
+      // The weekly lunch with Ana too: they last met on 19 November.
+      for (const key of ['mock-seed-sync', 'mock-seed-review', 'mock-seed-lunch']) {
+        if (!mockSeries.has(key)) throw new Error(`no series ${key}`)
+        dropMockSeries(key)
+      }
+    }),
+  )
+}
+
+/** What the assistant suggests, everywhere it is shown: nothing, so no list
+ *  of the roll call opens on a question and the count beside Assistant is
+ *  not the demo's. */
+function stageProposals(js) {
+  must(js, '\nconst proposals = [', '', 'mock-proposals.ts')
+  return append(js, 'proposals.length = 0')
+}
+
+// ── mock.ts: the Lantern artwork, as a blob the Feed and player can draw ──
+
+function stageMock(js, cfg) {
+  must(js, '\nconst BLOBS = {', '', 'mock.ts')
+  return cfg.lantern ? append(js, `BLOBS['film-lantern'] = ${lit(cfg.lantern)}`) : js
 }
 
 // ── mock-feed.ts: Lantern, fictional newsletters, a reader's sources ─────
@@ -555,14 +650,29 @@ export const LANTERN = {
 
 export const NEWSLETTER = {
   source: 'The Margin',
-  sender: 'odile@themargin.email',
+  sender: 'odile@themargin.example.com',
   author: 'Odile Brandt',
   title: 'Drawing the same tree for a year',
   summary:
     'Once a week, the same cork oak from the same bench. What changes when the subject stays still, and why the drawings got worse before they got better.',
 }
 
+/** Seneca's show notes, with the times the player reads its topics from. */
+const SENECA_NOTES = [
+  ['0:00', 'A letter to a friend who was always busy'],
+  ['4:10', 'Why life only feels short'],
+  ['12:30', 'Where our hours actually go'],
+  ['36:05', 'Listeners\u2019 letters'],
+]
+
 function feedRestage(cfg) {
+  // No filings of real companies.
+  const results = sources.findIndex((s) => s.title === 'Company results')
+  if (results >= 0) {
+    const gone = sources[results].id
+    sources.splice(results, 1)
+    for (let i = stories.length - 1; i >= 0; i--) if (stories[i].sourceId === gone) stories.splice(i, 1)
+  }
   const byId = new Map(sources.map((s) => [s.id, s]))
   const set = (id, patch) => byId.get(id) && Object.assign(byId.get(id), patch)
   // The show: Lantern, by Clara Mendes.
@@ -574,12 +684,12 @@ function feedRestage(cfg) {
     podcast: { ...byId.get('src-slowhour').podcast, author: cfg.lantern.host, speed: 1, skipIntroS: 0 },
   })
   // A reader's sources rather than a programmer's.
-  set('src-hn', { title: 'Paper & Ink', kind: { type: 'web', url: 'https://paperandink.blog/feed.xml' }, siteUrl: 'https://paperandink.blog' })
-  set('src-shipyard', { title: 'Studio Notes', folder: 'Drawing', siteUrl: 'https://studionotes.blog' })
-  set('src-radio', { title: 'The Print Room', folder: 'Drawing', siteUrl: 'https://printroom.blog' })
+  set('src-hn', { title: 'Paper & Ink', kind: { type: 'web', url: 'https://paperandink.example.com/feed.xml' }, siteUrl: 'https://paperandink.example.com' })
+  set('src-shipyard', { title: 'Studio Notes', folder: 'Drawing', siteUrl: 'https://studionotes.example.com' })
+  set('src-radio', { title: 'The Print Room', folder: 'Drawing', siteUrl: 'https://printroom.example.com' })
   set('src-download', { title: cfg.letter.source, kind: { type: 'mail', sender: cfg.letter.sender, name: cfg.letter.source }, images: true })
-  set('src-algorithm', { title: 'Lisbon Letter', kind: { type: 'mail', sender: 'hello@lisbonletter.email', name: 'Lisbon Letter' } })
-  set('src-tldr', { title: 'Small Print', kind: { type: 'mail', sender: 'editor@smallprint.email', name: 'Small Print' } })
+  set('src-algorithm', { title: 'Lisbon Letter', kind: { type: 'mail', sender: 'hello@lisbonletter.example.com', name: 'Lisbon Letter' } })
+  set('src-tldr', { title: 'Small Print', kind: { type: 'mail', sender: 'editor@smallprint.example.com', name: 'Small Print' } })
   fetched.set('src-radio', { lastOk: new Date(Date.now() - 3600e3).toISOString(), lastError: null, nextAt: new Date(Date.now() + 3600e3).toISOString() })
 
   const st = new Map(stories.map((s) => [s.id, s]))
@@ -601,11 +711,7 @@ function feedRestage(cfg) {
     const s = st.get(id)
     if (s?.files?.media) episodeFiles.set(s.files.media, { durationMs: s.media.durationMs })
   }
-  for (const id of ['st-17', 'st-18', 'st-19', 'st-20']) {
-    const s = st.get(id)
-    const items = id === 'st-17' ? '<li>A letter to a friend who was always busy</li><li>Why life only feels short</li>' : '<li>Opening, and what the week held</li><li>The main piece</li>'
-    bodies.set(id, `<p>${s.summary}</p><h3>In this episode</h3><ul>${items}<li>Listeners\u2019 letters</li></ul><p>Music by a friend of the show.</p>`)
-  }
+  for (const id of ['st-17', 'st-18', 'st-19', 'st-20']) bodies.set(id, showNotes(st.get(id)))
   // Paper & Ink, Studio Notes, The Print Room: drawing, not code.
   const blog = [
     ['st-9', 'A pocket sketchbook that fits in a coat', 'Eighty pages, a pencil in the spine, and why small paper makes you braver.', 'Hana Ito'],
@@ -640,10 +746,12 @@ function stageFeed(js, cfg) {
   const W = 'mock-feed.ts'
   // As the media group stages them: Seneca's own show notes, and Sam part-way
   // through Epictetus by the episode's own length.
+  const list = '<ul><li>0:00 Opening, and what the week held</li><li>4:10 The main piece</li>` + `<li>(12:30) Listeners’ letters</li></ul>` + `<p>More at <a href="https://example.com/show">the show’s own page</a>. ` + `Music by a friend of the show.</p>`'
+  const seneca = SENECA_NOTES.map(([t, what]) => `<li>${t} ${what}</li>`).join('')
   js = must(
     js,
-    '<ul><li>Opening, and what the week held</li><li>The main piece</li>',
-    '<ul>${item.title.startsWith("Seneca") ? "<li>A letter to a friend who was always busy</li><li>Why life only feels short</li>" : "<li>Opening, and what the week held</li><li>The main piece</li>"}',
+    list,
+    '<ul>${item.title.startsWith("Seneca") ? ' + lit(seneca) + ' : "<li>0:00 Opening, and what the week held</li><li>4:10 The main piece</li><li>36:05 Listeners’ letters</li>"}</ul><p>Music by a friend of the show.</p>`',
     W,
   )
   js = must(js, /positionMs: 3 \* MINUTE,(\s*)durationMs: 9 \* MINUTE,/, 'positionMs: 12 * MINUTE,$1durationMs: 38 * MINUTE + 5e3,', W)
@@ -675,10 +783,10 @@ const MONEY_SWAPS = [
   ['IRONWORKS GYM', 'PISCINA DO BAIRRO'],
   ['CITY POWER & LIGHT AUTOPAY', 'LUZ DO TEJO ENERGIA'],
   ['CITY POWER & LIGHT', 'LUZ DO TEJO'],
-  ['`AMAZON MKTPL*${code}`', '`PAPELARIA AURORA*${code}`'],
-  ['`AMAZON MKTPL*${code} AMZN.COM/BILL WA`', '`PAPELARIA AURORA*${code} LISBOA`'],
-  ['AMAZON MKTPL*REFUND AMZN.COM/BILL WA', 'PAPELARIA AURORA REFUND LISBOA'],
-  ['AMAZON MKTPL*REFUND', 'PAPELARIA AURORA REFUND'],
+  ['`AMAZON MKTPL*${code}`', '`PAPELARIA DO FAROLIM*${code}`'],
+  ['`AMAZON MKTPL*${code} AMZN.COM/BILL WA`', '`PAPELARIA DO FAROLIM*${code} LISBOA`'],
+  ['AMAZON MKTPL*REFUND AMZN.COM/BILL WA', 'PAPELARIA DO FAROLIM REFUND LISBOA'],
+  ['AMAZON MKTPL*REFUND', 'PAPELARIA DO FAROLIM REFUND'],
   ['NETFLIX.COM 866-579-7172 CA', 'CINEMATECA+ MONTHLY'],
   ['NETFLIX.COM', 'CINEMATECA+'],
   ['payeeOverride: "Netflix"', 'payeeOverride: "Cinemateca+"'],
@@ -720,26 +828,29 @@ function stageMoney(js) {
 const THINGS = `[
   app("app.linework", "Linework", ["Chapter 4 — harbour.lw", "Chapter 4 — lighthouse.lw", "Cover — rough 2.lw"], 20, 80, { work: 10, evening: 1.5, weekend: 1 }),
   app("app.spreads", "Spreads", ["The Keeper's Daughter — spreads", "Tide poster"], 10, 40, { work: 4, evening: 0.5 }, "desktop"),
-  app("jatayu", "Jatayu", ["Journal", "Mail", "Todo", "Calendar"], 3, 20, { work: 3, morning: 3, evening: 3, weekend: 2 }),
+  app("jatayu", "Jatayu", ["Journal", "Mail", "Tasks", "Calendar"], 3, 20, { work: 3, morning: 3, evening: 3, weekend: 2 }),
   app("org.gnome.Nautilus", "Files", ["The Keeper's Daughter", "Pictures", "Scans"], 1, 5, { work: 1.5, evening: 0.5, weekend: 0.5 }),
   app("app.scanner", "Scanner", ["Sketchbook scans"], 3, 12, { work: 1.5 }, "desktop"),
   app("app.calls", "Video calls", ["Call with Marta", "Call with Ana"], 20, 50, { work: 1 }),
   app("app.messages", "Messages", ["Ana Ferreira", "Mum", "Sailing club"], 2, 8, { work: 2, morning: 1, evening: 2, weekend: 2 }),
   app("app.music", "Music", ["Morning playlist"], 1, 4, { work: 1, evening: 1, weekend: 1 }),
   app("org.gnome.Settings", "Settings", ["Displays", "Sound", "Wi-Fi"], 1, 3, { work: 0.3, evening: 0.3, weekend: 0.3 }),
-  site("tintapress.pt", ["Proofs — Tinta Press", "Schedule — Tinta Press"], 3, 15, { work: 4, morning: 0.5 }),
-  site("ferreira.studio", ["Ana Ferreira — Studio"], 2, 10, { work: 2, evening: 0.5 }),
-  site("refshelf.app", ["Reference: harbour boats", "Reference: lighthouses"], 4, 25, { work: 5, evening: 1, weekend: 1 }),
-  site("lisbonletter.email", ["Lisbon Letter"], 2, 8, { morning: 3, weekend: 1 }),
-  site("tides.example.pt", ["Tide table — Cascais"], 1, 4, { morning: 1.5, weekend: 2 }),
-  site("longwatch.tv", ["Longwatch"], 30, 90, { evening: 3, weekend: 2.5 }),
-  site("papelaria-aurora.pt", ["Papelaria Aurora — papers"], 3, 12, { evening: 1, weekend: 1 }),
-  site("themargin.email", ["The Margin"], 3, 10, { morning: 2, evening: 1 }),
-  site("maps.example.pt", ["Map — Cabo Raso"], 2, 6, { weekend: 1.5, evening: 0.5 }),
+  site("tintapress.example", ["Proofs — Tinta Press", "Schedule — Tinta Press"], 3, 15, { work: 4, morning: 0.5 }),
+  site("ferreira.example", ["Ana Ferreira — Studio"], 2, 10, { work: 2, evening: 0.5 }),
+  site("refshelf.example", ["Reference: harbour boats", "Reference: lighthouses"], 4, 25, { work: 5, evening: 1, weekend: 1 }),
+  site("lisbonletter.example", ["Lisbon Letter"], 2, 8, { morning: 3, weekend: 1 }),
+  site("tides.example", ["Tide table — Cascais"], 1, 4, { morning: 1.5, weekend: 2 }),
+  site("longwatch.example", ["Longwatch"], 30, 90, { evening: 3, weekend: 2.5 }),
+  site("farolim.example", ["Papelaria do Farolim — papers"], 3, 12, { evening: 1, weekend: 1 }),
+  site("themargin.example", ["The Margin"], 3, 10, { morning: 2, evening: 1 }),
+  site("maps.example", ["Map — Cabo Raso"], 2, 6, { weekend: 1.5, evening: 0.5 }),
 ]`
 
 function stageScreentime(js) {
   const W = 'mock-screentime.ts'
+  // Time on sites is added up by registrable name, so here each is a name of
+  // its own under .example: under example.com they would all be one site.
+  for (const [, host] of THINGS.matchAll(/site\("([^"]+)"/g)) if (!/^[\w-]+\.example$/.test(host)) throw new Error(`film stage: ${host} is not a site of its own that nobody can own`)
   js = replaceConst(js, 'THINGS', THINGS, W)
   js = must(js, 'browserName: "Firefox"', 'browserName: "Browser"', W)
   js = must(js, 'browserName: "Google Chrome"', 'browserName: "Browser"', W)
@@ -748,7 +859,8 @@ function stageScreentime(js) {
   js = must(js, 'firefox: "Firefox"', 'firefox: "Browser"', W)
   js = must(js, '"google-chrome": "Google Chrome"', '"google-chrome": "Browser"', W)
   // Suggested categories for the new apps and sites.
-  js = must(js, '\nconst SUGGEST = {', '\nconst SUGGEST = {\n\t"app:app.linework": "work",\n\t"app:app.spreads": "work",\n\t"app:app.scanner": "work",\n\t"app:app.calls": "communication",\n\t"app:app.messages": "communication",\n\t"app:app.music": "entertainment",\n\t"site:tintapress.pt": "work",\n\t"site:ferreira.studio": "work",\n\t"site:refshelf.app": "work",\n\t"site:lisbonletter.email": "news",\n\t"site:themargin.email": "learning",\n\t"site:tides.example.pt": "utilities",\n\t"site:longwatch.tv": "entertainment",\n\t"site:papelaria-aurora.pt": "utilities",\n\t"site:maps.example.pt": "utilities",', W)
+  js = must(js, '\nconst SUGGEST = {', '\nconst SUGGEST = {\n\t"app:app.linework": "work",\n\t"app:app.spreads": "work",\n\t"app:app.scanner": "work",\n\t"app:app.calls": "communication",\n\t"app:app.messages": "communication",\n\t"app:app.music": "entertainment",\n\t"site:tintapress.example": "work",\n\t"site:ferreira.example": "work",\n\t"site:refshelf.example": "work",\n\t"site:lisbonletter.example": "news",\n\t"site:themargin.example": "learning",\n\t"site:tides.example": "utilities",\n\t"site:longwatch.example": "entertainment",\n\t"site:farolim.example": "utilities",\n\t"site:maps.example": "utilities",', W)
+  for (const [, host] of THINGS.matchAll(/site\("([^"]+)"/g)) must(js, `"site:${host}":`, `"site:${host}":`, W)
   return js
 }
 
@@ -794,6 +906,9 @@ function stageFiles(js) {
     js,
     `globalThis.__filmFiles = {
       add(list) {
+        // The seed's lost original, and its warning in the list beside.
+        const s = db()
+        s.files = s.files.filter((f) => f.status.state !== 'missing')
         const out = []
         for (const it of list) {
           const f = addFile(it.name, it.size ?? 240000, { origin: 'files', dir: it.dir })
@@ -810,11 +925,53 @@ function stageFiles(js) {
   return js
 }
 
-// ── mock-health.ts: no conditions listed (the seed's persona has two that
-//    are not Sam's, and a launch film has no business showing diagnoses) ──
+// ── mock-documents.ts: what is written in Sam's PDF, for the search ──────
+
+/**
+ * What the app would have read out of Manuscript.pdf: `chapters`, each
+ * `{ title, page, lines: [[page, words]] }`. The mock reads one sample line out
+ * of every PDF; the search, its rows and the page beside each are its own.
+ */
+function stageDocuments(js, chapters) {
+  const W = 'mock-documents.ts'
+  must(js, '\nfunction documentOf(', '', W)
+  must(js, '\nfunction lay(', '', W)
+  return append(js, iife(function filmManuscript(chapters) {
+    const was = documentOf
+    let made = null
+    documentOf = (file) => {
+      if (file.name !== 'Manuscript.pdf') return was(file)
+      if (made) return made
+      const out = lay('pdf', { ...NO_META, title: 'The Keeper\u2019s Daughter', authors: ['Lena Hart'], language: 'en' }, chapters.map((c) => [h(1, c.title), ...c.lines.map(([, words]) => p(words))]), chapters.map(() => ''))
+      const pages = chapters.flatMap((c) => [c.page, ...c.lines.map(([page]) => page)])
+      out.blocks.forEach((b, i) => Object.assign(b, { page: pages[i], html: '' }))
+      for (const s of out.sections) s.page = out.blocks[s.block].page
+      out.pages = pages.at(-1)
+      out.chapters = []
+      return (made = out)
+    }
+  }, chapters))
+}
+
+// ── mock-health.ts: a well person's record. The seed's persona has two
+//    conditions, their medicines and a glucose monitor, none of them Sam's
+//    (and a launch film shows no diagnoses); devices named plainly ─────────
 
 function stageHealth(js) {
-  return must(js, 'buildCare();\n\tbuildSources();', 'buildCare();\n\tconditions = [];\n\tbuildSources();', 'mock-health.ts')
+  const W = 'mock-health.ts'
+  js = must(js, 'const WATCH = "Sam\'s Apple Watch"', 'const WATCH = "Watch"', W)
+  js = must(js, 'const PHONE = "iPhone"', 'const PHONE = "Phone"', W)
+  js = must(js, 'const DEXCOM = "Dexcom G7"', 'const DEXCOM = "Sensor"', W)
+  js = must(js, 'name: "Sam\'s iPhone"', 'name: "Sam\'s phone"', W)
+  js = must(js, 'name: "Apple Health export"', 'name: "Health export"', W)
+  js = must(js, '\tbuildGlucose();\n', '', W)
+  js = must(
+    js,
+    /\tbuildCare\(\);\n/,
+    '\tbuildCare();\n\tconditions = []; medications = []; doses = []; labs = []; documents = []; allergies = [];\n',
+    W,
+  )
+  return js
 }
 
 // ── mock-jobs.ts: Sam lives in Lisbon, so the trip being planned is Porto ─
@@ -823,38 +980,45 @@ function stageJobs(js) {
   const W = 'mock-jobs.ts'
   js = must(js, 'Alfama is livelier', 'Ribeira is livelier', W)
   js = must(js, 'Lisbon', 'Porto', W)
-  return js
+  // Sam has looked at what they did (the long one would count as new again
+  // with every step it takes).
+  must(js, '\nexport function mockUnseenJobs() {', '', W)
+  return append(js, 'mockUnseenJobs = () => 0')
 }
 
 /**
- * Register every rewrite on `context`. cfg: { lantern: dataUrl of the show
- * artwork, letterHtml: the newsletter issue's body }.
+ * The module transforms by file name (in /src/lib/mock/), for `cfg`: see
+ * stageWorld. TRANSFORMS is the same with nothing in it: what the other groups
+ * put under their own.
  */
-export async function stageWorld(context, cfg = {}) {
-  await rewrite(context, 'mock-mail.ts', stageMail)
-  await rewrite(context, 'mock.ts', (js) => stageMock(js, cfg))
-  await rewrite(context, 'mock-feed.ts', (js) =>
-    stageFeed(js, { lantern: LANTERN, letter: NEWSLETTER, icon: cfg.lantern ? 'film-lantern' : null, letterHtml: cfg.letterHtml ?? null }),
-  )
-  await rewrite(context, 'mock-money.ts', stageMoney)
-  await rewrite(context, 'mock-screentime.ts', stageScreentime)
-  await rewrite(context, 'mock-meetings.ts', stageMeetings)
-  await rewrite(context, 'mock-files.ts', stageFiles)
-  await rewrite(context, 'mock-jobs.ts', stageJobs)
-  await rewrite(context, 'mock-health.ts', stageHealth)
-}
-
-export { chromium }
-
-/** The module transforms by file name, for checking anchors offline. */
-export const TRANSFORMS = {
+const transforms = (cfg) => ({
   'mock-mail.ts': stageMail,
-  'mock.ts': (js) => stageMock(js, {}),
-  'mock-feed.ts': (js) => stageFeed(js, { lantern: LANTERN, letter: NEWSLETTER, icon: null, letterHtml: null }),
+  'mock-db.ts': stageDb,
+  'mock-calendar.ts': stageCalendar,
+  'mock-proposals.ts': stageProposals,
+  'mock.ts': (js) => stageMock(js, cfg),
+  'mock-feed.ts': (js) => stageFeed(js, { lantern: LANTERN, letter: NEWSLETTER, icon: cfg.lantern ? 'film-lantern' : null, letterHtml: cfg.letterHtml ?? null }),
   'mock-money.ts': stageMoney,
   'mock-screentime.ts': stageScreentime,
   'mock-meetings.ts': stageMeetings,
   'mock-files.ts': stageFiles,
   'mock-jobs.ts': stageJobs,
   'mock-health.ts': stageHealth,
+  ...(cfg.manuscript ? { 'mock-documents.ts': (js) => stageDocuments(js, cfg.manuscript) } : {}),
+  ...(cfg.book ? { 'mock-documents.ts': (js) => cfg.book.reduce((was, [from, to]) => must(was, from, to, 'mock-documents.ts'), js) } : {}),
+})
+export const TRANSFORMS = transforms({})
+
+/**
+ * Register every rewrite on `context`; call checkStage(context) once the app
+ * is up. cfg: { lantern: dataUrl of the show artwork, letterHtml: the
+ * newsletter issue's body, manuscript: the words in Manuscript.pdf, book: the
+ * edits that put the novel's own words in the reader (media-book.mjs) }.
+ */
+export async function stageWorld(context, cfg = {}) {
+  const edits = transforms(cfg)
+  asked.set(context, Object.keys(edits))
+  for (const [file, edit] of Object.entries(edits)) await rewrite(context, file, edit)
 }
+
+export { chromium }

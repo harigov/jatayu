@@ -56,7 +56,7 @@ Under **Where it goes**, **Your phone** sends a notification when the brief is r
 
 ## When there is no brief
 
-Briefs are made only while Jatayu is running and your vault is unlocked. If the time passes, it can still be made late: within four hours for the morning brief, three for the evening, six for the weekly and the podcast. After that it is skipped, and [What Jatayu did](settings:activity) says why. Choose **Make one now** to get one anyway.
+Briefs are made only while Jatayu is running and your vault is unlocked. A window that has locked by itself doesn’t stop them. **Lock** in the app bar does, and so does **Forget the key after** in [Settings → Security](settings:vault), if you set it. If the time passes, it can still be made late: within four hours for the morning brief, three for the evening, six for the weekly and the podcast. After that it is skipped, and [What Jatayu did](settings:activity) says why. Choose **Make one now** to get one anyway.
 
 To have briefs after a restart without typing your password, see **Open without a password when the app starts** in [Settings → Security](settings:vault). Read what it says there: anyone signed in to the computer can then open your vault.
 

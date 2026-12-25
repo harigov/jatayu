@@ -28,7 +28,7 @@ export function cuesFor(specs: SceneSpec[], fps: number): Cue[] {
       const kept = words.filter((w) => w.start * fps < c.trim! - 2).map((w) => w.word)
       if (kept.length) text = kept.join(' ').replace(/[—-]+$/, '') + '—'
     }
-    return { start: c.start / fps, end: c.end / fps, text, who: WHO[c.id[0]] }
+    return { start: c.start / fps, end: c.end / fps, text, who: WHO[c.id[0]], over: c.over }
   })
 }
 
@@ -45,7 +45,9 @@ function duck(f: number, specs: SceneSpec[], base: number, under: number) {
 }
 
 // Scene-level music shape (the generated score doesn't dip on its own where
-// the film wants quiet): multiplier per scene, ramped over 24 frames.
+// the film wants quiet): multiplier per scene, ramped over 24 frames -- and out
+// of the privacy scene over twice that, so that the close rises instead of
+// jumping.
 const SHAPE: Partial<Record<string, number>> = { open: 0.85, private: 0.5, tuesday: 0.85 }
 function shape(f: number, specs: SceneSpec[]) {
   const st = starts(specs)
@@ -57,7 +59,7 @@ function shape(f: number, specs: SceneSpec[]) {
     const b = a + s.duration
     const t = Math.min(
       interpolate(f, [a - 12, a + 12], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
-      interpolate(f, [b - 12, b + 12], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+      interpolate(f, [b - 12, b + (s.id === 'private' ? 36 : 12)], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
     )
     g *= 1 - (1 - k) * t
   }
@@ -88,12 +90,15 @@ export const Cut: React.FC<{ specs: SceneSpec[]; tall: boolean; music?: string; 
           <Audio
             src={staticFile(music)}
             volume={(f) => {
-              const fadeOut = interpolate(f, [durationInFrames - 45, durationInFrames], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+              // The score ends by itself: its last chord lands with the logo and
+              // dies away to the last frame (scripts/music-fit.mjs). This is only
+              // so that a score laid to another length is not cut off.
+              const fadeOut = interpolate(f, [durationInFrames - 8, durationInFrames - 1], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
               return duck(f, specs, 0.9, 0.32) * shape(f, specs) * fadeOut
             }}
           />
         )}
-        {subtitles && <Subtitles cues={cuesFor(specs, fps)} bottom={tall ? 300 : 70} size={tall ? 46 : 40} width={tall ? 940 : 1400} />}
+        {subtitles && <Subtitles cues={cuesFor(specs, fps)} bottom={tall ? 300 : 70} top={238} size={tall ? 46 : 40} width={tall ? 940 : 1400} />}
       </AbsoluteFill>
     </LayoutProvider>
   )

@@ -602,7 +602,7 @@ them.
   `/v1/dictation`. The phone's full token never leaves the app. Settings →
   Keyboard & voice shows what is done and what is left,
   and asks for the microphone, which the keyboard uses under the app's
-  permission and cannot ask for. _Forget_ there holds until the person sets it
+  permission and cannot ask for. _Remove_ there holds until the person sets it
   up again. Revoking the phone also revokes its keyboard; a keyboard whose
   token is refused forgets it, and the app makes another.
 - **Where it is kept.** On iOS the connection is in the App Group's defaults
@@ -621,7 +621,8 @@ them.
   as it is said, as marked text (`InField`; composing text on Android), and the
   written-up text takes its place; a request to Ask stays in the bar. Pressing a
   key or moving the cursor leaves the words as they are and stops the
-  dictation. Ask never sees Money or Health.
+  dictation. Ask never sees Money, Health, Files or
+  Screen time.
 - **iOS microphone.** iOS gives a keyboard extension no microphone of its
   own. A web page inside one can have it, under the app's permission, so a
   `WKWebView` too small to see captures it with `getUserMedia` and passes PCM

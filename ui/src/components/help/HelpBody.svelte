@@ -7,12 +7,14 @@
   import { GROUPS, gist, helpHtml, searchHelp, type HelpPage } from '../../lib/help/help'
   import { help } from '../../lib/help/help.svelte'
   import { PAGES, pageFor, pageOf } from '../../lib/help/pages'
+  import { VIDEOS, videosFor } from '../../lib/help/videos'
   import { SETTINGS_PAGES } from '../../lib/settings/settings-map'
   import { app } from '../../lib/state.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import type { SettingsTarget } from '../../lib/settings/settings-map'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
+  import VideoCard from './VideoCard.svelte'
 
   let {
     onsettings,
@@ -29,6 +31,9 @@
     help.chosen === null ? pageFor(help.here) : help.chosen ? pageOf(help.chosen) : undefined,
   )
   const hits = $derived(help.query.trim() ? searchHelp(PAGES, help.query) : null)
+  const videos = $derived(page ? videosFor(page.id) : [])
+  /** The list of them all, which is a page of its own but not a file. */
+  const allVideos = $derived(help.chosen === 'videos')
   const related = $derived((page?.related ?? []).map(pageOf).filter((p) => p !== undefined))
   /** Settings are behind the lock; a link to them from the first run would go
    *  nowhere. */
@@ -109,6 +114,12 @@
   {:else if page}
     <article class="page">
       <h1 tabindex="-1">{page.title}</h1>
+      {#if videos.length > 0}
+        <div class="videos">
+          {#each videos as v (v.id)}<VideoCard of={v} />{/each}
+          <p class="note">{videos.length === 1 ? 'Plays' : 'Play'} from our website.</p>
+        </div>
+      {/if}
       <!-- Our own files, through the same escaping renderer as everything else. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       {@html helpHtml(page.body)}
@@ -126,7 +137,22 @@
       <h2 class="eyebrow">Related</h2>
       {#each related as p (p.id)}{@render topic(p)}{/each}
     {/if}
+  {:else if allVideos}
+    <div class="page"><h1 tabindex="-1">Videos</h1></div>
+    <p class="note">They play from our website, so nothing is sent until you press one.</p>
+    {#each [...new Set(VIDEOS.map((v) => v.group))] as group (group)}
+      <h2 class="eyebrow">{group}</h2>
+      <div class="videos">
+        {#each VIDEOS.filter((v) => v.group === group) as v (v.id)}<VideoCard of={v} />{/each}
+      </div>
+    {/each}
   {:else}
+    {#if VIDEOS.length > 0}
+      <button type="button" class="topic" onclick={() => help.follow('videos')}>
+        <span class="name">Videos</span>
+        <span class="about">Each app and what Jatayu does in it, two minutes at a time.</span>
+      </button>
+    {/if}
     {#each GROUPS as group (group)}
       {@const inGroup = PAGES.filter((p) => p.group === group)}
       {#if inGroup.length > 0}
@@ -178,6 +204,16 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+  }
+  .videos {
+    display: grid;
+    gap: var(--sp-2);
+    margin: 0 0 var(--sp-4);
+  }
+  .note {
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
   }
   .ask {
     display: flex;

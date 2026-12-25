@@ -4,10 +4,16 @@ import { AppWindow } from '../components/AppWindow'
 import { Backdrop } from '../components/Backdrop'
 import { Caption } from '../components/Caption'
 import type { Seq } from '../components/Frames'
-import type { CamKey, Rect } from '../lib/camera'
+import { camAt, mapPoint, type CamKey, type Rect } from '../lib/camera'
 import { glide, inOut, prog, rise } from '../lib/ease'
 import { useLayout } from '../lib/layout'
 import { XFADE } from '../timeline'
+import card from '../../public/shots/thu-card/meeting-card.json'
+import turn from '../../public/shots/thu-mail/assistant-turn/index.json'
+import drafted from '../../public/shots/thu-mail/drafted.json'
+import typing from '../../public/shots/thu-mail/ask-typing/index.json'
+import notesBefore from '../../public/shots/thu-notes/notes-card.json'
+import notesSorted from '../../public/shots/thu-notes/notes-card-sorted.json'
 import decide from '../../public/shots/thu-notes/notes-decide/index.json'
 import { cursorKeys, DayClock, PanelCard, Sfx, track, warpAt, warpInv, type Knot, type TrackPt } from './Thursday-parts'
 import type { SceneProps } from './registry'
@@ -15,46 +21,57 @@ import type { SceneProps } from './registry'
 // THURSDAY -- three moments of one day, the clock in the day label rolling
 // between them: 10:59 the meeting card lands in the corner of Sam's screen
 // (the screen easing in towards it), lifts forward and pushes in on the
-// Monday point ("It knows what's worth raising."); 12:01 the screen comes
-// back into focus with the meeting note open, the notes card lands in its
-// corner, lifts, and is ticked, ticked, crossed at a human pace, "All
-// sorted" left to read; 16:20 Ana's email, Sam's ask typed in the rail
-// beside it, the assistant's turn with her email still in view, and the
-// draft open under her message, seen whole and then read close. The social
-// cut keeps the two cards (marks.mail = -1).
+// Monday point ("It remembers what you wanted to raise."); 12:01 the screen
+// comes back into focus with the meeting note open, the notes card lands in
+// its corner, lifts, and is ticked, ticked, crossed at a human pace, "All
+// sorted" left to read; 16:40, the pitch over, Ana's email, Sam's ask typed
+// in the rail beside it, the assistant's turn with her email still in view,
+// and the draft open under her message, seen whole and then read close. The
+// social cut keeps the two cards (marks.mail = -1).
 //
 // Captures play at real time or at most 1.5x; where a beat is short, still
 // holds are cut (notes) or the head of a capture is trimmed (typing) instead.
 
-const CARD = { still: 'shots/thu-card/meeting-card.png', w: 1200, h: 1626 }
+// Sizes, places and presses are read from the captures' sidecars (image px).
+
+const CARD = { still: 'shots/thu-card/meeting-card.png', w: card.width, h: card.height, body: card.rects.card }
 const NOTES = { w: decide.width, h: decide.height }
 const DECIDE: Seq = { dir: 'shots/thu-notes/notes-decide', frames: decide.frames, ext: 'png', fps: decide.fps }
-const RAISE: Rect = { x: 60, y: 990, w: 1080, h: 200 } // "To raise" label + the Seneca line (card image px)
-const RAISE_FOCUS = { x: 600, y: 1090 }
+// "To raise" and the Seneca line under it, with a little air
+const RAISE: Rect = { x: card.rects.toRaise.x - 30, y: card.rects.toRaise.y - 22, w: card.rects.toRaise.w + 60, h: card.rects.toRaise.h + 44 }
+const RAISE_FOCUS = { x: RAISE.x + RAISE.w / 2, y: RAISE.y + RAISE.h / 2 }
 
-// notes-decide (30 fps; index.json cursor track): presses at 22, 50, 78; the
-// pointer rests 24-38 and 52-65; the card turns "All sorted" at 84.
-const CLICKS = [22, 50, 78]
-const SORTED = 84
-const DECIDE_LAST = 116
+// notes-decide (30 fps): the presses (22, 50, 78) from the cursor's track. The
+// answer comes 6 frames after each, so the card turns "All sorted" at 84.
+const CLICKS = decide.cursor.filter((c, i) => c.down && !decide.cursor[i - 1]?.down).map((c) => c.i)
+const SORTED = CLICKS[CLICKS.length - 1] + 6
+const DECIDE_LAST = decide.frames - 1
 
-const FOLDER = 'shots/roll-files/folder.png' // Sam at work on the chapter four drawings, before 11:00
+const DESK = 'shots/thu-card/desk.png' // Sam at work on the chapter four drawings, before 11:00
 const NOTE = 'shots/thu-notes/meeting-note.png'
 const TYPING = 'shots/thu-mail/ask-typing'
 const TURN = 'shots/thu-mail/assistant-turn'
-const DRAFTED = 'shots/thu-mail/drafted.png'
+const DRAFTED = 'shots/thu-mail/drafted-3x.png' // drafted.json's frame, sharper
 
-// ask-typing (20 fps, one character a frame): "D" at 4 ... the whole ask
-// ("...a link to the letter.", 79 characters) at 82.
-const TYPED_FIRST = 4
-const TYPED_LAST = 82
-// assistant-turn (15 fps): thinking 0-4, the six steps 5-42, the draft card
-// lands in the thread at 43, the reply streams 45-60, the steps fold at 61.
-const TURN_FROM = 4
-const TURN_CARD = 43
-const TURN_LAST = 75
+// ask-typing (one character a frame): "D" at 4 ... the whole ask ("...a link to
+// the letter.", 79 characters) at 82, held to the end.
+const TYPED_FIRST = typing.events.first
+const TYPED_LAST = typing.events.last
+// assistant-turn: thinking 0-4, the six steps 5-42, the draft card lands in
+// the thread at 43, the reply streams 45-60, the steps fold at 61.
+const TURN_FROM = turn.events.steps - 1
+const TURN_CARD = turn.events.draft
+const TURN_LAST = turn.frames - 1
 const TURN_RATE = 1.5
 
+// Mail, from the captures (image px): the reading pane beside the rail, her
+// email in it, and the draft under her email from its heading to Send.
+const MAIL = {
+  paneX: drafted.rects.draft.x,
+  top: typing.rects.rail.y - 18,
+  from: typing.rects.anaMessage.y + 8,
+  draftTop: drafted.rects.draftMark.y,
+}
 
 /**
  * Time map for notes-decide: the pointer's approach in real time from
@@ -102,7 +119,7 @@ function mailPlan(mailIn: number, D: number) {
   const k0 = Math.max(TYPED_FIRST, Math.round(TYPED_LAST - (room * cps) / 30))
   const typeLen = Math.round(((TYPED_LAST - k0) * 30) / cps)
   const typeStart = send - 6 - typeLen
-  const perFilm = (15 * TURN_RATE) / 30
+  const perFilm = (turn.fps * TURN_RATE) / 30
   const cardLands = send + (TURN_CARD - TURN_FROM) / perFilm
   return { focus, anaEnd, widen, openAt, reveal, wide, push, send, cps, k0, typeLen, typeStart, cardLands }
 }
@@ -161,18 +178,19 @@ export const Thursday: React.FC<SceneProps> = ({ spec }) => {
   const soft = tall ? 10 : 9
   const near = (s: number): [number, number, number] => [s, -(win.w / 2) * (s - base), (win.h / 2) * (s - base)]
   const back: [number, number, number] = tall ? [0.95, 0, 0] : [0.8, -80, 0]
+  const crept: [number, number, number] = [back[0] + 0.02, back[1], back[2]] // still coming on, slowly, behind the card
   const rows: Row[] = [
     [0, base, 0, 0, 0, sharp],
     [cardIn + 4, base, 0, 0, 0, sharp],
     [cardLift[0], ...near(base + 0.04), 0, sharp],
     [cardLift[1], ...back, soft, 0.48],
-    [refocus[0], ...back, soft, 0.48],
+    [refocus[0], ...crept, soft, 0.48],
     [refocus[1], base, 0, 0, 0, sharp],
     [notesLift[0], ...near(base + 0.03), 0, sharp],
     [notesLift[1], ...back, soft, 0.48],
     ...(hasMail
       ? ([
-          [notesOut, ...back, soft, 0.48],
+          [notesOut, ...crept, soft, 0.48],
           [mailIn + 22, 0.92, 0, 0, 0, 1],
         ] as Row[])
       : []),
@@ -189,12 +207,13 @@ export const Thursday: React.FC<SceneProps> = ({ spec }) => {
   const zk = wScale / base
   const wRight = win.cx + (win.w / 2) * wScale + wDx
   const wTop = win.cy - (win.h / 2) * wScale + wDy
-  const cornerK = (tall ? 0.42 : (win.w * 0.86 * (400 / 1440)) / 1200) * zk // real proportion on a 1440 px screen
+  const cornerK = (tall ? 0.47 : (win.w * 0.86 * (400 / 1440)) / 1200) * zk // real proportion on a 1440 px screen
   const corner = { x: wRight - 1200 * cornerK - (tall ? 10 : 12) * zk, y: wTop + (tall ? 30 : 26) * zk }
-  const readCard = tall ? { x: 84, y: 420, k: 0.76 } : { x: 1072, y: 59, k: 0.6 }
-  const pushCard = tall ? { x: 70, y: 385, k: 0.785 } : { x: 950, y: -100, k: 0.705 }
-  const readNotes = tall ? { x: 72, y: 470, k: 0.78 } : { x: 1052, y: 128, k: 0.615 }
-  const pushNotes = tall ? { x: 54, y: 424, k: 0.81 } : { x: 1025, y: 120, k: 0.64 }
+  const readCard = put(CARD.body, tall ? { cx: 540, top: 430, k: 0.83 } : { cx: 1440, top: 80, k: 0.613 })
+  // pushed in, its top line ("Meeting · in 1 min", read by now) is clear off the frame, not cut through
+  const pushCard = put(CARD.body, tall ? { cx: 540, top: 408, k: 0.857 } : { cx: 1400, top: -68, k: 0.72 })
+  const readNotes = put(notesBefore.rects.card, tall ? { cx: 540, top: 498, k: 0.85 } : { cx: 1425, top: 150, k: 0.66 })
+  const pushNotes = put(notesBefore.rects.card, tall ? { cx: 540, top: 455, k: 0.885 } : { cx: 1412, top: 142, k: 0.687 })
 
   const cardPose = pose(f, corner, cornerK, readCard, pushCard, cardLift, cardPush, glide, { until: cardOut, by: 0.015, at: RAISE_FOCUS })
   const cardInP = prog(f, cardIn, arrive, rise)
@@ -211,23 +230,19 @@ export const Thursday: React.FC<SceneProps> = ({ spec }) => {
   const fullTall = { zoom: 2.5, cy: 900 }
   // Window A: Sam's screen under the cards (Files before 11:00, the meeting
   // note after it, swapped while the screen is soft). Window B: Mail at
-  // 16:20. A focus-pull dissolve joins them.
+  // 16:40. A focus-pull dissolve joins them.
   const deskLayers = [
-    { source: { still: FOLDER }, from: 0, to: plateSwap + 16 },
+    { source: { still: DESK }, from: 0, to: plateSwap + 16 },
     { source: { still: NOTE }, from: plateSwap, fade: 16 },
   ]
   const deskCam: CamKey[] = tall
     ? [
-        { at: 0, cx: 1190, ...fullTall },
-        { at: plateSwap, cx: 1220, ...fullTall },
-        { at: refocus[1] - 2, cx: 1640, ...fullTall },
-        { at: D, cx: 1700, ...fullTall },
+        { at: 0, cx: 1262, ...fullTall },
+        { at: plateSwap, cx: 1286, ...fullTall },
+        { at: refocus[1] - 2, cx: 1500, ...fullTall },
+        { at: D, cx: 1540, ...fullTall },
       ]
-    : [
-        { at: 0, cx: 1440, cy: 900, zoom: 1 },
-        { at: cardOut, cx: 1440, cy: 900, zoom: 1.04 },
-        { at: D, cx: 1440, cy: 900, zoom: 1.08 },
-      ]
+    : [{ at: 0, full: true }] // whole: any closer cuts the names down the left edge. The window itself moves.
   const xf = hasMail ? prog(f, mailIn, 20, glide) : 0 // A -> B
   const xfE = xf
 
@@ -236,31 +251,39 @@ export const Thursday: React.FC<SceneProps> = ({ spec }) => {
   const mailLayers = mp
     ? [
         {
-          source: { seq: { dir: TYPING, frames: 93, fps: 20, rate: mp.cps / 20, from: mp.k0, to: TYPED_LAST, start: L(mp.typeStart) } },
+          source: { seq: { dir: TYPING, frames: typing.frames, fps: typing.fps, rate: mp.cps / typing.fps, from: mp.k0, to: TYPED_LAST, start: L(mp.typeStart) } },
           from: 0,
           to: L(mp.send) + 2,
         },
-        { source: { seq: { dir: TURN, frames: 76, fps: 15, rate: TURN_RATE, from: TURN_FROM, to: TURN_LAST } }, from: L(mp.send), fade: 2 },
+        { source: { seq: { dir: TURN, frames: turn.frames, fps: turn.fps, rate: TURN_RATE, from: TURN_FROM, to: TURN_LAST } }, from: L(mp.send), fade: 2 },
       ]
     : []
+  // The reading pane and the rail fill the window's width. The camera is held
+  // inside the picture, so 2880/1800 means "as far right / down as it goes".
+  const beside = 2880 / (2880 - MAIL.paneX)
+  const pane = (zoom: number) => ({ cx: 2880, cy: MAIL.top + 900 / zoom, zoom })
+  // from her name down to the box Sam types in
+  const whole = 1800 / (1800 - MAIL.from)
+  // the draft alone: its left edge on the pane's, its heading at the top
+  const draftAt = (zoom: number, y = 14) => ({ cx: MAIL.paneX - 4 + 1440 / zoom, cy: MAIL.draftTop - y + 900 / zoom, zoom })
   const mailCam: CamKey[] = mp
     ? (
         [
           // Ana's email, close enough to read, the rail beside it
-          { at: mailIn, cx: 1640, cy: 790, zoom: 1.44 },
-          { at: mp.anaEnd, cx: 1620, cy: 780, zoom: 1.52 },
+          { at: mailIn, ...pane(beside * 0.985) },
+          { at: mp.anaEnd, ...pane(beside * 1.015) },
           // out to hold her email and the rail's composer together while Sam types
-          { at: mp.anaEnd + mp.widen, cx: 1800, cy: 1110, zoom: 1.36 },
-          { at: mp.send, cx: 1806, cy: 1114, zoom: 1.39 },
+          { at: mp.anaEnd + mp.widen, cx: 2880, cy: 1800, zoom: whole },
+          { at: mp.send, cx: 2880, cy: 1800, zoom: whole * 1.02 },
           // up with the ask: her email beside the rail, the steps running, the draft card landing under her email
-          { at: mp.send + 26, cx: 1894, cy: 800, zoom: 1.46 },
-          { at: mp.openAt, cx: 1894, cy: 806, zoom: 1.5 },
+          { at: mp.send + 26, ...pane(beside * 0.985) },
+          { at: mp.openAt, ...pane(beside * 1.01) },
           // the draft, open under her email, seen whole first
-          { at: mp.openAt + mp.reveal + 4, cx: 1560, cy: 1108, zoom: 1.3 },
-          { at: mp.openAt + mp.reveal + mp.wide, cx: 1556, cy: 1112, zoom: 1.33 },
+          { at: mp.openAt + mp.reveal + 4, cx: 2880, cy: 1800, zoom: whole },
+          { at: mp.openAt + mp.reveal + mp.wide, cx: 2880, cy: 1800, zoom: whole * 1.015 },
           // then in to read it
-          { at: mp.openAt + mp.reveal + mp.wide + mp.push, cx: 1540, cy: 1262, zoom: 2.05 },
-          { at: D, cx: 1544, cy: 1276, zoom: 2.12 },
+          { at: mp.openAt + mp.reveal + mp.wide + mp.push, ...draftAt(2.285, 17) },
+          { at: D, ...draftAt(2.3) },
         ] as CamKey[]
       ).map((k) => ({ ...k, at: L(k.at) }))
     : []
@@ -315,7 +338,7 @@ export const Thursday: React.FC<SceneProps> = ({ spec }) => {
         opacity={cardInP * (1 - cardOutP)}
         blur={(1 - cardInP) * 8 + cardOutP * 8}
         lift={cardPose.lift}
-        cardH={1530}
+        body={CARD.body}
         mark={{ rect: RAISE, t: prog(f, markAt, 22) * (1 - cardOutP) }}
       />
 
@@ -331,7 +354,7 @@ export const Thursday: React.FC<SceneProps> = ({ spec }) => {
         opacity={notesInP * (1 - notesOutP)}
         blur={(1 - notesInP) * 8 + notesOutP * 8}
         lift={notesPose.lift}
-        cardH={f < sortedAt ? 1243 : 1278}
+        body={f < sortedAt ? notesBefore.rects.card : notesSorted.rects.card}
         cursor={keys}
         cursorOpacity={curOpacity}
         cursorScale={tall ? 1.15 : 1}
@@ -344,12 +367,12 @@ export const Thursday: React.FC<SceneProps> = ({ spec }) => {
           times={[
             { at: -999, t: '10:59' },
             { at: clock2, t: '12:01' },
-            ...(hasMail ? [{ at: mailIn, t: '16:20' }] : []),
+            ...(hasMail ? [{ at: mailIn, t: '16:40' }] : []),
           ]}
           style={{ position: 'absolute', left: tall ? 84 - 66 : 150 - 66, top: tall ? 150 : 72 }}
         />
         <div style={capStyle}>
-          <Caption text={'It knows what’s\nworth raising.'} at={cap1[0]} until={cap1[1]} variant="line" align="left" accent={['raising']} maxWidth={tall ? 900 : 820} />
+          <Caption text={'It remembers what\nyou wanted to raise.'} at={cap1[0]} until={cap1[1]} variant="line" align="left" accent={['raise']} maxWidth={tall ? 900 : 820} />
         </div>
         <div style={capStyle}>
           <Caption text={'Notes, written.\nYou decide what’s next.'} at={cap2[0]} until={cap2[1]} variant="line" align="left" maxWidth={tall ? 900 : 820} />
@@ -383,6 +406,9 @@ export const Thursday: React.FC<SceneProps> = ({ spec }) => {
     </Backdrop>
   )
 }
+
+/** Where to draw a capture (its x, y) so the card in it is centred on `cx` with its top at `top`, at scale `k`. */
+const put = (body: Rect, { cx, top, k }: { cx: number; top: number; k: number }) => ({ x: cx - (body.x + body.w / 2) * k, y: top - body.y * k, k })
 
 /** Ease-out that starts moving (for a slow push straight after a lift). */
 const easeOutSoft = (u: number) => u * (2 - u) * 0.85 + u * 0.15
@@ -429,6 +455,10 @@ function pose(
  * draft opens under Ana's email by a focus pull: the window goes soft, the
  * finished turn gives way to the drafted capture only while both are out of
  * focus (no ghosted text over text), then it sharpens on the open draft.
+ *
+ * Where the camera is out far enough to hold her email and the box Sam types
+ * in, a sliver of the list of messages comes in at the left. It is covered in
+ * the pane's own dark, rather than end in lines cut through.
  */
 const Mail: React.FC<{
   layers: Array<{ source: { still: string } | { seq: Seq }; from?: number; to?: number; fade?: number }>
@@ -444,6 +474,10 @@ const Mail: React.FC<{
   const soft = f < openAt + half ? prog(f, openAt, half, glide) : 1 - prog(f, openAt + half, openDur - half, glide)
   const cross = prog(f, openAt + half - 1, 3, (u) => u)
   const blur = (1 - xf) * 10 + soft * 12
+  const strip = mapPoint({ x: MAIL.paneX, y: 0 }, camAt(f, cam, 2880, 1800, w, h), 2880, w, h).x
+  const shade = strip > 1 && (
+    <div style={{ position: 'absolute', left: -2, top: 0, width: strip, height: '100%', background: 'rgb(24,25,51)' }} />
+  )
   return (
     <div
       style={{
@@ -454,7 +488,11 @@ const Mail: React.FC<{
         transform: xf < 1 ? `scale(${0.975 + 0.025 * xf})` : undefined,
       }}
     >
-      {cross < 1 && <AppWindow layers={layers} w={w} h={h} cam={cam} />}
+      {cross < 1 && (
+        <AppWindow layers={layers} w={w} h={h} cam={cam}>
+          {shade}
+        </AppWindow>
+      )}
       {cross > 0 && (
         <AppWindow
           layers={[{ source: { still: DRAFTED } }]}
@@ -463,7 +501,9 @@ const Mail: React.FC<{
           cam={cam}
           chrome={cross >= 1}
           style={{ position: 'absolute', left: 0, top: 0, opacity: cross }}
-        />
+        >
+          {shade}
+        </AppWindow>
       )}
     </div>
   )

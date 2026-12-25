@@ -3,8 +3,8 @@
 // "read-along" spotlight, and a soft ring for the block landing.
 //
 // (AppWindow gives every layer the same imgW/imgH and one camera; this scene
-// moves from 2880-wide brief captures to 3840x2160 calendar frames inside one
-// window, so it composes the same pieces from lib/camera itself.)
+// moves from a tall capture of the brief to 3840x2160 calendar frames inside
+// one window, so it composes the same pieces from lib/camera itself.)
 
 import React from 'react'
 import { Img, interpolate, staticFile } from 'remotion'

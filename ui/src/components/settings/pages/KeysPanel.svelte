@@ -107,7 +107,8 @@
 
   /** What the (i) adds, by desktop. */
   function writingInfo(w: WritingSettings): string {
-    const what = 'Improve, correct or shorten selected text. Each use is saved in your vault.'
+    const what =
+      'Improve, correct or shorten selected text, or have Jatayu carry out an instruction you wrote. Each use is saved in your vault.'
     switch (w.platform) {
       case 'wayland':
         return `${what} Your computer asks once for the shortcut and once to allow pasting.`

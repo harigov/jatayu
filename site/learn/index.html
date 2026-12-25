@@ -1,0 +1,997 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Learn Jatayu, two minutes at a time</title>
+  <meta name="description" content="Short videos that teach one part of Jatayu each: mail, planning, files, meetings, voice and more. Two minutes a video, with chapters and a transcript.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131318" media="(prefers-color-scheme: dark)">
+
+  <!-- What stands between two learn: marks below is written by
+       _build/learn.mjs, from the videos themselves. The rest is by hand. -->
+
+  <!-- Made absolute by .github/workflows/pages.yml at deploy time. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Jatayu">
+  <meta property="og:title" content="Learn Jatayu, two minutes at a time">
+  <meta property="og:description" content="Short videos that teach one part of Jatayu each: mail, planning, files, meetings, voice and more.">
+  <meta property="og:url" content="./">
+  <meta property="og:image" content="../assets/og-learn.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Jatayu icon and name over the words: Learn it two minutes at a time. Below them, the symbols of its thirteen apps in their own colors.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Learn Jatayu, two minutes at a time">
+  <meta name="twitter:description" content="Short videos that teach one part of Jatayu each.">
+  <meta name="twitter:image" content="../assets/og-learn.png">
+  <meta name="twitter:image:alt" content="The Jatayu icon and name over the words: Learn it two minutes at a time. Below them, the symbols of its thirteen apps in their own colors.">
+
+  <link rel="canonical" href="./">
+  <link rel="icon" href="../favicon.ico" sizes="32x32">
+  <link rel="icon" href="../assets/brand/tile.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+  <link rel="manifest" href="../site.webmanifest">
+
+  <link rel="preload" href="../assets/fonts/inter-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <!-- Without JavaScript the rows below link straight to the files, and
+       every chapter list and transcript stands under them. -->
+  <noscript><style>
+    .learn .wrap { display: flex; flex-direction: column; padding-bottom: 96px; }
+    .videos { padding-bottom: 40px; }
+    .watch { display: contents; }
+    .watch .stage { margin-top: 28px; }
+    .lesson { order: 2; }
+    .lesson, .lesson.on { display: grid; margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--line); grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+    .lesson-do { display: none; }
+    @media (max-width: 859px) { .lesson, .lesson.on { display: block; padding-inline: 0; } }
+  </style></noscript>
+  <script src="../assets/js/site.js" defer></script>
+  <script src="../assets/js/learn.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="bar" data-bar>
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/brand/tile.svg" width="28" height="28" alt="">Jatayu</a>
+      <nav aria-label="Site">
+        <ul>
+          <li class="wide"><a href="../#apps">Apps</a></li>
+          <li><a href="./" aria-current="page">Learn</a></li>
+          <li class="wide"><a href="../#privacy">Privacy</a></li>
+        </ul>
+      </nav>
+      <a class="btn" href="../#get">Download</a>
+    </div>
+  </header>
+
+  <!-- learn:symbols -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="s-compass" viewBox="0 0 24 24"><mask id="s-compass-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><circle cx="12" cy="12" r="1.3"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="9.5"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-compass-cut)"><path d="M16.6 7.4 13.7 13.7 7.4 16.6 10.3 10.3Z"/></g></symbol>
+    <symbol id="s-send" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M22 2 10.2 13.4l3.3 7.9Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M22 2 2.3 10.3l7.9 3.1Z"/></g></symbol>
+    <symbol id="s-mail" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="2.5" y="4.5" width="19" height="15" rx="3.2"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M3.1 6.4A3.2 3.2 0 0 1 5.7 4.5h12.6a3.2 3.2 0 0 1 2.6 1.9L12 13.2Z"/></g></symbol>
+    <symbol id="s-check" viewBox="0 0 24 24"><mask id="s-check-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="m8.4 12.2 2.5 2.5 4.8-5"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="10.5"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-check-cut)"><circle cx="12" cy="12" r="8"/></g></symbol>
+    <symbol id="s-target" viewBox="0 0 24 24"><mask id="s-target-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><circle cx="12" cy="12" r="3.5"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="9.5"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-target-cut)"><circle cx="12" cy="12" r="6.2"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><circle cx="12" cy="12" r="1.7"/></g></symbol>
+    <symbol id="s-note" viewBox="0 0 24 24"><mask id="s-note-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><rect x="6.8" y="10" width="8" height="1.7" rx=".85"/><rect x="6.8" y="13.6" width="8" height="1.7" rx=".85"/><rect x="6.8" y="17.2" width="5" height="1.7" rx=".85"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="7" y="2" width="13" height="16" rx="2.6"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-note-cut)"><rect x="4" y="5" width="13.5" height="17" rx="2.6"/></g></symbol>
+    <symbol id="s-folder" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3h4.2a2.5 2.5 0 0 1 1.9.9L12 5.5h7.5A2.5 2.5 0 0 1 22 8v2H2Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M2 9.5A2.5 2.5 0 0 1 4.5 7h15A2.5 2.5 0 0 1 22 9.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 18.5Z"/></g></symbol>
+    <symbol id="s-rss" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M3.5 3a17.5 17.5 0 0 1 17.5 17.5H3.5Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><circle cx="6.4" cy="17.6" r="2.4"/><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M4.5 10.6a8.9 8.9 0 0 1 8.9 8.9"/></g></symbol>
+    <symbol id="s-heart-pulse" viewBox="0 0 24 24"><mask id="s-heart-pulse-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="stroke-width:1.9" d="M5.5 12.4h3.6l1.3-2.1 2.2 5 2.3-7.2 1.5 4.3h2.6"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-heart-pulse-cut)"><path d="M12 21.5 4.6 14.2C2.9 12.6 2 10.9 2 8.9 2 5.9 4.3 3.5 7.3 3.5c1.8 0 3.3.9 4.7 2.6 1.4-1.7 2.9-2.6 4.7-2.6 3 0 5.3 2.4 5.3 5.4 0 2-.9 3.7-2.6 5.3Z"/></g></symbol>
+    <symbol id="s-hourglass" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M7 4.4h10v2.2c0 1.7-.9 2.9-2.4 3.9L12 12.3l-2.6-1.8C7.9 9.5 7 8.3 7 6.6Z"/><path d="M7 19.6h10v-2.2c0-1.7-.9-2.9-2.4-3.9L12 11.7l-2.6 1.8C7.9 14.5 7 15.7 7 17.4Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><rect x="4.5" y="2" width="15" height="2.6" rx="1.3"/><rect x="4.5" y="19.4" width="15" height="2.6" rx="1.3"/><path d="M8.6 19.4c.4-1.8 1.7-3 3.4-3s3 1.2 3.4 3Z"/><path d="M9 6.6h6c-.5 1.1-1.5 1.9-3 2.8-1.5-.9-2.5-1.7-3-2.8Z"/></g></symbol>
+    <symbol id="s-wing" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M16.79 3.36L15.90 3.64L15.14 3.97L14.20 4.50L13.26 5.18L12.75 5.62L12.11 6.30L11.49 7.10L10.91 8.05L10.42 9.16L10.14 10.02L9.95 10.88L9.83 11.99L9.83 12.96L9.96 14.11L10.21 15.17L10.49 15.98L10.87 16.82L11.39 17.70L11.90 18.40L12.31 18.87L12.35 17L12.52 15.19L12.82 13.39L13.27 11.61L13.60 10.56L13.96 9.58L14.36 8.62L14.83 7.63L15.39 6.58L15.86 5.78L16.48 4.82L17.16 3.85L17.19 3.67L17.12 3.50L16.98 3.39L16.79 3.36Z"/><path d="M12.66 4.35L12.48 4.41L12.05 4.68L11.20 5.34L10.52 6.03L9.88 6.84L9.36 7.69L8.92 8.65L8.66 9.46L8.43 10.56L8.36 11.40L8.40 12.52L8.55 13.47L8.85 14.55L9.17 15.32L9.59 16.11L10.29 17.09L10.94 17.81L11.58 18.36L12.05 18.71L12.31 18.86L11.91 17.27L11.64 15.67L11.48 14.11L11.44 12.43L11.49 11.34L11.58 10.44L11.72 9.37L11.91 8.38L12.13 7.45L12.39 6.50L13 4.76L13 4.60L12.93 4.47L12.80 4.38L12.66 4.35Z"/><path d="M9.25 6.19L9.11 6.24L8.98 6.36L8.28 7.25L7.82 8.01L7.39 8.98L7.13 9.86L6.98 10.82L6.94 11.39L6.95 11.97L7.05 12.90L7.29 13.87L7.56 14.59L7.99 15.45L8.50 16.21L9.16 16.98L9.71 17.47L10.40 17.98L11.18 18.43L11.81 18.71L12.31 18.87L11.59 17.58L10.98 16.26L10.45 14.84L10.04 13.39L9.70 11.65L9.51 9.88L9.49 8.30L9.61 6.47L9.57 6.35L9.49 6.26L9.38 6.20L9.25 6.19Z"/><path d="M6.75 8.58L6.62 8.64L6.51 8.77L6.20 9.44L5.94 10.22L5.75 11.17L5.71 11.72L5.74 12.67L5.86 13.45L6.03 14.10L6.32 14.85L6.62 15.44L6.96 15.96L7.42 16.55L8.06 17.19L8.54 17.57L9.13 17.96L9.78 18.29L10.23 18.48L11.01 18.71L11.66 18.83L12.30 18.88L11.35 17.88L10.47 16.83L9.69 15.70L8.99 14.52L8.28 13.03L7.75 11.60L7.38 10.26L7.08 8.77L6.95 8.62L6.75 8.58Z"/><path d="M5.16 11.24L5.02 11.30L4.96 11.36L4.89 11.52L4.76 12.51L4.76 13.15L4.83 13.81L5.01 14.62L5.23 15.22L5.55 15.87L5.92 16.45L6.27 16.90L6.72 17.37L7.31 17.86L7.74 18.14L8.41 18.49L8.80 18.65L9.59 18.89L10.30 19L11.07 19.04L11.84 18.98L12.30 18.88L11.44 18.37L10.32 17.59L9.51 16.93L9.03 16.49L8.30 15.75L7.50 14.81L6.62 13.58L5.97 12.46L5.44 11.37L5.32 11.26L5.16 11.24Z"/><path d="M4.37 13.92L4.24 13.99L4.19 14.05L4.15 14.29L4.24 14.98L4.39 15.59L4.59 16.15L4.91 16.77L5.26 17.30L5.62 17.73L5.95 18.05L6.55 18.54L6.96 18.79L7.42 19.03L7.80 19.19L8.48 19.39L9.05 19.49L9.59 19.53L10.41 19.48L11.07 19.36L11.71 19.16L12.30 18.88L11.18 18.56L10.12 18.16L9.05 17.65L8.12 17.11L7.34 16.58L6.53 15.95L5.63 15.12L4.61 13.99L4.50 13.93L4.37 13.92Z"/><path d="M4.36 16.42L4.25 16.46L4.17 16.55L4.13 16.65L4.14 16.78L4.32 17.23L4.65 17.85L4.89 18.20L5.23 18.62L5.65 19.01L6.03 19.31L6.54 19.62L7.14 19.90L8.03 20.14L8.60 20.21L9.07 20.22L9.96 20.11L10.58 19.94L11.12 19.71L11.67 19.40L12.08 19.09L12.29 18.89L11.22 18.87L10.30 18.77L9.24 18.58L8.24 18.32L7.43 18.04L6.54 17.65L5.64 17.18L4.54 16.46L4.36 16.42Z"/><path d="M4.90 18.60L4.79 18.65L4.72 18.74L4.70 18.86L4.73 18.97L5.10 19.46L5.42 19.79L5.79 20.10L6.37 20.46L7.18 20.80L7.69 20.92L8.17 20.98L9 20.96L9.83 20.79L10.60 20.47L11.10 20.17L11.58 19.78L12.06 19.25L12.29 18.90L11.41 19.11L10.49 19.27L9.59 19.34L8.63 19.35L7.79 19.28L6.94 19.15L6.03 18.93L5.04 18.61L4.90 18.60Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M21.38 3.50L20.41 3.57L19.18 3.79L18.18 4.08L16.98 4.58L15.88 5.21L14.84 5.98L14.04 6.73L13.31 7.58L12.65 8.54L12.08 9.62L11.60 10.84L11.35 11.81L11.18 12.83L11.11 14.09L11.20 15.33L11.37 16.31L11.60 17.15L11.83 17.81L12.11 18.46L12.32 18.85L12.86 16.96L13.23 15.90L13.65 14.84L14.32 13.38L15.31 11.55L15.99 10.47L16.60 9.59L17.26 8.71L18.05 7.76L18.72 7.01L19.65 6.07L20.74 5.06L21.89 4.10L21.95 3.99L21.97 3.86L21.94 3.74L21.88 3.63L21.69 3.51L21.38 3.50Z"/></g></symbol>
+    <symbol id="s-sun" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><circle cx="12" cy="12" r="4.8"/></g></symbol>
+    <symbol id="s-mic" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M5.5 11a6.5 6.5 0 0 0 13 0"/><rect x="11" y="17" width="2" height="4"/><rect x="8" y="19.8" width="8" height="2" rx="1"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><rect x="8.5" y="2" width="7" height="12.5" rx="3.5"/></g></symbol>
+    <symbol id="s-pencil" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="11" y="19.4" width="10.5" height="2.2" rx="1.1"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M16.4 3.1a2.7 2.7 0 0 1 3.8 3.8L8 19.1l-5 1.4 1.4-5Z"/></g></symbol>
+    <symbol id="s-smartphone" viewBox="0 0 24 24"><mask id="s-smartphone-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><rect x="10" y="17.6" width="4" height="1.8" rx=".9"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-smartphone-cut)"><rect x="5" y="1.5" width="14" height="21" rx="3"/></g></symbol>
+    <symbol id="s-globe" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="9.5"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="stroke-width:1.7" d="M2.8 12h18.4"/><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="stroke-width:1.7" d="M12 2.6c2.6 2.6 3.9 5.7 3.9 9.4s-1.3 6.8-3.9 9.4c-2.6-2.6-3.9-5.7-3.9-9.4S9.4 5.2 12 2.6Z"/></g></symbol>
+    <symbol id="s-clock" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="10"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M12 6.8V12l3.4 2"/></g></symbol>
+  </svg>
+  <!-- /learn:symbols -->
+
+  <main class="learn" id="main">
+    <div class="wrap">
+      <h1 class="h2">Learn it two minutes at a time.</h1>
+      <p class="lead"><!-- learn:count -->Eighteen<!-- /learn:count --> short videos. Each one takes a part of Jatayu and shows the quickest way through it.</p>
+      <p class="small phone-soon">Some show Jatayu on a phone. The phone app isn’t in the app stores yet: for now, you build it <a href="https://github.com/harigov/jatayu/blob/main/docs/mobile.md">from source</a>.</p>
+
+      <div class="watch" data-watch>
+        <!-- learn:stage -->
+        <div class="stage" data-stage style="--hue:264">
+          <div class="cover" aria-hidden="true" data-cover>
+            <svg class="sym" viewBox="0 0 24 24"><use href="#s-compass"/></svg>
+            <strong>Your first day</strong>
+            <span>A few small habits, morning to night.</span>
+          </div>
+          <video controls preload="none" playsinline poster="../assets/learn/first-day.jpg" aria-label="Your first day" data-video>
+            <source src="../assets/learn/first-day.webm" type="video/webm">
+            <source src="../assets/learn/first-day.mp4" type="video/mp4">
+            <track kind="captions" src="../assets/learn/first-day.vtt" srclang="en" label="English">
+          </video>
+          <button class="stage-play" type="button" hidden data-play><span class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg><span data-word>Play</span> <span class="len time" data-length>2:07</span></span></button>
+        </div>
+        <!-- /learn:stage -->
+        <!-- learn:lessons -->
+        <article class="lesson on" id="about-first-day" aria-labelledby="title-first-day" data-lesson="first-day" data-files="../assets/learn/first-day" data-seconds="127" data-said="2 minutes 7 seconds" data-promise="A few small habits, morning to night.">
+          <div class="lesson-words">
+            <noscript><span id="first-day"></span></noscript>
+            <h2 id="title-first-day" tabindex="-1">Your first day</h2>
+            <p class="read">What to do on your first day: get a brief, add a task, ask a question, connect your phone, and write one line at night.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/fast.mp4" data-to="fast">Next: Get around fast</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/first-day.mp4#t=0" data-at="0"><span class="time">0:00</span> Start the day</a></li>
+              <li><a href="../assets/learn/first-day.mp4#t=32.5" data-at="32.5"><span class="time">0:33</span> Catch it while you think of it</a></li>
+              <li><a href="../assets/learn/first-day.mp4#t=43.1" data-at="43.1"><span class="time">0:43</span> Ask about what you see</a></li>
+              <li><a href="../assets/learn/first-day.mp4#t=69.2" data-at="69.2"><span class="time">1:09</span> Find help</a></li>
+              <li><a href="../assets/learn/first-day.mp4#t=76.5" data-at="76.5"><span class="time">1:17</span> Open it on your phone</a></li>
+              <li><a href="../assets/learn/first-day.mp4#t=92.3" data-at="92.3"><span class="time">1:32</span> End the day</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">Start on Home, your day on one page. For a brief today, press Make one now. In a minute or two, you know what matters, who’s waiting, and when you’re free. Read it, or press Listen.</p>
+              <p class="read">What Jatayu suggests waits under Needs you. The check says yes. The cross says no, not now, or never again. Nothing happens until you answer.</p>
+              <p class="read">If Jatayu sorts your mail, the people waiting for you are at the top. Answer them first.</p>
+              <p class="read">When something comes to mind, press Ctrl+K and type it. An at sign gives it a day, a tilde says how long. Then choose Add a task.</p>
+              <p class="read">And when will you do it? Open Calendar, press A, and ask. Jatayu sees what’s on your screen, finds a free hour on Friday, and sets it aside.</p>
+              <p class="read">To answer, Jatayu sends your AI provider the question, what’s on screen, and whatever it knows or looks up. Click this line to leave the screen out. Your mail, tasks and notes are kept in an encrypted vault on your computer.</p>
+              <p class="read">Stuck? The question mark at the top right explains the page you’re on. Many have a short video, like this one.</p>
+              <p class="read">Your phone can open the same vault. In Settings, open Devices, turn on the first switch, and press Add a phone or computer. Scan the code with the Jatayu app. At home, it works while your computer is on.</p>
+              <p class="read">In the evening, open Journal, press T, and write one line.</p>
+              <p class="read">The same bar logs how you feel. On Home, press Ctrl+K, type mood 8/10, then Enter.</p>
+              <p class="read">Tonight, leave Jatayu running and unlocked. Closing the window doesn’t quit it, and your brief is ready in the morning.</p>
+              <p class="read">So today, add one task, ask one question, and connect your phone. Tomorrow starts with your brief.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-fast" aria-labelledby="title-fast" data-lesson="fast" data-files="../assets/learn/fast" data-seconds="127" data-said="2 minutes 7 seconds" data-promise="Reach any app without the mouse.">
+          <div class="lesson-words">
+            <noscript><span id="fast"></span></noscript>
+            <h2 id="title-fast" tabindex="-1">Get around fast</h2>
+            <p class="read">Do things by typing what you want, move between apps with two keys, and learn the few letters that mean the same from app to app.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/first-day.mp4" data-to="first-day" aria-label="Previous: Your first day">Previous</a>
+              <a class="btn" href="../assets/learn/mail.mp4" data-to="mail">Next: Mail</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/fast.mp4#t=0" data-at="0"><span class="time">0:00</span> Start from anywhere</a></li>
+              <li><a href="../assets/learn/fast.mp4#t=10.3" data-at="10.3"><span class="time">0:10</span> Type what you want</a></li>
+              <li><a href="../assets/learn/fast.mp4#t=34.2" data-at="34.2"><span class="time">0:34</span> Go by letter</a></li>
+              <li><a href="../assets/learn/fast.mp4#t=60.1" data-at="60.1"><span class="time">1:00</span> Keys worth learning first</a></li>
+              <li><a href="../assets/learn/fast.mp4#t=95.6" data-at="95.6"><span class="time">1:36</span> Put it together</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">Thoughts turn up while you’re doing something else. In any program, press Ctrl+Shift+Space. Jatayu comes up, ready for you to type.</p>
+              <p class="read">Inside Jatayu, it’s Ctrl+K. Type what you want, and it finds the place. Quiet hours gets you that page of Settings. Dark gets you the themes.</p>
+              <p class="read">The bar keeps things, too. Type mood 7/10, and the arrow keys make it a task, a note, or a question for Jatayu. The first row logs it. Press Enter.</p>
+              <p class="read">To change apps, press G, then a letter. M is Mail. C is Calendar. L is Library. Ctrl+K lists them all.</p>
+              <p class="read">The bar follows the app you’re in. In Library, type a title, go down one row, and Enter puts it on your shelf.</p>
+              <p class="read">In Calendar, type a plan the way you’d say it. Your AI provider finds the day and time.</p>
+              <p class="read">A few keys mean the same from app to app. In a list, J and K go down and up. E means done, so in Mail it archives. While Undo is showing, Z takes it back.</p>
+              <p class="read">In Tasks, E finishes a task, and C starts a new one. Give it a day with @, and minutes with ~.</p>
+              <p class="read">In an app with a list, slash searches it. In Mail, type what you remember: from Ana, has an attachment, newer than 30 days. There’s the sign for the stall.</p>
+              <p class="read">Forgot a key? Point at its button, or press ? for all the keys on this screen. Letters only work when you’re not typing, but Ctrl+K always does.</p>
+              <p class="read">Now, all of it together.</p>
+              <p class="read">So press Ctrl+K and type what you want. G gets you around. Question mark covers the rest.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-mail" aria-labelledby="title-mail" data-lesson="mail" data-files="../assets/learn/mail" data-seconds="125" data-said="2 minutes 5 seconds" data-promise="Answer who’s waiting. Clear the rest.">
+          <div class="lesson-words">
+            <noscript><span id="mail"></span></noscript>
+            <h2 id="title-mail" tabindex="-1">Mail</h2>
+            <p class="read">Find the mail that needs you, reply in seconds, and clear everything else.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/fast.mp4" data-to="fast" aria-label="Previous: Get around fast">Previous</a>
+              <a class="btn" href="../assets/learn/planning.mp4" data-to="planning">Next: Plan your work</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/mail.mp4#t=0" data-at="0"><span class="time">0:00</span> See who’s waiting for you</a></li>
+              <li><a href="../assets/learn/mail.mp4#t=24.5" data-at="24.5"><span class="time">0:25</span> Read less</a></li>
+              <li><a href="../assets/learn/mail.mp4#t=42" data-at="42"><span class="time">0:42</span> Reply in seconds</a></li>
+              <li><a href="../assets/learn/mail.mp4#t=62.3" data-at="62.3"><span class="time">1:02</span> Say it your way</a></li>
+              <li><a href="../assets/learn/mail.mp4#t=81.9" data-at="81.9"><span class="time">1:22</span> Clear the rest</a></li>
+              <li><a href="../assets/learn/mail.mp4#t=104" data-at="104"><span class="time">1:44</span> Keep strangers out</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">Most of your mail doesn’t need you. So Jatayu puts the mail that does at the top. Your turn is the people waiting for your answer. Follow up is the people who never sent you theirs.</p>
+              <p class="read">The tabs sort the rest. Priority is where somebody needs something from you. Newsletters, promotions and notifications each wait in a tab of their own, until you feel like reading them.</p>
+              <p class="read">Here’s a long conversation. Press Y, and Jatayu sums it up: what was decided, what they want, and by when. Or press P to listen over coffee. Sorting, summaries and replies send your mail to your AI provider, once you’ve pressed Allow.</p>
+              <p class="read">When somebody is waiting, Jatayu writes three replies you could send. Point at one to read it. Then click it, or press its number: 1, 2 or 3. It opens as a draft for you to change, and nothing goes out until you press Send.</p>
+              <p class="read">Changed your mind? You have five seconds to undo.</p>
+              <p class="read">Want to say something else? Press Write with Jatayu, and tell it the gist in a few words. It writes the whole reply, the way you usually write.</p>
+              <p class="read">If it isn’t quite right, press Improve. Make it shorter, friendlier or more formal, or only fix the spelling.</p>
+              <p class="read">Now the rest. E archives, H snoozes until a time you pick, and if you slip, Z takes it back.</p>
+              <p class="read">To clear a lot at once, open Quick cleanup. It lists who writes to you the most. Press Never read, pick them, press Unsubscribe, and Jatayu asks them all to stop.</p>
+              <p class="read">And to keep strangers out: in Settings, under Mail, open Screener and turn it on. Mail from new senders waits there, until you allow or block them.</p>
+              <p class="read">So start with Your turn. Let the quick replies do the typing. And let E, H and Z do the tidying.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-planning" aria-labelledby="title-planning" data-lesson="planning" data-files="../assets/learn/planning" data-seconds="125" data-said="2 minutes 5 seconds" data-promise="Know what to do today, and why.">
+          <div class="lesson-words">
+            <noscript><span id="planning"></span></noscript>
+            <h2 id="title-planning" tabindex="-1">Plan your work</h2>
+            <p class="read">Catch a task in one line, give it time on your calendar, and see what the week adds up to.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/mail.mp4" data-to="mail" aria-label="Previous: Mail">Previous</a>
+              <a class="btn" href="../assets/learn/goals.mp4" data-to="goals">Next: Goals that move</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/planning.mp4#t=0" data-at="0"><span class="time">0:00</span> What it’s all for</a></li>
+              <li><a href="../assets/learn/planning.mp4#t=17.4" data-at="17.4"><span class="time">0:17</span> Catch it, make it small</a></li>
+              <li><a href="../assets/learn/planning.mp4#t=48.2" data-at="48.2"><span class="time">0:48</span> On the right day</a></li>
+              <li><a href="../assets/learn/planning.mp4#t=75.4" data-at="75.4"><span class="time">1:15</span> Give it time</a></li>
+              <li><a href="../assets/learn/planning.mp4#t=108.2" data-at="108.2"><span class="time">1:48</span> What it adds up to</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">Twenty-two things to do. Which ones matter today, and do they add up to anything? Start at the top. An area is a part of your life. A goal is something you want in it. A project gets you there, and tasks are the steps.</p>
+              <p class="read">For anything new, press C in Tasks. The gray signs show what one line can hold: a tag, a priority, how long it takes, a day.</p>
+              <p class="read">You don’t have to say where it goes. With an AI provider connected, Jatayu files it where it fits. Wrong one? Open More, take it out, and it stays out.</p>
+              <p class="read">Too big to start? Break it down is in the same menu. Click the steps you want as subtasks.</p>
+              <p class="read">So what’s for today? What’s due, and anything overdue. Three things. The rest can wait.</p>
+              <p class="read">Some dates can’t move, like a printer’s deadline. Check Time-sensitive. Jatayu reminds you from a week ahead, and locks the date.</p>
+              <p class="read">Need to ask somebody first? Press More under the fields, and fill in Raise with. It’ll be in the brief before you meet.</p>
+              <p class="read">A due date says when something’s late, not when you’ll do it. In Calendar, press Ctrl+Shift+B if the side panel’s hidden. Under To schedule are tasks with no time set aside. Click one for the next free time, or drag it where you want. The block is as long as your estimate.</p>
+              <p class="read">Or press A, and ask Jatayu to fit in the rest. Say what to leave free, and “show me first.” When the times look right, say yes, and it books them.</p>
+              <p class="read">On Friday, open the goal. Jatayu has counted the time you booked and the tasks you finished. That’s what the week added up to.</p>
+              <p class="read">Catch it in one line. Give it time. On Friday, look at the goal.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-goals" aria-labelledby="title-goals" data-lesson="goals" data-files="../assets/learn/goals" data-seconds="128" data-said="2 minutes 8 seconds" data-promise="Count it, plan it, find what helps.">
+          <div class="lesson-words">
+            <noscript><span id="goals"></span></noscript>
+            <h2 id="title-goals" tabindex="-1">Goals that move</h2>
+            <p class="read">Give a goal something to count, make a plan with Jatayu at times you’re free, and find out whether a change helps.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/planning.mp4" data-to="planning" aria-label="Previous: Plan your work">Previous</a>
+              <a class="btn" href="../assets/learn/notes-library.mp4" data-to="notes-library">Next: Notes and Library</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/goals.mp4#t=0" data-at="0"><span class="time">0:00</span> Give it something to count</a></li>
+              <li><a href="../assets/learn/goals.mp4#t=28.7" data-at="28.7"><span class="time">0:29</span> Turn it into a plan</a></li>
+              <li><a href="../assets/learn/goals.mp4#t=51.1" data-at="51.1"><span class="time">0:51</span> Choose how much it helps</a></li>
+              <li><a href="../assets/learn/goals.mp4#t=63.2" data-at="63.2"><span class="time">1:03</span> When a week goes wrong</a></li>
+              <li><a href="../assets/learn/goals.mp4#t=83.3" data-at="83.3"><span class="time">1:23</span> Find out what helps</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">You set a goal in January. When did you last touch it? All goals, in Tasks, tells you. Give it something to count.</p>
+              <p class="read">Press Add a target. Hours you log, books you finish, screen time, and workouts in Health count themselves. Say, three runs a week. It’s already found two.</p>
+              <p class="read">A daily target can have a tiny version. Stretch ten minutes, or two on a hard day. Both count.</p>
+              <p class="read">Now open Plan, and press Plan it with Jatayu. It reads your calendar, and asks what got in the way. “My left knee gets sore.”</p>
+              <p class="read">Check the plan, and press Save. The knee’s in it, under Never more than. The runs become tasks, at times you’re free: Saturday’s the market, so the long run’s on Sunday.</p>
+              <p class="read">How much help? Quiet only counts. Nudge plans sessions and suggests changes. Push also moves a missed run without asking. The goal stays yours.</p>
+              <p class="read">You skip Wednesday’s run, and by morning it’s down for tonight. For that, turn on the nightly review in Settings, under Assistant. It sends your day to your AI provider. Activity says why it moved, with an Undo.</p>
+              <p class="read">If the plan’s wrong, press Edit. It asks why, and keeps the old version.</p>
+              <p class="read">Sleeping badly? In Experiments, press Try something. “Does magnesium help my sleep?” Pick a tracker to watch, when to look again, and what’s changing: here, a supplement from Health.</p>
+              <p class="read">Four nights in, it’s too early: it wants a week before, a week after, and a change you’ve kept up.</p>
+              <p class="read">Three weeks in, the nightly review has a verdict. 5.5 out of ten before, 5.7 after: it didn’t help. Keep or Drop: you decide. And that goal from January? You ran on Wednesday.</p>
+              <p class="read">Give one goal something to count. Plan it with Jatayu. Not sure what helps? Try it.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-notes-library" aria-labelledby="title-notes-library" data-lesson="notes-library" data-files="../assets/learn/notes-library" data-seconds="127" data-said="2 minutes 7 seconds" data-promise="Put it down once. Find it again.">
+          <div class="lesson-words">
+            <noscript><span id="notes-library"></span></noscript>
+            <h2 id="title-notes-library" tabindex="-1">Notes and Library</h2>
+            <p class="read">Catch what you hear in a note, keep what you read on a shelf, and get both back when they matter.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/goals.mp4" data-to="goals" aria-label="Previous: Goals that move">Previous</a>
+              <a class="btn" href="../assets/learn/files.mp4" data-to="files">Next: Files</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/notes-library.mp4#t=0" data-at="0"><span class="time">0:00</span> Write it down once</a></li>
+              <li><a href="../assets/learn/notes-library.mp4#t=32" data-at="32"><span class="time">0:32</span> Give the book a shelf</a></li>
+              <li><a href="../assets/learn/notes-library.mp4#t=52" data-at="52"><span class="time">0:52</span> Find it again</a></li>
+              <li><a href="../assets/learn/notes-library.mp4#t=75.4" data-at="75.4"><span class="time">1:15</span> Pick your next book</a></li>
+              <li><a href="../assets/learn/notes-library.mp4#t=95.5" data-at="95.5"><span class="time">1:36</span> Keep up with people</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">What you don’t write down is gone by lunch. In Notes, press C, then Enter, and type. One coffee: two errands and a book.</p>
+              <p class="read">A number sign starts a heading. Square brackets start a checklist. Drop a picture on the note, and it goes in where you were typing.</p>
+              <p class="read">For the errands, press Suggest tasks and tags. Jatayu sends the note to your AI provider, and offers a title and tasks. Only what you click is added.</p>
+              <p class="read">Press G, then L, for Library: a shelf for anything. Type the title, and press Enter. Cover, author and pages come from a public catalog. It gets only the title.</p>
+              <p class="read">On a book you’re reading, E marks it read. Then give it stars, and one honest line.</p>
+              <p class="read">Thursday. The cover’s due, and Ana wanted something changed. Press /, and type a word you remember. Or open the filter: your own notes, meetings, or pages from the web.</p>
+              <p class="read">No word comes to mind? Ask the same box: what did Ana want changed? Pick Ask Jatayu, and it answers from your notes.</p>
+              <p class="read">Press A, and ask what to read next. Jatayu looks at your shelf, your stars, and what you wrote: more boats.</p>
+              <p class="read">Got the book as a file? Put it in Files first. Then press Attach a file, pick it, and press Attach. Read opens it, and keeps your place.</p>
+              <p class="read">Friends get a shelf, too: Contacts. Give each a circle, for how often you’d like to talk. After a call, press Caught up.</p>
+              <p class="read">Then turn on Keep in touch in Settings. Once a night, if you’ve opened a journal to Jatayu, its new entries go to your AI provider. When it’s been too long, Jatayu suggests a task.</p>
+              <p class="read">Write down the next thing you hear. Rate the last book you loved. Give one friend a circle.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-files" aria-labelledby="title-files" data-lesson="files" data-files="../assets/learn/files" data-seconds="123" data-said="2 minutes 3 seconds" data-promise="Ask your files, your books, your recordings.">
+          <div class="lesson-words">
+            <noscript><span id="files"></span></noscript>
+            <h2 id="title-files" tabindex="-1">Files</h2>
+            <p class="read">Search inside documents, photos and recordings, and ask about a book while you read or listen to it.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/notes-library.mp4" data-to="notes-library" aria-label="Previous: Notes and Library">Previous</a>
+              <a class="btn" href="../assets/learn/feed.mp4" data-to="feed">Next: Feed</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/files.mp4#t=0" data-at="0"><span class="time">0:00</span> Find it by what’s inside</a></li>
+              <li><a href="../assets/learn/files.mp4#t=32.7" data-at="32.7"><span class="time">0:33</span> Get the answer and the page</a></li>
+              <li><a href="../assets/learn/files.mp4#t=42.7" data-at="42.7"><span class="time">0:43</span> Read with Jatayu</a></li>
+              <li><a href="../assets/learn/files.mp4#t=62.5" data-at="62.5"><span class="time">1:03</span> Listen with Jatayu</a></li>
+              <li><a href="../assets/learn/files.mp4#t=88.9" data-at="88.9"><span class="time">1:29</span> Choose what it reads</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">You remember what a file said, but not its name. That’s enough. Files is an ordinary folder on your computer.</p>
+              <p class="read">Jatayu reads the documents in it, writes down the recordings and describes the pictures, once each. Click a file, and look under Contents to see what it found.</p>
+              <p class="read">Say you remember a crate. Press slash, type it, and press Enter. It’s in a recording, your manuscript and a photo. Open the recording, click the time, and hear yourself say it.</p>
+              <p class="read">Or press A and ask: how many cover changes does your contract allow? Two rounds. Click the page, and read the line yourself.</p>
+              <p class="read">Books work the same way. Double-click one, and ask while you read. Who’s Mortimer again? Add “no spoilers,” because Jatayu can see the whole book.</p>
+              <p class="read">With the chat still open, select a line, press the microphone and ask out loud. Jatayu knows which one you mean.</p>
+              <p class="read">To listen while you do something else, select the audiobook and press P. Jatayu writes that down, too, but a long book takes a while.</p>
+              <p class="read">Missed something? Press the microphone in the player, and the story waits. “What did Mortimer say about the hound?”</p>
+              <p class="read">Say “that’s all,” and the story goes on. Or type your question, and the answer has the time. Click it to listen again.</p>
+              <p class="read">In Settings, under Files, open Reading to leave out folders, recordings or pictures. Models on your computer keep it all there. A provider gets your recordings, a small copy of each picture and the pages you ask about.</p>
+              <p class="read">For a private file, right-click and choose Encrypt. It moves into your vault, and Jatayu reads it only when you ask.</p>
+              <p class="read">So search for a word you remember. Ask, then click the page. And put a book in the folder tonight.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-feed" aria-labelledby="title-feed" data-lesson="feed" data-files="../assets/learn/feed" data-seconds="128" data-said="2 minutes 8 seconds" data-promise="Follow everything. Read what matters.">
+          <div class="lesson-words">
+            <noscript><span id="feed"></span></noscript>
+            <h2 id="title-feed" tabindex="-1">Feed</h2>
+            <p class="read">Put sites, newsletters and podcasts in one list, teach it what you like, and have the rest made into one short show each morning.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/files.mp4" data-to="files" aria-label="Previous: Files">Previous</a>
+              <a class="btn" href="../assets/learn/health.mp4" data-to="health">Next: Health</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/feed.mp4#t=0" data-at="0"><span class="time">0:00</span> One list for everything</a></li>
+              <li><a href="../assets/learn/feed.mp4#t=29.3" data-at="29.3"><span class="time">0:29</span> The best first</a></li>
+              <li><a href="../assets/learn/feed.mp4#t=50.7" data-at="50.7"><span class="time">0:51</span> Read, queue or listen</a></li>
+              <li><a href="../assets/learn/feed.mp4#t=71.5" data-at="71.5"><span class="time">1:12</span> Ask a podcast a question</a></li>
+              <li><a href="../assets/learn/feed.mp4#t=94.7" data-at="94.7"><span class="time">1:35</span> Your own show every morning</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">You follow too much, and read almost none of it. Put it all in one list. Press Ctrl+K, paste the address of a site, podcast or YouTube channel, and choose Follow. No address? Browse with the compass.</p>
+              <p class="read">Your newsletters are here already, if Jatayu has your mail. Right-click one, open Source settings, check Keep these out of the inbox, and press Save. New issues are archived, and wait here.</p>
+              <p class="read">Now teach it your taste. In Settings, under Feed, open Recommended, and add topics in your own words. Printmaking: more. Gadgets: avoid. Press Save, and your AI provider ranks each story from its title and opening.</p>
+              <p class="read">There: the right story is on top, and it says why.</p>
+              <p class="read">This one takes eight minutes. Press Y for a summary. H puts it in Up Next for later, S keeps it for good, and P reads it to you.</p>
+              <p class="read">Up Next is one queue for episodes and stories. Drag them into order, and press Play all. Stories are read out loud.</p>
+              <p class="read">To hear one part, click the episode at the top, and pick a topic.</p>
+              <p class="read">Didn’t catch that? Press Ask about this, and talk. The episode waits. “How does she know when to cross? Make a note of it.” Jatayu answers from what was said. Press End, and it plays on.</p>
+              <p class="read">To read it instead, press Show in Feed, then Transcript.</p>
+              <p class="read">Still too much? Get one short show instead. In Settings, under Briefs, turn on Daily podcast. At six each morning, Jatayu writes it from what’s new, and records it.</p>
+              <p class="read">Leave Jatayu running and unlocked overnight. By breakfast, your show is first in Up Next. Fifteen minutes, and you’ve heard the biggest stories.</p>
+              <p class="read">So follow one thing with Ctrl+K. Teach it one topic. And tonight, turn on the daily podcast.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-health" aria-labelledby="title-health" data-lesson="health" data-files="../assets/learn/health" data-seconds="129" data-said="2 minutes 9 seconds" data-promise="Find out why you’re tired.">
+          <div class="lesson-words">
+            <noscript><span id="health"></span></noscript>
+            <h2 id="title-health" tabindex="-1">Health</h2>
+            <p class="read">Put sleep, workouts, food and photos on one page, log a meal by saying it, and ask what’s behind a tired week.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/feed.mp4" data-to="feed" aria-label="Previous: Feed">Previous</a>
+              <a class="btn" href="../assets/learn/screen-time.mp4" data-to="screen-time">Next: Screen time</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/health.mp4#t=0" data-at="0"><span class="time">0:00</span> See how you are</a></li>
+              <li><a href="../assets/learn/health.mp4#t=33.8" data-at="33.8"><span class="time">0:34</span> Train what’s rested</a></li>
+              <li><a href="../assets/learn/health.mp4#t=54.9" data-at="54.9"><span class="time">0:55</span> Say what you ate</a></li>
+              <li><a href="../assets/learn/health.mp4#t=73.1" data-at="73.1"><span class="time">1:13</span> See what changes</a></li>
+              <li><a href="../assets/learn/health.mp4#t=103.7" data-at="103.7"><span class="time">1:44</span> Ask why</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">You wake up tired, and can’t say why. Health puts sleep, workouts and food on one page. Readiness compares today with your last thirty days. It’s a rough guide, not a medical device.</p>
+              <p class="read">It only knows what it’s sent. In Jatayu on your phone, open Settings, then Health, and press Connect.</p>
+              <p class="read">An iPhone’s older data comes in here, and so can some glucose sensors.</p>
+              <p class="read">If two devices count the same steps, the higher one here wins. Move your watch up.</p>
+              <p class="read">What can you train today? In Training, red is tired, and amber is recovering. Click your arm: it’s fresh.</p>
+              <p class="read">Press Start workout, and pick a saved one. You see what you lifted last time. Check off a set, and the rest timer starts. Finish shows your bests, and can save the workout for next time.</p>
+              <p class="read">Food is where most people give up. Press A, and type or say it like you’d tell a friend. Jatayu logs it without asking, even yesterday’s coffee.</p>
+              <p class="read">In Nutrition, press C to start from a photo. The amounts are guesses, marked Estimated, until you check them.</p>
+              <p class="read">Some changes are too slow to see. Once a month, press Add photos. They’re encrypted. They go to your AI provider only when you press Read my photos.</p>
+              <p class="read">Jatayu makes an estimate. Correct it, and save. Growth compares the months, in numbers and pictures.</p>
+              <p class="read">Got a lab report? Drop it on Records, press Add, then Read results. Check each number against the page, and save. Each test gets its own chart.</p>
+              <p class="read">Now, that tired morning. “Why am I so tired this week?” Four short nights, each after a late coffee, like yesterday’s. What Jatayu reads goes to your AI provider. It finds the pattern, but doesn’t diagnose.</p>
+              <p class="read">Today, connect your phone, and say what you ate. Next time you wake up tired, ask why.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-screen-time" aria-labelledby="title-screen-time" data-lesson="screen-time" data-files="../assets/learn/screen-time" data-seconds="128" data-said="2 minutes 8 seconds" data-promise="Find the lost afternoon. Keep the next one.">
+          <div class="lesson-words">
+            <noscript><span id="screen-time"></span></noscript>
+            <h2 id="title-screen-time" tabindex="-1">Screen time</h2>
+            <p class="read">See which apps and websites took your time, close the sites you choose while you work, and set a goal for the rest.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/health.mp4" data-to="health" aria-label="Previous: Health">Previous</a>
+              <a class="btn" href="../assets/learn/assistant.mp4" data-to="assistant">Next: Working with Jatayu</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/screen-time.mp4#t=0" data-at="0"><span class="time">0:00</span> Find the lost hours</a></li>
+              <li><a href="../assets/learn/screen-time.mp4#t=27.1" data-at="27.1"><span class="time">0:27</span> Name it once</a></li>
+              <li><a href="../assets/learn/screen-time.mp4#t=51.2" data-at="51.2"><span class="time">0:51</span> Set a limit</a></li>
+              <li><a href="../assets/learn/screen-time.mp4#t=79.6" data-at="79.6"><span class="time">1:20</span> Know what closes what</a></li>
+              <li><a href="../assets/learn/screen-time.mp4#t=95" data-at="95"><span class="time">1:35</span> Aim for less</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">You sat down after lunch, and now it’s dark. Where did the afternoon go? Screen time counts only what’s in front of you: apps on your computer, websites with the browser extension, and your Android phone once you turn it on there. It stays in your vault.</p>
+              <p class="read">Here’s last week. Click the day you lost to open its Timeline: drawing all morning, then two hours of something else. Mostly, the news.</p>
+              <p class="read">Gray means no category. In Apps &amp; sites, pick one, or type a new one. Then click the name to fix it.</p>
+              <p class="read">If something shouldn’t count, press the eye to ignore it. Do this once, and every chart follows, old days too.</p>
+              <p class="read">Now open Summary, and click News: seven hours last week, a third more than the week before.</p>
+              <p class="read">So set a limit: open Recording settings, then Limits, and add the site. Minutes a day closes it when time is up. Sessions opens it fifteen minutes at a time. Block keeps it closed.</p>
+              <p class="read">Let’s block the news: Monday to Friday, nine to five. Press Add limit.</p>
+              <p class="read">At half past two, you open it out of habit. This page says when it opens again. With Sessions, you’d start one here.</p>
+              <p class="read">The browser extension closes websites. On Android, Focus guard closes apps, once you turn it on and allow what it asks for. iPhone apps can’t be closed yet, and apps on a computer are only counted.</p>
+              <p class="read">Not ready to close something? In Tasks, open All goals, pick one, and add a target: screen time on Social, at most five hours a week. It counts by itself.</p>
+              <p class="read">When a whole day disappears, press A, and ask what took it. Jatayu reads the totals, which go to your AI provider. Window titles never do.</p>
+              <p class="read">Find the day you lost. Give the gray a name. And close one site while you work.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-assistant" aria-labelledby="title-assistant" data-lesson="assistant" data-files="../assets/learn/assistant" data-seconds="128" data-said="2 minutes 8 seconds" data-promise="Small jobs to hand over today.">
+          <div class="lesson-words">
+            <noscript><span id="assistant"></span></noscript>
+            <h2 id="title-assistant" tabindex="-1">Working with Jatayu</h2>
+            <p class="read">Ask about what’s on screen, hand over a whole job, and let Jatayu look things up, keep watch and fill in a form.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/screen-time.mp4" data-to="screen-time" aria-label="Previous: Screen time">Previous</a>
+              <a class="btn" href="../assets/learn/briefs.mp4" data-to="briefs">Next: Briefs</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/assistant.mp4#t=0" data-at="0"><span class="time">0:00</span> Ask about what you see</a></li>
+              <li><a href="../assets/learn/assistant.mp4#t=20.2" data-at="20.2"><span class="time">0:20</span> Hand over the whole job</a></li>
+              <li><a href="../assets/learn/assistant.mp4#t=44.2" data-at="44.2"><span class="time">0:44</span> Let it do the legwork</a></li>
+              <li><a href="../assets/learn/assistant.mp4#t=81.4" data-at="81.4"><span class="time">1:21</span> Let it use a website</a></li>
+              <li><a href="../assets/learn/assistant.mp4#t=102.2" data-at="102.2"><span class="time">1:42</span> You stay in charge</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">A week is full of small jobs. Hand some to Jatayu. Press A in any app to open the chat. This line is what it can see, so you can say “this.”</p>
+              <p class="read">Half a sentence is enough. Thursday morning’s full, so it picks the afternoon, and says what that bumps.</p>
+              <p class="read">Now something bigger. One request can cross your mail, notes, tasks and calendar. You see each step, then one answer.</p>
+              <p class="read">Before anything goes to somebody else, you get a card: who it’s for, and every word. Press Later, and it waits under Needs you. Or press Send. It asks before deleting for good, too.</p>
+              <p class="read">Some questions take real reading. Ask for research, and it works in the background while you do something else. That needs the web turned on.</p>
+              <p class="read">When it’s done, the card says so. So does Settings, under What Jatayu did. Open the note for the comparison, and every source.</p>
+              <p class="read">Waiting for something? Say “tell me when,” and until when. It checks every fifteen minutes while Jatayu is running, and stops after eight hours unless you say longer.</p>
+              <p class="read">When it happens, you get a notification. The details are in the chat, and it stops looking.</p>
+              <p class="read">Some jobs mean clicking through a website. Turn on Let Jatayu use a browser, in Settings. It’s a separate Chrome, signed in to nothing.</p>
+              <p class="read">Then say which site. It lists each page it opens. Before it types, you see the words and where they go. It won’t touch passwords or card numbers.</p>
+              <p class="read">Jatayu starts only what you set up. Turn on the nightly review, and it also goes over your day while you sleep, and leaves suggestions. What it changes is under Changes, with an Undo. In Memory, you can fix what it knows about you.</p>
+              <p class="read">Today, press A and say “this.” Have it look something up. Tell it what you’re waiting for.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-briefs" aria-labelledby="title-briefs" data-lesson="briefs" data-files="../assets/learn/briefs" data-seconds="127" data-said="2 minutes 7 seconds" data-promise="Know what matters before you open anything.">
+          <div class="lesson-words">
+            <noscript><span id="briefs"></span></noscript>
+            <h2 id="title-briefs" tabindex="-1">Briefs</h2>
+            <p class="read">Start the day with one page that says what matters, shape it in your own words, and let Jatayu call you and read it out.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/assistant.mp4" data-to="assistant" aria-label="Previous: Working with Jatayu">Previous</a>
+              <a class="btn" href="../assets/learn/meetings.mp4" data-to="meetings">Next: Meeting notes</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/briefs.mp4#t=0" data-at="0"><span class="time">0:00</span> Know your day in a minute</a></li>
+              <li><a href="../assets/learn/briefs.mp4#t=22.7" data-at="22.7"><span class="time">0:23</span> It suggests, you decide</a></li>
+              <li><a href="../assets/learn/briefs.mp4#t=37.3" data-at="37.3"><span class="time">0:37</span> Make it yours</a></li>
+              <li><a href="../assets/learn/briefs.mp4#t=75.2" data-at="75.2"><span class="time">1:15</span> All through the day</a></li>
+              <li><a href="../assets/learn/briefs.mp4#t=93.8" data-at="93.8"><span class="time">1:34</span> Let it come to you</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">What matters today? Each morning, Jatayu reads your calendar, tasks and mail, and writes one page. The top line says what matters most. Press Read for who you’re meeting, what’s due, and who’s waiting on you.</p>
+              <p class="read">Or press Listen, and hear it while you get dressed. Press the microphone to ask about it, and it waits.</p>
+              <p class="read">The brief changes nothing. Suggestions wait above it, under Needs you. This task has no time set aside, and Wednesday at four is free. Press the check, and it’s on your calendar.</p>
+              <p class="read">To change it, open the brief and press Settings. Each brief has a tab, and a switch to turn it on. Move up what you look for first, uncheck what you never read, and pick a length.</p>
+              <p class="read">The best part is Anything else to include. Ask in your own words. This one looks in your journal, a year back. What it reads goes to your AI provider, unless your model runs on your computer.</p>
+              <p class="read">Press Save, then Make one now, at the top. A minute or two later, it’s on Home, and it ends with your journal, a year ago today.</p>
+              <p class="read">If Jatayu takes your meeting notes, a smaller brief comes up a minute before you meet: who’s coming, what you meant to raise, and what’s open between you.</p>
+              <p class="read">The evening brief says what got done, and what tomorrow needs. The weekly one comes on Sunday. The arrow opens older ones.</p>
+              <p class="read">Got Jatayu on your phone? Under Where it goes, turn on Your phone for a notification. Add Call me with it, press Save, and tomorrow Jatayu rings and reads it out.</p>
+              <p class="read">Briefs are written while your computer’s awake, with Jatayu running and your vault unlocked. So tonight, close the window, but don’t quit or press Lock.</p>
+              <p class="read">Read your brief before your mail. Add a line of your own. Let it call you.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-meetings" aria-labelledby="title-meetings" data-lesson="meetings" data-files="../assets/learn/meetings" data-seconds="127" data-said="2 minutes 7 seconds" data-promise="Listen. Jatayu writes it down.">
+          <div class="lesson-words">
+            <noscript><span id="meetings"></span></noscript>
+            <h2 id="title-meetings" tabindex="-1">Meeting notes</h2>
+            <p class="read">Walk in prepared, listen instead of typing, and find what was said long after the call.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/briefs.mp4" data-to="briefs" aria-label="Previous: Briefs">Previous</a>
+              <a class="btn" href="../assets/learn/voice.mp4" data-to="voice">Next: Voice</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/meetings.mp4#t=0" data-at="0"><span class="time">0:00</span> Go in prepared</a></li>
+              <li><a href="../assets/learn/meetings.mp4#t=26" data-at="26"><span class="time">0:26</span> Listen, don’t type</a></li>
+              <li><a href="../assets/learn/meetings.mp4#t=57.5" data-at="57.5"><span class="time">0:58</span> Read what you agreed</a></li>
+              <li><a href="../assets/learn/meetings.mp4#t=87.5" data-at="87.5"><span class="time">1:28</span> Make the notes yours</a></li>
+              <li><a href="../assets/learn/meetings.mp4#t=106.8" data-at="106.8"><span class="time">1:47</span> Find it later</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">It’s hard to listen and take notes at once. So listen, and let Jatayu take them. First, in Settings, choose a speech model and turn on Take meeting notes.</p>
+              <p class="read">A question for Petra? Make it a task, press More, and add Petra under Raise with.</p>
+              <p class="read">A minute before you meet, a card comes up: who’s coming, what you wanted to ask, and what’s still open between you.</p>
+              <p class="read">Press Join &amp; start recording. No bot joins the call: Jatayu hears your microphone and your computer’s sound. The others can’t see that, so tell them.</p>
+              <p class="read">Use the pencil to write down one line word for word. Missed something? Press the stars, and ask. On a fast computer, the answer comes mid-call.</p>
+              <p class="read">The square stops it. Forget, and it stops once the meeting’s over. To keep nothing, press the clock in the app bar, then Discard.</p>
+              <p class="read">Once it stops, Jatayu writes it up: what was decided, and what you said you’d do. Press the check, and it’s a task.</p>
+              <p class="read">To write this, the transcript went to your AI provider. The sound is deleted. Below, for you only, is how you spoke: pace, pauses, and your share of the talking.</p>
+              <p class="read">When a voice has no name, open the transcript, and press Who is this? With Match voices to names on, Jatayu knows it next time.</p>
+              <p class="read">Every note follows a template. Under each heading, a line says what to write. In Settings, make one for each kind of meeting. Then press Rewrite summary, and choose it.</p>
+              <p class="read">If Jatayu gets a name wrong, add it to Words to spell right.</p>
+              <p class="read">By Friday, the details are gone. Press A and ask: what did Petra say about my copies? Jatayu finds the call, and answers.</p>
+              <p class="read">So save one question for your next call. Then put your notes away, and listen.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-voice" aria-labelledby="title-voice" data-lesson="voice" data-files="../assets/learn/voice" data-seconds="128" data-said="2 minutes 8 seconds" data-promise="Say it. Don’t type it.">
+          <div class="lesson-words">
+            <noscript><span id="voice"></span></noscript>
+            <h2 id="title-voice" tabindex="-1">Voice</h2>
+            <p class="read">Type by talking in any app, ask Jatayu for things out loud, and have the long reads read to you.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/meetings.mp4" data-to="meetings" aria-label="Previous: Meeting notes">Previous</a>
+              <a class="btn" href="../assets/learn/writing.mp4" data-to="writing">Next: Writing help</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/voice.mp4#t=0" data-at="0"><span class="time">0:00</span> Talk instead of typing</a></li>
+              <li><a href="../assets/learn/voice.mp4#t=40.4" data-at="40.4"><span class="time">0:40</span> Ask out loud</a></li>
+              <li><a href="../assets/learn/voice.mp4#t=72.9" data-at="72.9"><span class="time">1:13</span> Say its name</a></li>
+              <li><a href="../assets/learn/voice.mp4#t=84.8" data-at="84.8"><span class="time">1:25</span> Have it read to you</a></li>
+              <li><a href="../assets/learn/voice.mp4#t=102.3" data-at="102.3"><span class="time">1:42</span> What it hears</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">Some messages take longer to type than to say. So say them. In any app, click where you’d type, press Ctrl+Alt+M, and talk.</p>
+              <p class="read">On Windows or a Mac, Jatayu types while you talk, ums and all. So turn off Type while you speak in Settings.</p>
+              <p class="read">Now ramble. Repeat yourself. Change your mind halfway. Stop talking, and it types what you meant.</p>
+              <p class="read">It knows who you’re meeting today. Add other names in Settings, under Words to spell right. If others are talking, record your voice once, and turn on Only listen to my voice.</p>
+              <p class="read">Jatayu can answer, too. Turn on Talk to Jatayu from anywhere, press Ctrl+Alt+A, and ask what’s left today.</p>
+              <p class="read">Heard enough? Talk over it. “Move my four o’clock to five, and tell me who that affects.” Yuki would hear about it, so nothing moves until you click Allow.</p>
+              <p class="read">“And cancel tonight’s run.” That one’s only yours, so your voice is enough. It asks, you say yes, and it’s done. “That’s all” ends it.</p>
+              <p class="read">Brush in your hand? Turn on Call by name, and say, “Jatayu, type I’ll be ten minutes late.” It goes in at your cursor, and waits for you to press Enter.</p>
+              <p class="read">While the ink dries, have something read to you. Press Listen on your brief, or open a message or a story and press P. Skip a sentence, speed it up, or press the microphone to ask about it. It waits. Say “that’s all,” and it goes on.</p>
+              <p class="read">Jatayu hears nothing until you start it. Call by name does listen, on this computer only, and forgets whatever’s said without the name. Choose a speech model on this computer, and your voice never leaves it. Only the words go to your AI provider.</p>
+              <p class="read">So say your next message. Ask what’s left today. And let something long be read to you.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-writing" aria-labelledby="title-writing" data-lesson="writing" data-files="../assets/learn/writing" data-seconds="127" data-said="2 minutes 7 seconds" data-promise="Say what you mean, in any program.">
+          <div class="lesson-words">
+            <noscript><span id="writing"></span></noscript>
+            <h2 id="title-writing" tabindex="-1">Writing help</h2>
+            <p class="read">Select what you wrote in any program and have it improved, or ask for exactly what you want, in your own voice.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/voice.mp4" data-to="voice" aria-label="Previous: Voice">Previous</a>
+              <a class="btn" href="../assets/learn/keyboard.mp4" data-to="keyboard">Next: Your phone’s keyboard</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/writing.mp4#t=0" data-at="0"><span class="time">0:00</span> Fix it where you wrote it</a></li>
+              <li><a href="../assets/learn/writing.mp4#t=31.1" data-at="31.1"><span class="time">0:31</span> Ask for exactly what you want</a></li>
+              <li><a href="../assets/learn/writing.mp4#t=66.7" data-at="66.7"><span class="time">1:07</span> In Mail, give the gist</a></li>
+              <li><a href="../assets/learn/writing.mp4#t=90.6" data-at="90.6"><span class="time">1:31</span> Teach it how you write</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">You know what you mean, and it comes out wrong. Jatayu can fix it, in any program. Select the text, and press Ctrl+Alt+Space.</p>
+              <p class="read">Press 1 to improve it. Your text goes to your AI provider, and a better version is pasted over it. Your computer may ask once to allow that.</p>
+              <p class="read">Liked yours better? Ctrl+Z brings it back, as after any paste. Or try another: 2 only corrects the grammar, 3 makes it concise.</p>
+              <p class="read">The fourth choice is the one to remember. Above your text, write what you want: make this firmer, and ask for a date. Select it all, press the same keys, then 4, Ask Jatayu.</p>
+              <p class="read">Your instruction is gone, and the message does what you asked. Jatayu even looked up the due date, in mail you’ve let it read.</p>
+              <p class="read">An empty page works, too. Type one line about what you need, select it, press the same keys, then 4. The decision came from your mail, the list from your tasks, the review from your calendar.</p>
+              <p class="read">The answer comes by mail. Here, with writing help on, there’s nothing to select. Press R, then Ctrl+G, and type the gist. Jatayu reads the conversation first. Let it see your calendar, and it offers times you’re free.</p>
+              <p class="read">One sentence still off? Select only that, press Improve, and pick Friendlier. Nothing else changes.</p>
+              <p class="read">It sounds like you because Jatayu has read mail you’ve sent. Anything your mail doesn’t show, write in Settings, under Mail writing: first names, short, no apologies. The calendar switch is there, too. Press Save.</p>
+              <p class="read">Jatayu also learns from the replies you send. Read its notes, correct them, or make it forget.</p>
+              <p class="read">So when it comes out wrong, select it, and press Ctrl+Alt+Space. Press 4 to ask in your own words. And tell Jatayu how your mail should sound.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-keyboard" aria-labelledby="title-keyboard" data-lesson="keyboard" data-files="../assets/learn/keyboard" data-seconds="128" data-said="2 minutes 8 seconds" data-promise="Say it, fix it, look it up.">
+          <div class="lesson-words">
+            <noscript><span id="keyboard"></span></noscript>
+            <h2 id="title-keyboard" tabindex="-1">Your phone’s keyboard</h2>
+            <p class="read">Talk instead of typing in any app on your phone, fix what you typed, and put an answer from your calendar into a message.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/writing.mp4" data-to="writing" aria-label="Previous: Writing help">Previous</a>
+              <a class="btn" href="../assets/learn/browser.mp4" data-to="browser">Next: In your browser</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/keyboard.mp4#t=0" data-at="0"><span class="time">0:00</span> Turn it on once</a></li>
+              <li><a href="../assets/learn/keyboard.mp4#t=30.8" data-at="30.8"><span class="time">0:31</span> Talk, don’t type</a></li>
+              <li><a href="../assets/learn/keyboard.mp4#t=50.9" data-at="50.9"><span class="time">0:51</span> Fix what you typed</a></li>
+              <li><a href="../assets/learn/keyboard.mp4#t=61.9" data-at="61.9"><span class="time">1:02</span> Let it look things up</a></li>
+              <li><a href="../assets/learn/keyboard.mp4#t=80" data-at="80"><span class="time">1:20</span> What gets sent</a></li>
+              <li><a href="../assets/learn/keyboard.mp4#t=97.1" data-at="97.1"><span class="time">1:37</span> Swipes and calls</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">Typing on a phone is slow. Jatayu’s keyboard lets you talk instead, in any app. In Jatayu on your phone, tap More, Settings, then Keyboard &amp; voice. Tap Set up keyboard, allow the microphone, then Keyboard settings.</p>
+              <p class="read">Turn it on. Android warns about any new keyboard: tap OK twice. An iPhone needs Allow Full Access, too. Then, in any app, tap the globe to switch.</p>
+              <p class="read">Marcus wants an answer. Tap the microphone, and talk. Ums, repeats, a change of mind: leave them in. Tap again, and the clean version takes their place.</p>
+              <p class="read">Jatayu can spell the names of the people you keep in touch with. Until you type again, the arrow takes it all back.</p>
+              <p class="read">Can’t talk? Type it badly, and tap Rewrite. You see the better version first, then tap Replace. To fix one sentence, select it first.</p>
+              <p class="read">Now Marcus asks when you’re free. Tap Ask, say “When am I free on Thursday?”, and tap the square.</p>
+              <p class="read">Jatayu checks your calendar, mail and notes. Nothing goes in until you tap Insert. It can’t see the chat, so ask the whole question.</p>
+              <p class="read">What you type isn’t sent. Tap one of these, and your words and the text around them go to your computer, then to the AI model you chose. So keep the computer on, with your vault unlocked.</p>
+              <p class="read">In password fields, the buttons are gone.</p>
+              <p class="read">In Jatayu’s Tasks, swipe right for done, or left to change the date. In Mail, left archives, and all the way left is Trash.</p>
+              <p class="read">Waiting for a reply? Ask Jatayu to call you. It looks for eight hours, or up to a week if you ask. When the reply comes, your phone rings.</p>
+              <p class="read">So turn on the keyboard. Say your next message. Before you go looking, tap Ask.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-browser" aria-labelledby="title-browser" data-lesson="browser" data-files="../assets/learn/browser" data-seconds="124" data-said="2 minutes 4 seconds" data-promise="Save it. Ask it. Skip the form.">
+          <div class="lesson-words">
+            <noscript><span id="browser"></span></noscript>
+            <h2 id="title-browser" tabindex="-1">In your browser</h2>
+            <p class="read">Save an article with three keys, ask a page where the catch is, and let Jatayu fill in the form while you watch.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/keyboard.mp4" data-to="keyboard" aria-label="Previous: Your phone’s keyboard">Previous</a>
+              <a class="btn" href="../assets/learn/routines.mp4" data-to="routines">Next: Routines</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/browser.mp4#t=0" data-at="0"><span class="time">0:00</span> Save it for later</a></li>
+              <li><a href="../assets/learn/browser.mp4#t=27.4" data-at="27.4"><span class="time">0:27</span> Connect your browser</a></li>
+              <li><a href="../assets/learn/browser.mp4#t=49.9" data-at="49.9"><span class="time">0:50</span> Ask the page</a></li>
+              <li><a href="../assets/learn/browser.mp4#t=74.6" data-at="74.6"><span class="time">1:15</span> Leave the form to Jatayu</a></li>
+              <li><a href="../assets/learn/browser.mp4#t=102.6" data-at="102.6"><span class="time">1:43</span> Watch the clock</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">You find a good article, and no time to read it. Press Alt, Shift and L. The link goes on your Articles shelf, in the Library.</p>
+              <p class="read">But links break. Press Alt, Shift and N to keep the article itself as a note, without the ads and the pop-ups.</p>
+              <p class="read">Only want one paragraph? Select it first, then press the same keys. The note keeps that much, and a link back to the page.</p>
+              <p class="read">These keys come with the browser extension. In Settings, open Connections, then Browser. Press Get the extension, and follow the steps. Turn on Ask Jatayu about pages, press Connect a browser, and copy the code. Click Jatayu in the toolbar, then Options, and paste it there.</p>
+              <p class="read">Some pages hide things. Press Alt, Shift and J, and Jatayu opens beside the page. Ask what this costs for two, and it finds the fee in the small print.</p>
+              <p class="read">It can read your notes and mail, too. Ask if there’s a catch, and it checks the page against the paragraph you saved. Nothing on the page goes to your AI provider until you press Send.</p>
+              <p class="read">Want to go? With Act on, Jatayu can click and type for you. Say what you want, and it finds the form while you watch.</p>
+              <p class="read">Ana’s birthday is in your calendar, so it knows the day. Anything you didn’t write yourself, it shows you first. Check it, then press Fill it in.</p>
+              <p class="read">Before it sends, buys or books anything, it stops and asks. Every time. It never types a password or a card number.</p>
+              <p class="read">The same extension counts your time on each website, and can hold you to fifteen minutes at a time. Set that limit in Settings, under Screen time.</p>
+              <p class="read">So save what you can’t read yet. Ask a page for the catch. And when there’s a form, let Jatayu fill it in.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-routines" aria-labelledby="title-routines" data-lesson="routines" data-files="../assets/learn/routines" data-seconds="123" data-said="2 minutes 3 seconds" data-promise="Say it once. It happens every week.">
+          <div class="lesson-words">
+            <noscript><span id="routines"></span></noscript>
+            <h2 id="title-routines" tabindex="-1">Routines</h2>
+            <p class="read">Hand a weekly job to Jatayu in one sentence, try it before you trust it, and know what it does while you’re away.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/browser.mp4" data-to="browser" aria-label="Previous: In your browser">Previous</a>
+              <a class="btn" href="../assets/film/jatayu-film.mp4" data-to="film">Next: The launch film</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+          <div class="chapters">
+            <h3>Chapters</h3>
+            <ol>
+              <li><a href="../assets/learn/routines.mp4#t=0" data-at="0"><span class="time">0:00</span> Say it once</a></li>
+              <li><a href="../assets/learn/routines.mp4#t=17.1" data-at="17.1"><span class="time">0:17</span> Try it before Friday</a></li>
+              <li><a href="../assets/learn/routines.mp4#t=42.4" data-at="42.4"><span class="time">0:42</span> Hand over the awkward one</a></li>
+              <li><a href="../assets/learn/routines.mp4#t=63.5" data-at="63.5"><span class="time">1:04</span> While you’re away</a></li>
+              <li><a href="../assets/learn/routines.mp4#t=101.5" data-at="101.5"><span class="time">1:42</span> Three to start with</a></li>
+            </ol>
+          </div>
+          <details class="fold">
+            <summary>Transcript</summary>
+            <div class="in">
+              <p class="read">Some jobs come back every week. Hand one over, once. In a chat, say what you want, and when.</p>
+              <p class="read">Now it’s a routine, with a name and a time. Find it in the Assistant app, under Routines, and press Edit to change it.</p>
+              <p class="read">Don’t wait for Friday. Press Run now, and give it a minute. Under History, See steps shows everything it did.</p>
+              <p class="read">Not quite right? Say so below. This run has read your mail, so Jatayu shows you the change first. Press Save, and it sticks.</p>
+              <p class="read">Here’s the note. One thing slipped, the one nobody likes: asking to be paid.</p>
+              <p class="read">So give that its own routine. Press Ctrl+K, type new routine, and pick it. Say what to look for, and what you want back. Then pick a time and a day.</p>
+              <p class="read">Each result is saved under What Jatayu did. It can come to you too: as a notification, a call, or an email.</p>
+              <p class="read">With nobody watching, it never sends mail without your yes. It leaves a draft. Turn on Ask me when it needs me, and press Save.</p>
+              <p class="read">Monday at nine, your phone asks: friendly, or firm? Tap one. A minute later, the reminder’s in your mail. Read it, and press Send.</p>
+              <p class="read">Routines need Jatayu running and your vault unlocked. Keep it in the tray, and you can close the window. The Lock button stops them. Ctrl+L only covers the screen.</p>
+              <p class="read">Computer asleep? A run over an hour late is skipped, and you’re told why.</p>
+              <p class="read">Three worth having. On Monday, who hasn’t paid you. On weekday mornings, your Feed in five lines. And on Sunday evening, what next week needs.</p>
+              <p class="read">Say one weekly job in a chat. Press Run now, and read the steps. Then keep Jatayu in the tray.</p>
+            </div>
+          </details>
+        </article>
+        <article class="lesson" id="about-film" aria-labelledby="title-film" data-lesson="film" data-files="../assets/film/jatayu-film" data-poster="../assets/film/poster.jpg" data-seconds="165" data-said="2 minutes 45 seconds" data-promise="A week with Sam, an illustrator in Lisbon.">
+          <div class="lesson-words">
+            <noscript><span id="film"></span></noscript>
+            <h2 id="title-film" tabindex="-1">The launch film</h2>
+            <p class="read">Jatayu plans their week, talks through a podcast and a novel, takes meeting notes, drafts a reply to a client, and reads proposals in their files before calling them on a walk.</p>
+            <p class="lesson-do">
+              <a class="btn" href="../assets/learn/routines.mp4" data-to="routines" aria-label="Previous: Routines">Previous</a>
+              <button class="btn bare" type="button" aria-pressed="false" hidden data-captions>Captions</button>
+              <button class="btn bare" type="button" hidden data-copy><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Copy link</span></button>
+            </p>
+          </div>
+        </article>
+        <!-- /learn:lessons -->
+        <p class="sr" role="status" data-say></p>
+      </div>
+
+      <div class="videos" data-videos>
+        <!-- learn:videos -->
+        <section class="group" aria-labelledby="group-1">
+          <div>
+            <h2 class="h3" id="group-1">Start here</h2>
+            <p class="small">2 videos, 4 minutes</p>
+          </div>
+          <ul class="shelf" role="list">
+            <li><a href="../assets/learn/first-day.mp4" style="--hue:264" data-to="first-day">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-compass"/></svg>
+              <div><h3>Your first day</h3><p>A few small habits, morning to night.</p></div>
+              <time class="time" datetime="PT2M7S" aria-label="2 minutes 7 seconds">2:07</time>
+            </a></li>
+            <li><a href="../assets/learn/fast.mp4" style="--hue:264" data-to="fast">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-send"/></svg>
+              <div><h3>Get around fast</h3><p>Reach any app without the mouse.</p></div>
+              <time class="time" datetime="PT2M7S" aria-label="2 minutes 7 seconds">2:07</time>
+            </a></li>
+          </ul>
+        </section>
+        <section class="group" aria-labelledby="group-2">
+          <div>
+            <h2 class="h3" id="group-2">Apps</h2>
+            <p class="small">8 videos, 17 minutes</p>
+          </div>
+          <ul class="shelf" role="list">
+            <li><a href="../assets/learn/mail.mp4" style="--hue:244" data-to="mail">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-mail"/></svg>
+              <div><h3>Mail</h3><p>Answer who’s waiting. Clear the rest.</p></div>
+              <time class="time" datetime="PT2M5S" aria-label="2 minutes 5 seconds">2:05</time>
+            </a></li>
+            <li><a href="../assets/learn/planning.mp4" style="--hue:148" data-to="planning">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-check"/></svg>
+              <div><h3>Plan your work</h3><p>Know what to do today, and why.</p></div>
+              <time class="time" datetime="PT2M5S" aria-label="2 minutes 5 seconds">2:05</time>
+            </a></li>
+            <li><a href="../assets/learn/goals.mp4" style="--hue:10" data-to="goals">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-target"/></svg>
+              <div><h3>Goals that move</h3><p>Count it, plan it, find what helps.</p></div>
+              <time class="time" datetime="PT2M8S" aria-label="2 minutes 8 seconds">2:08</time>
+            </a></li>
+            <li><a href="../assets/learn/notes-library.mp4" style="--hue:220" data-to="notes-library">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-note"/></svg>
+              <div><h3>Notes and Library</h3><p>Put it down once. Find it again.</p></div>
+              <time class="time" datetime="PT2M7S" aria-label="2 minutes 7 seconds">2:07</time>
+            </a></li>
+            <li><a href="../assets/learn/files.mp4" style="--hue:128" data-to="files">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-folder"/></svg>
+              <div><h3>Files</h3><p>Ask your files, your books, your recordings.</p></div>
+              <time class="time" datetime="PT2M3S" aria-label="2 minutes 3 seconds">2:03</time>
+            </a></li>
+            <li><a href="../assets/learn/feed.mp4" style="--hue:328" data-to="feed">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-rss"/></svg>
+              <div><h3>Feed</h3><p>Follow everything. Read what matters.</p></div>
+              <time class="time" datetime="PT2M8S" aria-label="2 minutes 8 seconds">2:08</time>
+            </a></li>
+            <li><a href="../assets/learn/health.mp4" style="--hue:10" data-to="health">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-heart-pulse"/></svg>
+              <div><h3>Health</h3><p>Find out why you’re tired.</p></div>
+              <time class="time" datetime="PT2M9S" aria-label="2 minutes 9 seconds">2:09</time>
+            </a></li>
+            <li><a href="../assets/learn/screen-time.mp4" style="--hue:196" data-to="screen-time">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-hourglass"/></svg>
+              <div><h3>Screen time</h3><p>Find the lost afternoon. Keep the next one.</p></div>
+              <time class="time" datetime="PT2M8S" aria-label="2 minutes 8 seconds">2:08</time>
+            </a></li>
+          </ul>
+        </section>
+        <section class="group" aria-labelledby="group-3">
+          <div>
+            <h2 class="h3" id="group-3">What Jatayu does for you</h2>
+            <p class="small">8 videos, 17 minutes</p>
+          </div>
+          <ul class="shelf" role="list">
+            <li><a href="../assets/learn/assistant.mp4" style="--hue:282" data-to="assistant">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-wing"/></svg>
+              <div><h3>Working with Jatayu</h3><p>Small jobs to hand over today.</p></div>
+              <time class="time" datetime="PT2M8S" aria-label="2 minutes 8 seconds">2:08</time>
+            </a></li>
+            <li><a href="../assets/learn/briefs.mp4" style="--hue:264" data-to="briefs">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-sun"/></svg>
+              <div><h3>Briefs</h3><p>Know what matters before you open anything.</p></div>
+              <time class="time" datetime="PT2M7S" aria-label="2 minutes 7 seconds">2:07</time>
+            </a></li>
+            <li><a href="../assets/learn/meetings.mp4" style="--hue:343" data-to="meetings">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-mic"/></svg>
+              <div><h3>Meeting notes</h3><p>Listen. Jatayu writes it down.</p></div>
+              <time class="time" datetime="PT2M7S" aria-label="2 minutes 7 seconds">2:07</time>
+            </a></li>
+            <li><a href="../assets/learn/voice.mp4" style="--hue:282" data-to="voice">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-mic"/></svg>
+              <div><h3>Voice</h3><p>Say it. Don’t type it.</p></div>
+              <time class="time" datetime="PT2M8S" aria-label="2 minutes 8 seconds">2:08</time>
+            </a></li>
+            <li><a href="../assets/learn/writing.mp4" style="--hue:282" data-to="writing">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-pencil"/></svg>
+              <div><h3>Writing help</h3><p>Say what you mean, in any program.</p></div>
+              <time class="time" datetime="PT2M7S" aria-label="2 minutes 7 seconds">2:07</time>
+            </a></li>
+            <li><a href="../assets/learn/keyboard.mp4" style="--hue:282" data-to="keyboard">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-smartphone"/></svg>
+              <div><h3>Your phone’s keyboard</h3><p>Say it, fix it, look it up.</p></div>
+              <time class="time" datetime="PT2M8S" aria-label="2 minutes 8 seconds">2:08</time>
+            </a></li>
+            <li><a href="../assets/learn/browser.mp4" style="--hue:298" data-to="browser">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-globe"/></svg>
+              <div><h3>In your browser</h3><p>Save it. Ask it. Skip the form.</p></div>
+              <time class="time" datetime="PT2M4S" aria-label="2 minutes 4 seconds">2:04</time>
+            </a></li>
+            <li><a href="../assets/learn/routines.mp4" style="--hue:282" data-to="routines">
+              <svg class="sym" viewBox="0 0 24 24" aria-hidden="true"><use href="#s-clock"/></svg>
+              <div><h3>Routines</h3><p>Say it once. It happens every week.</p></div>
+              <time class="time" datetime="PT2M3S" aria-label="2 minutes 3 seconds">2:03</time>
+            </a></li>
+          </ul>
+        </section>
+        <section class="group" aria-labelledby="group-film">
+          <div>
+            <h2 class="h3" id="group-film">The launch film</h2>
+            <p class="small">A week with Sam, an illustrator in Lisbon.</p>
+          </div>
+          <a class="reel" href="../assets/film/jatayu-film.mp4" style="--hue:264" data-to="film" aria-label="The launch film, 2 minutes 45 seconds">
+            <span class="reel-face" data-reel="../assets/film/poster.jpg"><img src="../assets/brand/wing.svg" width="64" height="64" alt=""></span>
+            <span class="btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg><span class="time">2:45</span></span>
+          </a>
+        </section>
+        <!-- /learn:videos -->
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <a class="brand" href="../"><img src="../assets/brand/tile.svg" width="28" height="28" alt="">Jatayu</a>
+      <nav aria-label="Project">
+        <ul>
+          <li><a href="https://github.com/harigov/jatayu">GitHub</a></li>
+          <li><a href="https://github.com/harigov/jatayu/releases">Releases</a></li>
+          <li><a href="https://github.com/harigov/jatayu/blob/main/LICENSE">MIT license</a></li>
+          <li><a href="https://github.com/harigov/jatayu/blob/main/THIRD-PARTY-NOTICES.md">Third-party notices</a></li>
+        </ul>
+      </nav>
+      <p class="small">The people and companies in the videos are made up. This page has no cookies, no analytics and no trackers.</p>
+    </div>
+  </footer>
+</body>
+</html>

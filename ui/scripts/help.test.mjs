@@ -11,13 +11,22 @@ import { load, makeCheck } from './harness.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const {
-  modules: [{ PAGES, pageFor }, { searchHelp, anchorOf }, { APPS }, settings],
+  modules: [
+    { PAGES, pageFor },
+    { searchHelp, anchorOf },
+    { APPS },
+    settings,
+    { VIDEOS, fileOf, videoAfter },
+    { SYMBOLS },
+  ],
   close,
 } = await load([
   '/src/lib/help/pages.ts',
   '/src/lib/help/help.ts',
   '/src/lib/apps.ts',
   '/src/lib/settings/settings-map.ts',
+  '/src/lib/help/videos.ts',
+  '/src/lib/symbols.ts',
 ])
 const { check, ok, finish } = makeCheck()
 
@@ -70,6 +79,24 @@ for (const p of PAGES) {
       settings.SETTINGS_PAGES.some((s) => s.label === name.trim()),
     )
 }
+// The videos: each on a page, each whole, and only ever from the one site the
+// window's policy lets media come from.
+const csp = JSON.parse(readFileSync(join(root, '../crates/jatayu-app/tauri.conf.json'), 'utf8')).app
+  .security.csp['media-src']
+check('no video twice', new Set(VIDEOS.map((v) => v.id)).size, VIDEOS.length)
+for (const v of VIDEOS) {
+  ok(`video ${v.id}: is on a page`, v.help.length > 0 && v.help.every((h) => byId.has(h)))
+  ok(`video ${v.id}: has a symbol and a color`, !!SYMBOLS[v.symbol] && v.app in APPS)
+  ok(`video ${v.id}: says how long`, v.seconds > 30 && v.seconds < 240)
+  ok(`video ${v.id}: starts at its first part`, v.chapters[0]?.at === 0)
+  ok(
+    `video ${v.id}: its parts are in order`,
+    v.chapters.every((c, i) => c.title && c.at < v.seconds && c.at >= (v.chapters[i - 1]?.at ?? 0)),
+  )
+  ok(`video ${v.id}: may be played`, csp.split(' ').includes(new URL(fileOf(v.id, 'mp4')).origin))
+}
+check('the last has none after it', videoAfter(VIDEOS.at(-1).id), undefined)
+
 check('anchors', anchorOf('If you’re stuck, and why'), 'if-youre-stuck-and-why')
 
 // What people ask, in their words, and the page that should be among the first.

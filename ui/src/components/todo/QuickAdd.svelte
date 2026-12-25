@@ -236,8 +236,11 @@
       }
       if (e.key === 'Escape') {
         e.preventDefault()
+        // Emptied first, then left: where nothing closes, the letters are
+        // shortcuts again.
         if (value) value = ''
-        else onclose?.()
+        else if (onclose) onclose()
+        else field?.blur()
       }
     }}
   />

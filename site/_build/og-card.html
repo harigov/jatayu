@@ -1,11 +1,16 @@
 <!doctype html>
 <!--
-  The source of assets/og.png, the 1200x630 card link previews show.
-  Not deployed (the Pages workflow leaves _build/ out). Re-render with:
+  The source of assets/og.png and assets/og-learn.png, the 1200x630 cards link
+  previews show for the home page and for Learn. Not deployed (the Pages
+  workflow leaves _build/ out). Render them again, from the repository, with:
 
-    google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 \
-      --user-data-dir="$(mktemp -d)" --window-size=1200,630 \
-      --screenshot=site/assets/og.png "file://$PWD/site/_build/og-card.html"
+    for card in og og-learn; do
+      google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 \
+        --user-data-dir="$(mktemp -d)" --window-size=1200,630 \
+        --screenshot=site/assets/$card.png "file://$PWD/site/_build/og-card.html#$card"
+    done
+
+  The symbols are put here by _build/learn.mjs, with the ones in the pages.
 -->
 <html lang="en">
 <head>
@@ -17,29 +22,64 @@
   html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
   body {
     position: relative;
-    background:
-      radial-gradient(520px 420px at 270px 315px, rgba(255, 154, 61, 0.26), rgba(255, 154, 61, 0) 70%),
-      radial-gradient(900px 700px at 300px 120px, #2a2f7a 0%, rgba(42, 47, 122, 0) 70%),
-      radial-gradient(700px 500px at 1100px 640px, rgba(155, 47, 110, 0.28), transparent 70%),
-      linear-gradient(160deg, #1b1f5c 0%, #161a4d 45%, #080a26 100%);
-    color: #f5f6ff;
+    box-sizing: border-box;
+    padding: 72px 76px;
+    background: #f6f5f2;
+    color: #1f1d1a;
     font-family: 'Inter Variable', sans-serif;
+    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
   }
-  .icon { position: absolute; left: 70px; top: 115px; width: 400px; height: 400px; }
-  .copy { position: absolute; left: 500px; right: 70px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
-  .name { margin: 0; font: 650 44px/1 'Source Sans 3 Variable', sans-serif; letter-spacing: -0.015em; color: #fff3c4; }
-  h1 { margin: 24px 0 0; font-size: 64px; line-height: 1.04; letter-spacing: -0.04em; font-weight: 720; font-optical-sizing: auto; }
-  .gold { background: linear-gradient(100deg, #fff3c4 0%, #ffd65c 30%, #ffa536 68%, #ff8a3a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .meta { margin: 34px 0 0; font: 500 23px/1.3 'Inter Variable', sans-serif; color: #c4c9ee; letter-spacing: -0.005em; }
+  .name { display: flex; align-items: center; gap: 20px; margin: 0; font-size: 38px; font-weight: 600; line-height: 1; letter-spacing: -0.025em; }
+  .name img { width: 68px; height: 68px; border-radius: 16px; }
+  h1 { margin: 62px 0 0 -1px; font-size: 90px; line-height: 1.04; letter-spacing: -0.042em; font-weight: 600; }
+  .meta { margin: 28px 0 0; font: 400 32px/1.3 'Source Sans 3 Variable', sans-serif; color: #57534c; }
+  .apps { position: absolute; left: 76px; right: 76px; bottom: 70px; display: flex; justify-content: space-between; margin: 0; padding: 0; }
+  .apps svg { width: 46px; height: 46px; color: oklch(0.62 0.125 var(--h)); }
+  .sprite { position: absolute; width: 0; height: 0; }
+  body:not(.learn) .for-learn, body.learn .for-home { display: none; }
 </style>
 </head>
 <body>
-  <img class="icon" src="../assets/brand/icon.svg" alt="">
-  <div class="copy">
-    <p class="name">Jatayu</p>
-    <h1>A private assistant<br><span class="gold">for everything you do.</span></h1>
-    <p class="meta">Free and open source &middot; macOS &middot; Windows &middot; Linux</p>
-  </div>
+  <!-- learn:symbols -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="s-compass" viewBox="0 0 24 24"><mask id="s-compass-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><circle cx="12" cy="12" r="1.3"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="9.5"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-compass-cut)"><path d="M16.6 7.4 13.7 13.7 7.4 16.6 10.3 10.3Z"/></g></symbol>
+    <symbol id="s-mail" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="2.5" y="4.5" width="19" height="15" rx="3.2"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M3.1 6.4A3.2 3.2 0 0 1 5.7 4.5h12.6a3.2 3.2 0 0 1 2.6 1.9L12 13.2Z"/></g></symbol>
+    <symbol id="s-calendar" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="3" y="4" width="18" height="17.5" rx="3.2"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M3 7.2A3.2 3.2 0 0 1 6.2 4h11.6A3.2 3.2 0 0 1 21 7.2V9.6H3Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><text x="12" y="19" text-anchor="middle" font-size="9" font-weight="760" font-family="Inter Variable, Inter, sans-serif">7</text></g></symbol>
+    <symbol id="s-check" viewBox="0 0 24 24"><mask id="s-check-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="m8.4 12.2 2.5 2.5 4.8-5"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><circle cx="12" cy="12" r="10.5"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-check-cut)"><circle cx="12" cy="12" r="8"/></g></symbol>
+    <symbol id="s-note" viewBox="0 0 24 24"><mask id="s-note-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><rect x="6.8" y="10" width="8" height="1.7" rx=".85"/><rect x="6.8" y="13.6" width="8" height="1.7" rx=".85"/><rect x="6.8" y="17.2" width="5" height="1.7" rx=".85"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="7" y="2" width="13" height="16" rx="2.6"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-note-cut)"><rect x="4" y="5" width="13.5" height="17" rx="2.6"/></g></symbol>
+    <symbol id="s-notebook" viewBox="0 0 24 24"><mask id="s-notebook-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><rect x="13.2" y="2" width="1.8" height="20"/><rect x="6.5" y="6.5" width="4.5" height="2.6" rx="1.1"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="15" y="3.5" width="5.5" height="17" rx="2"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-notebook-cut)"><rect x="3.5" y="2" width="15" height="20" rx="3"/></g></symbol>
+    <symbol id="s-book" viewBox="0 0 24 24"><mask id="s-book-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path d="M13 2h4v6.5l-2-1.4-2 1.4Z"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M5 18.5A2.5 2.5 0 0 1 7.5 16H20v6H7.5A2.5 2.5 0 0 1 5 19.5Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-book-cut)"><path d="M5 4A2 2 0 0 1 7 2h12a1 1 0 0 1 1 1v13H7.5A2.5 2.5 0 0 0 5 18.5Z"/></g></symbol>
+    <symbol id="s-rss" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M3.5 3a17.5 17.5 0 0 1 17.5 17.5H3.5Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><circle cx="6.4" cy="17.6" r="2.4"/><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M4.5 10.6a8.9 8.9 0 0 1 8.9 8.9"/></g></symbol>
+    <symbol id="s-folder" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3h4.2a2.5 2.5 0 0 1 1.9.9L12 5.5h7.5A2.5 2.5 0 0 1 22 8v2H2Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><path d="M2 9.5A2.5 2.5 0 0 1 4.5 7h15A2.5 2.5 0 0 1 22 9.5v9a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 18.5Z"/></g></symbol>
+    <symbol id="s-heart-pulse" viewBox="0 0 24 24"><mask id="s-heart-pulse-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="stroke-width:1.9" d="M5.5 12.4h3.6l1.3-2.1 2.2 5 2.3-7.2 1.5 4.3h2.6"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-heart-pulse-cut)"><path d="M12 21.5 4.6 14.2C2.9 12.6 2 10.9 2 8.9 2 5.9 4.3 3.5 7.3 3.5c1.8 0 3.3.9 4.7 2.6 1.4-1.7 2.9-2.6 4.7-2.6 3 0 5.3 2.4 5.3 5.4 0 2-.9 3.7-2.6 5.3Z"/></g></symbol>
+    <symbol id="s-wallet" viewBox="0 0 24 24"><mask id="s-wallet-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><rect x="14.5" y="11.6" width="7" height="4.8" rx="2.4"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="5.5" y="2" width="13" height="8.5" rx="2" transform="rotate(-9 12 6)"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-wallet-cut)"><rect x="2.5" y="6.5" width="19" height="15" rx="3.5"/></g></symbol>
+    <symbol id="s-hourglass" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><path d="M7 4.4h10v2.2c0 1.7-.9 2.9-2.4 3.9L12 12.3l-2.6-1.8C7.9 9.5 7 8.3 7 6.6Z"/><path d="M7 19.6h10v-2.2c0-1.7-.9-2.9-2.4-3.9L12 11.7l-2.6 1.8C7.9 14.5 7 15.7 7 17.4Z"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0"><rect x="4.5" y="2" width="15" height="2.6" rx="1.3"/><rect x="4.5" y="19.4" width="15" height="2.6" rx="1.3"/><path d="M8.6 19.4c.4-1.8 1.7-3 3.4-3s3 1.2 3.4 3Z"/><path d="M9 6.6h6c-.5 1.1-1.5 1.9-3 2.8-1.5-.9-2.5-1.7-3-2.8Z"/></g></symbol>
+    <symbol id="s-flashcards" viewBox="0 0 24 24"><mask id="s-flashcards-cut"><rect width="24" height="24" fill="#fff"/><g fill="#000" stroke="#000" stroke-width="0"><path fill="none" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="stroke-width:1.9" d="M7.6 11.6a2.4 2.4 0 1 1 3.4 2.2c-.7.3-1 .8-1 1.5"/><circle cx="10" cy="18.4" r="1.2"/></g></mask><g fill="currentColor" stroke="currentColor" stroke-width="0" opacity=".38"><rect x="7" y="2" width="15" height="16" rx="3"/></g><g fill="currentColor" stroke="currentColor" stroke-width="0" mask="url(#s-flashcards-cut)"><rect x="2.5" y="6" width="15" height="16" rx="3"/></g></symbol>
+  </svg>
+  <!-- /learn:symbols -->
+  <p class="name"><img src="../assets/brand/tile.svg" alt=""> <span class="for-home">Jatayu</span><span class="for-learn">Jatayu</span></p>
+  <h1 class="for-home">A private assistant<br>for everything you do.</h1>
+  <h1 class="for-learn">Learn it two<br>minutes at a time.</h1>
+  <p class="meta for-home">Free and open source, for macOS, Windows and Linux.</p>
+  <p class="meta for-learn">Short videos on mail, planning, files, meetings, voice and more.</p>
+  <p class="apps">
+    <!-- learn:apps -->
+    <svg viewBox="0 0 24 24" style="--h:264"><use href="#s-compass"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:244"><use href="#s-mail"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:343"><use href="#s-calendar"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:148"><use href="#s-check"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:220"><use href="#s-note"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:313"><use href="#s-notebook"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:298"><use href="#s-book"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:328"><use href="#s-rss"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:128"><use href="#s-folder"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:10"><use href="#s-heart-pulse"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:172"><use href="#s-wallet"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:196"><use href="#s-hourglass"/></svg>
+    <svg viewBox="0 0 24 24" style="--h:160"><use href="#s-flashcards"/></svg>
+    <!-- /learn:apps -->
+  </p>
+  <script>document.body.classList.toggle('learn', location.hash === '#og-learn')</script>
 </body>
 </html>

@@ -1,20 +1,27 @@
-// Roll call (storyboard section 2): seven apps, one real human action each,
-// plus a clean still of each app's best frame. Monday morning, 7 Dec 2026,
+// Roll call (storyboard section 2): one real human action in each app, and a
+// clean still of each app's best frame for the turn (section 3). Monday morning, 7 Dec 2026,
 // in Lisbon, in the Dusk theme, with the world staged by rollcall-stage.mjs
 // (Sam Weatherby's mail, calendar, files, feed, money and screen time; no
 // real brands).
 //
 //   node capture/scenes/rollcall.mjs              every scene
 //   node capture/scenes/rollcall.mjs mail files   just those
+//   node capture/scenes/rollcall.mjs search       one shot of a scene (SCENES, at the end)
+//
+// Podcasts and Health are filmed on the phone (mobile.mjs); here they are the
+// turn's stills. Every number the scenes aim a camera at is a rect in the
+// sidecar, measured on the page as it was filmed.
 //
 // Writes public/shots/roll-*/ and public/shots/rollcall.manifest.json
 // (entries for the scenes run are replaced; the rest are kept).
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { SHOTS, DPR, settle, installHelpers, shot, sequence, rects, done, browser } from '../lib.mjs'
-import { openStaged, closeRoll, OPEN_THREAD, LANTERN, NEWSLETTER } from './rollcall-stage.mjs'
-import { lanternPng, sketches, newsletterHtml } from './rollcall-art.mjs'
+import { SHOTS, settle, shot, sequence, done, browser } from '../lib.mjs'
+import { openStaged, closeRoll, LANTERN, NEWSLETTER } from './rollcall-stage.mjs'
+import { ROLL_BOOK_EDITS } from './media-book.mjs'
+import { WEEK_EVENTS, WEEK_TASKS } from './opening-data.mjs'
+import { lanternPng, loose, sketches, newsletterHtml } from './rollcall-art.mjs'
 
 const MANIFEST = join(SHOTS, 'rollcall.manifest.json')
 const entries = []
@@ -75,11 +82,6 @@ async function box(page, sel) {
 }
 const center = (b, fx = 0.5, fy = 0.5) => ({ x: b.x + b.width * fx, y: b.y + b.height * fy })
 
-async function clickBar(page, label) {
-  await page.locator('nav[aria-label="Apps"] .barbtn', { has: page.locator('.barlabel', { hasText: new RegExp(`^${label}$`) }) }).click()
-  await settle(page, 700)
-}
-
 function fresh(scene, name) {
   const dir = join(SHOTS, scene, name)
   if (existsSync(dir)) rmSync(dir, { recursive: true })
@@ -90,17 +92,14 @@ function fresh(scene, name) {
 async function rollMail() {
   const scene = 'roll-mail'
   const { page, errors, close } = await openStaged({ day: 'monday', section: 'mail' })
-  await installHelpers(page)
-  await settle(page, 1200)
   const list = '.thread-rows'
+  // The rows come some seconds after the page, and the painted card with them.
+  await page.locator(`${list} [data-thread]`).nth(8).waitFor()
+  await page.getByText('Mail at a glance').waitFor()
+  await settle(page, 1500)
   const threadId = await page.evaluate(() => globalThis.__filmOpenThread)
   const row = `[data-thread="${threadId}"]`
-  const marks = { list, row, header: '.pane-title' }
-
-  await shot(page, scene, 'inbox', {
-    marks,
-    note: 'All inboxes, Monday 08:15, before the scroll. Same state as frame 0 of the open sequence.',
-  })
+  const marks = { list, row }
 
   // Scroll a little, then open Marta's note about the sketches.
   fresh(scene, 'open')
@@ -144,11 +143,11 @@ async function rollMail() {
       return { cursor: { ...cur, down: false } }
     },
     {
-      marks: { ...marks, thread: '[data-mail-pane] article.message.open', reply: 'div.actions button.btn:has-text("Reply")' },
-      note: 'Frames 0-7 still; 8-37 the inbox scrolls 240 px by wheel; 39-54 the pointer travels to "The chapter four sketches"; 56 press, 57 release (click), 58+ the thread is open.',
+      marks: { ...marks, thread: '[data-mail-pane] article.message.open', subject: '[data-mail-pane] h1', pane: '[data-mail-pane]:has(article.message)' },
+      note: 'Frames 0-7 still; 8-37 the inbox scrolls 240 px by wheel; 39-54 the pointer travels to "A first look at chapter four"; 56 press, 57 release (click), 58+ the thread is open.',
     },
   )
-  await page.mouse.move(cur.x + 200, cur.y + 400)
+  await page.mouse.move(1180, 860)
   // The list from its top for the still: a section heading, not a cut row.
   await page.evaluate(() => {
     const l = document.querySelector('.thread-rows')
@@ -156,17 +155,62 @@ async function rollMail() {
   })
   await settle(page, 400)
   await shot(page, scene, 'thread', {
-    marks: { thread: '[data-mail-pane] article.message.open', subject: 'h1:has-text("The chapter four sketches")', list },
-    note: "The thread open: Marta Quintela (Tinta Press) on the chapter four sketches. Pointer moved away (no hover).",
+    marks: { thread: '[data-mail-pane] article.message.open', subject: '[data-mail-pane] h1', list },
+    note: "The thread open: Marta Quintela (Tinta Press) on the first of the chapter four sketches. Pointer moved away (no hover).",
   })
-  add({ scene, name: 'inbox', kind: 'still', shows: 'All inboxes on a Monday morning: fictional clients, an editor, family, newsletters', rects: Object.keys(marks), notes: 'Clean list, nothing selected.' })
-  add({ scene, name: 'open', kind: 'sequence', frames: N, shows: 'The inbox scrolls gently, the pointer goes to Marta\'s "The chapter four sketches" and clicks; the thread opens beside the list', rects: [...Object.keys(marks), 'thread', 'reply'], notes: 'Cursor track in index.json (press at frame 56, release 57). Draw a pointer in the film; headless has none.' })
+  add({ scene, name: 'open', kind: 'sequence', frames: N, shows: 'The inbox scrolls gently, the pointer goes to Marta\'s "A first look at chapter four" and clicks; the thread opens beside the list', rects: [...Object.keys(marks), 'thread', 'subject', 'pane'], notes: 'Cursor track in index.json (press at frame 56, release 57). Draw a pointer in the film; headless has none.' })
   add({ scene, name: 'thread', kind: 'still', shows: 'Best frame: the open thread, a warm note from the editor about the harbour spread', rects: ['thread', 'subject', 'list'], notes: 'Push in on the message card.' })
   if (errors.length) caveats.push(`roll-mail page errors: ${errors.join(' | ')}`)
   await close()
 }
 
+/** The turn's one window: Mail as it opens, the assistant beside it with nothing asked yet. */
+async function rollRail() {
+  const scene = 'roll-mail'
+  const { page, errors, close } = await openStaged({
+    day: 'monday',
+    section: 'mail',
+    prefs: { 'jatayu:assistant-open': '1', 'jatayu.sidebar.folded': '["mail"]' },
+  })
+  await page.locator('.thread-rows [data-thread]').nth(8).waitFor()
+  await page.getByText('Mail at a glance').waitFor()
+  await page.evaluate(async () => {
+    const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
+    await agent.startThread()
+    document.activeElement?.blur?.()
+  })
+  const rail = 'aside[aria-label="Jatayu"]'
+  await page.locator(`${rail} .empty .inner`).waitFor()
+  await page.mouse.move(700, 893)
+  // The eaglet first looks down at what Sam is doing; some ten seconds in it
+  // looks up and waves. (Look at the picture: a loaded machine shifts it.)
+  await settle(page, 10_500)
+  const marks = { rail, empty: `${rail} .empty .inner`, lead: `${rail} .empty .blank-lead`, note: `${rail} .empty .blank-note`, composer: `${rail} textarea` }
+  await shot(page, scene, 'rail', { marks, note: 'Mail as it opens on Monday morning, the assistant beside it, a new conversation with nothing asked yet.' })
+  add({ scene, name: 'rail', kind: 'still', shows: 'Mail with the assistant open beside it: "Ask about anything in Jatayu", and what it can read and change', rects: Object.keys(marks), notes: 'The one window the turn (section 3) closes into.' })
+  if (errors.length) caveats.push(`roll-mail (rail) page errors: ${errors.join(' | ')}`)
+  await close()
+}
+
 // ── roll-calendar ────────────────────────────────────────────────────────
+
+/**
+ * The time Sam has set aside by Monday morning, for the work the film is about:
+ * the cover roughs, the pitch, chapter four. `task` is one of the week's own
+ * (WEEK_TASKS); the rest are only a name. Nothing on Tuesday, which Sunday's
+ * brief calls clear; nothing on Wednesday evening, nor for bike practice or the
+ * car insurance, which it says have no time set aside; and nothing on Friday,
+ * whose own brief (the Private scene) finds the day free until dinner: a brief
+ * counts set-aside time as taken.
+ */
+const SET_ASIDE = [
+  { task: 'roughs', title: 'Cover roughs', day: '2026-12-07', at: 9, minutes: 120 },
+  { title: 'Colour tests', day: '2026-12-09', at: 15.5, minutes: 90 },
+  { title: 'Lighthouse spread', day: '2026-12-10', at: 8.5, minutes: 120 },
+  { title: 'Prepare the pitch', day: '2026-12-10', at: 13, minutes: 90 },
+  { title: 'Morning run', day: '2026-12-12', at: 9, minutes: 60 },
+  { title: 'Sketching outdoors', day: '2026-12-13', at: 10.5, minutes: 120 },
+]
 
 async function rollCalendar() {
   const scene = 'roll-calendar'
@@ -175,44 +219,47 @@ async function rollCalendar() {
     section: 'calendar',
     prefs: { 'jatayu.sidebar.folded': '["calendar"]' },
   })
-  await installHelpers(page)
   await settle(page, 800)
-  // Thursday's meeting with Ana (the film's big one), and the sketching
-  // time Sam moves: a task with a block of time set aside for it.
-  await page.evaluate(async () => {
+  // The week Sunday's brief describes, from the same lists -- Monday's cover
+  // review is the stage's own -- with what is due on each day, and in place of
+  // the mock's own week the time Sam has set aside; and the drawing time Sam
+  // moves here: a task with a block of time.
+  await page.evaluate(async ({ events, due, setAside }) => {
     const { api } = await window.__jl.mod('/src/lib/api.ts')
     const { calendar } = await window.__jl.mod('/src/lib/calendar/calendar.svelte.ts')
-    await api.createEvent('c-google-work', {
-      title: 'Studio plans',
-      description: 'Spring schedule, the new studio, and what comes after the book.',
-      location: 'Ferreira Studio, Rua do Século 12',
-      start: '2026-12-10T11:00:00Z',
-      end: '2026-12-10T12:00:00Z',
-      allDay: false,
-      tz: 'Europe/Lisbon',
-      attendees: [{ email: 'ana@ferreira.studio', name: 'Ana Ferreira', response: 'accepted' }],
-      recurrence: null,
-    })
-    const task = await api.newTask({ projectId: null, parentId: null, status: null })
-    task.title = 'Chapter four sketches'
-    task.dueDate = '2026-12-11'
-    await api.saveTask(task)
-    window.__filmTask = task.id
+    for (const t of await api.tasks({ dueFrom: '2026-12-07', dueTo: '2026-12-13', limit: 500 })) await api.deleteTask(t.id)
+    for (const b of await api.blocks({ from: '2026-12-07', to: '2026-12-13' })) await api.deleteBlock(b.id)
+    for (const { key: _, calendarId, ...e } of events)
+      await api.createEvent(calendarId, { description: '', allDay: false, tz: 'Europe/Lisbon', recurrence: null, ...e })
+    const add = async ({ title, dueDate, priority, estimateMinutes }) => {
+      const task = await api.newTask({ projectId: null, parentId: null, status: null })
+      Object.assign(task, { title, dueDate, ...(priority ? { priority } : {}), ...(estimateMinutes ? { estimateMinutes } : {}) })
+      await api.saveTask(task)
+      return task.id
+    }
+    const ids = {}
+    for (const t of due) ids[t.key] = await add(t)
+    const spread = await add({ title: 'Harbour spread', dueDate: '2026-12-11' })
+    window.__filmTask = spread
     await calendar.refresh()
-    await calendar.book({ subject: { type: 'task', id: task.id }, day: '2026-12-07', startMinutes: 15 * 60 + 30, minutes: 150, select: false })
+    for (const { task, title, day, at, minutes } of setAside)
+      await calendar.book({ subject: task ? { type: 'task', id: ids[task] } : { type: 'adhoc' }, title, day, startMinutes: at * 60, minutes, select: false })
+    await calendar.book({ subject: { type: 'task', id: spread }, day: '2026-12-07', startMinutes: 15 * 60 + 30, minutes: 150, select: false })
     await calendar.refresh()
-  })
+  }, { events: WEEK_EVENTS.filter((e) => e.key !== 'mon-cover'), due: WEEK_TASKS, setAside: SET_ASIDE })
   await settle(page, 800)
-  const blockSel = '.slot.movable[title^="Chapter four sketches"]'
+  // Sunday's brief must be true of what is on film.
+  const week = await page.locator('.cal .pane').first().innerText()
+  for (const said of ['Bike practice', 'Vera', 'Book the van', 'Easy run']) if (week.includes(said)) throw new Error(`"${said}" is on the week's calendar`)
+  // By its words: a hovered block's title is lent to its tooltip.
+  const blockSel = '.slot.movable:has-text("Harbour spread")'
   await page.locator(blockSel).first().waitFor({ timeout: 5000 })
-  const marks = { grid: '.cal .pane', block: blockSel }
+  const marks = { grid: '.cal .pane', block: blockSel, side: '.cal .side' }
   // Selected first, so the pane beside the grid shows its times before the
   // drag and the drop is seen to change them.
   await page.locator(blockSel).first().click()
   await page.mouse.move(1300, 870)
   await settle(page, 500)
-  await shot(page, scene, 'week', { marks, note: 'Week of 7 Dec, Monday 08:15, before the drag. Sidebar folded; the sketching block on Monday 15:30-18:00 is selected, its times in the pane on the right.' })
-
   // Drag the block from Monday 15:30 to Wednesday 09:30 with real mouse events.
   fresh(scene, 'drag')
   const bb = await box(page, blockSel)
@@ -260,15 +307,14 @@ async function rollCalendar() {
       }
       return { cursor: { ...cur, down: false } }
     },
-    { marks: { ...marks, block: blockSel }, note: 'Frames 6-17 the pointer reaches the block; 18 press; 20-49 drag from Mon 15:30 to Wed 09:30 (snaps to 15 min); 51 release; 52+ the block sits on Wednesday morning.' },
+    { marks, note: 'Frames 6-17 the pointer reaches the block; 18 press; 20-49 drag from Mon 15:30 to Wed 09:30 (snaps to 15 min); 51 release; 52+ the block sits on Wednesday morning.' },
   )
   await settle(page, 300)
-  await page.mouse.move(1380, 860)
+  await page.mouse.move(700, 893)
   await settle(page, 300)
-  await shot(page, scene, 'moved', { marks: { grid: '.cal .pane', block: blockSel, detail: '.cal .side' }, note: 'After the drag: the sketching block on Wednesday 09:30-12:00.' })
-  add({ scene, name: 'week', kind: 'still', shows: 'A freelancer\'s week: cover review, production meeting, lunch with Ana, Thursday\'s Studio plans with Ana, and a block for the chapter four sketches', rects: Object.keys(marks), notes: 'Calendar sidebar folded for width.' })
-  add({ scene, name: 'drag', kind: 'sequence', frames: N, shows: 'The "Chapter four sketches" block is dragged from Monday afternoon to Wednesday morning', rects: ['grid', 'block'], notes: 'Real pointer events (press 18, release 51); the block is a time block for a task, which moves locally with no dialog. Rect "block" in index.json is its final place.' })
-  add({ scene, name: 'moved', kind: 'still', shows: 'Best frame: the week after the move', rects: ['grid', 'block', 'detail'], notes: '' })
+  await shot(page, scene, 'moved', { marks, note: 'After the drag: the sketching block on Wednesday 09:30-12:00.' })
+  add({ scene, name: 'drag', kind: 'sequence', frames: N, shows: 'The "Harbour spread" block is dragged from Monday afternoon to Wednesday morning', rects: ['grid', 'block', 'side'], notes: 'Calendar sidebar folded for width. Real pointer events (press 18, release 51); the block is a time block for a task, which moves locally with no dialog. Rect "block" in index.json is its final place.' })
+  add({ scene, name: 'moved', kind: 'still', shows: 'Best frame: the week after the move', rects: ['grid', 'block', 'side'], notes: '' })
   if (errors.length) caveats.push(`roll-calendar page errors: ${errors.join(' | ')}`)
   await close()
 }
@@ -355,11 +401,12 @@ const TRANSCRIPT = [
   [50200, 1, "Lovely. Pencils for chapter four by Friday, then? I'll send two title layouts."],
 ]
 
+const NOTE = { editor: '.editor', page: '.editor .page', title: '.editor .title', body: '.editor .ProseMirror' }
+
 async function rollNotes() {
   const scene = 'roll-notes'
   // Just after the 11:00 cover review with Marta and Lena.
   const { page, errors, close } = await openStaged({ day: '2026-12-07T12:03:00Z', section: 'notes' })
-  await installHelpers(page)
   await settle(page, 800)
   const noteId = await page.evaluate(
     async ({ m, draft, transcript }) => {
@@ -378,8 +425,8 @@ async function rollNotes() {
         start: '2026-12-07T11:00:00Z',
         end: '2026-12-07T12:00:00Z',
         tz: 'Europe/Lisbon',
-        organizer: 'marta@tintapress.pt',
-        attendees: ['marta@tintapress.pt', 'lena@lenahart.com'],
+        organizer: 'marta@tintapress.example.com',
+        attendees: ['marta@tintapress.example.com', 'lena@lenahart.example'],
         joinUrl: '',
         calendarName: m.calendar,
       }
@@ -401,8 +448,8 @@ async function rollNotes() {
       fm.setRecordings([rec, ...fm.recordings()])
       const speakers = [
         { key: 0, label: 'Sam Weatherby', how: { type: 'owner' } },
-        { key: 1, label: 'Marta Quintela', email: 'marta@tintapress.pt', how: { type: 'matched', score: 0.93 } },
-        { key: 2, label: 'Lena Hart', email: 'lena@lenahart.com', how: { type: 'matched', score: 0.9 } },
+        { key: 1, label: 'Marta Quintela', email: 'marta@tintapress.example.com', how: { type: 'matched', score: 0.93 } },
+        { key: 2, label: 'Lena Hart', email: 'lena@lenahart.example', how: { type: 'matched', score: 0.9 } },
       ]
       fm.setTranscript(note.id, {
         id: 'tr-cover-review',
@@ -424,9 +471,6 @@ async function rollNotes() {
   )
   await settle(page, 900)
   await page.mouse.move(1430, 890)
-  const marks = { note: '.shell-stage', body: '.shell-stage .ProseMirror', status: '.draft', recording: 'button.card.open:has-text("Cover review")' }
-  await shot(page, scene, 'draft', { marks, note: 'The note the call left behind at 12:00: details, "Writing the summary of this call…", the transcript below; "Writing the summary…" above it.' })
-
   // The summary arrives in one write, then the reader scrolls down it.
   fresh(scene, 'fill')
   const N = 66
@@ -463,37 +507,27 @@ async function rollNotes() {
       }
       return { cursor: { ...cur, down: false } }
     },
-    { marks: { note: '.shell-stage' }, note: `Frames 0-${SWAP - 1}: the draft, "Writing the summary…"; frame ${SWAP}: the summary lands in one write (as the real pipeline does, no word-by-word typing); ${28}-63 the note scrolls down to the next steps.` },
+    { marks: NOTE, note: `Frames 0-${SWAP - 1}: the draft, "Writing the summary…"; frame ${SWAP}: the summary lands in one write (as the real pipeline does, no word-by-word typing); ${28}-63 the note scrolls down to the next steps.` },
   )
   await page.evaluate(() => { const s = [...document.querySelectorAll('*')].find((e) => e.scrollTop > 0 && e.closest('.shell-stage')); if (s) s.scrollTop = 0 })
   await settle(page, 400)
-  await shot(page, scene, 'summary', { marks: { note: '.shell-stage', body: '.shell-stage .ProseMirror' }, note: 'Best frame: the filled-in meeting note, top of the note.' })
-  add({ scene, name: 'draft', kind: 'still', shows: 'A meeting note just after the call: the details, and the line saying the summary is being written', rects: Object.keys(marks), notes: 'Real draft wording (draft.rs MARKER). The recording card in the list says the summary is being written.' })
-  add({ scene, name: 'fill', kind: 'sequence', frames: N, shows: 'The draft fills in: the summary arrives with topics, decisions and next steps, and the note scrolls down', rects: ['note'], notes: `Swap at frame ${SWAP} (one write, no streaming). A cross-fade over 4-6 frames in the edit is honest; a typing effect is not.` })
-  add({ scene, name: 'summary', kind: 'still', shows: 'Best frame: the finished note for the cover review with Marta and Lena', rects: ['note', 'body'], notes: '' })
+  await shot(page, scene, 'summary', { marks: NOTE, note: 'Best frame: the filled-in meeting note, top of the note.' })
+  add({ scene, name: 'fill', kind: 'sequence', frames: N, shows: 'The draft fills in: the summary arrives with topics, decisions and next steps, and the note scrolls down', rects: Object.keys(NOTE), notes: `Swap at frame ${SWAP} (one write, no streaming). A cross-fade over 4-6 frames in the edit is honest; a typing effect is not.` })
+  add({ scene, name: 'summary', kind: 'still', shows: 'Best frame: the finished note for the cover review with Marta and Lena', rects: Object.keys(NOTE), notes: '' })
   if (errors.length) caveats.push(`roll-notes page errors: ${errors.join(' | ')}`)
   await close()
 }
 
 // ── roll-podcast ─────────────────────────────────────────────────────────
 
-let lanternArt = null
-async function lantern() {
-  if (lanternArt) return lanternArt
-  const b = await browser()
-  lanternArt = await lanternPng(b, 800)
-  mkdirSync(join(SHOTS, 'roll-podcast'), { recursive: true })
-  writeFileSync(join(SHOTS, 'roll-podcast', 'lantern-artwork.png'), lanternArt.png)
-  return lanternArt
-}
+const AT_MS = 18 * 60_000 + 40_000
 
-const START_MS = 12 * 60_000 + 40_000
-
+/** The player opened out over the Feed (the turn's still; the roll call plays
+ *  the same episode on the phone, mobile.mjs). */
 async function rollPodcast() {
   const scene = 'roll-podcast'
-  const art = await lantern()
+  const art = await lanternPng(await browser(), 800)
   const { page, errors, close } = await openStaged({ day: 'monday', section: 'feed', stage: { lantern: art.dataUrl } })
-  await installHelpers(page)
   await settle(page, 900)
   await page.locator('button.filter', { hasText: 'Podcasts' }).click()
   await settle(page, 500)
@@ -501,129 +535,31 @@ async function rollPodcast() {
   await settle(page, 500)
   await page.locator(`text=${LANTERN.episode}`).first().click()
   await settle(page, 900)
-  await page.mouse.move(1430, 890)
-  await settle(page, 200)
-  await shot(page, scene, 'episode', {
-    marks: { artwork: 'article.story img', play: 'button.btn.btn-primary:has-text("Play")', list: '.shell-stage' },
-    note: 'Feed → Podcasts → Lantern: the episode "Seneca and the shortness of life", show artwork, before play.',
-  })
-  // Play it with a real click, 12:40 in, then open the player.
-  await page.evaluate(async (start) => {
-    const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
-    window.__filmStart = start
-    void player
-  }, START_MS)
-  await page.locator('button.btn.btn-primary', { hasText: 'Play' }).first().click()
+  await page.locator('article.story').getByRole('button', { name: /^(Play|Resume)$/ }).first().click()
   await page.waitForFunction(async () => {
     const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
     return player.playing && player.durationMs > 0
-  }, null, { timeout: 8000 })
-  // The mock's audio is a silent stand-in (capped at 20 min) and a frame
-  // here takes longer than a frame of film, so once the player is open the
-  // element is held and the player's own state is driven at film speed:
-  // playing, where Sam had got to, and the episode's own length.
+  }, null, { timeout: 30000 })
   await page.locator('button[aria-label="Up Next and the picture"]').click()
   await settle(page, 900)
-  await page.evaluate(async ({ start, dur }) => {
-    const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
-    player.durationMs = dur
-    const el = document.querySelector('audio, video')
-    if (el) {
-      el.pause()
-      el.currentTime = start / 1000
-    }
-    await new Promise((r) => setTimeout(r, 500))
-  }, { start: START_MS, dur: LANTERN.durationMs })
-  // What the rest of the app knows of where it is (Up Next, the Feed row).
-  const report = async (ms) =>
-    page.evaluate(async ({ ms, dur }) => {
-      const { upnext } = await window.__jl.mod('/src/lib/feed/upnext.svelte.ts')
-      await upnext.report({ what: { type: 'story', id: 'st-17' }, mode: 'listen', positionMs: ms, durationMs: dur, heard: null })
-    }, { ms, dur: LANTERN.durationMs })
-  await report(START_MS)
-  const setAt = async (ms) =>
+  // The mock's audio is a silent stand-in, capped at 20 minutes, so the
+  // element is held and the player's own state says where Sam has got to.
+  const at = () =>
     page.evaluate(async ({ ms, dur }) => {
       const { player } = await window.__jl.mod('/src/lib/player/player.svelte.ts')
-      player.positionMs = ms
-      player.durationMs = dur
-      player.playing = true
-      player.buffering = false
-    }, { ms, dur: LANTERN.durationMs })
-  await setAt(START_MS)
-  await page.mouse.move(1180, 860)
-  await settle(page, 300)
-  await setAt(START_MS)
-  const pmarks = { panel: 'aside.panel[aria-label="Player"]', artwork: 'aside.panel[aria-label="Player"] img', seek: 'input.seek', queue: 'section.queue', pill: 'button[aria-label="Up Next and the picture"]' }
-  await shot(page, scene, 'playing', { marks: pmarks, note: 'Lantern playing, 12:40 of 41:12, the player opened out: artwork, scrubber, Up Next.' })
-
-  // The scrubber: playing at film speed, then dragged forward, then playing on.
-  fresh(scene, 'scrub')
-  const sb = await box(page, 'input.seek')
-  const thumbX = (ms) => sb.x + 9 + (sb.width - 18) * (ms / LANTERN.durationMs)
-  const sy = sb.y + sb.height / 2
-  const TO_MS = 18 * 60_000 + 20_000
-  let cur = { x: 1180, y: 860 }
-  const toThumb = glide(cur, { x: thumbX(START_MS + 600), y: sy }, 9)
-  const drag = glide({ x: thumbX(START_MS + 600), y: sy }, { x: thumbX(TO_MS), y: sy }, 20, 0)
-  let at = START_MS
-  const N = 72
-  await sequence(
-    page,
-    scene,
-    'scrub',
-    N,
-    async (i) => {
-      const tick = async () => {
-        at += 1000 / 30
-        await setAt(Math.round(at))
-      }
-      if (i < 17) {
-        await tick()
-        return { cursor: { ...cur, down: false } }
-      }
-      if (i < 26) {
-        await tick()
-        cur = toThumb[i - 17]
-        await page.mouse.move(cur.x, cur.y)
-        return { cursor: { ...cur, down: false } }
-      }
-      if (i === 26) {
-        await page.mouse.down()
-        return { cursor: { ...cur, down: true } }
-      }
-      if (i < 47) {
-        cur = drag[i - 27]
-        await page.mouse.move(cur.x, cur.y)
-        return { cursor: { ...cur, down: true } }
-      }
-      if (i === 47) {
-        await page.mouse.up()
-        await page.waitForTimeout(150)
-        at = await page.evaluate(async () => (await window.__jl.mod('/src/lib/player/player.svelte.ts')).player.positionMs)
-        await setAt(at)
-        await report(at)
-        return { cursor: { ...cur, down: false } }
-      }
-      await tick()
-      if (i === 54) {
-        // Out along the scrubber and off the panel, clear of the speed chips.
-        await page.mouse.move(sb.x - 40, sy, { steps: 3 })
-        cur = { x: sb.x - 230, y: sy + 330 }
-        await page.mouse.move(cur.x, cur.y, { steps: 2 })
-      }
-      return { cursor: { ...cur, down: false } }
-    },
-    { marks: pmarks, note: `Playing from 12:40 at film speed (frames 0-25), pointer to the scrubber (17-25), press 26, drag forward to ~18:20 (27-46), release 47, playing on from there (48-71). Episode length 41:12 (as in the media group's Monday beat, which resumes at 18:40).` },
-  )
-  await page.mouse.move(1180, 870)
-  await setAt(at)
-  await settle(page, 300)
-  await setAt(at)
-  await shot(page, scene, 'player', { marks: pmarks, note: 'Best frame: Lantern playing at about 18:20 of 41:12, the player opened out.' })
-  add({ scene, name: 'episode', kind: 'still', shows: 'Feed, Podcasts: Lantern by Clara Mendes, "Seneca and the shortness of life", with the show artwork', rects: ['artwork', 'play', 'list'], notes: 'Artwork: public/shots/roll-podcast/lantern-artwork.png (the media group\'s drawing).' })
-  add({ scene, name: 'playing', kind: 'still', shows: 'Lantern playing, the player opened out over Feed: artwork, scrubber at 12:40 of 41:12, Up Next', rects: Object.keys(pmarks), notes: '' })
-  add({ scene, name: 'scrub', kind: 'sequence', frames: N, shows: 'Lantern plays; the pointer drags the scrubber forward from 12:40 to about 18:20 and it plays on', rects: Object.keys(pmarks), notes: 'Time readout advances at film speed outside the drag. Audio is silent in the mock: lay Clara\'s voice in the edit.' })
-  add({ scene, name: 'player', kind: 'still', shows: 'Best frame: Lantern playing at about 18:20, player opened out', rects: Object.keys(pmarks), notes: '' })
+      const { upnext } = await window.__jl.mod('/src/lib/feed/upnext.svelte.ts')
+      document.querySelector('audio, video')?.pause()
+      await new Promise((r) => setTimeout(r, 300))
+      Object.assign(player, { positionMs: ms, durationMs: dur, playing: true, buffering: false })
+      await upnext.report({ what: { type: 'story', id: 'st-17' }, mode: 'listen', positionMs: ms, durationMs: dur, progress: ms / dur, heard: [{ startMs: 0, endMs: ms }] })
+    }, { ms: AT_MS, dur: LANTERN.durationMs })
+  await at()
+  await page.mouse.move(700, 880)
+  await settle(page, 400)
+  await at()
+  const marks = { panel: 'aside.panel[aria-label="Player"]', artwork: 'aside.panel[aria-label="Player"] .art', scrubber: 'aside.panel[aria-label="Player"] .scrubber' }
+  await shot(page, scene, 'player', { marks, note: 'Lantern playing at 18:40 of 41:12, the player opened out over Feed.' })
+  add({ scene, name: 'player', kind: 'still', shows: 'Best frame: Lantern playing at 18:40, the player opened out over Feed, with the show artwork', rects: Object.keys(marks), notes: 'Artwork: rollcall-art.mjs, as in the Monday beat.' })
   if (errors.length) caveats.push(`roll-podcast page errors: ${errors.join(' | ')}`)
   await close()
 }
@@ -632,11 +568,11 @@ async function rollPodcast() {
 
 async function rollRead() {
   const scene = 'roll-read'
-  // The book: the Hound in the reader, scrolled like a page being read.
+  // The book: the Hound in the reader, in its own words, scrolled like a page
+  // being read.
   {
-    const { page, errors, close } = await openStaged({ day: 'monday', section: 'library', prefs: { 'jatayu.sidebar.folded': '["library"]' } })
-    await installHelpers(page)
-    await settle(page, 800)
+    const { page, errors, close } = await openStaged({ day: 'monday', section: 'library', prefs: { 'jatayu.sidebar.folded': '["library"]' }, stage: { book: ROLL_BOOK_EDITS } })
+      await settle(page, 800)
     await page.evaluate(async () => {
       const { api } = await window.__jl.mod('/src/lib/api.ts')
       const { reader } = await window.__jl.mod('/src/lib/reader/reader.svelte.ts')
@@ -656,7 +592,7 @@ async function rollRead() {
     })
     await page.mouse.move(1380, 860)
     await settle(page, 500)
-    const marks = { reader: '.flow', title: '.pane-title' }
+    const marks = { reader: '.flow', column: '.flow .column', title: '.pane-title' }
     await shot(page, scene, 'book', { marks, note: 'The Hound of the Baskervilles in the reader (opened from the Library), Chapter I at the top. Library sidebar folded, contents closed.' })
     fresh(scene, 'book-scroll')
     const fb = await box(page, '.flow')
@@ -686,15 +622,13 @@ async function rollRead() {
   // The newsletter: Feed, Newsletters, The Margin's latest issue opens.
   {
     const { page, errors, close } = await openStaged({ day: 'monday', section: 'feed', stage: { letterHtml: newsletterHtml } })
-    await installHelpers(page)
-    await settle(page, 800)
+      await settle(page, 800)
     await page.locator('button.filter', { hasText: 'Newsletters' }).click()
     await settle(page, 700)
     const item = page.locator(`text=${NEWSLETTER.title}`).first()
     await item.waitFor({ timeout: 5000 })
     await page.mouse.move(1380, 860)
     await settle(page, 300)
-    await shot(page, scene, 'newsletters', { marks: { list: '.shell-stage' }, note: 'Feed → Newsletters: The Margin, Lisbon Letter, Small Print (all fictional), before one is opened.' })
     fresh(scene, 'letter-open')
     const ib = await item.boundingBox()
     let cur = { x: ib.x + ib.width * 0.6, y: ib.y + 330 }
@@ -727,15 +661,9 @@ async function rollRead() {
         }
         return { cursor: { ...cur, down: false } }
       },
-      { marks: { list: '.shell-stage' }, note: 'Frames 4-19 pointer to "Drawing the same tree for a year"; 21 press, 22 release: the issue opens (drawing at the top); 38-61 the issue scrolls a little.' },
+      { marks: { list: '.shell-stage', story: 'article.story', body: 'article.story iframe' }, note: 'Frames 4-19 pointer to "Drawing the same tree for a year"; 21 press, 22 release: the issue opens (drawing at the top); 38-61 the issue scrolls a little.' },
     )
-    await page.evaluate(() => { for (const e of document.querySelectorAll('*')) if (e.scrollTop > 0 && e.closest('.shell-stage')) e.scrollTop = 0 })
-    await page.mouse.move(1380, 880)
-    await settle(page, 400)
-    await shot(page, scene, 'letter', { marks: { list: '.shell-stage', story: 'article.story', body: 'article.story iframe' }, note: "Best frame: The Margin's issue open, Odile Brandt's cork-oak drawing at the top." })
-    add({ scene, name: 'newsletters', kind: 'still', shows: 'Feed, Newsletters: fictional letters found in Mail', rects: ['list'], notes: '' })
-    add({ scene, name: 'letter-open', kind: 'sequence', frames: N, shows: 'A newsletter opens in Feed: The Margin, "Drawing the same tree for a year", with a pencil drawing', rects: ['list'], notes: 'Press 21, release 22.' })
-    add({ scene, name: 'letter', kind: 'still', shows: 'Best frame: the newsletter issue open in Feed', rects: ['list', 'story', 'body'], notes: '' })
+    add({ scene, name: 'letter-open', kind: 'sequence', frames: N, shows: 'A newsletter opens in Feed: The Margin, "Drawing the same tree for a year", with a pencil drawing', rects: ['list', 'story', 'body'], notes: 'Press 21, release 22.' })
     if (errors.length) caveats.push(`roll-read (letter) page errors: ${errors.join(' | ')}`)
     await close()
   }
@@ -743,60 +671,76 @@ async function rollRead() {
 
 // ── roll-life ────────────────────────────────────────────────────────────
 
-async function rollLife() {
+/** One app's board as it opens, on its painted card. */
+async function board({ section, name, marks, ready, act, note, shows, notes = '' }) {
   const scene = 'roll-life'
-  // Health: last week's sleep.
-  {
-    const { page, errors, close } = await openStaged({ day: 'monday', section: 'health' })
-    await installHelpers(page)
-    await settle(page, 900)
-    await page.locator('.side-row, button', { hasText: /^\s*Sleep\s*$/ }).first().click()
-    await settle(page, 900)
-    await page.mouse.move(1430, 890)
-    await settle(page, 200)
-    await shot(page, scene, 'health', { marks: { pane: '.shell-stage', nights: 'section[aria-labelledby="hs-nights"]', lastNight: 'section[aria-labelledby="hs-night"]' }, note: 'Health → Sleep, the last seven nights and last night hour by hour.' })
-    add({ scene, name: 'health', kind: 'still', shows: 'Health: a week of sleep, and last night by stage', rects: ['pane', 'nights', 'lastNight'], notes: 'Conditions are emptied in the staged world (the mock persona\'s diagnoses are not Sam\'s).' })
-    if (errors.length) caveats.push(`roll-life (health) page errors: ${errors.join(' | ')}`)
-    await close()
-  }
-  // Money: the month at a glance, in euros.
-  {
-    const { page, errors, close } = await openStaged({ day: 'monday', section: 'money' })
-    await installHelpers(page)
-    await settle(page, 900)
-    await page.mouse.move(1430, 890)
-    await settle(page, 200)
-    await shot(page, scene, 'money', { marks: { pane: '.shell-stage', upcoming: 'section[aria-labelledby="ov-upcoming"]', budgets: 'section[aria-labelledby="ov-budgets"]', attention: 'section[aria-labelledby="ov-attention"]' }, note: 'Money → Overview, December 2026: net worth, in and out, coming up. Euros; Caixa Tejo and Tejo Card are fictional banks; merchants are fictional.' })
-    await page.locator('.side-row, button', { hasText: /^\s*Budget\s*$/ }).first().click()
-    await settle(page, 800)
-    await page.mouse.move(1430, 890)
-    await shot(page, scene, 'money-budget', { marks: { pane: '.shell-stage' }, note: 'Money → Budget, December 2026 (alternative glance).' })
-    add({ scene, name: 'money', kind: 'still', shows: 'Money: the month at a glance in euros, what is coming up', rects: ['pane', 'upcoming', 'budgets', 'attention'], notes: '' })
-    add({ scene, name: 'money-budget', kind: 'still', shows: 'Money: the budget by category (alternative)', rects: ['pane'], notes: '' })
-    if (errors.length) caveats.push(`roll-life (money) page errors: ${errors.join(' | ')}`)
-    await close()
-  }
-  // Screen time: last week (the week the Sunday brief says ran high).
-  {
-    const { page, errors, close } = await openStaged({ day: 'monday', section: 'screentime' })
-    await installHelpers(page)
-    await settle(page, 900)
-    await page.locator('button', { hasText: /^\s*Week\s*$/ }).first().click()
-    await settle(page, 600)
-    await page.locator('button[aria-label="The one before"]').first().click()
-    await settle(page, 900)
-    await page.mouse.move(1430, 890)
-    await settle(page, 200)
-    await shot(page, scene, 'screentime', { marks: { pane: '.shell-stage', byDay: 'section[aria-labelledby="st-when"]', byCategory: 'section[aria-labelledby="st-cats"]', topApps: 'section[aria-labelledby="st-top"]' }, note: 'Screen time → Summary, last week (30 Nov - 6 Dec), all devices: an illustrator\'s apps and sites (fictional names).' })
-    add({ scene, name: 'screentime', kind: 'still', shows: 'Screen time: last week by day, by category, and the top apps and sites', rects: ['pane', 'byDay', 'byCategory', 'topApps'], notes: 'Last week, matching the Sunday brief ("screen time ran high last week").' })
-    if (errors.length) caveats.push(`roll-life (screen time) page errors: ${errors.join(' | ')}`)
-    await close()
-  }
+  const { page, errors, close } = await openStaged({ day: 'monday', section })
+  await page.locator(ready).first().waitFor()
+  await settle(page, 900)
+  if (act) await act(page)
+  await page.mouse.move(700, 893)
+  // The charts draw themselves in.
+  await settle(page, 1800)
+  await shot(page, scene, name, { marks, note })
+  add({ scene, name, kind: 'still', shows, rects: Object.keys(marks), notes })
+  if (errors.length) caveats.push(`roll-life (${name}) page errors: ${errors.join(' | ')}`)
+  await close()
 }
+
+/** A card of the board, by its title. */
+const card = (title) => `.board .slot:has-text("${title}")`
+
+async function rollLife() {
+  await health()
+  await money()
+  await screentime()
+}
+
+const health = () =>
+  board({
+    section: 'health',
+    name: 'health',
+    ready: 'text=Health at a glance',
+    marks: { pane: '.shell-stage', glance: card('Health at a glance') },
+    note: 'Health, Overview, Monday 08:15: the day at a glance on its painted card, and the body.',
+    shows: 'Health as it opens: last night, activity and mood at a glance, and the body below',
+    notes: "No conditions, medicines or glucose: the mock persona's are emptied in the staged world.",
+  })
+
+const money = () =>
+  board({
+    section: 'money',
+    name: 'money',
+    ready: 'text=This month in figures',
+    marks: { pane: '.shell-stage', figures: card('This month in figures'), worth: card('Net worth') + ':not(:has-text("This month in figures"))' },
+    note: 'Money, Overview, December 2026: the month in figures and the painted net worth. Euros; every bank and shop is made up.',
+    shows: 'Money as it opens: the month in figures, and net worth over a year on its painted card',
+  })
+
+/** Last week: the week the Sunday brief says ran high. */
+const screentime = () =>
+  board({
+    section: 'screentime',
+    name: 'screentime',
+    ready: 'text=Screen time at a glance',
+    act: async (page) => {
+      await page.locator('[data-view="week"]').first().click()
+      await settle(page, 600)
+      await page.getByRole('button', { name: 'Previous', exact: true }).first().click()
+      await settle(page, 600)
+    },
+    marks: { pane: '.shell-stage', glance: card('Screen time at a glance') },
+    note: "Screen time, Summary, last week (30 Nov to 6 Dec), all devices: an illustrator's apps and sites, all made up.",
+    shows: 'Screen time as it opens, last week: the painted card, the days, the categories, the top apps and sites',
+  })
 
 // ── roll-files ───────────────────────────────────────────────────────────
 
 const PROJECT = 'Lighthouse book'
+/** The girl in the scarf. A folder is narrowed by name with every letter typed,
+ *  and says "No files match." when nothing is left: this one is, and it is what
+ *  the word is about. */
+const COVER = 'Cover, ochre scarf.png'
 
 function projectFiles() {
   // Dated back from Monday 7 Dec: the newest work first in the grid.
@@ -806,13 +750,15 @@ function projectFiles() {
     'Ch 4 — lighthouse.png': day(4, 15, 5),
     'Ch 4 — boats.png': day(3, 11, 40),
     'Ch 3 — final.png': day(3, 9, 10),
-    'Cover, rough 2.png': day(2, 16, 30),
+    [COVER]: day(2, 16, 30),
     'Palette.png': day(2, 10, 15),
   }
   // Under a megabyte, so a tile draws the picture itself (FileThumb's SMALL_ORIGINAL).
-  const kb = { 'Ch 4 — harbour.png': 912, 'Ch 4 — lighthouse.png': 804, 'Ch 4 — boats.png': 768, 'Ch 3 — final.png': 986, 'Cover, rough 2.png': 742, 'Palette.png': 418 }
+  const kb = { 'Ch 4 — harbour.png': 912, 'Ch 4 — lighthouse.png': 804, 'Ch 4 — boats.png': 768, 'Ch 3 — final.png': 986, [COVER]: 742, 'Palette.png': 418 }
   return [
-    ...sketches.map((s) => ({ name: s.name, svg: s.svg, w: s.w, h: s.h, dir: PROJECT, size: kb[s.name] * 1000, at: when[s.name] })),
+    ...sketches
+      .map((s) => ({ ...s, name: s.name === 'Cover, rough 2.png' ? COVER : s.name }))
+      .map((s) => ({ name: s.name, svg: s.svg, w: s.w, h: s.h, dir: PROJECT, size: kb[s.name] * 1000, at: when[s.name] })),
     {
       name: 'Author call.md',
       dir: PROJECT,
@@ -829,84 +775,193 @@ function projectFiles() {
     },
     { name: 'Manuscript.pdf', dir: PROJECT, size: 1_284_000, at: '2026-11-26T10:00:00Z' },
     { name: 'Contract.pdf', dir: PROJECT, size: 412_000, at: '2026-11-18T16:00:00Z' },
+    // The rest of a studio, so the page Sam starts from is somebody's.
+    ...loose.map((s, i) => ({ name: s.name, svg: s.svg, w: s.w, h: s.h, dir: '', size: [872_000, 640_000][i], at: [day(4, 10, 20), day(1, 18, 5)][i] })),
+    { name: 'Rate card 2027.pdf', dir: '', size: 96_000, at: day(2, 9, 0) },
+    { name: 'Portfolio, winter.pdf', dir: '', size: 8_410_000, at: '2026-11-27T14:00:00Z' },
+    { name: 'Invoice 041.pdf', dir: 'Invoices', size: 71_000, at: '2026-11-20T09:00:00Z' },
+    { name: 'Invoice 042.pdf', dir: 'Invoices', size: 72_000, at: '2026-12-02T09:00:00Z' },
+    { name: 'Licence, spring cover.pdf', dir: 'Licences', size: 118_000, at: '2026-11-12T09:00:00Z' },
+    { name: 'Tide table, Cascais.pdf', dir: 'Reference', size: 204_000, at: '2026-11-09T09:00:00Z' },
+    { name: 'Lighthouses, notes.md', dir: 'Reference', size: 3_100, at: '2026-11-10T09:00:00Z', text: '# Lighthouses\n\n- Cabo Raso: red cap, white tower.\n' },
   ]
 }
 
-async function rollFiles() {
-  const scene = 'roll-files'
-  const { page, errors, close } = await openStaged({ day: 'monday', section: 'files' })
-  await installHelpers(page)
+/**
+ * The words of the book, as much of them as the search needs: Lena Hart's
+ * picture-book manuscript, written for the film. The scarf Marta asked about in
+ * the mail beat is on page 13 and nowhere else: one word, one line.
+ */
+const MANUSCRIPT = [
+  { title: 'Chapter one', page: 2, lines: [
+    [2, 'On the last rock before the sea there was a light, and under the light there lived a girl.'],
+    [3, 'Nothing on the island was brighter, and nothing on it was older.'],
+    [4, 'Every evening she counted the boats out, and every morning she counted them home.'],
+  ] },
+  { title: 'Chapter two', page: 5, lines: [
+    [5, 'Her father kept the lamp. She kept her father company.'],
+    [6, 'There are a hundred and twelve steps, and she had a name for nearly all of them.'],
+    [7, 'The sea said the same thing all night, and she never minded.'],
+  ] },
+  { title: 'Chapter three', page: 8, lines: [
+    [8, 'Then came a morning with no wind at all, and a boat that was not hers to count.'],
+    [10, 'It had no name on its side and nobody in it.'],
+  ] },
+  { title: 'Chapter four', page: 12, lines: [
+    [12, 'The first light fell across the harbour, one boat at a time.'],
+    [13, 'She tied the ochre scarf twice and ran to the boats.'],
+    [14, 'Nobody else was awake but the gulls.'],
+  ] },
+]
+
+const WORD = 'scarf'
+
+/** Files with Sam's folder open, and the words of the book in its search. */
+async function openProject({ viewport = { width: 1440, height: 900 }, folded = false, dpr } = {}) {
+  const staged = await openStaged({ day: 'monday', section: 'files', stage: { manuscript: MANUSCRIPT }, viewport, dpr, ...(folded ? { prefs: { 'jatayu.sidebar.folded': '["files"]' } } : {}) })
+  const { page } = staged
   await settle(page, 800)
-  await page.evaluate(async (list) => {
+  await page.evaluate(async ({ list, dir }) => {
     globalThis.__filmFiles.add(list)
     const { files } = await window.__jl.mod('/src/lib/files/files.svelte.ts')
     await files.reload()
-  }, projectFiles())
+    await files.openFolder(dir)
+  }, { list: projectFiles(), dir: PROJECT })
+  await page.locator('.tile').nth(9).waitFor()
+  await page.waitForFunction(() => [...document.querySelectorAll('main .tile img')].every((el) => el.complete && el.naturalWidth))
+  await page.mouse.move(viewport.width - 10, viewport.height - 10)
   await settle(page, 900)
-  const folder = `.folder:has(.name:text-is("${PROJECT}"))`
-  await page.locator(folder).first().waitFor({ timeout: 5000 })
-  const marks = { folder, grid: '.shell-stage' }
-  await shot(page, scene, 'root', { marks, note: 'Files at the root, Monday 08:15: the project folder among the others.' })
+  return staged
+}
 
-  fresh(scene, 'open')
-  const fb = await box(page, folder)
-  let cur = { x: fb.x + 90, y: fb.y + 330 }
-  const path = glide(cur, center(fb, 0.42, 0.55), 18)
-  const N = 54
-  await page.mouse.move(cur.x, cur.y)
+/** Where some of the words on the page are, in CSS px. */
+const wordsAt = (page, sel, what) =>
+  page.locator(sel).first().evaluate((el, what) => {
+    const node = [...el.childNodes].find((n) => n.nodeType === 3 && n.data.includes(what))
+    if (!node) throw new Error(`"${what}" is not in "${el.textContent}"`)
+    const range = document.createRange()
+    range.setStart(node, node.data.indexOf(what))
+    range.setEnd(node, node.data.indexOf(what) + what.length)
+    const r = range.getBoundingClientRect()
+    return { x: r.x, y: r.y, w: r.width, h: r.height }
+  }, what)
+
+/**
+ * The search, at the speed it happens: a letter every three frames, Enter, and
+ * what is found a third of a second after the last letter. The app waits that
+ * long before it looks (files.svelte.ts: 250 ms for names, 350 for what is in
+ * them), and a photograph takes longer than that, so those two waits are held
+ * here until their frame. The folder's own files are narrowed at once, as they
+ * are here.
+ *
+ * At 3x, for the film stands so near to the line that 2x would be soft; the
+ * sidecar, which counts 2, is put right after it.
+ */
+async function searchShot(name, size, why) {
+  const scene = 'roll-files'
+  const { page, errors, close } = await openProject({ ...size, dpr: 3 })
+  const field = 'input[data-search]'
+  await page.locator(field).focus()
+  await page.evaluate(() => {
+    const [set, clear] = [window.setTimeout.bind(window), window.clearTimeout.bind(window)]
+    const held = new Map()
+    let n = -1
+    window.setTimeout = (fn, ms, ...rest) => {
+      if (ms !== 250 && ms !== 350) return set(fn, ms, ...rest)
+      held.set(--n, () => fn(...rest))
+      return n
+    }
+    window.clearTimeout = (id) => (held.delete(id) ? undefined : clear(id))
+    window.__letGo = () => {
+      Object.assign(window, { setTimeout: set, clearTimeout: clear })
+      for (const fn of held.values()) fn()
+      held.clear()
+    }
+  })
+  await settle(page, 400)
+  fresh(scene, name)
+  const [FIRST, EVERY, ENTER, FOUND, N] = [4, 3, 20, 27, 32]
+  const hits = 'section[aria-label="Found inside documents"]'
+  const first = `${hits} li:first-child`
+  const marks = { bar: '.bar .field', pane: '.shell-stage', heading: `${hits} h2`, first: `${first} .hit`, file: `${first} .hit-file`, line: `${first} .hit-snippet`, cover: '.tile' }
   await sequence(
     page,
     scene,
-    'open',
+    name,
     N,
     async (i) => {
-      if (i < 6) return { cursor: { ...cur, down: false } }
-      if (i < 24) {
-        cur = path[i - 6]
-        await page.mouse.move(cur.x, cur.y)
-        return { cursor: { ...cur, down: false } }
+      const letter = (i - FIRST) / EVERY
+      if (Number.isInteger(letter) && letter >= 0 && letter < WORD.length) await page.keyboard.press(WORD[letter])
+      if (i === ENTER) await page.keyboard.press('Enter')
+      if (i === FOUND) {
+        await page.evaluate(() => window.__letGo())
+        await page.locator(first).waitFor()
+        const found = await page.locator(`${hits} .hit-file`).allTextContents()
+        if (found.join() !== 'Manuscript.pdf') throw new Error(`the search found ${found.join(', ') || 'nothing'}`)
+        await settle(page, 500)
+        marks.word = await wordsAt(page, `${first} .hit-snippet`, WORD)
       }
-      if (i === 26) {
-        await page.mouse.down()
-        return { cursor: { ...cur, down: true } }
-      }
-      if (i === 27) {
-        await page.mouse.up()
-        await page.waitForSelector('.tile', { timeout: 5000 }).catch(() => {})
-        await settle(page, 250)
-      }
-      if (i === 34) {
-        cur = { x: cur.x + 30, y: cur.y + 380 }
-        await page.mouse.move(cur.x, cur.y, { steps: 4 })
-      }
-      return { cursor: { ...cur, down: false } }
+      await page.waitForTimeout(60)
+      return {}
     },
-    { marks: { grid: '.shell-stage', first: '.tile' }, note: "Frames 6-23 the pointer goes to the project folder; 26 press, 27 release (a single click opens a folder); 28+ the folder's sketches, colour work and documents." },
+    { marks, note: `Inside "${PROJECT}", the caret in the search: "${WORD}" typed, a letter every ${EVERY} frames from ${FIRST}; ${ENTER} Enter; ${FOUND}+ what was found inside documents, over the one file whose name has the word: Manuscript.pdf, page 13, the line with the word in it. The app does not mark the word: "word" is where it is, for the film to underline.` },
   )
-  await page.mouse.move(1430, 890)
-  await settle(page, 600)
-  await shot(page, scene, 'folder', { marks: { grid: '.shell-stage', first: '.tile', cover: '.tile:has-text("Cover, rough 2")', colour: '.tile:has-text("Ch 3 — final")' }, note: "Inside 'Lighthouse book' (the picture book The Keeper's Daughter): pencil sketches, a coloured spread, the cover rough, the palette, notes, the manuscript and contract." })
-  add({ scene, name: 'root', kind: 'still', shows: 'Files at the root: Sam\'s folders, the picture-book project among them', rects: Object.keys(marks), notes: '' })
-  add({ scene, name: 'open', kind: 'sequence', frames: N, shows: "A single click opens the 'Lighthouse book' folder, revealing the illustration project's files", rects: ['grid', 'first'], notes: 'Press 26, release 27. Sketches are drawn for the film (rollcall-art.mjs).' })
-  add({ scene, name: 'folder', kind: 'still', shows: "Best frame: the open project folder, thumbnails of the sketches and colour work", rects: ['grid', 'first', 'cover', 'colour'], notes: 'Push in on the thumbnails.' })
-  if (errors.length) caveats.push(`roll-files page errors: ${errors.join(' | ')}`)
+  const sidecar = join(SHOTS, scene, name, 'index.json')
+  const meta = JSON.parse(readFileSync(sidecar, 'utf8'))
+  const k = 3 / meta.dpr
+  const larger = (r) => r && { x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k }
+  const rects = Object.fromEntries(Object.entries(meta.rects).map(([what, r]) => [what, larger(r)]))
+  writeFileSync(sidecar, JSON.stringify({ ...meta, width: meta.width * k, height: meta.height * k, dpr: 3, rects }, null, 2))
+  add({ scene, name, kind: 'sequence', frames: N, shows: `"${WORD}" is typed into the search of Files, and the manuscript comes up with the line it is in`, rects: [...Object.keys(marks)], notes: `Letters from ${FIRST}, Enter ${ENTER}, found ${FOUND}. ${why}` })
+  if (errors.length) caveats.push(`roll-files (${name}) page errors: ${errors.join(' | ')}`)
   await close()
+}
+
+/** The turn's picture: the folder as it stands. */
+async function rollFolder() {
+  const scene = 'roll-files'
+  const { page, errors, close } = await openProject()
+  await shot(page, scene, 'folder', { marks: { grid: '.shell-stage', first: '.tile', cover: `.tile:has-text("${COVER}")`, colour: '.tile:has-text("Ch 3 — final")' }, note: "Inside 'Lighthouse book' (the picture book The Keeper's Daughter): pencil sketches, a coloured spread, the cover rough, the palette, notes, the manuscript and contract." })
+  add({ scene, name: 'folder', kind: 'still', shows: "Best frame: the open project folder, thumbnails of the sketches and colour work", rects: ['grid', 'first', 'cover', 'colour'], notes: 'Push in on the thumbnails.' })
+  if (errors.length) caveats.push(`roll-files (folder) page errors: ${errors.join(' | ')}`)
+  await close()
+}
+
+// Both in a smaller window than the rest, so that the field, which stands in
+// the middle of the bar, and the line it finds, at the left of the page, are
+// near enough to be read together. The film's is the shape of its window; the
+// 9:16 cut's is as narrow as the app still lays out as a window.
+const search = () => searchShot('search', { viewport: { width: 1240, height: 680 } }, 'A 1240x680 window at 3x, so that the field and what is found are read together.')
+const searchTall = () => searchShot('search-tall', { viewport: { width: 720, height: 856 }, folded: true }, 'For the 9:16 cut: a 720x856 window at 3x, its sidebar folded, so that the field and what is found stand over each other.')
+
+async function rollFiles() {
+  await search()
+  await searchTall()
+  await rollFolder()
 }
 
 // ── Runner ───────────────────────────────────────────────────────────────
 
 const SCENES = {
   mail: rollMail,
+  rail: rollRail,
   calendar: rollCalendar,
   files: rollFiles,
   notes: rollNotes,
   podcast: rollPodcast,
   read: rollRead,
   life: rollLife,
+  // one board of roll-life, or one shot of roll-files, by itself
+  health,
+  money,
+  screentime,
+  search,
+  'search-tall': searchTall,
+  folder: rollFolder,
 }
 
 const want = process.argv.slice(2)
-const run = want.length ? want : Object.keys(SCENES)
+const run = want.length ? want : ['mail', 'calendar', 'files', 'notes', 'podcast', 'read', 'life']
 for (const name of run) {
   const t0 = Date.now()
   try {
@@ -920,10 +975,11 @@ for (const name of run) {
 await closeRoll()
 await done()
 
-// Merge into the manifest: replace this run's scenes, keep the others.
-const ran = new Set(run.map((n) => `roll-${n}`))
+// Merge into the manifest: replace what this run made, and drop what no longer is.
+const made = new Set(entries.map((e) => `${e.scene}/${e.name}`))
 const old = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')) : []
-const merged = [...old.filter((e) => !ran.has(e.scene)), ...entries]
+const there = (e) => existsSync(join(SHOTS, e.scene, e.kind === 'still' ? `${e.name}.png` : `${e.name}/index.json`))
+const merged = [...old.filter((e) => !made.has(`${e.scene}/${e.name}`) && there(e)), ...entries]
 const order = ['roll-mail', 'roll-calendar', 'roll-notes', 'roll-files', 'roll-podcast', 'roll-read', 'roll-life']
 merged.sort((a, b) => order.indexOf(a.scene) - order.indexOf(b.scene))
 mkdirSync(SHOTS, { recursive: true })

@@ -4,7 +4,7 @@
    "text": "Good morning, Sam. Your morning's clear until one — a good time to finish the chapter four sketches.",
    "say": "Good morning, Sam. Your morning's clear until one — a good time to finish the chapter four sketches.",
    "chosen": "a",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -117,7 +117,7 @@
    "text": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera. And your car insurance is due on Thursday.",
    "say": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera. And your car insurance is due on Thursday.",
    "chosen": "c",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -236,7 +236,7 @@
    "text": "Keep Wednesday evening for Vera.",
    "say": "Keep Wednesday evening for Vera.",
    "chosen": "c",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -340,7 +340,7 @@
    "text": "...and people love to say the Stoics were all about control — what you can change, what you can't. But I think that's only half the story—",
    "say": "It's such a quotable philosophy, and people love to say the Stoics were all about control — what you can change, what you can't. But I think that's only half the story when it comes to Seneca.",
    "chosen": "c",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -463,103 +463,97 @@
    }
   },
   "s02_stoics": {
-   "text": "She says the Stoics were mostly about control. Is that fair?",
-   "say": "She says the Stoics were mostly about control. Is that fair?",
+   "text": "Were the Stoics really all about control?",
+   "say": "Were the Stoics really all about control?",
    "chosen": "c",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
      "model": "eleven_v4",
      "seed": 111,
      "stability": 0.35,
-     "score": -0.28,
+     "score": 0.0,
      "why": [
       "clean"
      ],
-     "cache": "d5cedacd8e76b8c9.wav",
-     "duration": 4.4,
+     "cache": "7778d5bdeb7ef34f.wav",
+     "duration": 2.64,
      "speech": [
-      0.05,
-      4.25
+      0.08,
+      2.49
      ],
-     "pace": 2.62,
-     "gaps": [
-      0.49
-     ],
-     "peak": "-5.3",
-     "tail_db": -85.9,
-     "f0_sd": 5.21,
-     "align_end_gap": 0.09,
-     "asr": "She says the stoics were mostly about control. Is that fair?",
+     "pace": 2.9,
+     "gaps": [],
+     "peak": "-8.6",
+     "tail_db": -84.3,
+     "f0_sd": 4.05,
+     "align_end_gap": 0.17,
+     "asr": "Were the Stoics really all about control?",
      "word_errors": 0,
-     "max_gap": 0.49,
-     "n_words": 11
+     "max_gap": 0.0,
+     "n_words": 7
     },
     {
      "take": "b",
      "model": "eleven_v4",
      "seed": 222,
      "stability": 0.45,
-     "score": -0.22,
+     "score": -0.1,
      "why": [
       "clean"
      ],
-     "cache": "8f3d5fd9ee606780.wav",
-     "duration": 4.24,
+     "cache": "b58689d0bc37c1ec.wav",
+     "duration": 2.72,
      "speech": [
-      0.05,
-      4.15
+      0.09,
+      2.59
      ],
-     "pace": 2.68,
-     "gaps": [
-      0.52
-     ],
-     "peak": "-7.8",
-     "tail_db": -84.5,
-     "f0_sd": 5.12,
-     "align_end_gap": 0.15,
-     "asr": "She says the stoics were mostly about control. Is that fair?",
+     "pace": 2.8,
+     "gaps": [],
+     "peak": "-6.6",
+     "tail_db": -84.3,
+     "f0_sd": 5.0,
+     "align_end_gap": 0.11,
+     "asr": "Were the stoics really all about control?",
      "word_errors": 0,
-     "max_gap": 0.52,
-     "n_words": 11
+     "max_gap": 0.0,
+     "n_words": 7
     },
     {
      "take": "c",
      "model": "eleven_v4",
      "seed": 333,
      "stability": 0.55,
-     "score": -0.17,
+     "score": -0.05,
      "why": [
       "clean"
      ],
-     "cache": "858527e0dfd04e4b.wav",
-     "duration": 4.16,
+     "cache": "4089aecba124d3bc.wav",
+     "duration": 2.64,
      "speech": [
-      0.02,
-      4.05
+      0.08,
+      2.54
      ],
-     "pace": 2.73,
-     "gaps": [
-      0.45
-     ],
-     "peak": "-5.6",
-     "tail_db": -84.4,
-     "f0_sd": 4.59,
-     "align_end_gap": 0.13,
-     "asr": "She says the stoics were mostly about control. Is that fair?",
+     "pace": 2.85,
+     "gaps": [],
+     "peak": "-6.0",
+     "tail_db": -84.3,
+     "f0_sd": 4.5,
+     "align_end_gap": 0.14,
+     "asr": "Were the Stoics really all about control?",
      "word_errors": 0,
-     "max_gap": 0.45,
-     "n_words": 11
+     "max_gap": 0.0,
+     "n_words": 7
     }
    ],
    "output": {
     "file": "vo/s02_stoics.wav",
-    "duration": 4.11,
+    "duration": 2.58,
     "voice": "River - Relaxed, Neutral",
     "voice_id": "SAz9YHcvj6GT2YYXdXww",
     "speaker": "sam",
-    "text": "She says the Stoics were mostly about control. Is that fair?",
+    "text": "Were the Stoics really all about control?",
     "words_file": "vo/s02_stoics.json",
     "model": "eleven_v4",
     "take": "c",
@@ -568,15 +562,15 @@
     "lufs": -16.0,
     "true_peak": -2.3,
     "method": "linear, then -0.40 dB",
-    "pauses_pinned": 1,
-    "verified_text": "She says the stoics were mostly about control. Is that fair?"
+    "pauses_pinned": 0,
+    "verified_text": "Were the Stoics really all about control?"
    }
   },
   "j03_seneca": {
    "text": "Mostly. Though Seneca leans more on time than control. You wrote about Seneca and time in your journal last month.",
    "say": "Mostly. Though Seneca leans more on time than control. You wrote about Seneca and time in your journal last month.",
    "chosen": "a",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -689,7 +683,7 @@
    "text": "Hm. Bring that up with Ana on Thursday.",
    "say": "Hm. Bring that up with Ana on Thursday.",
    "chosen": "b",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -799,7 +793,7 @@
    "text": "Added. It'll be on your brief for Thursday.",
    "say": "Added. It'll be on your brief for Thursday.",
    "chosen": "b",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -909,7 +903,7 @@
    "text": "I've read all three. The second fits the budget, but its timeline clashes with your trip in March. Want me to ask them for April, and copy Ana?",
    "say": "I've read all three. The second fits the budget, but its timeline clashes with your trip in March. Want me to ask them for April, and copy Ana?",
    "chosen": "a",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -1024,7 +1018,7 @@
    "text": "Yes, do that.",
    "say": "Yes, do that.",
    "chosen": "a",
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
@@ -1131,115 +1125,115 @@
    }
   },
   "j06_approve": {
-   "text": "Drafted. You'll need to approve that in our chat.",
-   "say": "Drafted. You'll need to approve that in our chat.",
-   "chosen": "b",
-   "reason": "best score",
+   "text": "Drafted. You'll need to approve that on screen.",
+   "say": "Drafted. You'll need to approve that on screen.",
+   "chosen": "c",
+   "reason": "pinned in audio.picks.json",
    "takes": [
     {
      "take": "a",
      "model": "eleven_v4",
      "seed": 111,
      "stability": 0.45,
-     "score": -5.25,
+     "score": -0.05,
      "why": [
-      "abrupt end"
+      "clean"
      ],
-     "cache": "ba9becf1088baa9d.wav",
+     "cache": "1f6bb7e2030c92b5.wav",
      "duration": 3.12,
      "speech": [
-      0.07,
-      3.12
+      0.06,
+      2.97
      ],
-     "pace": 2.95,
+     "pace": 2.75,
      "gaps": [
-      0.43
+      0.4
      ],
-     "peak": "-2.0",
-     "tail_db": -47.3,
-     "f0_sd": 5.39,
-     "align_end_gap": 0.16,
-     "asr": "Drafted. You'll need to approve that in our chat.",
+     "peak": "-2.2",
+     "tail_db": -84.3,
+     "f0_sd": 5.63,
+     "align_end_gap": 0.09,
+     "asr": "Drafted. You'll need to approve that on screen.",
      "word_errors": 0,
-     "max_gap": 0.43,
-     "n_words": 9
+     "max_gap": 0.4,
+     "n_words": 8
     },
     {
      "take": "b",
      "model": "eleven_v4",
      "seed": 222,
      "stability": 0.55,
-     "score": -0.21,
+     "score": -0.07,
      "why": [
       "clean"
      ],
-     "cache": "e45d5730f548a71f.wav",
-     "duration": 3.28,
+     "cache": "f7ea1bf52d8559e6.wav",
+     "duration": 3.12,
      "speech": [
-      0.04,
-      3.13
+      0.07,
+      2.96
      ],
-     "pace": 2.91,
+     "pace": 2.77,
      "gaps": [
-      0.45
+      0.38
      ],
-     "peak": "-2.4",
-     "tail_db": -89.2,
-     "f0_sd": 5.49,
-     "align_end_gap": 0.09,
-     "asr": "Drafted. You'll need to approve that in our chat.",
+     "peak": "-0.8",
+     "tail_db": -84.3,
+     "f0_sd": 5.66,
+     "align_end_gap": 0.08,
+     "asr": "Drafted. You'll need to approve that on screen.",
      "word_errors": 0,
-     "max_gap": 0.45,
-     "n_words": 9
+     "max_gap": 0.38,
+     "n_words": 8
     },
     {
      "take": "c",
      "model": "eleven_v4",
      "seed": 333,
      "stability": 0.65,
-     "score": -0.3,
+     "score": 0.0,
      "why": [
       "clean"
      ],
-     "cache": "b81997f2f405a688.wav",
+     "cache": "dae71f79c70fb40a.wav",
      "duration": 3.2,
      "speech": [
-      0.07,
-      3.07
+      0.06,
+      3.02
      ],
-     "pace": 3.0,
+     "pace": 2.7,
      "gaps": [
-      0.43
+      0.47
      ],
-     "peak": "-1.3",
-     "tail_db": -87.1,
-     "f0_sd": 5.62,
-     "align_end_gap": 0.11,
-     "asr": "Drafted. You'll need to approve that in our chat.",
+     "peak": "-0.7",
+     "tail_db": -84.3,
+     "f0_sd": 5.53,
+     "align_end_gap": 0.06,
+     "asr": "Drafted. You'll need to approve that on screen.",
      "word_errors": 0,
-     "max_gap": 0.43,
-     "n_words": 9
+     "max_gap": 0.47,
+     "n_words": 8
     }
    ],
    "output": {
     "file": "vo/j06_approve.wav",
-    "duration": 3.19,
+    "duration": 3.08,
     "voice": "Lily - Velvety Actress",
     "voice_id": "pFZP5JQG7iQjIQuC4Bku",
     "speaker": "jatayu",
-    "text": "Drafted. You'll need to approve that in our chat.",
+    "text": "Drafted. You'll need to approve that on screen.",
     "words_file": "vo/j06_approve.json",
     "model": "eleven_v4",
-    "take": "b",
-    "seed": 222,
-    "stability": 0.55,
+    "take": "c",
+    "seed": 333,
+    "stability": 0.65,
     "lufs": -16.2,
-    "true_peak": -2.4,
+    "true_peak": -2.6,
     "method": "linear",
     "pauses_pinned": 1,
     "phone_file": "vo/j06_approve_phone.wav",
     "phone_lufs": -16.2,
-    "verified_text": "Drafted. You'll need to approve that in our chat."
+    "verified_text": "Drafted. You'll need to approve that on screen."
    }
   }
  },

@@ -1,0 +1,20 @@
+[
+  { "id": "first-day", "group": "Start here" },
+  { "id": "fast", "group": "Start here" },
+  { "id": "mail", "group": "Apps" },
+  { "id": "planning", "group": "Apps" },
+  { "id": "goals", "group": "Apps" },
+  { "id": "notes-library", "group": "Apps" },
+  { "id": "files", "group": "Apps" },
+  { "id": "feed", "group": "Apps" },
+  { "id": "health", "group": "Apps" },
+  { "id": "screen-time", "group": "Apps" },
+  { "id": "assistant", "group": "What Jatayu does for you" },
+  { "id": "briefs", "group": "What Jatayu does for you" },
+  { "id": "meetings", "group": "What Jatayu does for you" },
+  { "id": "voice", "group": "What Jatayu does for you" },
+  { "id": "writing", "group": "What Jatayu does for you" },
+  { "id": "keyboard", "group": "What Jatayu does for you" },
+  { "id": "browser", "group": "What Jatayu does for you" },
+  { "id": "routines", "group": "What Jatayu does for you" }
+]

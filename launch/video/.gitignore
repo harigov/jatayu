@@ -4,3 +4,6 @@ out/
 # Generated audio (voice takes, effects, score) is rebuilt by scripts/audio.py
 # and scripts/music.py; only the manifests and word timings are kept.
 public/audio/**/*.wav
+# What the lessons filmed, and their voice: capture/lesson.mjs and
+# scripts/lesson-audio.py make both again.
+public/lessons/

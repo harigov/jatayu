@@ -243,7 +243,7 @@
       {:else if card.state === 'declined'}
         <span class="said">Not allowed</span>
       {:else if card.state === 'later'}
-        <span class="said">Saved for later, in Suggestions</span>
+        <span class="said">Saved for later, in Needs you</span>
       {:else if card.state === 'stopped'}
         <span class="said">Stopped</span>
       {/if}

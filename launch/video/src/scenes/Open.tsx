@@ -5,6 +5,8 @@ import { Backdrop } from '../components/Backdrop'
 import type { CamKey } from '../lib/camera'
 import { clamp, glide, inOut, lerp, prog } from '../lib/ease'
 import { useLayout } from '../lib/layout'
+import home from '../../public/shots/open/home-listen.json'
+import homeTall from '../../public/shots/open/home-listen-tall.json'
 import { Sfx } from './Open-parts'
 import { IntroCard } from './Open-intro'
 import type { SceneProps } from './registry'
@@ -13,13 +15,25 @@ import type { SceneProps } from './registry'
 // private assistant for everything you do." The card forms in calm steps,
 // is held whole (about 2 s), then dissolves slowly into Home as the ground
 // warms: the window rises in and is first seen whole -- an app's home
-// screen, Today's brief on top, the brief being read aloud (Listen pressed:
-// "Stop" on the card, the top-bar player on "Morning brief") -- and only
-// then glides in to the brief's headline as Jatayu says it. It ends on the
-// brief, held. No title at the end: the intro carries it.
+// screen, the brief painted across the top of it and being read aloud (Listen
+// pressed: "Stop" on the card, the app bar's player on "Morning brief") -- and
+// only then glides in to the brief's headline as Jatayu says it. It ends on
+// the brief, held. No title at the end: the intro carries it.
 
-const IMG = { w: 2880, h: 1800 } // shots/open/home-listen.json
-const SHOT = 'shots/open/home-listen.png'
+// The 9:16 cut has the same Home in a narrower window, drawn larger.
+const WIDE = { ...home, src: 'shots/open/home-listen.png' }
+const TALL = { ...homeTall, src: 'shots/open/home-listen-tall.png' }
+
+/**
+ * The camera on the brief's card from its top left corner, with `air` image px
+ * of the page left around it, in a frame `ratio` as tall as it is wide. The
+ * headline is near the top of the card and most of its width.
+ */
+function onBrief(shot: typeof WIDE, zoom: number, ratio: number, air: number) {
+  const card = shot.rects.briefCard
+  const wide = shot.width / zoom
+  return { cx: card.x - air + wide / 2, cy: card.y - air + (wide * ratio) / 2, zoom }
+}
 
 export const Open: React.FC<SceneProps> = ({ spec }) => {
   const f = useCurrentFrame()
@@ -54,24 +68,20 @@ export const Open: React.FC<SceneProps> = ({ spec }) => {
   // (its light lags the motion a little, so the intro's words have mostly
   // gone before the screen behind them is clear)
   const inO = prog(f, homeIn + 6, riseDur - 2, inOut)
-  // In the tall cut the window first shows the whole app (16:10), then opens
-  // out downwards into a taller viewport as the camera pushes in.
-  const grow = tall ? prog(f, pushAt, pushEnd - pushAt, glide) : 0
-  const win = tall ? { w: 1000, h: lerp(625, 960, grow), cx: 540, cy: lerp(820, 860, grow) } : { w: 1560, h: 975, cx: 960, cy: 540 }
+  const shot = tall ? TALL : WIDE
+  // The tall window is first the app's own shape, then draws in a little as the
+  // camera does, so that its foot stays off the middle of a line.
+  const near = tall ? 1026 : 975
+  const draw = prog(f, pushAt, pushEnd - pushAt, glide)
+  const win = tall ? { w: 1000, h: lerp((1000 * shot.height) / shot.width, near, draw), cx: 540, cy: 850 } : { w: 1560, h: near, cx: 960, cy: 540 }
+  const ratio = near / win.w
 
-  const cam: CamKey[] = tall
-    ? [
-        { at: homeIn, full: true },
-        { at: pushAt, full: true },
-        { at: pushEnd, cx: 880, cy: 560, zoom: 2.0 },
-        { at: D, cx: 884, cy: 552, zoom: 2.08, ease: (t) => t },
-      ]
-    : [
-        { at: homeIn, full: true },
-        { at: pushAt, full: true },
-        { at: pushEnd, cx: 958, cy: 488, zoom: 1.8 },
-        { at: D, cx: 970, cy: 492, zoom: 1.9, ease: (t) => t },
-      ]
+  const cam: CamKey[] = [
+    { at: homeIn, full: true },
+    { at: pushAt, full: true },
+    { at: pushEnd, ...onBrief(shot, tall ? 1.2 : 1.655, ratio, 26) },
+    { at: D, ...onBrief(shot, tall ? 1.25 : 1.69, ratio, 22), ease: (t) => t },
+  ]
 
   // seen whole, the window still breathes (the camera stays wide: any zoom
   // would crop the sidebar)
@@ -94,7 +104,7 @@ export const Open: React.FC<SceneProps> = ({ spec }) => {
               filter: blur > 0.05 ? `blur(${blur}px)` : undefined,
             }}
           >
-            <AppWindow layers={[{ source: { still: SHOT } }]} imgW={IMG.w} imgH={IMG.h} w={win.w} h={win.h} cam={cam} />
+            <AppWindow layers={[{ source: { still: shot.src } }]} imgW={shot.width} imgH={shot.height} w={win.w} h={win.h} cam={cam} />
           </div>
         )}
 

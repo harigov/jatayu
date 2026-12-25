@@ -116,7 +116,9 @@ export interface Binding {
    * all -- they are the calendar's, and only while the calendar is open.
    */
   when?: () => boolean
-  run: () => unknown
+  /** `typed` is what was in the bar at the top of the window, when the row was
+   *  chosen there. A key, a menu and the tray pass nothing. */
+  run: (typed?: string) => unknown
   /**
    * Fire even while the caret is in a text field.
    *

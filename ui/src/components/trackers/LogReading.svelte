@@ -36,7 +36,7 @@
     /** Where it was ticked. Both absent from the Overview and the tray. */
     journalId?: JournalId | null
     entryId?: EntryId | null
-    /** The day to file it under. Defaults to whatever day the store is on. */
+    /** The day to file it under. Today, unless it says. */
     date?: string
     onclose?: () => void
   }
@@ -123,7 +123,7 @@
   function quick(tracker: Tracker) {
     said = ''
     chain = chain
-      .then(() => tracking.log(tracker, tracker.defaultValue))
+      .then(() => tracking.log(tracker, tracker.defaultValue, null, date))
       .then(() => {
         said = `Logged ${tracker.name}.`
       })

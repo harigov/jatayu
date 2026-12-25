@@ -144,7 +144,7 @@
     <p class="set-pad">
       {ios
         ? 'Hold the globe key in any app to switch to it. Turn on Full Access so it can reach your computer.'
-        : 'Tap the keyboard button at the bottom of the screen in any app to switch to it.'}
+        : 'Tap the globe or keyboard button at the bottom of the screen in any app to switch to it.'}
     </p>
   {/if}
 </SettingsSection>

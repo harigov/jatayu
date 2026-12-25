@@ -11,12 +11,12 @@ import type { SceneProps } from './registry'
 
 // 6. Close. The page's headline, "always beside you." in the site's gold,
 // held long enough to be read; then the end card, built in calm stages: the
-// app icon and "Jatayu"; three pillars side by side (stacked in the tall
-// cut) -- Private and encrypted / Free and open source / Fully local, each
-// with a line icon that draws itself and a sublabel that keeps it literally
-// true; the platforms as icons (the phone apps marked "soon": not released
-// yet); and the link. The finished card is held, then the film fades out
-// while the music resolves.
+// app icon and "Jatayu", on the music's last chord; three pillars side by side
+// (stacked in the tall cut) -- An encrypted vault / Free and open source /
+// Fully local, if you want it, each with a line icon that draws itself and a
+// sublabel that keeps it literally true; the platforms as icons (the phone
+// apps marked "Soon": not released yet); and the link. The finished card is
+// held while the chord dies away, and the picture goes with the last of it.
 
 const FADE = 16
 
@@ -57,44 +57,42 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
     ? {
         cx: 540,
         tagY: 900,
-        icon: 200,
-        iconY: 404,
+        icon: 190,
+        iconY: 380,
         word: 124,
-        wordY: 536,
-        pillarsY: 770,
-        pillarIcon: 54,
-        pillarTitle: 40,
-        pillarSub: 28,
-        rowH: 152,
-        colW: 640,
-        platY: 1280,
-        platIcon: 50,
-        platLabel: 24,
-        platGap: 20,
-        tag: 16,
-        linkY: 1514,
-        link: 36,
+        wordY: 506,
+        pillarsY: 730,
+        pillarIcon: 60,
+        pillarTitle: 46,
+        pillarSub: 31,
+        rowH: 164,
+        colW: 880,
+        platY: 1300,
+        platIcon: 58,
+        platLabel: 33,
+        platGap: 14,
+        linkY: 1534,
+        link: 56,
       }
     : {
         cx: 960,
         tagY: 540,
         icon: 120,
-        iconY: 262,
+        iconY: 222,
         word: 110,
         wordY: 0,
-        pillarsY: 424,
-        pillarIcon: 48,
-        pillarTitle: 34,
-        pillarSub: 22,
+        pillarsY: 374,
+        pillarIcon: 54,
+        pillarTitle: 38,
+        pillarSub: 27,
         rowH: 0,
-        colW: 500,
-        platY: 652,
-        platIcon: 40,
-        platLabel: 19,
-        platGap: 22,
-        tag: 13,
-        linkY: 832,
-        link: 27,
+        colW: 540,
+        platY: 666,
+        platIcon: 46,
+        platLabel: 27,
+        platGap: 20,
+        linkY: 880,
+        link: 46,
       }
 
   const iconStyle: React.CSSProperties = {
@@ -171,17 +169,21 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
                 {PILLARS.map((p, i) => (
                   <React.Fragment key={p.title}>
                     {i > 0 && <Hairline at={at(28 + 9 * (i - 1))} dur={28 * pace} vertical={false} length={L.colW} />}
-                    <div style={{ height: L.rowH, display: 'flex', alignItems: 'center', paddingLeft: 32 }}>
+                    <div style={{ height: L.rowH, display: 'flex', alignItems: 'center', paddingLeft: 24 }}>
                       <Pillar p={p} at={at(20 + 9 * i)} pace={pace} icon={L.pillarIcon} title={L.pillarTitle} sub={L.pillarSub} row />
                     </div>
                   </React.Fragment>
                 ))}
               </div>
             ) : (
-              <div style={{ ...band(L.pillarsY), alignItems: 'center' }}>
+              <div style={{ ...band(L.pillarsY), alignItems: 'flex-start' }}>
                 {PILLARS.map((p, i) => (
                   <React.Fragment key={p.title}>
-                    {i > 0 && <Hairline at={at(28 + 9 * (i - 1))} dur={28 * pace} vertical length={128} />}
+                    {i > 0 && (
+                      <div style={{ alignSelf: 'center' }}>
+                        <Hairline at={at(28 + 9 * (i - 1))} dur={28 * pace} vertical length={150} />
+                      </div>
+                    )}
                     <Pillar p={p} at={at(20 + 9 * i)} pace={pace} icon={L.pillarIcon} title={L.pillarTitle} sub={L.pillarSub} width={L.colW} />
                   </React.Fragment>
                 ))}
@@ -190,7 +192,7 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
 
             {/* where it runs */}
             <div style={band(L.platY)}>
-              <Platforms at={at(50)} pace={pace} icon={L.platIcon} label={L.platLabel} gap={L.platGap} tag={L.tag} />
+              <Platforms at={at(50)} pace={pace} icon={L.platIcon} label={L.platLabel} gap={L.platGap} />
             </div>
 
             {/* the link */}
@@ -205,7 +207,7 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
                 color: color.gold,
               }}
             >
-              github.com/harigov/jatayu
+              getjatayu.app
             </div>
           </AbsoluteFill>
         )}

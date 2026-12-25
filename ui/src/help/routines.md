@@ -54,7 +54,7 @@ Ask in a chat, and Jatayu works on it while you do other things:
 
 - **Research** a question. The answer is written into a note.
 - A longer piece of work, such as planning a trip.
-- A **watch**: “Tell me when this page changes.” It looks every few minutes and stops after eight hours unless you say otherwise.
+- A **watch**: “Tell me when this page changes.” It looks at a page every 15 minutes, and at a connected service every five. It stops after eight hours unless you say otherwise, and a week is the longest.
 
 Research needs web access. Follow progress under **What Jatayu did**, where you can choose **Cancel**, **Stop watching** or **Open note**. You can keep chatting meanwhile. Background work doesn’t send mail or delete anything without your yes.
 

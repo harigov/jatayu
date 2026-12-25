@@ -3,6 +3,8 @@ import { Img, interpolate, staticFile, useCurrentFrame } from 'remotion'
 import { seqSrc } from '../components/Frames'
 import { PhoneFrame } from '../components/Phone'
 import { clamp, glide, rise } from '../lib/ease'
+import { useLayout } from '../lib/layout'
+import { Note } from './Friday-parts'
 import { BeatWindow, capAt, filmAt, type Clock, type Shot } from './Roll-kit'
 
 // The roll call's phone: a real phone capture (1170x2532, 390x844 CSS at 3x)
@@ -11,11 +13,14 @@ import { BeatWindow, capAt, filmAt, type Clock, type Shot } from './Roll-kit'
 // captured touch track instead of a pointer. And the life beat: Health on the
 // phone in front, Money and Screen time as desktop windows sliding out from
 // behind it, one after the other.
+//
+// The phone app is not released, so "Phone app coming soon" goes wherever this
+// phone does: the same line, in the same type, as on Friday.
 
 /** Phone capture px per CSS px. */
 const DPR = 3
 /** PhoneFrame's outer size at scale 1 (390x844 screen + 12 px bezel). */
-export const PHONE = { w: 414, h: 868, bezel: 12 }
+export const PHONE = { w: 414, h: 868 }
 
 export type TouchPt = { i: number; x: number; y: number; down: boolean }
 export type PhoneScreen = { still: string } | { seq: { dir: string; frames: number; ext: string }; clock: Clock }
@@ -36,9 +41,6 @@ export function placeAt(keys: PhoneKey[], f: number): Omit<PhoneKey, 'at'> {
   }
   return k[k.length - 1]
 }
-
-/** Screen y (phone px, bezel included) of a capture y: for anchoring a push-in on a control. */
-export const phoneY = (capY: number) => PHONE.bezel + capY / DPR
 
 const Screen: React.FC<{ screen: PhoneScreen }> = ({ screen }) => {
   const f = useCurrentFrame()
@@ -127,19 +129,44 @@ const Fingertip: React.FC<{ track: TouchPt[]; clock: Clock }> = ({ track, clock 
   )
 }
 
-/** The phone in the slot (slot px), its screen and fingertip. */
+/**
+ * "Phone app coming soon", by the phone (its centre, width and top, slot px) and
+ * moving with it, there for as long as it is. Film: at its right shoulder, clear
+ * of the caption over it and of the windows that slide out behind it. Tall: on
+ * the ground between the caption and its top, never nearer the frame's left edge
+ * than the phone itself comes.
+ */
+const SoonNote: React.FC<{ x: number; w: number; top: number }> = ({ x, w, top }) => {
+  const { tall } = useLayout()
+  const size = tall ? 46 : 32
+  const line = size * 1.1
+  const half = 240 // of the line's width at 46 px
+  return (
+    <Note
+      text="Phone app coming soon"
+      at={-14}
+      until={1e6}
+      style={{ position: 'absolute', fontSize: size, ...(tall ? { left: Math.max(0, x - half), top: top - 34 - line } : { left: x + w / 2 + 34, top: top + 40 }) }}
+    />
+  )
+}
+
+/** The phone in the slot (slot px), its screen and fingertip, and that its app is still to come. */
 export const PhoneView: React.FC<{ shot: PhoneShot; style?: React.CSSProperties }> = ({ shot, style }) => {
   const f = useCurrentFrame()
   const p = placeAt(shot.place, f)
   const w = PHONE.w * p.s
   const h = PHONE.h * p.s
   return (
-    <div style={{ position: 'absolute', left: p.x - w / 2, top: p.y - h / 2, ...style }}>
-      <PhoneFrame scale={p.s}>
-        <Screen screen={shot.screen} />
-        {shot.touch && <Fingertip track={shot.touch.track} clock={shot.touch.clock} />}
-      </PhoneFrame>
-    </div>
+    <>
+      <div style={{ position: 'absolute', left: p.x - w / 2, top: p.y - h / 2, ...style }}>
+        <PhoneFrame scale={p.s}>
+          <Screen screen={shot.screen} />
+          {shot.touch && <Fingertip track={shot.touch.track} clock={shot.touch.clock} />}
+        </PhoneFrame>
+      </div>
+      <SoonNote x={p.x} w={w} top={p.y - h / 2} />
+    </>
   )
 }
 

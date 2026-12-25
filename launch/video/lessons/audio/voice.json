@@ -1,0 +1,1580 @@
+{
+ "id": "voice",
+ "beats": {
+  "say": {
+   "duration": 9.89,
+   "words": [
+    {
+     "word": "Some",
+     "start": 0.03,
+     "end": 0.273
+    },
+    {
+     "word": "messages",
+     "start": 0.353,
+     "end": 0.919
+    },
+    {
+     "word": "take",
+     "start": 1.04,
+     "end": 1.162
+    },
+    {
+     "word": "longer",
+     "start": 1.243,
+     "end": 1.566
+    },
+    {
+     "word": "to",
+     "start": 1.606,
+     "end": 1.647
+    },
+    {
+     "word": "type",
+     "start": 1.808,
+     "end": 2.132
+    },
+    {
+     "word": "than",
+     "start": 2.212,
+     "end": 2.374
+    },
+    {
+     "word": "to",
+     "start": 2.415,
+     "end": 2.455
+    },
+    {
+     "word": "say.",
+     "start": 2.617,
+     "end": 2.94
+    },
+    {
+     "word": "So",
+     "start": 3.36,
+     "end": 3.533
+    },
+    {
+     "word": "say",
+     "start": 3.62,
+     "end": 3.88
+    },
+    {
+     "word": "them.",
+     "start": 4.01,
+     "end": 4.14
+    },
+    {
+     "word": "In",
+     "start": 4.66,
+     "end": 4.906
+    },
+    {
+     "word": "any",
+     "start": 5.029,
+     "end": 5.152
+    },
+    {
+     "word": "app,",
+     "start": 5.316,
+     "end": 5.48
+    },
+    {
+     "word": "click",
+     "start": 5.74,
+     "end": 5.88
+    },
+    {
+     "word": "where",
+     "start": 5.973,
+     "end": 6.066
+    },
+    {
+     "word": "you’d",
+     "start": 6.159,
+     "end": 6.345
+    },
+    {
+     "word": "type,",
+     "start": 6.438,
+     "end": 6.81
+    },
+    {
+     "word": "press",
+     "start": 7.12,
+     "end": 7.365
+    },
+    {
+     "word": "Ctrl+Alt+M,",
+     "start": 7.447,
+     "end": 8.92
+    },
+    {
+     "word": "and",
+     "start": 9.17,
+     "end": 9.335
+    },
+    {
+     "word": "talk.",
+     "start": 9.418,
+     "end": 9.83
+    }
+   ]
+  },
+  "tidy": {
+   "duration": 8.71,
+   "words": [
+    {
+     "word": "On",
+     "start": 0.04,
+     "end": 0.204
+    },
+    {
+     "word": "Windows",
+     "start": 0.285,
+     "end": 0.776
+    },
+    {
+     "word": "or",
+     "start": 0.858,
+     "end": 0.939
+    },
+    {
+     "word": "a",
+     "start": 0.994,
+     "end": 1.049
+    },
+    {
+     "word": "Mac,",
+     "start": 1.103,
+     "end": 1.43
+    },
+    {
+     "word": "Jatayu",
+     "start": 1.64,
+     "end": 2.182
+    },
+    {
+     "word": "types",
+     "start": 2.266,
+     "end": 2.683
+    },
+    {
+     "word": "while",
+     "start": 2.766,
+     "end": 2.933
+    },
+    {
+     "word": "you",
+     "start": 3.016,
+     "end": 3.183
+    },
+    {
+     "word": "talk,",
+     "start": 3.391,
+     "end": 3.6
+    },
+    {
+     "word": "ums",
+     "start": 3.91,
+     "end": 4.333
+    },
+    {
+     "word": "and",
+     "start": 4.417,
+     "end": 4.502
+    },
+    {
+     "word": "all.",
+     "start": 4.671,
+     "end": 4.84
+    },
+    {
+     "word": "So",
+     "start": 5.24,
+     "end": 5.406
+    },
+    {
+     "word": "turn",
+     "start": 5.49,
+     "end": 5.739
+    },
+    {
+     "word": "off",
+     "start": 5.905,
+     "end": 6.238
+    },
+    {
+     "word": "Type",
+     "start": 6.404,
+     "end": 6.737
+    },
+    {
+     "word": "while",
+     "start": 6.862,
+     "end": 6.987
+    },
+    {
+     "word": "you",
+     "start": 7.07,
+     "end": 7.153
+    },
+    {
+     "word": "speak",
+     "start": 7.236,
+     "end": 7.735
+    },
+    {
+     "word": "in",
+     "start": 7.818,
+     "end": 7.901
+    },
+    {
+     "word": "Settings.",
+     "start": 7.985,
+     "end": 8.65
+    }
+   ]
+  },
+  "ramble": {
+   "duration": 6.72,
+   "words": [
+    {
+     "word": "Now",
+     "start": 0.05,
+     "end": 0.31
+    },
+    {
+     "word": "ramble.",
+     "start": 0.57,
+     "end": 1.09
+    },
+    {
+     "word": "Repeat",
+     "start": 1.41,
+     "end": 1.741
+    },
+    {
+     "word": "yourself.",
+     "start": 1.824,
+     "end": 2.32
+    },
+    {
+     "word": "Change",
+     "start": 2.57,
+     "end": 2.816
+    },
+    {
+     "word": "your",
+     "start": 2.857,
+     "end": 2.897
+    },
+    {
+     "word": "mind",
+     "start": 2.979,
+     "end": 3.225
+    },
+    {
+     "word": "halfway.",
+     "start": 3.389,
+     "end": 3.88
+    },
+    {
+     "word": "Stop",
+     "start": 4.29,
+     "end": 4.554
+    },
+    {
+     "word": "talking,",
+     "start": 4.642,
+     "end": 5.17
+    },
+    {
+     "word": "and",
+     "start": 5.35,
+     "end": 5.392
+    },
+    {
+     "word": "it",
+     "start": 5.477,
+     "end": 5.561
+    },
+    {
+     "word": "types",
+     "start": 5.646,
+     "end": 5.984
+    },
+    {
+     "word": "what",
+     "start": 6.068,
+     "end": 6.153
+    },
+    {
+     "word": "you",
+     "start": 6.195,
+     "end": 6.237
+    },
+    {
+     "word": "meant.",
+     "start": 6.322,
+     "end": 6.66
+    }
+   ]
+  },
+  "names": {
+   "duration": 11.94,
+   "words": [
+    {
+     "word": "It",
+     "start": 0.05,
+     "end": 0.134
+    },
+    {
+     "word": "knows",
+     "start": 0.218,
+     "end": 0.555
+    },
+    {
+     "word": "who",
+     "start": 0.597,
+     "end": 0.639
+    },
+    {
+     "word": "you’re",
+     "start": 0.724,
+     "end": 0.808
+    },
+    {
+     "word": "meeting",
+     "start": 0.892,
+     "end": 1.229
+    },
+    {
+     "word": "today.",
+     "start": 1.439,
+     "end": 1.65
+    },
+    {
+     "word": "Add",
+     "start": 2.08,
+     "end": 2.249
+    },
+    {
+     "word": "other",
+     "start": 2.417,
+     "end": 2.586
+    },
+    {
+     "word": "names",
+     "start": 2.67,
+     "end": 3.007
+    },
+    {
+     "word": "in",
+     "start": 3.091,
+     "end": 3.176
+    },
+    {
+     "word": "Settings,",
+     "start": 3.344,
+     "end": 3.85
+    },
+    {
+     "word": "under",
+     "start": 4.04,
+     "end": 4.223
+    },
+    {
+     "word": "Words",
+     "start": 4.498,
+     "end": 4.864
+    },
+    {
+     "word": "to",
+     "start": 4.956,
+     "end": 5.047
+    },
+    {
+     "word": "spell",
+     "start": 5.139,
+     "end": 5.414
+    },
+    {
+     "word": "right.",
+     "start": 5.505,
+     "end": 5.78
+    },
+    {
+     "word": "If",
+     "start": 6.26,
+     "end": 6.423
+    },
+    {
+     "word": "others",
+     "start": 6.504,
+     "end": 6.749
+    },
+    {
+     "word": "are",
+     "start": 6.83,
+     "end": 6.911
+    },
+    {
+     "word": "talking,",
+     "start": 6.952,
+     "end": 7.4
+    },
+    {
+     "word": "record",
+     "start": 7.66,
+     "end": 7.948
+    },
+    {
+     "word": "your",
+     "start": 7.996,
+     "end": 8.044
+    },
+    {
+     "word": "voice",
+     "start": 8.14,
+     "end": 8.524
+    },
+    {
+     "word": "once,",
+     "start": 8.62,
+     "end": 9.1
+    },
+    {
+     "word": "and",
+     "start": 9.25,
+     "end": 9.341
+    },
+    {
+     "word": "turn",
+     "start": 9.432,
+     "end": 9.706
+    },
+    {
+     "word": "on",
+     "start": 9.797,
+     "end": 9.98
+    },
+    {
+     "word": "Only",
+     "start": 10.25,
+     "end": 10.593
+    },
+    {
+     "word": "listen",
+     "start": 10.679,
+     "end": 10.936
+    },
+    {
+     "word": "to",
+     "start": 11.022,
+     "end": 11.108
+    },
+    {
+     "word": "my",
+     "start": 11.194,
+     "end": 11.365
+    },
+    {
+     "word": "voice.",
+     "start": 11.451,
+     "end": 11.88
+    }
+   ]
+  },
+  "ask": {
+   "duration": 8.56,
+   "words": [
+    {
+     "word": "Jatayu",
+     "start": 0.06,
+     "end": 0.637
+    },
+    {
+     "word": "can",
+     "start": 0.719,
+     "end": 0.884
+    },
+    {
+     "word": "answer,",
+     "start": 0.966,
+     "end": 1.378
+    },
+    {
+     "word": "too.",
+     "start": 1.543,
+     "end": 1.79
+    },
+    {
+     "word": "Turn",
+     "start": 2.25,
+     "end": 2.53
+    },
+    {
+     "word": "on",
+     "start": 2.623,
+     "end": 2.81
+    },
+    {
+     "word": "Talk",
+     "start": 3.02,
+     "end": 3.267
+    },
+    {
+     "word": "to",
+     "start": 3.349,
+     "end": 3.431
+    },
+    {
+     "word": "Jatayu",
+     "start": 3.514,
+     "end": 4.09
+    },
+    {
+     "word": "from",
+     "start": 4.172,
+     "end": 4.254
+    },
+    {
+     "word": "anywhere,",
+     "start": 4.419,
+     "end": 4.83
+    },
+    {
+     "word": "press",
+     "start": 5.15,
+     "end": 5.396
+    },
+    {
+     "word": "Ctrl+Alt+A,",
+     "start": 5.478,
+     "end": 6.87
+    },
+    {
+     "word": "and",
+     "start": 7.13,
+     "end": 7.216
+    },
+    {
+     "word": "ask",
+     "start": 7.301,
+     "end": 7.558
+    },
+    {
+     "word": "what’s",
+     "start": 7.644,
+     "end": 7.858
+    },
+    {
+     "word": "left",
+     "start": 7.901,
+     "end": 8.072
+    },
+    {
+     "word": "today.",
+     "start": 8.158,
+     "end": 8.5
+    }
+   ]
+  },
+  "move": {
+   "duration": 10.575,
+   "words": [
+    {
+     "word": "Heard",
+     "start": 0.06,
+     "end": 0.227
+    },
+    {
+     "word": "enough?",
+     "start": 0.311,
+     "end": 0.73
+    },
+    {
+     "word": "Talk",
+     "start": 1.09,
+     "end": 1.367
+    },
+    {
+     "word": "over",
+     "start": 1.459,
+     "end": 1.643
+    },
+    {
+     "word": "it.",
+     "start": 1.736,
+     "end": 1.92
+    },
+    {
+     "word": "“Move",
+     "start": 2.29,
+     "end": 2.533
+    },
+    {
+     "word": "my",
+     "start": 2.614,
+     "end": 2.777
+    },
+    {
+     "word": "four",
+     "start": 2.858,
+     "end": 2.939
+    },
+    {
+     "word": "o’clock",
+     "start": 3.02,
+     "end": 3.344
+    },
+    {
+     "word": "to",
+     "start": 3.466,
+     "end": 3.588
+    },
+    {
+     "word": "five,",
+     "start": 3.669,
+     "end": 4.156
+    },
+    {
+     "word": "and",
+     "start": 4.48,
+     "end": 4.642
+    },
+    {
+     "word": "tell",
+     "start": 4.723,
+     "end": 4.886
+    },
+    {
+     "word": "me",
+     "start": 4.967,
+     "end": 5.048
+    },
+    {
+     "word": "who",
+     "start": 5.129,
+     "end": 5.21
+    },
+    {
+     "word": "that",
+     "start": 5.291,
+     "end": 5.372
+    },
+    {
+     "word": "affects.”",
+     "start": 5.413,
+     "end": 5.94
+    },
+    {
+     "word": "Yuki",
+     "start": 6.36,
+     "end": 6.699
+    },
+    {
+     "word": "would",
+     "start": 6.783,
+     "end": 6.868
+    },
+    {
+     "word": "hear",
+     "start": 6.953,
+     "end": 7.037
+    },
+    {
+     "word": "about",
+     "start": 7.122,
+     "end": 7.376
+    },
+    {
+     "word": "it,",
+     "start": 7.461,
+     "end": 7.63
+    },
+    {
+     "word": "so",
+     "start": 7.86,
+     "end": 8.026
+    },
+    {
+     "word": "nothing",
+     "start": 8.109,
+     "end": 8.442
+    },
+    {
+     "word": "moves",
+     "start": 8.525,
+     "end": 8.857
+    },
+    {
+     "word": "until",
+     "start": 8.941,
+     "end": 9.273
+    },
+    {
+     "word": "you",
+     "start": 9.356,
+     "end": 9.523
+    },
+    {
+     "word": "click",
+     "start": 9.606,
+     "end": 9.855
+    },
+    {
+     "word": "Allow.",
+     "start": 10.021,
+     "end": 10.52
+    }
+   ]
+  },
+  "yes": {
+   "duration": 10.32,
+   "words": [
+    {
+     "word": "“And",
+     "start": 0.05,
+     "end": 0.217
+    },
+    {
+     "word": "cancel",
+     "start": 0.468,
+     "end": 0.803
+    },
+    {
+     "word": "tonight’s",
+     "start": 0.887,
+     "end": 1.263
+    },
+    {
+     "word": "run.”",
+     "start": 1.305,
+     "end": 1.64
+    },
+    {
+     "word": "That",
+     "start": 2.07,
+     "end": 2.238
+    },
+    {
+     "word": "one’s",
+     "start": 2.322,
+     "end": 2.573
+    },
+    {
+     "word": "only",
+     "start": 2.741,
+     "end": 3.077
+    },
+    {
+     "word": "yours,",
+     "start": 3.161,
+     "end": 3.58
+    },
+    {
+     "word": "so",
+     "start": 3.74,
+     "end": 3.912
+    },
+    {
+     "word": "your",
+     "start": 3.998,
+     "end": 4.169
+    },
+    {
+     "word": "voice",
+     "start": 4.255,
+     "end": 4.513
+    },
+    {
+     "word": "is",
+     "start": 4.599,
+     "end": 4.685
+    },
+    {
+     "word": "enough.",
+     "start": 4.771,
+     "end": 5.2
+    },
+    {
+     "word": "It",
+     "start": 5.64,
+     "end": 5.802
+    },
+    {
+     "word": "asks,",
+     "start": 5.883,
+     "end": 6.37
+    },
+    {
+     "word": "you",
+     "start": 6.58,
+     "end": 6.78
+    },
+    {
+     "word": "say",
+     "start": 6.88,
+     "end": 6.98
+    },
+    {
+     "word": "yes,",
+     "start": 7.08,
+     "end": 7.48
+    },
+    {
+     "word": "and",
+     "start": 7.66,
+     "end": 7.705
+    },
+    {
+     "word": "it’s",
+     "start": 7.796,
+     "end": 7.977
+    },
+    {
+     "word": "done.",
+     "start": 8.068,
+     "end": 8.34
+    },
+    {
+     "word": "“That’s",
+     "start": 8.81,
+     "end": 9.062
+    },
+    {
+     "word": "all”",
+     "start": 9.159,
+     "end": 9.45
+    },
+    {
+     "word": "ends",
+     "start": 9.69,
+     "end": 9.975
+    },
+    {
+     "word": "it.",
+     "start": 10.07,
+     "end": 10.26
+    }
+   ]
+  },
+  "name": {
+   "duration": 10.86,
+   "words": [
+    {
+     "word": "Brush",
+     "start": 0.05,
+     "end": 0.221
+    },
+    {
+     "word": "in",
+     "start": 0.306,
+     "end": 0.392
+    },
+    {
+     "word": "your",
+     "start": 0.477,
+     "end": 0.563
+    },
+    {
+     "word": "hand?",
+     "start": 0.648,
+     "end": 0.99
+    },
+    {
+     "word": "Turn",
+     "start": 1.34,
+     "end": 1.592
+    },
+    {
+     "word": "on",
+     "start": 1.676,
+     "end": 1.844
+    },
+    {
+     "word": "Call",
+     "start": 2.096,
+     "end": 2.348
+    },
+    {
+     "word": "by",
+     "start": 2.432,
+     "end": 2.6
+    },
+    {
+     "word": "name,",
+     "start": 2.684,
+     "end": 3.02
+    },
+    {
+     "word": "and",
+     "start": 3.27,
+     "end": 3.372
+    },
+    {
+     "word": "say,",
+     "start": 3.576,
+     "end": 3.78
+    },
+    {
+     "word": "“Jatayu,",
+     "start": 4.14,
+     "end": 4.8
+    },
+    {
+     "word": "type",
+     "start": 5.08,
+     "end": 5.41
+    },
+    {
+     "word": "I’ll",
+     "start": 5.741,
+     "end": 5.823
+    },
+    {
+     "word": "be",
+     "start": 5.906,
+     "end": 6.071
+    },
+    {
+     "word": "ten",
+     "start": 6.195,
+     "end": 6.319
+    },
+    {
+     "word": "minutes",
+     "start": 6.484,
+     "end": 6.65
+    },
+    {
+     "word": "late.”",
+     "start": 6.815,
+     "end": 6.98
+    },
+    {
+     "word": "It",
+     "start": 7.41,
+     "end": 7.581
+    },
+    {
+     "word": "goes",
+     "start": 7.667,
+     "end": 7.838
+    },
+    {
+     "word": "in",
+     "start": 7.924,
+     "end": 8.009
+    },
+    {
+     "word": "at",
+     "start": 8.052,
+     "end": 8.095
+    },
+    {
+     "word": "your",
+     "start": 8.181,
+     "end": 8.266
+    },
+    {
+     "word": "cursor,",
+     "start": 8.352,
+     "end": 8.78
+    },
+    {
+     "word": "and",
+     "start": 8.98,
+     "end": 9.067
+    },
+    {
+     "word": "waits",
+     "start": 9.153,
+     "end": 9.413
+    },
+    {
+     "word": "for",
+     "start": 9.5,
+     "end": 9.587
+    },
+    {
+     "word": "you",
+     "start": 9.673,
+     "end": 9.76
+    },
+    {
+     "word": "to",
+     "start": 9.847,
+     "end": 9.933
+    },
+    {
+     "word": "press",
+     "start": 10.02,
+     "end": 10.28
+    },
+    {
+     "word": "Enter.",
+     "start": 10.453,
+     "end": 10.8
+    }
+   ]
+  },
+  "listen": {
+   "duration": 16.89,
+   "words": [
+    {
+     "word": "While",
+     "start": 0.06,
+     "end": 0.227
+    },
+    {
+     "word": "the",
+     "start": 0.311,
+     "end": 0.394
+    },
+    {
+     "word": "ink",
+     "start": 0.52,
+     "end": 0.645
+    },
+    {
+     "word": "dries,",
+     "start": 0.729,
+     "end": 1.23
+    },
+    {
+     "word": "have",
+     "start": 1.45,
+     "end": 1.541
+    },
+    {
+     "word": "something",
+     "start": 1.632,
+     "end": 1.904
+    },
+    {
+     "word": "read",
+     "start": 1.995,
+     "end": 2.267
+    },
+    {
+     "word": "to",
+     "start": 2.312,
+     "end": 2.358
+    },
+    {
+     "word": "you.",
+     "start": 2.448,
+     "end": 2.63
+    },
+    {
+     "word": "Press",
+     "start": 3.07,
+     "end": 3.388
+    },
+    {
+     "word": "Listen",
+     "start": 3.547,
+     "end": 3.945
+    },
+    {
+     "word": "on",
+     "start": 4.024,
+     "end": 4.104
+    },
+    {
+     "word": "your",
+     "start": 4.183,
+     "end": 4.263
+    },
+    {
+     "word": "brief,",
+     "start": 4.342,
+     "end": 4.74
+    },
+    {
+     "word": "or",
+     "start": 4.98,
+     "end": 5.11
+    },
+    {
+     "word": "open",
+     "start": 5.284,
+     "end": 5.458
+    },
+    {
+     "word": "a",
+     "start": 5.545,
+     "end": 5.632
+    },
+    {
+     "word": "message",
+     "start": 5.85,
+     "end": 6.067
+    },
+    {
+     "word": "or",
+     "start": 6.154,
+     "end": 6.198
+    },
+    {
+     "word": "a",
+     "start": 6.241,
+     "end": 6.328
+    },
+    {
+     "word": "story",
+     "start": 6.415,
+     "end": 6.85
+    },
+    {
+     "word": "and",
+     "start": 7.03,
+     "end": 7.185
+    },
+    {
+     "word": "press",
+     "start": 7.263,
+     "end": 7.495
+    },
+    {
+     "word": "P.",
+     "start": 7.65,
+     "end": 7.96
+    },
+    {
+     "word": "Skip",
+     "start": 8.41,
+     "end": 8.666
+    },
+    {
+     "word": "a",
+     "start": 8.708,
+     "end": 8.751
+    },
+    {
+     "word": "sentence,",
+     "start": 8.836,
+     "end": 9.347
+    },
+    {
+     "word": "speed",
+     "start": 9.688,
+     "end": 9.944
+    },
+    {
+     "word": "it",
+     "start": 10.029,
+     "end": 10.114
+    },
+    {
+     "word": "up,",
+     "start": 10.2,
+     "end": 10.37
+    },
+    {
+     "word": "or",
+     "start": 10.64,
+     "end": 10.804
+    },
+    {
+     "word": "press",
+     "start": 10.967,
+     "end": 11.213
+    },
+    {
+     "word": "the",
+     "start": 11.253,
+     "end": 11.294
+    },
+    {
+     "word": "microphone",
+     "start": 11.376,
+     "end": 11.949
+    },
+    {
+     "word": "to",
+     "start": 12.03,
+     "end": 12.112
+    },
+    {
+     "word": "ask",
+     "start": 12.235,
+     "end": 12.357
+    },
+    {
+     "word": "about",
+     "start": 12.439,
+     "end": 12.685
+    },
+    {
+     "word": "it.",
+     "start": 12.766,
+     "end": 12.93
+    },
+    {
+     "word": "It",
+     "start": 13.38,
+     "end": 13.555
+    },
+    {
+     "word": "waits.",
+     "start": 13.643,
+     "end": 14.08
+    },
+    {
+     "word": "Say",
+     "start": 14.48,
+     "end": 14.88
+    },
+    {
+     "word": "“that’s",
+     "start": 15.04,
+     "end": 15.375
+    },
+    {
+     "word": "all,”",
+     "start": 15.487,
+     "end": 15.71
+    },
+    {
+     "word": "and",
+     "start": 15.98,
+     "end": 16.027
+    },
+    {
+     "word": "it",
+     "start": 16.074,
+     "end": 16.169
+    },
+    {
+     "word": "goes",
+     "start": 16.263,
+     "end": 16.547
+    },
+    {
+     "word": "on.",
+     "start": 16.641,
+     "end": 16.83
+    }
+   ]
+  },
+  "hears": {
+   "duration": 16.24,
+   "words": [
+    {
+     "word": "Jatayu",
+     "start": 0.05,
+     "end": 0.639
+    },
+    {
+     "word": "hears",
+     "start": 0.723,
+     "end": 0.975
+    },
+    {
+     "word": "nothing",
+     "start": 1.144,
+     "end": 1.564
+    },
+    {
+     "word": "until",
+     "start": 1.774,
+     "end": 1.985
+    },
+    {
+     "word": "you",
+     "start": 2.153,
+     "end": 2.237
+    },
+    {
+     "word": "start",
+     "start": 2.405,
+     "end": 2.742
+    },
+    {
+     "word": "it.",
+     "start": 2.826,
+     "end": 2.91
+    },
+    {
+     "word": "Call",
+     "start": 3.36,
+     "end": 3.528
+    },
+    {
+     "word": "by",
+     "start": 3.612,
+     "end": 3.78
+    },
+    {
+     "word": "name",
+     "start": 3.948,
+     "end": 4.284
+    },
+    {
+     "word": "does",
+     "start": 4.368,
+     "end": 4.62
+    },
+    {
+     "word": "listen,",
+     "start": 4.704,
+     "end": 5.04
+    },
+    {
+     "word": "on",
+     "start": 5.25,
+     "end": 5.334
+    },
+    {
+     "word": "this",
+     "start": 5.418,
+     "end": 5.502
+    },
+    {
+     "word": "computer",
+     "start": 5.586,
+     "end": 6.006
+    },
+    {
+     "word": "only,",
+     "start": 6.09,
+     "end": 6.51
+    },
+    {
+     "word": "and",
+     "start": 6.78,
+     "end": 6.863
+    },
+    {
+     "word": "forgets",
+     "start": 6.947,
+     "end": 7.363
+    },
+    {
+     "word": "whatever’s",
+     "start": 7.572,
+     "end": 7.863
+    },
+    {
+     "word": "said",
+     "start": 7.947,
+     "end": 8.197
+    },
+    {
+     "word": "without",
+     "start": 8.405,
+     "end": 8.613
+    },
+    {
+     "word": "the",
+     "start": 8.655,
+     "end": 8.697
+    },
+    {
+     "word": "name.",
+     "start": 8.78,
+     "end": 9.03
+    },
+    {
+     "word": "Choose",
+     "start": 9.51,
+     "end": 9.764
+    },
+    {
+     "word": "a",
+     "start": 9.849,
+     "end": 9.892
+    },
+    {
+     "word": "speech",
+     "start": 9.934,
+     "end": 10.273
+    },
+    {
+     "word": "model",
+     "start": 10.358,
+     "end": 10.612
+    },
+    {
+     "word": "on",
+     "start": 10.655,
+     "end": 10.697
+    },
+    {
+     "word": "this",
+     "start": 10.782,
+     "end": 10.867
+    },
+    {
+     "word": "computer,",
+     "start": 10.951,
+     "end": 11.46
+    },
+    {
+     "word": "and",
+     "start": 11.66,
+     "end": 11.745
+    },
+    {
+     "word": "your",
+     "start": 11.83,
+     "end": 11.915
+    },
+    {
+     "word": "voice",
+     "start": 12.0,
+     "end": 12.34
+    },
+    {
+     "word": "never",
+     "start": 12.51,
+     "end": 12.765
+    },
+    {
+     "word": "leaves",
+     "start": 12.85,
+     "end": 13.105
+    },
+    {
+     "word": "it.",
+     "start": 13.19,
+     "end": 13.36
+    },
+    {
+     "word": "Only",
+     "start": 13.77,
+     "end": 14.019
+    },
+    {
+     "word": "the",
+     "start": 14.102,
+     "end": 14.186
+    },
+    {
+     "word": "words",
+     "start": 14.269,
+     "end": 14.684
+    },
+    {
+     "word": "go",
+     "start": 14.767,
+     "end": 14.85
+    },
+    {
+     "word": "to",
+     "start": 14.933,
+     "end": 15.017
+    },
+    {
+     "word": "your",
+     "start": 15.1,
+     "end": 15.183
+    },
+    {
+     "word": "AI",
+     "start": 15.266,
+     "end": 15.598
+    },
+    {
+     "word": "provider.",
+     "start": 15.681,
+     "end": 16.18
+    }
+   ]
+  },
+  "recap": {
+   "duration": 5.66,
+   "words": [
+    {
+     "word": "So",
+     "start": 0.06,
+     "end": 0.234
+    },
+    {
+     "word": "say",
+     "start": 0.321,
+     "end": 0.495
+    },
+    {
+     "word": "your",
+     "start": 0.582,
+     "end": 0.669
+    },
+    {
+     "word": "next",
+     "start": 0.756,
+     "end": 1.018
+    },
+    {
+     "word": "message.",
+     "start": 1.105,
+     "end": 1.54
+    },
+    {
+     "word": "Ask",
+     "start": 1.92,
+     "end": 2.181
+    },
+    {
+     "word": "what’s",
+     "start": 2.268,
+     "end": 2.398
+    },
+    {
+     "word": "left",
+     "start": 2.442,
+     "end": 2.615
+    },
+    {
+     "word": "today.",
+     "start": 2.702,
+     "end": 3.05
+    },
+    {
+     "word": "And",
+     "start": 3.51,
+     "end": 3.671
+    },
+    {
+     "word": "let",
+     "start": 3.791,
+     "end": 3.912
+    },
+    {
+     "word": "something",
+     "start": 4.113,
+     "end": 4.314
+    },
+    {
+     "word": "long",
+     "start": 4.475,
+     "end": 4.796
+    },
+    {
+     "word": "be",
+     "start": 4.877,
+     "end": 4.957
+    },
+    {
+     "word": "read",
+     "start": 5.037,
+     "end": 5.278
+    },
+    {
+     "word": "to",
+     "start": 5.319,
+     "end": 5.359
+    },
+    {
+     "word": "you.",
+     "start": 5.439,
+     "end": 5.6
+    }
+   ]
+  }
+ }
+}

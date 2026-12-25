@@ -1,0 +1,916 @@
+[
+  {
+    "id": "first-day",
+    "group": "Start here",
+    "title": "Your first day",
+    "promise": "A few small habits, morning to night.",
+    "about": "What to do on your first day: get a brief, add a task, ask a question, connect your phone, and write one line at night.",
+    "app": "overview",
+    "symbol": "compass",
+    "hue": 264,
+    "help": [
+      "getting-started",
+      "welcome",
+      "home"
+    ],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Start the day"
+      },
+      {
+        "at": 32.5,
+        "title": "Catch it while you think of it"
+      },
+      {
+        "at": 43.1,
+        "title": "Ask about what you see"
+      },
+      {
+        "at": 69.2,
+        "title": "Find help"
+      },
+      {
+        "at": 76.5,
+        "title": "Open it on your phone"
+      },
+      {
+        "at": 92.3,
+        "title": "End the day"
+      }
+    ],
+    "transcript": [
+      "Start on Home, your day on one page. For a brief today, press Make one now. In a minute or two, you know what matters, who’s waiting, and when you’re free. Read it, or press Listen.",
+      "What Jatayu suggests waits under Needs you. The check says yes. The cross says no, not now, or never again. Nothing happens until you answer.",
+      "If Jatayu sorts your mail, the people waiting for you are at the top. Answer them first.",
+      "When something comes to mind, press Ctrl+K and type it. An at sign gives it a day, a tilde says how long. Then choose Add a task.",
+      "And when will you do it? Open Calendar, press A, and ask. Jatayu sees what’s on your screen, finds a free hour on Friday, and sets it aside.",
+      "To answer, Jatayu sends your AI provider the question, what’s on screen, and whatever it knows or looks up. Click this line to leave the screen out. Your mail, tasks and notes are kept in an encrypted vault on your computer.",
+      "Stuck? The question mark at the top right explains the page you’re on. Many have a short video, like this one.",
+      "Your phone can open the same vault. In Settings, open Devices, turn on the first switch, and press Add a phone or computer. Scan the code with the Jatayu app. At home, it works while your computer is on.",
+      "In the evening, open Journal, press T, and write one line.",
+      "The same bar logs how you feel. On Home, press Ctrl+K, type mood 8/10, then Enter.",
+      "Tonight, leave Jatayu running and unlocked. Closing the window doesn’t quit it, and your brief is ready in the morning.",
+      "So today, add one task, ask one question, and connect your phone. Tomorrow starts with your brief."
+    ]
+  },
+  {
+    "id": "fast",
+    "group": "Start here",
+    "title": "Get around fast",
+    "promise": "Reach any app without the mouse.",
+    "about": "Do things by typing what you want, move between apps with two keys, and learn the few letters that mean the same from app to app.",
+    "app": "overview",
+    "symbol": "send",
+    "hue": 264,
+    "help": [
+      "search-and-shortcuts"
+    ],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Start from anywhere"
+      },
+      {
+        "at": 10.3,
+        "title": "Type what you want"
+      },
+      {
+        "at": 34.2,
+        "title": "Go by letter"
+      },
+      {
+        "at": 60.1,
+        "title": "Keys worth learning first"
+      },
+      {
+        "at": 95.6,
+        "title": "Put it together"
+      }
+    ],
+    "transcript": [
+      "Thoughts turn up while you’re doing something else. In any program, press Ctrl+Shift+Space. Jatayu comes up, ready for you to type.",
+      "Inside Jatayu, it’s Ctrl+K. Type what you want, and it finds the place. Quiet hours gets you that page of Settings. Dark gets you the themes.",
+      "The bar keeps things, too. Type mood 7/10, and the arrow keys make it a task, a note, or a question for Jatayu. The first row logs it. Press Enter.",
+      "To change apps, press G, then a letter. M is Mail. C is Calendar. L is Library. Ctrl+K lists them all.",
+      "The bar follows the app you’re in. In Library, type a title, go down one row, and Enter puts it on your shelf.",
+      "In Calendar, type a plan the way you’d say it. Your AI provider finds the day and time.",
+      "A few keys mean the same from app to app. In a list, J and K go down and up. E means done, so in Mail it archives. While Undo is showing, Z takes it back.",
+      "In Tasks, E finishes a task, and C starts a new one. Give it a day with @, and minutes with ~.",
+      "In an app with a list, slash searches it. In Mail, type what you remember: from Ana, has an attachment, newer than 30 days. There’s the sign for the stall.",
+      "Forgot a key? Point at its button, or press ? for all the keys on this screen. Letters only work when you’re not typing, but Ctrl+K always does.",
+      "Now, all of it together.",
+      "So press Ctrl+K and type what you want. G gets you around. Question mark covers the rest."
+    ]
+  },
+  {
+    "id": "mail",
+    "group": "Apps",
+    "title": "Mail",
+    "promise": "Answer who’s waiting. Clear the rest.",
+    "about": "Find the mail that needs you, reply in seconds, and clear everything else.",
+    "app": "mail",
+    "symbol": "mail",
+    "hue": 244,
+    "help": [
+      "mail"
+    ],
+    "seconds": 125,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "See who’s waiting for you"
+      },
+      {
+        "at": 24.5,
+        "title": "Read less"
+      },
+      {
+        "at": 42,
+        "title": "Reply in seconds"
+      },
+      {
+        "at": 62.3,
+        "title": "Say it your way"
+      },
+      {
+        "at": 81.9,
+        "title": "Clear the rest"
+      },
+      {
+        "at": 104,
+        "title": "Keep strangers out"
+      }
+    ],
+    "transcript": [
+      "Most of your mail doesn’t need you. So Jatayu puts the mail that does at the top. Your turn is the people waiting for your answer. Follow up is the people who never sent you theirs.",
+      "The tabs sort the rest. Priority is where somebody needs something from you. Newsletters, promotions and notifications each wait in a tab of their own, until you feel like reading them.",
+      "Here’s a long conversation. Press Y, and Jatayu sums it up: what was decided, what they want, and by when. Or press P to listen over coffee. Sorting, summaries and replies send your mail to your AI provider, once you’ve pressed Allow.",
+      "When somebody is waiting, Jatayu writes three replies you could send. Point at one to read it. Then click it, or press its number: 1, 2 or 3. It opens as a draft for you to change, and nothing goes out until you press Send.",
+      "Changed your mind? You have five seconds to undo.",
+      "Want to say something else? Press Write with Jatayu, and tell it the gist in a few words. It writes the whole reply, the way you usually write.",
+      "If it isn’t quite right, press Improve. Make it shorter, friendlier or more formal, or only fix the spelling.",
+      "Now the rest. E archives, H snoozes until a time you pick, and if you slip, Z takes it back.",
+      "To clear a lot at once, open Quick cleanup. It lists who writes to you the most. Press Never read, pick them, press Unsubscribe, and Jatayu asks them all to stop.",
+      "And to keep strangers out: in Settings, under Mail, open Screener and turn it on. Mail from new senders waits there, until you allow or block them.",
+      "So start with Your turn. Let the quick replies do the typing. And let E, H and Z do the tidying."
+    ]
+  },
+  {
+    "id": "planning",
+    "group": "Apps",
+    "title": "Plan your work",
+    "promise": "Know what to do today, and why.",
+    "about": "Catch a task in one line, give it time on your calendar, and see what the week adds up to.",
+    "app": "todo",
+    "symbol": "check",
+    "hue": 148,
+    "help": [
+      "tasks",
+      "calendar"
+    ],
+    "seconds": 125,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "What it’s all for"
+      },
+      {
+        "at": 17.4,
+        "title": "Catch it, make it small"
+      },
+      {
+        "at": 48.2,
+        "title": "On the right day"
+      },
+      {
+        "at": 75.4,
+        "title": "Give it time"
+      },
+      {
+        "at": 108.2,
+        "title": "What it adds up to"
+      }
+    ],
+    "transcript": [
+      "Twenty-two things to do. Which ones matter today, and do they add up to anything? Start at the top. An area is a part of your life. A goal is something you want in it. A project gets you there, and tasks are the steps.",
+      "For anything new, press C in Tasks. The gray signs show what one line can hold: a tag, a priority, how long it takes, a day.",
+      "You don’t have to say where it goes. With an AI provider connected, Jatayu files it where it fits. Wrong one? Open More, take it out, and it stays out.",
+      "Too big to start? Break it down is in the same menu. Click the steps you want as subtasks.",
+      "So what’s for today? What’s due, and anything overdue. Three things. The rest can wait.",
+      "Some dates can’t move, like a printer’s deadline. Check Time-sensitive. Jatayu reminds you from a week ahead, and locks the date.",
+      "Need to ask somebody first? Press More under the fields, and fill in Raise with. It’ll be in the brief before you meet.",
+      "A due date says when something’s late, not when you’ll do it. In Calendar, press Ctrl+Shift+B if the side panel’s hidden. Under To schedule are tasks with no time set aside. Click one for the next free time, or drag it where you want. The block is as long as your estimate.",
+      "Or press A, and ask Jatayu to fit in the rest. Say what to leave free, and “show me first.” When the times look right, say yes, and it books them.",
+      "On Friday, open the goal. Jatayu has counted the time you booked and the tasks you finished. That’s what the week added up to.",
+      "Catch it in one line. Give it time. On Friday, look at the goal."
+    ]
+  },
+  {
+    "id": "goals",
+    "group": "Apps",
+    "title": "Goals that move",
+    "promise": "Count it, plan it, find what helps.",
+    "about": "Give a goal something to count, make a plan with Jatayu at times you’re free, and find out whether a change helps.",
+    "app": "health",
+    "symbol": "target",
+    "hue": 10,
+    "help": [
+      "goals",
+      "karma"
+    ],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Give it something to count"
+      },
+      {
+        "at": 28.7,
+        "title": "Turn it into a plan"
+      },
+      {
+        "at": 51.1,
+        "title": "Choose how much it helps"
+      },
+      {
+        "at": 63.2,
+        "title": "When a week goes wrong"
+      },
+      {
+        "at": 83.3,
+        "title": "Find out what helps"
+      }
+    ],
+    "transcript": [
+      "You set a goal in January. When did you last touch it? All goals, in Tasks, tells you. Give it something to count.",
+      "Press Add a target. Hours you log, books you finish, screen time, and workouts in Health count themselves. Say, three runs a week. It’s already found two.",
+      "A daily target can have a tiny version. Stretch ten minutes, or two on a hard day. Both count.",
+      "Now open Plan, and press Plan it with Jatayu. It reads your calendar, and asks what got in the way. “My left knee gets sore.”",
+      "Check the plan, and press Save. The knee’s in it, under Never more than. The runs become tasks, at times you’re free: Saturday’s the market, so the long run’s on Sunday.",
+      "How much help? Quiet only counts. Nudge plans sessions and suggests changes. Push also moves a missed run without asking. The goal stays yours.",
+      "You skip Wednesday’s run, and by morning it’s down for tonight. For that, turn on the nightly review in Settings, under Assistant. It sends your day to your AI provider. Activity says why it moved, with an Undo.",
+      "If the plan’s wrong, press Edit. It asks why, and keeps the old version.",
+      "Sleeping badly? In Experiments, press Try something. “Does magnesium help my sleep?” Pick a tracker to watch, when to look again, and what’s changing: here, a supplement from Health.",
+      "Four nights in, it’s too early: it wants a week before, a week after, and a change you’ve kept up.",
+      "Three weeks in, the nightly review has a verdict. 5.5 out of ten before, 5.7 after: it didn’t help. Keep or Drop: you decide. And that goal from January? You ran on Wednesday.",
+      "Give one goal something to count. Plan it with Jatayu. Not sure what helps? Try it."
+    ]
+  },
+  {
+    "id": "notes-library",
+    "group": "Apps",
+    "title": "Notes and Library",
+    "promise": "Put it down once. Find it again.",
+    "about": "Catch what you hear in a note, keep what you read on a shelf, and get both back when they matter.",
+    "app": "notes",
+    "symbol": "note",
+    "hue": 220,
+    "help": [
+      "notes",
+      "library"
+    ],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Write it down once"
+      },
+      {
+        "at": 32,
+        "title": "Give the book a shelf"
+      },
+      {
+        "at": 52,
+        "title": "Find it again"
+      },
+      {
+        "at": 75.4,
+        "title": "Pick your next book"
+      },
+      {
+        "at": 95.5,
+        "title": "Keep up with people"
+      }
+    ],
+    "transcript": [
+      "What you don’t write down is gone by lunch. In Notes, press C, then Enter, and type. One coffee: two errands and a book.",
+      "A number sign starts a heading. Square brackets start a checklist. Drop a picture on the note, and it goes in where you were typing.",
+      "For the errands, press Suggest tasks and tags. Jatayu sends the note to your AI provider, and offers a title and tasks. Only what you click is added.",
+      "Press G, then L, for Library: a shelf for anything. Type the title, and press Enter. Cover, author and pages come from a public catalog. It gets only the title.",
+      "On a book you’re reading, E marks it read. Then give it stars, and one honest line.",
+      "Thursday. The cover’s due, and Ana wanted something changed. Press /, and type a word you remember. Or open the filter: your own notes, meetings, or pages from the web.",
+      "No word comes to mind? Ask the same box: what did Ana want changed? Pick Ask Jatayu, and it answers from your notes.",
+      "Press A, and ask what to read next. Jatayu looks at your shelf, your stars, and what you wrote: more boats.",
+      "Got the book as a file? Put it in Files first. Then press Attach a file, pick it, and press Attach. Read opens it, and keeps your place.",
+      "Friends get a shelf, too: Contacts. Give each a circle, for how often you’d like to talk. After a call, press Caught up.",
+      "Then turn on Keep in touch in Settings. Once a night, if you’ve opened a journal to Jatayu, its new entries go to your AI provider. When it’s been too long, Jatayu suggests a task.",
+      "Write down the next thing you hear. Rate the last book you loved. Give one friend a circle."
+    ]
+  },
+  {
+    "id": "files",
+    "group": "Apps",
+    "title": "Files",
+    "promise": "Ask your files, your books, your recordings.",
+    "about": "Search inside documents, photos and recordings, and ask about a book while you read or listen to it.",
+    "app": "files",
+    "symbol": "folder",
+    "hue": 128,
+    "help": [
+      "files"
+    ],
+    "seconds": 123,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Find it by what’s inside"
+      },
+      {
+        "at": 32.7,
+        "title": "Get the answer and the page"
+      },
+      {
+        "at": 42.7,
+        "title": "Read with Jatayu"
+      },
+      {
+        "at": 62.5,
+        "title": "Listen with Jatayu"
+      },
+      {
+        "at": 88.9,
+        "title": "Choose what it reads"
+      }
+    ],
+    "transcript": [
+      "You remember what a file said, but not its name. That’s enough. Files is an ordinary folder on your computer.",
+      "Jatayu reads the documents in it, writes down the recordings and describes the pictures, once each. Click a file, and look under Contents to see what it found.",
+      "Say you remember a crate. Press slash, type it, and press Enter. It’s in a recording, your manuscript and a photo. Open the recording, click the time, and hear yourself say it.",
+      "Or press A and ask: how many cover changes does your contract allow? Two rounds. Click the page, and read the line yourself.",
+      "Books work the same way. Double-click one, and ask while you read. Who’s Mortimer again? Add “no spoilers,” because Jatayu can see the whole book.",
+      "With the chat still open, select a line, press the microphone and ask out loud. Jatayu knows which one you mean.",
+      "To listen while you do something else, select the audiobook and press P. Jatayu writes that down, too, but a long book takes a while.",
+      "Missed something? Press the microphone in the player, and the story waits. “What did Mortimer say about the hound?”",
+      "Say “that’s all,” and the story goes on. Or type your question, and the answer has the time. Click it to listen again.",
+      "In Settings, under Files, open Reading to leave out folders, recordings or pictures. Models on your computer keep it all there. A provider gets your recordings, a small copy of each picture and the pages you ask about.",
+      "For a private file, right-click and choose Encrypt. It moves into your vault, and Jatayu reads it only when you ask.",
+      "So search for a word you remember. Ask, then click the page. And put a book in the folder tonight."
+    ]
+  },
+  {
+    "id": "feed",
+    "group": "Apps",
+    "title": "Feed",
+    "promise": "Follow everything. Read what matters.",
+    "about": "Put sites, newsletters and podcasts in one list, teach it what you like, and have the rest made into one short show each morning.",
+    "app": "feed",
+    "symbol": "rss",
+    "hue": 328,
+    "help": [
+      "feed"
+    ],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "One list for everything"
+      },
+      {
+        "at": 29.3,
+        "title": "The best first"
+      },
+      {
+        "at": 50.7,
+        "title": "Read, queue or listen"
+      },
+      {
+        "at": 71.5,
+        "title": "Ask a podcast a question"
+      },
+      {
+        "at": 94.7,
+        "title": "Your own show every morning"
+      }
+    ],
+    "transcript": [
+      "You follow too much, and read almost none of it. Put it all in one list. Press Ctrl+K, paste the address of a site, podcast or YouTube channel, and choose Follow. No address? Browse with the compass.",
+      "Your newsletters are here already, if Jatayu has your mail. Right-click one, open Source settings, check Keep these out of the inbox, and press Save. New issues are archived, and wait here.",
+      "Now teach it your taste. In Settings, under Feed, open Recommended, and add topics in your own words. Printmaking: more. Gadgets: avoid. Press Save, and your AI provider ranks each story from its title and opening.",
+      "There: the right story is on top, and it says why.",
+      "This one takes eight minutes. Press Y for a summary. H puts it in Up Next for later, S keeps it for good, and P reads it to you.",
+      "Up Next is one queue for episodes and stories. Drag them into order, and press Play all. Stories are read out loud.",
+      "To hear one part, click the episode at the top, and pick a topic.",
+      "Didn’t catch that? Press Ask about this, and talk. The episode waits. “How does she know when to cross? Make a note of it.” Jatayu answers from what was said. Press End, and it plays on.",
+      "To read it instead, press Show in Feed, then Transcript.",
+      "Still too much? Get one short show instead. In Settings, under Briefs, turn on Daily podcast. At six each morning, Jatayu writes it from what’s new, and records it.",
+      "Leave Jatayu running and unlocked overnight. By breakfast, your show is first in Up Next. Fifteen minutes, and you’ve heard the biggest stories.",
+      "So follow one thing with Ctrl+K. Teach it one topic. And tonight, turn on the daily podcast."
+    ]
+  },
+  {
+    "id": "health",
+    "group": "Apps",
+    "title": "Health",
+    "promise": "Find out why you’re tired.",
+    "about": "Put sleep, workouts, food and photos on one page, log a meal by saying it, and ask what’s behind a tired week.",
+    "app": "health",
+    "symbol": "heart-pulse",
+    "hue": 10,
+    "help": [
+      "health"
+    ],
+    "seconds": 129,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "See how you are"
+      },
+      {
+        "at": 33.8,
+        "title": "Train what’s rested"
+      },
+      {
+        "at": 54.9,
+        "title": "Say what you ate"
+      },
+      {
+        "at": 73.1,
+        "title": "See what changes"
+      },
+      {
+        "at": 103.7,
+        "title": "Ask why"
+      }
+    ],
+    "transcript": [
+      "You wake up tired, and can’t say why. Health puts sleep, workouts and food on one page. Readiness compares today with your last thirty days. It’s a rough guide, not a medical device.",
+      "It only knows what it’s sent. In Jatayu on your phone, open Settings, then Health, and press Connect.",
+      "An iPhone’s older data comes in here, and so can some glucose sensors.",
+      "If two devices count the same steps, the higher one here wins. Move your watch up.",
+      "What can you train today? In Training, red is tired, and amber is recovering. Click your arm: it’s fresh.",
+      "Press Start workout, and pick a saved one. You see what you lifted last time. Check off a set, and the rest timer starts. Finish shows your bests, and can save the workout for next time.",
+      "Food is where most people give up. Press A, and type or say it like you’d tell a friend. Jatayu logs it without asking, even yesterday’s coffee.",
+      "In Nutrition, press C to start from a photo. The amounts are guesses, marked Estimated, until you check them.",
+      "Some changes are too slow to see. Once a month, press Add photos. They’re encrypted. They go to your AI provider only when you press Read my photos.",
+      "Jatayu makes an estimate. Correct it, and save. Growth compares the months, in numbers and pictures.",
+      "Got a lab report? Drop it on Records, press Add, then Read results. Check each number against the page, and save. Each test gets its own chart.",
+      "Now, that tired morning. “Why am I so tired this week?” Four short nights, each after a late coffee, like yesterday’s. What Jatayu reads goes to your AI provider. It finds the pattern, but doesn’t diagnose.",
+      "Today, connect your phone, and say what you ate. Next time you wake up tired, ask why."
+    ]
+  },
+  {
+    "id": "screen-time",
+    "group": "Apps",
+    "title": "Screen time",
+    "promise": "Find the lost afternoon. Keep the next one.",
+    "about": "See which apps and websites took your time, close the sites you choose while you work, and set a goal for the rest.",
+    "app": "screentime",
+    "symbol": "hourglass",
+    "hue": 196,
+    "help": [
+      "screen-time"
+    ],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Find the lost hours"
+      },
+      {
+        "at": 27.1,
+        "title": "Name it once"
+      },
+      {
+        "at": 51.2,
+        "title": "Set a limit"
+      },
+      {
+        "at": 79.6,
+        "title": "Know what closes what"
+      },
+      {
+        "at": 95,
+        "title": "Aim for less"
+      }
+    ],
+    "transcript": [
+      "You sat down after lunch, and now it’s dark. Where did the afternoon go? Screen time counts only what’s in front of you: apps on your computer, websites with the browser extension, and your Android phone once you turn it on there. It stays in your vault.",
+      "Here’s last week. Click the day you lost to open its Timeline: drawing all morning, then two hours of something else. Mostly, the news.",
+      "Gray means no category. In Apps & sites, pick one, or type a new one. Then click the name to fix it.",
+      "If something shouldn’t count, press the eye to ignore it. Do this once, and every chart follows, old days too.",
+      "Now open Summary, and click News: seven hours last week, a third more than the week before.",
+      "So set a limit: open Recording settings, then Limits, and add the site. Minutes a day closes it when time is up. Sessions opens it fifteen minutes at a time. Block keeps it closed.",
+      "Let’s block the news: Monday to Friday, nine to five. Press Add limit.",
+      "At half past two, you open it out of habit. This page says when it opens again. With Sessions, you’d start one here.",
+      "The browser extension closes websites. On Android, Focus guard closes apps, once you turn it on and allow what it asks for. iPhone apps can’t be closed yet, and apps on a computer are only counted.",
+      "Not ready to close something? In Tasks, open All goals, pick one, and add a target: screen time on Social, at most five hours a week. It counts by itself.",
+      "When a whole day disappears, press A, and ask what took it. Jatayu reads the totals, which go to your AI provider. Window titles never do.",
+      "Find the day you lost. Give the gray a name. And close one site while you work."
+    ]
+  },
+  {
+    "id": "assistant",
+    "group": "What Jatayu does for you",
+    "title": "Working with Jatayu",
+    "promise": "Small jobs to hand over today.",
+    "about": "Ask about what’s on screen, hand over a whole job, and let Jatayu look things up, keep watch and fill in a form.",
+    "app": "assistant",
+    "symbol": "wing",
+    "hue": 282,
+    "help": [
+      "assistant",
+      "memory"
+    ],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Ask about what you see"
+      },
+      {
+        "at": 20.2,
+        "title": "Hand over the whole job"
+      },
+      {
+        "at": 44.2,
+        "title": "Let it do the legwork"
+      },
+      {
+        "at": 81.4,
+        "title": "Let it use a website"
+      },
+      {
+        "at": 102.2,
+        "title": "You stay in charge"
+      }
+    ],
+    "transcript": [
+      "A week is full of small jobs. Hand some to Jatayu. Press A in any app to open the chat. This line is what it can see, so you can say “this.”",
+      "Half a sentence is enough. Thursday morning’s full, so it picks the afternoon, and says what that bumps.",
+      "Now something bigger. One request can cross your mail, notes, tasks and calendar. You see each step, then one answer.",
+      "Before anything goes to somebody else, you get a card: who it’s for, and every word. Press Later, and it waits under Needs you. Or press Send. It asks before deleting for good, too.",
+      "Some questions take real reading. Ask for research, and it works in the background while you do something else. That needs the web turned on.",
+      "When it’s done, the card says so. So does Settings, under What Jatayu did. Open the note for the comparison, and every source.",
+      "Waiting for something? Say “tell me when,” and until when. It checks every fifteen minutes while Jatayu is running, and stops after eight hours unless you say longer.",
+      "When it happens, you get a notification. The details are in the chat, and it stops looking.",
+      "Some jobs mean clicking through a website. Turn on Let Jatayu use a browser, in Settings. It’s a separate Chrome, signed in to nothing.",
+      "Then say which site. It lists each page it opens. Before it types, you see the words and where they go. It won’t touch passwords or card numbers.",
+      "Jatayu starts only what you set up. Turn on the nightly review, and it also goes over your day while you sleep, and leaves suggestions. What it changes is under Changes, with an Undo. In Memory, you can fix what it knows about you.",
+      "Today, press A and say “this.” Have it look something up. Tell it what you’re waiting for."
+    ]
+  },
+  {
+    "id": "briefs",
+    "group": "What Jatayu does for you",
+    "title": "Briefs",
+    "promise": "Know what matters before you open anything.",
+    "about": "Start the day with one page that says what matters, shape it in your own words, and let Jatayu call you and read it out.",
+    "app": "overview",
+    "symbol": "sun",
+    "hue": 264,
+    "help": [
+      "briefs",
+      "home"
+    ],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Know your day in a minute"
+      },
+      {
+        "at": 22.7,
+        "title": "It suggests, you decide"
+      },
+      {
+        "at": 37.3,
+        "title": "Make it yours"
+      },
+      {
+        "at": 75.2,
+        "title": "All through the day"
+      },
+      {
+        "at": 93.8,
+        "title": "Let it come to you"
+      }
+    ],
+    "transcript": [
+      "What matters today? Each morning, Jatayu reads your calendar, tasks and mail, and writes one page. The top line says what matters most. Press Read for who you’re meeting, what’s due, and who’s waiting on you.",
+      "Or press Listen, and hear it while you get dressed. Press the microphone to ask about it, and it waits.",
+      "The brief changes nothing. Suggestions wait above it, under Needs you. This task has no time set aside, and Wednesday at four is free. Press the check, and it’s on your calendar.",
+      "To change it, open the brief and press Settings. Each brief has a tab, and a switch to turn it on. Move up what you look for first, uncheck what you never read, and pick a length.",
+      "The best part is Anything else to include. Ask in your own words. This one looks in your journal, a year back. What it reads goes to your AI provider, unless your model runs on your computer.",
+      "Press Save, then Make one now, at the top. A minute or two later, it’s on Home, and it ends with your journal, a year ago today.",
+      "If Jatayu takes your meeting notes, a smaller brief comes up a minute before you meet: who’s coming, what you meant to raise, and what’s open between you.",
+      "The evening brief says what got done, and what tomorrow needs. The weekly one comes on Sunday. The arrow opens older ones.",
+      "Got Jatayu on your phone? Under Where it goes, turn on Your phone for a notification. Add Call me with it, press Save, and tomorrow Jatayu rings and reads it out.",
+      "Briefs are written while your computer’s awake, with Jatayu running and your vault unlocked. So tonight, close the window, but don’t quit or press Lock.",
+      "Read your brief before your mail. Add a line of your own. Let it call you."
+    ]
+  },
+  {
+    "id": "meetings",
+    "group": "What Jatayu does for you",
+    "title": "Meeting notes",
+    "promise": "Listen. Jatayu writes it down.",
+    "about": "Walk in prepared, listen instead of typing, and find what was said long after the call.",
+    "app": "calendar",
+    "symbol": "mic",
+    "hue": 343,
+    "help": [
+      "meetings"
+    ],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Go in prepared"
+      },
+      {
+        "at": 26,
+        "title": "Listen, don’t type"
+      },
+      {
+        "at": 57.5,
+        "title": "Read what you agreed"
+      },
+      {
+        "at": 87.5,
+        "title": "Make the notes yours"
+      },
+      {
+        "at": 106.8,
+        "title": "Find it later"
+      }
+    ],
+    "transcript": [
+      "It’s hard to listen and take notes at once. So listen, and let Jatayu take them. First, in Settings, choose a speech model and turn on Take meeting notes.",
+      "A question for Petra? Make it a task, press More, and add Petra under Raise with.",
+      "A minute before you meet, a card comes up: who’s coming, what you wanted to ask, and what’s still open between you.",
+      "Press Join & start recording. No bot joins the call: Jatayu hears your microphone and your computer’s sound. The others can’t see that, so tell them.",
+      "Use the pencil to write down one line word for word. Missed something? Press the stars, and ask. On a fast computer, the answer comes mid-call.",
+      "The square stops it. Forget, and it stops once the meeting’s over. To keep nothing, press the clock in the app bar, then Discard.",
+      "Once it stops, Jatayu writes it up: what was decided, and what you said you’d do. Press the check, and it’s a task.",
+      "To write this, the transcript went to your AI provider. The sound is deleted. Below, for you only, is how you spoke: pace, pauses, and your share of the talking.",
+      "When a voice has no name, open the transcript, and press Who is this? With Match voices to names on, Jatayu knows it next time.",
+      "Every note follows a template. Under each heading, a line says what to write. In Settings, make one for each kind of meeting. Then press Rewrite summary, and choose it.",
+      "If Jatayu gets a name wrong, add it to Words to spell right.",
+      "By Friday, the details are gone. Press A and ask: what did Petra say about my copies? Jatayu finds the call, and answers.",
+      "So save one question for your next call. Then put your notes away, and listen."
+    ]
+  },
+  {
+    "id": "voice",
+    "group": "What Jatayu does for you",
+    "title": "Voice",
+    "promise": "Say it. Don’t type it.",
+    "about": "Type by talking in any app, ask Jatayu for things out loud, and have the long reads read to you.",
+    "app": "assistant",
+    "symbol": "mic",
+    "hue": 282,
+    "help": [
+      "voice"
+    ],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Talk instead of typing"
+      },
+      {
+        "at": 40.4,
+        "title": "Ask out loud"
+      },
+      {
+        "at": 72.9,
+        "title": "Say its name"
+      },
+      {
+        "at": 84.8,
+        "title": "Have it read to you"
+      },
+      {
+        "at": 102.3,
+        "title": "What it hears"
+      }
+    ],
+    "transcript": [
+      "Some messages take longer to type than to say. So say them. In any app, click where you’d type, press Ctrl+Alt+M, and talk.",
+      "On Windows or a Mac, Jatayu types while you talk, ums and all. So turn off Type while you speak in Settings.",
+      "Now ramble. Repeat yourself. Change your mind halfway. Stop talking, and it types what you meant.",
+      "It knows who you’re meeting today. Add other names in Settings, under Words to spell right. If others are talking, record your voice once, and turn on Only listen to my voice.",
+      "Jatayu can answer, too. Turn on Talk to Jatayu from anywhere, press Ctrl+Alt+A, and ask what’s left today.",
+      "Heard enough? Talk over it. “Move my four o’clock to five, and tell me who that affects.” Yuki would hear about it, so nothing moves until you click Allow.",
+      "“And cancel tonight’s run.” That one’s only yours, so your voice is enough. It asks, you say yes, and it’s done. “That’s all” ends it.",
+      "Brush in your hand? Turn on Call by name, and say, “Jatayu, type I’ll be ten minutes late.” It goes in at your cursor, and waits for you to press Enter.",
+      "While the ink dries, have something read to you. Press Listen on your brief, or open a message or a story and press P. Skip a sentence, speed it up, or press the microphone to ask about it. It waits. Say “that’s all,” and it goes on.",
+      "Jatayu hears nothing until you start it. Call by name does listen, on this computer only, and forgets whatever’s said without the name. Choose a speech model on this computer, and your voice never leaves it. Only the words go to your AI provider.",
+      "So say your next message. Ask what’s left today. And let something long be read to you."
+    ]
+  },
+  {
+    "id": "writing",
+    "group": "What Jatayu does for you",
+    "title": "Writing help",
+    "promise": "Say what you mean, in any program.",
+    "about": "Select what you wrote in any program and have it improved, or ask for exactly what you want, in your own voice.",
+    "app": "assistant",
+    "symbol": "pencil",
+    "hue": 282,
+    "help": [
+      "search-and-shortcuts"
+    ],
+    "seconds": 127,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Fix it where you wrote it"
+      },
+      {
+        "at": 31.1,
+        "title": "Ask for exactly what you want"
+      },
+      {
+        "at": 66.7,
+        "title": "In Mail, give the gist"
+      },
+      {
+        "at": 90.6,
+        "title": "Teach it how you write"
+      }
+    ],
+    "transcript": [
+      "You know what you mean, and it comes out wrong. Jatayu can fix it, in any program. Select the text, and press Ctrl+Alt+Space.",
+      "Press 1 to improve it. Your text goes to your AI provider, and a better version is pasted over it. Your computer may ask once to allow that.",
+      "Liked yours better? Ctrl+Z brings it back, as after any paste. Or try another: 2 only corrects the grammar, 3 makes it concise.",
+      "The fourth choice is the one to remember. Above your text, write what you want: make this firmer, and ask for a date. Select it all, press the same keys, then 4, Ask Jatayu.",
+      "Your instruction is gone, and the message does what you asked. Jatayu even looked up the due date, in mail you’ve let it read.",
+      "An empty page works, too. Type one line about what you need, select it, press the same keys, then 4. The decision came from your mail, the list from your tasks, the review from your calendar.",
+      "The answer comes by mail. Here, with writing help on, there’s nothing to select. Press R, then Ctrl+G, and type the gist. Jatayu reads the conversation first. Let it see your calendar, and it offers times you’re free.",
+      "One sentence still off? Select only that, press Improve, and pick Friendlier. Nothing else changes.",
+      "It sounds like you because Jatayu has read mail you’ve sent. Anything your mail doesn’t show, write in Settings, under Mail writing: first names, short, no apologies. The calendar switch is there, too. Press Save.",
+      "Jatayu also learns from the replies you send. Read its notes, correct them, or make it forget.",
+      "So when it comes out wrong, select it, and press Ctrl+Alt+Space. Press 4 to ask in your own words. And tell Jatayu how your mail should sound."
+    ]
+  },
+  {
+    "id": "keyboard",
+    "group": "What Jatayu does for you",
+    "title": "Your phone’s keyboard",
+    "promise": "Say it, fix it, look it up.",
+    "about": "Talk instead of typing in any app on your phone, fix what you typed, and put an answer from your calendar into a message.",
+    "app": "assistant",
+    "symbol": "smartphone",
+    "hue": 282,
+    "help": [
+      "devices",
+      "voice"
+    ],
+    "seconds": 128,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Turn it on once"
+      },
+      {
+        "at": 30.8,
+        "title": "Talk, don’t type"
+      },
+      {
+        "at": 50.9,
+        "title": "Fix what you typed"
+      },
+      {
+        "at": 61.9,
+        "title": "Let it look things up"
+      },
+      {
+        "at": 80,
+        "title": "What gets sent"
+      },
+      {
+        "at": 97.1,
+        "title": "Swipes and calls"
+      }
+    ],
+    "transcript": [
+      "Typing on a phone is slow. Jatayu’s keyboard lets you talk instead, in any app. In Jatayu on your phone, tap More, Settings, then Keyboard & voice. Tap Set up keyboard, allow the microphone, then Keyboard settings.",
+      "Turn it on. Android warns about any new keyboard: tap OK twice. An iPhone needs Allow Full Access, too. Then, in any app, tap the globe to switch.",
+      "Marcus wants an answer. Tap the microphone, and talk. Ums, repeats, a change of mind: leave them in. Tap again, and the clean version takes their place.",
+      "Jatayu can spell the names of the people you keep in touch with. Until you type again, the arrow takes it all back.",
+      "Can’t talk? Type it badly, and tap Rewrite. You see the better version first, then tap Replace. To fix one sentence, select it first.",
+      "Now Marcus asks when you’re free. Tap Ask, say “When am I free on Thursday?”, and tap the square.",
+      "Jatayu checks your calendar, mail and notes. Nothing goes in until you tap Insert. It can’t see the chat, so ask the whole question.",
+      "What you type isn’t sent. Tap one of these, and your words and the text around them go to your computer, then to the AI model you chose. So keep the computer on, with your vault unlocked.",
+      "In password fields, the buttons are gone.",
+      "In Jatayu’s Tasks, swipe right for done, or left to change the date. In Mail, left archives, and all the way left is Trash.",
+      "Waiting for a reply? Ask Jatayu to call you. It looks for eight hours, or up to a week if you ask. When the reply comes, your phone rings.",
+      "So turn on the keyboard. Say your next message. Before you go looking, tap Ask."
+    ]
+  },
+  {
+    "id": "browser",
+    "group": "What Jatayu does for you",
+    "title": "In your browser",
+    "promise": "Save it. Ask it. Skip the form.",
+    "about": "Save an article with three keys, ask a page where the catch is, and let Jatayu fill in the form while you watch.",
+    "app": "library",
+    "symbol": "globe",
+    "hue": 298,
+    "help": [
+      "connections",
+      "screen-time"
+    ],
+    "seconds": 124,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Save it for later"
+      },
+      {
+        "at": 27.4,
+        "title": "Connect your browser"
+      },
+      {
+        "at": 49.9,
+        "title": "Ask the page"
+      },
+      {
+        "at": 74.6,
+        "title": "Leave the form to Jatayu"
+      },
+      {
+        "at": 102.6,
+        "title": "Watch the clock"
+      }
+    ],
+    "transcript": [
+      "You find a good article, and no time to read it. Press Alt, Shift and L. The link goes on your Articles shelf, in the Library.",
+      "But links break. Press Alt, Shift and N to keep the article itself as a note, without the ads and the pop-ups.",
+      "Only want one paragraph? Select it first, then press the same keys. The note keeps that much, and a link back to the page.",
+      "These keys come with the browser extension. In Settings, open Connections, then Browser. Press Get the extension, and follow the steps. Turn on Ask Jatayu about pages, press Connect a browser, and copy the code. Click Jatayu in the toolbar, then Options, and paste it there.",
+      "Some pages hide things. Press Alt, Shift and J, and Jatayu opens beside the page. Ask what this costs for two, and it finds the fee in the small print.",
+      "It can read your notes and mail, too. Ask if there’s a catch, and it checks the page against the paragraph you saved. Nothing on the page goes to your AI provider until you press Send.",
+      "Want to go? With Act on, Jatayu can click and type for you. Say what you want, and it finds the form while you watch.",
+      "Ana’s birthday is in your calendar, so it knows the day. Anything you didn’t write yourself, it shows you first. Check it, then press Fill it in.",
+      "Before it sends, buys or books anything, it stops and asks. Every time. It never types a password or a card number.",
+      "The same extension counts your time on each website, and can hold you to fifteen minutes at a time. Set that limit in Settings, under Screen time.",
+      "So save what you can’t read yet. Ask a page for the catch. And when there’s a form, let Jatayu fill it in."
+    ]
+  },
+  {
+    "id": "routines",
+    "group": "What Jatayu does for you",
+    "title": "Routines",
+    "promise": "Say it once. It happens every week.",
+    "about": "Hand a weekly job to Jatayu in one sentence, try it before you trust it, and know what it does while you’re away.",
+    "app": "assistant",
+    "symbol": "clock",
+    "hue": 282,
+    "help": [
+      "routines"
+    ],
+    "seconds": 123,
+    "chapters": [
+      {
+        "at": 0,
+        "title": "Say it once"
+      },
+      {
+        "at": 17.1,
+        "title": "Try it before Friday"
+      },
+      {
+        "at": 42.4,
+        "title": "Hand over the awkward one"
+      },
+      {
+        "at": 63.5,
+        "title": "While you’re away"
+      },
+      {
+        "at": 101.5,
+        "title": "Three to start with"
+      }
+    ],
+    "transcript": [
+      "Some jobs come back every week. Hand one over, once. In a chat, say what you want, and when.",
+      "Now it’s a routine, with a name and a time. Find it in the Assistant app, under Routines, and press Edit to change it.",
+      "Don’t wait for Friday. Press Run now, and give it a minute. Under History, See steps shows everything it did.",
+      "Not quite right? Say so below. This run has read your mail, so Jatayu shows you the change first. Press Save, and it sticks.",
+      "Here’s the note. One thing slipped, the one nobody likes: asking to be paid.",
+      "So give that its own routine. Press Ctrl+K, type new routine, and pick it. Say what to look for, and what you want back. Then pick a time and a day.",
+      "Each result is saved under What Jatayu did. It can come to you too: as a notification, a call, or an email.",
+      "With nobody watching, it never sends mail without your yes. It leaves a draft. Turn on Ask me when it needs me, and press Save.",
+      "Monday at nine, your phone asks: friendly, or firm? Tap one. A minute later, the reminder’s in your mail. Read it, and press Send.",
+      "Routines need Jatayu running and your vault unlocked. Keep it in the tray, and you can close the window. The Lock button stops them. Ctrl+L only covers the screen.",
+      "Computer asleep? A run over an hour late is skipped, and you’re told why.",
+      "Three worth having. On Monday, who hasn’t paid you. On weekday mornings, your Feed in five lines. And on Sunday evening, what next week needs.",
+      "Say one weekly job in a chat. Press Run now, and read the steps. Then keep Jatayu in the tray."
+    ]
+  }
+]

@@ -274,7 +274,7 @@
       <SwitchRow
         label="Prepare a brief before each meeting with other people"
         hint="Uses your mail and notes. Written by your Everyday model; without one, facts only."
-        info="Agenda, who’s coming, and what you meant to raise. Shown in a mini window as the meeting starts, and on the event in Calendar."
+        info="Agenda, who’s coming, and what you meant to raise. Shown on the event in Calendar, and with the offer to take notes."
         checked={draft.brief.enabled}
         onchange={(on: boolean) => draft && (draft.brief.enabled = on)}
       />

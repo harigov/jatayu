@@ -49,6 +49,7 @@
 import { untrack } from 'svelte'
 import { api, listenAudioUrl, listenTimelineUrl, mediaUrl, newRequestId, playUrl } from '../api'
 import { pinned } from '../shell/appwindow'
+import { video } from '../help/video.svelte'
 import { choosePlayers, type Players } from '../audio/choose'
 import type { AudioEvents, AudioFailure, AudioPlayer, AudioTrack } from '../audio/player'
 import { dictation } from '../voice/dictation.svelte'
@@ -2080,6 +2081,9 @@ class Player {
    * paused.
    */
   pauseForVoice(): void {
+    // A video in help too. It is not picked up again: whoever was watching it
+    // is still in front of its Play button.
+    video.pause()
     this.#pauseEpoch += 1
     const media = this.playing && this.current ? this.current.what : null
     const reading = listening.active && listening.state !== 'paused' ? listening.source : null
