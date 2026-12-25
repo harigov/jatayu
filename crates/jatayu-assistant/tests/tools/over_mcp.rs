@@ -636,7 +636,9 @@ fn what_the_assistant_wrote_in_a_note_or_its_journal_is_left_out_for_an_mcp_clie
             withheld_of(row);
         }
     }
-    assert!(!listed.to_string().contains("Metformin") && !listed.to_string().contains("6.1"));
+    // By its words and not its number: the rows carry the time each note was
+    // changed, and at 26.1 seconds past the minute that says "6.1" too.
+    assert!(!listed.to_string().contains("Metformin") && !listed.to_string().contains("Glucose"));
 
     // Nor is it found by what it says, which would read it a letter at a time.
     for word in ["metformin", "glucose"] {
