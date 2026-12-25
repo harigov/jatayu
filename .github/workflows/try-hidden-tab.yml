@@ -1,0 +1,19 @@
+# Scratch: removed before this branch is merged.
+name: Try a hidden tab
+on:
+  push:
+    branches: [pages-that-refuse]
+    paths: [".github/try/**", ".github/workflows/try-hidden-tab.yml"]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-26, windows-2025] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: python3 .github/try/hidden_tab.py || python .github/try/hidden_tab.py
+        shell: bash
