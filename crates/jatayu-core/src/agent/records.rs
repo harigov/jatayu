@@ -165,6 +165,18 @@ pub struct AgentSettings {
     /// cannot take it away again by saving.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub safe_sites: Vec<String>,
+    /// Websites the person has said may be read in their own browser, where
+    /// they may be signed in, when a site refuses the assistant's -- see
+    /// `jatayu_service::browser::own`. Each is one host and covers no name
+    /// under it: what they allowed for `example.com` is not allowed for
+    /// `mail.example.com`.
+    ///
+    /// Changed only by `allow_own_browser_site` and `forget_own_browser_site`
+    /// (and by a yes to the question, which is the first):
+    /// `save_agent_settings` keeps whatever is stored, as it does
+    /// [`safe_sites`](Self::safe_sites).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_browser_sites: Vec<String>,
     /// How the voice says words it would otherwise say wrong -- see
     /// [`Pronunciation`](crate::speech::Pronunciation). Here rather than with
     /// the voice in the models' settings because they are the person's, and
@@ -427,6 +439,7 @@ impl Default for AgentSettings {
             confirm_destructive: true,
             confirm_web: true,
             safe_sites: Vec::new(),
+            own_browser_sites: Vec::new(),
             pronunciations: Vec::new(),
             max_steps: DEFAULT_MAX_STEPS,
             remember: true,
@@ -513,6 +526,7 @@ impl AgentSettings {
             companion.validate()?;
         }
         sites::validate(&self.safe_sites)?;
+        sites::validate(&self.own_browser_sites)?;
         desk::validate_sites(&self.search_sites)?;
         crate::speech::validate_pronunciations(&self.pronunciations)?;
         // "Soul" rather than the field name, because this sentence is shown

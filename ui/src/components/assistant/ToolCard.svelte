@@ -10,7 +10,7 @@
   // ran, and the buttons on it are the last point at which anything can be
   // undone, because this application has no undo.
 
-  import { sitesCover, toolLabel, type ToolCard } from '../../lib/assistant/agent'
+  import { siteOf, sitesCover, toolLabel, type ToolCard } from '../../lib/assistant/agent'
   import { agent } from '../../lib/assistant/agent.svelte'
   import type { IconName } from '../../lib/icons'
   import { mail } from '../../lib/mail/mail.svelte'
@@ -70,7 +70,8 @@
       card.confirmKind === 'desktop' ||
       card.confirmKind === 'copy' ||
       card.confirmKind === 'control' ||
-      card.confirmKind === 'relay',
+      card.confirmKind === 'relay' ||
+      card.confirmKind === 'own_browser',
   )
 
   /** The question, and the button that says yes to it, per kind. */
@@ -141,6 +142,11 @@
       yes: 'Send',
       icon: 'mail',
     },
+    own_browser: {
+      ask: 'This site turned Jatayu away. Your browser can open the page in a tab behind yours, signed in if you are, and close it once it’s read.',
+      yes: 'Read it there',
+      icon: 'globe',
+    },
   } as const satisfies Record<string, { ask: string; yes: string; icon: IconName }>
   /**
    * A page question that is about a program or a file on this computer, not an
@@ -165,10 +171,12 @@
    * title nobody reads on a touch screen or a narrow rail.
    */
   const ask = $derived(
-    card.site
-      ? `${asking.ask} “Always allow” opens pages on ${card.site} without asking again. ` +
+    card.confirmKind === 'own_browser'
+      ? `${asking.ask} After that, most pages on ${siteOf(card.subject)} are read without asking.`
+      : card.site
+        ? `${asking.ask} “Always allow” opens pages on ${card.site} without asking again. ` +
           'Undo this in Settings → Web search.'
-      : asking.ask,
+        : asking.ask,
   )
   /**
    * What "Always allow" did, said only when it is so: the settings the store

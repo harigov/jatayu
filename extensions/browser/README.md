@@ -10,6 +10,9 @@ A small browser extension that connects your browser to Jatayu:
 - **Page tools**: where a page offers tools of its own
   ([WebMCP](https://webmachinelearning.github.io/webmcp/)), the assistant can
   use them.
+- **Pages that refuse Jatayu**: when a site turns Jatayu's own request away,
+  it can be read in your browser, in a background tab. Off until you turn it
+  on.
 - **Screen time**: which website had your attention -- the active tab of the
   **focused** window, while you are **not idle** and the screen is **not
   locked**.
@@ -144,6 +147,30 @@ box. Nothing is read until you send a question. Browser pages (`chrome://`,
 `about:`), other extensions' pages and some extension stores are closed to
 every extension; Jatayu says so rather than ask for leave.
 
+### Pages that refuse Jatayu
+
+Some sites refuse a plain request, or send a blank page. With **Let Jatayu
+read pages that refuse it** on (in the options, off by default), Jatayu can
+ask this browser to open such a page. The switch is there only when the Jatayu
+you are connected to can ask, which needs a connection that may **Ask Jatayu
+about pages**. Turning it on asks the browser for permission to read any page,
+the same one as **Reading pages**, and to manage your downloads, so that an
+address that turns out to be a file leaves nothing in your folder (Safari has
+no such permission and asks you itself).
+
+The page opens in a background tab of your last ordinary window, muted (with
+no such window open, in a minimized one). It is read once and the tab is
+closed. Nothing is clicked, typed or scrolled, and nothing is disguised. It
+opens signed in as you if you are signed in there, which is why Jatayu asks
+you the first time for each site. A site's own "Just a moment" check is waited
+for, never answered. If you switch to the tab meanwhile, it stays open with
+its sound back.
+
+It does not open an address on this computer or your own network, Jatayu's
+own, or one with a user name in it, and does not read a page that ends up at
+one. A site your website limits have closed is not opened. Private windows are
+never used.
+
 ## The assistant beside the page
 
 Open it from the toolbar button, the menu or `Alt+Shift+J`. It is the
@@ -226,6 +253,11 @@ author, site name and summary its meta tags give. Nothing is fetched.
 selection. Jatayu finds the article in the HTML itself. Over 6 MB of HTML the
 extension refuses rather than send half a page; select the part you want.
 
+**Read a page that refused Jatayu** (only with the switch on): the address the
+tab ended up at, the page's title, and an outline of its text, links and
+buttons (the first 30,000 characters), or why it was not read. Passwords,
+codes and card numbers are not in it.
+
 **Ask the assistant** (only when you send a question): your question and,
 while "Include this page" is on, the page's address, title, readable text
 (the first 60,000 characters) and selection (the first 10,000), with a note
@@ -303,6 +335,7 @@ into things. So:
 | `pagelib.js`                                | Pure: the bodies of the save and ask calls and their caps, the NDJSON reader, the safe reply renderer. |
 | `clip.js`                                   | Menus, shortcuts, reading the page, the save calls, the toolbar mark, opening the assistant.           |
 | `drawer.js`                                 | Background: whether the toolbar button opens the assistant or the menu.                                |
+| `reader.js`                                 | Background: opens, reads and closes a page that refused Jatayu.                                        |
 | `update.js`                                 | Background: becoming the newer version the app has put in the folder.                                  |
 | `sidepanel.html`, `.js`, `.css`             | The assistant.                                                                                         |
 | `actlib.js`                                 | Pure: what is refused, asked about, or done in a page.                                                 |
@@ -330,8 +363,9 @@ pass with that file skipped says nothing about `pageagent.js`.
 
 The routes the extension speaks are `GET /v1/screentime/hello`,
 `POST /v1/screentime/heartbeats`, `POST /v1/extension/link`,
-`POST /v1/extension/note`, `POST /v1/extension/ask` and
-`POST /v1/extension/result`; see "The wire" in
+`POST /v1/extension/note`, `POST /v1/extension/ask`,
+`POST /v1/extension/result`, `POST /v1/extension/wanted` and
+`POST /v1/extension/page`; see "The wire" in
 `docs/plans/browser-extension.md` and `docs/plans/browser-assistant.md`. They
 only ever gain optional fields, so an extension installed today keeps working
 with later versions of the app.

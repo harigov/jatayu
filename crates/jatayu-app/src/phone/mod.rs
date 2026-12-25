@@ -33,8 +33,9 @@
 //!
 //! A phone can also keep a vault of its own (`docs/plans/phone-own-vault.md`):
 //! `local` opens it and keeps its key, `background` runs the service in the
-//! time the system hands out, and `pages` and `folders` are how the service
-//! draws, prints and writes backups through the phone's own system.
+//! time the system hands out, and `pages`, `folders` and `reader` are how the
+//! service draws, prints, writes backups and reads a site that refuses a plain
+//! request, through the phone's own system.
 //!
 //! The parts, one file each: `config` is the settings file, `beats` cuts
 //! usage into heartbeats, `health` cuts a health read into calls, `calendars`
@@ -93,6 +94,8 @@ pub(crate) mod notify_shell;
 pub(crate) mod pages;
 #[cfg(mobile)]
 mod platform;
+#[cfg(mobile)]
+pub(crate) mod reader;
 #[cfg(mobile)]
 pub(crate) mod sitting;
 #[cfg(mobile)]

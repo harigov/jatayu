@@ -13,12 +13,15 @@ key, and type into a field.
 
 ## Decisions
 
-- **The person's own Chrome or Chromium, driven headless.** Found on `PATH`
-  (or in `/Applications` on macOS), or named by `JATAYU_BROWSER`. The app
+- **The person's own Chrome or Chromium, with no window.** Found on `PATH`
+  (in `/Applications` on macOS, where they install themselves on Windows, and
+  Edge there too), or named by `JATAYU_BROWSER`. On Linux it is a whole
+  ordinary window that is drawn nowhere; on macOS and Windows it is headless.
+  Which, and why, is in [pages-that-refuse.md](pages-that-refuse.md). The app
   does not ship or download a browser: that is hundreds of megabytes that
   need security updates every few weeks, and the installed one already gets
   them. With none installed, the tools are not offered, and the model is told
-  why. Unix only for now, because of how the pipe is handed over (below).
+  why.
 - **Its own switch, off by default, under "Let it use the web".** It runs a
   stranger's scripts on this machine and can put words into a stranger's
   form, which reading a page cannot.
@@ -29,7 +32,8 @@ key, and type into a field.
   talks the model into "buy" or "delete my account" finds nobody signed in.
   Signing the assistant in to anything is deliberately not part of this.
 - **Driven over a pipe, never a port.** `--remote-debugging-pipe` on file
-  descriptors 3 and 4, which only this process holds. A debugging port could
+  descriptors 3 and 4 (two handles on Windows), which only this process holds.
+  A debugging port could
   be connected to by anything on the machine, and is the usual way a
   page-in-the-browser attack reaches the browser itself.
 - **About twenty CDP methods, written here** (`browser::cdp`, a page of
@@ -131,8 +135,6 @@ None of that needs a new rule.
 
 ## Not done yet
 
-- **Windows.** The pipe would be handed over as handles
-  (`--remote-debugging-io-pipes`).
 - **Cross-origin iframes.** Only the top frame's tree is read. An embedded
   checkout or sign-in from another site is invisible, which for now is no
   loss.

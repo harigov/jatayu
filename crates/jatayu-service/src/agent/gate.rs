@@ -130,6 +130,25 @@ impl AgentHook for ConfirmGate {
             ));
         }
 
+        // Their own browser has to be there before they are asked to let it be
+        // used -- and is not used unasked because it came back in between.
+        if in_their_browser(&name, &arguments) && !self.service.state.own_browser.connected() {
+            (self.channel)(AgentEvent::ToolFinished {
+                call_id,
+                name,
+                ok: false,
+                summary: "their browser is not connected".into(),
+                mail_link: None,
+                files: Vec::new(),
+                links: Vec::new(),
+            });
+            return ToolCallAction::Skip(format!(
+                "{} Do not try it again; look for another page that says the same, or say \
+                 plainly that you could not read this one.",
+                crate::browser::own::NOT_CONNECTED
+            ));
+        }
+
         // Already answered, as one of several asked about together.
         if let Some(together) = self.answered_together(&name, &arguments) {
             return self.as_answered(together, call_id, name, arguments);
@@ -160,7 +179,7 @@ impl AgentHook for ConfirmGate {
             {
                 self.open_subject(&arguments)
             }
-            "fetch" => fetch_subject(&name, &arguments),
+            "fetch" | "own_browser" => fetch_subject(&name, &arguments),
             // The addresses themselves, whole, for the same reason.
             "routine" => {
                 self.unvouched_routine_addresses(&name, &arguments).unwrap_or_default().join(" ")
@@ -373,9 +392,10 @@ impl ConfirmGate {
         // `decline_unattended`, which also says when a call is parked instead.
         // A relay is never parked either: what would be decided later is the
         // person's own words to a helper, and only they can say them.
-        let has_proposal_form =
-            !matches!(kind, "search" | "fetch" | "type" | "click" | "connection" | "relay")
-                && tools::find(&name).is_some_and(tools::Tool::can_propose);
+        let has_proposal_form = !matches!(
+            kind,
+            "search" | "fetch" | "own_browser" | "type" | "click" | "connection" | "relay"
+        ) && tools::find(&name).is_some_and(tools::Tool::can_propose);
         // With nobody to ask -- a routine that does not ask its person, or a
         // background job that was not given anybody: every kind but a
         // project -- the call is parked or refused. A routine with an asker
@@ -407,6 +427,7 @@ impl ConfirmGate {
         // Nothing else offers it: it is the one question whose answer, once
         // given, is about a place rather than about this call.
         let site = self.offered_site(kind, &name, &subject);
+        let own_browser = (kind == "own_browser").then(|| subject.clone());
         // The question is recorded with the notices router while it waits --
         // the person's standing requests and "what needs me?" see it -- and
         // settled on its answer, or withdrawn if the turn goes away first.
@@ -455,6 +476,14 @@ impl ConfirmGate {
             && let Some(site) = &site
         {
             self.always_allow(site);
+        }
+        // Their own browser is asked about once for each site, so any yes is
+        // a yes to the site. Every card says so
+        // ([`crate::asking::OWN_BROWSER_TERMS`]).
+        if let Some(address) = &own_browser
+            && matches!(answer, Some(ConfirmAnswer::Confirm | ConfirmAnswer::TrustSite))
+        {
+            self.allow_own_browser(address);
         }
         match answer {
             Some(ConfirmAnswer::Confirm | ConfirmAnswer::TrustSite)
@@ -1322,12 +1351,50 @@ impl ConfirmGate {
 
     /// The address a call would open that [`Self::confirmation`] holds to the
     /// page rule, and so that [`Self::vet`] may vouch for: a page, a lookup, a
-    /// cover or a feed, or an address opened in the person's own browser.
+    /// cover or a feed, or an address opened in the person's own browser. Not
+    /// a page read there: whether its site may be is theirs alone to say.
     pub(super) fn address_to_vet<'a>(&self, name: &str, arguments: &'a Value) -> Option<&'a str> {
-        if name == crate::desk::tools::SEARCH_SITE {
+        if name == crate::desk::tools::SEARCH_SITE || in_their_browser(name, arguments) {
             return None;
         }
         fetched_address(name, arguments)
+    }
+
+    /// Whether reading `address` in the person's own browser
+    /// ([`crate::browser::own`]) must be put to them first: always, unless
+    /// its site is one they have said yes to already. The page opens as it
+    /// would for them, signed in if they are, so neither the switch for web
+    /// questions nor a site being safe to fetch from says anything about it.
+    ///
+    /// On a site they have said yes to, the page rule still holds: an
+    /// address that would be asked about anywhere else is asked about here.
+    /// So is one that reads as doing something, wherever it was found
+    /// ([`crate::browser::own::acts`]).
+    pub(super) fn own_browser_question(&self, address: &str) -> Option<&'static str> {
+        // One the tool will refuse is not put to the person.
+        let url = crate::browser::own::website(address).ok()?;
+        let allowed = sites::names(
+            &self.own_browser_sites.lock().unwrap(),
+            url.host_str().unwrap_or_default(),
+        );
+        (!allowed || crate::browser::own::acts(&url) || self.fetch_question(address).is_some())
+            .then_some("own_browser")
+    }
+
+    /// A yes to reading `address` in the person's own browser: its site is
+    /// not asked about again, in this turn or a later one. A list that could
+    /// not be saved is logged, as in [`Self::always_allow`].
+    fn allow_own_browser(&self, address: &str) {
+        let Some(site) = sites::site_of(address) else { return };
+        let mut allowed = self.own_browser_sites.lock().unwrap();
+        if sites::names(&allowed, &site) {
+            return;
+        }
+        match self.vault.allow_own_browser_site(&site) {
+            Ok(_) => self.site_trusted.store(true, Ordering::Release),
+            Err(e) => tracing::warn!(error = %e, site, "could not save a website as allowed"),
+        }
+        allowed.push(site);
     }
 
     /// The website a "fetch" question about `address` offers to "always
@@ -1430,7 +1497,9 @@ impl ConfirmGate {
             }
             (!self.approved_by_words(name, arguments, kind)).then_some(kind)
         };
-        if name == READ_WEB_PAGE {
+        if in_their_browser(name, arguments) {
+            self.own_browser_question(fetched.unwrap_or_default())
+        } else if name == READ_WEB_PAGE {
             self.fetch_question(fetched.unwrap_or_default())
         } else if self.keeps_what_strangers_may_have_written(name, arguments) {
             // Asked before the routine question below, which it includes: a

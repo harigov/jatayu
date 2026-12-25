@@ -154,6 +154,29 @@ impl Vault {
         })
     }
 
+    /// Let `site` be read in the person's own browser -- see
+    /// [`AgentSettings::own_browser_sites`] -- and answer with the settings as
+    /// stored. Already there is not an error.
+    pub fn allow_own_browser_site(&self, site: &str) -> Result<AgentSettings> {
+        let site = crate::agent::sites::normalize_site(site)?;
+        self.update_agent_settings(|settings| {
+            if !settings.own_browser_sites.contains(&site) {
+                settings.own_browser_sites.push(site);
+            }
+            Ok(())
+        })
+    }
+
+    /// Ask again before `site` is read in the person's own browser, and
+    /// answer with the settings as stored. Not there is not an error.
+    pub fn forget_own_browser_site(&self, site: &str) -> Result<AgentSettings> {
+        let site = crate::agent::sites::normalize_site(site)?;
+        self.update_agent_settings(|settings| {
+            settings.own_browser_sites.retain(|s| s != &site);
+            Ok(())
+        })
+    }
+
     /// Have every voice say `word` as `say` -- see
     /// [`Pronunciation`](crate::speech::Pronunciation) -- and answer with the
     /// settings as stored. A word already there is said the new way.

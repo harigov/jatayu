@@ -93,6 +93,15 @@ export const assistantApi = {
   untrustSite: (site: string) => call('untrustSite', { site }),
 
   /**
+   * Let Jatayu read `site`, and no name under it, in the person's own browser
+   * when it won't open any other way. Kept and refused as `trustSite`'s is.
+   */
+  allowOwnBrowserSite: (site: string) => call('allowOwnBrowserSite', { site }),
+
+  /** Ask again before `site` is read there. */
+  forgetOwnBrowserSite: (site: string) => call('forgetOwnBrowserSite', { site }),
+
+  /**
    * Have every voice say `word` as `say` (plain letters, syllables split by
    * hyphens, the stressed one in capitals). A word already there is said the
    * new way. The backend's refusal is for showing. Answers with the settings

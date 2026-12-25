@@ -506,8 +506,14 @@ pub(super) struct ConfirmGate {
     /// settings): so the address a question shows is the address the tool
     /// opens, whatever is saved in another window while the card is up.
     pub(super) search_sites: Vec<jatayu_core::agent::desk::SearchSite>,
+    /// The websites the person has said may be read in their own browser --
+    /// [`AgentSettings::own_browser_sites`] as the turn began, and every one
+    /// they have said yes to since. Read by
+    /// [`ConfirmGate::own_browser_question`].
+    pub(super) own_browser_sites: Arc<Mutex<Vec<String>>>,
     /// Set the moment an "always allow" has saved a site to the person's list
-    /// -- by [`ConfirmGate::always_allow`], not for a save that failed. The
+    /// -- by [`ConfirmGate::always_allow`] or
+    /// [`ConfirmGate::allow_own_browser`], not for a save that failed. The
     /// list is the settings, which no tool call writes and so [`written`]
     /// never sees; `run_turn` reads this to report the change. See
     /// [`written_in_turn`].
@@ -870,7 +876,7 @@ pub(super) struct Opening {
 ///
 /// `confirm_web` off is the person saying not to ask, while they are in the
 /// conversation. The gate for an unattended turn is built with it still
-/// on. Something that is not an address [`webpage::read`] would fetch at
+/// on. Something that is not an address [`webpage::attempt`] would fetch at
 /// all is not asked about either way: nothing would leave the machine, and
 /// the tool's own refusal says why.
 pub(super) fn must_confirm_fetch(
@@ -1014,6 +1020,15 @@ pub(super) fn fetched_address<'a>(name: &str, arguments: &'a Value) -> Option<&'
     }
 }
 
+/// The argument that has `read_web_page` read a page in the person's own
+/// browser. See [`crate::browser::own`].
+pub(super) const THEIR_BROWSER: &str = "their_browser";
+
+/// Whether a call would read a page in the person's own browser.
+pub(super) fn in_their_browser(name: &str, arguments: &Value) -> bool {
+    name == READ_WEB_PAGE && arguments.get(THEIR_BROWSER).and_then(Value::as_bool) == Some(true)
+}
+
 /// What a "fetch" question names: the whole address, untrimmed and
 /// unshortened, because it is the thing being asked about and the part that
 /// would carry anything out is usually the end of it. See [`fetched_address`]
@@ -1042,6 +1057,20 @@ pub(super) fn unattended_refusal(kind: &str, job: bool) -> &'static str {
             "This sends something, and this is a background job with nobody watching, \
              so it was refused. Do not try it again or work around it. Say in your \
              report that it was not sent."
+        }
+        ("own_browser", false) => {
+            "This reads a page in their own browser, where they may be signed in, which they \
+             have not allowed for this site, and this is a scheduled run with nobody watching \
+             to ask, so it was not read. Do not try it again or work around it. Look for \
+             another page that says the same, or say in your reply which page you could not \
+             read."
+        }
+        ("own_browser", true) => {
+            "This reads a page in their own browser, where they may be signed in, which they \
+             have not allowed for this site, and this is a background job with nobody watching \
+             to ask, so it was not read. Do not try it again or work around it. Look for \
+             another page that says the same, or say in your report which page you could not \
+             read."
         }
         ("fetch", false) => {
             "This page's address did not come from the routine's instructions, a \

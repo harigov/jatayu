@@ -73,6 +73,7 @@ import {
   conversations,
   memories,
   takeId,
+  mockAllowOwnBrowserSite,
 } from './mock-db'
 import { COVERS } from './mock-library'
 import { trackerDaysOf, mockKarma } from './mock-tracking'
@@ -533,6 +534,7 @@ export const mockInvoke = async <T>(
           ? {
               runPrograms: false,
               driveBrowser: false,
+              readInBrowser: true,
               localModels: false,
               recordMeetings: false,
               serveOthers: false,
@@ -540,6 +542,7 @@ export const mockInvoke = async <T>(
           : {
               runPrograms: true,
               driveBrowser: true,
+              readInBrowser: true,
               localModels: true,
               recordMeetings: true,
               serveOthers: true,
@@ -1210,6 +1213,41 @@ export async function mockSendMessage(
         reply = 'Opened it. There was nothing useful there.'
       } else {
         reply = run.stopped ? '' : 'Left that address alone.'
+      }
+    } else if (lower.includes('refuses') && agentSettings.web) {
+      // A page whose site turns every other reader away, read in the browser
+      // the person uses. Any yes covers the site, as in the service.
+      const callId = 'call-mock-own-browser'
+      const url = 'https://www.dailyharbour.example/story/ferry-times'
+      const args = { url, their_browser: true }
+      await tool('read_web_page', { url }, 900, 'The site would not show this page')
+      let read = (agentSettings.ownBrowserSites ?? []).includes('dailyharbour.example')
+      if (!read) {
+        onEvent({
+          type: 'confirmationRequired',
+          callId,
+          name: 'read_web_page',
+          subject: url,
+          arguments: args,
+          kind: 'own_browser',
+          canPark: false,
+        })
+        read = (await ask(callId)) === 'confirm' && !run.stopped
+        if (read) mockAllowOwnBrowserSite(url)
+      }
+      if (read) {
+        onEvent({ type: 'toolStarted', callId, name: 'read_web_page', arguments: args })
+        await pause(1500)
+        onEvent({
+          type: 'toolFinished',
+          callId,
+          name: 'read_web_page',
+          ok: true,
+          summary: 'Ferry times for the winter',
+        })
+        reply = 'The first ferry leaves at 7:10, and the last one back is at 21:40.'
+      } else {
+        reply = run.stopped ? '' : 'I couldn’t read that page. Want me to look somewhere else?'
       }
     } else if (lower.includes('weather')) {
       if (!agentSettings.web) {

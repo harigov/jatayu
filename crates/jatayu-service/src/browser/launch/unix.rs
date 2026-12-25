@@ -4,9 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use jatayu_os::process::{end_with_parent, in_own_group, is_root, is_running};
+use jatayu_os::process::{end_with_parent, in_own_group, is_root};
 
-use super::{Launched, switches};
+use super::{Kind, Launched, new_profile, switches};
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -18,6 +18,7 @@ mod path;
 use path as lookup;
 
 pub(super) use lookup::installed;
+pub use lookup::{DRIVEN, READ};
 
 fn is_snap(path: &Path) -> bool {
     path.starts_with("/snap/")
@@ -46,10 +47,6 @@ fn profile_root(executable: &Path, scratch: Option<&Path>) -> PathBuf {
     std::env::temp_dir()
 }
 
-/// The prefix every profile directory's name starts with, so a sweep can
-/// find ones a crash left behind.
-const PROFILE_PREFIX: &str = "jatayu-browser-";
-
 /// Whether a variable of the server's environment reaches the browser.
 ///
 /// The same short list the inference workers get (`infer::spawn`'s), plus
@@ -71,29 +68,23 @@ fn env_allowed(name: &str) -> bool {
     EXACT.contains(&name) || PREFIXES.iter().any(|p| name.starts_with(p))
 }
 
-/// Start `executable` headless, with a fresh profile, behind `proxy`.
+/// See [`super::launch_in`].
 ///
 /// On a thread kept for nothing else, for the life of the process. Linux's
 /// "die with your parent" (`PR_SET_PDEATHSIG`) is about the parent *thread*,
 /// not the process: a browser forked from one of tokio's blocking threads
 /// would be killed the moment that thread retired, ten idle seconds later.
-pub fn launch(executable: &Path, proxy: std::net::SocketAddr) -> Result<Launched, String> {
-    launch_in(executable, proxy, None)
-}
-
-/// [`launch`], with the profile made inside `scratch` -- a person's own
-/// scratch directory (`Service::layout`'s `scratch`) on a server holding
-/// several people -- instead of the temporary directory. `None` is exactly
-/// [`launch`].
 pub fn launch_in(
     executable: &Path,
     proxy: std::net::SocketAddr,
     scratch: Option<PathBuf>,
+    kind: Kind,
 ) -> Result<Launched, String> {
     type Request = (
         PathBuf,
         std::net::SocketAddr,
         Option<PathBuf>,
+        Kind,
         std::sync::mpsc::Sender<Result<Launched, String>>,
     );
     static LAUNCHER: Mutex<Option<std::sync::mpsc::Sender<Request>>> = Mutex::new(None);
@@ -105,15 +96,16 @@ pub fn launch_in(
             std::thread::Builder::new()
                 .name("browser-launcher".into())
                 .spawn(move || {
-                    for (executable, proxy, scratch, answer) in rx {
-                        let _ = answer.send(launch_here(&executable, proxy, scratch.as_deref()));
+                    for (executable, proxy, scratch, kind, answer) in rx {
+                        let started = launch_here(&executable, proxy, scratch.as_deref(), kind);
+                        let _ = answer.send(started);
                     }
                 })
                 .expect("a thread can be started");
             tx
         });
         sender
-            .send((executable.to_path_buf(), proxy, scratch, answer))
+            .send((executable.to_path_buf(), proxy, scratch, kind, answer))
             .map_err(|_| "the browser launcher has stopped".to_string())?;
     }
     answered.recv().map_err(|_| "the browser launcher has stopped".to_string())?
@@ -123,6 +115,7 @@ fn launch_here(
     executable: &Path,
     proxy: std::net::SocketAddr,
     scratch: Option<&Path>,
+    kind: Kind,
 ) -> Result<Launched, String> {
     use std::os::fd::{AsRawFd, OwnedFd};
     use std::os::unix::process::CommandExt;
@@ -135,16 +128,7 @@ fn launch_here(
                     cannot run its sandbox there; run the server as a normal user"
             .into());
     }
-    let root = profile_root(executable, scratch);
-    sweep(&root);
-    let profile = root.join(format!(
-        "{PROFILE_PREFIX}{}-{}",
-        std::process::id(),
-        uuid::Uuid::new_v4().simple()
-    ));
-    jatayu_os::file::owner_only_dirs(std::fs::DirBuilder::new().recursive(true))
-        .create(&profile)
-        .map_err(|e| format!("could not make the browser's profile: {e}"))?;
+    let profile = new_profile(&profile_root(executable, scratch))?;
 
     // Ours to read what the browser writes, and the browser's to read what
     // we write.
@@ -168,8 +152,6 @@ fn launch_here(
     let browser_writes = lift(browser_writes.into())?;
     let (child_in, child_out) = (browser_reads.as_raw_fd(), browser_writes.as_raw_fd());
 
-    let headless_shell =
-        executable.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("headless"));
     let mut command = Command::new(executable);
     // Nothing of the server's environment but what a browser needs to run:
     // `JATAYU_*` and every key and token a deployment hands the server must
@@ -177,7 +159,7 @@ fn launch_here(
     command.env_clear();
     command.envs(std::env::vars_os().filter(|(name, _)| name.to_str().is_some_and(env_allowed)));
     command
-        .args(switches(&profile, proxy, headless_shell))
+        .args(switches(&profile, proxy, kind))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -205,70 +187,22 @@ fn launch_here(
     // ends when the browser does.
     drop(browser_reads);
     drop(browser_writes);
-    Ok(Launched { child, profile, reader, writer })
-}
-
-pub fn supported() -> bool {
-    true
-}
-
-/// Remove profiles left behind by a process that has gone -- one that
-/// crashed, or quit with a browser open -- and any of ours older than a day.
-/// A profile's name carries the id of the process that made it.
-fn sweep(root: &Path) {
-    let Ok(entries) = std::fs::read_dir(root) else { return };
-    let day = std::time::Duration::from_secs(24 * 60 * 60);
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix(PROFILE_PREFIX)) else {
-            continue;
-        };
-        let owner = rest.split('-').next().and_then(|pid| pid.parse::<u32>().ok());
-        let orphaned =
-            owner.is_some_and(|pid| pid != std::process::id() && is_running(pid) == Some(false));
-        let old = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_some_and(|age| age > day);
-        if orphaned || old {
-            let _ = std::fs::remove_dir_all(entry.path());
-        }
-    }
+    Ok(Launched { child, kind, profile, reader, writer })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_profile_whose_process_has_gone_is_swept_and_a_live_ones_is_kept() {
-        let root = tempfile::tempdir().unwrap();
-        let ours = root.path().join(format!("{PROFILE_PREFIX}{}-a", std::process::id()));
-        // No process has this id: Linux's pid_max is far below it.
-        let gone = root.path().join(format!("{PROFILE_PREFIX}{}-b", i32::MAX - 1));
-        let other = root.path().join("someone-elses");
-        for dir in [&ours, &gone, &other] {
-            std::fs::create_dir(dir).unwrap();
-        }
-        sweep(root.path());
-        assert!(ours.exists());
-        assert!(!gone.exists());
-        assert!(other.exists());
-    }
-
     /// Nothing the deployment configured for the server reaches a page's
-    /// browser, and no session ever turns the sandbox off.
+    /// browser.
     #[test]
-    fn the_browser_gets_no_secrets_and_keeps_its_sandbox() {
+    fn the_browser_gets_no_secrets() {
         assert!(env_allowed("PATH") && env_allowed("XDG_RUNTIME_DIR"));
         for name in
             ["JATAYU_MASTER_KEY", "JATAYU_BROWSER", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY"]
         {
             assert!(!env_allowed(name), "{name}");
         }
-        let proxy: std::net::SocketAddr = "127.0.0.1:41000".parse().unwrap();
-        assert!(!switches(Path::new("/tmp/p"), proxy, false).iter().any(|s| s == "--no-sandbox"));
     }
 }

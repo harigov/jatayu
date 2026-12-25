@@ -88,7 +88,8 @@ pub struct Confirm {
     pub always: bool,
 }
 
-/// A website for `trust_site` or `untrust_site`: an address or a host.
+/// A website for `trust_site`, `allow_own_browser_site` and the commands that
+/// take one back: an address or a host.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteArg {
@@ -289,6 +290,7 @@ async fn save_agent_settings(
     let vault = svc.require()?;
     let settings = blocking(move || {
         // The safe websites are `trust_site`'s and `untrust_site`'s to change,
+        // the ones read in their own browser `allow_own_browser_site`'s,
         // the quick asks `set_quick_ask`'s, the pronunciations
         // `set_pronunciation`'s and feedback's settings `save_growth_settings`':
         // a pane opened before any changed -- "always allow" answered in a
@@ -300,12 +302,19 @@ async fn save_agent_settings(
             dreaming_before = stored.dreaming;
             let kept = (
                 std::mem::take(&mut stored.safe_sites),
+                std::mem::take(&mut stored.own_browser_sites),
                 std::mem::take(&mut stored.quick_asks),
                 std::mem::take(&mut stored.pronunciations),
                 stored.growth,
             );
             *stored = args.settings.clone();
-            (stored.safe_sites, stored.quick_asks, stored.pronunciations, stored.growth) = kept;
+            (
+                stored.safe_sites,
+                stored.own_browser_sites,
+                stored.quick_asks,
+                stored.pronunciations,
+                stored.growth,
+            ) = kept;
             Ok(())
         })?;
 
@@ -431,6 +440,26 @@ async fn trust_site(svc: Arc<Service>, _ctx: Ctx, args: SiteArg) -> CommandResul
 /// Take `site` off the websites the assistant may open without asking.
 async fn untrust_site(svc: Arc<Service>, _ctx: Ctx, args: SiteArg) -> CommandResult<AgentSettings> {
     svc.on_vault(move |vault| vault.untrust_site(&args.site)).await
+}
+
+/// Let `site` be read in the person's own browser when it refuses the
+/// assistant's, and answer with the settings as stored. See
+/// `crate::browser::own`.
+async fn allow_own_browser_site(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SiteArg,
+) -> CommandResult<AgentSettings> {
+    svc.on_vault(move |vault| vault.allow_own_browser_site(&args.site)).await
+}
+
+/// Ask again before `site` is read in the person's own browser.
+async fn forget_own_browser_site(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SiteArg,
+) -> CommandResult<AgentSettings> {
+    svc.on_vault(move |vault| vault.forget_own_browser_site(&args.site)).await
 }
 
 /// Have every voice say `word` as `say`, and answer with the settings as
@@ -863,6 +892,20 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: SiteArg, returns: "AgentSettings",
         signature: &[("site", "string", true)],
         run: untrust_site,
+    },
+    command! {
+        name: "allow_own_browser_site", scope: Agent, effect: Write,
+        change: Settings / Updated,
+        args: SiteArg, returns: "AgentSettings",
+        signature: &[("site", "string", true)],
+        run: allow_own_browser_site,
+    },
+    command! {
+        name: "forget_own_browser_site", scope: Agent, effect: Write,
+        change: Settings / Updated,
+        args: SiteArg, returns: "AgentSettings",
+        signature: &[("site", "string", true)],
+        run: forget_own_browser_site,
     },
     command! {
         name: "set_pronunciation", scope: Agent, effect: Write,

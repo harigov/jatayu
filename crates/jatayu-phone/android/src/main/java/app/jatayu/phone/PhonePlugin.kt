@@ -94,6 +94,7 @@ import java.lang.reflect.InvocationTargetException
  * | `endCall` | stops a call ringing | `{}` |
  * | `drawPage` | draws a page as a PNG in a locked-down web view ([Pages]) | `{png, width, height, contentWidth, contentHeight}` |
  * | `printPage` | prints a page as a PDF the same way | `{pdf}` |
+ * | `readPage` | opens a site out of sight, through the app's proxy, and reads it ([Reader]) | `{url, answer}`, or rejected `unsupported` |
  * | `vaultKeyStore`, `vaultKeyRecall`, `vaultKeyForget` | keep the vault's key under the Keystore ([VaultKey]) | `{}`, `{key}` (null if none), `{}` |
  * | `folderPick` | the system's folder picker, keeping the permission ([Folders]) | `{uri?, label?}`, empty if backed out |
  * | `folderPut`, `folderGet`, `folderList`, `folderDelete` | files in that folder | `{}`, `{data}` (null if none), `{names}`, `{}` |
@@ -129,6 +130,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   private val authSession = AuthSession(activity)
   private val codeScanner = CodeScanner(activity)
   private val pages = Pages(activity)
+  private val reader = Reader(activity)
   private val folders = Folders(context)
   private val notifications = Notifications(context).also {
     // A tap on a notification that started the app.
@@ -1035,6 +1037,17 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun printPage(invoke: Invoke) {
     pages.print(args(invoke)) { answer, error -> answerPage(invoke, answer, error) }
+  }
+
+  @Command
+  fun readPage(invoke: Invoke) {
+    reader.read(args(invoke)) { answer, error, unsupported ->
+      if (answer != null) {
+        invoke.resolve(answer)
+      } else {
+        invoke.reject(error ?: "The page could not be read", if (unsupported) UNSUPPORTED else null)
+      }
+    }
   }
 
   private fun answerPage(invoke: Invoke, answer: JSObject?, error: String?) {
