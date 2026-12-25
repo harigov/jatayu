@@ -13,7 +13,7 @@
   // before touching either: one is why the pane comes back with a working
   // caret after being unmounted, and the other is why typing does not throw
   // the caret away on every autosave.
-  import { onDestroy, untrack } from 'svelte'
+  import { mount, onDestroy, unmount, untrack } from 'svelte'
   import { Editor } from '@tiptap/core'
   import type { EditorView } from '@tiptap/pm/view'
   import StarterKit from '@tiptap/starter-kit'
@@ -29,6 +29,7 @@
   import { clipboardPicture, mayBePicture } from '../../lib/editor/clipboard-picture'
   import { Media } from '../../lib/editor/media-node'
   import { MarkdownClipboard } from '../../lib/editor/markdown-clipboard'
+  import { VideoLinks } from '../../lib/editor/video-links'
   import { app } from '../../lib/state.svelte'
   import { api } from '../../lib/api'
   import { lookupFiles, whyNotAdded } from '../../lib/files/file-lookup'
@@ -36,6 +37,7 @@
   import { notify } from '../../lib/ui/notify.svelte'
   import type { Attachment, FileEntry, FileId, MediaKind, RichDoc } from '../../lib/types'
   import FileViewer from '../files/FileViewer.svelte'
+  import VideoLink from '../video/VideoLink.svelte'
 
   interface Props {
     /**
@@ -148,6 +150,13 @@
         // than the table pushing the whole column sideways.
         TableKit.configure({ table: { resizable: false, renderWrapper: true } }),
         Media.configure({ openFile: (id) => void showFile(id) }),
+        // A link to a video on a line of its own plays under it.
+        VideoLinks.configure({
+          draw: (target, at, title) => {
+            const drawn = mount(VideoLink, { target, props: { at, title } })
+            return () => void unmount(drawn)
+          },
+        }),
         // Markdown out on a copy, and in on a paste.
         MarkdownClipboard.configure({ taskLists: true, headings: Math.max(...HEADING_LEVELS) }),
       ],
@@ -688,6 +697,16 @@
   .prose :global(.ed-caption:empty::before) {
     content: attr(data-placeholder);
     color: var(--fg-faint);
+  }
+  /* A player is the application's and not the page's: its own type, whatever
+     the page is set in. */
+  .prose :global(.ed-video) {
+    margin: 0.4em 0 1.2em;
+    font-family: var(--font-ui);
+    font-size: var(--text-base);
+    line-height: var(--leading-normal);
+    cursor: default;
+    user-select: none;
   }
   .prose :global(.ed-media.ProseMirror-selectednode .ed-media-frame) {
     outline: 2px solid var(--accent);

@@ -36,6 +36,9 @@ pub(crate) enum Gate {
     Runs,
     /// By the page rule, on the address the call fetches.
     Fetch,
+    /// By the page rule, on each address the call would fetch, and refused
+    /// rather than asked about.
+    Found,
     /// A search of a website in their browser: asked once a stranger has
     /// been heard.
     SearchSite,
@@ -78,6 +81,7 @@ impl ServiceTool {
 /// Every family's specs.
 pub(crate) const FAMILIES: &[&[ServiceTool]] = &[
     super::own_tools::WEB_SPECS,
+    crate::links::SPECS,
     crate::maps::SPECS,
     super::own_tools::PROACTIVE_SPECS,
     crate::browser::SPECS,
@@ -199,10 +203,13 @@ mod tests {
             assert_eq!(crate::tab::is_tool(name), tool.gate == Gate::Tab, "{name}");
             assert_eq!(name == crate::desk::screen_tools::USE, tool.gate == Gate::Screen);
             assert_eq!(name == crate::connections::tools::USE, tool.gate == Gate::Connection);
+            assert_eq!(name == SHOW_LINKS, tool.gate == Gate::Found);
 
             let calls = match tool.gate {
                 // The arguments another rule would stop on.
-                Gate::Runs => vec![
+                // Refused before a question could be asked: see
+                // `a_card_is_made_only_for_an_address_something_found`.
+                Gate::Runs | Gate::Found => vec![
                     json!({}),
                     json!({ "url": address, "title": address, "text": "words", "app": "Editor" }),
                 ],
@@ -218,7 +225,7 @@ mod tests {
             for call in calls {
                 let asked = (plain.confirmation(name, &call), heard.confirmation(name, &call));
                 let wanted = match tool.gate {
-                    Gate::Runs | Gate::AsksItself => (None, None),
+                    Gate::Runs | Gate::AsksItself | Gate::Found => (None, None),
                     // A code in the address: asked whether or not anybody
                     // has been heard.
                     Gate::Fetch => (Some("fetch"), Some("fetch")),

@@ -255,6 +255,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -545,6 +546,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -847,6 +849,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -1154,6 +1157,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -2019,6 +2023,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -2552,6 +2557,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -2828,6 +2834,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -4352,6 +4359,7 @@ set_week_theme
 write_month_review
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -4420,6 +4428,7 @@ set_week_theme
 write_month_review
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -4493,6 +4502,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -4556,6 +4566,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -4859,6 +4870,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -4926,6 +4938,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 update_plan
@@ -4973,6 +4986,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 update_plan
@@ -5250,6 +5264,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5342,6 +5357,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5439,6 +5455,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5518,6 +5535,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5595,6 +5613,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5674,6 +5693,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5749,6 +5769,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5822,6 +5843,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5904,6 +5926,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -5975,6 +5998,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6044,6 +6068,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6112,6 +6137,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6180,6 +6206,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6245,6 +6272,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6312,6 +6340,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6384,6 +6413,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6449,6 +6479,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6542,6 +6573,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6610,6 +6642,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6677,6 +6710,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -6745,6 +6779,7 @@ stuck_tasks
 prepare_task
 set_growth_focus
 web_search
+show_links
 read_web_page
 get_weather
 list_notices
@@ -7313,6 +7348,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -7606,6 +7642,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -7896,6 +7933,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -8196,6 +8234,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -8497,6 +8536,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -8786,6 +8826,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -9280,6 +9321,7 @@ write_month_review
 list_deleted
 restore_deleted
 web_search
+show_links
 read_web_page
 get_weather
 look_up_item
@@ -9569,6 +9611,7 @@ set_week_theme 9ad9f58235991afc 900f9049fb3ec065
 settle_feedback dafd8e387af40c0a 36e33014cd3d9c72
 shelve_file 31e1210a5802bfd8 2bcf71d0537dcdc4
 show_board 242353610d89056c
+show_links 3483b27f777579ab
 sleep_report c7d6b8645d734a35
 snooze_thread 87dc3da5b93be7f4 93a698139d3b1399
 spending_by_payee 369bea85088f0cf3
@@ -9620,7 +9663,7 @@ update_transactions d5a843bc61da3319 1e134572f7a9486e
 use_computer 2463496f1876cb8a
 use_connection_tool ee90c82d33137d99
 visit_facts eec392a370c432d5
-web_search cdc0934626177f53
+web_search 560cc6ef40933fc0
 what_was_said b1e458df06cff0fc
 write_memory_topic 304667b4dcccfb22 184916b2f298bfaf
 write_message 5b1e3e8e15a46495

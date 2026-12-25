@@ -64,6 +64,7 @@ mod mail;
 mod news;
 mod pairing;
 mod sockets;
+mod video;
 
 use blobs::{get_blob, put_blob};
 pub(crate) use caller::socket_ctx;
@@ -84,6 +85,8 @@ use mail::{
 use news::{get_news_body, get_news_image};
 use pairing::{enroll, hello, keyboard_token, keyboard_token_revoke, login, oauth_callback, pair};
 use sockets::{desk_socket, dictation, listen, listen_audio, listen_timeline, voice};
+pub use video::{VIDEO_PAGE, VIDEO_PAGE_POLICY};
+pub(crate) use video::{VIDEO_PAGE_ROUTE, get_video_page};
 
 /// Largest JSON body a command may arrive in.
 ///

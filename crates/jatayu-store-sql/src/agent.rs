@@ -290,7 +290,7 @@ impl AgentStore for SqlStore {
         // picture is written only inside the sealed payload.
         let rows = self.read().records("SELECT id, data FROM messages", &[])?;
         let messages: Vec<Message> = self.collect(rows, message_aad)?;
-        Ok(messages.iter().flat_map(|m| m.attachments.iter().map(|a| a.blob)).collect())
+        Ok(messages.iter().flat_map(Message::blobs).collect())
     }
 
     fn count_messages(&self, id: ConversationId) -> Result<u64> {

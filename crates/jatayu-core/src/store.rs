@@ -983,6 +983,20 @@ pub trait JournalStore: Send + Sync {
         Err(Error::Unsupported("keeping setup progress"))
     }
 
+    // ---- videos linked to --------------------------------------------------
+
+    /// What is known of the videos somebody has linked to -- see
+    /// [`crate::websearch::video_book`]. Empty for a backend that keeps none:
+    /// a video is then asked about each time.
+    fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
+        Ok(Default::default())
+    }
+
+    fn put_video_book(&self, book: &crate::websearch::video_book::VideoBook) -> Result<()> {
+        let _ = book;
+        Err(Error::Unsupported("keeping what a video is"))
+    }
+
     // ---- recently deleted -------------------------------------------------
 
     /// Whether this backend keeps Recently deleted. `false` here; a backend
@@ -1397,6 +1411,9 @@ pub trait JournalStore: Send + Sync {
         if let Some(health) = self.health() {
             live.extend(health.blob_refs()?);
         }
+        // And the video book: the picture of each video somebody linked to in
+        // a note, a task or an event is held by the book and by nothing else.
+        live.extend(self.video_book()?.blob_refs());
         // And Recently deleted: what a delete removed is held by its entry
         // and by nothing above, and Restore expects its pictures back. The
         // ids are read from `trashed_before`, not `list_trashed`, which

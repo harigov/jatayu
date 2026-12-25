@@ -88,6 +88,7 @@ pub mod touched;
 mod trackers;
 mod trash;
 pub mod upnext_entry;
+mod videos;
 mod websearch;
 mod writing;
 

@@ -38,16 +38,16 @@
       stage = 'loading'
       at = 0
       starts = !voice.active && !dictation.active
-      if (starts) player.makeWayForVideo()
+      if (starts) {
+        video.pause()
+        player.makeWayForVideo()
+      }
     })
   })
 
   // Quiet while somebody talks to Jatayu, and under a phone's app lock, which
   // covers the page without closing anything on it.
-  $effect(() => {
-    video.quiet = () => element?.pause()
-    return () => (video.quiet = null)
-  })
+  $effect(() => video.onPause(() => element?.pause()))
   $effect(() => {
     if (appLock.covered) element?.pause()
   })

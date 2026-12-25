@@ -6,7 +6,7 @@ app: notes
 settings: templates
 order: 7
 related: journal, meetings, files, search-and-shortcuts
-words: notebook, documents, memo, wiki, evernote, apple notes, obsidian, notion, markdown, clippings
+words: notebook, documents, memo, wiki, evernote, apple notes, obsidian, notion, markdown, clippings, video, youtube
 ---
 
 Notes is for anything you want to find again: a recipe, a list, what was said on a call. Each note has a title, tags and, if you like, a goal or area. It saves as you type.
@@ -20,6 +20,10 @@ Press **C** for a new note, and **Enter** to start writing in the open one. The 
 ## Adding pictures and files
 
 Drag a file onto the note, or paste it. On a computer with the Files app, it is kept in your Files folder, which is an ordinary folder that other apps can read. To keep these encrypted instead, turn on **Notes** under **Encryption** in [Settings → Files](settings:files).
+
+## Playing a video
+
+Paste a YouTube link on a line of its own and the video plays under it. The note keeps only the link.
 
 ## Finding a note
 

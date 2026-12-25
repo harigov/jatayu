@@ -18,6 +18,8 @@ Choose **New journal** in the sidebar for a second one. **Kept by Jatayu** is wh
 
 Photos and videos you add go to your Files folder on a computer, which other apps can read. To encrypt them, turn on **Journal** under **Encryption** in [Settings → Files](settings:files).
 
+A YouTube link on a line of its own plays under it. The entry keeps only the link.
+
 ## Tracking a habit or a number
 
 A tracker is anything you count. Set one up from a journal’s menu, **Journal settings…**, under **Tracking**: type a name or start from a ready-made one.

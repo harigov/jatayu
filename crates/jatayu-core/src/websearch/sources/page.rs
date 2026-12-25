@@ -1,4 +1,5 @@
 use crate::library::normalize_rating;
+use crate::websearch::links::{PageCard, price_of};
 use crate::websearch::{SearchResult, decode_entities, http_url, is_invisible, trim_summary};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -126,6 +127,65 @@ pub(crate) fn merge_page(result: &mut SearchResult, html: &str, landed: &str) {
     fill("source", site.clone());
     fill("publication", site);
     fill("url", address);
+}
+
+/// What a page says about itself that a card linking to it can show: its
+/// name, a picture, and -- when it sells one thing -- what that costs.
+///
+/// The price comes from the page's structured data or its price tags and
+/// nowhere else. A number read out of the page's words could be the postage,
+/// a monthly instalment or the thing beside it.
+///
+/// Never fails: a page that says nothing about itself comes back empty, and
+/// the card has its title and its address, which is enough.
+pub(crate) fn card(html: &str, landed: &str) -> PageCard {
+    let meta = meta_tags(html);
+    let blocks = ld_json(html);
+    let typed = |wanted: &str| blocks.iter().find_map(|block| find_typed(block, wanted, 0));
+    let product = only_product(&blocks);
+    let described = product.or_else(|| {
+        ["Recipe", "NewsArticle", "Article", "BlogPosting"].iter().find_map(|t| typed(t))
+    });
+    let first =
+        |keys: &[&str]| keys.iter().map(|k| clean(meta_at(&meta, k))).find(|v| !v.is_empty());
+
+    let title = first(&["og:title", "twitter:title"])
+        .or_else(|| described.map(|d| clean(&str_at(d, "name"))).filter(|t| !t.is_empty()))
+        .unwrap_or_else(|| clean(&title_tag(html)));
+    let picture = ["og:image:secure_url", "og:image", "og:image:url", "twitter:image"]
+        .iter()
+        .map(|k| meta_at(&meta, k).trim().to_string())
+        .find(|u| !u.is_empty())
+        .or_else(|| described.and_then(|d| image(d.get("image"))))
+        .and_then(|u| absolute(landed, &u));
+    let price = product.and_then(|p| offered(p.get("offers"))).or_else(|| {
+        ["product:price", "og:price"].iter().find_map(|k| {
+            let amount = Value::String(meta_at(&meta, &format!("{k}:amount")).to_string());
+            price_of(Some(&amount), meta_at(&meta, &format!("{k}:currency")))
+        })
+    });
+    PageCard { title, picture, price }
+}
+
+/// What a product is offered at: the one price in its `offers`, or nothing
+/// when there are several and they differ -- a size, a colour, a seller. A
+/// card with one of them on it would be wrong for whoever wants another.
+fn offered(offers: Option<&Value>) -> Option<crate::agent::LinkPrice> {
+    let one = |offer: &Value| {
+        let currency = str_at(offer, "priceCurrency");
+        price_of(offer.get("price"), &currency).or_else(|| {
+            let low = price_of(offer.get("lowPrice"), &currency)?;
+            (price_of(offer.get("highPrice"), &currency)? == low).then_some(low)
+        })
+    };
+    match offers? {
+        Value::Array(all) => {
+            let mut prices = all.iter().map(one);
+            let first = prices.next()??;
+            prices.all(|p| p.as_ref() == Some(&first)).then_some(first)
+        }
+        offer => one(offer),
+    }
 }
 
 /// The recipe's own fields, keyed the way the Recipes and Drinks shelves
@@ -266,6 +326,30 @@ fn ld_json(html: &str) -> Vec<Value> {
         }
     }
     out
+}
+
+/// The product a page is about: the one it describes, or `None` when it
+/// describes several, as a review, a shelf of a shop and a page with "you may
+/// also like" on it do. The price of one of them is not the page's. The same
+/// one described twice is one; what is inside a product (its sizes, what goes
+/// with it) is not looked at.
+fn only_product(blocks: &[Value]) -> Option<&Value> {
+    fn gather<'a>(value: &'a Value, found: &mut Vec<&'a Value>, depth: u8) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        match value {
+            Value::Array(items) => items.iter().for_each(|v| gather(v, found, depth + 1)),
+            Value::Object(_) if is_type(value.get("@type"), "Product") => found.push(value),
+            Value::Object(map) => map.values().for_each(|v| gather(v, found, depth + 1)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    blocks.iter().for_each(|block| gather(block, &mut found, 0));
+    let (first, rest) = found.split_first()?;
+    let name = |p: &Value| clean(&str_at(p, "name")).to_lowercase();
+    rest.iter().all(|p| name(p) == name(first)).then_some(*first)
 }
 
 /// The first object of schema.org type `wanted`, wherever it is: at the top,

@@ -24,6 +24,7 @@
   } from '../../lib/format'
   import DetailShell from '../ui/DetailShell.svelte'
   import Icon from '../ui/Icon.svelte'
+  import VideoLinks from '../video/VideoLinks.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import { PRIORITIES, TASK_STATUSES } from '../../lib/types'
@@ -896,6 +897,7 @@
           value={task.notes}
           oninput={(e) => todo.patch(task.id, { notes: e.currentTarget.value })}
         ></textarea>
+        <VideoLinks text={task.notes} />
 
         {#if quick.enabled('todo.subtasks') && !task.parentId && (breaking || stepChips.length > 0)}
           <div class="head">

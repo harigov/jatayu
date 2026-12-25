@@ -375,6 +375,9 @@ pub(super) struct ConfirmGate {
     /// model put together itself be opened without asking; see
     /// [`must_confirm_fetch`].
     pub(super) watched: bool,
+    /// Whether this turn is talked, so that a call that puts something on the
+    /// screen does not tell the model it is being looked at.
+    pub(super) spoken: bool,
     /// What the person said, when it may approve the changes it asks for: a
     /// spoken request at this computer to change tasks, events, the library
     /// or notes is its own go-ahead. `None` for anything typed, and for words
@@ -654,6 +657,9 @@ pub(super) struct Ran {
     /// [`crate::images::tools::files_of`]. Carried through to
     /// [`write_results`] for the same reason as `mail_link`.
     pub(super) files: Vec<FileId>,
+    /// The links the call showed, if it showed any -- see
+    /// [`crate::links::cards_of`]. Carried through as `files` is.
+    pub(super) links: Vec<LinkCard>,
 }
 
 /// One call in a question asked about several at once, and what the person
@@ -1134,6 +1140,7 @@ pub(super) const READ_WEB_PAGE: &str = "read_web_page";
 pub(super) const GET_WEATHER: &str = "get_weather";
 pub(super) const LOOK_UP_ITEM: &str = "look_up_item";
 pub(super) const SEARCH_IMAGES: &str = "search_images";
+pub(super) const SHOW_LINKS: &str = crate::links::SHOW_LINKS;
 pub(super) const UPDATE_PLAN: &str = "update_plan";
 pub(super) const OFFER_CHOICES: &str = "offer_choices";
 pub(super) const ASK_OWNER: &str = "ask_owner";

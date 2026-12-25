@@ -132,7 +132,11 @@ pub async fn fetch(address: &str) -> CommandResult<Fetched> {
 
     let status = response.status();
     if !status.is_success() {
-        return Err(CommandError::new(codes::NETWORK, explain_status(status)));
+        // "Not there" is told apart from "would not say", for whoever would
+        // do something else about it -- see `crate::links`.
+        let gone = matches!(status.as_u16(), 404 | 410);
+        let code = if gone { codes::NOT_FOUND } else { codes::NETWORK };
+        return Err(CommandError::new(code, explain_status(status)));
     }
     let landed = response.url().clone();
     let declared = classify(

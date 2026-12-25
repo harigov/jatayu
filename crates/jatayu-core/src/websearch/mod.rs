@@ -82,7 +82,10 @@ use std::collections::BTreeMap;
 
 pub mod engine;
 pub mod images;
+pub mod links;
 mod sources;
+pub mod video_book;
+pub mod videos;
 
 pub use sources::crossref::doi_of;
 pub(crate) use sources::crossref::join_authors;

@@ -70,6 +70,7 @@ pub(super) fn replay(
     picture: impl Fn(&Attachment) -> Option<rig_agent::completion::message::UserContent>,
     files: impl Fn(&[FileId]) -> Option<String>,
 ) -> (Vec<rig_agent::completion::Message>, bool) {
+    let shown_before = links_before(thread);
     let spoken: Vec<&VaultMessage> = thread
         .iter()
         .filter(|m| m.id != current)
@@ -104,6 +105,7 @@ pub(super) fn replay(
         };
         let text = with_unseen(&m.content, &unseen);
         let text = with_files_line(text, (!m.files.is_empty()).then(|| files(&m.files)).flatten());
+        let text = with_files_line(text, shown_before.get(&m.id).and_then(|l| links_line(l)));
         lines.push((m.role, text, shown.len() * PICTURE_CHARS));
         pictures.push(shown);
     }
@@ -202,6 +204,45 @@ pub(super) fn with_files_line(text: String, line: Option<String>) -> String {
         Some(line) => format!("{text}\n\n{line}"),
         None => text,
     }
+}
+
+/// The links and videos shown since the person last spoke, by the message of
+/// theirs that came next.
+///
+/// What a tool answered is not replayed, so without this the model does not
+/// know what it put on their screen: "play the second one" or "is the first
+/// one cheaper?" would be about nothing. Said beside the *person's* next
+/// message rather than in the reply the cards were drawn with, because a line
+/// in its own voice is one a model learns to write instead of calling the
+/// tool.
+pub(super) fn links_before(thread: &[VaultMessage]) -> HashMap<MessageId, Vec<&LinkCard>> {
+    let mut before = HashMap::new();
+    let mut shown: Vec<&LinkCard> = Vec::new();
+    for message in thread {
+        shown.extend(&message.links);
+        if message.role == Role::User && !shown.is_empty() {
+            before.insert(message.id, crate::links::as_drawn(std::mem::take(&mut shown)));
+        }
+    }
+    before
+}
+
+/// `cards` as the model is told of them: each one's title and address, in the
+/// order they were drawn. The titles are strangers' words, so each is quoted
+/// as a file's name is.
+pub(super) fn links_line<C: std::borrow::Borrow<LinkCard>>(cards: &[C]) -> Option<String> {
+    if cards.is_empty() {
+        return None;
+    }
+    let named: Vec<String> = cards
+        .iter()
+        .enumerate()
+        .map(|(i, card)| {
+            let card = card.borrow();
+            format!("{}. {} {}", i + 1, quoted_name(&card.title), card.url)
+        })
+        .collect();
+    Some(format!("[Shown to them with your last reply, as cards: {}]", named.join("; ")))
 }
 
 /// A line telling the model which files a message carried: each one's name,

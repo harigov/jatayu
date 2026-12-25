@@ -555,6 +555,121 @@
         "description": "Content address of an attachment payload.\n\nBlobs are content-addressed with BLAKE3 so that the same photo dropped into\ntwo entries is stored once, and so that a corrupted blob is detectable.\n\nIn an encrypted vault the address is BLAKE3 *keyed* by a subkey of the\nvault's own key -- see [`BlobId::keyed`] and `blobstore::address` -- not\nthe bare hash. The address is the one thing about a blob that is never\nsealed: it is a file's name on disk and a column on a Postgres server.\nA bare hash of the plaintext would let anybody holding a copy check it\nagainst files they already have -- a site's favicon, a book's cover, a\nnewsletter's picture -- and so learn which sites are followed, which books\nare on a shelf and which stories were opened, which is exactly what the\nencryption is there to keep. Keyed, the same bytes still get the same\naddress within one vault, and a different one in every other.",
         "type": "string"
       },
+      "LinkCard": {
+        "description": "One link shown as a card: a page to open, or a video to play where it is.\n\nEverything a card needs is here, so that a conversation read a year later\ndraws it without asking anybody anything. `site` is worked out from `url`\nand never taken from the assistant: it is what tells somebody where a\ncard goes before they press it.",
+        "properties": {
+          "by": {
+            "description": "Who made it, for a video: the channel. Empty for a page.",
+            "type": "string"
+          },
+          "note": {
+            "description": "The assistant's own line on why this one, if it wrote one.",
+            "type": "string"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/BlobId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A picture of it, kept in the vault as a cover is -- see\n`jatayu_service::covers`."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LinkPrice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it costs, when it is one thing for sale and its page said so on\nthe day it was shown."
+          },
+          "site": {
+            "description": "Where it goes: the address's own host, or \"YouTube\".",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LinkVideo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on a video that can be played in the conversation."
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "site"
+        ],
+        "type": "object"
+      },
+      "LinkPrice": {
+        "description": "A price as a page gave it.",
+        "properties": {
+          "amount": {
+            "description": "A plain decimal: \"29.95\".",
+            "type": "string"
+          },
+          "currency": {
+            "description": "An ISO 4217 code: \"USD\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "LinkVideo": {
+        "description": "What it takes to play a video in place.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "description": "Whose player: \"youtube\". A word rather than an enum, so that a\nmessage naming one this version does not know is still a message; it\nis drawn as a link.",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "How long it runs, when known.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "start": {
+            "description": "Seconds in to start from, when the link named a moment.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "id"
+        ],
+        "type": "object"
+      },
       "MailLink": {
         "description": "What [`Message::mail_link`] carries: enough to open Mail at the thread a\nwrite actually touched, and to say so before the click.",
         "properties": {
@@ -670,6 +785,13 @@
         "description": "The toolkits a routed assistant turn was offered by what was on\nscreen, what was said or a decision model's pick, by name (see\n`jatayu_assistant::tools::Kit`). Only ever non-empty on\n[`Role::Assistant`]. Read back by the next turns while this message\nis in their replay window, so a kit offered once stays offered and\nthe provider's cached prefix -- tools first -- stays the same; the\nkits a turn called are already in [`Message::tool_calls`]. A name no\nlonger a kit is ignored.",
         "items": {
           "type": "string"
+        },
+        "type": "array"
+      },
+      "links": {
+        "description": "Links and videos the assistant put in the conversation with its\n`show_links` tool, drawn as cards with the reply. Only ever non-empty\non the [`Role::Tool`] message answering that call.",
+        "items": {
+          "$ref": "#/$defs/LinkCard"
         },
         "type": "array"
       },

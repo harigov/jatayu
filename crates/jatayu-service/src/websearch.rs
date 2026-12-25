@@ -37,6 +37,10 @@
 //! shows the answers asks for each thumbnail through [`preview`], on the
 //! same terms as a cover, and keeps none of them.
 //!
+//! A search for videos ([`search_videos`]) sends its words to YouTube, and to
+//! the web search above when YouTube will not answer; see
+//! [`jatayu_core::websearch::videos`].
+//!
 //! # Why a cover is downloaded rather than linked
 //!
 //! [`fetch_image`] pulls the picture into the vault's blob store, where it
@@ -57,6 +61,7 @@ use jatayu_core::websearch::engine::{
     Engine, EngineRequest, WHERE, WebSearchChange, WebSearchSetup,
 };
 use jatayu_core::websearch::images::{ImageResult, ImageSource, MAX_IMAGES};
+use jatayu_core::websearch::videos::{self, VideoResult};
 use jatayu_core::websearch::{
     MAX_IMAGE_BYTES, MAX_RESPONSE_BYTES, Request, SearchRequest, SearchResult, Source, http_url,
     is_challenge,
@@ -475,6 +480,71 @@ pub async fn search_images(query: &str, limit: u32) -> CommandResult<Vec<ImageRe
         Some(e) => Err(e),
         None => Ok(Vec::new()),
     }
+}
+
+/// Look for videos: YouTube, and when it will not answer the web search this
+/// vault uses, asked for pages on YouTube. Beside them, that search's
+/// [`Found::note`], for the same reason it has one.
+///
+/// "Will not answer" and "found nothing" are not the same: a search YouTube
+/// answered with nothing is an answer, and the web is not asked again.
+pub async fn search_videos(
+    vault: &Arc<Vault>,
+    query: &str,
+    limit: u32,
+) -> CommandResult<(Vec<VideoResult>, Option<String>)> {
+    let limit = (limit as usize).clamp(1, videos::MAX_VIDEOS);
+    let failed = match videos_on_youtube(query).await {
+        Ok(mut found) => {
+            found.truncate(limit);
+            return Ok((found, None));
+        }
+        Err(e) if e.code == codes::INVALID => return Err(e),
+        Err(e) => e,
+    };
+    tracing::info!(error = %failed, "YouTube would not answer; asking the web search");
+    let request = SearchRequest {
+        query: videos::elsewhere(query),
+        source: Source::Web,
+        hint: String::new(),
+        limit: 10,
+    };
+    // Its own failure is the one worth passing on only if the web search has
+    // no more to say.
+    let found = find(vault, &request).await.map_err(|_| failed)?;
+    let mut hits: Vec<VideoResult> = Vec::new();
+    for video in found.hits.iter().filter_map(videos::from_page) {
+        if hits.len() < limit && !hits.iter().any(|v| v.id == video.id) {
+            hits.push(video);
+        }
+    }
+    Ok((hits, found.note))
+}
+
+/// How long YouTube has before the web search is asked in its place: its page
+/// is over a megabyte, and somebody is waiting.
+const VIDEOS_TIMEOUT: Duration = Duration::from_secs(8);
+
+async fn videos_on_youtube(query: &str) -> CommandResult<Vec<VideoResult>> {
+    let url = videos::search_url(query).map_err(CommandError::from)?;
+    let response = http::client()?
+        .get(&url)
+        .header(reqwest::header::ACCEPT, "text/html")
+        .timeout(VIDEOS_TIMEOUT)
+        .send()
+        .await
+        .map_err(|e| describe_to(&e, "YouTube"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(CommandError::new(codes::NETWORK, format!("YouTube answered {status}.")));
+    }
+    let too_big = || "YouTube sent more than this app will read".to_string();
+    let body = http::read_capped(response, MAX_RESPONSE_BYTES, too_big).await?;
+    // A megabyte of JSON is work for a thread that may block.
+    tokio::task::spawn_blocking(move || videos::parse(&String::from_utf8_lossy(&body)))
+        .await
+        .map_err(|e| CommandError::new(codes::INTERNAL, e.to_string()))?
+        .map_err(|e| CommandError::new(codes::UNREADABLE, e.to_string()))
 }
 
 async fn images_from(

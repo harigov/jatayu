@@ -62,6 +62,7 @@
   import ChoiceDialog from '../ui/ChoiceDialog.svelte'
   import EventEditor from './EventEditor.svelte'
   import Icon from '../ui/Icon.svelte'
+  import VideoLinks from '../video/VideoLinks.svelte'
   import Prop from '../ui/Prop.svelte'
   import TimeField from '../ui/TimeField.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
@@ -696,6 +697,7 @@
           value={block.notes}
           oninput={(e) => calendar.patch(block.id, { notes: e.currentTarget.value })}
         ></textarea>
+        <VideoLinks text={block.notes} />
       </div>
     </DetailShell>
   {:else if event}
@@ -776,6 +778,8 @@
           </div>
           {#if event.description}
             <p class="desc">{event.description}</p>
+            <!-- Somebody else's words: YouTube hears of it when Play is pressed. -->
+            <VideoLinks text={event.description} ask={event.own === true} />
           {/if}
 
           {#if checking}

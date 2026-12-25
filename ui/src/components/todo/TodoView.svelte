@@ -31,6 +31,7 @@
   import TaskBoard from './TaskBoard.svelte'
   import TaskDetail from './TaskDetail.svelte'
   import DueDatePicker from './DueDatePicker.svelte'
+  import ProjectNotes from './ProjectNotes.svelte'
   import TaskProposalDetail from './TaskProposalDetail.svelte'
 
   void todo.start()
@@ -393,6 +394,10 @@
             >Dismiss</button
           >
         </div>
+      {/if}
+
+      {#if todo.project}
+        {#key todo.project.id}<ProjectNotes project={todo.project} />{/key}
       {/if}
 
       <div class="bar tucked" class:out={capturing}>

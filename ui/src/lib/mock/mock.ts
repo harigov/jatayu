@@ -20,7 +20,7 @@ import type {
   Shown,
 } from '../types'
 import { TASK_STATUSES, VaultError } from '../types'
-import type { AgentEvent, AgentMessage, Attachment, OtherVault } from '../types'
+import type { AgentEvent, AgentMessage, Attachment, LinkCard, OtherVault } from '../types'
 import { addDays } from '../time'
 import { sitesCover } from '../assistant/agent'
 import { speechEndpointOf } from '../accounts/accounts'
@@ -36,6 +36,7 @@ import { mockMeasuresInit } from './mock-measures'
 import { mockFreshVault } from './mock-setup'
 import { noAccounts } from './mock-accounts'
 import { isMockFilesCommand, mockFilesInvoke, mockMadePicture } from './mock-files'
+import { mockProducts, mockVideo, mockVideos } from './mock-links'
 import { mockFollowUps } from './mock-mail'
 import {
   mockMeetingsInit,
@@ -850,6 +851,7 @@ export async function mockSendMessage(
     ms: number,
     summary: string,
     effect?: (callId: string) => FileId[] | void,
+    links?: LinkCard[],
   ) => {
     if (run.stopped) return false
     const callId = `call-mock-${++step}`
@@ -861,9 +863,27 @@ export async function mockSendMessage(
     await pause(ms)
     if (run.stopped) return false
     const files = effect?.(callId) ?? []
-    onEvent({ type: 'toolFinished', callId, name, ok: true, summary, files })
+    onEvent({ type: 'toolFinished', callId, name, ok: true, summary, files, links })
     await pause(350)
     return !run.stopped
+  }
+  /** `show_links`: the cards on the event, and on the message that keeps them. */
+  const show = (summary: string, links: LinkCard[]) => {
+    const items = links.map(({ url, title, note }) => ({ url, title, note }))
+    const keep = (callId: string) => {
+      toolResults.push({
+        id: `msg-${takeId()}`,
+        conversationId,
+        role: 'tool',
+        content: summary,
+        toolCalls: [],
+        toolCallId: callId,
+        failed: false,
+        links,
+        createdAt: new Date().toISOString(),
+      })
+    }
+    return tool('show_links', { items }, 900, summary, keep, links)
   }
   const plan = (steps: [string, 'pending' | 'active' | 'done'][]) =>
     tool('update_plan', { steps: steps.map(([text, status]) => ({ text, status })) }, 120, '')
@@ -1101,6 +1121,33 @@ export async function mockSendMessage(
               'Sources: [visitlisboa.com](https://www.visitlisboa.com/en/events), Open-Meteo.',
             ].join('\n')
           : 'You have *Pottery class* on Saturday at 14:00 and nothing on Sunday. ' + webOff
+    } else if (/\b(how (do|to)|videos?|watch|buy|recommend)\b/.test(lower)) {
+      // Something to watch or to buy: found, then shown as cards. "how do I
+      // tie a bowline", "videos about knots", "what pan should I buy".
+      if (/\b(buy|recommend)\b/.test(lower)) {
+        const ok =
+          (await tool('web_search', { query: 'best cast iron skillet' }, 900, '5 results')) &&
+          (await show('3 links', mockProducts))
+        reply = ok
+          ? 'Get the **Lodge**. It is heavier than it needs to be and the surface starts out ' +
+            'rough, but it holds heat as well as pans at six times the price. If the weight ' +
+            'puts you off, the Field is the one worth paying for.'
+          : ''
+      } else {
+        const several = /\bvideos\b/.test(lower)
+        const query = 'how to tie a bowline'
+        const ok =
+          (await tool('web_search', { query, kind: 'videos' }, 900, '5 videos')) &&
+          (await show(several ? '3 videos' : '1 video', several ? mockVideos : mockVideo))
+        reply = ok
+          ? [
+              'Make a small loop, bring the end up through it, round the back of the standing ' +
+                'line and down through the loop again. Pull the standing line to set it.',
+              '',
+              'If it falls apart, the loop was made the wrong way round.',
+            ].join('\n')
+          : ''
+      }
     } else if (/\b(draw|diagram|illustrat\w*|picture of)\b/.test(lower)) {
       // What `draw_illustration` does: markup drawn into a picture, kept in
       // Files, its id on the call's card -- which is what the thread draws.

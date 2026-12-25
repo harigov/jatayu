@@ -46,6 +46,7 @@ impl AgentHook for ConfirmGate {
             saved_kind: None,
             mail_link: None,
             files: Vec::new(),
+            links: Vec::new(),
         });
 
         // The dream's one note. Checked before anything else -- a call over
@@ -62,6 +63,7 @@ impl AgentHook for ConfirmGate {
                 summary: "declined: a dream may write one note per run".into(),
                 mail_link: None,
                 files: Vec::new(),
+                links: Vec::new(),
             });
             return ToolCallAction::Skip(
                 "You have already written this run's one note. Do not write another -- say \
@@ -104,6 +106,28 @@ impl AgentHook for ConfirmGate {
         // this helper.
         if crate::notices::tools::relays(&name) {
             return self.relay_call(call_id, name, arguments).await;
+        }
+
+        // A card fetches its page, so an address the model put together is
+        // refused where reading one would stop to ask -- see `made_up_link`.
+        if name == SHOW_LINKS
+            && let Some(address) = self.made_up_link(&arguments)
+        {
+            (self.channel)(AgentEvent::ToolFinished {
+                call_id,
+                name,
+                ok: false,
+                summary: "an address no search had found".into(),
+                mail_link: None,
+                files: Vec::new(),
+                links: Vec::new(),
+            });
+            return ToolCallAction::Skip(format!(
+                "Nothing was shown: {address} did not come from a search, a page you read or \
+                 the person, so it may not be there. Find it with web_search and use the \
+                 address exactly as it comes back. If you are sure of it, write it in your \
+                 reply as an ordinary link instead."
+            ));
         }
 
         // Already answered, as one of several asked about together.
@@ -275,6 +299,7 @@ impl ConfirmGate {
                     },
                     mail_link: None,
                     files: Vec::new(),
+                    links: Vec::new(),
                 });
                 answer
             }
@@ -548,6 +573,7 @@ impl ConfirmGate {
                     summary: "refused".into(),
                     mail_link: None,
                     files: Vec::new(),
+                    links: Vec::new(),
                 });
                 return ToolCallAction::Skip(reason);
             }
@@ -595,6 +621,7 @@ impl ConfirmGate {
                     summary: "refused".into(),
                     mail_link: None,
                     files: Vec::new(),
+                    links: Vec::new(),
                 });
                 ToolCallAction::Skip(why)
             }
@@ -645,6 +672,7 @@ impl ConfirmGate {
                     summary: "refused".into(),
                     mail_link: None,
                     files: Vec::new(),
+                    links: Vec::new(),
                 });
                 ToolCallAction::Skip(why)
             }
@@ -719,6 +747,7 @@ impl ConfirmGate {
                     summary: format!("not answered: {why}"),
                     mail_link: None,
                     files: Vec::new(),
+                    links: Vec::new(),
                 });
                 return ToolCallAction::Skip(why);
             }
@@ -852,6 +881,7 @@ impl ConfirmGate {
 
         let mut mail_link = None;
         let mut files = Vec::new();
+        let mut links = Vec::new();
         if ok {
             // The taint the fetch gate reads -- see `mail_read_this_turn`.
             // Set on any successful mail `Read` tool, not only `read_thread`:
@@ -940,6 +970,7 @@ impl ConfirmGate {
             mail_link = mail_link_of(event.tool_name, event.raw_result.output());
             if let Some(json) = event.raw_result.output().as_json() {
                 files = crate::images::tools::files_of(event.tool_name, json);
+                links = crate::links::cards_of(event.tool_name, json);
             }
 
             // What a search or a page handed back may be read next without
@@ -972,6 +1003,7 @@ impl ConfirmGate {
                         .map(str::to_string);
                     ran.mail_link = mail_link.clone();
                     ran.files = files.clone();
+                    ran.links = links.clone();
                 }
             }
         }
@@ -983,7 +1015,18 @@ impl ConfirmGate {
             summary,
             mail_link,
             files,
+            links,
         });
+
+        // The cards are on their screen now. What is left for the model is
+        // what they say, without the pictures' ids -- see `for_model`.
+        if ok
+            && event.tool_name == SHOW_LINKS
+            && let Some(shown) = event.raw_result.output().as_json()
+        {
+            let told = crate::links::for_model(shown, self.spoken);
+            return ToolResultAction::rewrite_output(ToolOutput::json(told));
+        }
 
         // A research job is not shown the page it read. This is the hook that
         // sees the result, after the card is closed and after the page's
@@ -1093,6 +1136,7 @@ impl ConfirmGate {
                 summary: "saved as a suggestion for the person to decide".into(),
                 mail_link: None,
                 files: Vec::new(),
+                links: Vec::new(),
             });
             return ToolCallAction::Skip(
                 "Not done. It has been saved as a suggestion for the person to decide \
@@ -1119,8 +1163,21 @@ impl ConfirmGate {
             summary: "declined: nobody was there to confirm it".into(),
             mail_link: None,
             files: Vec::new(),
+            links: Vec::new(),
         });
         ToolCallAction::Skip(unattended_refusal(kind, self.job).into())
+    }
+
+    /// The first address a `show_links` call names that [`Self::fetch_question`]
+    /// would stop on, if there is one: put together by the model, in a turn
+    /// where that could be a stranger's doing. A video's is never that -- see
+    /// [`crate::links::is_video`].
+    pub(super) fn made_up_link(&self, arguments: &Value) -> Option<String> {
+        crate::links::addresses(arguments)
+            .into_iter()
+            .filter(|address| !crate::links::is_video(address))
+            .find(|address| self.fetch_question(address).is_some())
+            .map(|address| address.trim().chars().take(200).collect())
     }
 
     /// The fetch question for `address`, as this turn stands: where it came

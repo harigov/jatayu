@@ -38,6 +38,7 @@
    */
   const ICONS: Record<string, IconName> = {
     web_search: 'search',
+    show_links: 'link',
     read_web_page: 'globe',
     get_weather: 'sun',
     // Another service, reached through a connection's MCP server.
