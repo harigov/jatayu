@@ -303,6 +303,20 @@ impl CalendarOrigin {
         matches!(self, CalendarOrigin::Url { .. } | CalendarOrigin::Account { .. })
     }
 
+    /// Is this a calendar somebody only follows -- by its address, from a file,
+    /// or among those a phone is subscribed to -- rather than one they or their
+    /// accounts keep? A phone's record has no more to tell them apart by than
+    /// where the phone has it from, which iOS calls "Subscribed Calendars" for
+    /// all of these. In another language it is taken for one they keep, as an
+    /// account's shared calendars are.
+    pub fn is_followed(&self) -> bool {
+        match self {
+            CalendarOrigin::Url { .. } | CalendarOrigin::File { .. } => true,
+            CalendarOrigin::Account { .. } => false,
+            CalendarOrigin::Device { account, .. } => account.to_lowercase().contains("subscribed"),
+        }
+    }
+
     /// The account this calendar belongs to, for the cascade that removes
     /// it when the account is deleted.
     pub fn account_id(&self) -> Option<AccountId> {
@@ -1175,6 +1189,18 @@ pub struct SyncReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phones_own_calendar_is_not_one_they_only_follow() {
+        let on_phone = |from: &str| {
+            Calendar::on_device("Home", CalendarProvider::Apple, "this-phone", "EK-1", from)
+        };
+        assert!(!on_phone("iCloud").origin.is_followed());
+        assert!(!on_phone("On My iPhone").origin.is_followed());
+        assert!(on_phone("Subscribed Calendars").origin.is_followed());
+        assert!(Calendar::subscribed("School", "https://example.com/a.ics").origin.is_followed());
+        assert!(Calendar::imported("Trip", "trip.ics").origin.is_followed());
+    }
 
     #[test]
     fn webcal_is_just_https_wearing_a_hat() {

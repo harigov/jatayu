@@ -58,6 +58,7 @@ line below. When a later note replaces one, say so on both lines.
 | [jobs.md](jobs.md)                         | Long work in the background                                                                                          |
 | [watches.md](watches.md)                   | Work that sleeps and wakes, projects, and updates on both                                                            |
 | [briefs.md](briefs.md)                     | The morning, evening and weekly briefs                                                                               |
+| [whole-life-briefs.md](whole-life-briefs.md) | How a brief is chosen and worded: one list for work and home, kinds of day, house rules, and lines held to the facts |
 | [notices.md](notices.md)                   | One way for Jatayu to reach a person, on any device                                                                  |
 | [reminders.md](reminders.md)               | Reminders on tasks, and tasks the assistant gives itself                                                             |
 | [prompt-review.md](prompt-review.md)       | The house rules for prompts, and why. Each area's detail is in [prompt-review/](prompt-review/)                      |

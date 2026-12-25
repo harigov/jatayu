@@ -476,6 +476,25 @@
     }
   },
   {
+    "id": "singleton",
+    "kind": "brief_book",
+    "record": {
+      "inHand": [],
+      "notThem": [],
+      "quiet": [],
+      "rules": {
+        "connections": false,
+        "daysOff": [
+          "sat",
+          "sun"
+        ],
+        "evenings": [],
+        "festivals": [],
+        "first": []
+      }
+    }
+  },
+  {
     "id": "00000000-0000-0000-0000-000000000010",
     "kind": "calendar",
     "record": {

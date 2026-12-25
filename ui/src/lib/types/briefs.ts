@@ -9,10 +9,11 @@ import type {
   StoryId,
   TaskId,
   TrackerId,
+  ItemId,
 } from './ids'
 import type { ThreadId } from './mail'
 import type { Priority } from './tasks'
-import type { Delivered } from './templates'
+import type { Delivered, Weekday } from './templates'
 
 // ── Briefs ───────────────────────────────────────────────────────────────
 //
@@ -110,6 +111,8 @@ export interface BriefPart {
   section?: BriefSection | null
   title: string
   body: string
+  /** From Money or Health: shown here, and never to a model. */
+  private?: boolean
 }
 
 /** The facts a brief was written from. Every list may be empty. */
@@ -146,9 +149,6 @@ export interface BriefDigest {
   goalProgress?: string[]
   /** The weekly brief's: tasks due last week and still open. */
   slipped?: string[]
-  /** Time-sensitive tasks due within the week or already overdue, one line
-   *  each, soonest first. Absent on a brief kept before it existed. */
-  timeSensitive?: string[]
   mail: BriefThread[]
   unreadImportant: number
   weather?: BriefWeather | null
@@ -163,7 +163,79 @@ export interface BriefDigest {
   gaps: string[]
   /** The daily podcast's: what it covers. Only on a podcast brief. */
   podcast?: PodcastDigest | null
+  // The rest are absent on a brief kept before they existed: read a missing
+  // one as empty.
+  /** The kind of day `ahead` is. */
+  dayKind?: DayKind
+  /** The last of the days off, on a brief written the evening before them. */
+  offUntil?: string | null
+  /** What needs them, in the order the first part numbers it. */
+  needs?: BriefEntry[]
+  /** What is worth doing, a bullet each in the "Worth doing" part. */
+  worth?: BriefEntry[]
+  /** Money's and Health's: what renews and what runs out. Never given to a model. */
+  upkeep?: BriefEntry[]
+  /** What comes right after those, which the brief names in one line. */
+  next?: BriefEntry[]
+  /** How much more is on their list than the brief says. */
+  leftOut?: number
 }
+
+/** `quiet` is a hard day: what has to be done, and no suggestions. */
+export type DayKind = 'working' | 'off' | 'quiet'
+
+export type BriefEntryKind = 'reply' | 'nudge' | 'task' | 'news' | 'occasion' | 'person' | 'errands'
+
+/** One thing a brief says, chosen by the app. */
+export interface BriefEntry {
+  id: string
+  /** What it is from one day to the next; a tap is kept under it. */
+  key: string
+  kind: BriefEntryKind
+  title: string
+  who: string
+  by?: string | null
+  byTime?: string | null
+  threadId?: ThreadId | null
+  taskId?: TaskId | null
+  eventId?: EventId | null
+  itemId?: ItemId | null
+  /** Where it was answered outside the app. */
+  link?: string | null
+}
+
+/** What somebody told their briefs about their life. */
+export interface HouseRules {
+  daysOff: Weekday[]
+  /** By the name a calendar gives them. */
+  festivals: string[]
+  /** Who comes before anybody else, by name. */
+  first: string[]
+  /** Evenings kept free. */
+  evenings: Weekday[]
+  /** Look in the connected services for what has moved on. Off unless set. */
+  connections: boolean
+}
+
+export interface BriefMark {
+  key: string
+  on: string
+}
+
+/** What briefs are steered by: the house rules, and what has been tapped. */
+export interface BriefBook {
+  rules: HouseRules
+  inHand: BriefMark[]
+  notThem: ItemId[]
+  /** Days kept quiet. */
+  quiet: string[]
+}
+
+/** A tap on a brief, or with `on: false` its undoing. */
+export type BriefTap =
+  | { what: 'inHand'; key: string; on: boolean }
+  | { what: 'notThem'; itemId: ItemId; on: boolean }
+  | { what: 'quiet'; day: string; on: boolean }
 
 /** What a daily podcast was made from. */
 export interface PodcastDigest {

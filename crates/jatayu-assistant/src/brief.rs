@@ -56,13 +56,23 @@ use jiff::civil::{Time, time};
 use jatayu_core::brief::*;
 
 mod build;
+mod check;
+mod choosing;
+mod holds;
+mod list;
 mod markdown;
+mod occasions;
 mod parse;
 mod prompt;
+mod upkeep;
+mod words;
+use build::blocks_on;
 pub(crate) use build::events_on;
 pub use build::{
     Extras, digest, free_stretches, newest, own_addresses, podcast_digest, weather_from,
 };
+pub use check::{Asked, finish};
+pub use holds::{OwnHold, own_holds};
 pub use markdown::DigestMarkdown;
 use markdown::{clock, task_line};
 use parse::plain;

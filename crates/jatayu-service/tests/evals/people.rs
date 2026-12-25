@@ -11,8 +11,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jatayu_core::account::{Account, Identity, MailAi, Provider};
+use jatayu_core::brief::HouseRules;
 use jatayu_core::calendar::{AccountCalendarSource, AccountSyncCursor, Attendee};
 use jatayu_core::id::{EventId, MailMessageId, MailboxId, ThreadId};
+use jatayu_core::library::{LogEntry, LogEvent};
 use jatayu_core::llm::ModelSettings;
 use jatayu_core::mail::{
     Address, AttendeeResponse, Body, CategorizeInput, CategoryRules, CategorySource, ContactBook,
@@ -23,6 +25,7 @@ use jatayu_core::meeting::{EventRef, Recording, Stage};
 use jatayu_core::packstore::PackRef;
 use jatayu_core::plan::Attention;
 use jatayu_core::purpose::{Area, Goal};
+use jatayu_core::routine::Weekday;
 use jatayu_core::store::mail::IngestMessage;
 use jatayu_core::task::{BlockSubject, TimeBlock};
 use jatayu_core::vault::PeriodPlanText;
@@ -54,16 +57,42 @@ pub struct PersonFile {
     #[serde(default)]
     writing_instructions: String,
     pub moments: Moments,
+    /// What they told setup about their life.
+    #[serde(default)]
+    rules: Rules,
     accounts: Vec<AccountFile>,
     people: Vec<Known>,
 }
 
-/// The Sunday morning, the Monday evening and the Tuesday the evals look at.
+/// The Sunday morning, the Monday evening and the Tuesday the evals look at, and the
+/// two that are about the rest of life.
 #[derive(Deserialize, Clone, Copy)]
 pub struct Moments {
     pub weekly: DateTime,
     pub evening: DateTime,
     pub now: DateTime,
+    /// The evening before their days off.
+    pub weekend: DateTime,
+    /// The morning of a hard day, after all the others.
+    #[serde(default)]
+    pub quiet: Option<DateTime>,
+}
+
+impl Moments {
+    /// The first of them, which is when a vault begins.
+    fn first(&self) -> DateTime {
+        self.weekly.min(self.weekend)
+    }
+}
+
+/// [`HouseRules`], with whoever comes first by their id in the file.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Rules {
+    days_off: Vec<Weekday>,
+    festivals: Vec<String>,
+    first: Vec<String>,
+    evenings: Vec<Weekday>,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +125,14 @@ struct Known {
     timezone: Option<String>,
     #[serde(default)]
     card: bool,
+    #[serde(default)]
+    circle: Option<String>,
+    #[serde(default)]
+    caught_up: Option<Date>,
+    #[serde(default)]
+    celebrates: Option<String>,
+    #[serde(default)]
+    key_dates: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -180,7 +217,11 @@ struct TaskFile {
 struct CalendarFile {
     id: String,
     name: String,
-    account: String,
+    /// None on a feed: a school's calendar, public holidays.
+    #[serde(default)]
+    account: Option<String>,
+    #[serde(default)]
+    feed: bool,
 }
 
 #[derive(Deserialize)]
@@ -391,7 +432,7 @@ impl World {
         let person: PersonFile = read(slug, "person.json");
         let zone = TimeZone::get(&person.timezone).expect("a time zone");
         let (svc, dir) = support::vault::service(None);
-        let start = person.moments.weekly.to_zoned(zone.clone()).unwrap().timestamp();
+        let start = person.moments.first().to_zoned(zone.clone()).unwrap().timestamp();
         let clock = Arc::new(support::clock::FakeClock::at(start));
         svc.set_clock(clock.clone());
         let vault = svc.get().unwrap();
@@ -431,6 +472,7 @@ impl World {
             _dir: dir,
         };
         world.who_they_are(models);
+        world.house_rules();
         world.purposes();
         world.contacts();
         world.calendars();
@@ -516,6 +558,23 @@ impl World {
         }
     }
 
+    fn house_rules(&self) {
+        let rules = &self.person.rules;
+        let named = |id: &String| {
+            let known = self.person.people.iter().find(|known| known.id == *id);
+            known.unwrap_or_else(|| panic!("nobody is {id}")).name.clone()
+        };
+        self.vault
+            .save_house_rules(HouseRules {
+                days_off: rules.days_off.clone(),
+                festivals: rules.festivals.clone(),
+                first: rules.first.iter().map(named).collect(),
+                evenings: rules.evenings.clone(),
+                connections: false,
+            })
+            .unwrap();
+    }
+
     fn purposes(&mut self) {
         let then = self.long_ago();
         for (n, file) in self.life.areas.iter().enumerate() {
@@ -580,9 +639,16 @@ impl World {
             fact("relationship", known.relationship.as_deref());
             fact("company", known.company.as_deref());
             fact("birthday", known.birthday.as_deref());
+            fact("circle", known.circle.as_deref());
+            fact("celebrates", known.celebrates.as_deref());
+            fact("key_dates", known.key_dates.as_deref());
             card.notes = known.notes.clone().unwrap_or_default();
             (card.created_at, card.updated_at) = (then, then);
             self.vault.save_item(&card).unwrap();
+            if let Some(day) = known.caught_up {
+                let tz = self.person.timezone.as_str();
+                self.vault.save_log(&LogEntry::new(card.id, LogEvent::Contact, day, tz)).unwrap();
+            }
             for email in &known.emails {
                 self.book.record_sent_to(email, &known.name);
                 self.book.record_received_from(email, &known.name);
@@ -593,7 +659,12 @@ impl World {
     fn calendars(&mut self) {
         let then = self.long_ago();
         for file in &self.life.calendars {
-            let account = &self.mailers[&file.account].account;
+            if file.feed {
+                self.feed(file);
+                continue;
+            }
+            let account = file.account.as_ref().expect("an account, on a calendar that is no feed");
+            let account = &self.mailers[account].account;
             let source = match account.provider {
                 Provider::Google => AccountCalendarSource::Google,
                 Provider::Microsoft => AccountCalendarSource::Graph,
@@ -609,7 +680,7 @@ impl World {
             self.vault.save_calendar(&calendar).unwrap();
             let mut events = Vec::new();
             for event in self.life.events.iter().filter(|e| e.calendar == file.id) {
-                let made = self.event(event, &file.account, calendar.id, then);
+                let made = self.event(event, file.account.as_ref().unwrap(), calendar.id, then);
                 events.push(made.clone());
                 self.events.insert(event.id.clone(), made);
             }
@@ -617,6 +688,47 @@ impl World {
                 .sync_account_calendar(calendar.id, &events, &[], AccountSyncCursor::default())
                 .unwrap();
         }
+    }
+
+    /// A calendar they subscribe to, as its address would answer.
+    fn feed(&self, file: &CalendarFile) {
+        let calendar = Calendar::subscribed(
+            file.name.as_str(),
+            format!("https://{}.example/feed.ics", file.id),
+        );
+        self.vault.save_calendar(&calendar).unwrap();
+        let mut ics = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//made up//EN\r\n");
+        for event in self.life.events.iter().filter(|e| e.calendar == file.id) {
+            let stamp = |at: &str, ends: bool| {
+                if event.all_day {
+                    let day: Date = at.parse().unwrap();
+                    let day = if ends { day.tomorrow().unwrap() } else { day };
+                    format!(";VALUE=DATE:{}", day.strftime("%Y%m%d"))
+                } else {
+                    let at = self.at(at.parse().unwrap()).to_zoned(TimeZone::UTC);
+                    format!(":{}", at.strftime("%Y%m%dT%H%M%SZ"))
+                }
+            };
+            let start = stamp(&event.start, false);
+            let end = stamp(&event.end, true);
+            let place = event.location.as_deref().unwrap_or_default().replace(',', "\\,");
+            ics.push_str(&format!(
+                "BEGIN:VEVENT\r\nUID:{}@{}\r\nDTSTAMP:20260901T000000Z\r\nDTSTART{start}\r\n\
+                 DTEND{end}\r\nSUMMARY:{}\r\nLOCATION:{place}\r\nEND:VEVENT\r\n",
+                event.id,
+                self.person.slug,
+                event.title.replace(',', "\\,")
+            ));
+        }
+        ics.push_str("END:VCALENDAR\r\n");
+        let now = self.person.moments.now.date();
+        let window = (
+            now.checked_sub(SignedDuration::from_hours(24 * 90)).unwrap(),
+            now.checked_add(SignedDuration::from_hours(24 * 120)).unwrap(),
+        );
+        self.vault
+            .sync_calendar_from_ics(calendar.id, &ics, window, &self.person.timezone)
+            .unwrap();
     }
 
     fn event(
@@ -734,8 +846,17 @@ impl World {
         self.bring_tasks(now);
         self.bring_notes(now);
         self.bring_blocks(now);
+        self.they_were_in_touch(now);
         self.calendars_are_fresh(now);
         self.forecast(now);
+    }
+
+    /// What the application logs of its own accord on the card of whoever they keep in
+    /// touch with: mail they sent, and meetings with them.
+    fn they_were_in_touch(&self, now: Timestamp) {
+        let tz = &self.person.timezone;
+        self.vault.log_sent_mail(self.long_ago(), now, tz).unwrap();
+        self.vault.log_meetings(self.day(self.long_ago()), now, tz).unwrap();
     }
 
     /// Calendars synced a moment ago by the clock the run goes by, without

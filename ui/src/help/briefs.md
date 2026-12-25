@@ -8,7 +8,7 @@ related: home, routines, ai-models, voice
 words: morning brief, daily digest, summary, report, newsletter, podcast, evening, weekly review, agenda
 ---
 
-A brief is your day on one page: what matters most, who you’re meeting, what is due and who is waiting on you. Jatayu writes it from your own data at a time you choose. You read it on [Home](help:home) or listen to it.
+A brief is your day on one page: what needs you, the shape of the day and one or two things worth doing. Jatayu writes it from your own data at a time you choose. You read it on [Home](help:home) or listen to it.
 
 ## Turning a brief on
 
@@ -24,6 +24,31 @@ A brief is your day on one page: what matters most, who you’re meeting, what i
 | Daily podcast | 6:00 AM         | A show made from podcasts, newsletters and feeds you follow |
 
 On its day, Sunday unless you change it, the weekly brief takes the place of the morning one. **Make one now** writes one right away.
+
+## How a brief is chosen
+
+The first part is a numbered list of what needs you, at most five things, with work and home together. Jatayu makes the list and ranks it: what can’t be undone if missed, then someone close who is waiting. Your AI model picks from it and writes the lines, and Jatayu puts back what can’t be left out. A few more are named in one line, and the rest are counted. Then comes the day, and **Worth doing**: someone to get in touch with, or an occasion to start on.
+
+On the evening before days off, the brief is about all of them together: what is fixed, what is open, and what is worth doing.
+
+On a day off, work appears only if it can’t wait. A quiet day, for something hard, has what must be done and no suggestions. To mark one yourself, open the brief, choose **More for this brief**, then **Keep this day quiet**.
+
+Press the arrow beside a line to open what it is about. Under **Worth doing**:
+
+- **In hand** says an occasion is taken care of, so it isn’t raised again.
+- **Not them** stops that person being suggested.
+
+Press **Undo** to take either back.
+
+## House rules
+
+In [Settings → Briefs](settings:briefs), **House rules** tells every brief about your life. Each is saved as you change it.
+
+- **Days off**: Saturday and Sunday unless you change them.
+- **Festivals you keep**: each is a day off. Use the name your calendar gives it.
+- **Who comes first**: whose messages and dates come before others.
+- **Evenings to keep free**: nothing is suggested for them.
+- **Check connected services**: before a brief, Jatayu searches services such as Slack and Google Drive for news of what is on the list, and says so on that line. Only those you let routines use, in [Settings → Connections](settings:connections), and only by reading.
 
 ## Choosing what is in it
 
@@ -70,7 +95,7 @@ Writing a brief sends what it covers to your AI provider, unless the model runs 
 No. It only reads.
 
 **Are the times and numbers reliable?**
-The times, counts and charts are taken from your data. The sentences around them are written by AI, so check anything that matters.
+The times, counts and charts are taken from your data, and a line with a time, day, amount or name that isn’t there is cut or replaced. The sentences are still written by AI, so check anything that matters.
 
 **Where is the brief before a meeting?**
 Set it under [Settings → Meetings](settings:meetings). See [Meetings](help:meetings).

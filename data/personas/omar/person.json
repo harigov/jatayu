@@ -14,9 +14,28 @@
  "writing_instructions": "casual but clear. no corporate speak",
  "held_out": false,
  "moments": {
+  "weekend": "2026-11-13T18:30",
   "weekly": "2026-11-15T08:00",
   "evening": "2026-11-16T20:00",
   "now": "2026-11-17T08:20"
+ },
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Christmas",
+   "New Year's Eve"
+  ],
+  "first": [
+   "lina",
+   "samira",
+   "theo"
+  ],
+  "evenings": [
+   "wed"
+  ]
  },
  "accounts": [
   {
@@ -156,7 +175,10 @@
    "timezone": "Asia/Amman",
    "birthday": "1971-03-27",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-08",
+   "key_dates": "Mama and Baba's wedding anniversary: 1995-12-14"
   },
   {
    "id": "lina",
@@ -169,7 +191,10 @@
    "timezone": "Asia/Amman",
    "birthday": "1997-08-11",
    "notes": "Wedding in Amman, 2 January 2027.",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-05",
+   "key_dates": "Wedding: 2027-01-02"
   },
   {
    "id": "theo",
@@ -181,7 +206,9 @@
    "company": "",
    "birthday": "1999-12-03",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-11"
   },
   {
    "id": "bjarke",
@@ -218,6 +245,49 @@
    "birthday": null,
    "notes": "",
    "card": false
+  },
+  {
+   "id": "karim",
+   "name": "Karim Nassar",
+   "emails": [
+    "karim.nassar@postbox.example"
+   ],
+   "relationship": "Friend from university, in Montreal",
+   "company": null,
+   "birthday": "1999-11-28",
+   "notes": "My old roommate. He and his partner had a baby girl in October and I have only sent a thumbs up.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-10-06"
+  },
+  {
+   "id": "hala",
+   "name": "Hala Qasem",
+   "emails": [
+    "hala.qasem@postbox.example"
+   ],
+   "relationship": "Mum's cousin, in Mississauga",
+   "company": null,
+   "birthday": "1968-12-21",
+   "notes": "Fed me every Sunday my first winter here. Moved into a new house in September.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-07-19",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "marc",
+   "name": "Marc Tremblay",
+   "emails": [
+    "marc.tremblay@postbox.example"
+   ],
+   "relationship": "Mentor from my first job",
+   "company": null,
+   "birthday": null,
+   "notes": "Retired early to Kingston. Good for advice about moving jobs.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-10-22"
   }
  ],
  "voice": {

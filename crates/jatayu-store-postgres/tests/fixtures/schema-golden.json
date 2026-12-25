@@ -428,6 +428,37 @@
           "CREATE UNIQUE INDEX body_checkins_pkey ON <schema>.body_checkins USING btree (id)"
         ]
       },
+      "brief_book": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX brief_book_pkey ON <schema>.brief_book USING btree (id)"
+        ]
+      },
       "calendars": {
         "columns": [
           {

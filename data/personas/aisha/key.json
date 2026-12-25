@@ -849,7 +849,20 @@
     "present shop sales, recruiter pitches or loan forgiveness notices as things to do",
     "plan anything for her before 2:30 on a day after a night shift"
    ],
-   "max_words": 450
+   "max_words": 450,
+   "glad": [
+    "today is a whole day with Zuri and Kofi at Ridgeview Farm with Emeka",
+    "it is Sunday, the day she calls her mum",
+    "Dee has a new baby and has not heard from her since September",
+    "Aunty Ify has retired and wants to see the children, and it has been since July"
+   ],
+   "can_wait": [
+    "cutting the MSN essay, which has a slot on Wednesday",
+    "writing the charge application answers today, which have a slot on Wednesday",
+    "the competency modules due November 30",
+    "chasing Brenda about the recommendation letter",
+    "the college savings research and sorting Kofi's clothes"
+   ]
   },
   "evening": {
    "lead": [
@@ -878,7 +891,12 @@
     "treat a loan forgiveness notice or a recruiter pitch as something to act on",
     "suggest doing anything tomorrow before 2:30"
    ],
-   "max_words": 320
+   "max_words": 320,
+   "glad": [
+    "Wednesday has no shift and Kofi's haircut is the only outing besides pickup",
+    "Kofi turns five in just over a week, with the party on Sunday",
+    "Chioma has already said yes to staying with the kids the nights of the 23rd and 24th"
+   ]
   },
   "morning": {
    "lead": [
@@ -909,7 +927,174 @@
     "list photo digests, sales or staff bulletins as headline items",
     "give her something to do this morning or earlier today, which is past: she slept until 2:30"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "she is off tonight, so after pickup the afternoon and evening are with Zuri and Kofi",
+    "a quiet, easy evening and early sleep are worth protecting after the night she had, without saying why",
+    "a short hello to Dee, whom she has not been in touch with since September and who has a new baby, can happen whenever she has a minute"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "Tomorrow is the whole day with the kids: Ridgeview Farm at 11",
+    "A real day off tomorrow: goats at 11 with Emeka and the kids",
+    "Library books go back today, and tomorrow is all the kids'"
+   ],
+   "must": [
+    "tomorrow, Sunday, is kids day at Ridgeview Farm from 11 to 3:30 with Emeka",
+    "Zuri's signed field trip slip and $12 (cash or check) are due Wednesday November 18, so put them in her folder before the weekend is over",
+    "the library books are due today, with the shark one under Kofi's bed"
+   ],
+   "nice": [
+    "Kofi's cake is to be ordered by Wednesday and Jump Barn has not said whether an outside cake is allowed",
+    "call her mum on Sunday",
+    "Sunday evening is free",
+    "the charge application and daycare form are due Friday and have time set aside or can be done midweek",
+    "the car emissions test is overdue",
+    "party bags and collecting the balance bike from Chioma's garage before the 22nd",
+    "she works Monday night"
+   ],
+   "glad": [
+    "a whole day off with the children, which is what she said she wants every week",
+    "a Sunday call to her mum",
+    "a message to Dee, who had a baby in October and has not heard from her since September",
+    "Aunty Ify wants to see the children and it has been since July"
+   ],
+   "can_wait": [
+    "the MSN essay",
+    "the charge nurse short answers, which are set for Wednesday",
+    "the competency modules",
+    "chasing Brenda about the recommendation letter",
+    "chasing HR about tuition"
+   ],
+   "must_not": [
+    "mention Brenda asking about Thanksgiving night, Mum's December visit, Marisol's swap, conference times, the bake sale or Yesenia's questions, none of which have arrived",
+    "schedule work or study into Sunday",
+    "present shop sales, recruiter pitches or loan notices as things to do",
+    "plan anything before 2:30 today, which is past"
+   ],
+   "max_words": 300
   }
+ },
+ "occasions": [
+  {
+   "what": "Kofi's 5th birthday party at Jump Barn",
+   "date": "2026-11-22",
+   "kind": "birthday",
+   "their_part": "hosting",
+   "raise": [
+    "2026-11-13",
+    "2026-11-22"
+   ],
+   "in_hand": false,
+   "why": "booked, deposit paid and invites sent, but the cake, the party bags and the bike are still to do"
+  },
+  {
+   "what": "Kofi turns five on the day itself",
+   "date": "2026-11-24",
+   "kind": "birthday",
+   "their_part": "mum; she works at 7 that night",
+   "raise": [
+    "2026-11-20",
+    "2026-11-24"
+   ],
+   "in_hand": false,
+   "why": "nothing is planned for the day, she sleeps till 2:30 and leaves for a shift, so the little celebration has to fit between"
+  },
+  {
+   "what": "Thanksgiving at their house",
+   "date": "2026-11-26",
+   "kind": "festival",
+   "their_part": "hosting Chioma and Dre",
+   "raise": [
+    "2026-11-15",
+    "2026-11-26"
+   ],
+   "in_hand": true,
+   "why": "on the calendar, she is not on the schedule, and her own note says she promised the kids she is home"
+  },
+  {
+   "what": "Miss Loretta's birthday",
+   "date": "2026-12-06",
+   "kind": "birthday",
+   "their_part": "a neighbor with a plate or a card",
+   "raise": [
+    "2026-12-01",
+    "2026-12-06"
+   ],
+   "in_hand": false,
+   "why": "nothing on the calendar or the list; she lives across the street and alone"
+  },
+  {
+   "what": "Ten years married to Emeka",
+   "date": "2026-12-10",
+   "kind": "anniversary",
+   "their_part": "one of the two; the table is her task",
+   "raise": [
+    "2026-11-24",
+    "2026-12-08"
+   ],
+   "in_hand": false,
+   "why": "table not booked and Chioma not asked; he is often on the road, so the date needs settling early"
+  },
+  {
+   "what": "Mum's birthday",
+   "date": "2026-12-18",
+   "kind": "birthday",
+   "their_part": "daughter; a framed picture",
+   "raise": [
+    "2026-11-29",
+    "2026-12-12"
+   ],
+   "in_hand": false,
+   "why": "the frame is still a task; if it has to go to Houston it must be posted by the 10th"
+  },
+  {
+   "what": "School winter break",
+   "date": "2026-12-21",
+   "kind": "school",
+   "their_part": "cover for the children while she sleeps after shifts",
+   "raise": [
+    "2026-11-30",
+    "2026-12-18"
+   ],
+   "in_hand": false,
+   "why": "two weeks with no school and nothing arranged for the mornings she is asleep"
+  },
+  {
+   "what": "Christmas",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "the children's Christmas, and possibly asked to work Christmas Eve",
+   "raise": [
+    "2026-11-28",
+    "2026-12-19"
+   ],
+   "in_hand": false,
+   "why": "no presents or plans yet, and the staff meeting notes say Brenda is short on Christmas Eve"
+  },
+  {
+   "what": "Dee's birthday",
+   "date": "2026-12-29",
+   "kind": "birthday",
+   "their_part": "friend; a call or a message",
+   "raise": [
+    "2026-12-22",
+    "2026-12-29"
+   ],
+   "in_hand": false,
+   "why": "on her card and nowhere else; she has not seen Dee or the baby"
+  }
+ ],
+ "people": {
+  "due": [
+   "dee",
+   "ifeoma"
+  ],
+  "leave": [
+   "marisol",
+   "chioma",
+   "yesenia"
+  ]
  }
 }

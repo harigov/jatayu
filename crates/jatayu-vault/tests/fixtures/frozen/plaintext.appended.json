@@ -747,6 +747,39 @@
     }
   },
   {
+    "id": "singleton",
+    "kind": "brief_book",
+    "record": {
+      "inHand": [
+        {
+          "key": "festival:f4240",
+          "on": "2024-04-11"
+        }
+      ],
+      "notThem": [
+        "00000000-0000-0000-0000-0000000f424c"
+      ],
+      "quiet": [
+        "2024-04-11"
+      ],
+      "rules": {
+        "connections": true,
+        "daysOff": [
+          "sun"
+        ],
+        "evenings": [
+          "wed"
+        ],
+        "festivals": [
+          "Fixture festival f4240"
+        ],
+        "first": [
+          "Fixture person f4240"
+        ]
+      }
+    }
+  },
+  {
     "id": "00000000-0000-0000-0000-000000000010",
     "kind": "calendar",
     "record": {

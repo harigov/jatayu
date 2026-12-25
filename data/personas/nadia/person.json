@@ -4,7 +4,8 @@
  "about": "I'm a freshwater ecologist at Lothian Ford University in Edinburgh. I teach, run a small lab, and supervise Callum (PhD, final year) and Wen (MSc). Most of my research is on what rivers do after we try to restore them. Married to Tom, one daughter, Leila.",
  "writing_instructions": "",
  "held_out": true,
- "moments": {"weekly": "2026-11-15T08:00", "evening": "2026-11-16T20:00", "now": "2026-11-17T07:40"},
+ "moments": {"weekend": "2026-11-13T18:00", "weekly": "2026-11-15T08:00", "evening": "2026-11-16T20:00", "now": "2026-11-17T07:40"},
+ "rules": {"days_off": ["sat", "sun"], "festivals": ["Christmas", "Hogmanay", "Shab-e Yalda", "Nowruz"], "first": ["tom", "parviz", "maryam"], "evenings": ["tue", "thu"]},
  "accounts": [{"id": "work", "address": "nadia.rahimi@lothianford.example", "name": "Nadia Rahimi", "provider": "outlook",
    "signature": "Dr Nadia Rahimi\nAssociate Professor in Freshwater Ecology\nLothian Ford University, Edinburgh", "aliases": []}],
  "people": [
@@ -15,15 +16,18 @@
   {"id": "siobhan", "name": "Siobhan Kerr", "emails": ["siobhan.kerr@lothianford.example"], "relationship": "Research office", "company": "Lothian Ford University", "birthday": null, "notes": "", "card": true},
   {"id": "alasdair", "name": "Prof. Alasdair Munro", "emails": ["alasdair.munro@lothianford.example"], "relationship": "Head of department", "company": "Lothian Ford University", "birthday": null, "notes": "", "card": true},
   {"id": "hanneke", "name": "Hanneke de Wit", "emails": ["h.dewit@deltawater.example"], "relationship": "Collaborator, Utrecht", "company": "Delta Water Institute", "timezone": "Europe/Amsterdam", "birthday": null, "notes": "Utrecht is an hour ahead of us.", "card": true},
-  {"id": "parviz", "name": "Parviz Rahimi", "emails": ["parviz.rahimi@postbox.example"], "relationship": "Brother, Manchester", "company": "", "birthday": "1986-11-26", "notes": "", "card": true},
-  {"id": "tom", "name": "Tom Ashdown", "emails": ["tom.ashdown@ashdownjoinery.example"], "relationship": "Husband", "company": "Ashdown Joinery", "birthday": "1977-06-30", "notes": "", "card": true},
+  {"id": "parviz", "name": "Parviz Rahimi", "emails": ["parviz.rahimi@postbox.example"], "relationship": "Brother, Manchester", "company": "", "birthday": "1986-11-26", "notes": "", "card": true, "circle": "Close", "caught_up": "2026-11-08", "celebrates": "Nowruz, Shab-e Yalda"},
+  {"id": "tom", "name": "Tom Ashdown", "emails": ["tom.ashdown@ashdownjoinery.example"], "relationship": "Husband", "company": "Ashdown Joinery", "birthday": "1977-06-30", "notes": "", "card": true, "circle": "Inner circle", "caught_up": "2026-11-13", "celebrates": "Christmas, Hogmanay", "key_dates": "Anniversary: 2011-12-19"},
   {"id": "lorna", "name": "Lorna Baird", "emails": ["lorna.baird@quietmail.example"], "relationship": "Runs the Lennoch Water river group", "company": "Lennoch Water Group", "birthday": null, "notes": "", "card": false},
   {"id": "yusuf", "name": "Yusuf Demir", "emails": ["yusuf.demir@postbox.example"], "relationship": "Applicant for a PhD place", "company": "", "birthday": null, "notes": "", "card": false},
   {"id": "gregor", "name": "Gregor Pattullo", "emails": ["gregor.pattullo@lothianford.example"], "relationship": "Field and lab technician", "company": "Lothian Ford University", "birthday": null, "notes": "", "card": true},
   {"id": "ailsa", "name": "Ailsa Moncur", "emails": ["ailsa@arrickrivers.example"], "relationship": "Director, Arrick Rivers Trust", "company": "Arrick Rivers Trust", "birthday": null, "notes": "Partner on the river bid.", "card": true},
   {"id": "dougal", "name": "Dougal Strachan", "emails": ["factor@glenarrickestate.example"], "relationship": "Factor, Glen Arrick Estate", "company": "Glen Arrick Estate", "birthday": null, "notes": "", "card": false},
   {"id": "morag", "name": "Morag Pettigrew", "emails": ["morag.pettigrew@lothianford.example"], "relationship": "School finance officer", "company": "Lothian Ford University", "birthday": null, "notes": "", "card": false},
-  {"id": "bea", "name": "Bea Lindqvist", "emails": ["bea.lindqvist@postbox.example"], "relationship": "Old friend from her postdoc", "company": "", "birthday": "1981-09-03", "notes": "", "card": true}
+  {"id": "bea", "name": "Bea Lindqvist", "emails": ["bea.lindqvist@postbox.example"], "relationship": "Old friend from her postdoc", "company": "", "birthday": "1981-09-03", "notes": "", "card": true, "circle": "Close", "caught_up": "2026-11-10"},
+  {"id": "maryam", "name": "Maryam Rahimi", "emails": ["maryam.rahimi@postbox.example"], "relationship": "Mother", "company": "", "birthday": "1953-12-28", "notes": "Lives on her own. Likes a proper telephone call, not a text, and will ask about Leila first. Keeps Yalda with pomegranates and too much food.", "card": true, "circle": "Inner circle", "caught_up": "2026-10-25", "celebrates": "Nowruz, Shab-e Yalda"},
+  {"id": "isobel", "name": "Isobel Gunn", "emails": ["isobel.gunn@quietmail.example"], "relationship": "Old neighbour from the Portmuir flat", "company": "", "birthday": null, "notes": "Moved to Oban in September after thirty years on the stair. Minded Leila as a baby. Said she knows nobody there yet.", "card": true, "circle": "Occasional", "caught_up": "2026-08-02"},
+  {"id": "anjali", "name": "Anjali Deshmukh", "emails": ["anjali.deshmukh@postbox.example"], "relationship": "Friend from her PhD", "company": "", "birthday": null, "notes": "Had a son, Rohan, at the start of October. In Glasgow, an hour on the train.", "card": true, "circle": "Close", "caught_up": "2026-09-27"}
  ],
  "voice": {
   "summary": "Warm, complete, considered mail in British spelling. Formal to strangers, friendly to people she knows, very plain and kind to students, quick and bracketed with co-authors, a single bare line to husband and brother.",

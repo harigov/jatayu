@@ -30,7 +30,7 @@
 
 use std::collections::HashSet;
 
-use jiff::civil::{Date, Weekday};
+use jiff::civil::{Date, DateTime, Weekday};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 
@@ -268,6 +268,41 @@ impl Schedule {
         });
     }
 
+    /// A time that is taken by what the person wrote down for themselves: "leave by
+    /// 3". `title` is `None` for a model that is not to be told what it is. Left out
+    /// when something on the calendar already holds all of it.
+    pub fn add_own(&mut self, title: Option<&str>, start: Timestamp, end: Timestamp) {
+        let covers = |h: &Held| h.hold == Hold::Meeting && h.start <= start && h.end >= end;
+        if self.held.iter().any(covers) {
+            return;
+        }
+        self.held.push(Held {
+            title: title.map_or_else(|| WITHHELD_TITLE.to_string(), clean_title),
+            place: String::new(),
+            start,
+            end,
+            hold: Hold::Meeting,
+            trip: None,
+            tentative: false,
+        });
+    }
+
+    /// An evening they keep for themselves on `day`: a plan, which moves for something
+    /// that matters, and is not a time to offer.
+    pub fn add_evening(&mut self, day: Date, zone: &TimeZone) {
+        let at = |hour| day.at(hour, 0, 0, 0).to_zoned(zone.clone()).ok().map(|z| z.timestamp());
+        let (Some(start), Some(end)) = (at(18), at(22)) else { return };
+        self.held.push(Held {
+            title: "an evening they keep".into(),
+            place: String::new(),
+            start,
+            end,
+            hold: Hold::Plan,
+            trip: None,
+            tentative: false,
+        });
+    }
+
     /// The next [`DAYS_AHEAD`] days from `now`, one line a day, in `zone`:
     ///
     /// ```text
@@ -347,6 +382,28 @@ impl Schedule {
         } else {
             format!("; their own plans then, which can move: {}", plans.join("; "))
         };
+        // Seven o'clock, and nothing to say which one: what is on at both, and
+        // neither of them free.
+        if let (Some(first), Some(second)) = (named.or_else, named.from) {
+            let at = |half: DateTime| {
+                let on = match self.taken(&named.only(half), zone) {
+                    Some(title) => format!("TAKEN by {title}"),
+                    None => "nothing on then".to_string(),
+                };
+                let other_day = if half.date() == named.day {
+                    String::new()
+                } else {
+                    half.strftime("%A %-d %B, ").to_string()
+                };
+                format!("{other_day}{} {on}", half.strftime("%H:%M"))
+            };
+            return Some(format!(
+                "{day}, {}: it does not say whether that is the morning or the evening. {}; {}{label}",
+                first.strftime("%-I:%M"),
+                at(first),
+                at(named.day.to_datetime(second))
+            ));
+        }
         let Some(time) = named.from else {
             let taken = if meetings.is_empty() {
                 "nothing fixed".to_string()
@@ -394,6 +451,12 @@ impl Schedule {
     /// is not one, and a day with no time is not asking.
     pub fn taken(&self, named: &Named, zone: &TimeZone) -> Option<&str> {
         named.from?;
+        // Either half of the day will do for a mistake while it may be the one meant.
+        if let Some(other) = named.or_else {
+            let (first, second) =
+                (named.only(other), named.only(named.day.to_datetime(named.from?)));
+            return self.taken(&first, zone).or_else(|| self.taken(&second, zone));
+        }
         let (from, until) = self.stretch(named, zone)?;
         let mut meetings = self.held.iter().filter(|h| h.hold == Hold::Meeting);
         meetings
@@ -771,6 +834,48 @@ mod tests {
         let (day, none) = look("Are you around Thursday?");
         assert!(day.starts_with("Thursday 12 November: taken 13:30-15:00 Budget review, and free"));
         assert_eq!(none, None);
+    }
+
+    #[test]
+    fn a_time_that_may_be_either_half_of_the_day_is_never_called_free() {
+        let named = |text: &str| {
+            crate::mail::times::named(text, "2026-11-16".parse().unwrap())
+                .into_iter()
+                .next()
+                .unwrap()
+        };
+        let mut schedule = Schedule::through("2026-12-14".parse().unwrap());
+        // Nothing in either half: what was asked is still which.
+        let said = schedule.look_up(&named("Could you do 7:15 on Wednesday?"), &zone()).unwrap();
+        assert!(!said.contains("free"), "{said}");
+        // Taken in the morning, which used to be looked up in the evening.
+        schedule.add_own(None, at("2026-11-18", 7, 0), at("2026-11-18", 8, 0));
+        let said = schedule.look_up(&named("Could you do 7:15 on Wednesday?"), &zone()).unwrap();
+        assert!(said.contains("TAKEN"), "{said}");
+        // Asked from Tokyo, the two halves are on two days here.
+        let (tokyo, york) = ("Asia/Tokyo", "America/New_York");
+        let zone_of = |name: &str| TimeZone::get(name).unwrap();
+        let asked = named("Could you do 7:15 on Wednesday?").moved(&zone_of(tokyo), &zone_of(york));
+        let other = asked.or_else.unwrap();
+        assert_eq!((asked.day.day(), asked.from.map(|t| t.hour())), (18, Some(5)));
+        assert_eq!((other.date().day(), other.time().hour()), (17, 17));
+        // Its own end says which half it is.
+        let run = named("Can you drive on Wednesday, 7:15 to 4:30?");
+        assert_eq!((run.from.map(|t| t.hour()), run.or_else), (Some(7), None));
+    }
+
+    #[test]
+    fn what_somebody_wrote_down_for_themselves_takes_its_time_and_need_not_say_why() {
+        let mut schedule = Schedule::through("2026-12-14".parse().unwrap());
+        let (start, end) = (at("2026-11-18", 15, 0), at("2026-11-18", 17, 0));
+        schedule.add_own(Some("Leave by 3, results"), start, end);
+        let asked =
+            crate::mail::times::named("Wednesday at 3:30 pm?", "2026-11-16".parse().unwrap());
+        assert!(schedule.look_up(&asked[0], &zone()).unwrap().contains("Leave by 3"));
+        let mut private = Schedule::through("2026-12-14".parse().unwrap());
+        private.add_own(None, start, end);
+        let said = private.look_up(&asked[0], &zone()).unwrap();
+        assert!(said.contains("TAKEN") && !said.contains("results"), "{said}");
     }
 
     #[test]

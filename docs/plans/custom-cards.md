@@ -28,7 +28,7 @@ changed is marked *(review)*.
 ### D1. A record of its own, placed by reference
 
 `CustomCard { id, name, html, heading, created_at, updated_at }`, one
-sealed row a card in a new table (schema step 13). A page holds an ordinary
+sealed row a card in a new table (schema step 14). A page holds an ordinary
 `BoardCard` of type `custom` whose `subject` is the card's id, the way a tracker
 card names its tracker.
 

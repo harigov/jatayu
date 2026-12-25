@@ -355,6 +355,92 @@ as read out at twelve words and not seven, a quarter of an hour is kept around t
 somewhere else, the limit on length is gone, no mail from others is shown for somebody never
 written to, and all that a last review of the code found.
 
+## The fourth round: briefs for a whole life
+
+24 December 2026. What a brief says was designed again
+([whole-life-briefs.md](whole-life-briefs.md)): one list for work and home, days off,
+people and festivals, and every line held to its facts. The twelve people got a home life
+to go with it: people to keep in touch with, birthdays, a festival, a school calendar, notes
+that say when to leave. The answer keys got two more briefs, the evening before days off
+and, for some, the morning of a hard day, and say what each person would be glad to hear.
+
+The column on the left is the application as it was after round three, with that same home
+life in it and marked by the same reader. It could not write the two new briefs, so the
+first table has the three kinds both can.
+
+Each cell is the seven people to tune on, then the five held out. The first table is 21
+briefs and 15.
+
+| Weekly, evening and morning | Haiku, before | Haiku, now | DeepSeek, before | DeepSeek, now |
+|---|---|---|---|---|
+| lead with the right thing | 81% / 80% | 90% / 73% | 81% / 80% | 71% / 60% |
+| must-knows said | 71% / 70% | 77% / 73% | 79% / 83% | 84% / 71% |
+| wrong statements, a brief | 1.7 / 2.2 | 1.1 / 1.1 | 2.2 / 1.7 | 1.1 / 0.9 |
+| briefs with something wrong | 81% / 93% | 71% / 60% | 86% / 100% | 81% / 60% |
+| offer time that is taken | 5% / 13% | 10% / 20% | 10% / 7% | 10% / 20% |
+| scold | 52% / 80% | 5% / 13% | 57% / 73% | 10% / 13% |
+| what they would be glad to hear, said | 14% / 17% | 31% / 44% | 24% / 23% | 39% / 46% |
+| useful, of 5 | 2.4 / 2.3 | 2.6 / 2.5 | 2.8 / 2.7 | 2.8 / 2.4 |
+
+| All five kinds, now (30 briefs and 22) | Haiku | DeepSeek |
+|---|---|---|
+| lead with the right thing | 80% / 55% | 67% / 59% |
+| must-knows said | 77% / 69% | 83% / 68% |
+| wrong statements, a brief | 1.0 / 1.2 | 1.1 / 0.8 |
+| dates in their life, raised in time | 57% / 60% | 61% / 60% |
+| dates already in hand, asked after all the same | 27% / 12% | 27% / 12% |
+| on a day off or a hard one, bring up work that can wait | 22% / 71% | 33% / 71% |
+| useful, of 5 | 2.6 / 2.4 | 2.8 / 2.5 |
+
+**What got better.** Scolding nearly stopped, and wrong statements fell by a third to a half.
+What somebody would be glad to hear is said about twice as often, and a birthday, a festival
+or a trip, which the old briefs hardly had, is raised in time six times in ten.
+
+**What did not.** The right thing leads less often for the held-out people on both models, and
+for everybody on DeepSeek. DeepSeek leaves out more of the held-out people's must-knows than it
+did. Time that is taken is offered a little more often, by a brief or two. And the reader finds
+a brief about as useful as before: it asks less of somebody's patience and does not yet tell
+them more of what they need. On a day off, work that could wait came up in five of the seven
+held-out briefs.
+
+**How much to trust the lead.** It moves by two to four briefs of 21 between two runs of nearly
+the same code, so ten points either way is not news. That both models fell for the held-out
+people is.
+
+**The first try was worse than what it replaced.** The design had the application choose,
+by rule, and the model only word what it was given. Both small models then led with the
+right thing less often (DeepSeek 62% / 60%, from 81% / 80%) and left more of the
+must-knows out (71% / 67%, from 79% / 83%). More than half of what was missing was on the
+application's list, a few places below where it stopped. A rule sees that two things are
+due on Wednesday and not which of them somebody would be sorry to miss. So the list and its
+ranking stayed, and the model picks from the first twenty. What cannot be undone is put
+back if the model leaves it out.
+
+**What else was found on the way**
+
+- *The checks earn their place.* Nearly every kind of wrong statement in the first
+  replays was one that code can see: an hour or a name from nowhere, something called
+  done, two people changed round, a time to leave that was the time it starts.
+- *And they threw out good lines.* A small model that leaves one entry out goes on
+  counting, so each tag after it is one off, and "Call Amma today" was held to the facts
+  of the payback and refused. A "she" for somebody whose mail does not say cost the whole
+  line, and "Christmas" over a mail about "Natal" was a name from nowhere. What stood in
+  for them was a subject line and a cut-off quotation. The
+  tag is now checked against the title, a "she" becomes the name, and only the sentence that
+  is wrong goes. Of the lines Haiku wrote for the seven people, 71% stood before and 84% do
+  now.
+- *"They" was read both ways.* "They wrote", over a mail of the person's own, was taken for
+  the other side's. Facts now name who.
+- *"Sun 11/29" was read as the next Sunday*, so a shift on the 29th was looked up on the
+  22nd. Suggested replies used the same reader and had the same fault.
+- *A note, "Mass at 9:30, leave at 9:00", gave two times to leave.*
+
+**What to doubt, besides what is said above.** One sentence was added for the reader: that
+the count of what was left out is the application's own and right. It had been marking the
+count as wrong. The home life was written by a model, with the design already known, so
+what it has in it is what the application looks for. And the held-out people are five: one
+brief is seven points of the lead.
+
 ### What is left
 
 - What does harm in a reply now is mostly something said as settled that is not: a client's
@@ -366,6 +452,9 @@ written to, and all that a last review of the code found.
 - A careful reader still tells the small models' first reply from the person's own more
   than four times in five.
 - A sender whose address imitates a firm's is not marked as one.
-- The briefs are short and lead with the right thing, and still say something wrong
-  in most cases, though seldom in what they lead with: a deadline nobody set, who is
-  waiting on whom turned round, one thing said to feed another.
+- More than half of the briefs still say something wrong, about one thing each. What is
+  left mostly has every fact right and the wrong conclusion: the time a registration opens
+  given as a deadline, what somebody asked for mistaken for something near it.
+- Which thing leads a brief is the weakest part, and rules and wording have been tried.
+  A larger model for the one question of what comes first has not.
+- On a day off, work that could wait still gets in too often.

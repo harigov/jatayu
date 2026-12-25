@@ -13,9 +13,33 @@
  "writing_instructions": "Keep it short. Decision first. For scheduling, loop in Dana.",
  "held_out": false,
  "moments": {
+  "weekend": "2026-11-13T18:30",
   "weekly": "2026-11-15T08:00",
   "evening": "2026-11-16T20:00",
-  "now": "2026-11-17T07:10"
+  "now": "2026-11-17T07:10",
+  "quiet": "2026-11-18T06:45"
+ },
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Diwali",
+   "Christmas"
+  ],
+  "first": [
+   "anika",
+   "anand",
+   "meera"
+  ],
+  "evenings": [
+   "tue",
+   "wed",
+   "thu",
+   "sun"
+  ]
  },
  "accounts": [
   {
@@ -170,7 +194,10 @@
    "company": null,
    "birthday": "1987-04-22",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-01",
+   "celebrates": "Diwali, Thanksgiving, Christmas"
   },
   {
    "id": "anand",
@@ -182,7 +209,9 @@
    "company": "Sethi Architects",
    "birthday": "1980-09-30",
    "notes": "",
-   "card": true
+   "card": true,
+   "celebrates": "Diwali, Thanksgiving, Christmas",
+   "key_dates": "Wedding anniversary: 2009-12-19"
   },
   {
    "id": "anika",
@@ -254,7 +283,54 @@
    "company": "Frost Advisory",
    "birthday": null,
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-08-27"
+  },
+  {
+   "id": "joanna",
+   "name": "Joanna Whitlock",
+   "emails": [
+    "joanna.whitlock@quillmail.example"
+   ],
+   "relationship": "Friend from business school",
+   "company": null,
+   "birthday": "1982-11-20",
+   "notes": "Had her baby, Nora, in September. I owe her a visit; she lives in Andersonville.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-12",
+   "celebrates": "Christmas"
+  },
+  {
+   "id": "lakshmi",
+   "name": "Lakshmi Venkat",
+   "emails": [
+    "lakshmi.venkat@inkwellpost.example"
+   ],
+   "relationship": "Old neighbour",
+   "company": null,
+   "birthday": "1951-02-03",
+   "notes": "Lived next door for nine years and minded Anika. Moved to Phoenix in October to be near her son.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-10-18",
+   "celebrates": "Diwali, Pongal"
+  },
+  {
+   "id": "arjun",
+   "name": "Arjun Raman",
+   "emails": [
+    "arjun.raman@quillmail.example"
+   ],
+   "relationship": "Cousin, in Toronto",
+   "company": null,
+   "birthday": "1988-12-28",
+   "notes": "Started his own physio practice this year and likes to be asked about it.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-06-21",
+   "celebrates": "Diwali"
   }
  ],
  "voice": {

@@ -349,6 +349,32 @@
    "area": "family",
    "created": "2026-11-08T12:00",
    "done": "2026-11-14T11:00"
+  },
+  {
+   "id": "t22",
+   "title": "Something for Marlys's birthday",
+   "notes": "The 14th. She said no kitchen things.",
+   "priority": "medium",
+   "area": "family",
+   "created": "2026-11-08T12:05",
+   "due": "2026-12-10"
+  },
+  {
+   "id": "t23",
+   "title": "Book a supper table for the anniversary",
+   "notes": "The 30th of December. The place up the shore fills.",
+   "priority": "low",
+   "area": "family",
+   "created": "2026-11-08T12:07",
+   "due": "2026-12-12"
+  },
+  {
+   "id": "t24",
+   "title": "Snap circuit kit for Eli for Christmas",
+   "priority": "none",
+   "area": "family",
+   "created": "2026-10-19T06:05",
+   "due": "2026-12-15"
   }
  ],
  "calendars": [
@@ -356,6 +382,11 @@
    "id": "work",
    "name": "Calendar",
    "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in the United States",
+   "feed": true
   }
  ],
  "events": [
@@ -787,6 +818,70 @@
    "with": [
     "marlys"
    ]
+  },
+  {
+   "id": "h1",
+   "calendar": "holidays",
+   "title": "Veterans Day",
+   "start": "2026-11-11",
+   "end": "2026-11-11",
+   "all_day": true
+  },
+  {
+   "id": "h2",
+   "calendar": "holidays",
+   "title": "Thanksgiving Day",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true
+  },
+  {
+   "id": "h3",
+   "calendar": "holidays",
+   "title": "First Sunday of Advent",
+   "start": "2026-11-29",
+   "end": "2026-11-29",
+   "all_day": true
+  },
+  {
+   "id": "h4",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true
+  },
+  {
+   "id": "h5",
+   "calendar": "holidays",
+   "title": "St. Lucia Day",
+   "start": "2026-12-13",
+   "end": "2026-12-13",
+   "all_day": true
+  },
+  {
+   "id": "h6",
+   "calendar": "holidays",
+   "title": "Christmas Eve",
+   "start": "2026-12-24",
+   "end": "2026-12-24",
+   "all_day": true
+  },
+  {
+   "id": "h7",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true
+  },
+  {
+   "id": "h8",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true
   }
  ],
  "blocks": [
@@ -841,6 +936,12 @@
    "title": "Superior St gate",
    "body": "Gate code 4471. Dumpster comes Mondays.",
    "created": "2026-11-10T12:30"
+  },
+  {
+   "id": "n7",
+   "title": "Wednesday",
+   "body": "The heart test and the talk with Dr. Ahlgren, 10:00, St. Brendan's 3rd floor.\n\nMarlys is driving. Leave the house 9:15, be there 9:45. No coffee. Take the pill bottles.",
+   "created": "2026-11-16T21:00"
   }
  ],
  "meeting_notes": [

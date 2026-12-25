@@ -320,7 +320,11 @@ impl Named {
         let until = self.until.and_then(across).map(|end| {
             if end.date() > start.date() { Time::constant(23, 59, 0, 0) } else { end.time() }
         });
-        Named { day: start.date(), from: Some(start.time()), until, ..self.clone() }
+        // Twelve hours apart, the two are often on different days there.
+        let or_else = self.or_else.and_then(|other| {
+            Some(other.to_zoned(from.clone()).ok()?.with_time_zone(to.clone()).datetime())
+        });
+        Named { day: start.date(), from: Some(start.time()), until, or_else, ..self.clone() }
     }
 }
 
