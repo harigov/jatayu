@@ -75,6 +75,12 @@ const TO: &[&str] = &["to", "until", "till", "into"];
 /// Priya", "the review after lunch". Only a time may follow, and nothing else.
 const PERHAPS_TO: &[&str] = &["for", "by", "after", "before", "when", "as", "and"];
 
+/// Of all those, the ones that say nothing where no time follows. Any other
+/// left in what is moved points at something else -- "the call after lunch" is
+/// not the lunch, nor is "change lunch to a call" about when -- unless the
+/// event is called that: "Introduction to Rust".
+const ALONGSIDE: &[&str] = &["for", "by", "as", "and"];
+
 /// What is after one of these is why.
 const WHY: &[&str] = &["because", "since", "so", "then", "instead"];
 
@@ -228,9 +234,11 @@ fn what_moves(rest: &[String]) -> &[String] {
     let rest = &rest[..why];
     let ends = |at: &usize| {
         let after = &rest[at + 1..];
-        let mut telling = after.iter().filter(|word| !is_in(SAYS_NOTHING, word));
+        // "To one" is a time, whatever "the Cedar one" is.
+        let mut telling =
+            after.iter().filter(|word| !is_in(SAYS_NOTHING, word) || word.as_str() == "one");
         if is_in(TO, &rest[*at]) {
-            telling.next().is_none_or(|word| says_when(word) || is_in(PERHAPS_TO, word))
+            telling.next().is_some_and(|word| says_when(word) || is_in(PERHAPS_TO, word))
         } else if is_in(PERHAPS_TO, &rest[*at]) {
             let telling: Vec<&String> = telling.take_while(|word| !is_in(TO, word)).collect();
             // "For June" may be for somebody.
@@ -307,7 +315,7 @@ fn means(moved: &[String], event: &Event, coming: &[Event], today: Date) -> bool
         // "The lunch in two weeks" says which one, and not how far.
         let far = if at > 0 && moved[at - 1] == "in" { 0 } else { how_far(&moved[at..]) };
         at += far.max(1);
-        if far > 0 || [SAYS_NOTHING, TO, PERHAPS_TO].iter().any(|list| is_in(list, word)) {
+        if far > 0 || is_in(SAYS_NOTHING, word) || is_in(ALONGSIDE, word) {
             continue;
         }
         if let Some(day) = weekday(word) {
@@ -318,7 +326,7 @@ fn means(moved: &[String], event: &Event, coming: &[Event], today: Date) -> bool
             dates.push(today.saturating_add(jiff::Span::new().days(1)));
         } else {
             names.insert(word.clone());
-            if !says_when(word) {
+            if !says_when(word) && !is_in(TO, word) && !is_in(PERHAPS_TO, word) {
                 telling.insert(word.clone());
             }
         }
@@ -443,6 +451,7 @@ mod tests {
             "I'd like you to move lunch two hours later",
             "reschedule lunch with Sam for Friday because Pat is away",
             "push tomorrow's lunch by 30min",
+            "move lunch with Sam to one",
             "Yes. Move tomorrow\u{2019}s lunch to 3.30, before the dentist",
             "move Wednesday's lunch with Sam to Friday",
         ] {
@@ -496,6 +505,9 @@ mod tests {
             "move the lunch for Priya's birthday to Saturday",
             "move the lunch after the budget review to Friday",
             "move my lunch trip to Boston to Friday",
+            "move the call after lunch with Sam to Friday",
+            "move the meeting before lunch to 3",
+            "change lunch with Sam to a call",
             "move lunch with June to Monday",
             "move the 2 pm lunch to Friday",
             "move the lunch in two weeks to Friday",
@@ -539,6 +551,16 @@ mod tests {
         // It could be the planning in June.
         assert_eq!(moves("move the June planning to Monday", &coming), Vec::<String>::new());
         assert_eq!(moves("move the June planning to Monday", &coming[1..]), ["June planning 4"]);
+    }
+
+    #[test]
+    fn a_title_may_have_a_to_in_it() {
+        let coming = [event("Introduction to Rust", 1, &["Sam Lee"])];
+        for said in
+            ["move the introduction to Rust to Friday", "move the Rust introduction to after lunch"]
+        {
+            assert_eq!(moves(said, &coming), ["Introduction to Rust 2"], "{said}");
+        }
     }
 
     #[test]
@@ -599,6 +621,7 @@ mod tests {
             "Shall I move lunch with Sam to Friday, or cancel it?",
             "Should I tell Pat, or should I move lunch to Friday?",
             "Pat asks, shall I move lunch to Friday?",
+            "Shall I move the call after lunch to Friday?",
             "Move the quarterly review to Friday, says Pat",
             "",
         ] {
