@@ -269,7 +269,7 @@ impl Kept {
             return None;
         }
         let feeds: HashSet<_> =
-            shown.iter().filter(|c| c.origin.account_id().is_none()).map(|c| c.id).collect();
+            shown.iter().filter(|c| c.origin.is_followed()).map(|c| c.id).collect();
         let query = EventQuery { visible_only: true, ..EventQuery::between(today, last) };
         let events = vault.events(&query).ok()?;
         // A feed of holidays and nothing else says nothing about their time.

@@ -17,6 +17,7 @@
     connectKey,
     connectOllama,
     connectRouter,
+    connectRouterKey,
     labelOf,
     leftForThisComputer,
     runOnThisComputer,
@@ -25,12 +26,17 @@
     type OllamaProblem,
     type OnThisComputer,
   } from '../../lib/models/connect'
-  import { OPENROUTER_CREDITS_URL, canConnectOpenRouter } from '../../lib/models/openrouter'
+  import {
+    OPENROUTER_CREDITS_URL,
+    canConnectOpenRouter,
+    stopOpenRouterSignIn,
+  } from '../../lib/models/openrouter'
   import { PROVIDERS, type ProviderId } from '../../lib/models/providers'
   import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
   import { focusOnMount } from '../../lib/ui/focus'
   import { aboutBytes } from '../../lib/onboarding/first-run'
   import MailConsent from '../accounts/MailConsent.svelte'
+  import OpenRouterSignIn from '../models/OpenRouterSignIn.svelte'
   import Stage from './Stage.svelte'
 
   let { done, skip, onback, at, of }: StepProps = $props()
@@ -44,6 +50,8 @@
   let missing = $state<OllamaProblem | null>(null)
   /** Whether this app can catch OpenRouter's sign-in; a browser can't. */
   let oneTap = $state(false)
+  /** Sign-in has been pressed, so the other ways to connect are offered. */
+  let tried = $state(false)
   /** What is left in the OpenRouter account, when it says. */
   let credit = $state<number | null>(null)
   let local = $state<OnThisComputer | null>(null)
@@ -97,6 +105,8 @@
     void canConnectOpenRouter()
       .then((can) => (oneTap = can))
       .catch(() => {})
+    // Left while waiting: nothing should connect behind the next screen.
+    return () => void stopOpenRouterSignIn()
   })
 
   async function work(what: () => Promise<unknown>) {
@@ -115,6 +125,7 @@
   function choose() {
     if (provider === 'local') return void work(tryOllama)
     if (provider === 'openrouter' && oneTap) {
+      tried = true
       return void work(async () => {
         await connectRouter(before)
         await connected()
@@ -182,6 +193,7 @@
 
   function again() {
     error = null
+    tried = false
     showing = 'choose'
   }
 </script>
@@ -220,7 +232,7 @@
     {of}
     {error}
     next={{
-      label: busy && provider === 'openrouter' ? 'Waiting for OpenRouter…' : 'Continue',
+      label: busy && provider === 'openrouter' ? 'Waiting…' : 'Continue',
       run: choose,
       busy,
     }}
@@ -239,6 +251,22 @@
         </label>
       {/each}
     </div>
+    {#if tried && provider === 'openrouter'}
+      <OpenRouterSignIn
+        {busy}
+        keyNote="It’s encrypted with everything else, and only ever sent to OpenRouter."
+        onsignin={(finish: () => Promise<unknown>) =>
+          work(async () => {
+            await connectRouter(before, finish)
+            await connected()
+          })}
+        onkey={(typed: string) =>
+          work(async () => {
+            await connectRouterKey(typed, before)
+            await connected()
+          })}
+      />
+    {/if}
     {#snippet under()}
       It asks you before it reads your mail. Without a provider, your apps all work, and you can
       connect one later from Home.

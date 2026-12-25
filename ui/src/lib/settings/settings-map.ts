@@ -780,7 +780,13 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   e('health', 'you', null, 'Sex, height and 3D figure', 'skin tone build body look'),
   e('health', 'goals', null, 'Health goals', 'steps protein calories sleep sets'),
   e('health', 'notices', null, 'Health reminders', 'dose glucose check-in'),
-  e('health', 'display', null, 'Units', 'kg lb miles km mmol fahrenheit celsius food'),
+  e(
+    'health',
+    'display',
+    null,
+    'Units',
+    'us metric kg lb pounds miles km feet inches height mmol glucose fahrenheit celsius calories kilojoules energy food',
+  ),
   e('meetings', 'general', null, 'Take meeting notes', 'record transcribe template brief'),
   e(
     'meetings',

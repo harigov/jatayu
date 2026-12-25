@@ -9,6 +9,7 @@
 import { api } from '../api'
 import { agent } from '../assistant/agent.svelte'
 import { isLoopback } from '../assistant/agent'
+import { errorCode } from '../accounts/oauth-catch'
 import { errorMessage } from '../errors'
 import type { MachineInfo, ModelChoice, ModelKind, ModelSettings } from '../types'
 import { models } from './models.svelte'
@@ -86,9 +87,42 @@ export async function useServersModels() {
   await turnOn()
 }
 
+/** OpenRouter lists its models to anybody, so a list that came back says
+ *  nothing of the key: ask for the account, which only a good key can. Asked
+ *  before the key is kept, so that a mistyped one never replaces one that
+ *  works. */
+async function checkRouterKey(key: string) {
+  try {
+    await api.openrouterAccount(key)
+  } catch (e) {
+    if (errorCode(e) === 'forbidden')
+      throw new Error('OpenRouter didn’t accept that key. Check that you copied all of it.')
+  }
+}
+
+/**
+ * An OpenRouter key typed in place of signing in. With `base`, as in setup, it
+ * is used like any provider's. Without, as in Settings, a model already at
+ * OpenRouter keeps its choice and only the key changes, and the assistant is
+ * left on or off as it was.
+ */
+export async function connectRouterKey(key: string, base: ModelSettings | null = null) {
+  if (base) return connectKey('openrouter', key, base)
+  const settings = await current()
+  const at = SLOTS.find(({ id }) => slotEndpoint(settings, id)?.startsWith(OPENROUTER_URL))
+  if (!at) return connectKey('openrouter', key, null, false)
+  await checkRouterKey(key)
+  await models.setKey(at.id, key)
+}
+
 /** Check `key` with its provider and use it for everything it can do, on top
  *  of `base` (`settingsNow`). */
-export async function connectKey(id: ProviderId, key: string, base: ModelSettings | null = null) {
+export async function connectKey(
+  id: ProviderId,
+  key: string,
+  base: ModelSettings | null = null,
+  assistant = true,
+) {
   const chat = listEndpointOf(id, 'chat')
   if (!chat) return
   // The check itself: the provider's own list, asked for with this key.
@@ -103,6 +137,7 @@ export async function connectKey(id: ProviderId, key: string, base: ModelSetting
         : `Couldn’t reach ${labelOf(id)}. ${message}`,
     )
   }
+  if (id === 'openrouter') await checkRouterKey(key)
   const lists: Lists = { ...(await readLists(id, key)), chat: first }
   const chosen = applyPreset(base ?? (await current()), id, lists)
   await models.save(chosen)
@@ -110,7 +145,7 @@ export async function connectKey(id: ProviderId, key: string, base: ModelSetting
     const endpoint = slotEndpoint(chosen, slot)
     if (endpoint && !isLoopback(endpoint)) await models.setKey(slot, key)
   }
-  await turnOn()
+  if (assistant) await turnOn()
 }
 
 /** Whether some other provider does `slot`'s work. */
@@ -121,9 +156,13 @@ function isElsewhere(settings: ModelSettings, slot: SlotId): boolean {
 
 /** Sign in at OpenRouter: the service fills the models that write, and this
  *  the ones that listen and speak, where OpenRouter lists any. What another
- *  provider was doing goes to OpenRouter, or back to what `base` had. */
-export async function connectRouter(base: ModelSettings | null = null) {
-  await connectOpenRouter()
+ *  provider was doing goes to OpenRouter, or back to what `base` had.
+ *  `signIn` is how: by default the sheet that comes back by itself. */
+export async function connectRouter(
+  base: ModelSettings | null = null,
+  signIn: () => Promise<unknown> = () => connectOpenRouter(),
+) {
+  await signIn()
   await models.refresh()
   // Signing in fills only what is empty.
   const signedIn = await current()

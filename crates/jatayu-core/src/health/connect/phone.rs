@@ -69,8 +69,8 @@
 //! Nothing here logs a value.
 
 use super::super::{
-    Activity, Code, DoseStatus, HealthBatch, Metric, RawDose, RawSample, RawWorkout, RoutePoint,
-    SleepStage,
+    Activity, Code, DoseStatus, HealthBatch, HealthProfile, Metric, RawDose, RawSample, RawWorkout,
+    RoutePoint, Sex, SleepStage,
 };
 use super::apple::percent;
 use super::fhir;
@@ -81,6 +81,10 @@ use serde::{Deserialize, Serialize};
 /// characters. A platform names its types in a few dozen; what a phone
 /// sends is outside text, and the counts go back to it in the report.
 const MAX_SKIPPED_NAME: usize = 100;
+
+/// The heights a profile is filled with, in centimetres: what the profile's
+/// own setting takes.
+const HEIGHT_CM: std::ops::RangeInclusive<f64> = 50.0..=260.0;
 
 /// The most route points one workout may carry. A long watch workout can have
 /// tens of thousands; thinning keeps a batch small enough for the call body.
@@ -203,6 +207,56 @@ pub struct PhoneHealthBatch {
     /// any; a HealthKit sample never changes once written.
     #[serde(default)]
     pub retract: Vec<PhoneRecord>,
+    /// What the phone's health store knows about the person rather than
+    /// about a day. An iPhone sends it with its first read, so the profile
+    /// is not asked for what Apple Health already holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<PhoneProfile>,
+}
+
+/// Who the phone's health store says this is. Each absent when the person has
+/// not set it there, or did not let the app read it. It fills what the
+/// profile here leaves empty and never replaces what somebody typed
+/// (`Vault::ingest_health`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase", default)]
+pub struct PhoneProfile {
+    /// `female` or `male`; anything else is passed over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sex: Option<String>,
+    /// `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub birth_date: Option<String>,
+    /// The latest height, however long ago: a grown person measures it once,
+    /// and the first read of readings goes back only thirty days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height_cm: Option<f64>,
+}
+
+impl PhoneProfile {
+    /// As the vault keeps it, or none when nothing in it can be read. A
+    /// height no grown person has, or a birth date still to come, is a slip
+    /// in the other app and not worth filling a profile with.
+    fn read(&self) -> Option<HealthProfile> {
+        let sex = match self.sex.as_deref().map(str::trim) {
+            Some("female") => Some(Sex::Female),
+            Some("male") => Some(Sex::Male),
+            _ => None,
+        };
+        let today = Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date();
+        let birth_date = self
+            .birth_date
+            .as_deref()
+            .and_then(|text| text.trim().parse::<jiff::civil::Date>().ok())
+            .filter(|born| *born < today && born.year() > 1900);
+        let height_cm =
+            self.height_cm.filter(|cm| HEIGHT_CM.contains(cm)).map(|cm| (cm * 10.0).round() / 10.0);
+        if sex.is_none() && birth_date.is_none() && height_cm.is_none() {
+            return None;
+        }
+        Some(HealthProfile { sex, birth_date, height_cm, ..HealthProfile::default() })
+    }
 }
 
 impl PhoneHealthBatch {
@@ -220,6 +274,7 @@ impl PhoneHealthBatch {
             && self.workouts.is_empty()
             && self.doses.is_empty()
             && self.retract.is_empty()
+            && self.profile.is_none()
     }
 }
 
@@ -371,6 +426,7 @@ pub fn parse(batch: &PhoneHealthBatch) -> HealthBatch {
             None => out.skip(&skipped_name(&format!("workout:{activity}"))),
         }
     }
+    out.profile = batch.profile.as_ref().and_then(PhoneProfile::read);
     out
 }
 
@@ -696,6 +752,7 @@ mod tests {
             workouts: Vec::new(),
             doses: Vec::new(),
             retract: Vec::new(),
+            profile: None,
         }
     }
 
@@ -765,6 +822,7 @@ mod tests {
             workouts: vec![workout("37")],
             doses: Vec::new(),
             retract: Vec::new(),
+            profile: None,
         })
         .unwrap();
         assert_eq!(written["platform"], "ios");
@@ -1108,6 +1166,7 @@ mod tests {
             workouts,
             doses: Vec::new(),
             retract: Vec::new(),
+            profile: None,
         });
         assert_eq!(out.workouts.len(), table.len());
         for (w, (raw, activity)) in out.workouts.iter().zip(table) {
@@ -1142,6 +1201,7 @@ mod tests {
             ],
             doses: Vec::new(),
             retract: Vec::new(),
+            profile: None,
         });
         assert_eq!(out.workouts.len(), 3);
         let read: Vec<(Activity, &str)> =
@@ -1190,6 +1250,7 @@ mod tests {
             workouts,
             doses: Vec::new(),
             retract: Vec::new(),
+            profile: None,
         });
         assert_eq!(out.workouts.len(), words.len() + 1);
         for (w, (word, activity)) in out.workouts.iter().zip(words) {
@@ -1213,6 +1274,7 @@ mod tests {
             workouts: vec![workout("37"), workout("nonsense")],
             doses: Vec::new(),
             retract: Vec::new(),
+            profile: None,
         });
         let values: Vec<f64> = out.samples.iter().map(|s| s.value).collect();
         assert_eq!(values, [1.0, 2.0]);
@@ -1220,6 +1282,38 @@ mod tests {
         assert_eq!(out.skipped.values().sum::<u64>(), 2);
         assert!(out.doses.is_empty() && out.documents.is_empty());
         assert!(parse(&batch(PhonePlatform::Android, Vec::new())).is_empty());
+    }
+
+    #[test]
+    fn who_the_phone_says_it_is_fills_a_profile_and_nonsense_does_not() {
+        let said = |profile: PhoneProfile| {
+            let batch =
+                PhoneHealthBatch { profile: Some(profile), ..batch(PhonePlatform::Ios, vec![]) };
+            parse(&batch).profile
+        };
+        let read = said(PhoneProfile {
+            sex: Some("female".into()),
+            birth_date: Some("1988-04-02".into()),
+            height_cm: Some(167.64),
+        })
+        .unwrap();
+        assert_eq!(read.sex, Some(Sex::Female));
+        assert_eq!(read.birth_date, Some(jiff::civil::date(1988, 4, 2)));
+        assert_eq!(read.height_cm, Some(167.6));
+
+        assert_eq!(said(PhoneProfile::default()), None);
+        let nonsense = PhoneProfile {
+            sex: Some("other".into()),
+            birth_date: Some("2990-01-01".into()),
+            height_cm: Some(1.7),
+        };
+        assert_eq!(said(nonsense), None, "a height in metres, a birth still to come");
+        // A phone from before it said so, and the shape the phone sends.
+        let old: PhoneHealthBatch = serde_json::from_str(r#"{"platform":"ios"}"#).unwrap();
+        assert_eq!(old.profile, None);
+        let new: PhoneHealthBatch =
+            serde_json::from_str(r#"{"platform":"ios","profile":{"heightCm":180}}"#).unwrap();
+        assert_eq!(parse(&new).profile.unwrap().height_cm, Some(180.0));
     }
 
     #[test]
@@ -1266,6 +1360,7 @@ mod tests {
             workouts: Vec::new(),
             doses: vec![dose, unknown, nameless],
             retract: Vec::new(),
+            profile: None,
         });
         assert_eq!(out.doses.len(), 1, "{out:?}");
         let d = &out.doses[0];
@@ -1299,6 +1394,7 @@ mod tests {
             workouts: Vec::new(),
             doses: vec![skipped],
             retract: Vec::new(),
+            profile: None,
         });
         assert_eq!(out.doses[0].status, DoseStatus::Skipped);
     }
@@ -1322,6 +1418,7 @@ mod tests {
             workouts: vec![w],
             doses: Vec::new(),
             retract: Vec::new(),
+            profile: None,
         };
         assert_eq!(batch.len(), 1 + MAX_PHONE_ROUTE_POINTS * 2 + 1);
         let out = parse(&batch);

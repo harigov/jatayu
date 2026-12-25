@@ -7,7 +7,7 @@ use jatayu_core::brief::{
     Brief, BriefDigest, BriefEntry, BriefKind, BriefSpec, BriefTap, BriefThread, DayKind,
     EntryKind, HouseRules, MailWaiting,
 };
-use jatayu_core::calendar::Calendar;
+use jatayu_core::calendar::{Calendar, CalendarProvider};
 use jatayu_core::id::{MailMessageId, PackId, ThreadId};
 use jatayu_core::library::{CONTACT_SLUG, Item, LogEntry, LogEvent};
 use jatayu_core::mail::{
@@ -77,7 +77,11 @@ impl Home {
 
     /// Events on a calendar they subscribe to: title, start and end, as iCalendar has them.
     fn feed(&self, name: &str, events: &[(&str, &str, &str)]) {
-        let calendar = Calendar::subscribed(name, "webcal://example.com/feed.ics");
+        self.on(Calendar::subscribed(name, "webcal://example.com/feed.ics"), events);
+    }
+
+    /// Events on `calendar`, whoever keeps it.
+    fn on(&self, calendar: Calendar, events: &[(&str, &str, &str)]) {
         self.vault.save_calendar(&calendar).unwrap();
         let mut feed = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
         for (n, (title, start, end)) in events.iter().enumerate() {
@@ -530,6 +534,20 @@ fn two_people_who_wrote_are_two_answers_and_what_was_only_copied_to_them_is_none
     assert!(all.iter().all(|e| !e.title.starts_with("Answer Beto")), "{all:?}");
     let of_devon = all.iter().filter(|e| e.title.contains("Devon")).count();
     assert_eq!(of_devon, 1, "the task and the mail it answers are one thing: {all:?}");
+}
+
+#[test]
+fn a_calendar_on_their_own_phone_is_theirs_and_one_the_phone_follows_is_not() {
+    let day = date(2026, 11, 17);
+    let kind = |from: &str| {
+        let home = Home::new();
+        let calendar =
+            Calendar::on_device("Home", CalendarProvider::Apple, "this-phone", "EK-1", from);
+        home.on(calendar, &[("Biopsy results", "20261117T150000Z", "20261117T160000Z")]);
+        home.brief(BriefKind::Morning, day, 7).day_kind
+    };
+    assert_eq!(kind("iCloud"), DayKind::Quiet, "nobody else is on it, and it is still theirs");
+    assert_eq!(kind("Subscribed Calendars"), DayKind::Working);
 }
 
 #[test]

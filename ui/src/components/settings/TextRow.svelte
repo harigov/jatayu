@@ -2,7 +2,7 @@
   // Words. `onchange` is told once they are typed (on leaving the box, or
   // Enter in a one-line one); a page with a Save of its own uses `oninput`.
 
-  import type { FullAutoFill } from 'svelte/elements'
+  import type { FullAutoFill, HTMLInputAttributes } from 'svelte/elements'
   import SettingRow from './SettingRow.svelte'
 
   let {
@@ -15,6 +15,8 @@
     placeholder,
     maxlength,
     autocomplete = 'off',
+    autocapitalize,
+    enterkeyhint,
     disabled = false,
     child = false,
     inline = false,
@@ -31,6 +33,9 @@
     placeholder?: string
     maxlength?: number
     autocomplete?: FullAutoFill
+    /** What a phone's keyboard does: capitals, and what its Return key says. */
+    autocapitalize?: HTMLInputAttributes['autocapitalize']
+    enterkeyhint?: HTMLInputAttributes['enterkeyhint']
     disabled?: boolean
     child?: boolean
     /** Beside its name rather than under it: a date, a time, a short word. */
@@ -75,6 +80,8 @@
       {placeholder}
       {maxlength}
       {autocomplete}
+      {autocapitalize}
+      {enterkeyhint}
       spellcheck="false"
       {disabled}
       {value}

@@ -515,9 +515,10 @@ fn read_calendar(vault: &Vault, now: Timestamp, zone: &TimeZone) -> Option<Calen
     let own = own_people(vault);
     let mut schedule = Schedule::through(last);
     for event in &events {
-        let account = by_id.get(&event.calendar_id).and_then(|c| c.origin.account_id());
+        let origin = by_id.get(&event.calendar_id).map(|c| &c.origin);
+        let account = origin.and_then(|o| o.account_id());
         let private = account.is_some_and(|id| !agreed(id));
-        schedule.add_event(event, account.is_none(), private, &own);
+        schedule.add_event(event, origin.is_none_or(|o| o.is_followed()), private, &own);
     }
     for block in &blocks {
         schedule.add_block(block);

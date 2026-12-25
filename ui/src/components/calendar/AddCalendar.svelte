@@ -21,10 +21,12 @@
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { DEFAULT_COLORS } from '../../lib/colors'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { PhoneCalendarPicker } from '../../lib/phone/phone-calendars.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import Segmented from '../ui/Segmented.svelte'
+  import PhoneCalendarList from './PhoneCalendarList.svelte'
   import type {
     AccountId,
     CalendarProvider,
@@ -34,8 +36,9 @@
 
   let { onclose }: { onclose: () => void } = $props()
 
-  /** From a link, or from an account already signed in with calendar on. */
-  let mode = $state<'address' | 'account'>('address')
+  type Way = 'phone' | 'address' | 'account'
+  /** From this iPhone, a link, or an account already signed in with calendar on. */
+  let picked = $state<Way | null>(null)
 
   let providers = $state<ProviderInfo[]>([])
   let provider = $state<CalendarProvider>('google')
@@ -61,6 +64,30 @@
   void accounts.load()
   /** Only an account with calendar switched on has anything to offer here. */
   const calendarAccounts = $derived(accounts.list.filter((a) => a.services.calendar))
+
+  // ── From this iPhone ────────────────────────────────────────────────
+
+  const phoneCalendars = new PhoneCalendarPicker()
+  void phoneCalendars.load()
+
+  /** The ways there are here. The iPhone's own comes first: there is nothing
+   *  to find, copy or type. Said shorter there, so three fit across a phone. */
+  const iphone = $derived(phoneCalendars.available)
+  const ways = $derived(
+    [
+      iphone && { value: 'phone' as Way, label: 'This iPhone' },
+      { value: 'address' as Way, label: iphone ? 'Link' : 'From a link' },
+      calendarAccounts.length > 0 && {
+        value: 'account' as Way,
+        label: iphone ? 'Account' : 'From an account',
+      },
+    ].filter((w) => w !== false),
+  )
+  const mode = $derived<Way>(picked ?? ways[0]!.value)
+
+  async function savePhone() {
+    if (await phoneCalendars.save()) onclose()
+  }
 
   let selectedAccount = $state<AccountId | null>(null)
   let remoteCalendars = $state<RemoteCalendarInfo[]>([])
@@ -140,6 +167,14 @@
   </button>
 {/snippet}
 
+{#snippet phoneButtons()}
+  <span class="spacer"></span>
+  <button class="btn" onclick={onclose}>Cancel</button>
+  <button class="btn btn-primary" disabled={phoneCalendars.busy} onclick={savePhone}>
+    {phoneCalendars.busy ? 'Saving…' : 'Save'}
+  </button>
+{/snippet}
+
 <!-- From an account each calendar has its own Add, so there is nothing to
      pin under the list and the close button is the way out. -->
 <Sheet
@@ -147,23 +182,39 @@
   size="medium"
   {onclose}
   onsubmit={mode === 'address' ? subscribe : undefined}
-  footer={mode === 'address' ? addressButtons : undefined}
+  footer={mode === 'address'
+    ? addressButtons
+    : mode === 'phone' && phoneCalendars.status?.access === 'granted'
+      ? phoneButtons
+      : undefined}
 >
-  {#if calendarAccounts.length > 0}
+  {#if ways.length > 1}
     <Segmented
       value={mode}
-      options={[
-        { value: 'address', label: 'From a link' },
-        { value: 'account', label: 'From an account' },
-      ]}
-      onchange={(value: 'address' | 'account') => (mode = value)}
+      options={ways}
+      onchange={(value: Way) => (picked = value)}
       label="How to add it"
-      class="providers"
-      optionClass="provider"
+      class="ways"
     />
   {/if}
 
-  {#if mode === 'address'}
+  {#if mode === 'phone'}
+    <p class="hint">
+      Jatayu shows the events on the calendars you check and keeps them current. It never changes
+      them.
+    </p>
+    {#if phoneCalendars.status?.access === 'ask'}
+      <button
+        class="btn btn-primary"
+        disabled={phoneCalendars.busy}
+        onclick={() => void phoneCalendars.allow()}>Choose calendars</button
+      >
+    {:else}
+      <PhoneCalendarList picker={phoneCalendars} />
+    {/if}
+    {@const trouble = phoneCalendars.error ?? phoneCalendars.status?.lastError}
+    {#if trouble}<p class="error">{trouble}</p>{/if}
+  {:else if mode === 'address'}
     <Segmented
       value={provider}
       options={providers.map((p) => ({ value: p.id, label: p.label }))}
@@ -281,6 +332,7 @@
 </Sheet>
 
 <style>
+  :global(.seg-group.ways),
   :global(.seg-group.providers) {
     margin-bottom: var(--sp-2);
   }

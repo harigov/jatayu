@@ -125,6 +125,18 @@ pub fn display_unit(metric: Metric, units: &HealthUnits) -> String {
     shown.to_string()
 }
 
+/// A height in the person's `length` unit, as words a reader cannot
+/// mistake: "178 cm", or "5 ft 10 in". Rounded to the whole inch before it is
+/// split, so it never says 5 ft 12 in.
+pub fn height_text(cm: f64, units: &HealthUnits) -> String {
+    if display_unit(Metric::Height, units) == "in" {
+        let inches = (cm / 2.54).round() as i64;
+        format!("{} ft {} in", inches / 12, inches % 12)
+    } else {
+        format!("{cm:.0} cm")
+    }
+}
+
 /// A unit spelling as a lookup key: lowercase, without spaces, with the
 /// micro sign and the middle dot every spelling of them folded together
 /// (`µg` and `μg` to `mcg`, `mL/(kg·min)` to `ml/kg/min`).
@@ -270,6 +282,15 @@ mod tests {
     }
 
     /// Every choice the settings offer that is not the default.
+    #[test]
+    fn a_height_is_feet_and_inches_where_length_is_inches() {
+        let metric = HealthUnits::default();
+        let us = HealthUnits::for_zone("America/Chicago");
+        assert_eq!(super::height_text(177.8, &metric), "178 cm");
+        assert_eq!(super::height_text(177.8, &us), "5 ft 10 in");
+        assert_eq!(super::height_text(182.6, &us), "6 ft 0 in");
+    }
+
     fn imperial() -> HealthUnits {
         HealthUnits {
             glucose: "mmol/L".into(),

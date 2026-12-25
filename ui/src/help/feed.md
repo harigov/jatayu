@@ -67,7 +67,10 @@ A [routine](help:routines) can send you a summary, for example every weekday mor
 ## Questions
 
 **Why is there a red dot on a source?**
-The last refresh failed. Point at it to see why. A source that fails for 30 days pauses itself.
+The last refresh failed. Point at it to see why. You’re notified only if a source that used to work has been failing for a day, or when you press Refresh. A source that fails for 30 days pauses itself.
+
+**What if a feed moves?**
+Jatayu tries to find the new address on the site and switches to it. If it can’t, paste the site’s address to follow it again.
 
 **Why did a story disappear?**
 It passed its clean-up age. Save the ones you want to keep.

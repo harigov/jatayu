@@ -22,6 +22,7 @@
 // Types come from the store as `import type`, which is erased: the store
 // imports this file at run time, and a value import back would be a cycle.
 
+import { localCurrency } from '../locale'
 import { dateFormat, plural } from '../format'
 import type { IconName } from '../icons'
 import type { MoneyView } from './money.svelte'
@@ -335,11 +336,15 @@ export function accountLabel(account: Pick<BankAccount, 'name' | 'mask'>): strin
 
 /**
  * What reports and budgets are counted in: the currency most visible
- * accounts are in, the alphabetically first on a tie, USD with none. The
- * core's `main_currency`, so the interface and the vault agree before the
- * first report has come back.
+ * accounts are in, the alphabetically first on a tie. The core's
+ * `main_currency`, so the interface and the vault agree before the first
+ * report has come back. With no account to say, `fallback`: what is used
+ * where this computer is, which the core does not know and answers as USD.
  */
-export function mainCurrencyOf(accounts: Pick<BankAccount, 'currency' | 'hidden'>[]): string {
+export function mainCurrencyOf(
+  accounts: Pick<BankAccount, 'currency' | 'hidden'>[],
+  fallback: string = localCurrency(),
+): string {
   const counts = new Map<string, number>()
   for (const a of accounts) {
     if (a.hidden) continue
@@ -353,7 +358,7 @@ export function mainCurrencyOf(accounts: Pick<BankAccount, 'currency' | 'hidden'
       most = n
     }
   }
-  return best ?? 'USD'
+  return best ?? fallback
 }
 
 /**

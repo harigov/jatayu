@@ -20,6 +20,7 @@ use crate::ctx::{Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::Notification;
 use crate::feeds;
+use crate::phonecal::{self, ChoosePhoneCalendars, RecordPhoneEvents};
 use crate::service::{Service, blocking};
 use futures::StreamExt;
 use jatayu_core::account::{Account, AccountStatus};
@@ -735,6 +736,10 @@ async fn sync_dispatch(
         CalendarOrigin::File { .. } => {
             Err(CommandError::new(codes::INVALID, "a file calendar has nothing to sync"))
         }
+        CalendarOrigin::Device { .. } => Err(CommandError::new(
+            codes::INVALID,
+            "only the phone can refresh this calendar: open Jatayu there",
+        )),
     }
 }
 
@@ -1182,6 +1187,25 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: SubscribeAccountCalendar, returns: "CalendarInfo",
         signature: &[("account", "AccountId", true), ("remoteId", "string", true)],
         run: subscribe_account_calendar,
+    },
+    command! {
+        name: "choose_phone_calendars", scope: Calendars, effect: Write,
+        change: Calendar / Updated,
+        args: ChoosePhoneCalendars, returns: "Calendar[]",
+        signature: &[("calendars", "PhoneCalendar[]", true)],
+        run: phonecal::choose,
+    },
+    command! {
+        name: "record_phone_events", scope: Calendars, effect: Write,
+        // Not `Event`: a calendar with nothing on it writes none, and what
+        // shows events reloads for either.
+        change: Calendar / Updated,
+        // The phone sends what changed on its own timer, as it does Health's
+        // readings: nobody is at the vault for it.
+        idle: true,
+        args: RecordPhoneEvents, returns: "SyncReport",
+        signature: &[("remoteId", "string", true), ("events", "PhoneEvent[]", true)],
+        run: phonecal::record,
     },
 ];
 

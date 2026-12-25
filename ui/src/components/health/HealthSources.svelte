@@ -18,8 +18,8 @@
   // first; moving one saves the whole order.
   //
   // On the phone app the phone itself is a way in too: its own health store,
-  // read by this app and sent to a source the phone shell connects on the
-  // computer (docs/plans/phone.md). Connecting asks the phone for access,
+  // read by this app and sent to a source the phone shell connects in the
+  // vault, on the computer or on the phone itself (docs/plans/phone.md). Connecting asks the phone for access,
   // makes the source and syncs; that source's card is marked as this phone's
   // and has the phone's own last sync, "Sync now" and "Stop sending". Paused
   // on the computer, the phone reads and sends nothing, and the card says so
@@ -348,7 +348,7 @@
       </SettingRow>
     {/if}
     {#if paused}
-      <p class="set-pad">Paused on your computer. Press Resume to start again.</p>
+      <p class="set-pad">Paused. Press Resume to start again.</p>
     {:else if h.lastError}
       <p class="set-pad bad" role="status">The last sync failed: {h.lastError}</p>
     {/if}

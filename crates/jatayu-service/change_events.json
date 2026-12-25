@@ -1966,6 +1966,30 @@
       ]
     },
     {
+      "command": "choose_phone_calendars",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "calendar",
+          "op": "updated",
+          "origin": "phone-for-the-snapshot"
+        }
+      ]
+    },
+    {
+      "command": "record_phone_events",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "calendar",
+          "op": "updated",
+          "origin": "phone-for-the-snapshot"
+        }
+      ]
+    },
+    {
       "command": "import_health_file",
       "events": [
         {

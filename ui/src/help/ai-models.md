@@ -17,6 +17,13 @@ Assistant runs on an AI model: either at a company you choose and pay directly, 
 - **Ollama** and **LM Studio** run models on your computer.
 - Another server that works like OpenAI’s: enter its **Server address**, under **Advanced**.
 
+## If OpenRouter can’t verify your browser
+
+OpenRouter checks that the sign-in page is open in a browser it trusts, and sometimes refuses the one inside Jatayu. After you choose **Connect OpenRouter**, there are two other ways:
+
+- **Sign in with your own browser.** Sign in there, copy the code OpenRouter shows, paste it into **Code from OpenRouter** and choose **Connect**. The code works for 10 minutes.
+- **Use an API key instead.** Make a key at [openrouter.ai/keys](https://openrouter.ai/keys), paste it into **API key** and choose **Connect**.
+
 ## What an API key is
 
 An API key is a password from your AI provider that lets Jatayu use it. You make one on the provider’s website and paste it into **API key**. It is stored encrypted in your vault.

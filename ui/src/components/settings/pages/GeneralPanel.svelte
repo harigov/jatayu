@@ -44,7 +44,14 @@
     const stored = settings?.timezone
     const zones = stored && !ZONES.includes(stored) ? [stored, ...ZONES] : ZONES
     return [
-      { value: '', label: `This ${mobileShell ? 'phone' : 'computer'}’s (${localZone})` },
+      // Left empty, the zone is that of the computer keeping the vault, which
+      // from a window on another one is not this one's and is not known here.
+      {
+        value: '',
+        label: app.remote
+          ? 'Your computer’s'
+          : `This ${mobileShell ? 'phone' : 'computer'}’s (${localZone})`,
+      },
       ...zones.map((zone) => ({ value: zone, label: zone })),
     ]
   })

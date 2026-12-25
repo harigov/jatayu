@@ -9,10 +9,10 @@
 //! source's [`FetchState`]: the validators for next time, when to ask again,
 //! and why it failed if it did.
 //!
-//! The refresher never writes a [`NewsSource`] itself, with two exceptions
-//! that have their own docs (`pause` and `learn`, below). A rename made while a
-//! fetch is in flight is therefore never overwritten by either: both read the
-//! source afresh and change only the one thing they are for.
+//! The refresher never writes a [`NewsSource`] itself, with three exceptions
+//! that have their own docs (`mend`, `pause` and `learn`, below). A rename made
+//! while a fetch is in flight is therefore never overwritten by any of them:
+//! each reads the source afresh and changes only the one thing it is for.
 //!
 //! A story is built only for what is new. What was stored before is left
 //! exactly as it is -- the store sees to `read` and `saved` -- except that a
@@ -30,12 +30,15 @@
 //! supervisor says so, and treats a locked vault as a reason to sleep rather
 //! than to fail.
 
+use super::FoundFeed;
 use super::earnings;
 use super::fetch::{self, FetchError, Fetched};
 use super::{
-    Incoming, RefreshReport, directory, downloads, extract, hn, newsletters, parse, rank, sanitize,
+    Incoming, RefreshReport, directory, discover, downloads, extract, hn, newsletters, parse, rank,
+    sanitize,
 };
 use crate::ctx::Scope;
+use crate::domains::news::same_address;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Notification, Op};
 use crate::http;
@@ -52,6 +55,7 @@ use jatayu_core::news::{
 use jatayu_core::timestamped::Timestamped;
 use jiff::{SignedDuration, Timestamp};
 use rand::Rng;
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
@@ -92,6 +96,10 @@ const HN_HOST: &str = "hn.algolia.com";
 /// The least time between two turns of company results: filings come a few
 /// times a year, and every turn asks the SEC once for each company.
 const EARNINGS_EVERY: SignedDuration = SignedDuration::from_hours(6);
+
+/// How long an outage lasts before the loop says anything about it: a site
+/// that is down for an afternoon is nothing to interrupt anybody for.
+const SAY_AFTER: SignedDuration = SignedDuration::from_hours(24);
 
 /// The words a title is cut to when an item had none.
 const UNTITLED_CHARS: usize = 80;
@@ -467,8 +475,10 @@ async fn refresh_one(
 
     let before = state.last_error.clone();
     let started = svc.now();
+    // Before this attempt is written over the last one.
+    let search = search_due(&state, started);
     state.last_attempt = Some(started);
-    let result = attempt(svc, vault, &source, &mut state, started).await;
+    let result = attempt(svc, vault, &source, &mut state, started, search).await;
 
     let finished = svc.now();
     let jitter: f64 = rand::rng().random_range(-1.0..=1.0);
@@ -542,13 +552,18 @@ async fn refresh_one(
     }
 
     let paused = pausing && pause(vault, id).await;
-    if let Some(error) = &failure {
-        // Asked once per outage, whether this turn is the first or the
-        // hundredth of it.
-        let first = svc.news_failed(id);
+    // A source that has never once worked says why beside itself in the
+    // sidebar, and nowhere else: several of them at once covered the screen
+    // somebody was setting up on.
+    if let Some(error) = &failure
+        && state.last_ok.is_some()
+    {
         if paused {
+            svc.news_failed(id);
             notify(svc, &source, background, pause_notice(&source));
-        } else if first {
+        } else if worth_saying(&state, background, finished) && svc.news_failed(id) {
+            // Marked only as it is said, so that an outage the loop is still
+            // waiting on is not taken for one already reported.
             notify(svc, &source, background, failure_notice(&source, error));
         }
     }
@@ -570,30 +585,49 @@ async fn attempt(
     source: &NewsSource,
     state: &mut FetchState,
     now: Timestamp,
+    search: bool,
 ) -> Result<Arrived, FetchError> {
     match &source.kind {
-        SourceKind::Web { url } => match fetch::feed(url, state, reach(source)).await? {
-            Fetched::NotModified { hints } => Ok(Arrived::unchanged(hints)),
-            Fetched::Body { bytes, etag, last_modified, final_url, mut hints } => {
-                let payload = Payload::Feed { bytes, base: final_url };
-                let stored = store(vault, source, payload, now).await?;
-                // Only now: validators for a body that could not be read or
-                // stored would make the next request answer `304` for it.
-                state.etag = etag;
-                state.last_modified = last_modified;
-                hints.ttl_minutes = stored.ttl_minutes;
-                // Before the episodes are handed on: what a show's download
-                // policy is begins with whether it is a show.
-                let learned = match &stored.feed {
-                    Some(feed) => learn(vault, source, feed, state.last_ok.is_none()).await,
-                    None => false,
-                };
-                announce_stored(svc, source, &stored);
-                let mut arrived = settle(vault, source, state, stored, hints).await;
-                arrived.source_changed = learned;
-                Ok(arrived)
+        SourceKind::Web { url } => {
+            let fetched = fetch::feed_or_why(url, state, reach(source)).await;
+            let (source, fetched, was_mended) = match fetched {
+                Ok(fetched) => (Cow::Borrowed(source), fetched, false),
+                Err(failed) => {
+                    let Some((moved, fetched)) =
+                        mend(vault, source, url, failed.status, search).await
+                    else {
+                        return Err(failed.error);
+                    };
+                    // The old address's validators say nothing about the new.
+                    state.etag = None;
+                    state.last_modified = None;
+                    (Cow::Owned(moved), fetched, true)
+                }
+            };
+            let source = source.as_ref();
+            match fetched {
+                Fetched::NotModified { hints } => Ok(Arrived::unchanged(hints)),
+                Fetched::Body { bytes, etag, last_modified, final_url, mut hints } => {
+                    let payload = Payload::Feed { bytes, base: final_url };
+                    let stored = store(vault, source, payload, now).await?;
+                    // Only now: validators for a body that could not be read or
+                    // stored would make the next request answer `304` for it.
+                    state.etag = etag;
+                    state.last_modified = last_modified;
+                    hints.ttl_minutes = stored.ttl_minutes;
+                    // Before the episodes are handed on: what a show's download
+                    // policy is begins with whether it is a show.
+                    let learned = match &stored.feed {
+                        Some(feed) => learn(vault, source, feed, state.last_ok.is_none()).await,
+                        None => false,
+                    };
+                    announce_stored(svc, source, &stored);
+                    let mut arrived = settle(vault, source, state, stored, hints).await;
+                    arrived.source_changed = learned || was_mended;
+                    Ok(arrived)
+                }
             }
-        },
+        }
         SourceKind::HackerNews { list, min_points } => {
             let json = fetch::json(&hn::url(*list, *min_points)).await?;
             let payload = Payload::HackerNews { json, list: *list, min_points: *min_points };
@@ -623,6 +657,128 @@ async fn attempt(
                 published: Vec::new(),
                 source_changed: false,
             })
+        }
+    }
+}
+
+// ── Where a feed went ────────────────────────────────────────────────────
+
+/// Whether this turn may go looking for where a failing feed went: on the
+/// first failure of an outage, and then on the first turn of each further day
+/// of it. Looking is several requests to a site that has just said no, so it
+/// is not made at every retry.
+fn search_due(state: &FetchState, now: Timestamp) -> bool {
+    let (Some(since), Some(last)) = (state.failing_since, state.last_attempt) else {
+        return true;
+    };
+    let day = |at: Timestamp| (at.as_second() - since.as_second()) / SAY_AFTER.as_secs();
+    day(now) > day(last)
+}
+
+/// The feed a failing web source's address has moved to, saved on the source
+/// and already fetched, so that this turn brings its stories.
+///
+/// A known move ([`discover::moved_to`]) is tried whatever went wrong, since
+/// some of those old addresses answer `500` or have lost their host. Looking
+/// around the site is only for an address that is definitely gone, and only
+/// when `search` says it is time. Everything is asked as a stranger's
+/// ([`fetch::Reach::Outside`]), and nothing at all for a feed on the person's
+/// own network, which nobody else can have moved.
+async fn mend(
+    vault: &Arc<Vault>,
+    source: &NewsSource,
+    url: &str,
+    status: Option<u16>,
+    search: bool,
+) -> Option<(NewsSource, Fetched)> {
+    let host = reqwest::Url::parse(url.trim()).ok()?.host_str()?.to_string();
+    if jatayu_core::is_private_network_host(&host) {
+        return None;
+    }
+    let new = match discover::moved_to(url) {
+        Some(new) => new.to_string(),
+        None if search && discover::has_left(status) => find_moved(url, &source.title).await?,
+        None => return None,
+    };
+    // Saved only once it has answered with a feed, so that a guess that does
+    // not work never replaces the address somebody can still read.
+    let fresh = FetchState::new(source.id);
+    let fetched = fetch::feed(&new, &fresh, fetch::Reach::Outside).await.ok()?;
+    let Fetched::Body { bytes, final_url, .. } = &fetched else { return None };
+    parse::parse_feed(bytes, final_url).ok()?;
+    let moved = readdress(vault, source.id, url, new).await?;
+    Some((moved, fetched))
+}
+
+/// Look for a gone feed on its own site: the page above where it was, then the
+/// front page. What is found is taken only if it goes by the source's name, or
+/// is the one feed under that page -- a section's page names the whole site's
+/// feed too, and one must not quietly become the other.
+async fn find_moved(url: &str, title: &str) -> Option<String> {
+    // A secret the person was given is theirs to replace: the site's public
+    // feed of the same name is not what they had.
+    let address = reqwest::Url::parse(url.trim()).ok()?;
+    if discover::is_private(&address) {
+        return None;
+    }
+    let elsewhere = |found: &[FoundFeed]| -> Vec<FoundFeed> {
+        found.iter().filter(|f| !same_address(&f.url, url)).cloned().collect()
+    };
+    if let Some(parent) = discover::parent_page(url) {
+        let found = elsewhere(&fetch::advertised_at(&parent).await);
+        let its_own = || {
+            let mut under = found.iter().filter(|feed| feed.url.starts_with(&parent));
+            under.next().filter(|_| under.next().is_none())
+        };
+        if let Some(feed) = named(&found, title).or_else(its_own) {
+            return Some(feed.url.clone());
+        }
+    }
+    let front = format!("{}/", address.origin().ascii_serialization());
+    if let Some(feed) = named(&elsewhere(&fetch::advertised_at(&front).await), title) {
+        return Some(feed.url.clone());
+    }
+    named(&elsewhere(&fetch::usual_at(&front).await), title).map(|feed| feed.url.clone())
+}
+
+/// The first of `found` that goes by `title`.
+fn named<'a>(found: &'a [FoundFeed], title: &str) -> Option<&'a FoundFeed> {
+    found.iter().find(|feed| discover::same_title(&feed.title, title))
+}
+
+/// Give a source its feed's new address. Read afresh first, as [`pause`] does,
+/// so that every choice the person made is kept. `None`, and nothing written,
+/// if they changed the address themselves meanwhile or already follow the new
+/// one.
+async fn readdress(
+    vault: &Arc<Vault>,
+    id: NewsSourceId,
+    old: &str,
+    new: String,
+) -> Option<NewsSource> {
+    let old = old.to_string();
+    let saved = blocking({
+        let vault = vault.clone();
+        move || {
+            let followed = vault.news_sources()?.iter().any(|s| {
+                s.id != id && matches!(&s.kind, SourceKind::Web { url } if same_address(url, &new))
+            });
+            let mut source = vault.news_source(id)?;
+            if followed || !matches!(&source.kind, SourceKind::Web { url } if *url == old) {
+                return Ok(None);
+            }
+            source.kind = SourceKind::Web { url: new };
+            source.touch();
+            vault.save_news_source(&source)?;
+            Ok(Some(source))
+        }
+    })
+    .await;
+    match saved {
+        Ok(saved) => saved,
+        Err(e) => {
+            tracing::warn!(source = %id, error = %e, "could not save a feed's new address");
+            None
         }
     }
 }
@@ -1032,12 +1188,27 @@ async fn pause(vault: &Arc<Vault>, id: NewsSourceId) -> bool {
     }
 }
 
-/// The notification for the first failure of an outage. Never the address,
+/// Whether a failing source that has worked before is worth a notification
+/// yet: at once when somebody pressed Refresh, and otherwise only once the
+/// outage has lasted [`SAY_AFTER`].
+fn worth_saying(state: &FetchState, background: bool, now: Timestamp) -> bool {
+    !background || state.failing_since.is_some_and(|since| now.duration_since(since) >= SAY_AFTER)
+}
+
+/// `sentence` with its first letter as a capital: the reasons are written to
+/// follow other words on the line under a source's name, and a notification's
+/// body stands on its own.
+fn capitalized(sentence: &str) -> String {
+    let mut letters = sentence.chars();
+    letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+/// The notification for an outage. Never the address,
 /// which is a credential for a private feed: the reason is a sentence with
 /// every address already taken out of it.
 fn failure_notice(source: &NewsSource, error: &FetchError) -> Notification {
     Notification::warning(format!("{} could not be refreshed", source.title))
-        .body(http::strip_url(&error.message))
+        .body(capitalized(&http::strip_url(&error.message)))
         .key(format!("news:{}", source.id))
 }
 
@@ -1075,6 +1246,41 @@ mod tests {
 
     fn at(s: &str) -> Timestamp {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn a_search_for_a_moved_feed_is_made_once_a_day_of_an_outage() {
+        let mut state = FetchState::new(id());
+        let since = at("2026-12-20T10:00:00Z");
+        assert!(search_due(&state, since), "the first failure");
+        state.failing_since = Some(since);
+        state.last_attempt = Some(since);
+        assert!(!search_due(&state, at("2026-12-20T12:00:00Z")));
+        assert!(!search_due(&state, at("2026-12-21T09:59:00Z")));
+        assert!(search_due(&state, at("2026-12-21T10:00:00Z")));
+        state.last_attempt = Some(at("2026-12-21T10:00:00Z"));
+        assert!(!search_due(&state, at("2026-12-21T23:00:00Z")));
+    }
+
+    #[test]
+    fn the_loop_says_nothing_until_an_outage_has_lasted_a_day() {
+        let mut state = FetchState::new(id());
+        state.failing_since = Some(at("2026-12-20T10:00:00Z"));
+        assert!(worth_saying(&state, false, at("2026-12-20T10:00:00Z")), "somebody asked");
+        assert!(!worth_saying(&state, true, at("2026-12-21T09:00:00Z")));
+        assert!(worth_saying(&state, true, at("2026-12-21T10:00:00Z")));
+        assert_eq!(capitalized("the site answered 418."), "The site answered 418.");
+    }
+
+    #[test]
+    fn only_a_feed_that_goes_by_the_sources_name_is_taken_from_a_front_page() {
+        let found = [
+            FoundFeed { url: "https://x.example/all".into(), title: "Example".into() },
+            FoundFeed { url: "https://x.example/world".into(), title: "World News".into() },
+        ];
+        let taken = named(&found, "world  news").map(|f| f.url.as_str());
+        assert_eq!(taken, Some("https://x.example/world"));
+        assert!(named(&found, "Sport Weekly").is_none());
     }
 
     #[test]

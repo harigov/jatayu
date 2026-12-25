@@ -145,7 +145,7 @@
   let servingGrams = $state('')
   let makeError = $state('')
 
-  const energyUnit = $derived(health.displayUnit('dietary_energy') || 'kcal')
+  const energyUnit = $derived(health.displayUnit('dietary_energy'))
 
   /** A typed number, or null when empty or unreadable. */
   function num(raw: string): number | null {
@@ -365,7 +365,7 @@
         <div class="five">
           <div>
             <label class="field-label" for="mk-kcal"
-              >{energyUnit === 'kcal' ? 'Calories' : `Energy (${energyUnit})`}</label
+              >{energyUnit === 'kJ' ? 'Energy (kJ)' : 'Calories'}</label
             >
             <input id="mk-kcal" class="field" bind:value={kcal} inputmode="decimal" />
           </div>

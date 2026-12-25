@@ -5,7 +5,7 @@
 // `ui/scripts/composition.test.mjs` checks it directly.
 
 import { dateFormat } from '../format'
-import { digitsFor, formatNumber, toDisplay } from './health'
+import { digitsFor, formatNumber, toDisplay, energyUnit } from './health'
 import { isoDate } from '../time'
 import type {
   Bands,
@@ -183,7 +183,7 @@ export function figureUnit(key: FigureKey, units: HealthUnits): string {
     case 'boneDensity':
       return 'g/cm²'
     case 'restingEnergy':
-      return units.energy
+      return energyUnit(units)
     case 'waistToHeight':
       return ''
   }

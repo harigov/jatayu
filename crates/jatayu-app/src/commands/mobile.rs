@@ -166,6 +166,7 @@ pub(super) async fn bootstrap_local(
         mobile: true,
         local: true,
         capabilities: jatayu_service::host::capabilities(),
+        person_name: None,
     })
 }
 

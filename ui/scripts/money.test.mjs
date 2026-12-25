@@ -252,7 +252,8 @@ assert.equal(accountLabel({ name: 'Checking', mask: '4821' }), 'Checking ••4
 assert.equal(accountLabel({ name: 'Wallet', mask: ' ' }), 'Wallet')
 
 const acct = (currency, kind, balance, hidden = false) => ({ currency, kind, balance, hidden })
-assert.equal(mainCurrencyOf([]), 'USD', 'nothing yet is dollars')
+assert.equal(mainCurrencyOf([], 'USD'), 'USD', 'nothing yet is the fallback')
+assert.equal(mainCurrencyOf([], 'INR'), 'INR', 'which is where this computer is')
 assert.equal(
   mainCurrencyOf([acct('EUR', 'cash', 1), acct('USD', 'cash', 1), acct('EUR', 'cash', 1)]),
   'EUR',
@@ -263,7 +264,7 @@ assert.equal(
   'a tie goes to the first alphabetically, as the core decides it',
 )
 assert.equal(
-  mainCurrencyOf([acct('EUR', 'cash', 1, true), acct('USD', 'cash', 1)]),
+  mainCurrencyOf([acct('EUR', 'cash', 1, true), acct('USD', 'cash', 1)], 'GBP'),
   'USD',
   'a hidden account does not count',
 )

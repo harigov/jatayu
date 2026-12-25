@@ -35,9 +35,10 @@ use super::photo::model;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
+use jatayu_core::health::units::{display_unit, from_canonical, height_text};
 use jatayu_core::health::{
-    ConditionReport, LabResult, Measure, MedSchedule, Medication, Stat, TargetStanding, VisitBrief,
-    VisitFacts,
+    ConditionReport, HealthUnits, LabResult, Measure, MedSchedule, Medication, Metric, Stat,
+    TargetStanding, VisitBrief, VisitFacts,
 };
 use jatayu_core::id::ConditionId;
 use jatayu_core::llm::ModelTier;
@@ -124,7 +125,8 @@ pub async fn write(
             let facts = vault.visit_facts(condition, since, until, &tz)?;
             // A profile that cannot be read is no reason for no brief.
             let patient = vault.profile().map(|p| patient(&p, until)).unwrap_or(Value::Null);
-            Ok(model_facts(&facts, patient, &tz))
+            let units = vault.health_settings()?.units;
+            Ok(model_facts(&facts, patient, &tz, &units))
         })
         .await?
     };
@@ -182,7 +184,7 @@ fn patient(profile: &Profile, today: Date) -> Value {
 /// vault's [`VisitFacts`] and the patient ([`patient`]) -- see the module
 /// doc. Dates are in `tz`. Empty fields and empty lists are left out, so what
 /// is there is what there is.
-fn model_facts(facts: &VisitFacts, patient: Value, tz: &str) -> Value {
+fn model_facts(facts: &VisitFacts, patient: Value, tz: &str, units: &HealthUnits) -> Value {
     let day = |at: jiff::Timestamp| Value::from(local_date_in(at, tz).to_string());
     let mut out = Map::new();
     put(&mut out, "patient", patient);
@@ -234,12 +236,22 @@ fn model_facts(facts: &VisitFacts, patient: Value, tz: &str) -> Value {
 
     let latest = facts.latest.iter().map(|l| {
         let info = l.metric.info();
+        // Heights are said in feet and inches where that is how they are read.
+        let feet = l.metric == Metric::Height && display_unit(l.metric, units) == "in";
+        let unit = display_unit(l.metric, units);
+        let shown = |value: f64| {
+            if feet {
+                Value::from(height_text(value * 100.0, units))
+            } else {
+                num(from_canonical(l.metric, value, &unit))
+            }
+        };
         object([
             ("measure", info.name.into()),
-            ("value", num(l.value)),
-            ("unit", info.unit.into()),
+            ("value", shown(l.value)),
+            ("unit", if feet { Value::Null } else { unit.as_str().into() }),
             ("on", day(l.at)),
-            ("thirtyDaysBefore", l.previous.map(num).unwrap_or(Value::Null)),
+            ("thirtyDaysBefore", l.previous.map(shown).unwrap_or(Value::Null)),
         ])
     });
     put(&mut out, "latestReadings", latest.collect::<Vec<_>>().into());
@@ -257,7 +269,13 @@ fn model_facts(facts: &VisitFacts, patient: Value, tz: &str) -> Value {
         out.insert("glucose".into(), Value::Object(report));
     }
     if let Some(kg) = facts.weight_change_kg {
-        out.insert("weightChange".into(), format!("{} kg over the period", num_text(kg)).into());
+        let unit = display_unit(Metric::Weight, units);
+        // One decimal, as a scale reads: a conversion to pounds has a long tail.
+        let change = (from_canonical(Metric::Weight, kg, &unit) * 10.0).round() / 10.0;
+        out.insert(
+            "weightChange".into(),
+            format!("{} {unit} over the period", num_text(change)).into(),
+        );
     }
     if let Some(minutes) = facts.mean_sleep_min {
         let minutes = minutes.round() as i64;
@@ -636,7 +654,7 @@ mod tests {
 
     #[test]
     fn numbers_come_with_their_units_and_dates_in_the_persons_own_zone() {
-        let model = model_facts(&facts(), Value::Null, LA);
+        let model = model_facts(&facts(), Value::Null, LA, &HealthUnits::default());
         let latest = &model["latestReadings"][0];
         assert_eq!(latest["measure"], "Weight");
         assert_eq!((latest["value"].as_f64(), latest["unit"].as_str()), (Some(78.4), Some("kg")));
@@ -662,8 +680,16 @@ mod tests {
     }
 
     #[test]
+    fn weights_are_said_in_the_persons_own_unit() {
+        let units = HealthUnits::for_zone("America/Los_Angeles");
+        let model = model_facts(&facts(), Value::Null, LA, &units);
+        assert_eq!(model["latestReadings"][0]["unit"], "lb");
+        assert_eq!(model["weightChange"], "-1.5 lb over the period");
+    }
+
+    #[test]
     fn a_result_is_marked_outside_its_range_by_code_and_those_come_first() {
-        let model = model_facts(&facts(), Value::Null, LA);
+        let model = model_facts(&facts(), Value::Null, LA, &HealthUnits::default());
         let tests: Vec<&str> =
             model["labs"].as_array().unwrap().iter().map(|l| l["test"].as_str().unwrap()).collect();
         assert_eq!(tests, ["TSH", "Hemoglobin A1c", "Urine protein"], "outside first");
@@ -683,7 +709,7 @@ mod tests {
 
     #[test]
     fn the_share_of_doses_taken_is_worked_out_and_the_changes_are_labelled() {
-        let model = model_facts(&facts(), Value::Null, LA);
+        let model = model_facts(&facts(), Value::Null, LA, &HealthUnits::default());
         let adherence = &model["conditions"][0]["adherence"];
         assert_eq!(adherence["takenShare"], "92%");
         assert_eq!(adherence["overTheLast"], "30 days");
@@ -706,7 +732,7 @@ mod tests {
 
     #[test]
     fn what_a_clinician_does_not_need_is_not_sent_and_nothing_empty_is() {
-        let model = model_facts(&facts(), Value::Null, LA);
+        let model = model_facts(&facts(), Value::Null, LA, &HealthUnits::default());
         let text = model.to_string();
         for noise in ["createdAt", "updatedAt", "\"id\"", "documentId", "origin"] {
             assert!(!text.contains(noise), "{noise}: {text}");
@@ -725,7 +751,11 @@ mod tests {
             mean_steps: None,
             ..facts()
         };
-        assert_eq!(model_facts(&none, Value::Null, LA), json!({}), "nothing in, nothing out");
+        assert_eq!(
+            model_facts(&none, Value::Null, LA, &HealthUnits::default()),
+            json!({}),
+            "nothing in, nothing out"
+        );
     }
 
     #[test]
@@ -740,7 +770,7 @@ mod tests {
         let who = patient(&profile, date(2026, 11, 15));
         assert_eq!(who, json!({ "sex": "male", "ageYears": 41 }));
         assert_eq!(patient(&Profile::default(), date(2026, 11, 15)), Value::Null);
-        let model = model_facts(&facts(), who, LA);
+        let model = model_facts(&facts(), who, LA, &HealthUnits::default());
         assert_eq!(model["patient"]["ageYears"], 41);
     }
 

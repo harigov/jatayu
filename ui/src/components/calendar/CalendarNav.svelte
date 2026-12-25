@@ -11,7 +11,7 @@
   // click on empty time does, and a setting that changes a gesture has to
   // be where the gesture's results are looked at, not three screens away.
 
-  import { calendar } from '../../lib/calendar/calendar.svelte'
+  import { calendar, canRefetch } from '../../lib/calendar/calendar.svelte'
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { addMonths, todayIso } from '../../lib/time'
   import { plural, relativeTime } from '../../lib/format'
@@ -96,6 +96,10 @@
   function originLabel(cal: CalendarInfo): string {
     if (cal.origin.type === 'file') return cal.origin.label
     if (cal.lastError) return cal.lastError
+    if (cal.origin.type === 'device') {
+      const from = cal.origin.account ? `From a phone, ${cal.origin.account}` : 'From a phone'
+      return cal.lastSyncedAt ? `${from}. Refreshed ${relativeTime(cal.lastSyncedAt)}` : from
+    }
     if (cal.lastSyncedAt) return `Refreshed ${relativeTime(cal.lastSyncedAt)}`
     return 'Not refreshed yet'
   }
@@ -166,9 +170,7 @@
     if (doomed) await calendar.unsubscribe(doomed.id)
   }
 
-  // A calendar with somewhere to refetch from -- a feed's URL, or an
-  // account -- as opposed to a `.ics` file, which has nowhere to.
-  const anySubscribed = $derived(calendar.calendars.some((c) => c.origin.type !== 'file'))
+  const anySubscribed = $derived(calendar.calendars.some(canRefetch))
 
   /**
    * Whether new events made without choosing a calendar go here: no account
@@ -177,7 +179,7 @@
    */
   const localDefault = $derived(calendar.thisComputerOn && calendar.defaultCalendar === null)
 
-  /** Feeds and imported files: the flat list, exactly as before phase 6. */
+  /** Feeds, imported files and a phone's own calendars: the flat list. */
   const plainCalendars = $derived(calendar.calendars.filter((c) => c.origin.type !== 'account'))
 
   /**
@@ -218,7 +220,7 @@
         icon: cal.visible ? 'hidden' : 'calendar',
         run: () => calendar.toggleVisible(cal.id),
       },
-      cal.origin.type !== 'file' && {
+      canRefetch(cal) && {
         label: 'Refresh now',
         icon: 'refresh',
         disabled: calendar.syncing,
@@ -396,7 +398,7 @@
           <span class="reason">Couldn’t refresh</span>
         {/if}
       </button>
-      {#if cal.origin.type !== 'file'}
+      {#if canRefetch(cal)}
         <IconButton
           class="mini-action"
           icon="refresh"

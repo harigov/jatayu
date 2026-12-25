@@ -85,6 +85,7 @@ pub mod modellist;
 pub mod money;
 pub mod news;
 pub mod notices;
+pub mod phonecal;
 pub mod pictures;
 pub mod practice;
 pub mod push;

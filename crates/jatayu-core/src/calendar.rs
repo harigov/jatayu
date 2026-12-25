@@ -272,21 +272,49 @@ pub enum CalendarOrigin {
         remote_name: String,
         source: AccountCalendarSource,
     },
+    /// One of the calendars a phone already has -- its iCloud, Google or
+    /// work calendars, whatever the person set up in the phone's own
+    /// settings -- read there and sent here by the Jatayu app on it.
+    ///
+    /// Nothing here can fetch it: only that phone holds the way to it, so it
+    /// is as fresh as the phone's last sync. `device` is the phone (the id it
+    /// was paired under, or one word for a phone that keeps this vault
+    /// itself), `remote_id` what the phone calls the calendar, and `account`
+    /// where the phone has it from ("iCloud", an address), for the interface
+    /// to say.
+    Device { device: String, remote_id: String, account: String },
 }
 
 impl CalendarOrigin {
     pub fn url(&self) -> Option<&str> {
         match self {
             CalendarOrigin::Url { url } => Some(url),
-            CalendarOrigin::File { .. } | CalendarOrigin::Account { .. } => None,
+            CalendarOrigin::File { .. }
+            | CalendarOrigin::Account { .. }
+            | CalendarOrigin::Device { .. } => None,
         }
     }
 
     /// Is this origin one a background sync can ever refetch? A file has
-    /// nothing to refetch from; a subscription URL and an account calendar
-    /// both do, over different transports.
+    /// nothing to refetch from, and a phone's calendar only the phone can
+    /// read; a subscription URL and an account calendar both can be, over
+    /// different transports.
     pub fn is_syncable(&self) -> bool {
-        !matches!(self, CalendarOrigin::File { .. })
+        matches!(self, CalendarOrigin::Url { .. } | CalendarOrigin::Account { .. })
+    }
+
+    /// Is this a calendar somebody only follows -- by its address, from a file,
+    /// or among those a phone is subscribed to -- rather than one they or their
+    /// accounts keep? A phone's record has no more to tell them apart by than
+    /// where the phone has it from, which iOS calls "Subscribed Calendars" for
+    /// all of these. In another language it is taken for one they keep, as an
+    /// account's shared calendars are.
+    pub fn is_followed(&self) -> bool {
+        match self {
+            CalendarOrigin::Url { .. } | CalendarOrigin::File { .. } => true,
+            CalendarOrigin::Account { .. } => false,
+            CalendarOrigin::Device { account, .. } => account.to_lowercase().contains("subscribed"),
+        }
     }
 
     /// The account this calendar belongs to, for the cascade that removes
@@ -294,7 +322,9 @@ impl CalendarOrigin {
     pub fn account_id(&self) -> Option<AccountId> {
         match self {
             CalendarOrigin::Account { account_id, .. } => Some(*account_id),
-            CalendarOrigin::Url { .. } | CalendarOrigin::File { .. } => None,
+            CalendarOrigin::Url { .. }
+            | CalendarOrigin::File { .. }
+            | CalendarOrigin::Device { .. } => None,
         }
     }
 }
@@ -461,6 +491,26 @@ impl Calendar {
         }
     }
 
+    /// One of a phone's own calendars -- see [`CalendarOrigin::Device`].
+    pub fn on_device(
+        name: impl Into<String>,
+        provider: CalendarProvider,
+        device: impl Into<String>,
+        remote_id: impl Into<String>,
+        account: impl Into<String>,
+    ) -> Self {
+        Self {
+            origin: CalendarOrigin::Device {
+                device: device.into(),
+                remote_id: remote_id.into(),
+                account: account.into(),
+            },
+            provider,
+            // The phone sends it when it changes; nothing here asks for it.
+            ..Self::imported(name, "")
+        }
+    }
+
     /// One of an account's own calendars, discovered rather than pasted in.
     ///
     /// `account_provider` picks the [`CalendarProvider`] it is shown under;
@@ -534,6 +584,9 @@ impl Calendar {
                 "this calendar is read from a signed-in account, which has no feed address to \
                  refetch"
                     .into(),
+            )),
+            CalendarOrigin::Device { .. } => Err(crate::Error::Invalid(
+                "this calendar is read on a phone, and has no address to refetch".into(),
             )),
         }
     }
@@ -1136,6 +1189,18 @@ pub struct SyncReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phones_own_calendar_is_not_one_they_only_follow() {
+        let on_phone = |from: &str| {
+            Calendar::on_device("Home", CalendarProvider::Apple, "this-phone", "EK-1", from)
+        };
+        assert!(!on_phone("iCloud").origin.is_followed());
+        assert!(!on_phone("On My iPhone").origin.is_followed());
+        assert!(on_phone("Subscribed Calendars").origin.is_followed());
+        assert!(Calendar::subscribed("School", "https://example.com/a.ics").origin.is_followed());
+        assert!(Calendar::imported("Trip", "trip.ics").origin.is_followed());
+    }
 
     #[test]
     fn webcal_is_just_https_wearing_a_hat() {

@@ -42,7 +42,7 @@
 
   const count = (n: number) => Math.round(n).toLocaleString(locale())
 
-  const energyUnit = $derived(health.displayUnit('active_energy') || 'kcal')
+  const energyUnit = $derived(health.displayUnit('active_energy'))
   const exerciseUnit = $derived(health.displayUnit('exercise_time') || 'min')
   const stepsUnit = $derived(health.displayUnit('steps') || 'steps')
 

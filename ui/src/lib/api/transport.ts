@@ -699,6 +699,10 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_health_reset',
   'phone_pick_apps',
   'phone_set_device',
+  // The calendars already on an iPhone. See docs/plans/iphone-calendars.md.
+  'phone_calendars',
+  'phone_calendars_allow',
+  'phone_calendars_choose',
   // The camera, reading the code another computer shows to pair with.
   'phone_scan_code',
   'keyboard_status',

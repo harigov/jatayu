@@ -159,7 +159,8 @@ export interface StoryPage {
 
 /** What `add_news_source` is asked to follow. */
 export type NewSource =
-  | { type: 'web'; url: string; title?: string; folder?: string }
+  /** `site` is what a directory hit named, for when its address is dead. */
+  | { type: 'web'; url: string; title?: string; folder?: string; site?: string }
   | {
       type: 'podcast'
       url: string

@@ -19,23 +19,22 @@ pub(crate) enum PassPath {
 
 /// Decide a background pass's path. Order matters: a live remote session
 /// wins; a local vault comes next; a headless remote resume is iOS-only and
-/// needs protected data, a source already bound, and no deliberate
-/// disconnect.
+/// needs protected data, something to send, and no deliberate disconnect.
 pub(crate) fn pass_path(
     has_remote_session: bool,
     has_local_vault: bool,
     is_ios: bool,
     protected_data: bool,
     disconnected: bool,
-    has_source: bool,
+    sends: bool,
 ) -> PassPath {
     if has_remote_session {
-        return if has_source { PassPath::RemoteSession } else { PassPath::Skip };
+        return if sends { PassPath::RemoteSession } else { PassPath::Skip };
     }
     if has_local_vault {
         return PassPath::Local;
     }
-    if !is_ios || !protected_data || disconnected || !has_source {
+    if !is_ios || !protected_data || disconnected || !sends {
         return PassPath::Skip;
     }
     PassPath::Headless
@@ -50,19 +49,20 @@ pub(crate) struct WakeChoice {
 }
 
 /// The wake wanted is the earlier of the local vault's next wake and one hour
-/// from now when remote Health is on. Remote-only wakes never ask for the
-/// overnight processing task (it needs power, so the phone is locked and
-/// Health cannot be read). With neither wanted, cancel.
+/// from now when the phone has something of its own to send, Health or a
+/// calendar. Wakes for that alone never ask for the overnight processing task
+/// (it needs power, so the phone is locked and neither can be read). With
+/// neither wanted, cancel.
 pub(crate) fn reschedule(
     local_active: bool,
     local_at: Option<i64>,
-    remote_health: bool,
+    sends: bool,
     now_secs: i64,
 ) -> WakeChoice {
-    let remote_at = remote_health.then_some(now_secs.saturating_add(3600));
-    match (local_active.then_some(local_at), remote_at) {
-        (Some(local_at), Some(remote_at)) => {
-            let at = local_at.map(|local| local.min(remote_at));
+    let send_at = sends.then_some(now_secs.saturating_add(3600));
+    match (local_active.then_some(local_at), send_at) {
+        (Some(local_at), Some(send_at)) => {
+            let at = local_at.map(|local| local.min(send_at));
             WakeChoice { at, overnight: true, cancel: false }
         }
         (Some(local_at), None) => WakeChoice { at: local_at, overnight: true, cancel: false },
@@ -105,11 +105,15 @@ mod tests {
             PassPath::Skip,
             "disconnected on purpose"
         );
-        assert_eq!(pass_path(false, false, true, true, false, false), PassPath::Skip, "no source");
+        assert_eq!(
+            pass_path(false, false, true, true, false, false),
+            PassPath::Skip,
+            "nothing sent"
+        );
     }
 
     #[test]
-    fn remote_health_wakes_hourly_without_overnight_and_local_wakes_win_if_earlier() {
+    fn sending_wakes_hourly_without_overnight_and_local_wakes_win_if_earlier() {
         let now = 1_000_000;
         assert_eq!(
             reschedule(false, None, true, now),

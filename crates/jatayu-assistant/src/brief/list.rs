@@ -141,7 +141,7 @@ pub(super) fn kept_by_others(vault: &Vault, today: Date) -> HashMap<CalendarId, 
         // The holidays a mail account brings with it are nobody's own either.
         .filter(|c| {
             words::is_holidays(&c.name)
-                || c.origin.account_id().is_none() && !words::is_work(&c.name) && !has_guests(c.id)
+                || c.origin.is_followed() && !words::is_work(&c.name) && !has_guests(c.id)
         })
         .map(|c| (c.id, c.name))
         .collect()
