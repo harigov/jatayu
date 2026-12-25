@@ -317,6 +317,9 @@ impl TryFrom<RecordKind> for Domain {
             | RecordKind::BodyCheckin
             | RecordKind::HealthEntry => Ok(Domain::Health),
             RecordKind::PracticeTopic | RecordKind::PracticeItem => Ok(Domain::Practice),
+            // The pages' tools are the assistant's own domain's, and a card of
+            // somebody's own is placed on those pages.
+            RecordKind::CustomCard => Ok(Domain::Agent),
             // Proposed work, not a domain a tool list is offered for.
             RecordKind::Proposal => Err(()),
             // No tools read writing help yet. The feedback pass that will is

@@ -543,6 +543,16 @@ fn profile_aad_label_is_pinned() {
     assert_eq!(profile::profile_aad(), b"jatayu.profile.v1".to_vec());
 }
 
+// ---- pages of cards ---------------------------------------------------------
+
+#[test]
+fn custom_card_aad_label_is_pinned() {
+    assert_eq!(
+        jatayu_core::board::custom::custom_card_aad(id::<CustomCardId>()),
+        b"jatayu.custom_card.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+}
+
 // ---- every typed id's KIND word -------------------------------------------
 
 /// `typed_id!`'s `KIND` is a record kind's wire spelling, and is folded
@@ -561,6 +571,7 @@ fn every_typed_id_kind_is_pinned() {
     assert_eq!(ProposalId::KIND, "proposal");
     assert_eq!(PracticeTopicId::KIND, "practice_topic");
     assert_eq!(PracticeItemId::KIND, "practice_item");
+    assert_eq!(CustomCardId::KIND, "custom_card");
     assert_eq!(RecordingId::KIND, "recording");
     assert_eq!(TranscriptId::KIND, "transcript");
     assert_eq!(VoiceprintId::KIND, "voiceprint");

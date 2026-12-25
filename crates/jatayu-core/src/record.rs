@@ -108,9 +108,9 @@ macro_rules! record_kinds {
             /// The word an "X not found" [`crate::error::Error`] names this kind
             /// with — `jatayu-store-sql`'s old `Record::KIND` constant.
             ///
-            /// Equal to [`aad_word`](RecordKind::aad_word) for every kind but four.
-            /// The two Practice records are said in words, "practice topic" and
-            /// "practice item". An area seals as `role`, the word it went by when its label was fixed,
+            /// Equal to [`aad_word`](RecordKind::aad_word) for every kind but five.
+            /// The two Practice records and a custom card are said in words, "practice
+            /// topic", "practice item" and "custom card". An area seals as `role`, the word it went by when its label was fixed,
             /// and is reported as the `"area"` the interface calls it. And a piece of
             /// mail seals as `mail_message` but has always been reported
             /// as a plain `"message"` not found, because `store-sql`'s `Record for
@@ -318,6 +318,10 @@ record_kinds! {
     /// One thing to practise -- see [`crate::practice::PracticeItem`].
     PracticeItem => "practice_item", "practice item", None, None,
         Export::Part("practice");
+    /// A card of somebody's own HTML and CSS -- see
+    /// [`crate::board::custom::CustomCard`].
+    CustomCard => "custom_card", "custom card", None, None,
+        Export::Part("cards");
 }
 
 /// The identity of one record type: its kind, its id type, and how an id
@@ -414,6 +418,7 @@ record_descriptors! {
     crate::health::HealthEntry, HealthEntry, crate::id::HealthEntryId, aad::health::health_entry_aad;
     crate::practice::PracticeTopic, PracticeTopic, crate::id::PracticeTopicId, aad::practice::practice_topic_aad;
     crate::practice::PracticeItem, PracticeItem, crate::id::PracticeItemId, aad::practice::practice_item_aad;
+    crate::board::custom::CustomCard, CustomCard, crate::id::CustomCardId, aad::boards::custom_card_aad;
 }
 
 #[cfg(test)]
@@ -506,6 +511,7 @@ mod tests {
         check::<crate::health::HealthEntry>(id());
         check::<crate::practice::PracticeTopic>(id());
         check::<crate::practice::PracticeItem>(id());
+        check::<crate::board::custom::CustomCard>(id());
     }
 
     #[test]
@@ -517,7 +523,10 @@ mod tests {
             } else if kind == RecordKind::Area {
                 assert_eq!(kind.not_found_noun(), "area");
                 assert_eq!(kind.aad_word(), "role");
-            } else if matches!(kind, RecordKind::PracticeTopic | RecordKind::PracticeItem) {
+            } else if matches!(
+                kind,
+                RecordKind::PracticeTopic | RecordKind::PracticeItem | RecordKind::CustomCard
+            ) {
                 assert_eq!(kind.not_found_noun(), kind.aad_word().replace('_', " "));
             } else {
                 assert_eq!(kind.not_found_noun(), kind.aad_word(), "{kind:?}");

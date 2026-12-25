@@ -12,6 +12,7 @@ import type { OverviewCardType, Widget } from '../../lib/boards/dashboard'
 import ActivityCards from './ActivityCards.svelte'
 import AreaCards from './AreaCards.svelte'
 import BriefCard from './BriefCard.svelte'
+import CustomCard from './CustomCard.svelte'
 import GoalProgressCard from './GoalProgressCard.svelte'
 import GoingOnCard from './GoingOnCard.svelte'
 import GrowthCard from './GrowthCard.svelte'
@@ -40,6 +41,7 @@ import WritingCard from './WritingCard.svelte'
 type CardComponent = Component<{ widget: Widget }> | Component<Record<string, never>>
 
 export const OVERVIEW_CARDS = {
+  custom: CustomCard,
   brief: BriefCard,
   karma: KarmaCard,
   practice: PracticeCard,

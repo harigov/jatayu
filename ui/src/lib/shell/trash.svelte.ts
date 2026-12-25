@@ -53,6 +53,7 @@ export const KIND_LABELS: Record<TrashKind, string> = {
   event: 'Calendar event',
   practiceTopic: 'Practice topic',
   practiceItem: 'Practice item',
+  customCard: 'Custom card',
 }
 
 /** The kinds each app's own "Recently deleted" shows. */

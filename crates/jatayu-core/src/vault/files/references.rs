@@ -57,8 +57,8 @@ impl Vault {
     }
 
     /// Recompute the whole references table from every entry, note,
-    /// assistant message, health document, meal, library item, practice item
-    /// and story. Answers how many references there are.
+    /// assistant message, health document, meal, library item, practice item,
+    /// story and custom card. Answers how many references there are.
     pub fn rebuild_file_refs(&self) -> Result<u64> {
         self.writable()?;
         // The exclusive lock, not the shared one: a save landing between
@@ -74,6 +74,11 @@ impl Vault {
             for entry in u.store.all_entries()? {
                 for file in entry.body.file_refs() {
                     refs.push((RefOwner::new(RefKind::Entry, entry.id), file));
+                }
+            }
+            for card in u.store.custom_cards()? {
+                for file in card.files() {
+                    refs.push((RefOwner::new(RefKind::CustomCard, card.id), file));
                 }
             }
             if let Some(notes) = u.store.notes() {

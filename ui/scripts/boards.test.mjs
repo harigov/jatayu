@@ -41,7 +41,7 @@ stubBrowser({
 })
 
 const {
-  modules: [boardsModule, apiModule, dashboard, types],
+  modules: [boardsModule, apiModule, dashboard, types, customModule],
   close,
 } = await load(
   [
@@ -49,6 +49,7 @@ const {
     '/src/lib/api.ts',
     '/src/lib/boards/dashboard.ts',
     '/src/lib/types.ts',
+    '/src/lib/boards/custom-cards.svelte.ts',
     // Not used below, but loaded so the Overview listens for the pages.
     '/src/lib/overview/overview.svelte.ts',
   ],
@@ -563,6 +564,85 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
     'feedBacklog',
   )
   ok('and the old key goes', !memory.has('jatayu.board.feed'))
+}
+
+// ── the custom cards on them ─────────────────────────────────────────
+
+{
+  const { customCards, putBack } = customModule
+  const drawn = (id) => ({ card: { id, name: id, html: '', heading: false } })
+  const names = () => customCards.cards.map((c) => c.card.id)
+  const saves = (id) => (api.saveCustomCard = async () => drawn(id))
+  const draft = { id: null, name: 'new', html: '', heading: false }
+
+  // A list that did not come is not a list of one.
+  customCards.clear()
+  let vault = ['a', 'b']
+  let down = true
+  api.customCards = async () => {
+    if (down) throw new VaultError('offline', 'no')
+    return vault.map(drawn)
+  }
+  await customCards.ensure()
+  check('a first read that fails is said', [customCards.ready, customCards.failed], [false, true])
+  saves('new')
+  await customCards.save(draft)
+  ok('a save does not make a list of one card', !customCards.ready && customCards.failed)
+  down = false
+  vault = ['a', 'b', 'new']
+  await customCards.save(draft)
+  check('and reads the rest once it can', names(), ['a', 'b', 'new'])
+
+  // A read on its way when a save lands was asked before it.
+  let answer
+  const slow = new Promise((resolve) => (answer = resolve))
+  let reads = 0
+  api.customCards = () => {
+    reads += 1
+    return reads === 1 ? slow : Promise.resolve(['a', 'b', 'new', 'theirs', 'mine'].map(drawn))
+  }
+  const reading = customCards.reload()
+  saves('mine')
+  await customCards.save(draft)
+  answer(['a', 'b', 'new', 'theirs'].map(drawn))
+  await reading
+  check('it is asked again, and nothing is lost', names(), ['a', 'b', 'new', 'theirs', 'mine'])
+
+  // A change that arrives while the first read is on its way is read after it.
+  customCards.clear()
+  reads = 0
+  let first
+  api.customCards = () => {
+    reads += 1
+    return reads === 1
+      ? new Promise((resolve) => (first = resolve))
+      : Promise.resolve(['a', 'theirs'].map(drawn))
+  }
+  const opening = customCards.ensure()
+  const told = customCards.reload()
+  first(['a'].map(drawn))
+  await Promise.all([opening, told])
+  check('a change during the first read is not missed', names(), ['a', 'theirs'])
+
+  // A page can name a card before the list has it: it is looked for before it
+  // is said to be gone.
+  api.customCards = async () => ['a', 'theirs', 'late'].map(drawn)
+  ok('missing is not gone', !customCards.gone('late'))
+  await customCards.look('late')
+  ok('it was only late', customCards.get('late') && !customCards.gone('late'))
+  await Promise.all([customCards.look('never'), customCards.look('nor this')])
+  ok('gone is gone', customCards.gone('never') && customCards.gone('nor this'))
+  ok('and so is a card that names nothing', customCards.gone(null))
+
+  // Undo puts back the card and leaves what was arranged since.
+  const at = (id, subject = null) => ({ id, type: subject ? 'custom' : id, subject })
+  const was = [at('x', 'card'), at('brief'), at('y', 'card'), at('karma'), at('z', 'card')]
+  check(
+    'each goes after the card it came after',
+    putBack(was, [at('karma'), at('added'), at('brief')], 'card').map((c) => c.id),
+    ['x', 'karma', 'z', 'added', 'brief', 'y'],
+  )
+  check('and only once', putBack(was, was, 'card'), was)
 }
 
 await close()

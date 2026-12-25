@@ -8,6 +8,7 @@
 
 use super::{DB_FILENAME, MEDIA_DIRNAME, SqliteFactory, SqliteStore};
 use jatayu_core::TrashId;
+use jatayu_core::board::custom::CustomCard;
 use jatayu_core::brief::{BriefBook, BriefTap};
 use jatayu_core::calendar::Event;
 use jatayu_core::crypto::{AeadCipher, Cipher, NullCipher, SecretKey};
@@ -449,7 +450,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 13);
+        assert_eq!(v, 14);
     }
 }
 
@@ -740,6 +741,40 @@ fn a_version_12_database_steps_up_and_gains_the_brief_book() {
     // Opening it again is not another step.
     let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
     assert_eq!(store.brief_book().unwrap(), book);
+}
+
+#[test]
+fn a_version_13_database_steps_up_and_gains_the_custom_cards() {
+    // A vault made by a build before custom cards: every table but theirs.
+    let dir = tempfile::tempdir().unwrap();
+    let today = jiff::civil::date(2026, 11, 15);
+    let mut book = BriefBook::default();
+    book.tap(BriefTap::Quiet { day: today, on: true }, today);
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    store.put_brief_book(&book).unwrap();
+    drop(store);
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE custom_cards;").unwrap();
+        db.pragma_update(None, "user_version", 13i64).unwrap();
+    }
+
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    let v =
+        raw(dir.path()).pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    assert_eq!(store.brief_book().unwrap(), book);
+    assert!(store.custom_cards().unwrap().is_empty());
+    let card = CustomCard {
+        html: "<p>Be here.</p>".into(),
+        ..CustomCard::new("Quote", "2026-11-15T08:00:00Z".parse().unwrap())
+    };
+    store.put_custom_card(&card).unwrap();
+    drop(store);
+
+    // Opening it again is not another step.
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    assert_eq!(store.custom_cards().unwrap(), [card]);
 }
 
 #[test]

@@ -38,6 +38,7 @@ export type TrashKind =
   | 'event'
   | 'practiceTopic'
   | 'practiceItem'
+  | 'customCard'
 
 /** One thing in Recently deleted, as the list shows it. */
 export interface TrashSummary {

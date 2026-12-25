@@ -86,7 +86,7 @@ for a vault.
 
 | App | What it does |
 |---|---|
-| Home | A page of cards you pick from every app: priorities, tasks for today, where the week went, mail to follow up, money this month, health today and more |
+| Home | A page of cards you pick from every app: priorities, tasks for today, where the week went, mail to follow up, money this month, health today and more, and cards you make yourself |
 | Notes | Named notes with tags and pins. They export as Markdown with YAML front matter, which drops into Obsidian |
 | Tasks | Projects, tasks and subtasks, as a list or a board by status (Backlog, To do, Doing, Blocked, Done, plus Canceled once a task is canceled). Capture takes one line: `Book the flights #travel !high ~1h30 @fri @16:30` |
 | Calendar | Day, week and month views of your own time blocks, read-only iCalendar subscriptions, and writable Google, Microsoft and CalDAV calendars |

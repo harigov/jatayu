@@ -440,7 +440,7 @@
             "type": "string"
           },
           "card": {
-            "description": "For add: a card type from show_board's can_add. Otherwise: a card id from show_board, or a card type when exactly one card of that type is on the page.",
+            "description": "For add: a card type from show_board's can_add. Otherwise: a card id from show_board, or a card type when exactly one card of that type is on the page. A custom card may be named by its own name.",
             "type": "string"
           },
           "days": {
@@ -471,7 +471,7 @@
             "type": "string"
           },
           "subject": {
-            "description": "For add, when the card asks for one (show_board's asks_for): for tracker, the tracker's id or name; for stock, a followed stock's id or symbol.",
+            "description": "For add, when the card asks for one (show_board's asks_for): for tracker, the tracker's id or name; for stock, a followed stock's id or symbol; for customCard, the custom card's id or name.",
             "type": "string"
           }
         },
@@ -5726,6 +5726,27 @@
       "title": "Read conversation"
     },
     {
+      "domain": "agent",
+      "effect": "read",
+      "name": "read_custom_card",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The card, from show_board's custom_cards: its id or its name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "scope": "agent",
+      "sensitivity": "ordinary",
+      "title": "Read custom card"
+    },
+    {
       "domain": "files",
       "effect": "read",
       "name": "read_document",
@@ -6446,6 +6467,58 @@
       "scope": "agent",
       "sensitivity": "ordinary",
       "title": "Run routine"
+    },
+    {
+      "domain": "agent",
+      "effect": "write",
+      "name": "save_custom_card",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "board": {
+            "description": "The page to put it on: overview (which is Home), health, mail, feed, money or screentime. Leave out to leave the pages as they are.",
+            "type": "string"
+          },
+          "heading": {
+            "description": "Draw the name over the card. Left out, a new card has no heading and its HTML runs to the edges.",
+            "type": "boolean"
+          },
+          "html": {
+            "description": "The whole card: a <style> with its CSS, then what goes in its <body>. Required for a new one.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The card to change, from show_board's custom_cards. Leave out to make a new one.",
+            "type": "string"
+          },
+          "name": {
+            "description": "A short name, such as Morning quote. Required for a new one.",
+            "type": "string"
+          },
+          "place": {
+            "description": "With board: where. A new card goes at the bottom.",
+            "enum": [
+              "top",
+              "bottom"
+            ],
+            "type": "string"
+          },
+          "size": {
+            "description": "With board: how wide. A new card on a page is medium.",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "agent",
+      "sensitivity": "ordinary",
+      "title": "Save custom card"
     },
     {
       "domain": "files",

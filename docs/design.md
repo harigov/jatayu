@@ -2417,6 +2417,21 @@ you get on the machine under the desk and on a phone. It is one sealed record
 arranged, and the assistant can read and rearrange them. See
 [`docs/plans/layouts-in-vault.md`](plans/layouts-in-vault.md).
 
+**Custom cards** are the exception to the editorial rule, on purpose: a quote,
+a poem, a picture, whatever somebody wants to look at. One is written in HTML
+and CSS, by its owner in an editor with a live preview or by the assistant when
+asked ("put a line of Rumi on Home each day"), kept in the vault as a record of
+its own (`jatayu_core::board::custom::CustomCard`), and placed on any page of
+cards by its id, an app's own pages included. It is drawn in a frame that runs
+no script, opens no link and hears no pointer, and loads nothing but pictures
+from Files and the app's own typefaces. What the HTML may hold is one allow-list
+in Rust (`jatayu_mail::custom_card`), applied each time a card is read to be
+drawn; what it leaves out is said, in the editor and in the assistant's answer.
+The theme reaches the frame as CSS variables, so a card is right in all twelve.
+An element with `data-show="daily"` shows one of its children, the next one each
+day. Deleting a card takes it off every page and puts it in Recently deleted.
+See [`docs/plans/custom-cards.md`](plans/custom-cards.md).
+
 The week is drawn as **bars from a common baseline, one row per area** —
 not a stacked column per day. That is not taste. The question is "how much of
 my week went to each of these", which is a magnitude comparison across

@@ -135,6 +135,7 @@ const KINDS = [
   'trash',
   'notice',
   'board',
+  'customCard',
 ]
 
 for (const kind of KINDS) {

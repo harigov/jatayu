@@ -1,7 +1,8 @@
 <script lang="ts">
   // Choosing documents from the files catalog: to attach to a library item
   // (several at once), or to make an item from (one). Only what the reader
-  // can open is listed -- a PDF, an EPUB, Markdown, text or a web page -- and
+  // can open is listed -- a PDF, an EPUB, Markdown, text or a web page -- or,
+  // with `pictures`, only what a webview can draw, for a custom card. And
   // nothing outside the catalog is ever offered: a file has to be in the
   // files folder first (see `docs/plans/reading.md`).
   //
@@ -21,6 +22,7 @@
   import { latest } from '../../lib/store/latest'
   import type { FileEntry, FileId } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
+  import FileThumb from './FileThumb.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
@@ -30,6 +32,8 @@
     note?: string
     /** Tick several and choose them together, or choose one by clicking it. */
     multiple?: boolean
+    /** Pictures rather than documents. */
+    pictures?: boolean
     /** What the confirming button says when several are ticked. */
     confirm?: string
     /** Files already on the item: left out, so nothing is offered twice. */
@@ -41,6 +45,7 @@
     title,
     note = '',
     multiple = false,
+    pictures = false,
     confirm = 'Choose',
     taken = [],
     onchoose,
@@ -48,10 +53,17 @@
   }: Props = $props()
 
   const uid = $props.id()
+  /** What one is called, in what the list says of itself. */
+  const thing = $derived(pictures ? 'picture' : 'document')
+  /** Not a HEIC or a camera's raw file, which no webview draws: the types
+   *  `jatayu_core::board::custom::DRAWN_TYPES` lets on a card. */
+  const DRAWN = /^image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml)$/i
 
   /** The most the catalog is asked for at once: more than a screenful, and
    *  fewer than would make typing a name slower than scrolling. */
   const LIMIT = 200
+  /** How far back it looks for one that can be chosen, before saying so. */
+  const MOST = 2000
 
   let query = $state('')
   let rows = $state.raw<FileEntry[]>([])
@@ -74,17 +86,28 @@
       // Documents and the unclassified, not pictures or films: an EPUB or a
       // Markdown file is as likely to be catalogued as "other" as "document",
       // and `isReadable` has the last word.
-      const page = await api.listFiles({
-        kinds: ['document', 'other'],
-        status: 'present',
-        text: text.trim() || null,
-        sort: 'when',
-        descending: true,
-        limit: LIMIT,
-      })
-      if (!generation.isCurrent(token)) return
-      rows = page.files.filter((f) => isReadable(f))
-      more = Math.max(0, page.total - page.files.length)
+      let found: FileEntry[] = []
+      let read = 0
+      let total = 0
+      // Pages of it until there is something to choose: a phone's photos are a
+      // long run of pictures that cannot be drawn.
+      do {
+        const page = await api.listFiles({
+          kinds: pictures ? ['image'] : ['document', 'other'],
+          status: 'present',
+          text: text.trim() || null,
+          sort: 'when',
+          descending: true,
+          limit: LIMIT,
+          offset: read,
+        })
+        if (!generation.isCurrent(token)) return
+        found = page.files.filter((f) => (pictures ? DRAWN.test(f.mime) : isReadable(f)))
+        read += page.files.length
+        total = page.files.length > 0 ? page.total : read
+      } while (found.length === 0 && read < total && read < MOST)
+      rows = found
+      more = Math.max(0, total - read)
       failed = false
       cursor = 0
     } catch (e) {
@@ -168,8 +191,8 @@
     aria-expanded="true"
     aria-controls="{uid}-list"
     aria-activedescendant={shown[cursor] ? `${uid}-row-${cursor}` : undefined}
-    aria-label="Find a document"
-    placeholder="Find a document by name"
+    aria-label="Find a {thing}"
+    placeholder="Find a {thing} by name"
     autocomplete="off"
     spellcheck="false"
     value={query}
@@ -203,7 +226,9 @@
             {#if on}<Icon name="tick" size={12} weight={2.2} />{/if}
           </span>
         {:else}
-          <span class="kind" aria-hidden="true"><Icon name="file" size={16} /></span>
+          <span class="kind" class:pictures aria-hidden="true">
+            {#if pictures}<FileThumb {file} size={36} />{:else}<Icon name="file" size={16} />{/if}
+          </span>
         {/if}
         <span class="text">
           <span class="name">{file.name}</span>
@@ -217,11 +242,15 @@
     {#if loading && shown.length === 0}
       <Loading label="Looking…" />
     {:else if failed}
-      <p class="status err">Couldn’t list your documents. Try again.</p>
+      <p class="status err">Couldn’t list your {thing}s. Try again.</p>
     {:else if shown.length === 0}
       <p class="status">
-        {#if query.trim()}
-          No document is named like “{query.trim()}”.
+        {#if more > 0}
+          None of the newest can be used here. Type a name to find an older one.
+        {:else if query.trim()}
+          No {thing} is named like “{query.trim()}”.
+        {:else if pictures}
+          No pictures a card can show yet. Add a JPEG, PNG, GIF, WebP or SVG to Files first.
         {:else}
           No documents yet. Add a PDF, EPUB or text file to Files first.
         {/if}
@@ -271,6 +300,9 @@
     place-items: center;
     width: 18px;
     color: var(--fg-faint);
+  }
+  .kind.pictures {
+    width: 36px;
   }
   .tick {
     flex: none;

@@ -1025,6 +1025,9 @@ pub enum RefKind {
     /// A card, case or round of questions in Practice, and the pictures,
     /// recordings and pages it shows ([`crate::practice::PracticeItem::files`]).
     PracticeItem,
+    /// A custom card on a page of cards, and the pictures in it
+    /// ([`crate::board::custom::CustomCard::files`]).
+    CustomCard,
 }
 
 impl RefKind {
@@ -1040,6 +1043,7 @@ impl RefKind {
             RefKind::Item => "item",
             RefKind::Story => "story",
             RefKind::PracticeItem => "practice_item",
+            RefKind::CustomCard => "custom_card",
         }
     }
 
@@ -1054,6 +1058,7 @@ impl RefKind {
             RefKind::Item,
             RefKind::Story,
             RefKind::PracticeItem,
+            RefKind::CustomCard,
         ]
         .into_iter()
         .find(|k| k.as_str() == s)

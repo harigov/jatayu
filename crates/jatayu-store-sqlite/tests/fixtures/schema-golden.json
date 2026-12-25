@@ -722,6 +722,50 @@
           }
         }
       },
+      "custom_cards": {
+        "checks": [],
+        "columns": [
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "created_us",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "data",
+            "notnull": 1,
+            "pk": 0,
+            "type": "BLOB"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": {
+          "<pk:id>": {
+            "columns": [
+              {
+                "coll": "BINARY",
+                "column": "id",
+                "desc": 0
+              }
+            ],
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        }
+      },
       "drafts": {
         "checks": [],
         "columns": [
@@ -8027,5 +8071,5 @@
     "triggers": {},
     "views": {}
   },
-  "user_version": 13
+  "user_version": 14
 }

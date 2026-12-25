@@ -72,6 +72,19 @@ let entries: TrashSummary[] = [
   },
 ]
 
+/** What brings a thing back, for the few the mock really took out. */
+const putBack = new Map<string, () => void>()
+
+/** Put something a mock deleted in the list; `restore` runs if it comes back. */
+export function mockTrashed(
+  what: Pick<TrashSummary, 'kind' | 'recordId' | 'title'>,
+  restore: () => void,
+): void {
+  const id = `trash-${what.recordId}`
+  entries = [...entries, { ...what, id, deletedAt: ago(0), purgeAt: inDays(30) }]
+  putBack.set(id, restore)
+}
+
 export function mockTrash(cmd: string, args: Record<string, unknown>): unknown {
   switch (cmd) {
     case 'list_trash':
@@ -80,6 +93,7 @@ export function mockTrash(cmd: string, args: Record<string, unknown>): unknown {
       const found = entries.find((t) => t.id === args.id)
       if (!found) throw new Error('That is no longer in Recently deleted.')
       entries = entries.filter((t) => t.id !== args.id)
+      putBack.get(found.id)?.()
       return found
     }
     case 'delete_trash':

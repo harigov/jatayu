@@ -303,6 +303,18 @@ impl Vault {
                             Err(e) => return Err(e),
                         }
                     }
+                    RefKind::CustomCard => {
+                        let card = u.store.custom_cards()?;
+                        let card = card.into_iter().find(|card| card.id.to_string() == owner.id);
+                        if let Some(card) = card {
+                            uses.push(FileUse {
+                                owner,
+                                title: card.name,
+                                when: Some(card.created_at),
+                                parent: None,
+                            });
+                        }
+                    }
                     RefKind::Item => {
                         let (Ok(item_id), Some(library)) =
                             (ItemId::parse(&owner.id), u.store.library())

@@ -40,6 +40,7 @@
 //! See `docs/plans/trash.md` and [`crate::vault::Vault::keep_deleted`].
 
 pub mod agent;
+pub mod boards;
 pub mod events;
 pub mod health;
 pub mod library;
@@ -124,6 +125,7 @@ trash_kinds! {
     Event => "Event", Calendars;
     PracticeTopic => "Practice topic", Practice;
     PracticeItem => "Practice card or case", Practice;
+    CustomCard => "Custom card", Agent;
 }
 
 /// One thing in Recently deleted, as a list shows it. Sealed on its own,
@@ -202,6 +204,7 @@ pub enum Trashed {
     Event(events::TrashedEvent),
     PracticeTopic(practice::TrashedPracticeTopic),
     PracticeItem(practice::TrashedPracticeItem),
+    CustomCard(boards::TrashedCustomCard),
 }
 
 impl Trashed {
@@ -243,6 +246,7 @@ impl Trashed {
             Trashed::Event(_) => TrashKind::Event,
             Trashed::PracticeTopic(_) => TrashKind::PracticeTopic,
             Trashed::PracticeItem(_) => TrashKind::PracticeItem,
+            Trashed::CustomCard(_) => TrashKind::CustomCard,
         }
     }
 
@@ -300,7 +304,8 @@ impl Trashed {
             | Trashed::MoneyRule(_)
             | Trashed::Event(_)
             | Trashed::PracticeTopic(_)
-            | Trashed::PracticeItem(_) => Vec::new(),
+            | Trashed::PracticeItem(_)
+            | Trashed::CustomCard(_) => Vec::new(),
         }
     }
 }

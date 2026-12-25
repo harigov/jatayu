@@ -94,6 +94,9 @@ import type {
   ConversationSummary,
   CsvMapping,
   CurrentPriorities,
+  CustomCardDrawn,
+  CustomCardId,
+  CustomCardTry,
   DayPrice,
   DaySpend,
   DayTimeline,
@@ -806,6 +809,7 @@ export interface Commands {
     args: { name: string; kind: AccountKind; currency: string }
     result: BankAccount
   }
+  customCards: { args: Record<string, never>; result: CustomCardDrawn[] }
   decisionModels: { args: Record<string, never>; result: LocalModelInfo[] }
   declineCall: { args: { call: string }; result: void }
   declineProposal: { args: { id: ProposalId; reason?: DeclineReason | null }; result: Proposal }
@@ -822,6 +826,7 @@ export interface Commands {
   deleteCalendar: { args: { id: CalendarId }; result: void }
   deleteCondition: { args: { id: ConditionId; removeTrackers: boolean }; result: void }
   deleteConversation: { args: { id: ConversationId }; result: void }
+  deleteCustomCard: { args: { id: CustomCardId }; result: void }
   deleteDecisionModel: { args: { id: string }; result: void }
   deleteDose: { args: { id: DoseId }; result: void }
   deleteEntry: { args: { id: EntryId }; result: void }
@@ -914,6 +919,7 @@ export interface Commands {
     }
     result: WrittenText
   }
+  drawCustomCard: { args: { html: string }; result: CustomCardTry }
   editThreadDraft: { args: { copies: MailMessageId[] }; result: Draft }
   eloquenceCheck: { args: Record<string, never>; result: EloquenceCheckView }
   emptyFilesTrash: { args: Record<string, never>; result: number }
@@ -1511,6 +1517,10 @@ export interface Commands {
   saveBodyCheckin: { args: { checkin: BodyCheckin }; result: BodyCheckin }
   saveCalendar: { args: { calendar: Calendar }; result: void }
   saveCondition: { args: { condition: Condition }; result: Condition }
+  saveCustomCard: {
+    args: { id?: CustomCardId | null; name: string; html: string; heading: boolean }
+    result: CustomCardDrawn
+  }
   saveDraft: { args: { draft: Draft }; result: void }
   saveEntry: { args: { entry: Entry; expect?: string | null }; result: void }
   saveEntryForce: { args: { entry: Entry }; result: void }
@@ -1961,6 +1971,7 @@ export const COMMAND_NAMES = {
   createFolder: 'create_folder',
   createItemFromFile: 'create_item_from_file',
   createManualAccount: 'create_manual_account',
+  customCards: 'custom_cards',
   decisionModels: 'decision_models',
   declineCall: 'decline_call',
   declineProposal: 'decline_proposal',
@@ -1977,6 +1988,7 @@ export const COMMAND_NAMES = {
   deleteCalendar: 'delete_calendar',
   deleteCondition: 'delete_condition',
   deleteConversation: 'delete_conversation',
+  deleteCustomCard: 'delete_custom_card',
   deleteDecisionModel: 'delete_decision_model',
   deleteDose: 'delete_dose',
   deleteEntry: 'delete_entry',
@@ -2049,6 +2061,7 @@ export const COMMAND_NAMES = {
   downloadVoiceModel: 'download_voice_model',
   draftInterview: 'draft_interview',
   draftWithAi: 'draft_with_ai',
+  drawCustomCard: 'draw_custom_card',
   editThreadDraft: 'edit_thread_draft',
   eloquenceCheck: 'eloquence_check',
   emptyFilesTrash: 'empty_files_trash',
@@ -2435,6 +2448,7 @@ export const COMMAND_NAMES = {
   saveBodyCheckin: 'save_body_checkin',
   saveCalendar: 'save_calendar',
   saveCondition: 'save_condition',
+  saveCustomCard: 'save_custom_card',
   saveDraft: 'save_draft',
   saveEntry: 'save_entry',
   saveEntryForce: 'save_entry_force',
@@ -2775,6 +2789,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'create_folder',
   'create_item_from_file',
   'create_manual_account',
+  'custom_cards',
   'decision_models',
   'decline_call',
   'decline_proposal',
@@ -2791,6 +2806,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_calendar',
   'delete_condition',
   'delete_conversation',
+  'delete_custom_card',
   'delete_decision_model',
   'delete_dose',
   'delete_entry',
@@ -2863,6 +2879,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'download_voice_model',
   'draft_interview',
   'draft_with_ai',
+  'draw_custom_card',
   'edit_thread_draft',
   'eloquence_check',
   'empty_files_trash',
@@ -3249,6 +3266,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_body_checkin',
   'save_calendar',
   'save_condition',
+  'save_custom_card',
   'save_draft',
   'save_entry',
   'save_entry_force',
@@ -3572,6 +3590,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_calendar',
   'delete_condition',
   'delete_conversation',
+  'delete_custom_card',
   'delete_decision_model',
   'delete_dose',
   'delete_entry',
@@ -3766,6 +3785,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_body_checkin',
   'save_calendar',
   'save_condition',
+  'save_custom_card',
   'save_draft',
   'save_entry',
   'save_entry_force',
@@ -4002,6 +4022,7 @@ export const CHANGE_KINDS = {
   delete_calendar: 'calendar',
   delete_condition: 'condition',
   delete_conversation: 'conversation',
+  delete_custom_card: 'customCard',
   delete_decision_model: 'settings',
   delete_dose: 'dose',
   delete_entry: 'entry',
@@ -4172,6 +4193,7 @@ export const CHANGE_KINDS = {
   save_body_checkin: 'bodyCheckin',
   save_calendar: 'calendar',
   save_condition: 'condition',
+  save_custom_card: 'customCard',
   save_draft: 'draft',
   save_entry: 'entry',
   save_entry_force: 'entry',

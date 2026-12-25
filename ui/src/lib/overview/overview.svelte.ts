@@ -28,6 +28,7 @@ import { accounts } from '../accounts/accounts.svelte'
 import { api } from '../api'
 import { byArea, neglected, type AreaTotals } from './balance'
 import { boards, PageCards } from '../boards/boards.svelte'
+import { cardName } from '../boards/custom-cards.svelte'
 import { briefs } from '../brief/brief.svelte'
 import { growth } from '../assistant/growth.svelte'
 import { calendar } from '../calendar/calendar.svelte'
@@ -538,7 +539,9 @@ class OverviewState {
    * have, and is said as such.
    */
   get showing(): Showing {
-    const cards = this.shownWidgets.map((w) => specOf(w.type).label.toLowerCase()).slice(0, 8)
+    const cards = this.shownWidgets
+      .map((w) => (w.type === 'custom' ? `“${cardName(w)}”` : specOf(w.type).label.toLowerCase()))
+      .slice(0, 8)
     return {
       view:
         (cards.length > 0 ? `the cards ${cards.join(', ')}` : 'a page with no cards on it yet') +

@@ -1024,6 +1024,30 @@
       ]
     },
     {
+      "command": "save_custom_card",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "customCard",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_custom_card",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "customCard",
+          "op": "deleted",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_mail_writing",
       "events": [
         {

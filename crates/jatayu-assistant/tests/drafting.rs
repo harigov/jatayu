@@ -281,6 +281,7 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     // The pages of cards are the person's own screen, and a page is not a
     // record a dream proposes.
     "arrange_board",
+    "save_custom_card",
     // Feedback is written for real by the dreams that give it, named in
     // `Drafting::direct`; a drafting caller that has not is refused them.
     "offer_feedback",

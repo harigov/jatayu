@@ -1091,6 +1091,21 @@ pub trait JournalStore: Send + Sync {
         Err(Error::Unsupported("storing pages of cards"))
     }
 
+    /// Every custom card -- see [`crate::board::custom`] -- oldest first.
+    fn custom_cards(&self) -> Result<Vec<crate::board::custom::CustomCard>> {
+        Ok(Vec::new())
+    }
+
+    fn put_custom_card(&self, card: &crate::board::custom::CustomCard) -> Result<()> {
+        let _ = card;
+        Err(Error::Unsupported("storing custom cards"))
+    }
+
+    fn delete_custom_card(&self, id: crate::id::CustomCardId) -> Result<()> {
+        let _ = id;
+        Err(Error::Unsupported("storing custom cards"))
+    }
+
     /// What a backup needs from this store, as a job to run *outside* the
     /// vault's lock -- see [`crate::backup::settings::BackupJob`].
     ///

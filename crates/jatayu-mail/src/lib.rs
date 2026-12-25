@@ -11,7 +11,9 @@
 //!   groups messages into conversations when the server does not; [`invite`]
 //!   reads the `text/calendar` part [`mime::ParsedMessage::calendar`] found,
 //!   with `calcard`, into the accept/tentative/decline banner a thread shows,
-//!   and builds the iTIP `REPLY` an answer sends back. None of it opens a
+//!   and builds the iTIP `REPLY` an answer sends back. [`custom_card`] is not
+//!   mail at all, and is here because the cleaner is: the HTML and CSS of a
+//!   card somebody made, taken down to what may be drawn. None of it opens a
 //!   socket.
 //! * **Talking to a server.** [`session`] is the trait the sync engine is
 //!   written against, so that the library underneath is a detail an adapter
@@ -41,6 +43,7 @@
 pub mod authentication;
 pub mod compose;
 mod css_decl;
+pub mod custom_card;
 mod entities;
 pub mod imap;
 pub mod invite;
