@@ -830,10 +830,11 @@ const SMALL_HOURS: i8 = 4;
 /// task, and drops the repeat from this one so saving it again cannot make a
 /// second copy. `None` when this is not that transition or the rule has no
 /// next day. The new task starts fresh: no pins, deferrals or completion
-/// stamp, and what a session holds without how this one went. Its reminder moves with its due day, so a 9 am reminder
-/// stays a 9 am reminder; and a task for the assistant with no reminder of
-/// its own waits for its day, since otherwise it would be due the moment it
-/// was made, run at once, and make the next one straight away.
+/// stamp, and what a session holds without how this one went. Its reminder
+/// moves with its due day, so a 9 am reminder stays a 9 am reminder; and a
+/// task for the assistant with no reminder of its own waits for its day, since
+/// otherwise it would be due the moment it was made, run at once, and make the
+/// next one straight away.
 fn materialise_repeat(task: &mut Task, stored: &Task, zone: &jiff::tz::TimeZone) -> Option<Task> {
     if stored.status == TaskStatus::Done || task.status != TaskStatus::Done {
         return None;
