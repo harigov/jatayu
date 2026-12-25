@@ -62,7 +62,7 @@ pub async fn phone_calendars_choose(
     }
     let shell = app.state::<Shell>();
     let _not_beside_a_sync = shell.hold_sync().await;
-    sync::adopt(&app, &shell, &server).await;
+    sync::adopt(&app, &shell, &holder, &server).await;
     let on_phone = on_phone(&there);
     let chosen = calendars::choose(&shell.snapshot().calendars.chosen, &on_phone, &ids);
     let named: Vec<Value> = chosen.iter().map(|c| named(c, &chosen, &on_phone)).collect();
@@ -133,7 +133,8 @@ async fn send(
             // Its account may only be signed out of. What the vault has stays.
             trouble.get_or_insert_with(|| {
                 format!(
-                    "“{}” isn’t on this iPhone any more, so its events stay as they were",
+                    "“{}” isn’t on this iPhone any more, so its events stay as they were. To \
+                     remove them, unsubscribe from it under Calendars",
                     one.name
                 )
             });
@@ -158,6 +159,16 @@ async fn send(
                 // Unsubscribed from, here or on another device.
                 Err(e) if e.code == codes::NOT_FOUND => {
                     shell.change_quietly(|c| c.calendars.drop(&one.remote_id));
+                    continue;
+                }
+                // This calendar alone: the rest may still go.
+                Err(e)
+                    if matches!(
+                        e.code.as_str(),
+                        codes::INVALID | codes::TOO_LARGE | codes::SERDE
+                    ) =>
+                {
+                    trouble.get_or_insert_with(|| holder.said(&e));
                     continue;
                 }
                 // The vault itself: the next calendar would meet the same.
@@ -186,7 +197,7 @@ async fn agree(app: &AppHandle) {
             return;
         }
     };
-    sync::adopt(app, &shell, &server).await;
+    sync::adopt(app, &shell, &holder, &server).await;
     let device = if holder.here() { THIS_PHONE } else { &server };
     let before = shell.snapshot().calendars.chosen;
     let after = calendars::agree(&before, &held, device);

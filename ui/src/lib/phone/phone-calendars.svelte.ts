@@ -11,6 +11,7 @@ import { api, mobileShell } from '../api'
 import { calendar } from '../calendar/calendar.svelte'
 import { errorMessage } from '../errors'
 import type { CalendarInfo, PhoneCalendarChoice, PhoneCalendars } from '../types'
+import { notify } from '../ui/notify.svelte'
 
 /**
  * What is checked before the person has said anything: everything they see in
@@ -72,13 +73,15 @@ export class PhoneCalendarPicker {
       : [...this.checked, id]
   }
 
-  /** Read the checked ones from now on, and no others. */
+  /** Read the checked ones from now on, and no others. True once that is
+   *  kept: a calendar that could not be sent yet is tried again by every sync,
+   *  and is said without holding anybody up. */
   async save(): Promise<boolean> {
     const saved = await this.run(() => api.phoneCalendarsChoose($state.snapshot(this.checked)))
     if (saved) await calendar.refresh()
-    // Chosen, and the phone or the vault then stopped at one of them.
-    if (saved && this.status?.lastError) this.error = this.status.lastError
-    return saved && !this.error
+    if (saved && this.status?.lastError)
+      notify.warn('Not every calendar was sent', { body: this.status.lastError })
+    return saved
   }
 
   private async run(call: () => Promise<PhoneCalendars>): Promise<boolean> {

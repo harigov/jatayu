@@ -88,8 +88,8 @@ export interface Catcher {
    * Wait for the redirect and hand its code to the server. Resolves when the
    * code was delivered, or when the catch failed for a reason the person can
    * still work round by pasting the address (then the server's own wait
-   * carries on); rejects only when the person cancelled or the server turned
-   * the code away.
+   * carries on); rejects only when this app cancelled or the server turned the
+   * code away.
    */
   deliver: (authUrl: string) => Promise<void>
   cancel: () => void
@@ -141,15 +141,12 @@ export async function beginCatching<T extends { url: string }>(
       let got: CaughtCode
       try {
         got = await oauthCatchWait(catchId, authUrl)
-      } catch (e) {
-        if (cancelled || errorCode(e) === 'cancelled') {
-          // Not this app's own cancel: the person closed the phone's sheet.
-          const said = cancelled
-            ? 'the sign-in was canceled'
-            : 'Sign-in was closed before it finished.'
-          throw Object.assign(new Error(said), { code: 'cancelled' })
+      } catch {
+        if (cancelled) {
+          throw Object.assign(new Error('the sign-in was canceled'), { code: 'cancelled' })
         }
-        // Timed out, declined, or no way to listen: the pasted address still works.
+        // Timed out, declined, no way to listen, or a phone's sheet that was
+        // closed, perhaps to paste the address it stopped at: that still works.
         return
       }
       const { api } = await import('../api')

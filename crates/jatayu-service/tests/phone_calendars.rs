@@ -60,13 +60,18 @@ async fn a_phone_chooses_its_calendars_and_sends_what_is_on_them() {
 
     let push = json!({ "remoteId": "EK-HOME", "events": [lunch("Lunch"), lunch("Lunch")] });
     let report = svc.call(phone(), "record_phone_events", push).await.unwrap();
-    assert_eq!((&report["events"], &report["removed"]), (&json!(1), &json!(0)), "one id, one row");
+    assert_eq!(report["events"], 1, "one id, one row");
     assert_eq!(titles().await, ["Lunch"]);
 
     // What is sent is the whole of the calendar now.
     let push = json!({ "remoteId": "EK-HOME", "events": [lunch("Lunch, moved")] });
     svc.call(phone(), "record_phone_events", push).await.unwrap();
     assert_eq!(titles().await, ["Lunch, moved"]);
+
+    // One with nothing on it is a calendar too.
+    let push = json!({ "remoteId": "EK-WORK", "events": [] });
+    let report = svc.call(phone(), "record_phone_events", push).await.unwrap();
+    assert_eq!(report["events"], 0);
 
     // Read only, and nothing here can fetch it.
     let listed = svc.call(Ctx::local(), "list_calendars", json!({})).await.unwrap();

@@ -469,7 +469,7 @@ async fn followed_web(
                 error = %failed.error.message,
                 "could not look up a feed before following it"
             );
-            let site = clean(site).filter(|_| discover::is_gone(failed.status));
+            let site = clean(site).filter(|_| discover::has_left(failed.status));
             if let Some(site) = site {
                 let mut found = fetch::advertised_at(&site).await;
                 // Guesses at the usual paths are the whole site's feed, which

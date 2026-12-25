@@ -167,7 +167,7 @@ type WithWeek = {
 /** The days that are not the locale's weekend, Monday to Friday where the
  *  engine does not say. */
 export function workingDays(locale = systemLocale()): Weekday[] {
-  const known = parsed(locale) as (Intl.Locale & WithWeek) | null
+  const known: (Intl.Locale & WithWeek) | null = parsed(locale)
   const weekend = (known?.getWeekInfo?.() ?? known?.weekInfo)?.weekend ?? [6, 7]
   return DAYS.filter((_, i) => !weekend.includes(i + 1))
 }

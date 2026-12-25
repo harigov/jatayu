@@ -1197,7 +1197,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "record_phone_events", scope: Calendars, effect: Write,
-        change: Event / Updated,
+        // Not `Event`: a calendar with nothing on it writes none, and what
+        // shows events reloads for either.
+        change: Calendar / Updated,
         // The phone sends what changed on its own timer, as it does Health's
         // readings: nobody is at the vault for it.
         idle: true,

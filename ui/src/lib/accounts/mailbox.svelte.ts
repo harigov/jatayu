@@ -357,21 +357,27 @@ export class Mailbox {
         } catch {
           continue
         }
-        for (const copy of copies.filter((p) => p.name === c.name))
-          await api.deleteCalendar(copy.id).catch(() => {})
+        // Two of one name could be anybody's: twice is better than gone.
+        const same = copies.filter((p) => p.name === c.name)
+        if (same.length === 1) await api.deleteCalendar(same[0]!.id).catch(() => {})
       }
     } catch {
       // The account itself says when its calendars can't be read.
     }
   }
 
-  /** A calendar a phone sent from the same account as this one. */
+  /** A calendar a phone sent from the same account as this one: by the
+   *  address, where the phone has one for it. Without one, a phone has one
+   *  iCloud and most often one Google account, whose calendars have names of
+   *  their own. Every Exchange account's is called "Calendar", so there the
+   *  provider alone says nothing. */
   #isCopy(c: CalendarInfo): boolean {
     if (c.origin.type !== 'device') return false
-    const kind = { google: 'google', iCloud: 'apple', microsoft: 'outlook' }[
-      this.provider as string
-    ]
-    return c.provider === kind || c.origin.account === this.address.trim()
+    const account = c.origin.account.trim().toLowerCase()
+    if (account.includes('@')) return account === this.address.trim().toLowerCase()
+    if (this.provider === 'google') return c.provider === 'google'
+    // Not "On My iPhone", which is Apple's as well and in no account.
+    return this.provider === 'iCloud' && account.includes('icloud')
   }
 
   /** Somebody who stops halfway leaves nothing behind. */

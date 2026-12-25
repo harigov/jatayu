@@ -1519,15 +1519,17 @@ outage has lasted a day. A source that has never worked raises none.
 **A feed that moved is found again.** Feedly's search still offers addresses
 that died years ago. A few moves checked by hand are written down
 (`news::discover`), and applied to search hits and to failing sources. When
-following a hit whose address answers `401`, `403`, `404` or `410`, the app
-looks for the feed the hit's site advertises, and refuses the follow if there
-is none rather than add a source that can never work. A followed source whose
-address starts answering that way is looked for too, at most once a day of the
-outage: on the page one directory up, then on the site's front page, where the
-feed must go by the source's name. The new address is saved and read in the
-same turn. A site a directory or an old address leads to is only ever asked as
-a stranger's, over the public client, and a feed on the person's own network
-is never looked for elsewhere.
+following a hit whose address answers `404` or `410`, the app looks for the
+feed the hit's site advertises, and refuses the follow if there is none rather
+than add a source that can never work. A followed source whose address starts
+answering that way is looked for too, at most once a day of the outage: on the
+page one directory up, where it must be the only feed under that page, then on
+the site's front page, where the feed must go by the source's name. The new
+address is saved and read in the same turn. A refusal (`401`, `403`) is not a
+move, and an address with a password or a token in it, as a paid podcast's has,
+is never swapped for a public one. A site a directory or an old address leads
+to is only ever asked as a stranger's, over the public client, and a feed on
+the person's own network is never looked for elsewhere.
 
 **What arrives is kept on this computer.** A story's body — the feed's
 content, or its description when that is where the whole post is — is
@@ -2906,7 +2908,9 @@ like everything else.
 OpenRouter can also be connected by signing in, which fills the empty models.
 Its bot check may refuse the sheet a phone app opens, so once sign-in has been
 pressed there are two other ways: sign in with your own browser and paste the
-code it shows, or paste an API key. Closing the iPhone's sheet ends the wait.
+code it shows, or paste an API key. OpenRouter is asked about a pasted key
+before it is kept, so a mistyped one never replaces one that works. Closing the
+iPhone's sheet ends the wait.
 
 Leaving **Deep** unset means research runs on the Everyday model. Leaving
 **Fast** unset means the small jobs are **not done** — never that they fall

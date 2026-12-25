@@ -108,5 +108,59 @@ const fromPhone = async () =>
   Object.assign(api, real)
 }
 
+// Only a copy that is surely this account's goes: each of these would take
+// somebody else's events with it.
+{
+  const real = { ...api }
+  const copy = (id, account, provider, name = 'Calendar') => ({
+    id,
+    name,
+    provider,
+    origin: { type: 'device', device: 'd', remoteId: id, account },
+  })
+  const gone = async (address, provider, here) => {
+    const taken = []
+    const box = new Mailbox({ mail: true, calendar: true })
+    box.address = address
+    box.choose(provider)
+    api.calendars = async () => here
+    api.listAccountCalendars = async () => [{ remoteId: 'r', name: 'Calendar', subscribed: false }]
+    api.subscribeAccountCalendar = async () => ({})
+    api.deleteCalendar = async (id) => void taken.push(id)
+    // An app password would leave Google's calendars for later.
+    Object.defineProperty(box, 'calendarLeft', { value: false })
+    await box.bringCalendars()
+    return taken
+  }
+  const at = 'alma@icloud.com'
+  assert.deepEqual(await gone(at, 'iCloud', [copy('a', 'iCloud', 'apple')]), ['a'])
+  assert.deepEqual(await gone(at, 'iCloud', [copy('a', 'Alma@iCloud.com ', 'apple')]), ['a'])
+  assert.deepEqual(await gone(at, 'iCloud', [copy('a', 'sam@icloud.com', 'apple')]), [])
+  assert.deepEqual(await gone(at, 'iCloud', [copy('a', 'On My iPhone', 'apple')]), [])
+  const two = [copy('a', 'iCloud', 'apple'), copy('b', 'iCloud', 'apple')]
+  assert.deepEqual(await gone(at, 'iCloud', two), [], 'two of one name')
+  const work = 'alma@work.example'
+  assert.deepEqual(await gone(work, 'microsoft', [copy('a', 'Exchange', 'outlook')]), [])
+  assert.deepEqual(await gone(work, 'microsoft', [copy('a', work, 'outlook')]), ['a'])
+  Object.assign(api, real)
+}
+
+// A choice that was kept is saved, whatever one calendar then said.
+{
+  const real = { ...api }
+  const picker = new PhoneCalendarPicker()
+  await picker.load()
+  const status = { ...picker.status, lastError: '“Work” isn’t on this iPhone any more' }
+  api.phoneCalendarsChoose = async () => status
+  assert.equal(await picker.save(), true)
+  assert.equal(picker.error, null)
+  api.phoneCalendarsChoose = async () => {
+    throw new Error('refused')
+  }
+  assert.equal(await picker.save(), false)
+  assert.match(picker.error, /refused/i)
+  Object.assign(api, real)
+}
+
 await close()
 console.log('ok — phone calendars')

@@ -485,15 +485,28 @@ fn number(value: &Value, field: &str) -> Option<f64> {
     value.get(field).and_then(Value::as_f64)
 }
 
+/// The account of the key kept here, or of `key`: one somebody just typed,
+/// asked about before it takes the place of one that works.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WhoseAccount {
+    #[serde(default)]
+    key: Option<String>,
+}
+
 async fn openrouter_account(
     svc: Arc<Service>,
     _ctx: Ctx,
-    _args: Nothing,
+    args: WhoseAccount,
 ) -> CommandResult<OpenRouterAccount> {
     let vault = svc.require()?;
-    let key = blocking(move || Ok(vault.model_key_at(BASE)?))
-        .await?
-        .ok_or_else(|| CommandError::new(codes::NOT_FOUND, NOT_CONNECTED))?;
+    let typed = args.key.map(|key| key.trim().to_string()).filter(|key| !key.is_empty());
+    let key = match typed {
+        Some(key) => key,
+        None => blocking(move || Ok(vault.model_key_at(BASE)?))
+            .await?
+            .ok_or_else(|| CommandError::new(codes::NOT_FOUND, NOT_CONNECTED))?,
+    };
     let client = http::client()?;
     let refused = || {
         CommandError::new(
@@ -545,7 +558,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "openrouter_account", scope: Agent, effect: Read,
-        args: Nothing, returns: "OpenRouterAccount", signature: &[],
+        args: WhoseAccount, returns: "OpenRouterAccount",
+        signature: &[("key", "string | null", false)],
         run: openrouter_account,
     },
 ];

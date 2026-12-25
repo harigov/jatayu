@@ -255,12 +255,12 @@
       <OpenRouterSignIn
         {busy}
         keyNote="It’s encrypted with everything else, and only ever sent to OpenRouter."
-        onsignin={(finish) =>
+        onsignin={(finish: () => Promise<unknown>) =>
           work(async () => {
             await connectRouter(before, finish)
             await connected()
           })}
-        onkey={(typed) =>
+        onkey={(typed: string) =>
           work(async () => {
             await connectRouterKey(typed, before)
             await connected()

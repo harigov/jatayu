@@ -295,7 +295,7 @@ fn event(calendar: CalendarId, from: &PhoneEvent, own_zone: &str) -> Option<Even
         .iter()
         .filter_map(|g| {
             let (name, email) = (clip(g.name.trim()), clip(g.email.trim()));
-            (!name.is_empty() || !email.is_empty()).then(|| Attendee {
+            (!name.is_empty() || !email.is_empty()).then_some(Attendee {
                 email,
                 name,
                 response: g.response,

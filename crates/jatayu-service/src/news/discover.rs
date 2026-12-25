@@ -42,17 +42,46 @@ pub fn moved_to(url: &str) -> Option<&'static str> {
     MOVED.iter().find(|(old, _)| *old == was).map(|(_, new)| *new)
 }
 
-/// Whether a status says the address itself is no good, rather than that the
-/// site is having a bad day.
-pub fn is_gone(status: Option<u16>) -> bool {
-    matches!(status, Some(401 | 403 | 404 | 410))
-}
-
-/// Whether a status says a feed that used to answer is no longer there. Not a
-/// refusal: a private feed whose secret was changed answers `403`, and so does
-/// a site turning apps away for an hour, and neither has moved.
+/// Whether a status says a feed is no longer there. Not a refusal: a private
+/// feed whose secret was changed answers `403`, and so does a site turning
+/// apps away for an hour, and neither has moved.
 pub fn has_left(status: Option<u16>) -> bool {
     matches!(status, Some(404 | 410))
+}
+
+/// Whether an address looks like one person's own, with a password or a token
+/// in it, as a paid podcast's feed has. Better to take a public address for a
+/// private one, whose feed is then not looked for, than the other way round.
+pub fn is_private(url: &Url) -> bool {
+    const SECRETS: &[&str] =
+        &["auth", "key", "apikey", "api_key", "token", "secret", "sig", "signature", "pass"];
+    let mut query = url.query_pairs();
+    let mut path = url.path_segments().into_iter().flatten();
+    !url.username().is_empty()
+        || url.password().is_some()
+        || query.any(|(name, value)| {
+            SECRETS.contains(&name.to_ascii_lowercase().as_str()) || is_token(&value)
+        })
+        || path.any(|part| part.eq_ignore_ascii_case("private") || is_token(part))
+}
+
+/// Whether `part` of an address reads as made by a machine rather than named
+/// by a person: a long run that mixes letters and digits, or capitals and
+/// small letters over and over, or a UUID.
+fn is_token(part: &str) -> bool {
+    let run = |word: &str| {
+        let digits = word.chars().filter(char::is_ascii_digit).count();
+        let letters = word.chars().filter(char::is_ascii_alphabetic).count();
+        let turns = word
+            .as_bytes()
+            .windows(2)
+            .filter(|pair| pair[0].is_ascii_lowercase() && pair[1].is_ascii_uppercase())
+            .count();
+        word.len() >= 12 && ((digits >= 2 && letters >= 2) || turns >= 3)
+    };
+    let hex = part.chars().filter(char::is_ascii_hexdigit).count();
+    let uuid = part.len() == 36 && hex == 32 && part.matches('-').count() == 4;
+    uuid || part.split(['-', '_', '.', '%']).any(run)
 }
 
 /// Whether `url` is a site's front page.
@@ -340,16 +369,37 @@ mod tests {
     }
 
     #[test]
-    fn only_a_refusal_of_the_address_says_it_is_gone() {
-        for status in [401, 403, 404, 410] {
-            assert!(is_gone(Some(status)), "{status}");
-        }
-        for status in [None, Some(429), Some(500), Some(503)] {
-            assert!(!is_gone(status), "{status:?}");
+    fn only_an_address_with_nothing_at_it_has_left() {
+        assert!(has_left(Some(404)) && has_left(Some(410)));
+        for status in [None, Some(401), Some(403), Some(429), Some(500), Some(503)] {
             assert!(!has_left(status), "{status:?}");
         }
-        assert!(has_left(Some(404)) && has_left(Some(410)));
-        assert!(!has_left(Some(403)), "a refusal is not a move");
+    }
+
+    #[test]
+    fn an_address_with_a_secret_in_it_is_somebodys_own() {
+        let private = |url: &str| is_private(&Url::parse(url).unwrap());
+        for url in [
+            "https://sam:pw@x.example/feed",
+            "https://x.example/feed/private/abc.rss",
+            "https://x.example/rss?token=abc",
+            "https://x.example/rss?u=8f14e45fceea167a5a36",
+            "https://x.example/f/8f14e45fceea167a5a36.rss",
+            "https://x.example/f/hTyBqLmNoPaRsTuV/feed.xml",
+            "https://x.example/f/550e8400-e29b-41d4-a716-446655440000",
+        ] {
+            assert!(private(url), "{url}");
+        }
+        for url in [
+            "https://www.technologyreview.com/topnews.rss",
+            "https://feeds.bbci.co.uk/news/world/rss.xml",
+            "https://news.cnet.com/8300-17938_105-1.xml",
+            "https://x.example/category/science-and-technology/2026/feed/",
+            "https://x.example/action/showFeed?type=etoc&feed=rss&jc=science",
+            "https://x.example/feeds/WorldNews.xml",
+        ] {
+            assert!(!private(url), "{url}");
+        }
     }
 
     #[test]

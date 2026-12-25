@@ -146,6 +146,16 @@ impl Holder {
         matches!(self, Holder::Here(_))
     }
 
+    /// Which copy of this phone's own vault it is (`PhoneConfig::copy`): its
+    /// folder's name, which unlike the path stays when iOS updates the app.
+    /// Empty for a computer's, which does not say.
+    fn copy(&self) -> String {
+        let Holder::Here(service) = self else { return String::new() };
+        let vault = service.get();
+        let folder = vault.as_ref().and_then(|vault| vault.path().file_name());
+        folder.map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+    }
+
     pub(super) async fn call(&self, name: &str, args: Value) -> CommandResult<Value> {
         match self {
             Holder::Here(service) => service.call(ctx(), name, args).await,
@@ -343,7 +353,7 @@ async fn run(app: &AppHandle, shell: &Shell) {
     {
         return;
     }
-    adopt(app, shell, &server).await;
+    adopt(app, shell, &holder, &server).await;
     let config = shell.snapshot();
     // Asked once for the whole sync, to say "not allowed" in a sentence of
     // ours rather than as whatever the read would fail with. Unknown when
@@ -450,9 +460,16 @@ pub(crate) fn note_forgotten(app: &AppHandle, id: &str) {
 /// Make the settings' cursors belong to the computer this phone is connected
 /// to now, starting them over when they belonged to another pairing -- the
 /// native side's health reading too, since the source it will send to has
-/// none of what was read for the old one.
-pub(super) async fn adopt(app: &AppHandle, shell: &Shell, server: &str) {
-    if shell.change_quietly(|c| c.adopt_server(server)) {
+/// none of what was read for the old one. A backup of this phone's own vault
+/// brought back starts them over too ([`PhoneConfig::adopt_copy`]).
+pub(super) async fn adopt(app: &AppHandle, shell: &Shell, holder: &Holder, server: &str) {
+    let copy = holder.copy();
+    let (paired, restored) =
+        shell.change_quietly(|c| (c.adopt_server(server), c.adopt_copy(&copy)));
+    if restored {
+        tracing::info!("phone: another copy of the vault; everything is sent again");
+    }
+    if paired {
         tracing::info!("phone: a new pairing; usage and health start over");
         if let Err(e) = reset_health(app).await {
             tracing::warn!(error = %e, "phone: health reading could not be started over");
@@ -822,7 +839,7 @@ pub(super) async fn connect_now(app: &AppHandle) -> CommandResult<()> {
     let Some(server) = holder.id() else { return Err(no_vault()) };
     let shell = app.state::<Shell>();
     let _not_beside_a_sync = shell.hold_sync().await;
-    adopt(app, &shell, &server).await;
+    adopt(app, &shell, &holder, &server).await;
     let config = shell.snapshot();
     let bound = connect(&shell, &holder).await?;
     if config.health_source.as_deref() != Some(bound.id.as_str()) {
@@ -902,7 +919,7 @@ pub(super) async fn sync_headless(
         }
     }
     let Some(server) = holder.id() else { return true };
-    adopt(app, shell, &server).await;
+    adopt(app, shell, &holder, &server).await;
     let calendars = super::calendars_shell::step(app, shell, &holder, Some(deadline)).await;
     // Turned off by a new pairing just now, too.
     if !health_on || !shell.snapshot().health {

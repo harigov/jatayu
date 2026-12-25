@@ -88,10 +88,12 @@ export async function useServersModels() {
 }
 
 /** OpenRouter lists its models to anybody, so a list that came back says
- *  nothing of the key: ask for the account, which only a good key can. */
-async function checkRouterKey() {
+ *  nothing of the key: ask for the account, which only a good key can. Asked
+ *  before the key is kept, so that a mistyped one never replaces one that
+ *  works. */
+async function checkRouterKey(key: string) {
   try {
-    await api.openrouterAccount()
+    await api.openrouterAccount(key)
   } catch (e) {
     if (errorCode(e) === 'forbidden')
       throw new Error('OpenRouter didn’t accept that key. Check that you copied all of it.')
@@ -109,8 +111,8 @@ export async function connectRouterKey(key: string, base: ModelSettings | null =
   const settings = await current()
   const at = SLOTS.find(({ id }) => slotEndpoint(settings, id)?.startsWith(OPENROUTER_URL))
   if (!at) return connectKey('openrouter', key, null, false)
+  await checkRouterKey(key)
   await models.setKey(at.id, key)
-  await checkRouterKey()
 }
 
 /** Check `key` with its provider and use it for everything it can do, on top
@@ -135,6 +137,7 @@ export async function connectKey(
         : `Couldn’t reach ${labelOf(id)}. ${message}`,
     )
   }
+  if (id === 'openrouter') await checkRouterKey(key)
   const lists: Lists = { ...(await readLists(id, key)), chat: first }
   const chosen = applyPreset(base ?? (await current()), id, lists)
   await models.save(chosen)
@@ -142,7 +145,6 @@ export async function connectKey(
     const endpoint = slotEndpoint(chosen, slot)
     if (endpoint && !isLoopback(endpoint)) await models.setKey(slot, key)
   }
-  if (id === 'openrouter') await checkRouterKey()
   if (assistant) await turnOn()
 }
 

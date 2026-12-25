@@ -347,8 +347,8 @@ mod tests {
     fn the_digest_changes_with_any_event() {
         let one = json!({ "uid": "A", "title": "Lunch" });
         let two = json!({ "uid": "A", "title": "Lunch, moved" });
-        assert_eq!(digest(&[one.clone()]), digest(&[one.clone()]));
-        assert_ne!(digest(&[one.clone()]), digest(&[two]));
+        assert_eq!(digest(std::slice::from_ref(&one)), digest(std::slice::from_ref(&one)));
+        assert_ne!(digest(std::slice::from_ref(&one)), digest(&[two]));
         assert_ne!(digest(&[]), digest(&[one]));
         assert!(!digest(&[]).is_empty(), "an empty calendar sent is not one never sent");
     }

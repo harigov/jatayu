@@ -16,7 +16,8 @@
 //! finished (`jatayu-phone`'s `auth` module). Either way the provider's
 //! redirect reaches the loopback from the sheet's own browser, and the phone
 //! is brought back to the app when the wait ends. Closing the sheet on an
-//! iPhone ends the wait at once, as cancelled.
+//! iPhone ends the wait at once, as cancelled; the page then leaves a mail or
+//! calendar sign-in waiting for a pasted address, and ends OpenRouter's.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasher, Hasher};

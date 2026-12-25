@@ -36,9 +36,21 @@ is what was decided.
   out of for the moment. The page says which one is missing. A calendar whose
   id changed (a full sync of an account can do that) is found by its name and
   account, when only one answers to them.
-- **An account replaces the copy.** When mail and calendar are added for the
-  same address later, its calendars can be changed, so the phone's copy of the
-  same name is taken away as they arrive.
+- **An account replaces the copy, when it is surely the same.** When mail and
+  calendar are added for the same address later, its calendars can be changed,
+  so the phone's copy of the same name is taken away as they arrive. The phone's
+  account must be that address; where iOS gives no address, only iCloud and
+  Google are matched, by provider, and only when one copy has the name. Every
+  Exchange account's calendar is called "Calendar", so there the copy stays:
+  seeing events twice is better than losing somebody else's.
+- **One calendar refused does not stop the rest**, and the choice counts as
+  saved either way. What could not be sent is said, and tried again by every
+  sync.
+- **A backup of the phone's own vault brought back is sent everything again.**
+  It is the same vault in another folder (`copy` in `phone.json`), without what
+  came in since the backup, so the digests, the usage cursor and Health's
+  reading start over; what was turned on stays on. A computer's vault does not
+  say it was restored, so there a calendar is sent again when it next changes.
 - **What is chosen is only in `phone.json`**, with the phone's ids and the
   digests, never an event. A new pairing starts it over, since the person chose
   to send them to another computer. The list agrees with the vault's when

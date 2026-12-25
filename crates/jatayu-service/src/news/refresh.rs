@@ -712,13 +712,13 @@ async fn mend(
 
 /// Look for a gone feed on its own site: the page above where it was, then the
 /// front page. What is found is taken only if it goes by the source's name, or
-/// is that page's own by its address -- a section's page names the whole
-/// site's feed too, and one must not quietly become the other.
+/// is the one feed under that page -- a section's page names the whole site's
+/// feed too, and one must not quietly become the other.
 async fn find_moved(url: &str, title: &str) -> Option<String> {
-    // An address with a password in it is a secret the person was given, and
-    // theirs to replace.
+    // A secret the person was given is theirs to replace: the site's public
+    // feed of the same name is not what they had.
     let address = reqwest::Url::parse(url.trim()).ok()?;
-    if !address.username().is_empty() || address.password().is_some() {
+    if discover::is_private(&address) {
         return None;
     }
     let elsewhere = |found: &[FoundFeed]| -> Vec<FoundFeed> {
@@ -726,7 +726,10 @@ async fn find_moved(url: &str, title: &str) -> Option<String> {
     };
     if let Some(parent) = discover::parent_page(url) {
         let found = elsewhere(&fetch::advertised_at(&parent).await);
-        let its_own = || found.iter().find(|feed| feed.url.starts_with(&parent));
+        let its_own = || {
+            let mut under = found.iter().filter(|feed| feed.url.starts_with(&parent));
+            under.next().filter(|_| under.next().is_none())
+        };
         if let Some(feed) = named(&found, title).or_else(its_own) {
             return Some(feed.url.clone());
         }

@@ -174,8 +174,8 @@
           keyNote={routerKeyed
             ? 'Saves now. It replaces the OpenRouter key you have.'
             : 'Saves now. Models OpenRouter can run will send what you ask to it.'}
-          onsignin={(finish) => connectBy(finish)}
-          onkey={(key) => connectBy(() => connectRouterKey(key))}
+          onsignin={(finish: () => Promise<unknown>) => connectBy(finish)}
+          onkey={(key: string) => connectBy(() => connectRouterKey(key))}
         />
       </div>
     {/if}

@@ -141,6 +141,10 @@ pub(crate) struct PhoneConfig {
     /// over. A vault this phone keeps itself is `here:` and the vault's own
     /// id. See [`PhoneConfig::adopt_server`].
     pub server: String,
+    /// Of a vault this phone keeps itself, the name of the folder it is in; a
+    /// backup brought back is the same vault in another folder. Empty for a
+    /// computer's. See [`PhoneConfig::adopt_copy`].
+    pub copy: String,
     /// What became of each feature's last sync.
     pub last: Last,
     /// This phone's notifications: whether they are on, and what the
@@ -259,6 +263,33 @@ impl PhoneConfig {
         true
     }
 
+    /// Note which copy of this phone's own vault is open. Answers true when
+    /// it is another than last time: a backup brought back holds only what
+    /// the vault held that day, while the cursors here say what a later copy
+    /// took. So everything is read and sent from the start again. What was
+    /// turned on stays on, since it is the same person's same vault. An empty
+    /// name, a computer's vault or one closed just now, says nothing.
+    pub(crate) fn adopt_copy(&mut self, copy: &str) -> bool {
+        if copy.is_empty() {
+            return false;
+        }
+        let another = !self.copy.is_empty() && self.copy != copy;
+        self.copy = copy.to_string();
+        if another {
+            self.usage_cursor_ms = 0;
+            self.usage_open_from_ms = None;
+            // Bound again by the next sync, which starts the native side's
+            // reading over with it.
+            self.health_source = None;
+            self.health_heard_at = None;
+            self.health_paused = false;
+            for calendar in &mut self.calendars.chosen {
+                calendar.sent.clear();
+            }
+        }
+        another
+    }
+
     /// The name this phone's usage is filed under: the one typed in the
     /// settings, or else `default`'s (the phone's own name, asked only when
     /// needed, since on Android it means running `getprop`).
@@ -375,6 +406,7 @@ mod tests {
                 "disconnected": false,
                 "keyboardOff": false,
                 "server": "",
+                "copy": "",
                 "last": { "usage": outcome, "guard": outcome, "health": outcome },
                 "notify": {
                     "on": true,
@@ -390,6 +422,33 @@ mod tests {
                 "calendars": { "chosen": [], "last": outcome },
             })
         );
+    }
+
+    #[test]
+    fn a_backup_brought_back_is_sent_everything_again_and_keeps_what_was_on() {
+        let sent = Chosen { remote_id: "A".into(), sent: "d1".into(), ..Default::default() };
+        let mut config = PhoneConfig {
+            usage: true,
+            health: true,
+            usage_cursor_ms: 5,
+            usage_open_from_ms: Some(4),
+            health_source: Some("hsrc_1".into()),
+            server: "here:v".into(),
+            ..Default::default()
+        };
+        config.calendars.chosen = vec![sent];
+        let before = config.clone();
+        assert!(!config.adopt_copy("vault"), "the first name seen is no change");
+        assert!(!config.adopt_copy("vault"));
+        assert!(!config.adopt_copy(""), "a vault closed just now is not another copy");
+        assert_eq!(config, PhoneConfig { copy: "vault".into(), ..before });
+
+        assert!(config.adopt_copy("2026-12-24"));
+        assert!(config.usage && config.health);
+        assert_eq!((config.usage_cursor_ms, config.usage_open_from_ms), (0, None));
+        assert_eq!(config.health_source, None);
+        assert_eq!(config.calendars.chosen.len(), 1);
+        assert!(config.calendars.chosen[0].sent.is_empty());
     }
 
     #[test]
