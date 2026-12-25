@@ -19,19 +19,24 @@
 //! without guests changes only the person's own calendar and runs at once,
 //! the way archiving a message does.
 //!
-//! None of these four can be proposed while drafting: an event on Google is
-//! not a record this vault holds, so there is nothing for a proposal to save
-//! when it is accepted. A dream that wants to suggest time uses
-//! `create_time_block`, which can.
+//! None of these can be *proposed* while drafting: an event on Google is not
+//! a record this vault holds, so there is nothing for a proposal to save when
+//! it is accepted. A run working unasked makes and moves events itself, as it
+//! does time blocks, when nobody else is in them -- see [`creates_directly`]
+//! and [`moves_directly`] -- and the person is told, with a way to undo it.
+//! Anything else about an event is a conversation with them.
 
 use serde_json::{Value, json};
 
+use super::tasks::{direct_moves_left, long_day, only_args};
 use super::{
-    Args, CalendarWriter, Hears, Keeps, Recoverable, Tool, ToolContext, day, flag, list, one_line,
-    one_of, schema, text,
+    Args, CalendarWriter, Hears, Keeps, Recoverable, Tool, ToolContext, WHY_ARG, day, flag, list,
+    log_change, log_draft, one_line, one_of, schema, text,
 };
+use jatayu_core::agent::changes::{ChangeArea, ChangeDraft, EventChange, RecordRef};
 use jatayu_core::calendar::{
-    Attendee, Calendar, CalendarAccess, CalendarOrigin, EditableEvent, EventDraft, EventScope,
+    Attendee, Calendar, CalendarAccess, CalendarOrigin, EditableEvent, Event, EventDraft,
+    EventScope,
 };
 use jatayu_core::error::{Error, Result};
 use jatayu_core::id::{CalendarId, EventId};
@@ -61,6 +66,7 @@ pub(super) static TOOLS: &[Tool] = &[
     },
     Tool {
         outward_when: Some(invites_anybody),
+        direct_when: Some(creates_directly),
         keeps: Some(Keeps::No),
         ..tool!(
             "create_event",
@@ -105,14 +111,18 @@ pub(super) static TOOLS: &[Tool] = &[
              event, use this rather than create_time_block, which is for time set aside for \
              a task. On this computer it becomes their own planned time; on an account's \
              calendar it is created on that account's server, with any guests invited by it. \
-             Give `repeat` for a recurring event. A call with attendees is confirmed with the \
-             person first.",
+             Give `repeat` for a recurring event. Without attendees it is made at once: do \
+             not ask first, say afterwards what is on the calendar and when. A call with \
+             attendees is confirmed with the person first. While you are working unasked, a \
+             one-off event still to come with nobody else in it is made at once, at most 12 \
+             such changes in one run, and can be undone: give `why` in a sentence.",
             run_create_event,
             Some(describe_create_event)
         )
     },
     Tool {
         outward_when: Some(notifies_anybody),
+        direct_when: Some(moves_directly),
         keeps: Some(Keeps::No),
         ..tool!(
             "update_event",
@@ -157,10 +167,15 @@ pub(super) static TOOLS: &[Tool] = &[
             ),
             "Change an event on an account's calendar: its title, time, description, \
              location, guests or how it repeats. Only names what changes; everything left out \
-             stays as it is. Only events the person organised can be changed. A change to an \
-             event with guests is confirmed with the person first. The event_id is from \
-             list_events on an account calendar; time planned on this computer is a time \
-             block with its own id, so use update_time_block for that.",
+             stays as it is. Only events the person organised can be changed. An event with \
+             nobody else in it is changed at once: do not ask first, say afterwards when it \
+             is now. To reschedule, use this, never delete_event and create_event. A change to \
+             an event with guests is confirmed with the person first. While you are working \
+             unasked, moving a one-off event with nobody else in it to another time still to \
+             come is done at once and can be undone: give `why` in a sentence, and change \
+             nothing else in the call. The event_id is from list_events on an account \
+             calendar; time planned on this computer is a time block with its own id, so use \
+             update_time_block for that.",
             run_update_event,
             Some(describe_update_event)
         )
@@ -593,6 +608,48 @@ fn invites_anybody(_ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
     !args.strings("attendees").is_empty()
 }
 
+/// [`Tool::direct_when`] for `create_event`: a one-off the person is alone
+/// in, still to come, on a calendar that takes events, while the run has
+/// changes left ([`super::tasks::MAX_DIRECT_MOVES`]). A repeating one would
+/// fill weeks nobody has looked at, so it is theirs to ask for.
+fn creates_directly(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
+    !invites_anybody(ctx, args)
+        && draft_from_args(ctx, args).is_ok_and(|(draft, _)| {
+            draft.recurrence.is_none() && draft.start >= ctx.now().timestamp()
+        })
+        && direct_moves_left(ctx)
+}
+
+/// Record an event the run made or moved, so it can be read and undone; see
+/// [`log_draft`], which keeps nothing for a call made in a conversation.
+fn log_event(
+    ctx: &ToolContext<'_>,
+    args: &Args<'_>,
+    summary: String,
+    event: EventChange,
+) -> Result<()> {
+    let draft = ChangeDraft {
+        tool: args.tool().to_string(),
+        area: ChangeArea::Schedule,
+        summary,
+        why: String::new(),
+        before: Vec::new(),
+        created: Vec::new(),
+        event: Some(event),
+    };
+    log_draft(ctx, args, draft).map(|_| ())
+}
+
+/// "Thursday 26 November at 07:00", or the day alone for a whole-day event.
+fn long_when(ctx: &ToolContext<'_>, start: jiff::Timestamp, all_day: bool) -> String {
+    let start = start.to_zoned(ctx.zone());
+    if all_day {
+        long_day(start.date())
+    } else {
+        format!("{} at {}", long_day(start.date()), start.strftime("%H:%M"))
+    }
+}
+
 /// The card a `create_event` with guests is confirmed on: everything the
 /// invitation will tell them -- title, when, where, and the description in
 /// full on the lines below, since an invitation carries it to every guest
@@ -660,6 +717,18 @@ fn run_create_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                     vec![block.clone()]
                 }
             };
+            log_change(
+                ctx,
+                args,
+                ChangeArea::Schedule,
+                format!(
+                    "Added \u{201c}{}\u{201d} on {}",
+                    one_line(&draft.title),
+                    long_when(ctx, draft.start, draft.all_day)
+                ),
+                Vec::new(),
+                written.iter().map(|b| RecordRef::Block(b.id)).collect(),
+            )?;
             Ok(json!({
                 "ok": true,
                 "action": "created",
@@ -677,6 +746,27 @@ fn run_create_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                 require_send(ctx, calendar.id, "create_event")?;
             }
             let created = writer(ctx)?.create(calendar.id, &draft)?;
+            log_event(
+                ctx,
+                args,
+                format!(
+                    "Added \u{201c}{}\u{201d} to {} on {}",
+                    one_line(&draft.title),
+                    calendar.name,
+                    long_when(ctx, draft.start, draft.all_day)
+                ),
+                EventChange {
+                    calendar_id: calendar.id,
+                    event_id: created.as_ref().map(|e| e.id),
+                    before: None,
+                    after: draft.clone(),
+                    scope: if draft.recurrence.is_some() {
+                        EventScope::Series
+                    } else {
+                        EventScope::Occurrence
+                    },
+                },
+            )?;
             Ok(json!({
                 "ok": true,
                 "action": "created",
@@ -710,6 +800,48 @@ fn notifies_anybody(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
     !args.strings("add_attendees").is_empty()
         || !args.strings("remove_attendees").is_empty()
         || has_guests(ctx, args)
+}
+
+/// [`Tool::direct_when`] for `update_event`: the person's own one-off event,
+/// with nobody else in it, moved to a time still to come, and nothing more.
+/// One already over is history. Whether it repeats is only sure once its
+/// server is asked, so [`run_update_event`] checks that again.
+fn moves_directly(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
+    let times = ["date", "start_time", "end_time"];
+    let mut allowed = vec!["event_id", "scope", WHY_ARG];
+    allowed.extend_from_slice(&times);
+    if !only_args(args, &allowed) || !times.iter().any(|k| args.has_key(k)) {
+        return false;
+    }
+    let Some(event) = event_id(args).ok().and_then(|id| ctx.vault.event(id).ok()) else {
+        return false;
+    };
+    alone_in(&event)
+        && event.series.is_none()
+        && event.own != Some(false)
+        && event.end >= ctx.now().timestamp()
+        && direct_moves_left(ctx)
+}
+
+/// The id a changed event has now: iCloud's are known by when they start, so
+/// one that was moved is a new record there. The one it had, when it kept it
+/// or has not been synced back yet.
+fn id_now(
+    ctx: &ToolContext<'_>,
+    was: EventId,
+    calendar: CalendarId,
+    draft: &EventDraft,
+) -> EventId {
+    if ctx.vault.event(was).is_ok() {
+        return was;
+    }
+    let found = ctx.vault.event_written(calendar, draft);
+    found.ok().flatten().map_or(was, |e| e.id)
+}
+
+/// Whether nobody but the person is in `event`, as it is stored here.
+fn alone_in(event: &Event) -> bool {
+    event.attendees.is_empty() && event.guests.is_empty()
 }
 
 /// Deleting an event with guests sends each of them a cancellation.
@@ -888,27 +1020,53 @@ fn can_be_put_back(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
 fn describe_update_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
     let id = event_id(args).ok()?;
     let event = ctx.vault.event(id).ok()?;
-    update_event_card(&event.title, event.local_date, &event.attendees, &event.description, args)
+    let from = short_when(ctx, event.start, event.all_day);
+    update_event_card(&event.title, &from, &event.attendees, &event.description, args)
+}
+
+/// "Fri 20 Nov, 14:00", as [`when`] writes a day, in the person's zone.
+fn short_when(ctx: &ToolContext<'_>, start: jiff::Timestamp, all_day: bool) -> String {
+    let start = start.to_zoned(ctx.zone());
+    let day = start.strftime("%a %-d %b").to_string();
+    if all_day { day } else { format!("{day}, {}", start.strftime("%H:%M")) }
+}
+
+/// The new day and times an `update_event` names, in words: "to Fri 20 Nov,
+/// 16:00\u{2013}17:00". Only what the call says, since the rest is read off the
+/// event when it runs. `None` when it moves nothing.
+fn moved_to(args: &Args<'_>) -> Option<String> {
+    let day = args.opt_date("date").ok()?.map(|d| d.strftime("%a %-d %b").to_string());
+    let (start, end) = (args.opt_str("start_time"), args.opt_str("end_time"));
+    let time = match (start.map(str::trim), end.map(str::trim)) {
+        (Some(start), Some(end)) => Some(format!("{start}\u{2013}{end}")),
+        (Some(start), None) => Some(start.to_string()),
+        (None, Some(end)) => Some(format!("end at {end}")),
+        (None, None) => None,
+    };
+    match (day, time) {
+        (None, None) => None,
+        (Some(day), None) => Some(format!("move it to {day}")),
+        (None, Some(time)) if time.starts_with("end") => Some(format!("make it {time}")),
+        (None, Some(time)) => Some(format!("move it to {time}")),
+        (Some(day), Some(time)) => Some(format!("move it to {day}, {time}")),
+    }
 }
 
 /// `description` is the event's own, as it stands: a guest being invited is
 /// sent it, so with nothing new in its place it goes on the card instead.
 fn update_event_card(
     title: &str,
-    date: jiff::civil::Date,
+    from: &str,
     guests: &[String],
     description_now: &str,
     args: &Args<'_>,
 ) -> Option<String> {
     // Read as `apply_update` reads them, so the card says what will be sent.
     let new_text = |key: &str| args.opt_str(key).unwrap_or_default().trim().to_string();
-    let mut parts = Vec::new();
+    let mut parts: Vec<String> = moved_to(args).into_iter().collect();
     let mut description = None;
     for (key, label) in [
         ("title", "rename it"),
-        ("date", "move it"),
-        ("start_time", "change its time"),
-        ("end_time", "change its time"),
         ("description", "change its description"),
         ("location", "change its location"),
         ("repeat", "change how it repeats"),
@@ -954,7 +1112,7 @@ fn update_event_card(
         EventScope::Occurrence => "",
     };
     let changes = if parts.is_empty() { "change it".to_string() } else { parts.join(", ") };
-    let mut out = format!("\u{201c}{}\u{201d} on {date}{scope}: {changes}", one_line(title));
+    let mut out = format!("\u{201c}{}\u{201d}, {from}{scope}: {changes}", one_line(title));
     if !guests.is_empty() {
         out.push_str(&format!(". Its guests are told: {}", guests.join(", ")));
     }
@@ -980,6 +1138,18 @@ fn run_update_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                 .into(),
         ));
     }
+    if ctx.drafting.is_some() {
+        if editable.recurring {
+            return Err(Error::Invalid(
+                "this event repeats, and while nobody is watching only a one-off is moved. \
+                 Leave it, or ask them."
+                    .into(),
+            ));
+        }
+        if draft.start < ctx.now().timestamp() {
+            return Err(args.bad("that time has passed: move it to one still to come"));
+        }
+    }
     // An invitation, a change to a guest list and a change an invited guest is
     // told of all go out by the server in the person's name.
     if notifies_anybody(ctx, args)
@@ -988,6 +1158,25 @@ fn run_update_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         require_send(ctx, event.calendar_id, "update_event")?;
     }
     writer(ctx)?.update(id, &draft, scope)?;
+    let was = &editable.draft;
+    let title = one_line(&draft.title);
+    let summary = if was.start == draft.start && was.end == draft.end {
+        format!("Changed \u{201c}{title}\u{201d}")
+    } else {
+        format!(
+            "Moved \u{201c}{title}\u{201d} from {} to {}",
+            long_when(ctx, was.start, was.all_day),
+            long_when(ctx, draft.start, draft.all_day)
+        )
+    };
+    let change = EventChange {
+        calendar_id: editable.calendar_id,
+        event_id: Some(id_now(ctx, id, editable.calendar_id, &draft)),
+        before: Some(editable.draft.clone()),
+        after: draft.clone(),
+        scope,
+    };
+    log_event(ctx, args, summary, change)?;
     Ok(json!({
         "ok": true,
         "action": "updated",
@@ -1010,7 +1199,8 @@ fn describe_delete_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<Strin
         EventScope::Series => " and every other occurrence of it",
         EventScope::Occurrence => "",
     };
-    let mut out = format!("\u{201c}{}\u{201d} on {}{scope}", event.title, event.local_date);
+    let at = short_when(ctx, event.start, event.all_day);
+    let mut out = format!("\u{201c}{}\u{201d}, {at}{scope}", one_line(&event.title));
     if !event.attendees.is_empty() {
         out.push_str(&format!(", sending a cancellation to {}", event.attendees.join(", ")));
     }
@@ -1082,7 +1272,7 @@ mod tests {
 
     #[test]
     fn the_update_event_card_names_the_new_words_and_carries_the_new_description() {
-        let date = jiff::civil::date(2026, 10, 7);
+        let from = "Wed 7 Oct, 09:00";
         let guests = ["sam@example.com".to_string()];
         let value = json!({
             "event_id": "ignored here",
@@ -1090,7 +1280,7 @@ mod tests {
             "location": "Room 5",
             "description": NOTES,
         });
-        let card = update_event_card("Sync", date, &guests, "", &Args::new("update_event", &value))
+        let card = update_event_card("Sync", from, &guests, "", &Args::new("update_event", &value))
             .unwrap();
         let (head, below) = card.split_once("\n\n").expect("the description goes below");
         assert!(head.contains("rename it to \u{201c}Budget sync\u{201d}"), "{head}");
@@ -1100,25 +1290,44 @@ mod tests {
         assert_eq!(below, NOTES);
 
         let value = json!({ "event_id": "ignored here", "description": "" });
-        let card = update_event_card("Sync", date, &guests, "", &Args::new("update_event", &value))
+        let card = update_event_card("Sync", from, &guests, "", &Args::new("update_event", &value))
             .unwrap();
         assert!(card.contains("clear its description"), "{card}");
         assert!(!card.contains('\n'), "{card}");
 
         // An empty title is not applied, so it is not promised either.
         let value = json!({ "event_id": "ignored here", "title": " " });
-        let card = update_event_card("Sync", date, &guests, "", &Args::new("update_event", &value))
+        let card = update_event_card("Sync", from, &guests, "", &Args::new("update_event", &value))
             .unwrap();
         assert!(!card.contains("rename"), "{card}");
     }
 
+    /// Moving something with guests is confirmed on the days and times
+    /// themselves, not on "change its time".
+    #[test]
+    fn the_update_event_card_says_when_it_was_and_when_it_will_be() {
+        let guests = ["sam@example.com".to_string()];
+        let card = |value: Value| {
+            let args = Args::new("update_event", &value);
+            update_event_card("Sync", "Wed 7 Oct, 09:00", &guests, "", &args).unwrap()
+        };
+        let both = card(json!({
+            "event_id": "x", "date": "2026-10-09", "start_time": "14:00", "end_time": "15:00",
+        }));
+        assert!(both.starts_with("\u{201c}Sync\u{201d}, Wed 7 Oct, 09:00"), "{both}");
+        assert!(both.contains("move it to Fri 9 Oct, 14:00\u{2013}15:00"), "{both}");
+        assert!(card(json!({ "event_id": "x", "date": "2026-10-09" })).contains("to Fri 9 Oct"));
+        assert!(card(json!({ "event_id": "x", "end_time": "11:00" })).contains("end at 11:00"));
+        assert!(!card(json!({ "event_id": "x", "location": "Room 5" })).contains("move it"));
+    }
+
     #[test]
     fn inviting_somebody_shows_the_description_they_will_be_sent() {
-        let date = jiff::civil::date(2026, 10, 7);
+        let from = "Wed 7 Oct, 09:00";
         let value = json!({ "event_id": "x", "add_attendees": ["new@example.com"] });
         let card = update_event_card(
             "Sync",
-            date,
+            from,
             &[],
             "The door code is 9876.",
             &Args::new("update_event", &value),

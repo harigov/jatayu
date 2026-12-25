@@ -49,10 +49,10 @@ pub(crate) struct WakeChoice {
 }
 
 /// The wake wanted is the earlier of the local vault's next wake and one hour
-/// from now when the phone has something of its own to send, Health or a
-/// calendar. Wakes for that alone never ask for the overnight processing task
-/// (it needs power, so the phone is locked and neither can be read). With
-/// neither wanted, cancel.
+/// from now when the phone has something of its own to send: Health, a
+/// calendar or the contacts. Wakes for that alone never ask for the overnight
+/// processing task (it needs power, so the phone is locked and none of them can
+/// be read). With nothing wanted, cancel.
 pub(crate) fn reschedule(
     local_active: bool,
     local_at: Option<i64>,

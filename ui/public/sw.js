@@ -33,6 +33,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim())
 })
 
+/** Where a tap goes when there is nothing better: the recent notifications
+ *  (`RECENT` in the page's `open-address.ts`), so no tap opens the app on
+ *  nothing. */
+const RECENT = '/?settings=activity&part=recent'
+
 /** What a push says (`jatayu_service::push::Payload`). */
 function readPush(event) {
   try {
@@ -43,7 +48,12 @@ function readPush(event) {
 }
 
 self.addEventListener('push', (event) => {
-  const push = readPush(event) || { kind: 'notice', title: 'Jatayu', tag: 'jatayu', url: '/' }
+  const push = readPush(event) || {
+    kind: 'notice',
+    title: 'Something from Jatayu',
+    tag: 'jatayu',
+    url: RECENT,
+  }
   const call = push.kind === 'call'
   const options = {
     body: push.body || undefined,
@@ -57,7 +67,7 @@ self.addEventListener('push', (event) => {
     vibrate: call ? [400, 200, 400, 200, 400, 200, 400] : undefined,
     data: {
       kind: push.kind,
-      url: push.url || '/',
+      url: push.url || RECENT,
       call: push.call || null,
       token: push.token || null,
       conversation: push.conversation || null,
@@ -70,7 +80,9 @@ self.addEventListener('push', (event) => {
         ]
       : [],
   }
-  event.waitUntil(self.registration.showNotification(push.title || 'Jatayu', options))
+  event.waitUntil(
+    self.registration.showNotification(push.title || 'Something from Jatayu', options),
+  )
 })
 
 /** Tell the server about a call, proved by its token. */
@@ -94,7 +106,7 @@ function addressFor(data, action) {
   if (data.url && data.url !== '/') return data.url
   if (data.conversation) return `/?conversation=${encodeURIComponent(data.conversation)}`
   if (data.notice) return `/?notice=${encodeURIComponent(data.notice)}`
-  return '/'
+  return RECENT
 }
 
 self.addEventListener('notificationclick', (event) => {

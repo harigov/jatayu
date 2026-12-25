@@ -27,6 +27,7 @@ impl WindowSink {
                     &notice.title,
                     &body,
                     notice.private,
+                    notice.opens.as_deref(),
                 )
                 .await;
             });

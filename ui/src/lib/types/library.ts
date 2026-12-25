@@ -348,3 +348,51 @@ export interface AddedItem {
   item: Item
   lookedUp: boolean
 }
+
+// ── The contacts on a phone ──────────────────────────────────────────────
+//
+// Mirrors `jatayu_core::phonebook`. The phone shell sends these to
+// `record_phone_contacts`; the interface never builds one. See
+// docs/plans/phone-contacts.md.
+
+/** One person as the phone's address book has them. */
+export interface PhoneContact {
+  /** `CNContact.identifier` on an iPhone, the lookup key on Android. */
+  id: string
+  /** The whole name, as the phone shows it. Never empty. */
+  name: string
+  nicknames: string[]
+  emails: string[]
+  phones: string[]
+  company: string
+  /** One address, its lines separated by newlines. */
+  address: string
+  url: string
+  /** `1984-03-09`, or `03-09` with no year. */
+  birthday: string | null
+  dates: PhoneDate[]
+}
+
+/** A date the phone keeps for somebody, such as an anniversary. */
+export interface PhoneDate {
+  label: string
+  /** The same two forms as a birthday. */
+  date: string
+}
+
+/** What `record_phone_contacts` did with one call's worth. */
+export interface PhoneContactsReport {
+  added: number
+  updated: number
+  unchanged: number
+  skipped: number
+  /** How often the cards nobody touched have been taken away: when it moves,
+   *  every phone sends its contacts again. */
+  cleared: number
+}
+
+/** What `remove_phone_contacts` did. */
+export interface RemovedContacts {
+  /** The cards taken off the shelf: the ones nobody had touched. */
+  removed: number
+}

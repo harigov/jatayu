@@ -107,6 +107,12 @@ pub struct ThreadRef {
     pub id: ThreadId,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageRef {
+    pub id: MailMessageId,
+}
+
 /// One part of a message, named the way `mail::view::part` addresses it --
 /// see [`attachments_for`] for how `index`/`content_id` line up with what
 /// `partUrl(messageId, identifier)` on the interface side actually fetches.
@@ -2504,6 +2510,17 @@ async fn preview_attachment(
     .await
 }
 
+/// The conversation a message is in: a notice about new mail names the
+/// message, and the interface opens conversations.
+async fn thread_of_message(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: MessageRef,
+) -> CommandResult<ThreadId> {
+    let vault = svc.require()?;
+    blocking(move || Ok(vault.mail_message(args.id)?.thread_id)).await
+}
+
 async fn get_thread(svc: Arc<Service>, _ctx: Ctx, args: ThreadRef) -> CommandResult<ThreadDetail> {
     let vault = svc.require()?;
     blocking(move || {
@@ -2812,6 +2829,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: ThreadRef, returns: "ThreadDetail",
         signature: &[("id", "ThreadId", true)],
         run: get_thread,
+    },
+    command! {
+        name: "thread_of_message", scope: Mail, effect: Read,
+        args: MessageRef, returns: "ThreadId",
+        signature: &[("id", "MailMessageId", true)],
+        run: thread_of_message,
     },
     command! {
         name: "fetch_attachment", scope: Mail, effect: Write,

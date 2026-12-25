@@ -98,8 +98,8 @@ pub(super) static TOOLS: &[Tool] = &[
              Give exactly one of task_id, project_id or label to say what the time is for. \
              For an appointment \
              or a meeting -- anything the person calls an event -- use create_event instead, \
-             which puts it on their default calendar. While you are working unasked, \
-             a block set aside for later is made at once and can be undone: give `why` in a \
+             which puts it on their default calendar. Do not ask before setting time aside: \
+             do it, and say afterwards when it is. While you are working unasked, a block set aside for later is made at once and can be undone: give `why` in a \
              sentence. Recording time already spent, or more than 12 such changes in one run, \
              is proposed for them to accept instead.",
             run_create_block,
@@ -131,7 +131,8 @@ pub(super) static TOOLS: &[Tool] = &[
             "Move a block of time to a new day or time, or change what it is for -- the one call \
              instead of deleting it and creating another. Every field but block_id is optional \
              and anything left out stays as it is; give exactly one of task_id, project_id or \
-             label if you are changing what the time is for. While you are working unasked, \
+             label if you are changing what the time is for. Do not ask before moving one: do \
+             it, and say afterwards when it is now. While you are working unasked, \
              moving a planned block to another day or time, and nothing else about it, is done \
              at once and can be undone: give `why` in a sentence. Anything more, or more than \
              12 such changes in one run, is proposed for them to accept instead.",
@@ -149,7 +150,7 @@ pub(super) static TOOLS: &[Tool] = &[
             Tasks,
             schema(vec![("block_id", text("Id from list_time_blocks."))], &["block_id"]),
             "Delete a block of time. It goes to Recently deleted, where the person can put \
-             it back.",
+             it back. To move one, use update_time_block, never this.",
             run_delete_block,
             Some(describe_delete_time_block),
             Some(build_delete_time_block)

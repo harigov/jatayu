@@ -694,6 +694,9 @@ async fn list_changes(
 /// Put back what one change did. All or nothing: refused, naming the
 /// record, when anything it touched has changed since.
 ///
+/// An event is put back on its own calendar, by the service: see
+/// [`crate::accountcal::undo`].
+///
 /// The command's own row announces the change record; the records it put
 /// back are announced here, family by family, so an open task list or
 /// Memory view redraws without knowing undo exists.
@@ -703,13 +706,15 @@ async fn undo_change(
     args: ChangeRef,
 ) -> CommandResult<AppliedChange> {
     let events = svc.events();
-    let change = svc.on_vault(move |vault| vault.undo_change(args.id)).await?;
+    let found = svc.on_vault(move |vault| vault.change(args.id)).await?;
+    let change = if found.touches_events() {
+        crate::accountcal::undo::undo_event_change(&svc, found).await?
+    } else {
+        svc.on_vault(move |vault| vault.undo_change(args.id)).await?
+    };
     let mut touched: Vec<(Kind, String)> = Vec::new();
-    for before in &change.before {
-        touched.push(kind_of(&before.record()));
-    }
-    for created in &change.created {
-        touched.push(kind_of(created));
+    for record in change.records() {
+        touched.push(kind_of(&record));
     }
     let mut kinds: Vec<Kind> = touched.iter().map(|(k, _)| *k).collect();
     kinds.sort_by_key(|k| format!("{k:?}"));
@@ -736,6 +741,7 @@ fn kind_of(record: &RecordRef) -> (Kind, String) {
         RecordRef::Block(id) => (Kind::Block, id.to_string()),
         RecordRef::Note(id) => (Kind::Note, id.to_string()),
         RecordRef::Goal(id) => (Kind::Goal, id.to_string()),
+        RecordRef::Event(id) => (Kind::Event, id.to_string()),
     }
 }
 

@@ -14,7 +14,6 @@ use jatayu_core::error::{Error, Result};
 use jatayu_core::filing::{FilingMark, FilingOutcome};
 use jatayu_core::health::Activity;
 use jatayu_core::id::{ProjectId, TaskId};
-use jatayu_core::plan::Attention;
 use jatayu_core::proposal::{About, AboutKind, Payload, ProposalKind, ProposedRecord};
 use jatayu_core::recurrence::{Frequency, Recurrence, Weekday};
 use jatayu_core::store::tasks::{ParentScope, ProjectScope, TaskQuery};
@@ -154,35 +153,34 @@ fn assigned_to_assistant(args: &Args<'_>) -> bool {
         == Some(Assignee::Assistant)
 }
 
-/// Whether the call gives a task a reminder.
-fn sets_a_reminder(args: &Args<'_>) -> bool {
-    args.opt_str("remind_time").is_some_and(|t| !t.trim().is_empty())
-}
-
 /// A new task keeps what a stranger may have written when it is the
-/// assistant's to do, or comes with a reminder: either steers what runs
-/// later, with the task's words as the instructions. Mirrors the arms the
-/// chat gate used to hold itself.
+/// assistant's to do: the task's words are the instructions of a run that has
+/// every tool. Mirrors the arm the chat gate used to hold itself.
+///
+/// Not when it only comes with a reminder. That used to ask too, and since
+/// reading the calendar counts as hearing strangers -- an invitation is
+/// whoever sent it's -- it put a card in front of nearly every "remind me
+/// before my three o'clock". A reminder on the person's own task starts
+/// nothing: it shows them that task's title at the time, and the task is in
+/// their list to change. See `docs/plans/doing-not-asking.md`.
 fn create_task_keeps(_ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
-    assigned_to_assistant(args) || sets_a_reminder(args)
+    assigned_to_assistant(args)
 }
 
-/// A changed task keeps in the same two cases, and also when its title or
-/// notes are rewritten on a task that is already the assistant's. Not a
-/// change of status: closing its own task is how a job reports that it is
-/// done, and says nothing a stranger wrote.
+/// A changed task keeps when it is handed to the assistant, and when its
+/// title or notes are rewritten on one that is already the assistant's.
+///
+/// Not a change of status: closing its own task is how a job reports that it
+/// is done, and says nothing a stranger wrote. Nor a change of when: the
+/// words the person agreed to are the words it will act on, sooner or later.
 fn update_task_keeps(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
-    if assigned_to_assistant(args) || sets_a_reminder(args) {
-        return true;
-    }
-    let said = |key: &str| args.opt_str(key).is_some_and(|t| !t.trim().is_empty());
-    if !said("title") && !said("notes") {
-        return false;
-    }
-    args.opt_str("task_id")
+    let already = args
+        .opt_str("task_id")
         .and_then(|id| id.parse::<TaskId>().ok())
         .and_then(|id| ctx.vault.task(id).ok())
-        .is_some_and(|task| task.assignee == Assignee::Assistant)
+        .is_some_and(|task| task.assignee == Assignee::Assistant);
+    let said = |key: &str| args.opt_str(key).is_some_and(|t| !t.trim().is_empty());
+    if already { said("title") || said("notes") } else { assigned_to_assistant(args) }
 }
 
 /// Where a task's words came from, when it was not the person: `"mail"` for
@@ -517,13 +515,14 @@ pub(super) static TOOLS: &[Tool] = &[
              and how a reminder is snoozed: give remind_time for when to send it again. A \
              time_sensitive task cannot be rescheduled: its due date and time are fixed unless \
              the person says the deadline itself changed (deadline_changed). Never \
-             delete a task to mark it finished. While you are working unasked, changing only \
-             when the person's own task is due, starts or reminds them is done at once, and \
-             can be undone: give `why` in a sentence. Anything else in the same call, \
-             or more than 12 such moves in one run, is proposed for them to accept instead. \
-             A task pinned to its time, a time-sensitive task, a session of a Quiet goal, or \
-             a plan session whose goal is not on Push is never moved on its own. repeat may \
-             only be set in a conversation with them.",
+             delete a task to mark it finished. In a conversation, rescheduling one is done at \
+             once: do not ask first, say afterwards when it is now. While you are working \
+             unasked, changing only when the person's own task is due, starts or reminds them \
+             is done at once too, and can be undone: give `why` in a sentence. Anything else \
+             in the same call, or more than 12 such moves in one run, is proposed for them to \
+             accept instead. A task pinned to its time, a time-sensitive task and a session of \
+             a Quiet goal are never moved on their own. repeat may only be set in a \
+             conversation with them.",
             run_update_task,
             None,
             Some(build_update_task)
@@ -1408,8 +1407,9 @@ pub(super) fn direct_moves_left(ctx: &ToolContext<'_>) -> bool {
 }
 
 /// Whether the assistant may move `task`'s time on its own: not pinned to its
-/// time, not time-sensitive, and not a session the goal's attention dial
-/// keeps it from moving. A plan session moves directly only on Push.
+/// time, not time-sensitive, and not a session of a goal the person keeps to
+/// themselves. A plan session is one the assistant wrote, so on Nudge as on
+/// Push it is the assistant's to put on a better day.
 pub(super) fn task_may_move_directly(ctx: &ToolContext<'_>, task: &Task) -> bool {
     if task.pins.time || task.time_sensitive {
         return false;
@@ -1417,9 +1417,6 @@ pub(super) fn task_may_move_directly(ctx: &ToolContext<'_>, task: &Task) -> bool
     if let Some(session) = &task.session {
         let Ok(goal) = ctx.vault.goal(session.goal_id) else { return false };
         if goal.attention.is_quiet() {
-            return false;
-        }
-        if task.origin == TaskOrigin::Plan && goal.attention != Attention::Push {
             return false;
         }
     }
@@ -1811,7 +1808,7 @@ mod tests {
     }
 
     #[test]
-    fn a_task_keeps_when_it_is_the_assistants_or_has_a_reminder() {
+    fn a_new_task_keeps_when_it_is_the_assistants_and_a_reminder_does_not() {
         let (_dir, vault) = vault();
         let ctx = ToolContext::new(&vault, Date::constant(2026, 12, 1), "UTC");
         let call = |tool: &'static str, value: Value| {
@@ -1820,8 +1817,8 @@ mod tests {
         };
         assert_eq!(call("create_task", json!({ "title": "Buy milk" })), (false, false));
         assert_eq!(call("create_task", json!({ "assignee": " Assistant " })), (true, true));
-        assert_eq!(call("create_task", json!({ "remind_time": "09:00" })), (true, true));
-        assert_eq!(call("create_task", json!({ "remind_time": "  " })), (false, false));
+        // A reminder of their own is a message to them, and theirs to change.
+        assert_eq!(call("create_task", json!({ "remind_time": "09:00" })), (false, false));
         // Closing a task says nothing a stranger wrote.
         assert_eq!(call("update_task", json!({ "status": "done" })), (false, false));
     }

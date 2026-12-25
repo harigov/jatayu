@@ -3720,6 +3720,7 @@ export const MOCK_MAIL_COMMANDS: ReadonlySet<string> = new Set([
   'sender_mail',
   'inbox_senders',
   'get_thread',
+  'thread_of_message',
   'category_counts',
   'sort_counts',
   'mail_unread_badges',
@@ -3862,6 +3863,12 @@ export async function mockMailCommands(
 
     case 'get_thread':
       return mockGetThread(str(args.id))
+
+    case 'thread_of_message': {
+      const message = seed.messages.get(str(args.id))
+      if (!message) throw new VaultError('not_found', 'no such message')
+      return message.threadId
+    }
 
     case 'category_counts':
       return mockCategoryCounts(str(args.mailbox))

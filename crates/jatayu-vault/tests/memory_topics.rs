@@ -329,6 +329,7 @@ fn draft(area: ChangeArea, before: Vec<Before>, created: Vec<RecordRef>) -> Chan
         why: "Because".into(),
         before,
         created,
+        event: None,
     }
 }
 

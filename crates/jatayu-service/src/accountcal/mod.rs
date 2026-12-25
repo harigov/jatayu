@@ -79,6 +79,7 @@ pub mod graph;
 mod rest;
 pub(crate) mod restore;
 pub mod tokens;
+pub(crate) mod undo;
 
 use std::collections::HashSet;
 use std::future::Future;
@@ -434,22 +435,25 @@ async fn writable_target(
 /// logged rather than returned: the write itself worked, and the next
 /// background sync will pick it up regardless.
 async fn resync_after_write(svc: &Arc<Service>, vault: &Arc<Vault>, calendar_id: CalendarId) {
+    if let Err(e) = resync(svc, vault, calendar_id).await {
+        tracing::info!(%calendar_id, error = %e, "a calendar did not resync after a write");
+    }
+}
+
+/// Bring the vault's copy of a calendar up to its server's, or say why not.
+async fn resync(
+    svc: &Arc<Service>,
+    vault: &Arc<Vault>,
+    calendar_id: CalendarId,
+) -> CommandResult<()> {
     let turn = svc.calendar_sync_turn(calendar_id);
     let _turn = turn.lock().await;
-    let latest = {
+    let calendar = {
         let vault = vault.clone();
-        blocking(move || Ok(vault.calendar(calendar_id)?)).await
+        blocking(move || Ok(vault.calendar(calendar_id)?)).await?
     };
-    match latest {
-        Ok(calendar) => {
-            if let Err(e) = sync(svc, vault, &calendar).await {
-                tracing::info!(%calendar_id, error = %e, "a calendar did not resync after a write");
-            }
-        }
-        Err(e) => {
-            tracing::warn!(%calendar_id, error = %e, "a written calendar could not be read back")
-        }
-    }
+    sync(svc, vault, &calendar).await?;
+    Ok(())
 }
 
 /// A write's failure, with the account moved to `NeedsSignIn` when the
@@ -486,17 +490,7 @@ pub async fn create_event(
     resync_after_write(svc, vault, calendar_id).await;
 
     let vault = vault.clone();
-    let day = draft.start_date();
-    blocking(move || {
-        let found = vault.events(&EventQuery {
-            calendar_id: Some(calendar_id),
-            from: Some(day),
-            to: Some(day),
-            ..Default::default()
-        })?;
-        Ok(found.into_iter().find(|e| e.start == draft.start && e.title == draft.title))
-    })
-    .await
+    blocking(move || Ok(vault.event_written(calendar_id, &draft)?)).await
 }
 
 /// Read one event fresh from its server, ready to be changed.

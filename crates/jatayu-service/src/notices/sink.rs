@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use jatayu_core::notice::{Channel, Notice, Urgency, source_for_key};
+use jatayu_core::notice::{Channel, Notice, Urgency, address_for_key, source_for_key};
 
 use super::Shared;
 use crate::events::{EventSink, Level, MeetingOffer, Notification, Reach};
@@ -56,6 +56,12 @@ impl EventSink for NoticeSink {
                 notice.delivered(*channel, true, "", now);
             }
             self.shared.record_notification(notice, &channels);
+        }
+        // Said once here, where the domain is still known: whoever shows it
+        // has only the key to go by, which does not always say.
+        if notification.opens.is_none() {
+            let domain = notification.domain.map(|d| d.as_str());
+            notification.opens = address_for_key(notification.key.as_deref(), domain);
         }
         notification.private = notification.body.is_some()
             && !super::channels::may_show_words(notification.domain.map(|d| d.as_str()));
@@ -148,6 +154,9 @@ pub(crate) fn notice_of(notification: &Notification, now: jiff::Timestamp) -> No
         .with_domain(Some(domain.unwrap_or("all")));
     if let Some(key) = &notification.key {
         notice = notice.with_key(key.clone());
+    }
+    if let Some(opens) = &notification.opens {
+        notice = notice.with_opens(opens.clone());
     }
     notice
 }

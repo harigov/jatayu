@@ -35,6 +35,7 @@ import {
   settle,
   type Turn,
 } from './agent'
+import { registerApply } from '../live-apply'
 import { models } from '../models/models.svelte'
 import { pref } from '../prefs'
 import { app, handle, isLocked, quietly } from '../state.svelte'
@@ -98,12 +99,23 @@ class AgentState {
     // whatever you asked about. It goes when the key does, for the same
     // reason the search index does.
     app.onLock(() => this.reset())
+    // `live.svelte.ts`'s opt-in, only to hear which chat changed: `false`
+    // leaves the list to be read again as it always is. This window's own
+    // writes do not come this way.
+    registerApply(
+      'threads',
+      (changes) => {
+        const id = this.conversationId
+        if (id && changes.some((c) => c.id === id || c.ids?.includes(id))) void this.#reread()
+        return false
+      },
+      'thread-on-screen',
+    )
   }
 
   reset() {
     this.#words.flush()
     this.#opening += 1
-    this.#loading = false
     this.left = false
     this.threads = []
     this.conversationId = null
@@ -217,7 +229,6 @@ class AgentState {
   async startThread() {
     if (this.busy) return
     const asked = ++this.#opening
-    this.#loading = false
     this.left = false
     try {
       const conversation = await api.newConversation()
@@ -311,7 +322,6 @@ class AgentState {
     if (this.conversationId === null) return
     // One still being read would be put in the panel after the page has gone.
     this.#opening += 1
-    this.#loading = false
     if (this.onRegular) return
     if (this.busy || this.talking) this.left = true
     else void this.openRegular()
@@ -337,25 +347,49 @@ class AgentState {
    *  pressed one after the other the second is the one shown, whichever is
    *  read first. */
   #opening = 0
-  /** Whether the last one asked for is still being read. */
-  #loading = false
 
-  /** Open a thread from the history list and replay it. */
-  async openThread(id: ConversationId) {
-    if (this.busy) return
+  /** Open a thread from the history list and replay it. False when it was
+   *  not opened: a reply is under way, another was asked for since, or it
+   *  could not be read (and why has been said). */
+  async openThread(id: ConversationId): Promise<boolean> {
+    if (this.busy) return false
     const asked = ++this.#opening
-    this.#loading = true
     this.left = false
     try {
       const messages = await api.conversationMessages(id)
-      if (asked !== this.#opening || this.busy) return
+      if (asked !== this.#opening || this.busy) return false
       this.conversationId = id
       this.turns = replay(messages)
       this.error = null
+      return true
     } catch (e) {
       await handle(e)
-    } finally {
-      if (asked === this.#opening) this.#loading = false
+      return false
+    }
+  }
+
+  /**
+   * The thread on screen was written to from somewhere else -- Jatayu
+   * reaching out, another window -- so its turns are read again. Not while a
+   * reply is streaming or somebody is talking in it, and left as drawn when
+   * there is nothing new, which keeps what only a live turn knows.
+   */
+  async #reread() {
+    const id = this.conversationId
+    if (!id || this.busy || this.talking) return
+    try {
+      const turns = replay(await api.conversationMessages(id))
+      if (this.conversationId !== id || this.busy || this.talking) return
+      const last = (of: Turn[]) =>
+        [...of]
+          .reverse()
+          .find((t) => t.text.trim() !== '')
+          ?.text.trim() ?? ''
+      const latest = last(turns)
+      if (!latest || last(this.turns).includes(latest)) return
+      this.turns = turns
+    } catch (e) {
+      await quietly(e)
     }
   }
 
@@ -550,20 +584,10 @@ class AgentState {
    * after its first answer, or it was renamed or carried on elsewhere. The
    * list alone is read again, never the thread on screen; and not during a
    * turn, which reads it when it ends.
-   *
-   * Except Jatayu's own chat, which it writes in without being asked: open,
-   * it would otherwise not show what the person has just been told of.
    */
   async threadsChanged() {
     if (!this.ready || this.busy) return
-    const before = this.current?.updatedAt
     await this.refreshThreads()
-    const now = this.current
-    // Nor while another is being opened: this would be shown in its place.
-    if (this.busy || this.talking || this.#loading) return
-    if (now?.fromAssistant && now.updatedAt !== before) {
-      await this.openThread(now.id)
-    }
   }
 
   /** Read the thread list again: a spoken turn gives a new thread its title. */

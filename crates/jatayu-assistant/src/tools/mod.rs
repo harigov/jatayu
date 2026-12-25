@@ -2013,6 +2013,24 @@ pub(crate) fn log_change(
     before: Vec<jatayu_core::agent::changes::Before>,
     created: Vec<jatayu_core::agent::changes::RecordRef>,
 ) -> Result<Option<jatayu_core::agent::changes::Change>> {
+    let draft = jatayu_core::agent::changes::ChangeDraft {
+        tool: args.tool().to_string(),
+        area,
+        summary,
+        why: String::new(),
+        before,
+        created,
+        event: None,
+    };
+    log_draft(ctx, args, draft)
+}
+
+/// [`log_change`] for a whole draft, whose `why` is read from the call here.
+pub(crate) fn log_draft(
+    ctx: &ToolContext<'_>,
+    args: &Args<'_>,
+    draft: jatayu_core::agent::changes::ChangeDraft,
+) -> Result<Option<jatayu_core::agent::changes::Change>> {
     if ctx.drafting.is_none() && !ctx.unattended {
         return Ok(None);
     }
@@ -2024,14 +2042,7 @@ pub(crate) fn log_change(
         .opt_str(WHY_ARG)
         .map(|w| truncate_chars(w.trim(), jatayu_core::proposal::MAX_WHY_CHARS))
         .unwrap_or_default();
-    let draft = jatayu_core::agent::changes::ChangeDraft {
-        tool: args.tool().to_string(),
-        area,
-        summary,
-        why,
-        before,
-        created,
-    };
+    let draft = jatayu_core::agent::changes::ChangeDraft { why, ..draft };
     ctx.vault.record_change(run_id, draft).map(Some)
 }
 
@@ -2045,6 +2056,15 @@ fn dispatch_drafting(
     drafting: &Drafting,
 ) -> Result<Value> {
     let Some(build) = tool.build else {
+        if matches!(tool.name, "create_event" | "update_event") {
+            return Err(Error::Invalid(
+                "while nobody is watching, only a one-off event with nobody else in it, still to \
+                 come, is made or moved, and only 12 changes in one run; a move changes its day \
+                 and time and nothing else. This one is theirs: mention it in your note instead, \
+                 or set the time aside with create_time_block."
+                    .into(),
+            ));
+        }
         return Err(Error::Invalid(format!(
             "while dreaming you can only propose tasks, time on the calendar, memories, \
              routines, notes and skills, or write a mail draft; {:?} is not something you \

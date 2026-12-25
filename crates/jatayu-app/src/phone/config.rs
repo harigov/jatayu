@@ -20,6 +20,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::calendars::CalendarsConfig;
+use super::contacts::ContactsConfig;
 use super::notify::NotifyConfig;
 
 /// The file's name, in the app's config directory.
@@ -62,8 +63,8 @@ impl Outcome {
     }
 }
 
-/// Why app usage, Health or the calendars were turned off by a new pairing, or by a vault of
-/// the phone's own made or left since, for the settings page.
+/// Why app usage, Health, the calendars or the contacts were turned off by a new pairing, or
+/// by a vault of the phone's own made or left since, for the settings page.
 pub(crate) const NEW_PAIRING: &str =
     "This phone uses a different vault now, so this was turned off. Turn it on again to send there";
 
@@ -153,6 +154,8 @@ pub(crate) struct PhoneConfig {
     /// The phone's own calendars the person chose to have here, and what the
     /// vault took of each.
     pub calendars: CalendarsConfig,
+    /// Whether the phone's contacts are sent, and what the vault took of them.
+    pub contacts: ContactsConfig,
 }
 
 impl PhoneConfig {
@@ -227,8 +230,8 @@ impl PhoneConfig {
     /// to, since the source it will send to has none of it.
     ///
     /// Pairing with another computer, or another person's vault on a server
-    /// several people share, also turns app usage and Health off, and leaves
-    /// no calendar chosen: the person agreed to send them to the vault they
+    /// several people share, also turns app usage, Health and the contacts off,
+    /// and leaves no calendar chosen: the person agreed to send them to the vault they
     /// were turned on for, and a new pairing is somewhere else until they say
     /// otherwise. The guard stays as
     /// it is -- it sends nothing, and takes the new vault's limits.
@@ -246,6 +249,8 @@ impl PhoneConfig {
         self.health_paused = false;
         self.health_unmatched_doses = 0;
         self.disconnected = false;
+        self.contacts.sent = None;
+        self.contacts.count = 0;
         if elsewhere {
             for (on, last) in
                 [(&mut self.usage, &mut self.last.usage), (&mut self.health, &mut self.last.health)]
@@ -258,6 +263,10 @@ impl PhoneConfig {
             if !self.calendars.chosen.is_empty() {
                 self.calendars.chosen.clear();
                 self.calendars.last.error = NEW_PAIRING.to_string();
+            }
+            if self.contacts.on {
+                self.contacts.on = false;
+                self.contacts.last.error = NEW_PAIRING.to_string();
             }
         }
         true
@@ -286,6 +295,7 @@ impl PhoneConfig {
             for calendar in &mut self.calendars.chosen {
                 calendar.sent.clear();
             }
+            self.contacts.sent = None;
         }
         another
     }
@@ -420,6 +430,9 @@ mod tests {
                     "held": [],
                 },
                 "calendars": { "chosen": [], "last": outcome },
+                "contacts": {
+                    "on": false, "sent": null, "count": 0, "cleared": 0, "last": outcome,
+                },
             })
         );
     }
@@ -437,6 +450,8 @@ mod tests {
             ..Default::default()
         };
         config.calendars.chosen = vec![sent];
+        config.contacts =
+            ContactsConfig { on: true, sent: Some("d2".into()), ..Default::default() };
         let before = config.clone();
         assert!(!config.adopt_copy("vault"), "the first name seen is no change");
         assert!(!config.adopt_copy("vault"));
@@ -449,6 +464,7 @@ mod tests {
         assert_eq!(config.health_source, None);
         assert_eq!(config.calendars.chosen.len(), 1);
         assert!(config.calendars.chosen[0].sent.is_empty());
+        assert!(config.contacts.on && config.contacts.sent.is_none());
     }
 
     #[test]
@@ -546,11 +562,18 @@ mod tests {
                 chosen: vec![Chosen { remote_id: "A".into(), ..Chosen::default() }],
                 ..CalendarsConfig::default()
             },
+            contacts: ContactsConfig {
+                on: true,
+                sent: Some("d1".into()),
+                ..ContactsConfig::default()
+            },
             ..PhoneConfig::default()
         };
         assert!(moved.adopt_server("device-2"));
         assert!(moved.calendars.chosen.is_empty(), "nor any calendar");
         assert_eq!(moved.calendars.last.error, NEW_PAIRING);
+        assert!(!moved.contacts.on && moved.contacts.sent.is_none(), "nor any contact");
+        assert_eq!(moved.contacts.last.error, NEW_PAIRING);
         assert!(!moved.usage && !moved.health, "nothing is sent to the new pairing unasked");
         assert!(moved.guard, "the guard sends nothing, and keeps going on the new limits");
         assert!(!moved.health_paused);

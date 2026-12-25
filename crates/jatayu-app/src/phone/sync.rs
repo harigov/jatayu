@@ -6,7 +6,7 @@
 //! step asks it the same things the same way. Where the rest of this module
 //! says "the computer", a phone with a vault of its own is both ends.
 //!
-//! Four steps, in this order, each only when the person turned it on here:
+//! Five steps, in this order, each only when the person turned it on here:
 //!
 //! 1. **Usage.** The runs of apps in front since the cursor (a week back the
 //!    first time) are read, cut into heartbeats ([`super::beats`]) and sent
@@ -31,6 +31,8 @@
 //!    not take a phone that syncs for one that has gone quiet.
 //! 4. **Calendars** (iPhone). Those the person ticked, each read whole and
 //!    sent when something on it changed ([`super::calendars_shell`]).
+//! 5. **Contacts.** All of them, sent when one changed
+//!    ([`super::contacts_shell`]).
 //!
 //! A failure is kept per feature in `phone.json` for the settings page, as a
 //! sentence, and never raised: the sync runs on a timer with nobody to raise
@@ -412,6 +414,7 @@ async fn run(app: &AppHandle, shell: &Shell) {
         }
     }
     super::calendars_shell::step(app, shell, &holder, None).await;
+    super::contacts_shell::step(app, shell, &holder, None).await;
 }
 
 /// Keep what became of `feature`'s step for the settings page, and say a
@@ -878,12 +881,14 @@ async fn pause(holder: &Holder, id: &str) -> CommandResult<()> {
     Ok(())
 }
 
-/// Sync the calendars and Health only, headlessly, for one background wake:
-/// into this phone's own vault, or over a `RemoteClient` resumed for this
-/// pass, never `state.connect` or a device-key unlock. The calendars first:
-/// they are read in a moment and seldom sent, and Health takes whatever time
-/// there is. Holds the sync lock with `try_lock` only so it never interleaves
-/// a foreground sync's cursor, and leaves the foreground counters alone.
+/// Sync the calendars, the contacts and Health only, headlessly, for one
+/// background wake: into this phone's own vault, or over a `RemoteClient`
+/// resumed for this pass, never `state.connect` or a device-key unlock. The
+/// calendars and contacts first: they are read in a moment and seldom sent,
+/// and Health takes whatever time there is. The contacts on an iPhone alone,
+/// since an Android phone reads nothing of its own from behind. Holds the sync
+/// lock with `try_lock` only so it never interleaves a foreground sync's
+/// cursor, and leaves the foreground counters alone.
 pub(super) async fn sync_headless(
     app: &AppHandle,
     holder: Holder,
@@ -897,8 +902,9 @@ pub(super) async fn sync_headless(
     };
     let config = shell.snapshot();
     let health_on = config.health && !config.health_paused && config.health_source.is_some();
-    if (config.disconnected && !holder.here()) || (!health_on && config.calendars.chosen.is_empty())
-    {
+    let contacts_on = platform::NAME == "ios" && config.contacts.on;
+    let nothing = !health_on && !contacts_on && config.calendars.chosen.is_empty();
+    if (config.disconnected && !holder.here()) || nothing {
         return true;
     }
     // `status` is idle-exempt and tells us whether the computer's vault is
@@ -921,15 +927,18 @@ pub(super) async fn sync_headless(
     let Some(server) = holder.id() else { return true };
     adopt(app, shell, &holder, &server).await;
     let calendars = super::calendars_shell::step(app, shell, &holder, Some(deadline)).await;
+    let contacts =
+        !contacts_on || super::contacts_shell::step(app, shell, &holder, Some(deadline)).await;
+    let others = calendars && contacts;
     // Turned off by a new pairing just now, too.
     if !health_on || !shell.snapshot().health {
-        return calendars;
+        return others;
     }
     let status =
         ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().status().await }).await;
     let native = match status {
         Ok(native) => Some(native),
-        Err(PhoneError::Locked(_)) => return calendars,
+        Err(PhoneError::Locked(_)) => return others,
         Err(e) => {
             note_err(shell, Feature::Health, e.to_string());
             return false;
@@ -941,9 +950,9 @@ pub(super) async fn sync_headless(
             if now.health || now.health_source.is_none() {
                 note(shell, Feature::Health, Ok(()));
             }
-            calendars
+            others
         }
-        Err(HealthError::Quiet) => calendars,
+        Err(HealthError::Quiet) => others,
         Err(HealthError::Sentence(error)) => {
             let now = shell.snapshot();
             if now.health || now.health_source.is_none() {

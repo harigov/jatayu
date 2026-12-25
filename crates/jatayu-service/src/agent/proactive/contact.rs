@@ -92,7 +92,7 @@ pub async fn reach(
             }
             None
         }
-        Channel::Phone => Some(send_to_phone(service, &contact, thread, &name).await),
+        Channel::Phone => Some(send_to_phone(service, &contact, thread).await),
         Channel::Voice => {
             let words = contact.spoken.clone().unwrap_or_else(|| contact.text.clone());
             Some(if service.speak_in_open_voices(&words) {
@@ -150,15 +150,25 @@ fn notice_key(id: &str) -> String {
     format!("contact:{id}")
 }
 
-/// `contact` as the router records it: from the assistant, in the day's
-/// thread, with the answers it offered when it waits for one. An answer
+/// What a contact is headed, on a lock screen and in the list: whether it
+/// waits for them, never only the name of who sent it.
+fn contact_title(contact: &Contact) -> String {
+    if contact.expects_reply {
+        jatayu_core::notice::question_title("")
+    } else {
+        format!("Message from {}", jatayu_core::agent::ASSISTANT_NAME)
+    }
+}
+
+/// `contact` as the router records it: from the assistant, in the week's
+/// chat, with the answers it offered when it waits for one. An answer
 /// given through the router is the person's next message in that thread,
 /// which is what a reply on the phone is.
 fn contact_notice(contact: &Contact, thread: Option<ConversationId>, now: Timestamp) -> Notice {
     let text = plain(&contact.text);
     let clipped = text.chars().count() > MAX_TEXT_CHARS;
-    let name = jatayu_core::agent::ASSISTANT_NAME;
-    let mut notice = Notice::new("assistant", name, text, Urgency::Normal, now)
+    let title = contact_title(contact);
+    let mut notice = Notice::new("assistant", title, text, Urgency::Normal, now)
         .with_key(notice_key(&contact.id))
         .with_conversation(thread)
         .with_domain(Some(Scope::Agent.as_str()));
@@ -529,17 +539,20 @@ async fn send_to_phone(
     service: &Arc<Service>,
     contact: &Contact,
     thread: ConversationId,
-    name: &str,
 ) -> (ContactOutcome, Option<String>) {
-    let app = service.has_phone_app().await;
     // A notification on their phone, which opens on the week's chat. Its
     // words stay off the lock screen, as an update's do.
+    let open = if contact.expects_reply {
+        "Open the chat to answer."
+    } else {
+        "Open the chat to read it."
+    };
     let payload = crate::push::Payload {
         kind: crate::push::PayloadKind::Notice,
-        title: name.to_string(),
-        body: Some("Open to read.".into()),
+        title: contact_title(contact),
+        body: Some(open.into()),
         tag: format!("contact-{thread}"),
-        url: if app { format!("/?conversation={thread}") } else { "/".into() },
+        url: jatayu_core::notice::chat_address(thread),
         call: None,
         token: None,
         conversation: Some(thread),
@@ -578,7 +591,7 @@ async fn ring(
         CallDelivered::LeftOnPhone { why } => (ContactOutcome::Sent, Some(why), true),
         CallDelivered::NotRung { why } => {
             tracing::info!(%why, "the assistant could not ring; sending it as a notification");
-            let (outcome, answer) = send_to_phone(service, contact, thread, name).await;
+            let (outcome, answer) = send_to_phone(service, contact, thread).await;
             (outcome, answer, false)
         }
     }
@@ -616,7 +629,7 @@ async fn desk_conversation(
             // The panel would not take it: the phone instead, and settled as
             // a phone contact is.
             None => {
-                move_to_phone(&service, &vault, &card, thread, &name).await;
+                move_to_phone(&service, &vault, &card, thread).await;
                 return;
             }
             Some(None) => {
@@ -709,9 +722,8 @@ async fn move_to_phone(
     vault: &Arc<Vault>,
     card: &Contact,
     thread: ConversationId,
-    name: &str,
 ) {
-    let (outcome, _) = send_to_phone(service, card, thread, name).await;
+    let (outcome, _) = send_to_phone(service, card, thread).await;
     let (vault, id, now) = (vault.clone(), card.id.clone(), service.now());
     let _ = blocking(move || {
         vault.update_assistant_book(|book| {
@@ -1292,14 +1304,14 @@ mod tests {
         let made =
             reach(&svc, &vault, asking("**Lunch** or a walk?", &["Lunch", "Walk"])).await.unwrap();
         assert_eq!(made.outcome, ContactOutcome::Sent);
-        assert_eq!(apple.titles(), [jatayu_core::agent::ASSISTANT_NAME]);
+        assert_eq!(apple.titles(), ["Jatayu has a question"]);
         let thread = vault.assistant_book().unwrap().thread.unwrap().conversation;
 
         let notices = svc.notices_now();
         assert_eq!(notices.len(), 1, "{notices:?}");
         let notice = &notices[0];
         assert_eq!(notice.source, "assistant");
-        assert_eq!(notice.title, jatayu_core::agent::ASSISTANT_NAME);
+        assert_eq!(notice.title, "Jatayu has a question");
         assert_eq!(notice.text, "Lunch or a walk?");
         assert_eq!(notice.about, "the proposal");
         assert_eq!(notice.key, Some(format!("contact:{}", made.id)));
@@ -1327,9 +1339,10 @@ mod tests {
 
         let made = reach(&svc, &vault, asking("Lunch or a walk?", &["Lunch", "Walk"])).await;
         assert_eq!(made.unwrap().outcome, ContactOutcome::Sent);
-        assert_eq!(apple.titles(), [jatayu_core::agent::ASSISTANT_NAME]);
+        assert_eq!(apple.titles(), ["Jatayu has a question"]);
         let thread = vault.assistant_book().unwrap().thread.unwrap().conversation;
         assert_eq!(apple.sent()[0]["jatayu"]["url"], format!("/?conversation={thread}"));
+        assert_eq!(apple.sent()[0]["aps"]["alert"]["body"], "Open the chat to answer.");
     }
 
     #[tokio::test]

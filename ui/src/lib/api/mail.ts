@@ -48,6 +48,8 @@ export const mailApi = {
   threadsListed: (mailboxes: MailboxId[], filter: ThreadFilter, threads: ThreadId[]) =>
     call('threadsListed', { mailboxes, filter, threads }),
   thread: (id: ThreadId) => call('getThread', { id }),
+  /** The conversation a message is in. */
+  threadOfMessage: (id: MailMessageId) => call('threadOfMessage', { id }),
   /** `mailbox`'s threads counted by category -- the inbox tabs' badges. */
   categoryCounts: (mailbox: MailboxId) => call('categoryCounts', { mailbox }),
   /** `mailbox`'s threads counted under the person's own categories. */

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use jatayu_core::notice::{
     Away, Channel, HelperAsk, Notice, NoticeAnswer, NoticeState, Reply, StandingRequest, Until,
-    Urgency,
+    Urgency, chat_address,
 };
 use jatayu_core::{AccountId, AgentSettings, ConversationId, JobId, QuietHours, Vault};
 use jiff::{SignedDuration, Timestamp};
@@ -283,6 +283,37 @@ async fn a_notification_passes_through_unchanged_and_is_recorded_with_its_source
     assert_eq!(notice.domain.as_deref(), Some("mail"));
     assert!(notice.legacy, "today's path showed it");
     assert_eq!(went(notice), [(Channel::Desktop, true)]);
+}
+
+/// A page posts a notification of its own from what it is sent, and is not
+/// sent what the notice is about: where a tap goes is said here, or lost.
+#[tokio::test]
+async fn a_notification_goes_out_saying_where_a_tap_goes() {
+    let (svc, _vault, told, _dir) = with_vault();
+    let chat = ConversationId::new();
+    let new = |title: &str| Notification::new(Level::Info, title).for_user();
+    svc.events().notify(new("By its key").key("mail:42"));
+    svc.events().notify(new("By its app").domain(Scope::Health));
+    svc.events().notify(new("By what it says").key("job:7").opens(chat_address(chat)));
+    svc.events().notify(new("By nothing"));
+    svc.notice(a_jobs_update(&svc, JobId::new()).with_conversation(Some(chat)));
+    pass(&svc).await;
+
+    let out: Vec<_> = told.notifications.lock().unwrap().iter().map(|n| n.opens.clone()).collect();
+    let open = |address: &str| Some(address.to_string());
+    assert_eq!(
+        out,
+        [
+            open("/?app=mail&item=message%3A42"),
+            open("/?app=health"),
+            Some(chat_address(chat)),
+            None,
+            Some(chat_address(chat)),
+        ]
+    );
+    // And the log opens the same place.
+    let said = svc.notices_now().into_iter().find(|n| n.title == "By what it says").unwrap();
+    assert_eq!(said.address(), chat_address(chat));
 }
 
 #[tokio::test]

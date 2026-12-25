@@ -76,7 +76,7 @@ A deleted event or block usually waits in [Recently deleted](settings:trash). Ev
 
 ## What Jatayu does here
 
-Ask it to find a free time, add or move an event, or set time aside. It asks before a change that tells guests. It can prepare a brief before a meeting and offer to take notes: see [Meetings](help:meetings).
+Ask it to find a free time, add or move an event, or set time aside. It does it, then says when it is, so you can ask for another time. It asks before a change that tells guests, unless you just asked to move that event by name. It can prepare a brief before a meeting and offer to take notes: see [Meetings](help:meetings).
 
 ## Questions
 

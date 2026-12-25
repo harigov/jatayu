@@ -924,11 +924,22 @@ fn stopped(before: &Snapshot, now: &Snapshot) -> Vec<String> {
 
 // ── Notices ──────────────────────────────────────────────────────────────
 
+/// `notice`, opening itself when it only tells. What a helper did is not
+/// written into the chat it was asked for in, so that chat would show nothing
+/// of it; the chat stays on the notice for a call or a voice to carry on in.
+fn opens_itself(notice: Notice) -> Notice {
+    if notice.asks() {
+        return notice;
+    }
+    let address = format!("/?notice={}", notice.id);
+    notice.with_opens(address)
+}
+
 /// A request waiting on the person: high, with its answers.
 fn pending_notice(about: &Following, pending: &Pending, name: &str) -> Notice {
     let (answers, recommended) = helpers::answers_for(pending);
     let ask = if pending.is_question() { HelperAsk::Question } else { HelperAsk::Permission };
-    about
+    let notice = about
         .notice(name, &pending_line(pending, name), Urgency::High)
         .with_detail(pending_detail(pending))
         .with_answers(answers, recommended)
@@ -938,7 +949,8 @@ fn pending_notice(about: &Following, pending: &Pending, name: &str) -> Notice {
             ask,
             request: Some(pending.request.clone()),
         })
-        .with_key(about.request_key(&pending.agent, &pending.request))
+        .with_key(about.request_key(&pending.agent, &pending.request));
+    opens_itself(notice)
 }
 
 /// The one line for a request, in plain words.
@@ -1027,7 +1039,7 @@ fn ended_notice(
     if !said.is_empty() {
         detail.push_str(&format!("\nWhat it said last:\n{}", clip(&said, DETAIL_ACTIVITY_CHARS)));
     }
-    about
+    let notice = about
         .notice(&agent.name, &text, urgency)
         .with_detail(detail)
         .with_reply(Reply::Helper {
@@ -1036,7 +1048,8 @@ fn ended_notice(
             ask: HelperAsk::Words,
             request: None,
         })
-        .with_key(about.done_key(&agent.id))
+        .with_key(about.done_key(&agent.id));
+    opens_itself(notice)
 }
 
 /// The service stopped answering.
@@ -1045,7 +1058,8 @@ fn down_notice(about: &Following, why: &str) -> Notice {
         "{} stopped answering, so I can’t see your {}s for now.",
         about.service, about.helper_word
     );
-    about.notice(&about.itself(), &text, Urgency::High).with_detail(why).with_key(about.down_key())
+    let notice = about.notice(&about.itself(), &text, Urgency::High);
+    opens_itself(notice.with_detail(why).with_key(about.down_key()))
 }
 
 /// The service refused Jatayu's sign-in. The line itself says so and where
@@ -1056,10 +1070,8 @@ fn sign_in_notice(about: &Following, why: &str) -> Notice {
          \u{2192} Connections.",
         about.service, about.helper_word
     );
-    about
-        .notice(&about.itself(), &text, Urgency::High)
-        .with_detail(why)
-        .with_key(about.sign_in_key())
+    let notice = about.notice(&about.itself(), &text, Urgency::High);
+    opens_itself(notice.with_detail(why).with_key(about.sign_in_key()))
 }
 
 /// Following stopped by itself: the connection is gone. Not tied to the
@@ -1070,11 +1082,8 @@ fn stopped_notice(about: &Following, why: &str) -> Notice {
          Connections.",
         about.helper_word, about.connection
     );
-    about
-        .notice(&about.itself(), &text, Urgency::Normal)
-        .with_job(None)
-        .with_detail(why)
-        .with_key(about.stopped_key())
+    let notice = about.notice(&about.itself(), &text, Urgency::Normal).with_job(None);
+    opens_itself(notice.with_detail(why).with_key(about.stopped_key()))
 }
 
 /// The service is back, and these helpers stopped when it went down: carry
@@ -1656,6 +1665,15 @@ mod tests {
         assert_eq!(down.key.as_deref(), Some("helpers:Paseo:down"));
         assert_eq!(down.title, "Paseo");
         assert_eq!(down.detail, "Paseo: connection refused");
+    }
+
+    #[test]
+    fn news_of_a_helper_opens_itself_and_not_the_chat_it_was_asked_for_in() {
+        let asked_in = ConversationId::new();
+        let about = Following { asked_in: Some(asked_in), ..following() };
+        let down = down_notice(&about, "Paseo: connection refused");
+        assert_eq!(down.conversation, Some(asked_in), "a call carries on there");
+        assert_eq!(down.address(), format!("/?notice={}", down.id));
     }
 
     #[test]

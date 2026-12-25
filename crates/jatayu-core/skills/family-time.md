@@ -15,7 +15,7 @@ Start by agreeing what counts, in their words. Ask: "What would count as time wi
 
 ## Protect it before work fills it
 
-Calendar time is the only time that survives a busy week. Call `list_events` for the coming two weeks, find the free stretches, and offer two or three specific slots. Then write each as a session of the goal with `plan_sessions`, with a title they choose and what it holds, for example `{what: "Family time", target: "Phones in another room"}`. Do this before they ask for anything else that week.
+Calendar time is the only time that survives a busy week. Call `list_events` for the coming two weeks, and find the free stretches that suit what they told you. Then write each as a session of the goal with `plan_sessions`, with a title they choose and what it holds, for example `{what: "Family time", target: "Phones in another room"}`. Tell them when it is, and that they can have another time. Do this before they ask for anything else that week.
 
 Keep it small and regular. One evening a week and one weekend hour is a better start than a full Sunday that gets cancelled. Add more only after the small version has held for three weeks.
 

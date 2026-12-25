@@ -381,23 +381,30 @@ pub(super) struct WordsThatApprove {
     pub(super) spoken_request: Option<String>,
     pub(super) chat_request: Option<String>,
     pub(super) earlier_reply: Option<String>,
+    /// The person's own message, typed or spoken clearly at this computer,
+    /// for the one thing it may approve with a stranger's words about: moving
+    /// the event it names. See [`ConfirmGate::asked_to_move`].
+    pub(super) move_request: Option<String>,
 }
 
 /// A request spoken clearly at this computer (`asked_aloud`) may approve a
 /// change to a task, an event or a note. A routine, a job, or a follow-up is
 /// not the person (`person_is_here`). No words approve a save: see
-/// [`ConfirmGate::approved_by_words`]. Typed words are not here: in the app's
-/// own conversation the card is a click away.
+/// [`ConfirmGate::approved_by_words`]. Typed words approve one thing, moving
+/// an event they name (`move_request`); for the rest, in the app's own
+/// conversation the card is a click away. Words from a call (`spoken`, and not
+/// `asked_aloud`) approve nothing.
 pub(super) fn words_that_approve(
     prompt: &str,
-    _person_is_here: bool,
-    _spoken: bool,
+    person_is_here: bool,
+    spoken: bool,
     asked_aloud: bool,
 ) -> WordsThatApprove {
     WordsThatApprove {
         spoken_request: asked_aloud.then(|| prompt.to_string()),
         chat_request: None,
         earlier_reply: None,
+        move_request: (person_is_here && (!spoken || asked_aloud)).then(|| prompt.to_string()),
     }
 }
 
@@ -639,16 +646,15 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     } else {
         Reach { typist: reach.typist, desk: reach.desk, tab: reach.tab, ..Reach::default() }
     };
-    // Who the person sees asking when a question is recorded as a notice.
-    let asks_as = asks_as(&vault, job.as_ref(), unattended);
     // The asker, where there is one, records each question `ask_owner` puts
     // as a notice and asks exactly as before: see `RecordingAsker`. Only
     // wrapped, never added -- whether a turn has an asker decides a great
     // deal (see `put_to_person`), and that must not change.
     let reach = Reach {
         asker: reach.asker.map(|inner| {
-            Arc::new(RecordingAsker { inner, service: service.clone(), asks_as: asks_as.clone() })
-                as Arc<dyn Asker>
+            // Who the person sees asking.
+            let asks_as = asks_as(&vault, job.as_ref(), unattended);
+            Arc::new(RecordingAsker { inner, service: service.clone(), asks_as }) as Arc<dyn Asker>
         }),
         ..reach
     };
@@ -1153,6 +1159,8 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // The person's own words, when they may go to a helper they follow
     // without a question: the heard-right rule, `ConfirmGate::relay_call`.
     let relay_request = relay_request(&prompt, person_is_here, spoken, voice_approves, woken);
+    // And to a move of an event it proposed: see `ConfirmGate::asked_to_move`.
+    let move_reply = said.move_request.as_ref().and(reply_before.clone());
     // What a plain yes this turn agrees to: see `yes_agrees_to`.
     let earlier_reply = yes_agrees_to(said.earlier_reply, relay_request.is_some(), reply_before);
     let gate = ConfirmGate {
@@ -1177,6 +1185,11 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         spoken_request: said.spoken_request,
         chat_request: said.chat_request,
         earlier_reply,
+        // Nor where the prompt is not the person's words alone: the writing
+        // popup's has what is around the cursor in it, which others may have
+        // written.
+        move_request: said.move_request.filter(|_| !woken && !reach.reply_is_the_view),
+        move_reply,
         woken,
         unattended: nobody_to_ask,
         job: job.is_some(),
@@ -1210,7 +1223,6 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         service: service.clone(),
         relay_request,
         spoken_confidence,
-        asks_as,
         card_reaches: card_reaches(spoken),
     };
 

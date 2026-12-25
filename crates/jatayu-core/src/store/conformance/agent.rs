@@ -449,6 +449,7 @@ fn changes_list_newest_first_filter_and_purge(store: &dyn AgentStore) {
             record: RecordRef::Memory(crate::id::MemoryId::new()),
             updated_at: None,
         }],
+        event: None,
         undone_at: None,
     };
     let old = make(0, ChangeArea::Memory, "old");

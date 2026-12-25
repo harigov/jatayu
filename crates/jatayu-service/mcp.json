@@ -7043,7 +7043,7 @@
         "additionalProperties": false,
         "properties": {
           "attention": {
-            "description": "quiet (counts only), nudge (writes sessions that follow the plan and proposes moves) or push (also moves sessions on its own and chases).",
+            "description": "quiet (counts only), nudge (writes sessions that follow the plan and moves one that will not happen) or push (also chases when they slip).",
             "enum": [
               "quiet",
               "nudge",

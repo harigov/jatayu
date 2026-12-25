@@ -849,6 +849,20 @@ event on any calendar) is proposed a couple of days ahead with a reminder
 that morning. Any proposal not accepted is gone a week after it was made. See
 `docs/plans/keep-in-touch.md`.
 
+**The people already on a phone** can start the shelf. **Add them to
+Contacts**, in the phone app, sends the phone's address book to the vault and
+keeps sending what changes; nothing is written back. Each person becomes a
+card, or fills the empty fields of the card they already have when an email, a
+number or a whole name says surely who they are. It adds and never takes
+away: a field you changed is yours, somebody gone from the phone keeps their
+card, and a card you deleted is not made again, because the vault keeps which
+contact each card came from (`PhoneBook`), not the phone. An address book is
+hundreds of names and a circle is a handful, so a card from the phone with no
+circle is left out of birthday suggestions and gives way when a first name in
+the journal could be somebody you did choose; **Choose who to keep in touch
+with** lists everybody without a circle, to pick from. See
+`docs/plans/phone-contacts.md`.
+
 Seeded shelves are **upgraded once** when a release changes them — Films
 became Movies, Series became TV Shows, Places gained its type, Contacts
 arrived; later Recipes gained its ingredients and method, and Drinks
@@ -2058,6 +2072,17 @@ through the web Notification API, so the routing above can be exercised while
 the interface is being designed. There is no per-platform code in either the
 service or the shell.
 
+**Every notification opens what it is about.** A tap goes to the first of these
+that there is: the question it asks, ready to answer; the place it names itself
+(`Notice::opens`); its chat, read again; the record its key names, such as the
+task or the event; or else itself in Settings → Activity, with all its words.
+One table decides (`jatayu_core::notice::address_for_key`), the page has a twin
+for what it posts itself, and one fixture tests both. No notification opens `/`,
+which shows nothing, and one with no address at all opens Settings → Activity →
+Recent. A row there has **Open** for the same reason. The titles say what a
+notification is — "Delete this?", "Message from Jatayu", "Rescheduled for you" —
+and never only "Jatayu". See `docs/plans/notifications-that-open.md`.
+
 Permission is asked for **lazily**, the first time something genuinely needs to
 reach a person who is not looking — never at startup, where a system prompt
 over a window nobody has read yet gets a reflex "no" that then sticks.
@@ -3243,7 +3268,7 @@ folded, so "what did it look at" has an answer.
 [What it did, rather than what it may
 do](#what-it-did-rather-than-what-it-may-do) argues against a queue of drafts
 to approve, and for work you asked for that argument stands. Work nobody
-asked for is different, so a dream never saves anything. It leaves
+asked for is different, so what it thinks you might want it leaves as
 **proposals**: a task, time set aside on the calendar, a memory, a routine, a
 note, or a mail draft to send — each a finished record the application built
 and did not save.
@@ -3256,6 +3281,20 @@ Opening one lets you change it first, and saving from there is the yes. Every
 kind can be switched off on its own. At most forty wait at once, each lasts
 only as long as it could matter — a block until it would have ended, a task
 until its day is over — and one nobody answers simply expires.
+
+**Your own time is the exception.** Being asked "shall I?" about every hour was
+worse than having to move one, so a dream or a daytime run sets time aside,
+moves what will not happen, and makes or moves a one-off event with nobody else
+in it, all by itself: at most twelve changes a run, never something pinned,
+time-sensitive or repeating, never what a task says, and never on a goal set to
+Quiet. Each is kept in **What Jatayu did** with why, and with **Undo**; an event
+is put back on its own calendar's server, and left alone if it has been changed or
+somebody invited since. Once the run is over one notification says what is
+scheduled now and when, and opens it; what a night did is said in the morning.
+In a chat it is the same: it does it, then says when it is and that you can have
+another time. It still asks before other people are told, before a delete where
+you want that, and before anything it read from somebody else becomes a memory,
+a skill, a routine or a task of its own. See `docs/plans/doing-not-asking.md`.
 
 A proposal stores **the record, not the call that made it.** A tool's
 arguments change whenever a prompt is tuned; the records are the one thing

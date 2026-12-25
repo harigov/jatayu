@@ -1,12 +1,14 @@
 // `lib/shell/open-address.ts`: the address a notification opens the app on. It
 // comes from outside the page, so what matters is what it refuses: another
-// site, another scheme, an id that is not shaped like one.
+// site, another scheme, an id that is not shaped like one. And what each
+// notification's key is turned into, for what the page posts itself.
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { load } from './harness.mjs'
 
 const { module, close } = await load('/src/lib/shell/open-address.ts')
-const { openedBy, withoutOpening, hasOpening, addressForKey } = module
+const { openedBy, withoutOpening, hasOpening, addressForKey, RECENT } = module
 
 const BASE = 'tauri://localhost'
 const WEB = 'https://home.tailnet.ts.net:7400'
@@ -56,18 +58,46 @@ assert.equal(openedBy('/?conversation=<script>', BASE), null)
 assert.equal(openedBy('/?app=../mail', BASE), null)
 assert.equal(openedBy('/?call=c1&token=a b', BASE), null, 'a token that is not one')
 
-// A notification the app posts itself goes where its key says.
-assert.equal(addressForKey('notice:0194abc'), '/?notice=0194abc')
-assert.equal(addressForKey('mail-new:42'), '/?app=mail')
-assert.equal(addressForKey('reminder:t1'), '/?app=todo')
-assert.equal(addressForKey('job:j1'), '/?app=assistant')
-assert.equal(addressForKey('calendars'), '/?app=calendar')
-assert.equal(addressForKey('practice:i1'), '/?app=practice&item=i1')
-assert.deepEqual(openedBy('/?app=practice&item=i1', BASE), { app: 'practice', item: 'i1' })
-assert.deepEqual(openedBy('/?app=mail&item=i1', BASE), { app: 'mail' }, 'no other app takes one')
-assert.equal(withoutOpening('?app=practice&item=i1'), '')
-for (const nowhere of [null, '', 'timer:1', 'constructor:x', 'notice:a/b'])
+// A notification the app posts itself goes where its key says: the same table
+// the computer's own side is tested against.
+const rows = JSON.parse(
+  readFileSync(
+    new URL('../../crates/jatayu-core/tests/fixtures/notice_addresses.json', import.meta.url),
+    'utf8',
+  ),
+)
+assert.ok(rows.length > 30)
+for (const { key, domain, address } of rows) {
+  assert.equal(addressForKey(key, domain), address, `${key} in ${domain}`)
+  if (address) assert.ok(openedBy(address, BASE), `${address} opens something`)
+}
+for (const nowhere of [null, '', 'timer:1', 'constructor:x', 'notice:'])
   assert.equal(addressForKey(nowhere), null, String(nowhere))
+assert.equal(addressForKey(null, 'constructor'), null)
+assert.equal(addressForKey(`event-new:cal:${'x'.repeat(600)}`), '/?app=calendar')
+
+// A record, in whatever app.
+assert.deepEqual(openedBy('/?app=mail&item=message%3Am1', BASE), {
+  app: 'mail',
+  item: 'message:m1',
+})
+assert.deepEqual(openedBy('/?app=calendar&item=uid%3Ac%3Aa%2Fb%20c%40d', BASE), {
+  app: 'calendar',
+  item: 'uid:c:a/b c@d',
+})
+assert.deepEqual(openedBy('/?app=todo&item=a%0Ab', BASE), { app: 'todo' }, 'a control character')
+assert.deepEqual(openedBy(`/?app=todo&item=${'x'.repeat(301)}`, BASE), { app: 'todo' })
+
+// A page of Settings, and only one there is.
+assert.deepEqual(openedBy(RECENT, BASE), { settings: { tab: 'activity', part: 'recent' } })
+assert.deepEqual(openedBy('/?settings=money', BASE), { settings: { tab: 'money', part: null } })
+assert.deepEqual(openedBy('/?settings=money&part=a/b', BASE), {
+  settings: { tab: 'money', part: null },
+})
+assert.equal(openedBy('/?settings=nonsense', BASE), null)
+assert.equal(withoutOpening('?app=todo&item=t&mobile=1'), '?mobile=1')
+assert.equal(withoutOpening('?settings=activity&part=recent'), '')
+assert.ok(hasOpening('?settings=backup'))
 
 // The page's own address afterwards.
 assert.equal(withoutOpening('?notice=n1'), '')

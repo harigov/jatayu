@@ -13,3 +13,6 @@ pub const GUARD_UNAVAILABLE: &str = "This phone can’t run the focus guard";
 pub const HEALTH_UNAVAILABLE: &str = "Health Connect isn’t available on this phone";
 pub const HEALTH_NOT_ALLOWED: &str =
     "Jatayu isn’t allowed to read Health Connect’s data. Allow it in Health Connect";
+
+pub const CONTACTS_NOT_ALLOWED: &str = "Jatayu isn’t allowed to read this phone’s contacts. \
+     Allow it in the phone’s Settings, under Apps, Jatayu, Permissions";

@@ -27,10 +27,12 @@ use jatayu_core::error::Result;
 use jatayu_core::id::{ItemId, KindId, LogId};
 use jatayu_core::keepintouch::KeepInTouch;
 use jatayu_core::library::{Item, ItemStatus, Kind, LogEntry};
+use jatayu_core::phonebook::PhoneBook;
 use jatayu_core::purpose::Purpose;
 use jatayu_core::record::RecordKind;
 use jatayu_core::store::library::{
     ItemQuery, LibraryStore, LogQuery, item_aad, keep_in_touch_aad, kind_aad, log_aad,
+    phone_book_aad,
 };
 
 use crate::conn::{SqlExt, ToValue, Value, Where};
@@ -100,6 +102,16 @@ impl LibraryStore for SqlStore {
 
     fn put_keep_in_touch(&self, record: &KeepInTouch) -> Result<()> {
         self.put_singleton("keep_in_touch", &keep_in_touch_aad(), record)
+    }
+
+    // ---- a phone's contacts -----------------------------------------------
+
+    fn phone_book(&self) -> Result<PhoneBook> {
+        Ok(self.get_singleton("phone_book", &phone_book_aad())?.unwrap_or_default())
+    }
+
+    fn put_phone_book(&self, book: &PhoneBook) -> Result<()> {
+        self.put_singleton("phone_book", &phone_book_aad(), book)
     }
 
     // ---- kinds ----------------------------------------------------------

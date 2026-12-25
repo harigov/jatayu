@@ -110,6 +110,13 @@ pub struct Notification {
     /// exactly what it was.
     #[serde(skip)]
     pub domain: Option<Scope>,
+    /// Where a tap on it goes in the app, for a page that shows it as a
+    /// notification of its own: `jatayu_core::notice::address_for_key`'s
+    /// addresses. Left out where the key says it already; filled in from the
+    /// key and the domain as the notice passes the router's sink, since the
+    /// domain itself is not sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens: Option<String>,
     /// Its body is not for a lock screen: a phone whose person asked for care
     /// shows the title alone. Set from the domain as the notice passes the
     /// router's sink, since the domain itself is not sent.
@@ -240,6 +247,7 @@ impl Notification {
             body: None,
             key: None,
             domain: None,
+            opens: None,
             private: false,
             card: None,
         }
@@ -269,6 +277,13 @@ impl Notification {
 
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
+        self
+    }
+
+    /// Say where a tap goes, where that is not what the key names: the chat a
+    /// job was asked for in, rather than the job.
+    pub fn opens(mut self, address: impl Into<String>) -> Self {
+        self.opens = Some(address.into());
         self
     }
 
