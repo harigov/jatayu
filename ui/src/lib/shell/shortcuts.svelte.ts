@@ -69,8 +69,8 @@ import { reader } from '../reader/reader.svelte'
 import { screentime } from '../screentime/screentime.svelte'
 import { files } from '../files/files.svelte'
 import { filesUi, removeSelection } from '../files/files-ui.svelte'
-import { SETTINGS_ENTRIES, SETTINGS_PAGES } from '../settings/settings-map'
-import { settingsTabShown } from '../settings/settings-shown'
+import { SETTINGS_ENTRIES, SETTINGS_PAGES, settingOn } from '../settings/settings-map'
+import { settingsEntryShown, settingsTabShown } from '../settings/settings-shown'
 import { sidebar } from './sidebar.svelte'
 import { assistant } from '../assistant/assistant.svelte'
 import { app, type Section } from '../state.svelte'
@@ -2190,8 +2190,8 @@ export const ACTIONS: Row[] = [
     run: () => app.disconnectRemote(),
   },
   // A row for each page of Settings, found by the name of anything on it:
-  // "quiet hours" offers Notifications. Read from the same map as the pages,
-  // so a page added there is offered here.
+  // "quiet hours" offers Notifications, and opens it at them. Read from the
+  // same map as the pages, so a page added there is offered here.
   ...SETTINGS_PAGES.map((page): Row => ({
     label: `Settings: ${page.label}`,
     group: 'Everywhere',
@@ -2201,7 +2201,10 @@ export const ACTIONS: Row[] = [
     ]),
     icon: 'settings',
     when: () => app.screen === 'main' && settingsTabShown(page.id),
-    run: () => panels.openSettings(page.id),
+    run: (typed) => {
+      const found = typed ? settingOn(page.id, typed, settingsEntryShown) : undefined
+      panels.openSettings(page.id, found?.part ?? null, found?.at ?? null)
+    },
   })),
 ]
 
@@ -2392,7 +2395,9 @@ function mailListShowing(): boolean {
 }
 
 /** Is suggested reply `n` (1-3) offered right now, with nothing else the
- *  digit could mean -- see `mailwrite.svelte.ts`'s `offerSuggestions`. */
+ *  digit could mean -- see `mailwrite.svelte.ts`'s `offerSuggestions`. The
+ *  open conversation's own row may have the focus, as it does after the click
+ *  that opened it. */
 function suggestedReplyKey(n: number): boolean {
   return (
     anywhere() &&
@@ -2400,7 +2405,7 @@ function suggestedReplyKey(n: number): boolean {
     !!mail.openThread &&
     !mail.composing &&
     mailwrite.suggestionCount >= n &&
-    !focusIsControl()
+    (!focusIsControl() || focusedThreadRow() === mail.openThread.thread.id)
   )
 }
 

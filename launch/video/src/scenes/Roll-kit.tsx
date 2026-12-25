@@ -3,9 +3,9 @@ import { interpolate, useCurrentFrame } from 'remotion'
 import { AppWindow, type Source } from '../components/AppWindow'
 import { Cursor } from '../components/Cursor'
 import type { Seq } from '../components/Frames'
-import { camAt, mapPoint, type CamKey } from '../lib/camera'
-import { clamp, fall, rise } from '../lib/ease'
-import { win } from '../theme'
+import { camAt, mapPoint, type Cam, type CamKey, type Rect } from '../lib/camera'
+import { clamp, fall, inOut, rise } from '../lib/ease'
+import { color, win } from '../theme'
 
 // Helpers for the roll call: captured sequences timed by "captured frame c0
 // shows at local frame `at`, played at `rate`", a pointer that follows the
@@ -14,7 +14,24 @@ import { win } from '../theme'
 // frame (hard cuts or short dissolves between them).
 
 export type TrackPt = { i: number; x: number; y: number; down: boolean }
-export type SeqMeta = { frames: number; fps: number; ext: string; width: number; height: number; cursor?: TrackPt[] }
+export type StillMeta = { width: number; height: number; rects: Record<string, Rect | null> }
+export type SeqMeta = StillMeta & { frames: number; fps: number; ext: string; cursor?: TrackPt[] }
+
+/** What the capture measured on the page, in image px. */
+export function rectOf(m: StillMeta, name: string): Rect {
+  const r = m.rects[name]
+  if (!r) throw new Error(`roll: the sidecar has no rect "${name}"`)
+  return r
+}
+
+/**
+ * The camera at `zoom` whose top left corner stands `px`, `py` image px
+ * outside `r`'s, in a vw x vh viewport: a page is read from its corner.
+ */
+export function cornerOn(r: Rect, zoom: number, imgW: number, vw: number, vh: number, px = 32, py = px): Cam {
+  const w = imgW / zoom
+  return { cx: r.x - px + w / 2, cy: r.y - py + (w * vh) / vw / 2, zoom }
+}
 
 /** Captured clock: captured frame `c0` shows at local frame `at`, advancing `rate` captured frames per film frame. */
 export type Clock = { c0: number; at: number; rate: number }
@@ -117,6 +134,8 @@ export type Shot = {
   imgH: number
   cam: CamKey[]
   pointer?: Pointer
+  /** a stroke of the film's own gold pen under words of the page (image px), drawn over `dur` frames from `at` */
+  underline?: { rect: Rect; at: number; dur: number }
   /** visible over [range[0], range[1]) local frames; `dissolve` frames of crossfade at the start (0 = hard cut) */
   range?: [number, number]
   dissolve?: number
@@ -133,9 +152,40 @@ const PointerOverlay: React.FC<{ p: Pointer; cam: CamKey[]; imgW: number; imgH: 
   return <Cursor x={pt.x} y={pt.y} press={st.press} ring={st.ring} scale={scale} opacity={st.opacity} />
 }
 
+/**
+ * The film pointing at a word, as it points with a pointer: a line drawn under
+ * it by hand, a little past both its ends, that the app itself does not draw.
+ */
+const Underline: React.FC<{ u: NonNullable<Shot['underline']>; cam: CamKey[]; imgW: number; imgH: number; w: number; h: number }> = ({ u, cam, imgW, imgH, w, h }) => {
+  const f = useCurrentFrame()
+  if (f < u.at) return null
+  const t = interpolate(f, [u.at, u.at + u.dur], [0, 1], { ...clamp, easing: inOut })
+  const c = camAt(f, cam, imgW, imgH, w, h)
+  const s = (w / imgW) * c.zoom
+  const a = mapPoint({ x: u.rect.x, y: u.rect.y + u.rect.h }, c, imgW, w, h)
+  const len = u.rect.w * s + 8
+  const thick = Math.max(3.5, u.rect.h * s * 0.13)
+  return (
+    <svg width={len + 12} height={16} style={{ position: 'absolute', left: a.x - 10, top: a.y - 5, overflow: 'visible' }}>
+      <path
+        d={`M6 9 Q ${6 + len * 0.45} 5.5 ${6 + len} 7.5`}
+        pathLength={1}
+        strokeDasharray="1 1"
+        strokeDashoffset={1 - t}
+        fill="none"
+        stroke={color.gold}
+        strokeWidth={thick}
+        strokeLinecap="round"
+        style={{ filter: 'drop-shadow(0 0 10px rgba(255,186,90,0.45))' }}
+      />
+    </svg>
+  )
+}
+
 /** One captured shot (no chrome: the BeatWindow draws the frame). */
 export const ShotView: React.FC<{ shot: Shot; w: number; h: number; radius: number }> = ({ shot, w, h, radius }) => (
   <AppWindow layers={shot.layers} imgW={shot.imgW} imgH={shot.imgH} w={w} h={h} cam={shot.cam} chrome={false} radius={radius} style={{ position: 'absolute', left: 0, top: 0 }}>
+    {shot.underline && <Underline u={shot.underline} cam={shot.cam} imgW={shot.imgW} imgH={shot.imgH} w={w} h={h} />}
     {shot.pointer && <PointerOverlay p={shot.pointer} cam={shot.cam} imgW={shot.imgW} imgH={shot.imgH} w={w} h={h} />}
   </AppWindow>
 )

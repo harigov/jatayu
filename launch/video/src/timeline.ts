@@ -11,8 +11,12 @@ import { FPS } from './theme'
 export const XFADE = 16
 
 type VoId = keyof typeof manifest.vo
-/** `trim`: play only the first N frames of the clip (fade the last 4). */
-export type VoCue = { id: VoId; at: number; phone?: boolean; speaker?: boolean; trim?: number }
+/**
+ * `trim`: play only the first N frames of the clip (fade the last 4).
+ * `over`: burn its subtitle in above the picture, where what it is about sits
+ * at the foot of the frame.
+ */
+export type VoCue = { id: VoId; at: number; phone?: boolean; speaker?: boolean; trim?: number; over?: boolean }
 
 export const voFrames = (id: VoId, phone = false, speaker = false) => {
   const v = manifest.vo[id] as { duration: number }
@@ -62,33 +66,40 @@ export const FILM: SceneSpec[] = [
   },
   {
     id: 'monday',
-    duration: 920,
+    duration: 874,
     vo: [
       { id: 'p01_podcast', at: 10, speaker: true },
       { id: 's02_stoics', at: 300 },
-      { id: 'j03_seneca', at: 438 },
-      { id: 's03_bringup', at: 692 },
-      { id: 'j04_added', at: 790 },
+      { id: 'j03_seneca', at: 392 },
+      { id: 's03_bringup', at: 646 },
+      { id: 'j04_added', at: 744 },
     ],
     // voice mode starts (episode pauses) just after the podcast's cut
-    marks: { voiceStart: 263, journalFlashIn: 580, journalFlashOut: 676, cardAdded: 792 },
+    marks: { voiceStart: 263, journalFlashIn: 534, journalFlashOut: 630, cardAdded: 746 },
   },
   { id: 'tuesday', duration: 270, vo: [], marks: { typeStart: 40, replyStart: 120 } },
-  { id: 'thursday', duration: 650, vo: [], marks: { card: 0, notes: 165, mail: 335 } },
+  { id: 'thursday', duration: 674, vo: [], marks: { card: 0, notes: 189, mail: 359 } },
   {
     id: 'friday',
-    duration: 850,
+    duration: 925,
     vo: [
-      { id: 'j05_call', at: 228, phone: true },
-      { id: 's04_yes', at: 522 },
-      { id: 'j06_approve', at: 580, phone: true },
+      { id: 'j05_call', at: 303, phone: true },
+      { id: 's04_yes', at: 597 },
+      { id: 'j06_approve', at: 655, phone: true },
     ],
-    marks: { walk: 130, ring: 155, accept: 215, chat: 690, tap: 745, sent: 765, caption: 760 },
+    // `send`: the request is sent, and the camera goes in to it: it and its
+    // answer are held, big enough to read, until `walk`.
+    // The call is answered into Jatayu's phone app. `card`: the approval lands
+    // in the chat as Jatayu says "You'll need to approve that on screen.";
+    // `aside`: the phone moves over and closer, so the draft is read before
+    // the tap; `sent`: the card has become its one line.
+    marks: { send: 42, walk: 205, ring: 230, accept: 290, card: 689, aside: 715, tap: 820, sent: 840, caption: 835 },
   },
-  { id: 'private', duration: 285, vo: [], marks: { lockClick: 28, line1: 48, line2: 132, line3: 200 } },
-  // The end card: three pillars (private and encrypted, free and open source,
-  // fully local) and the platforms as icons.
-  { id: 'close', duration: 330, vo: [], marks: { tagIn: 16, cardIn: 140 } },
+  { id: 'private', duration: 310, vo: [], marks: { lockClick: 28, line1: 48, line2: 128, line3: 190 } },
+  // The end card: three pillars (an encrypted vault, free and open source,
+  // fully local if you want it) and the platforms as icons. The music's last
+  // chord lands on `cardIn` and rings to the end (scripts/music-fit.mjs).
+  { id: 'close', duration: 350, vo: [], marks: { tagIn: 16, cardIn: 130 } },
 ]
 
 // ------------------------------------------------------- social cut (9:16)
@@ -98,28 +109,28 @@ export const SOCIAL: SceneSpec[] = [
   { id: 'turn', duration: 120, vo: [], marks: { line1: 12, line2: 50 } },
   {
     id: 'monday',
-    duration: 530,
+    duration: 484,
     vo: [
       // "...and people love to say the Stoics were all about control—" (cut after 'control', 3.3 s)
       { id: 'p01_podcast', at: 4, speaker: true, trim: 102 },
       { id: 's02_stoics', at: 122 },
-      { id: 'j03_seneca', at: 258 },
+      { id: 'j03_seneca', at: 212 },
     ],
-    marks: { voiceStart: 110, journalFlashIn: 384, journalFlashOut: 476 },
+    marks: { voiceStart: 110, journalFlashIn: 338, journalFlashOut: 430 },
   },
   { id: 'tuesday', duration: 195, vo: [], marks: { typeStart: 16, replyStart: 74 } },
-  { id: 'thursday', duration: 215, vo: [], marks: { card: 0, notes: 105, mail: -1 } },
+  { id: 'thursday', duration: 235, vo: [], marks: { card: 0, notes: 125, mail: -1 } },
   {
     id: 'friday',
-    duration: 600,
+    duration: 614,
     vo: [
-      { id: 'j05_call', at: 46, phone: true },
-      { id: 's04_yes', at: 340 },
-      { id: 'j06_approve', at: 398, phone: true },
+      { id: 'j05_call', at: 60, phone: true },
+      { id: 's04_yes', at: 354 },
+      { id: 'j06_approve', at: 412, phone: true, over: true },
     ],
-    marks: { walk: -1, ring: 0, accept: 34, chat: 505, tap: 535, sent: 550, caption: 530 },
+    marks: { walk: -1, ring: 0, accept: 48, card: 446, aside: 448, tap: 549, sent: 564, caption: 544 },
   },
-  { id: 'close', duration: 305, vo: [], marks: { tagIn: 10, cardIn: 125 } },
+  { id: 'close', duration: 320, vo: [], marks: { tagIn: 10, cardIn: 118 } },
 ]
 
 export const total = (specs: SceneSpec[]) => specs.reduce((a, s) => a + s.duration, 0) - (specs.length - 1) * XFADE

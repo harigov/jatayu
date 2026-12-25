@@ -74,11 +74,11 @@
   },
   "s02_stoics": {
    "file": "vo/s02_stoics.wav",
-   "duration": 4.11,
+   "duration": 2.58,
    "voice": "River - Relaxed, Neutral",
    "voice_id": "SAz9YHcvj6GT2YYXdXww",
    "speaker": "sam",
-   "text": "She says the Stoics were mostly about control. Is that fair?",
+   "text": "Were the Stoics really all about control?",
    "words_file": "vo/s02_stoics.json",
    "model": "eleven_v4",
    "take": "c",
@@ -87,8 +87,8 @@
    "lufs": -16.0,
    "true_peak": -2.3,
    "method": "linear, then -0.40 dB",
-   "pauses_pinned": 1,
-   "verified_text": "She says the stoics were mostly about control. Is that fair?"
+   "pauses_pinned": 0,
+   "verified_text": "Were the Stoics really all about control?"
   },
   "j03_seneca": {
    "file": "vo/j03_seneca.wav",
@@ -184,23 +184,23 @@
   },
   "j06_approve": {
    "file": "vo/j06_approve.wav",
-   "duration": 3.19,
+   "duration": 3.08,
    "voice": "Lily - Velvety Actress",
    "voice_id": "pFZP5JQG7iQjIQuC4Bku",
    "speaker": "jatayu",
-   "text": "Drafted. You'll need to approve that in our chat.",
+   "text": "Drafted. You'll need to approve that on screen.",
    "words_file": "vo/j06_approve.json",
    "model": "eleven_v4",
-   "take": "b",
-   "seed": 222,
-   "stability": 0.55,
+   "take": "c",
+   "seed": 333,
+   "stability": 0.65,
    "lufs": -16.2,
-   "true_peak": -2.4,
+   "true_peak": -2.6,
    "method": "linear",
    "pauses_pinned": 1,
    "phone_file": "vo/j06_approve_phone.wav",
    "phone_lufs": -16.2,
-   "verified_text": "Drafted. You'll need to approve that in our chat."
+   "verified_text": "Drafted. You'll need to approve that on screen."
   }
  },
  "podcast": {

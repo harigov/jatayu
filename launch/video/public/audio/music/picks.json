@@ -1,1 +1,4 @@
-{"film":"film-v3-v1 (ElevenLabs music_v1, plan in scripts/music.py; checked for silent holes)","social":"social-v3-v2, time-stretched with atempo to the 81.3 s social cut"}
+{
+"film": "film-v3-v1 (ElevenLabs music_v1, plan in scripts/music.py; checked for silent holes), laid to the timeline by scripts/music-fit.mjs",
+"social": "social-v3-v2, laid to the timeline by scripts/music-fit.mjs"
+}

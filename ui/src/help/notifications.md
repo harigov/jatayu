@@ -77,4 +77,4 @@ Check **Recent notifications** first, then whether the source is muted, **I’m 
 Notifications through Jatayu’s relay are encrypted so only your phone can read them. If you use your own Apple push key, Apple can read their text.
 
 **Do briefs still arrive if Jatayu is locked?**
-No. A fully locked vault can’t be read, so briefs, mail and routines wait until you unlock it.
+Yes, if only the window is locked, by itself or with **Ctrl+L**. After **Lock** in the app bar, or once **Forget the key after** has passed, briefs, mail and routines wait until you unlock the vault.

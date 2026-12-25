@@ -426,7 +426,7 @@
     // holding focus would take it straight back.
     finish(false)
     try {
-      if (row.kind === 'action') await row.action.run()
+      if (row.kind === 'action') await row.action.run(typed)
       else if (row.kind === 'capture') await row.run()
       else await ask(typed)
     } catch (e) {

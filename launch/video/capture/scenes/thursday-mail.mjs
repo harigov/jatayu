@@ -1,116 +1,96 @@
-// Thursday 16:20 in Mail: staging for thu-mail.
+// Thursday 16:40 in Mail: staging for thu-mail, and the world the note, the
+// folder and Mail are shot in.
 //
-// The mock mail seed is a generic team inbox with real brands in it (GitHub,
-// Figma, Amazon, The Economist...), addresses at gmail.com, an account called
-// "Personal Gmail", and Ana Ferreira only in Spam. Rather than touch `ui/`,
-// the served modules are rewritten in flight for this browser context only
-// (`context.route`): fictional senders, an illustrator's subjects, Sam's own
-// addresses, Ana at ferreira.studio -- and a handle on the live seed, so a
-// thread can be added that holds only Ana's new message. Each edit must
-// apply, or the run stops: a silent miss would put a real brand on film.
+// Sam's world is the roll call's (rollcall-stage.mjs): the same accounts,
+// editors, printer and sailing club, so Thursday's inbox is Monday's four days
+// on. Its rewrites of the served mock modules are used here one by one, with
+// three things on top: Sam's own addresses in place of the seed's two real
+// mail providers, in every module that holds them; Ana's address; and a handle
+// on the live mail seed, so a thread can be added that holds only Ana's new
+// message. Nothing in ui/ is changed. Each edit must apply and each module must
+// have been asked for, or the run stops: a silent miss would put a real brand
+// on film.
 
-/** A literal in the served JS, whichever quotes oxc printed it with. */
-function lit(s) {
-  const esc = s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(["'])${esc}\\1`, 'g')
-}
-/** Replace a quoted literal by another (keeping the quotes). */
-const L = (from, to) => [lit(from), (_m, q) => `${q}${to}${q}`, from]
-/** Replace raw text everywhere it occurs (domains inside longer strings). */
-const T = (from, to) => [new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), to, from]
+import { TRANSFORMS } from './rollcall-stage.mjs'
 
-const OWN = [T('me@gmail.com', 'sam@weatherby.studio'), T('me@fastmail.com', 'sam@weatherby.me')]
-const ANA = [T('ana@example.com', 'ana@ferreira.studio')]
-
-export const REWRITES = [
-  {
-    path: /\/src\/lib\/mock-mail\.ts(\?|$)/,
-    edits: [
-      ...OWN,
-      ...ANA,
-      // Automated senders: fictional names and domains.
-      L('GitHub', 'Folio'),
-      T('notifications@github.com', 'notifications@folio.example.com'),
-      T('reply.github.com', 'reply.folio.example.com'),
-      T('https://github.com/', 'https://folio.example.com/'),
-      L('Figma', 'Sketchroom'),
-      T('notify@figma.com', 'notify@sketchroom.example.com'),
-      L('Amazon', 'Papelaria Central'),
-      T('shipment-tracking@amazon.example.com', 'shipping@papelaria.example.com'),
-      L('Stripe', 'Ledgerly'),
-      T('receipts@stripe.example.com', 'receipts@ledgerly.example.com'),
-      L('The Economist', 'The Long Read Weekly'),
-      T('economist.example.com', 'longread.example.com'),
-      L('Linear', 'Tasklane'),
-      T('notify@linear.app', 'notify@tasklane.example.com'),
-      L('National Rail', 'Lisbon Transit'),
-      T('nationalrail.example.com', 'transit.example.com'),
-      L('Companies House', 'Tax Office'),
-      T('companieshouse.example.com', 'taxoffice.example.com'),
-      L('The Morning Edition', 'The Morning Sketch'),
-      T('morning-edition.example.com', 'morning-sketch.example.com'),
-      L('Claude Desktop', 'Desk client'),
-      L('Claude Code', 'Code client'),
-      // Subjects: a freelance illustrator's week, not a team's sprint.
-      L('A new pull request needs your review', 'New comment on your portfolio'),
-      L('Issue assigned to you', 'A card was assigned to you'),
-      L('Confirmation statement due', 'Quarterly return due'),
-      L('Re: Q3 numbers — one more pass', 'Re: chapter four sketches — one more pass'),
-      L('Design review moved to Thursday', 'Cover review moved to Thursday'),
-      L('Can you look at the deploy before I do', 'Can you look at the proofs before I send them'),
-      L('Notes from the client call', 'Notes from the publisher call'),
-      L('Re: the migration plan', 'Re: the picture book schedule'),
-      L('Onboarding doc needs a second pair of eyes', 'The festival poster brief, for a second look'),
-      L('Re: renewal — a few questions', 'Re: licence terms — a few questions'),
-      L('Interview debrief: the 2pm candidate', 'Portfolio review: the 2pm slot'),
-      L('Need your sign-off on the renewal before Friday', 'Need your sign-off on the cover before Friday'),
-      L('Legal are waiting on this one, sorry to chase —', 'The printer is waiting on this one, sorry to chase —'),
-      L("Ana's birthday — thoughts?", 'Picnic on Sunday — thoughts?'),
-    ],
-    // A handle on the live seed for staging (this context only).
-    append: '\nexport const __film = { seed, drafts, ME, mailboxId, nextId };\n',
-  },
-  {
-    path: /\/src\/lib\/mock\.ts(\?|$)/,
-    edits: [
-      ...OWN,
-      ...ANA,
-      L('Personal Gmail', 'Studio'),
-      [/displayName: (["'])Fastmail\1/g, (_m, q) => `displayName: ${q}Personal${q}`, 'displayName: Fastmail'],
-      L('<p>Sent from Fastmail</p>', ''),
-    ],
-  },
-  { path: /\/src\/lib\/mock-mailwrite\.ts(\?|$)/, edits: [...OWN] },
+const OWN = [
+  ['me@gmail.com', 'sam@studio.weatherby.example.com'],
+  ['me@fastmail.com', 'sam@weatherby.example.com'],
 ]
+const ANA = [['ana@example.com', 'ana@ferreira.example.com']]
+/** Which of those each module holds: a miss is an error. */
+const SWAPS = {
+  'mock-mail.ts': [OWN[0], OWN[1]],
+  'mock-db.ts': OWN,
+  'mock-calendar.ts': [...OWN, ...ANA],
+  'mock-mailwrite.ts': OWN,
+  'mock-meeting-brief.ts': [OWN[0]],
+}
+/** What must be left of nobody's: checked in every module that is served. */
+const NEVER = ['me@gmail.com', 'me@fastmail.com']
+/** Code added to a module's end, before its source map comment. */
+const APPEND = {
+  'mock-mail.ts': 'export const __film = { seed, drafts, ME, mailboxId, nextId };',
+  // Sam has "Writing help" off for the studio's mail: three suggested replies
+  // under Ana's question ("Sounds good") would answer it before Sam does.
+  'mock-db.ts': `;(() => {
+    const studio = accounts.find((a) => a.id === 'acct-google')
+    studio.mailAi = { ...studio.mailAi, writing: false }
+  })();`,
+}
 
-/** Install every rewrite on `context`. Call before the page (re)loads. */
-export async function installRewrites(context, rewrites = REWRITES) {
-  for (const { path, edits, append } of rewrites) {
-    await context.route(path, async (route) => {
+const files = [...new Set([...Object.keys(TRANSFORMS), ...Object.keys(SWAPS)])]
+const did = new WeakMap()
+
+function edited(file, js) {
+  if (TRANSFORMS[file]) js = TRANSFORMS[file](js)
+  for (const [from, to] of SWAPS[file] ?? []) {
+    if (!js.includes(from)) throw new Error(`${file}: "${from}" is not there any more`)
+    js = js.split(from).join(to)
+  }
+  for (const s of NEVER) if (js.includes(s)) throw new Error(`${file}: "${s}" is still there`)
+  if (!APPEND[file]) return js
+  const map = js.lastIndexOf('\n//# sourceMappingURL=')
+  return map < 0 ? `${js}\n${APPEND[file]}\n` : `${js.slice(0, map)}\n${APPEND[file]}\n${js.slice(map)}`
+}
+
+/** Install every rewrite on `context`. Call before the page loads, and checkWorld after. */
+export async function installWorld(context) {
+  const done = new Map()
+  did.set(context, done)
+  for (const file of files) {
+    await context.route(new RegExp(`/src/lib/mock/${file.replace('.', '\\.')}(\\?|$)`), async (route) => {
       const res = await route.fetch()
-      let js = await res.text()
-      for (const [re, to, label] of edits) {
-        re.lastIndex = 0
-        if (!re.test(js)) throw new Error(`rewrite missed ${label} in ${route.request().url()}`)
-        re.lastIndex = 0
-        js = js.replace(re, to)
+      const js = await res.text()
+      let body = js
+      try {
+        body = edited(file, js)
+        done.set(file, 'ok')
+      } catch (e) {
+        done.set(file, String(e?.message ?? e))
       }
-      if (append) js += append
-      await route.fulfill({ response: res, body: js, headers: { ...res.headers(), 'content-type': 'text/javascript' } })
+      await route.fulfill({ response: res, body, headers: { ...res.headers(), 'cache-control': 'no-store' } })
     })
   }
 }
 
+/** Throws unless every module was asked for and rewritten. */
+export function checkWorld(context) {
+  const done = did.get(context) ?? new Map()
+  const bad = files.filter((f) => done.get(f) !== 'ok').map((f) => done.get(f) ?? `${f} was never asked for`)
+  if (bad.length) throw new Error(`thursday stage:\n${bad.join('\n')}`)
+}
+
 // ── What is said ────────────────────────────────────────────────────────
 
-export const ANA_ADDR = { name: 'Ana Ferreira', email: 'ana@ferreira.studio' }
+export const ANA_ADDR = { name: 'Ana Ferreira', email: 'ana@ferreira.example.com' }
 export const SUBJECT = 'Today'
 export const ANA_HTML =
   '<p>Hi Sam,</p>' +
   '<p>Lovely chat today! When can we pick this up next week — and what was that Seneca thing you mentioned?</p>' +
   '<p>Ana</p>'
 export const ASK = 'Draft a reply: two times next week, the Seneca point, and a link to the letter.'
-export const LETTER_URL = 'https://en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_1'
+export const LETTER_URL = 'https://openletters.example/seneca/letter-1'
 /** The body_html the model writes for draft_reply: paragraphs. */
 export const DRAFT_HTML =
   '<p>Hi Ana, lovely to see you too. Tuesday at 10:00 or Wednesday at 15:00 both work for me.</p>' +

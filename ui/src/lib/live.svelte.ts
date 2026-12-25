@@ -763,6 +763,7 @@ class Live {
    * And a label this window's assistant made, which no list here has drawn.
    */
   #ownWrite(kind: ChangeKind) {
+    if (onScreen('overview')) overview.wroteHere(kind)
     if (isMailbox(kind)) RELOAD.mailboxes()
     const target = RELOADS[kind]
     if (target == null) return
@@ -819,6 +820,7 @@ class Live {
     // Money's cards likewise, which the Overview and Money both keep drawn.
     onOwnWrite((kind) => {
       overview.noteChange(kind)
+      if (onScreen('overview')) overview.wroteHere(kind)
       if (RELOADS[kind] === 'money') moneyHome.refreshSoon()
     })
     // Only a browser on web access has a stream of its own to watch; the

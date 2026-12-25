@@ -59,6 +59,7 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | Recently deleted | where deleted things wait 30 days | trash, bin |
 | Trash | Mail's own folder, and nothing else | |
 | Help | the pages behind the ? | documentation, manual |
+| video | the two-minute ones, in Help and on the website | tutorial, lesson, screencast |
 
 ### What Jatayu does
 

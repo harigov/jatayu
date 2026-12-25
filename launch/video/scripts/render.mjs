@@ -6,13 +6,14 @@
 // film    → out/jatayu-film-master.mp4 (1920x1080, H.264 CRF 16, AAC 320k)
 // social  → out/jatayu-social.mp4      (1080x1920, burned-in subtitles)
 // encode  → out/web/: jatayu-film.mp4 (web, faststart), jatayu-film.webm (VP9),
-//           poster.jpg, hero-loop.mp4 (silent, ~8 s), jatayu-film.vtt,
+//           poster.jpg, hero-loop.mp4 (silent, ~11 s), jatayu-film.vtt,
 //           jatayu-social.vtt -- the files the site's launch-film release wants.
 //
 // Uses the Remotion CLI (local), ffmpeg from PATH. Run from launch/video/.
 
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { promisify } from 'node:util'
 import { build } from 'esbuild'
 
 const args = process.argv.slice(2)
@@ -62,6 +63,9 @@ async function vtt(specs, file) {
 
 const remotion = ['npx', 'remotion']
 
+// The score is laid to the timeline as it stands: its last chord lands on the end card.
+if (want('film') || want('social')) run('node', ['scripts/music-fit.mjs', ...['film', 'social'].filter(want)])
+
 if (want('film')) {
   run(remotion[0], [remotion[1], 'render', 'src/index.ts', 'Film', 'out/jatayu-film-master.mp4',
     '--codec=h264', '--crf=16', '--audio-codec=aac', '--audio-bitrate=320k', `--concurrency=${conc}`,
@@ -79,30 +83,41 @@ if (args.includes('vtt')) {
 if (want('encode')) {
   const m = 'out/jatayu-film-master.mp4'
   if (!existsSync(m)) throw new Error('render the film first')
-  // Web H.264: CRF 21, slow preset, faststart so it streams from the first byte.
-  run('ffmpeg', ['-v', 'error', '-y', '-i', m, '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-profile:v', 'high',
-    '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k', 'out/web/jatayu-film.mp4'])
-  // VP9 two-pass for browsers that prefer it.
-  run('ffmpeg', ['-v', 'error', '-y', '-i', m, '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-row-mt', '1',
-    '-deadline', 'good', '-cpu-used', '2', '-c:a', 'libopus', '-b:a', '160k', 'out/web/jatayu-film.webm'])
   // Poster: the turn -- "Everything you do, in one place." over the mosaic of
-  // the apps, 40 frames into the scene -- as a high-quality JPEG.
+  // the apps, 65 frames into the scene, when the whole line is there and the
+  // windows have closed up -- as a high-quality JPEG.
   const tl = await timeline()
-  const posterAt = (tl.starts(tl.FILM).turn + 40) / 30
+  const posterAt = (tl.starts(tl.FILM).turn + 65) / 30
   run('ffmpeg', ['-v', 'error', '-y', '-ss', posterAt.toFixed(3), '-i', m, '-frames:v', '1', '-q:v', '2', 'out/web/poster.jpg'])
-  void execFileSync
-  // Hero loop: the roll call (silent, 1280 wide, ~9 s), seamless-ish via a short fade at both ends.
-  const t = await timeline()
-  const st = t.starts(t.FILM)
-  const a = st.roll / 30 + 0.3
-  const len = 9
-  run('ffmpeg', ['-v', 'error', '-y', '-ss', String(a), '-t', String(len), '-i', m, '-an', '-vf',
-    `scale=1280:-2:flags=lanczos,fade=t=in:st=0:d=0.4,fade=t=out:st=${len - 0.4}:d=0.4`,
+  // Hero loop: the roll call from its first app to the search that finds a word
+  // inside a document (silent, 1280 wide, ~11 s), a short fade at both ends.
+  // What it is there to prove has to be read, so the answer stands for ANSWER
+  // frames before the fade. The strip moves on to the podcast sooner than that
+  // in the film: the loop stops on the last frame before it does, and holds it.
+  const { lead, beat } = tl.FILM.find((s) => s.id === 'roll').marks
+  const roll = tl.starts(tl.FILM).roll
+  const from = roll + 9
+  const found = roll + lead + 3 * beat + 28 // "Found inside documents" is on the screen (Roll-beats files())
+  const last = roll + lead + 4 * beat - 16 // the push to the podcast begins two frames after this one
+  const ANSWER = 69
+  const FADE = 12
+  const kept = last - from + 1
+  const len = found + ANSWER + FADE - from
+  run('ffmpeg', ['-v', 'error', '-y', '-ss', ((from - 0.3) / 30).toFixed(3), '-i', m, '-an', '-vf',
+    `trim=end_frame=${kept},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop=${len - kept},scale=1280:-2:flags=lanczos,fade=t=in:s=0:n=${FADE},fade=t=out:s=${len - FADE}:n=${FADE}`,
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '26', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'out/web/hero-loop.mp4'])
   await vtt('FILM', 'out/web/jatayu-film.vtt')
   await vtt('SOCIAL', 'out/web/jatayu-social.vtt')
   if (existsSync('out/jatayu-social.mp4')) {
     run('ffmpeg', ['-v', 'error', '-y', '-i', 'out/jatayu-social.mp4', '-c', 'copy', '-movflags', '+faststart', 'out/web/jatayu-social.mp4'])
   }
+  // The two slow ones last, side by side: H.264 (CRF 21, faststart so it streams
+  // from the first byte), and VP9 for browsers that prefer it.
+  await Promise.all([
+    ['-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+      '-c:a', 'aac', '-b:a', '192k', 'out/web/jatayu-film.mp4'],
+    ['-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '32', '-row-mt', '1', '-tile-columns', '2', '-threads', '8', '-deadline', 'good',
+      '-cpu-used', '3', '-c:a', 'libopus', '-b:a', '160k', 'out/web/jatayu-film.webm'],
+  ].map((to) => promisify(execFile)('ffmpeg', ['-v', 'error', '-y', '-i', m, ...to])))
   run('ls', ['-la', 'out/web'])
 }

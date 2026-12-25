@@ -367,6 +367,12 @@ jobs:
           npm --prefix ui run gen:api
           git diff --exit-code -- ui/src/lib/generated
 
+      # The website draws the app's own symbols and lists its videos. Publishing
+      # stops when the pages are behind (`pages.yml`), so say so here, in the
+      # change that made them so.
+      - name: The website's list of videos is current
+        run: node site/_build/learn.mjs --check
+
       # What ships, built as it ships: it fails if the mock backend would be
       # in it (`ui/scripts/no-mock.mjs`).
       - name: Release build

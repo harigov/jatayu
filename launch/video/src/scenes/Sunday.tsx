@@ -9,6 +9,7 @@ import { FPS } from '../theme'
 import type { SceneSpec } from '../timeline'
 import weekly from '../../public/audio/vo/j02_weekly.json'
 import keepfree from '../../public/audio/vo/s01_keepfree.json'
+import brief from '../../public/shots/sunday/brief.json'
 import briefTall from '../../public/shots/sunday/brief-tall.json'
 import calBefore from '../../public/shots/sunday/keep-free-before.json'
 import voiceSeq from '../../public/shots/sunday/keep-free-voice/index.json'
@@ -17,21 +18,20 @@ import { Bloom, Frame, Halo, Shot, Spotlight, toViewport, viewWithArcs, type Arc
 
 // Sunday -- the weekly brief, then "Keep Wednesday evening for Vera."
 //
-// The brief page is read along with Jatayu's voice: the camera lands on each
-// item a beat before it is said and holds while it is spoken, and a feathered
-// spotlight lifts the very line on screen:
-//   "Four meetings this week -- Thursday's the big one"  the headline, with
-//       Thursday tinted in the week strip below it;
+// Home, with the brief opened in its card, is read along with Jatayu's voice:
+// the camera lands on each item a beat before it is said and holds while it is
+// spoken, and a feathered spotlight lifts the very line on screen:
+//   "Four meetings this week -- Thursday's the big one"  the headline;
 //   "with Ana at eleven"  the Thursday line ("Studio plans with Ana at 11"),
-//       met on the way down;
+//       under it, and met again on the way down;
 //   "Wednesday evening is free: a good time for bike practice with Vera"  the
 //       bold Vera sentence, with "Vera rides without stabilisers" (Goals this
 //       week) lifted on "Vera";
 //   "And your car insurance is due on Thursday"  the insurance line.
 // After the last word a slow dissolve to the calendar week, wide, with the
 // rail in voice mode. While Sam speaks the camera settles on a frame holding
-// Wednesday's empty evening, the "Bike practice with Vera" task in Not
-// scheduled and the rail's top, with those three lit; Sam's turn and the
+// Wednesday's empty evening, the "Bike practice with Vera" task in To
+// schedule and the rail's top, with those three lit; Sam's turn and the
 // create_time_block card arrive, the block lands on Wednesday (pop + gold ring)
 // as the task leaves the list, and the camera goes to the block and holds.
 //
@@ -59,37 +59,54 @@ const pingPong = (f: number, end: number, lo: number, hi: number) => {
 }
 
 // ---------------------------------------------------------------- captures
-const BRIEF = 'shots/sunday/brief.png' // 2880x1800, top of the page
+const BRIEF = 'shots/sunday/brief.png' // 3840x2160, the window as it is
 const BRIEF_TALL = 'shots/sunday/brief-tall.png' // same render, whole page
 const BW = briefTall.width
-const BH = 1800
+const BH = brief.height
 const BTH = briefTall.height
-const VOICE = 'shots/sunday/keep-free-voice' // 90 frames, 3840x2160 (2048x1152 at 1.875x)
+const VOICE = 'shots/sunday/keep-free-voice' // 3840x2160 (2048x1152 at 1.875x), a frame for every film frame
 const CW = voiceSeq.width
 const CH = voiceSeq.height
-const CAP = { quiet: 5, speak: [6, 21], work: 22, turn: 26, card: 40, block: 52, last: voiceSeq.frames - 1, listen: 80 }
-
-// Text on the brief page (image px, brief-tall). From the sidecar where it has
-// the rect; the Thursday bullet and the goal's first line measured on the
-// Dec 5 brief-tall.png.
-const B = briefTall.rects
-const R = {
-  headline: { ...grow(B.headline, 12, 4), w: 1056 }, // the text ends ~1890
-  thursday: B.thursday,
-  thuLine: { x: 872, y: 1872, w: 1266, h: 52 }, // "Thursday is the full day: Studio plans with Ana at 11, ..."
-  veraLine: grow(B.veraLine, 14, 4),
-  goalVera: { x: 872, y: 2373, w: 1266, h: 52 }, // "Vera rides without stabilisers: no practice for nine days, ..."
-  insurance: { ...grow(B.insurance, 14, 2), w: 1004 }, // the line's text ends ~1836
+// What happens in it, by captured frame, as the capture says.
+const CAP = {
+  quiet: voiceSeq.film.hearing - 1,
+  speak: [voiceSeq.film.hearing, voiceSeq.film.understanding - 1],
+  work: voiceSeq.film.understanding,
+  turn: voiceSeq.film.heard,
+  block: voiceSeq.film.block,
+  last: voiceSeq.frames - 1,
 }
 
-// The calendar with the rail open (keep-free-voice). The block fills
-// Wednesday 17:30-19:00 exactly, so its rect is also the empty evening's. The
-// Not scheduled list sits left of the rail here: keep-free-before (no rail)
-// has the task's row further right by the width the grid gave up.
+// The lines the voice reads (image px, brief-tall): the sidecar has the box of
+// each one's own words.
+const B = briefTall.rects
+const R = {
+  headline: grow(B.headline, 18, 6),
+  thuLine: grow(B.thursday, 16, 4),
+  veraLine: grow(B.veraLine, 16, 4),
+  goalVera: grow(B.goalVera, 16, 4),
+  insurance: grow(B.insurance, 16, 4),
+}
+/** The middle of the column the brief is set in. */
+const COL = B.vera.x + B.vera.w / 2
+/**
+ * A camera on that column with the frame's top edge at `top`, `left` of its
+ * middle (all in the window's own px). The edges are set by hand between two
+ * lines of the page, so no line is cut in half where the camera holds.
+ */
+const onColumn = (zoom: number, top: number, left = 0) => ({
+  cx: COL - left * brief.dpr,
+  cy: top * brief.dpr + BH / zoom / 2,
+  zoom,
+})
+
+// The calendar with the rail open. The block fills Wednesday 17:30-19:00
+// exactly, so its rect is also the empty evening's. The task's row in To
+// schedule is gone by the sequence's last frame, where its rects are measured:
+// keep-free-before, the same window before the first, has it.
 const V = voiceSeq.rects
 const BLOCK: Rect = V.block
-const shiftL = calBefore.rects.grid.w - V.grid.w
-const ROW: Rect = { ...calBefore.rects.unscheduled!, x: calBefore.rects.unscheduled!.x - shiftL }
+const ROW: Rect = calBefore.rects.toSchedule
 const RAIL: Rect = V.rail
 
 export const Sunday: React.FC<SceneProps> = ({ spec }) => {
@@ -136,30 +153,33 @@ export const Sunday: React.FC<SceneProps> = ({ spec }) => {
   const breathe = interpolate(f, [0, D], [0.992, 1.008], clamp)
 
   // ------------------------------------------------------------ brief camera (brief-tall image px)
-  // 1. the top of the page -> the headline with the week strip under it, for
+  // 1. the window whole -> the headline with the week's lines under it, for
   //    "Four meetings this week -- Thursday's the big one"
-  const aHead = 40
-  // 2. after "the big one," an arc down to the week in lines, passing the
-  //    Thursday line for "with Ana at eleven", settled on the Vera sentence
-  //    (the Goals line in view) before "Wednesday evening is free..."
+  const aHead = 44
+  // 2. after "the big one," an arc down the week in lines, with the Thursday
+  //    line in frame all the way for "with Ana at eleven", settled on the Vera
+  //    sentence (the Goals line in view) before "Wednesday evening is free..."
   const down: Arc = { from: Math.max(aHead + 30, T.one - 8), to: 0, dip: 0.12 }
   down.to = Math.max(down.from + MOVE + 10, Math.min(T.wed - 12, down.from + 60))
   // 3. a gentle push onto the insurance line, there just before "And your car
   //    insurance is due on Thursday", held through the dissolve
   const aIns = Math.max(down.to + 40 + MOVE, T.and - 2)
   const briefKeys: CamKey[] = [
-    { at: 0, cx: 1440, cy: 900, zoom: 1.0 },
-    { at: aHead, cx: 1440, cy: 1104, zoom: 1.33 },
-    { at: down.from, cx: 1450, cy: 1128, zoom: 1.39, ease: linear },
-    { at: down.to, cx: 1500, cy: 2150, zoom: 1.78 },
-    { at: aIns - MOVE - 2, cx: 1490, cy: 2160, zoom: 1.85, ease: linear },
-    { at: aIns, cx: 1460, cy: 2176, zoom: 1.92 },
-    { at: cut + XF, cx: 1456, cy: 2178, zoom: 1.97, ease: linear },
+    { at: 0, cx: BW / 2, cy: BH / 2, zoom: 1.0 },
+    // from under the row of buttons to Friday's line
+    { at: aHead, ...onColumn(1.76, 223, 10) },
+    { at: down.from, ...onColumn(1.81, 226, 10), ease: linear },
+    // from Wednesday's line to the goals
+    { at: down.to, ...onColumn(1.94, 614) },
+    { at: aIns - MOVE - 2, ...onColumn(2.0, 614), ease: linear },
+    // from Thursday's
+    { at: aIns, ...onColumn(2.11, 650, 8) },
+    { at: cut + XF, ...onColumn(2.17, 650, 10), ease: linear },
   ]
   const briefArcs: Arc[] = [down]
   const vBrief = viewWithArcs(f, briefKeys, briefArcs, BW, BH, ww, wh)
   const vBriefTall = viewWithArcs(f, briefKeys, briefArcs, BW, BTH, ww, wh)
-  // brief.png (the true top-of-page screen) hands over to the tall render once
+  // brief.png (the window at its own height) hands over to the tall render once
   // the push has left the sidebar and the corner button behind
   const hand = Math.round(aHead * 0.55)
   const tallIn = interpolate(f, [hand, hand + 8], [0, 1], clamp)
@@ -168,7 +188,6 @@ export const Sunday: React.FC<SceneProps> = ({ spec }) => {
   // read-along spotlight on the brief: [rect, in, out]
   const lit: Array<[Rect, number, number]> = [
     [R.headline, T.four - 2, down.from + 8],
-    [R.thursday, T.thu - 3, down.from + 12],
     [R.thuLine, T.with - 4, T.wed - 4],
     [R.veraLine, T.wed - 4, T.and - 6],
     [R.goalVera, T.vera - 4, T.and - 6],
@@ -181,63 +200,62 @@ export const Sunday: React.FC<SceneProps> = ({ spec }) => {
     )
     return { ...toViewport(r, vBriefTall), a: o }
   })
-  const dim = 0.46 * interpolate(f, [T.four - 2, T.four + 14], [0, 1], { ...clamp, easing: rise })
+  const dim = 0.36 * interpolate(f, [T.four - 2, T.four + 14], [0, 1], { ...clamp, easing: rise })
 
   // ------------------------------------------------------------ calendar
-  // Capture frames: Listening 0-5, Sam speaking 6-21 (the dot pulses), "Working
-  // it out" 22, the turn 26, the create_time_block card 40, the block and
-  // "Created time block" 52 (the task leaves Not scheduled in the same frame),
-  // "Speaking" 56, reply done 72, Listening 80-89. 1x except turn -> block
-  // (about 1.4x).
+  // The capture runs in the scene's own time, eaglet and all: Listening from the
+  // cut to Sam's first word, the dot swelling while they speak, "Working it
+  // out", the turn, the create_time_block step, the block (the task leaves To
+  // schedule in the same frame), "Speaking", the reply. Each stretch is laid to
+  // the words it belongs to, so at these cues every frame is shown once; it ends
+  // when the camera has left the rail, and the calendar is still from there.
   const capIndex = (fr: number) => {
     if (fr < S.keep) return pingPong(fr, S.keep - 1, 0, CAP.quiet)
     if (fr < tWork) return pingPong(fr, tWork - 1, CAP.speak[0], CAP.speak[1])
     if (fr < turn) return CAP.work + (fr - tWork)
-    if (fr < land) return Math.floor(interpolate(fr, [turn, land], [CAP.turn, CAP.block], clamp))
-    const k = CAP.block + (fr - land)
-    return k <= CAP.last ? k : pingPong(fr, land + CAP.last - CAP.block, CAP.listen, CAP.last)
+    if (fr < land) return Math.floor(interpolate(fr, [turn, land], [CAP.turn, CAP.block], clamp) + 1e-6)
+    return Math.min(CAP.last, CAP.block + (fr - land))
   }
   const cap = capIndex(f)
 
-  // wide first (the whole week, Not scheduled and the rail), then while Sam
+  // wide first (the whole week, To schedule and the rail), then while Sam
   // speaks a push to the frame that holds all three things in play (the rail's
-  // top, the task in Not scheduled, Wednesday's evening), there a beat before
+  // top, the task in To schedule, Wednesday's evening), there a beat before
   // the turn appears; it holds still as the block lands, then glides into the
   // block and holds there (>= 1.5 s), pushing in a little, to the end
   const aPlay = turn - 6
   const toBlock = { from: land - 2, to: land - 2 + MOVE + 2 }
-  // (the rail sits at the window's right edge, so the frame is anchored there
-  // and the push while it holds keeps it there)
-  const zPlay = 1.22
-  const zHold = zPlay + 0.015
-  const rightCx = (z: number) => CW - CW / z / 2
-  const play = {
-    cx: Math.min(rightCx(zPlay), (BLOCK.x + RAIL.x + RAIL.w) / 2),
-    cy: (V.ask.y + BLOCK.y + BLOCK.h) / 2,
-  }
+  // (the frame is held by the rail's top right corner, just inside its border,
+  // and the push while it holds keeps it there; at this zoom its left edge
+  // falls between two of the page's buttons)
+  const play = (zoom: number) => ({ cx: RAIL.x + RAIL.w - 6 - CW / zoom / 2, cy: RAIL.y + 6 + CH / zoom / 2, zoom })
+  // The block, held by the frame's top left corner: the hours' numbers just in
+  // at the left, and the top just over the morning's first meetings, at 11.
+  const HOUR = BLOCK.h / 1.5
+  const near = (zoom: number) => ({ cx: V.grid.x + 38 + CW / zoom / 2, cy: BLOCK.y - (17.5 - 10.87) * HOUR + CH / zoom / 2, zoom })
   const calKeys: CamKey[] = [
     { at: cut, cx: CW / 2, cy: CH / 2, zoom: 1.0 },
-    // (a slight push that keeps the voice bar and the rail's edge in)
-    { at: aPlay - MOVE - 6, cx: rightCx(1.02), cy: CH - CH / 1.02 / 2, zoom: 1.02, ease: linear },
-    { at: aPlay, cx: play.cx, cy: play.cy, zoom: zPlay },
-    { at: toBlock.from, cx: Math.min(rightCx(zHold), play.cx), cy: play.cy + 6, zoom: zHold, ease: linear },
-    // the block a little left of centre, the hours column just in at the left
-    { at: toBlock.to, cx: BLOCK.x + 330, cy: BLOCK.y - 104, zoom: 1.9 },
-    { at: D, cx: BLOCK.x + 300, cy: BLOCK.y - 76, zoom: 1.98, ease: linear },
+    // (whole until the push: the sidebar's names run to within a few px of the
+    // window's edge, so any zoom here cuts them; `breathe` keeps it alive)
+    { at: aPlay - MOVE - 6, cx: CW / 2, cy: CH / 2, zoom: 1.0, ease: linear },
+    { at: aPlay, ...play(1.245) },
+    { at: toBlock.from, ...play(1.255), ease: linear },
+    { at: toBlock.to, ...near(1.97) },
+    { at: D, ...near(2.1), ease: linear },
   ]
   const vCal = viewWithArcs(f, calKeys, [], CW, CH, ww, wh)
   const bloomT = interpolate(f, [land, land + 36], [0, 1], clamp)
 
   // markers: Wednesday's empty evening as Sam names it (the block lands in
-  // it and the bloom takes over), the task's row on "Vera" (it goes with the
-  // row, so the gap it leaves reads)
+  // it and the bloom takes over), the task's row on "Vera" (gone by the frame in
+  // which the row has left the list, so it is never round an empty one)
   const halo = (a: number, b: number, out = 12) =>
     Math.min(
       interpolate(f, [a, a + 12], [0, 1], { ...clamp, easing: rise }),
       interpolate(f, [b, b + out], [1, 0], { ...clamp, easing: fall }),
     )
   const haloWed = halo(S.wed - 2, land - 2, 8)
-  const haloRow = halo(S.vera - 4, land + 4, 8)
+  const haloRow = halo(S.vera - 4, land - 7, 7)
 
   const showCal = f >= cut
   const showBrief = f < cut + XF

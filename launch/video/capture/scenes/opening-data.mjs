@@ -5,7 +5,9 @@
 // Times are Lisbon wall-clock; Lisbon is UTC+0 in December, so an ISO string
 // with Z is the same hour on screen.
 
-export const ANA = { name: 'Ana Ferreira', email: 'ana@ferreira.studio' }
+export const ANA = { name: 'Ana Ferreira', email: 'ana@ferreira.example.com' }
+/** Sam's editor at Tinta Press, who the roll call's mail and meeting note are from. */
+export const MARTA = { name: 'Marta Quintela', email: 'marta@tintapress.example.com' }
 
 /** Saturday 5 December: a clear morning, two things after lunch. */
 export const SATURDAY_EVENTS = [
@@ -21,7 +23,9 @@ export const SATURDAY_EVENTS = [
   {
     key: 'sat-sailing',
     calendarId: 'c-fastmail-home',
-    title: 'Sailing lesson',
+    // A word, so the hour it takes on the brief's line of the day has room for
+    // it in the 9:16 cut's narrower window.
+    title: 'Sailing',
     location: 'Doca de Belém',
     start: '2026-12-05T16:00:00Z',
     end: '2026-12-05T17:00:00Z',
@@ -29,16 +33,23 @@ export const SATURDAY_EVENTS = [
   },
 ]
 
-/** The week the weekly brief is about: four meetings, Thursday the full day. */
+/**
+ * The week the weekly brief is about: four meetings, Thursday the full day.
+ * The roll call shows this same week a day later, so its calendar is staged
+ * from this list too (rollcall.mjs): the two must not disagree.
+ */
 export const WEEK_EVENTS = [
   {
     key: 'mon-cover',
     calendarId: 'c-google-work',
-    title: 'Cover call with Inês',
+    title: 'Cover review',
     location: 'Video call',
-    start: '2026-12-07T10:00:00Z',
-    end: '2026-12-07T10:45:00Z',
-    attendees: [{ email: 'ines@tidestreet.example', name: 'Inês Duarte', response: 'accepted' }],
+    start: '2026-12-07T11:00:00Z',
+    end: '2026-12-07T12:00:00Z',
+    attendees: [
+      { ...MARTA, response: 'accepted' },
+      { email: 'lena@lenahart.example', name: 'Lena Hart', response: 'accepted' },
+    ],
   },
   {
     key: 'wed-proofs',
@@ -66,7 +77,7 @@ export const WEEK_EVENTS = [
     location: 'Video call',
     start: '2026-12-10T15:00:00Z',
     end: '2026-12-10T16:30:00Z',
-    attendees: [{ email: 'marta@tidestreet.example', name: 'Marta Lopes', response: 'accepted' }],
+    attendees: [{ email: 'priya@nairagency.example', name: 'Priya Nair', response: 'accepted' }],
   },
 ]
 
@@ -83,17 +94,28 @@ export const SATURDAY_TASKS = [
 export const WEEK_TASKS = [
   {
     key: 'roughs',
-    title: 'Send the cover roughs to Inês',
+    title: 'Send the cover roughs to Marta',
     dueDate: '2026-12-09',
     priority: 'high',
     estimateMinutes: 240,
+    project: 'Tinta Press picture book',
+  },
+  // Where the brief's last line comes from: a task with a due date, which is
+  // all a brief knows of a bill. It reads no payments.
+  {
+    key: 'insurance',
+    title: 'Pay the car insurance',
+    dueDate: '2026-12-10',
+    priority: 'high',
+    estimateMinutes: 15,
   },
   {
     key: 'invoice',
-    title: 'Invoice Tide Street for chapter four',
+    title: 'Invoice Tinta Press for chapter four',
     dueDate: '2026-12-11',
     priority: 'medium',
     estimateMinutes: 30,
+    project: 'Tinta Press picture book',
   },
 ]
 
@@ -150,7 +172,7 @@ export function saturdayBrief() {
         section: 'schedule',
         title: 'Your day',
         body: `- **1 pm** Lunch with Rui, in Príncipe Real
-- **4 pm** Sailing lesson at Doca de Belém
+- **4 pm** Sailing at Doca de Belém
 
 Nothing before one: **five free hours**, the longest stretch you have this week.`,
       },
@@ -162,7 +184,7 @@ Nothing before one: **five free hours**, the longest stretch you have this week.
       {
         section: 'weather',
         title: 'Weather',
-        body: 'Sunny and **16°**, with a light breeze on the river for the lesson. The sun sets at quarter past five.',
+        body: 'Sunny and **16°**, with a light breeze on the river for the sail. The sun sets at quarter past five.',
       },
     ],
     spoken: `Good morning, Sam. Your morning's clear until one -- a good time to finish the chapter four sketches.
@@ -209,7 +231,7 @@ Have a good Saturday.`,
           title: 'Finish the chapter four sketches',
           due: '2026-12-05',
           priority: 'high',
-          purpose: 'Tide Street picture book',
+          purpose: 'Tinta Press picture book',
           estimateMinutes: 180,
         },
       ],
@@ -239,7 +261,7 @@ Have a good Saturday.`,
         outlook: [],
       },
       goals: [],
-      activeGoals: ['Finish the Tide Street picture book (Work)', 'Learn to sail (Myself)'],
+      activeGoals: ['Finish the Tinta Press picture book (Work)', 'Learn to sail (Myself)'],
       occasions: [],
       stories: [],
       previous: null,
@@ -283,21 +305,21 @@ export function sundayBrief() {
       {
         section: 'week',
         title: 'The week ahead',
-        body: `- **Monday**: the cover call with Inês at 10.
+        body: `- **Monday**: the cover review with Marta at 11.
 - **Tuesday** is clear, the day with room for the cover roughs.
 - **Wednesday**: print proofs at 2, and the roughs are due.
 - **Thursday is the full day**: Studio plans with **Ana at 11**, then the picture-book pitch at 3.
-- **Friday**: the invoice to Tide Street.
+- **Friday**: the invoice to Tinta Press.
 
 **Wednesday evening is free: a good time for bike practice with Vera.** Nothing is set aside for it yet; I can keep the evening for you.
 
-Your **car insurance is due on Thursday**, going by last year’s payment.`,
+Your **car insurance is due on Thursday**, and no time is set aside for it.`,
       },
       {
         section: 'goals',
         title: 'Goals this week',
         body: `- **Vera rides without stabilisers**: no practice for nine days, and none set aside this week.
-- **The Tide Street picture book** is on pace, with the roughs due Wednesday.`,
+- **The Tinta Press picture book** is on pace, with the roughs due Wednesday.`,
       },
       {
         section: 'people',
@@ -349,7 +371,7 @@ And your car insurance is due on Thursday.`,
         title: t.title,
         due: t.dueDate,
         priority: t.priority,
-        purpose: 'Tide Street picture book',
+        purpose: t.project ?? '',
         estimateMinutes: t.estimateMinutes,
       })),
       overdue: [],
@@ -389,12 +411,12 @@ And your car insurance is due on Thursday.`,
       // Read by the model, not drawn: what it had to go on for the Vera line.
       activeGoals: [
         `${VERA_GOAL.title} (${FAMILY.name})`,
-        'Finish the Tide Street picture book (Work)',
+        'Finish the Tinta Press picture book (Work)',
         'Learn to sail (Myself)',
       ],
       goalProgress: [
         `${VERA_GOAL.title} (${FAMILY.name}): last touched 9 days ago; open tasks 1; done last week 0; due this week 0`,
-        'Finish the Tide Street picture book (Work): last touched 1 day ago; open tasks 2; done last week 1; due this week 2',
+        'Finish the Tinta Press picture book (Work): last touched 1 day ago; open tasks 2; done last week 1; due this week 2',
         'Learn to sail (Myself): last touched 1 day ago; open tasks 0; done last week 0; due this week 0',
       ],
       occasions: [],

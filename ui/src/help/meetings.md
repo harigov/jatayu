@@ -15,18 +15,18 @@ Jatayu can record a call, write it up as a note with action items, and tell you 
 1. In [Settings → Models](settings:models), choose a speech model under **Speech**. On your computer, audio never leaves it. With a provider, audio is sent there.
 2. In [Settings → Meetings](settings:meetings), turn on **Take meeting notes**.
 
-On a Mac you need macOS 14.6 or later. On Linux, the other side of a call is only heard with PipeWire running.
+On a Mac, hearing the other side of a call needs macOS 14.6 or later. Before that, only your microphone is recorded. On Linux, the other side of a call is only heard with PipeWire running.
 
 ## Recording a meeting
 
-About a minute before a calendar event with other people invited, Jatayu asks whether to take notes. Press **Take notes**, or **Join & take notes** when the event has a call link. All-day events and time marked free don’t count. On Linux, Jatayu also asks when another app starts using the microphone. You can also:
+About a minute before a calendar event with other people invited, Jatayu offers to take notes. Press **Start recording** in the mini window, or **Take notes** in Jatayu. When the event has a call link, a second button joins the call too. All-day events and time marked free don’t count. On Linux, Jatayu also asks when another app starts using the microphone. You can also:
 
 - choose **Take notes** on the event in [Calendar](help:calendar);
 - choose **Record a call** in the menu of the [Notes](help:notes) list, for a call that isn’t on your calendar.
 
 **When calls start** in [Settings → Meetings](settings:meetings) changes this. **Off** never offers. **Ask** is the default. **Always** records every meeting with others on the calendars you choose, without asking, so tell the people in them.
 
-**Not now** skips one offer. **Never for this meeting** stops offers for the whole series. With **Ask**, you can also turn on **Start recording automatically after you join**, which starts after 15 seconds unless you cancel.
+**Not now** skips one offer. In Jatayu, **Never for this meeting** stops offers for the whole series. With **Ask**, you can also turn on **Start recording automatically after you join**, which starts after 15 seconds unless you cancel.
 
 ## While it records
 
@@ -42,7 +42,7 @@ The **Template** setting decides the note’s headings and what goes under each.
 
 ## Briefs before meetings
 
-With **Prepare a brief before each meeting with other people** on, you get the agenda, who’s coming and what you meant to raise, shown as the meeting starts and on the event. You can also press **Prepare brief** on an event. It draws on your mail and notes. The web lookup of an organization sends only its name.
+With **Prepare a brief before each meeting with other people** on, you get the agenda, who’s coming and what you meant to raise, shown on the event in [Calendar](help:calendar). When Jatayu offers to take notes, the brief comes with the offer. You can also press **Prepare brief** on an event. It draws on your mail and notes. The web lookup of an organization sends only its name.
 
 ## How you spoke
 

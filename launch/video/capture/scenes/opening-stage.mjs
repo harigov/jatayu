@@ -17,7 +17,7 @@ export function prefsInit(extra = {}) {
   })()`
 }
 
-/** Every card the Overview introduces once, so none is pushed on top of ours. */
+/** Every card Home introduces once, so none is pushed on top of ours. */
 export const INTRODUCED = [
   'whatsGoingOn',
   'karma',
@@ -40,7 +40,6 @@ export function layoutPrefs(widgets) {
       widgets.map(([type, size], i) => ({ id: `${type}:1`, type, size, subject: null, days: null })),
     ),
     'jatayu.overview.introduced': JSON.stringify(INTRODUCED),
-    'jatayu.overview.page': 'home',
   }
 }
 
@@ -160,14 +159,61 @@ export async function refreshStores(page) {
   })
 }
 
+/**
+ * Sam has a recovery code, so Home does not offer to make one. The offer's own
+ * "No thanks", through the store it saves to; it fails if Home still asks.
+ */
+export async function haveRecoveryCode(page) {
+  await page.evaluate(async () => {
+    const { onboarding } = await window.__jl.mod('/src/lib/onboarding/onboarding.svelte.ts')
+    await onboarding.tookUp('recovery')
+    if (!onboarding.progress.done.includes('recovery')) throw new Error('the recovery code offer was not put away')
+  })
+}
+
+/**
+ * Where a run of words is on screen, in CSS px: the union of its own line
+ * boxes (a paragraph's box is as wide as its column, whatever it says). Fails
+ * if the words are not in `root`, so a sidecar cannot quietly lose one.
+ */
+export async function phrase(page, root, words) {
+  return page.evaluate(
+    ({ root, words }) => {
+      for (const el of document.querySelectorAll(root)) {
+        const nodes = []
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        let text = ''
+        while (walk.nextNode()) {
+          nodes.push({ node: walk.currentNode, at: text.length })
+          text += walk.currentNode.data
+        }
+        const i = text.indexOf(words)
+        if (i < 0) continue
+        const find = (k) => nodes.findLast((n) => n.at <= k)
+        const a = find(i)
+        const b = find(i + words.length - 1)
+        const range = document.createRange()
+        range.setStart(a.node, i - a.at)
+        range.setEnd(b.node, i + words.length - b.at)
+        const r = range.getBoundingClientRect()
+        return { x: r.x, y: r.y, w: r.width, h: r.height }
+      }
+      throw new Error(`"${words}" is not on screen in ${root}`)
+    },
+    { root, words },
+  )
+}
+
 // ── A faster browser ──────────────────────────────────────────────────────
 //
 // lib.mjs launches Chrome with SwiftShader GL (for the rail's WebGL eaglet).
 // With it every 2880x1800 screenshot of a glass theme costs 2-3 s on an idle
 // machine and timed out (30 s) under load; software compositing renders the
-// same pixels (mean difference 0.7/255, JPEG noise) in ~0.4 s. This group
-// turns the eaglet off, so it needs no WebGL: it opens pages exactly as
-// lib.open does, on a Chrome of its own without the GL flags.
+// same pixels (mean difference 0.7/255, JPEG noise) in ~0.4 s. A page of this
+// group with no eaglet on it needs no WebGL: it is opened exactly as lib.open
+// does, on a Chrome of its own without the GL flags. The one with the rail open
+// (`bird`) has the eaglet drawn by SwiftShader and the page still put together
+// in software, and a clock the capture can move on a frame at a time.
 
 import { chromium } from 'playwright-core'
 import { BASE, DAYS, DPR, FILM_CSS, VIEWPORT, settle } from '../lib.mjs'
@@ -182,21 +228,18 @@ const SEED = `(() => {
   }
 })()`
 
-let fastBrowser
-export async function openFast(opts = {}) {
-  fastBrowser ??= chromium.launch({
+const launched = {}
+const launch = (gpu) =>
+  chromium.launch({
     executablePath: '/usr/bin/google-chrome',
     headless: true,
-    args: [
-      '--no-sandbox',
-      '--disable-extensions',
-      '--no-first-run',
-      '--font-render-hinting=none',
-      '--hide-scrollbars',
-      '--disable-gpu',
-    ],
+    args: ['--no-sandbox', '--disable-extensions', '--no-first-run', '--font-render-hinting=none', '--hide-scrollbars', ...gpu],
   })
-  const b = await fastBrowser
+
+export async function openFast(opts = {}) {
+  const b = await (opts.bird
+    ? (launched.bird ??= launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing']))
+    : (launched.plain ??= launch(['--disable-gpu'])))
   const when = new Date(DAYS[opts.day] ?? opts.day ?? DAYS.saturday)
   const context = await b.newContext({
     viewport: opts.viewport ?? VIEWPORT,
@@ -206,7 +249,8 @@ export async function openFast(opts = {}) {
     colorScheme: 'dark',
     reducedMotion: 'no-preference',
   })
-  await context.clock.setFixedTime(when)
+  if (opts.bird) await context.clock.install({ time: when })
+  else await context.clock.setFixedTime(when)
   await context.addInitScript(SEED)
   const theme = opts.theme ?? 'dusk'
   await context.addInitScript((t) => {
@@ -224,11 +268,13 @@ export async function openFast(opts = {}) {
   if (opts.section) q.set('section', opts.section)
   if (opts.unlocked !== false) q.set('unlocked', '')
   await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded' })
-  await page.addStyleTag({ content: FILM_CSS })
+  // The Esc key on the voice bar's white End button is drawn pale on pale in
+  // Dusk; here its letters take the button's own ink (media.mjs too).
+  await page.addStyleTag({ content: `${FILM_CSS} .voice .end .esc { color: inherit !important; }` })
   await settle(page, 600)
   return { context, page, errors, close: () => context.close() }
 }
 
 export async function doneFast() {
-  if (fastBrowser) await (await fastBrowser).close()
+  for (const b of Object.values(launched)) await (await b).close()
 }

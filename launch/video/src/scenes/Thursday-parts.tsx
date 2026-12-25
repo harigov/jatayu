@@ -59,6 +59,9 @@ export function cursorKeys(trackPts: TrackPt[], pick: number[], knots: Knot[]): 
   })
 }
 
+/** The panel's corner radius, --radius-xl, in the capture's 3x px. */
+const CARD_RADIUS = 48
+
 /**
  * A panel card (transparent PNG still or sequence, image px) placed at
  * (x, y) with scale k (image px -> frame px). Draws an optional pointer
@@ -76,12 +79,12 @@ export const PanelCard: React.FC<{
   opacity?: number
   blur?: number
   lift?: number // 0..1 extra shadow as it comes forward
-  cardH?: number // height of the card body in image px (for the shadow under it)
+  body: Rect // the card itself in image px (the capture leaves a margin round it)
   cursor?: CursorKey[]
   cursorOpacity?: number
   cursorScale?: number
   mark?: { rect: Rect; t: number; glow?: number }
-}> = ({ still, seq, frame, imgW, imgH, x, y, k, opacity = 1, blur = 0, lift = 0, cardH, cursor, cursorOpacity = 1, cursorScale = 1, mark }) => {
+}> = ({ still, seq, frame, imgW, imgH, x, y, k, opacity = 1, blur = 0, lift = 0, body, cursor, cursorOpacity = 1, cursorScale = 1, mark }) => {
   const f = useCurrentFrame()
   const { fps } = useVideoConfig()
   if (opacity <= 0.001) return null
@@ -89,18 +92,17 @@ export const PanelCard: React.FC<{
   const src = seq ? seqSrc(seq, frame !== undefined ? Math.max(0, Math.min(last, Math.floor(frame))) : seqIndex(seq, f, fps)) : staticFile(still!)
   const cur = cursor ? cursorAt(f, cursor) : null
   // The capture carries its own soft shadow; add a deeper one under the card
-  // body (inset by the 36 px margin the capture leaves) as it lifts.
-  const m = 36 * k
+  // as it lifts.
   return (
     <div style={{ position: 'absolute', left: x, top: y, width: imgW * k, height: imgH * k, opacity, filter: blur > 0.05 ? `blur(${blur}px)` : undefined }}>
       <div
         style={{
           position: 'absolute',
-          left: m,
-          top: m,
-          right: m,
-          height: (cardH ?? imgH - 72) * k,
-          borderRadius: 40 * k,
+          left: body.x * k,
+          top: body.y * k,
+          width: body.w * k,
+          height: body.h * k,
+          borderRadius: CARD_RADIUS * k,
           boxShadow: `0 ${30 + 40 * lift}px ${70 + 60 * lift}px rgba(2,3,20,${0.45 + 0.2 * lift}), 0 0 0 1px rgba(255,255,255,0.06)`,
         }}
       />

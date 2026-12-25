@@ -48,7 +48,7 @@ By default an episode is transcribed the first time you play it. The transcript 
 
 ## Recommended
 
-**Recommended** ranks recent unread stories. Describe what you want more or less of under **What I want more or less of** in [Settings → Feed](settings:feed). Ranking by your topics needs a model; without one, newer stories and shows you finish come first.
+**Recommended** ranks recent unread stories. Describe what you want more or less of under **What I want more or less of** in [Settings → Feed](settings:feed), on the **Recommended** tab. Ranking by your topics needs a model; without one, newer stories and shows you finish come first.
 
 ## Stopping and cleaning up
 

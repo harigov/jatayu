@@ -2,30 +2,64 @@
 
 Everything on screen in the film is a real screen of the app, captured from
 the UI's mock backend, staged at capture time. Read `../../storyboard.md` (the
-script, v2) and the code-check reports in `~/.cache/jatayu-launch/check/`
-(especially `capture.md`: URL switches, stores, chat-turn injection, voice
-bar, panel rewrite, clock; plus the report for your beats).
+script, v3) and `../../../docs/plans/words.md` for what things are called. The
+code-check reports in `~/.cache/jatayu-launch/check/` are from Dec 5: still
+useful for how a thing is staged (`capture.md`: URL switches, stores, chat-turn
+injection, voice bar, panel rewrite, clock), wrong wherever they name a file,
+a selector or Matrix.
 
 ## Rules
 - **Never edit product code** (`ui/`, `crates/`). Stage everything from your
   capture script: the app's own stores via `window.__jl.mod(path)` (exact-URL
   import), mock commands, `page.route` module rewrites for the panel's fixed
   samples, injected CSS for cosmetic-only things (hide the demo hint).
-- Dev server: `http://127.0.0.1:5461` (vite, mock backend). It is shared; do
-  not stop or restart it. If it is down, restart it from `ui/` with
+- Dev server: `http://127.0.0.1:5461` (vite, mock backend), a frozen copy of
+  the interface. It is shared; do not stop or restart it. By yourself later,
+  serve one from `ui/` with
   `PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH CHOKIDAR_USEPOLLING=1 npx vite --port 5461 --strictPort`
   and wait for "ready".
+- The mock's modules are in `/src/lib/mock/` (`mock-mail.ts`, `mock-files.ts`,
+  `mock.ts`...). A `context.route` rewrite that matches the old path never runs
+  and says nothing: assert that each one was applied.
 - Node: `PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH node capture/scenes/<you>.mjs`
   from `launch/video/`. Use `capture/lib.mjs` (open, unlock, installHelpers,
   shot, sequence, rects, settle, done). Don't open windows on the real display.
 - Theme **dusk**, viewport 1440x900 at DPR 2 (2880x1800 images) unless a shot
   needs otherwise. One browser context per film day (`open({ day })`): the
   mock seeds from page-load time.
+- Shots of another size say so in their sidecar: Monday is 1440x844
+  (2880x1688) and Tuesday 1328x778 (2656x1556), the shape of the film's own
+  window; Sunday's calendar is 2048x1152 at 1.875x and its brief 1600x900 at
+  2.4x (both 3840x2160); Friday's rail is 1440x900 at 3.5x (5040x3150), because
+  the film goes in until that panel fills the frame; the roll call's search in
+  Files is 1240x680 at 3x (3720x2040), and 720x856 at 3x for the 9:16 cut, so
+  that the word typed and the line it finds are read together. Pass
+  `imgW`/`imgH` from the sidecar to `AppWindow`.
+- Monday's `podcast-playing`, `turn-1` and `turn-2` are 15 fps in the film's
+  own time, streamed to the words of the lines: if `j03` or `j04` is recorded
+  again and its marks move, shoot them again (`ONLY=monday`).
 - Persona: Sam Weatherby (they/them), Lisbon. Assistant is always "Jatayu"
-  (never "Alma"). Ana is **Ana Ferreira** <ana@ferreira.studio>. No real
+  (never "Alma"). Ana is **Ana Ferreira** <ana@ferreira.example.com>. No real
   third-party brands legible on screen (The Economist, GitHub, Amazon, MIT
   Technology Review, TLDR, Netflix, Spotify, Blue Bottle...): restage or
-  rename to fictional ones, or frame them out.
+  rename to fictional ones, or frame them out. Every address
+  and site on screen, a person's too, is on a name nobody can register:
+  `something.example.com` or `something.example` (Sam is
+  <sam@studio.weatherby.example.com>, Seneca's letter is at
+  `openletters.example`). Never a made-up name on a real ending. No street, no
+  telephone number and no shop that could be a real one, either: a place is
+  "Tinta Press" or "The new studio" and no more, and `rollcall-stage.mjs` stops
+  if a mail it opens has a street in it.
+- The week is one week. Its events are `WEEK_EVENTS` in
+  `scenes/opening-data.mjs`, which the Sunday brief and the roll call's calendar
+  both draw from: Monday 11:00 Cover review (Marta Quintela, Tinta Press),
+  Wednesday 14:00 Print proofs, Thursday 11:00 Studio plans (Ana) and 15:00 the
+  picture-book pitch. A new event goes there, or Sunday's "Four meetings this
+  week" stops being true. Wednesday 17:30 is kept for Vera only once Sam has
+  said so on Sunday, so never in the roll call; and Friday has no time set
+  aside in any calendar, because Friday's brief finds the day free until dinner.
+- A mark whose selector matches nothing waits for the page's whole timeout, two
+  minutes: leave out the rect of a thing that is not there yet.
 - Look at every image you produce (Read the PNG/JPG) and fix what looks
   broken, empty, cluttered, cut off, mid-animation, or unconvincing. Quality
   bar: an Apple keynote. Clean, uncluttered, purposeful.
@@ -46,11 +80,42 @@ bar, panel rewrite, clock; plus the report for your beats).
   `{ scene, name, kind: 'still'|'sequence', frames?, shows, beat, rects: [names], notes }`
   with one entry per asset -- the film's scene builders work from this alone.
 
+## What the interface puts on top (Dec 24)
+- Home asks once to **Save a recovery code**. Sam has one: turn it off in your
+  staging (`onboarding.tookUp('recovery')` from
+  `/src/lib/onboarding/onboarding.svelte.ts`, or have the mock's status say
+  `recoverySet: true`), never by hiding it with CSS.
+- **Needs you** on Home, the Assistant's count and the suggestions in Notes,
+  Calendar and Tasks come from the demo's own proposals: empty them unless the
+  shot is about them.
+- The round Jatayu button at the foot of a page is the real way to the rail.
+  Leave it, except in a crop where it lands on what the shot is about.
+- The brief opens inside its card on Home (`overview.openBrief()`); there is no
+  Brief page any more. The voice bar is `.voice[aria-label="Talking to Jatayu"]`,
+  the message box says "Ask or tell Jatayu anything...". Prefer roles and
+  classes to a placeholder's words.
+- The Esc key on the voice bar's white **End** button is drawn pale on pale in
+  Dusk. `media.mjs` and `opening-stage.mjs` give its letters the button's own ink
+  for the film; take that out once `VoiceBar.svelte` does it.
+- To stop an animation on an exact frame, set it:
+  `document.getAnimations().forEach((a) => { a.pause(); a.currentTime = i * 1000 / 30 })`.
+
 ## Groups and scenes
-| group | scenes (folders) | storyboard beats |
-|---|---|---|
-| opening | `open`, `sunday` | 1 (Saturday Home + brief), Sunday weekly brief, "Keep Wednesday evening free" → block lands on Wednesday |
-| rollcall | `roll-mail`, `roll-calendar`, `roll-notes`, `roll-files`, `roll-podcast`, `roll-read`, `roll-life` | 2 |
-| media | `monday`, `tuesday` | Monday podcast + voice + journal flash + talking point; Tuesday reader + chat |
-| thursday | `thu-card`, `thu-notes`, `thu-mail` | Thursday before/after/email |
-| friday | `friday`, `private` | Friday rail request + routine card + Files proposals + sent mail; Lock → lock screen → unlock |
+| group (script) | shots (folders) | film scenes | storyboard beats |
+|---|---|---|---|
+| opening | `open` (`home-listen-tall` is the 9:16 cut's: a narrower window), `sunday` | open, sunday | 1; the weekly brief, "Keep Wednesday evening for Vera" → the block lands |
+| rollcall | `roll-mail`, `roll-calendar`, `roll-notes`, `roll-files`, `roll-podcast`, `roll-read`, `roll-life` | roll, turn (its one window is `roll-mail/rail`) | 2, 3 |
+| mobile | `mobile` | roll | 2: podcast and Health on the phone |
+| media | `monday`, `tuesday` | monday, tuesday | podcast + voice + journal flash + talking point; reader + chat |
+| thursday | `thu-card`, `thu-notes`, `thu-mail` | thursday | before, after, the email |
+| friday | `friday`, `private` | friday, private | the rail request + routine + the three proposals; Lock → lock screen → unlock |
+| friday-phone | `friday-phone` | friday | the call's chat in the phone app, the approval card, Send |
+
+`rollcall-stage.mjs` exports `TRANSFORMS` and `rollcall-art.mjs` exports
+`sketches`, which other groups use to clear real names out of the mock and to
+draw Sam's files: keep both. `friday-words.mjs` holds what is said and written
+on Friday, for the desktop and the phone alike.
+
+Images are framed by rects: read them from the sidecars. Where a scene has
+numbers typed into it, they are of the screens before Dec 24 and have to be
+measured again.

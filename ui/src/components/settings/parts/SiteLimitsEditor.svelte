@@ -94,8 +94,9 @@
   })
   const nameOf = (id: string): string => appName(id, choices)
 
-  /** On an iPhone: each limit's own choice there, and the button to make it. */
-  const iphone = $derived(phoneSync.status?.platform === 'ios')
+  /** On an iPhone whose build can close apps: each limit's own choice there,
+   *  and the button to make it. */
+  const iphone = $derived(phoneSync.status?.platform === 'ios' && phoneSync.status.guard.available)
 
   /** Read what the Apps field offers, once: the first time the form opens,
    *  or as soon as a limit in the list names an app, which the list shows

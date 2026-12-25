@@ -1,6 +1,8 @@
 <script lang="ts">
   // The end, which is a beginning: three things worth doing first, each a
-  // press away, or just the door.
+  // press away, or just the door. Over them, the video that walks through a
+  // first day, for anybody who would rather be shown; it plays over this
+  // screen, and never by itself.
   import { agent } from '../../lib/assistant/agent.svelte'
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import type { Section } from '../../lib/apps'
@@ -8,12 +10,15 @@
   import { app } from '../../lib/state.svelte'
   import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { FIRST_DAY, videoOf } from '../../lib/help/videos'
+  import VideoCard from '../help/VideoCard.svelte'
   import Icon from '../ui/Icon.svelte'
   import Symbol from '../ui/Symbol.svelte'
   import Stage from './Stage.svelte'
 
   let { onback, at, of }: StepProps = $props()
 
+  const firstDay = videoOf(FIRST_DAY)
   const name = $derived(onboarding.answers.callMe)
 
   interface Start {
@@ -82,6 +87,12 @@
   error={onboarding.error}
   next={{ label: 'Open Jatayu', run: () => onboarding.finish(), busy: onboarding.busy }}
 >
+  {#if firstDay}
+    <div class="watch">
+      <VideoCard of={firstDay} />
+      <p>Plays from our website.</p>
+    </div>
+  {/if}
   <ul>
     {#each starts as s (s.label)}
       <li>
@@ -103,6 +114,14 @@
 </Stage>
 
 <style>
+  .watch {
+    margin-bottom: var(--sp-3);
+  }
+  .watch p {
+    margin: var(--sp-1) 0 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
   ul {
     margin: 0;
     padding: 0;

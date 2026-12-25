@@ -845,6 +845,21 @@ function plain(s: string): string {
 }
 
 /**
+ * Where on `tab` the thing called `query` is: "quiet hours" is on
+ * Notifications' own tab for them. Nothing when `query` is the page's name,
+ * or no thing on it.
+ */
+export function settingOn(
+  tab: SettingsTab,
+  query: string,
+  offered: (entry: SettingsEntry) => boolean = () => true,
+): SettingsEntry | undefined {
+  const typed = plain(query).trim()
+  if (plain(settingsPageInfo(tab).label).startsWith(typed)) return undefined
+  return searchSettings(query, (entry) => entry.tab === tab && offered(entry))[0]
+}
+
+/**
  * What `query` finds, best first: every word typed has to start a word of the
  * setting's name, its other words, or its page. A name that matches comes
  * before a synonym that does, and a synonym before a page.

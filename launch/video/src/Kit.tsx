@@ -1,9 +1,9 @@
 import React from 'react'
-import { AbsoluteFill, Sequence } from 'remotion'
+import { AbsoluteFill } from 'remotion'
 import { Backdrop } from './components/Backdrop'
 import { Caption, Eyebrow } from './components/Caption'
 import { AppIcon, Mark, Wordmark } from './components/Mark'
-import { ChatApproval, IncomingCall, OnCall, PhoneFrame } from './components/Phone'
+import { AppScreen, IncomingCall, PhoneFrame } from './components/Phone'
 import { loadFonts } from './fonts'
 
 loadFonts()
@@ -25,11 +25,7 @@ export const Kit: React.FC = () => (
       <PhoneFrame scale={0.95}><IncomingCall accept={40} /></PhoneFrame>
     </div>
     <div style={{ position: 'absolute', right: 70, top: 100 }}>
-      <Sequence from={0}>
-        <PhoneFrame scale={0.95}>
-          <ChatApproval to="Casa Verde Studio" cc="Ana Ferreira" subject="Re: Your proposal — an April start?" quote="Hi Marta, thank you — yours is the one that fits. Could we start in April rather than March?" tap={30} sent={45} />
-        </PhoneFrame>
-      </Sequence>
+      <PhoneFrame scale={0.95}><AppScreen layers={[{ source: { still: 'shots/friday-phone/card.png' } }]} /></PhoneFrame>
     </div>
   </Backdrop>
 )

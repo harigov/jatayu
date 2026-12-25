@@ -1,0 +1,29 @@
+{
+  "vo": {
+    "j01_morning": "a",
+    "j02_weekly": "c",
+    "s01_keepfree": "c",
+    "p01_podcast": "c",
+    "s02_stoics": "c",
+    "j03_seneca": "a",
+    "s03_bringup": "b",
+    "j04_added": "b",
+    "j05_call": "a",
+    "s04_yes": "a",
+    "j06_approve": "c"
+  },
+  "sfx": {
+    "ui_click": 1,
+    "ui_tap": 0,
+    "key_typing": 1,
+    "whoosh_soft": 0,
+    "whoosh_slide": 1,
+    "card_pop": 0,
+    "phone_ring": 0,
+    "sent_swoosh": 0,
+    "lock_click": 0,
+    "notification": 1,
+    "street_ambience": 1,
+    "room_tone": 0
+  }
+}

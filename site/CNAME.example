@@ -14,6 +14,8 @@
 #                                                     2606:50c0:8001::153
 #                                                     2606:50c0:8002::153
 #                                                     2606:50c0:8003::153
+#      and beside an apex (www.example.org): CNAME ->  harigov.github.io
+#      so that the certificate GitHub asks for covers both names
 #    (check these against GitHub's current "Managing a custom domain" docs).
 #
 # 2. Optional but wise: verify the domain for your account

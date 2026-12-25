@@ -49,6 +49,8 @@ Set the level under **How much Jatayu helps**, on the goal’s **Overview**.
 | **Nudge** | It schedules sessions from your plan, reminds you and suggests changes. |
 | **Push**  | It also moves missed sessions without asking, and follows up.           |
 
+Moving a missed session and suggesting a change need the nightly review, and a reminder also needs **Message me first**. Both are off until you turn them on in [Settings → Assistant](settings:assistant).
+
 A new goal starts on **Nudge**. Changing the goal, its targets or how the plan goes about it is always your call.
 
 ## Trying a change
@@ -58,7 +60,7 @@ The **Experiments** tab tells you whether a change helps, such as magnesium for 
 1. Choose **Try something**, or **Set one up with Jatayu**.
 2. Say what you want to find out, what to watch, what is changing and when to look again.
 
-Jatayu compares before with after. With too few days recorded, or a change you rarely kept, it says it is too early to say. Then choose **Keep** or **Drop**.
+Jatayu compares before with after. With too few days recorded, or a change you rarely kept, it says it is too early to say. The verdict comes from the nightly review, or when you ask Jatayu for it. Then choose **Keep** or **Drop**.
 
 ## Deleting a goal
 

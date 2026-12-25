@@ -1,18 +1,19 @@
-// Thursday in the launch film: the meeting card before Ana's 11:00 (thu-card),
-// the notes card after it and the note itself (thu-notes), and Ana's email at
-// 16:20 answered through the assistant (thu-mail).
+// Thursday in the launch film: Sam's screen and the meeting card before Ana's
+// 11:00 (thu-card), the notes card after it and the note itself (thu-notes),
+// and Ana's email at 16:40 answered through the assistant (thu-mail).
 //
 // Run from launch/video:
-//   PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH node capture/scenes/thursday.mjs [card] [notes] [mail]
-// (no arguments: all three). Writes public/shots/thu-*/ and
-// public/shots/thursday.manifest.json.
+//   PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH node capture/scenes/thursday.mjs [desk] [card] [notes] [note] [inbox | mail]
+// (no arguments: all of it; inbox: Mail's first still alone). Writes
+// public/shots/thu-*/ and public/shots/thursday.manifest.json.
 
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { join } from 'node:path'
 import { open, installHelpers, settle, rects, done, SHOTS, writeJson, FILM_CSS, DAYS, BASE, VIEWPORT } from '../lib.mjs'
+import { sketches } from './rollcall-art.mjs'
 import { meetingCard, notesCard, shellScript } from './thursday-panel.mjs'
-import { installRewrites, ANA_ADDR, ANA_HTML, SUBJECT, ASK, DRAFT_HTML, REPLY, LETTER_URL, paragraphsAsLines } from './thursday-mail.mjs'
+import { installWorld, checkWorld, ANA_ADDR, ANA_HTML, SUBJECT, ASK, DRAFT_HTML, REPLY, LETTER_URL, paragraphsAsLines } from './thursday-mail.mjs'
 
 const want = new Set(process.argv.slice(2))
 const all = want.size === 0
@@ -67,9 +68,10 @@ async function still(page, scene, name, { marks = {}, note = '', clip, omitBackg
 /**
  * A frame sequence: <scene>/<name>/0000.(jpg|png) + index.json. `step(i)` makes
  * frame i's change and may return { cursor: {x, y, down} } in CSS px of the
- * page; the cursor track is written in image px, relative to `clip`.
+ * page; the cursor track is written in image px, relative to `clip`. `events`
+ * names the frames at which things happen, for the film to time itself by.
  */
-async function frames(page, scene, name, count, step, { fps = 30, marks = {}, note = '', clip, omitBackground = false, png = false, dpr = 2, settleMs = 0 } = {}) {
+async function frames(page, scene, name, count, step, { fps = 30, marks = {}, events, note = '', clip, omitBackground = false, png = false, dpr = 2, settleMs = 0 } = {}) {
   const dir = join(SHOTS, scene, name)
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
@@ -109,6 +111,7 @@ async function frames(page, scene, name, count, step, { fps = 30, marks = {}, no
     dpr,
     alpha: omitBackground,
     rects: await marksIn(page, marks, dpr, clip),
+    ...(events ? { events } : {}),
     cursor,
     note,
   })
@@ -181,7 +184,7 @@ async function captureCard() {
   })
   console.log('thu-card errors:', errors)
   await close()
-  record({ scene: 'thu-card', name: 'meeting-card', kind: 'still', shows: 'Meeting card (corner panel): "Meeting · in 1 min", Studio plans, 11:00–12:00 Today at Ferreira Studio, Ana Ferreira; Who’s coming; summary; To raise "Seneca: time, not control — from Monday" (with Ana); Worth covering "Ana is waiting on your reply about the spring schedule"; Start recording / Not now. Transparent background.', beat: 'Thursday — before the meeting', rects: Object.keys(marks), notes: `${PANEL_W * PANEL_DPR}px wide at DPR ${PANEL_DPR}; alpha PNG for floating over the desktop. Caption: "It knows what’s worth raising."` })
+  record({ scene: 'thu-card', name: 'meeting-card', kind: 'still', shows: 'Meeting card (corner panel): "Meeting · in 1 min", Studio plans, 11:00–12:00 Today at Ferreira Studio, Ana Ferreira; Who’s coming; summary; To raise "Seneca: time, not control — from Monday" (with Ana); Worth covering "Ana is waiting on your reply about the spring schedule"; Start recording / Not now. Transparent background.', beat: 'Thursday — before the meeting', rects: Object.keys(marks), notes: `${PANEL_W * PANEL_DPR}px wide at DPR ${PANEL_DPR}; alpha PNG for floating over the desktop. Caption: "It remembers what you wanted to raise."` })
   record({ scene: 'thu-card', name: 'meeting-card-dusk', kind: 'still', shows: 'The same meeting card over the Dusk backdrop (opaque).', beat: 'Thursday — before the meeting', rects: Object.keys(marks), notes: 'Use where an opaque plate is easier than compositing.' })
   record({ scene: 'thu-card', name: 'meeting-card-more', kind: 'still', shows: 'Meeting card with More opened: adds Context "Last time you settled on twelve prints for the series, not eight."', beat: 'Thursday — before the meeting', rects: [...Object.keys(marks), 'context'], notes: 'Optional alternate; taller. Alpha PNG.' })
 }
@@ -267,39 +270,143 @@ async function captureNotesCard() {
   console.log('thu-notes presses:', actions, 'errors:', errors)
   await close()
   record({ scene: 'thu-notes', name: 'notes-card', kind: 'still', shows: 'Notes card: "Meeting notes", Studio plans, note excerpt, Action items (Send Ana the revised spring timeline · Tomorrow; Book the print test at Gráfica Lumen · Tue; Draft the April invoice), Accept all / Open notes. Transparent.', beat: 'Thursday — after', rects: Object.keys(marks), notes: `DPR ${PANEL_DPR}, alpha.` })
-  record({ scene: 'thu-notes', name: 'notes-decide', kind: 'sequence', frames: plan.length, shows: 'A real mouse ticks item 1 (Added), ticks item 2 (Added), crosses item 3 (Declined); the card turns green: "All sorted · 2 added to your tasks".', beat: 'Thursday — after', rects: Object.keys(marks), notes: 'Alpha PNG frames at DPR 3 (1200 px wide), 30 fps; cursor track included (draw the pointer in the film). Rects are of the start state.' })
-  record({ scene: 'thu-notes', name: 'notes-card-sorted', kind: 'still', shows: 'Notes card end state: "All sorted · 2 added to your tasks", two Added, one Declined.', beat: 'Thursday — after', rects: ['card', 'title', 'body', 'actionItems'], notes: `DPR ${PANEL_DPR}, alpha; same clip as notes-card.` })
+  record({ scene: 'thu-notes', name: 'notes-decide', kind: 'sequence', frames: plan.length, shows: 'A real mouse ticks item 1 (Added), ticks item 2 (Added), crosses item 3 (Dismissed); the card turns green: "All sorted · 2 added to your tasks".', beat: 'Thursday — after', rects: Object.keys(marks), notes: 'Alpha PNG frames at DPR 3 (1200 px wide), 30 fps; cursor track included (draw the pointer in the film). Rects are of the start state.' })
+  record({ scene: 'thu-notes', name: 'notes-card-sorted', kind: 'still', shows: 'Notes card end state: "All sorted · 2 added to your tasks", two Added, one Dismissed.', beat: 'Thursday — after', rects: ['card', 'title', 'body', 'actionItems'], notes: `DPR ${PANEL_DPR}, alpha; same clip as notes-card.` })
 }
 
 // ── The main window ─────────────────────────────────────────────────────
 
-/**
- * Cosmetic only: the Assistant button's unseen count -- "9+" from the mock's
- * simulated jobs and proposals -- reads as an alarm on film.
+/*
+ * lib.mjs launches Chrome with SwiftShader, and a 2880x1800 frame of the glass
+ * theme takes many seconds that way on a loaded machine. The main window's
+ * scenes open the roll call's kind of browser instead (headless, on the GPU,
+ * the same pixels in a fraction of a second), with the same context as lib's
+ * `open` -- the pinned clock, the seeded Math.random, Dusk, en-GB in Lisbon --
+ * and with the staged world in place before the first navigation, which lib's
+ * `open` has no hook for. THU_SWIFTSHADER=1 falls back to software.
  */
-const QUIET_CSS = `
-  .barbtn .glyph .badge { display: none !important; }
+const SEED_SCRIPT = `(() => {
+  let seed = 42
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+})()`
+
+// A tooltip comes after half a second of rest, and a captured frame takes
+// longer than that to take: at film speed the pointer never rests so long.
+const MAIN_CSS = `${FILM_CSS}
+  .tooltip { display: none !important; }
 `
 
-/**
- * Open the main window on `day` with `prefs` in localStorage, then -- the
- * toolkit has no hook before the first navigation -- install the module
- * rewrites and load the page again so they take.
- */
-async function openMain(day, section, prefs = {}, { rewrite = false } = {}) {
-  const s = await open({
-    day,
-    section,
-    init: `(() => { try { const p = ${JSON.stringify(prefs)}; for (const k in p) localStorage.setItem(k, p[k]) } catch {} })()`,
+let mainBrowser
+async function openMain({ day, section, prefs = {}, dpr = 2 }) {
+  mainBrowser ??= chromium.launch({
+    executablePath: '/usr/bin/google-chrome',
+    headless: true,
+    args: [
+      '--no-sandbox',
+      '--disable-extensions',
+      '--no-first-run',
+      '--font-render-hinting=none',
+      '--hide-scrollbars',
+      '--lang=en-GB',
+      ...(process.env.THU_SWIFTSHADER
+        ? ['--disable-gpu']
+        : ['--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--enable-gpu-rasterization']),
+      // As lib's: a sandboxed frame of its own process gets the scale factor
+      // twice over, and an email is drawn in half its width.
+      '--disable-features=IsolateSandboxedIframes',
+    ],
+    env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB:en', LC_ALL: 'en_GB.UTF-8' },
   })
-  if (rewrite) {
-    await installRewrites(s.context)
-    await s.page.reload({ waitUntil: 'domcontentloaded' })
+  const b = await mainBrowser
+  const context = await b.newContext({
+    viewport: VIEWPORT,
+    deviceScaleFactor: dpr,
+    timezoneId: 'Europe/Lisbon',
+    locale: 'en-GB',
+    colorScheme: 'dark',
+    reducedMotion: 'no-preference',
+  })
+  await context.clock.setFixedTime(new Date(DAYS[day] ?? day))
+  await context.addInitScript(SEED_SCRIPT)
+  await context.addInitScript(`(() => { try { const p = ${JSON.stringify({ 'jatayu.theme': 'dusk', ...prefs })}; for (const k in p) localStorage.setItem(k, p[k]) } catch {} })()`)
+  await installWorld(context)
+  const page = await context.newPage()
+  page.setDefaultTimeout(120_000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error' && /film stage/.test(m.text())) errors.push(m.text())
+  })
+  await page.goto(`${BASE}/?theme=dusk&section=${section}&unlocked`, { waitUntil: 'domcontentloaded', timeout: 180_000 })
+  await page.addStyleTag({ content: MAIN_CSS })
+  // The dev server hands over some hundreds of modules, slowly when others ask too.
+  await page
+    .locator('.shell')
+    .first()
+    .waitFor({ timeout: 180_000 })
+    .catch((e) => {
+      throw new Error([`the app did not open: ${errors.join(' | ')}`, e.message].join('\n'))
+    })
+  checkWorld(context)
+  await installHelpers(page)
+  // What the shell asks for once and Sam has long answered: a recovery code.
+  await page.evaluate(async () => {
+    const { onboarding } = await window.__jl.mod('/src/lib/onboarding/onboarding.svelte.ts')
+    await onboarding.tookUp('recovery')
+  })
+  await settle(page, 800)
+  return { page, context, errors, close: () => context.close() }
+}
+
+// ── thu-card: Sam's screen, before 11:00 ─────────────────────────────────
+
+const PROJECT = 'Lighthouse book'
+
+/** The picture book's folder as it is on Thursday: the roll call's files, and chapter four worked on since. */
+function projectFiles() {
+  const at = {
+    'Ch 4 — harbour.png': '2026-12-10T10:32:00Z',
+    'Ch 4 — lighthouse.png': '2026-12-09T16:45:00Z',
+    'Ch 4 — boats.png': '2026-12-08T11:40:00Z',
+    'Ch 3 — final.png': '2026-12-03T09:10:00Z',
+    'Cover, rough 2.png': '2026-12-02T16:30:00Z',
+    'Palette.png': '2026-12-02T10:15:00Z',
   }
-  await s.page.addStyleTag({ content: FILM_CSS + QUIET_CSS })
-  await installHelpers(s.page)
-  await settle(s.page, 1200)
-  return s
+  // Under a megabyte, so a tile draws the picture itself (FileThumb's SMALL_ORIGINAL).
+  const kb = { 'Ch 4 — harbour.png': 938, 'Ch 4 — lighthouse.png': 816, 'Ch 4 — boats.png': 768, 'Ch 3 — final.png': 986, 'Cover, rough 2.png': 742, 'Palette.png': 418 }
+  const missed = sketches.filter((s) => !at[s.name])
+  if (missed.length) throw new Error(`no date for ${missed.map((s) => s.name).join(', ')}`)
+  return [
+    ...sketches.map((s) => ({ name: s.name, svg: s.svg, w: s.w, h: s.h, dir: PROJECT, size: kb[s.name] * 1000, at: at[s.name] })),
+    { name: 'Author call.md', dir: PROJECT, size: 2_610, at: '2026-12-01T12:30:00Z', text: '# Notes from the author call\n' },
+    { name: 'Schedule.md', dir: PROJECT, size: 1_840, at: '2026-11-30T09:00:00Z', text: "# The Keeper's Daughter — schedule\n" },
+    { name: 'Manuscript.pdf', dir: PROJECT, size: 1_284_000, at: '2026-11-26T10:00:00Z' },
+    { name: 'Contract.pdf', dir: PROJECT, size: 412_000, at: '2026-11-18T16:00:00Z' },
+  ]
+}
+
+async function captureDesk() {
+  const { page, errors, close } = await openMain({ day: 'thursday', section: 'files', prefs: { 'jatayu:assistant-open': '0' } })
+  await page.evaluate(async (list) => {
+    globalThis.__filmFiles.add(list)
+    const { files } = await window.__jl.mod('/src/lib/files/files.svelte.ts')
+    await files.reload()
+  }, projectFiles())
+  await settle(page, 900)
+  await page.locator(`.folder:has(.name:text-is("${PROJECT}"))`).first().click()
+  await page.locator('.tile').nth(5).waitFor()
+  await page.mouse.move(1430, 890)
+  await settle(page, 1200)
+  const marks = { grid: '.shell-stage', first: '.tile', cover: '.tile:has-text("Cover, rough 2")' }
+  await still(page, 'thu-card', 'desk', { marks, note: 'Sam at work on the chapter four drawings, a minute before 11:00 on Thursday: the picture book’s folder in Files.' })
+  console.log('desk errors:', errors)
+  await close()
+  record({ scene: 'thu-card', name: 'desk', kind: 'still', shows: 'Files, the "Lighthouse book" folder on Thursday at 10:59: the chapter four sketches worked on this week, the cover rough, the palette, the manuscript.', beat: 'Thursday — before the meeting', rects: Object.keys(marks), notes: '1440x900 @2x. What the meeting card lands on. The same folder as roll-files/folder, on Thursday.' })
 }
 
 // ── thu-notes: the note itself, in Notes ─────────────────────────────────
@@ -362,29 +469,63 @@ const MEETING_NOTE = {
   updatedAt: '2026-12-10T12:01:00Z',
 }
 
+/**
+ * The rest of the list: what Sam has met about since, in the world the roll
+ * call set. By the seed's title: its new one, its day, its first lines.
+ * The mock dates its own notes back from now, so some would sit on the very
+ * hour with Ana.
+ */
+const NOTES_BESIDE = {
+  'Planning with Ana': {
+    // The meeting card's "you last met on 19 November".
+    at: '2026-11-19T12:05:00Z',
+    lines: ['Twelve prints for the series, not eight. Ana asks the bookshop first.'],
+  },
+  'Onboarding review': {
+    title: 'Cover review',
+    at: '2026-12-07T12:03:00Z',
+    lines: ['Everyone loved the dawn light across the boats; it stays as drawn.'],
+  },
+  'Call with Priya': { at: '2026-12-07T11:48:00Z' },
+  'Quarterly planning': {
+    title: 'Print check with Rui',
+    at: '2026-11-30T10:40:00Z',
+    lines: ['The blues came out beautifully. Two thousand in March.'],
+  },
+}
+
 async function captureNote() {
-  const { page, errors, close } = await openMain('thursdayAfter', 'notes', { 'jatayu:assistant-open': '0' })
-  await page.evaluate(async (note) => {
-    const { api } = await window.__jl.mod('/src/lib/api.ts')
-    const { notes } = await window.__jl.mod('/src/lib/notes/notes.svelte.ts')
-    const { meetings } = await window.__jl.mod('/src/lib/meetings/meetings.svelte.ts')
-    await api.saveNote(note, null)
-    // The mock's "Planning with Sam" is a note about a meeting with the
-    // person themself; it is somebody else's in this film.
-    await notes.refresh()
-    const odd = notes.list.find((n) => n.title === 'Planning with Sam')
-    if (odd) {
-      const full = await api.note(odd.id)
-      const fixed = JSON.parse(JSON.stringify(full).replaceAll('Sam', 'Marcus'))
-      await api.saveNote(fixed, null)
-    }
-    await notes.refresh()
-    // The list as it is filtered by its own "Notes from calls" chip: the
-    // mock's half-finished recordings and a proposed note stay out of frame.
-    meetings.recordings = []
-    notes.setOrigin('meeting')
-    await notes.openNote(note.id)
-  }, MEETING_NOTE)
+  const { page, errors, close } = await openMain({ day: 'thursdayAfter', section: 'notes', prefs: { 'jatayu:assistant-open': '0' } })
+  const missed = await page.evaluate(
+    async ({ note, beside }) => {
+      const { api } = await window.__jl.mod('/src/lib/api.ts')
+      const { notes } = await window.__jl.mod('/src/lib/notes/notes.svelte.ts')
+      const { meetings } = await window.__jl.mod('/src/lib/meetings/meetings.svelte.ts')
+      await api.saveNote(note, null)
+      await notes.refresh()
+      const missed = []
+      for (const [was, now] of Object.entries(beside)) {
+        const row = notes.list.find((n) => n.title === was)
+        if (!row) {
+          missed.push(was)
+          continue
+        }
+        const full = JSON.parse(JSON.stringify(await api.note(row.id)))
+        full.title = now.title ?? was
+        full.createdAt = full.updatedAt = now.at
+        if (now.lines) full.body = { type: 'doc', content: now.lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) }
+        await api.saveNote(full, null)
+      }
+      await notes.refresh()
+      // The list as it is filtered by its own "Meetings" chip.
+      meetings.recordings = []
+      notes.setOrigin('meeting')
+      await notes.openNote(note.id)
+      return missed
+    },
+    { note: MEETING_NOTE, beside: NOTES_BESIDE },
+  )
+  if (missed.length) throw new Error(`no such notes: ${missed.join(', ')}`)
   await settle(page, 1200)
   const marks = {
     editor: '.ProseMirror',
@@ -395,60 +536,7 @@ async function captureNote() {
   await still(page, 'thu-notes', 'meeting-note', { dpr: 2, marks, note: 'The meeting note in Notes (injected through api.saveNote, origin meeting).' })
   console.log('note errors:', errors)
   await close()
-  record({ scene: 'thu-notes', name: 'meeting-note', kind: 'still', shows: 'Notes: the "Studio plans" meeting note — Spring timeline for the print series, Time, not control (the Seneca point), The spring schedule, Next steps (You: Send Ana the revised spring timeline…, Book the print test at Gráfica Lumen…, Draft the April invoice; Ana Ferreira: …).', beat: 'Thursday — after', rects: Object.keys(marks), notes: '1440x900 at DPR 2. Notes already written.' })
-}
-
-// ── A faster browser for the main window ────────────────────────────────
-
-/*
- * lib.mjs launches Chrome with `--use-angle=swiftshader`. On a loaded machine
- * a full 2880x1800 frame of the glass theme took 15-35 s to screenshot that
- * way; with `--disable-gpu` the same frame takes ~6 s and looks the same (the
- * eaglet's WebGL still draws, in software). So the main-window scenes open
- * their own browser, with the same context settings as lib's `open` -- the
- * pinned clock, the seeded Math.random, Dusk, en-GB in Lisbon -- and with the
- * module rewrites in place before the first navigation (lib's `open` has no
- * hook for that).
- */
-const SEED_SCRIPT = `(() => {
-  let seed = 42
-  Math.random = () => {
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-})()`
-
-let fastBrowser
-async function openFast({ day, section, prefs = {}, rewrite = false, dpr = 2 }) {
-  fastBrowser ??= chromium.launch({
-    executablePath: '/usr/bin/google-chrome',
-    headless: true,
-    args: ['--no-sandbox', '--disable-extensions', '--no-first-run', '--font-render-hinting=none', '--disable-gpu', '--hide-scrollbars'],
-  })
-  const b = await fastBrowser
-  const context = await b.newContext({
-    viewport: VIEWPORT,
-    deviceScaleFactor: dpr,
-    timezoneId: 'Europe/Lisbon',
-    locale: 'en-GB',
-    colorScheme: 'dark',
-    reducedMotion: 'no-preference',
-  })
-  await context.clock.setFixedTime(new Date(DAYS[day] ?? day))
-  await context.addInitScript(SEED_SCRIPT)
-  await context.addInitScript(`(() => { try { const p = ${JSON.stringify({ 'jatayu.theme': 'dusk', ...prefs })}; for (const k in p) localStorage.setItem(k, p[k]) } catch {} })()`)
-  if (rewrite) await installRewrites(context)
-  const page = await context.newPage()
-  page.setDefaultTimeout(120000)
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto(`${BASE}/?theme=dusk&section=${section}&unlocked`, { waitUntil: 'domcontentloaded' })
-  await page.addStyleTag({ content: FILM_CSS + QUIET_CSS })
-  await installHelpers(page)
-  await settle(page, 1500)
-  return { page, context, errors, close: () => context.close() }
+  record({ scene: 'thu-notes', name: 'meeting-note', kind: 'still', shows: 'Notes: the "Studio plans" meeting note — Spring timeline for the print series, Time, not control (the Seneca point), The spring schedule, Next steps (You: Send Ana the revised spring timeline…, Book the print test at Gráfica Lumen…, Draft the April invoice; Ana Ferreira: …); Sam’s other meetings in the list beside it.', beat: 'Thursday — after', rects: Object.keys(marks), notes: '1440x900 at DPR 2. Notes already written.' })
 }
 
 // ── thu-mail ─────────────────────────────────────────────────────────────
@@ -470,6 +558,16 @@ async function stageMail(page) {
       // The seed's assistant draft "Re: Ana's birthday" opens itself on
       // another thread; it is not this week's.
       mm.mockDiscardDraft('draft-2')
+      // The roll call's thread, which its Monday dated "last Friday": the
+      // same Friday from here, and read since.
+      const at4 = seed.threads.findIndex((t) => t.id === globalThis.__filmOpenThread)
+      if (at4 < 0) throw new Error('no thread of the chapter four sketches')
+      const threeDays = (iso) => new Date(new Date(iso).getTime() - 3 * 86_400_000).toISOString()
+      const four = seed.threads[at4]
+      for (const m of [...seed.messages.values()]) {
+        if (m.threadId === four.id) seed.messages.set(m.id, { ...m, date: threeDays(m.date), flags: { ...m.flags, seen: true } })
+      }
+      seed.threads[at4] = { ...four, lastDate: threeDays(four.lastDate), unreadCount: 0 }
       // Her email: a thread of its own, holding only this message.
       const at = '2026-12-10T15:52:00Z'
       const text = 'Hi Sam, Lovely chat today! When can we pick this up next week — and what was that Seneca thing you mentioned? Ana'
@@ -477,7 +575,7 @@ async function stageMail(page) {
         id: ANA_MSG,
         accountId: 'acct-google',
         threadId: ANA_THREAD,
-        messageIdHeader: `${ANA_MSG}@ferreira.studio`,
+        messageIdHeader: `${ANA_MSG}@ferreira.example.com`,
         date: at,
         from: ANA_ADDR,
         to: [{ name: 'Sam Weatherby', email: ME.email }],
@@ -558,7 +656,7 @@ function turnPlan(weekCount) {
   plan.push([28, [fin('c4', 'web_search', '5 results')]])
   plan.push([30, [call('c5', 'read_web_page', { url: LETTER_URL })]])
   // The page's own <title>, as summary.rs reports a page read (webpage::title_of).
-  plan.push([35, [fin('c5', 'read_web_page', 'Moral letters to Lucilius/Letter 1 - Wikisource, the free online library')]])
+  plan.push([35, [fin('c5', 'read_web_page', 'Seneca, Letter 1: On saving time - Open Letters')]])
   plan.push([37, [call('c6', 'draft_reply', { message_id: ANA_MSG, body_html: DRAFT_HTML })]])
   plan.push([43, [fin('c6', 'draft_reply', `drafted draft Re: ${SUBJECT}`, { mailLink: { threadId: ANA_THREAD, subject: `Re: ${SUBJECT}` } })], 'draft'])
   let f = 45
@@ -585,26 +683,40 @@ async function saveDraft(page) {
   )
 }
 
-async function captureMail() {
-  const { page, errors, close } = await openFast({
-    day: 'thursdayLate',
+async function captureMail({ inboxOnly = false } = {}) {
+  const { page, errors, close } = await openMain({
+    // Ten minutes after the picture-book pitch (15:00 to 16:30, opening-data.mjs).
+    day: '2026-12-10T16:40:00Z',
     section: 'mail',
-    rewrite: true,
     prefs: { 'jatayu:assistant-open': '1', 'jatayu.sidebar.folded': '["mail"]', 'jatayu:assistant-width': String(RAIL_W) },
   })
+  // The rows come some seconds after the page.
+  await page.locator('.thread-rows [data-thread]').nth(6).waitFor()
   const staged = await stageMail(page)
   console.log('next week:', staged)
   if (!staged.tue10free || !staged.wed15free) throw new Error('the two times are not free')
-  const row = page.locator('.list-row', { hasText: 'Ana Ferreira' }).first()
+  // Out of Mail and back in, so its board counts what the list now holds.
+  const nav = (id) => page.locator(`[data-shortcut="go:${id}"]`).first()
+  await nav('notes').click()
+  await settle(page, 600)
+  await nav('mail').click()
+  const row = page.locator(`[data-thread="${ANA_THREAD}"]`)
   await row.waitFor()
+  await page.getByText('Mail at a glance').waitFor()
+  await page.mouse.move(700, 893)
   await settle(page, 900)
 
   const marks = {
-    anaRow: '.list-row:has-text("Ana Ferreira")',
+    anaRow: `[data-thread="${ANA_THREAD}"]`,
     rail: 'aside[aria-label="Jatayu"]',
-    composer: 'textarea[placeholder="Ask, or tell it what to do…"]',
+    composer: 'aside[aria-label="Jatayu"] textarea',
   }
-  await still(page, 'thu-mail', 'inbox', { marks, note: 'Thursday 16:20: Ana Ferreira’s “Today” at the top of the inbox (unread), the Jatayu rail open and empty.' })
+  await still(page, 'thu-mail', 'inbox', { marks, note: 'Thursday 16:40: Ana Ferreira’s “Today” at the top of the inbox (unread), the Jatayu rail open and empty.' })
+  record({ beat: 'Thursday — the email', scene: 'thu-mail', name: 'inbox', kind: 'still', shows: 'Mail, Thursday 16:40: Ana Ferreira “Today” — “Hi Sam, Lovely chat today! When can we pick this up next week…” unread at the top; rail open, empty.', rects: Object.keys(marks), notes: '1440x900 @2x.' })
+  if (inboxOnly) {
+    console.log('mail errors:', errors)
+    return close()
+  }
 
   // Open her email: a real click on the row.
   await row.click()
@@ -634,13 +746,14 @@ async function captureMail() {
       if (k >= 0 && k < ASK.length) await box.pressSequentially(ASK[k])
       return { cursor: { ...typingCursor, down: false } }
     },
-    { fps: 20, marks: threadMarks, note: 'Real keystrokes into the rail composer, one character per frame (play at ~20 fps ≈ 20 characters a second; retime freely). Enter is never pressed. Pointer parked beside the box.' },
+    { fps: 20, marks: threadMarks, events: { first: lead, last: lead + ASK.length - 1 }, note: 'Real keystrokes into the rail composer, one character per frame (play at ~20 fps ≈ 20 characters a second; retime freely). Enter is never pressed. Pointer parked beside the box.' },
   )
 
   // Sent: the box empties and the turn is streamed through the store's own
   // fold (beginSpoken/applySpoken), with the real tool names.
   const weekCount = staged.week.length
   const { plan, frames: turnFrames } = turnPlan(weekCount)
+  const when = (what) => plan.find(([, , extra]) => extra === what)[0]
   const at = new Map(plan.map(([f, events, extra]) => [f, { events, extra }]))
   await box.fill('')
   await page.evaluate(async (ask) => {
@@ -666,7 +779,11 @@ async function captureMail() {
         }, Math.round((Math.min(i, turnFrames - 17) / (turnFrames - 17)) * 18_400))
       }
       if (step) {
-        if (step.extra === 'draft') await saveDraft(page)
+        if (step.extra === 'draft') {
+          await saveDraft(page)
+          // The card lands on this frame, however long the page takes over it.
+          await page.locator('article.draft').first().waitFor()
+        }
         await page.evaluate(async (events) => {
           const { agent } = await window.__jl.mod('/src/lib/assistant/agent.svelte.ts')
           for (const e of events) agent.applySpoken(e)
@@ -685,7 +802,7 @@ async function captureMail() {
       }
       return { cursor: { ...typingCursor, down: false } }
     },
-    { fps: 15, marks: { ...threadMarks, ask: 'article.turn.user', reply: 'article.turn.assistant' }, note: 'The assistant’s turn streamed through the real fold: read_thread, search_conversations, list_events, web_search, read_web_page, draft_reply (each card running, then done), then the reply; on finishing the steps fold under “Worked for 19s · 6 steps”. The draft lands in the thread as a draft card when draft_reply finishes. Play at ~15 fps.' },
+    { fps: 15, events: { steps: 5, draft: when('draft'), folded: when('finished') }, marks: { ...threadMarks, ask: 'article.turn.user', reply: 'article.turn.assistant' }, note: 'The assistant’s turn streamed through the real fold: read_thread, search_conversations, list_events, web_search, read_web_page, draft_reply (each card running, then done), then the reply; on finishing the steps fold under “Worked for 19s · 6 steps”. The draft lands in the thread as a draft card when draft_reply finishes. Play at ~15 fps.' },
   )
   await settle(page, 800)
   const turnMarks = {
@@ -693,7 +810,7 @@ async function captureMail() {
     ask: 'article.turn.user',
     reply: 'article.turn.assistant',
     worked: 'button.worked',
-    draftCard: '.draft-card, [class*="draft"]:has-text("to Ana")',
+    draftCard: 'article.draft',
   }
   await still(page, 'thu-mail', 'turn-done', { marks: turnMarks, note: 'The turn finished: “Worked for 19s · 6 steps” folded, the reply under it; the draft is a card under Ana’s message.' })
 
@@ -701,10 +818,10 @@ async function captureMail() {
   await page.locator('button.worked').click()
   await settle(page, 500)
   const stepMarks = { ...turnMarks, steps: 'article.turn.assistant .steps', draftReplyCard: 'article.turn.assistant .steps > :last-child' }
-  await still(page, 'thu-mail', 'turn-steps', { marks: stepMarks, note: 'Steps unfolded: Read thread · Searched conversations · Listed events · Searched the web for “Seneca letter 1 On saving time” · Read en.wikisource.org · Drafted reply (drafted draft Re: Today →).' })
+  await still(page, 'thu-mail', 'turn-steps', { marks: stepMarks, note: 'Steps unfolded: Read thread · Searched conversations · Listed events · Searched the web for “Seneca letter 1 On saving time” · Read openletters.example · Drafted reply (drafted draft Re: Today →).' })
 
   // The card's link opens the thread with the draft (mail.openFromElsewhere),
-  // and the reply opens inline: "Drafted by the assistant — review before sending".
+  // and the reply opens inline: "Drafted by Jatayu. Check it before sending.".
   const link = page.locator('article.turn.assistant .steps button.link').last()
   const linkBox = (await rects(page, { link: 'article.turn.assistant .steps button.link' }, 1)).link
   await link.click()
@@ -713,6 +830,7 @@ async function captureMail() {
   // Fold the steps again for the hero frame, and bring Ana's message back
   // into view above the reply (opening it scrolled the pane to the reply).
   await page.locator('button.worked').click()
+  await page.mouse.move(700, 893)
   const fit = await page.evaluate(() => {
     let el = document.querySelector('article.message')
     while (el && !(el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY))) el = el.parentElement
@@ -731,29 +849,41 @@ async function captureMail() {
     draftMark: '.inline-reply .assistant-mark',
     draftLink: '.inline-reply .ProseMirror a',
   }
-  await still(page, 'thu-mail', 'drafted', { marks: finalMarks, note: 'Hero frame: Ana’s email, the assistant’s reply open inline under it marked “Drafted by the assistant — review before sending” (two free times, the Seneca point, the letter’s link), and the rail with the ask and the folded turn.' })
+  await still(page, 'thu-mail', 'drafted', { marks: finalMarks, note: 'Hero frame: Ana’s email, the assistant’s reply open inline under it marked “Drafted by Jatayu. Check it before sending.” (two free times, the Seneca point, the letter’s link), and the rail with the ask and the folded turn.' })
+  // The film ends close on the draft (a zoom of 2.3): the same frame at 3x, its
+  // rects in the 2x px of the other captures, so it lies exactly over them.
+  // Asked of the browser itself: page.screenshot puts the context's own DPR back.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setDeviceMetricsOverride', { ...VIEWPORT, deviceScaleFactor: 3, mobile: false })
+  await settle(page, 600)
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+  const sharp = Buffer.from(data, 'base64')
+  const [sharpW, sharpH] = [sharp.readUInt32BE(16), sharp.readUInt32BE(20)]
+  if (sharpW !== VIEWPORT.width * 3 || sharpH !== VIEWPORT.height * 3) throw new Error(`drafted-3x came out ${sharpW}x${sharpH}`)
+  writeFileSync(join(SHOTS, 'thu-mail', 'drafted-3x.png'), sharp)
   console.log('mail errors:', errors, 'link at', linkBox)
   await close()
 
   const base = { beat: 'Thursday — the email' }
-  record({ ...base, scene: 'thu-mail', name: 'inbox', kind: 'still', shows: 'Mail, Thursday 16:20: Ana Ferreira “Today” — “Hi Sam, Lovely chat today! When can we pick this up next week…” unread at the top; rail open, empty.', rects: Object.keys(marks), notes: '1440x900 @2x.' })
   record({ ...base, scene: 'thu-mail', name: 'thread', kind: 'still', shows: 'Ana’s email open in the reading pane beside the list, the Jatayu rail beside it.', rects: Object.keys(threadMarks), notes: 'Start frame for the typing sequence.' })
   record({ ...base, scene: 'thu-mail', name: 'ask-typing', kind: 'sequence', frames: lead + ASK.length + tail, shows: `Sam types in the rail: “${ASK}” (real keystrokes; not sent).`, rects: Object.keys(threadMarks), notes: 'One character per frame; index.json fps 20. JPEG. Cursor parked at the composer.' })
-  record({ ...base, scene: 'thu-mail', name: 'assistant-turn', kind: 'sequence', frames: turnFrames, shows: 'The ask sent; the assistant works (Read thread → Searched conversations → Listed events → Searched the web → Read en.wikisource.org → Drafted reply), then replies; steps fold to “Worked for 19s · 6 steps”; a draft card appears under Ana’s email.', rects: ['ask', 'reply', ...Object.keys(threadMarks)], notes: 'index.json fps 15. The first frame follows the last typing frame (box emptied as on send).' })
+  record({ ...base, scene: 'thu-mail', name: 'assistant-turn', kind: 'sequence', frames: turnFrames, shows: 'The ask sent; the assistant works (Read thread → Searched conversations → Listed events → Searched the web → Read openletters.example → Drafted reply), then replies; steps fold to “Worked for 19s · 6 steps”; a draft card appears under Ana’s email.', rects: ['ask', 'reply', ...Object.keys(threadMarks)], notes: 'index.json fps 15. The first frame follows the last typing frame (box emptied as on send).' })
   record({ ...base, scene: 'thu-mail', name: 'turn-done', kind: 'still', shows: 'Finished turn: the ask, “Worked for 19s · 6 steps”, the reply; draft card in the thread.', rects: Object.keys(turnMarks), notes: '' })
   record({ ...base, scene: 'thu-mail', name: 'turn-steps', kind: 'still', shows: 'Steps unfolded, ending on the real draft_reply card: “Drafted reply · drafted draft Re: Today →”.', rects: Object.keys(stepMarks), notes: 'Use for a push-in on the tool cards.' })
-  record({ ...base, scene: 'thu-mail', name: 'drafted', kind: 'still', shows: 'Hero: the inline reply under Ana’s email, “✦ Drafted by the assistant — review before sending”: “Hi Ana, lovely to see you too. Tuesday at 10:00 or Wednesday at 15:00 both work for me. The Seneca thing… On saving time: en.wikisource.org/wiki/Moral_letters_to_Lucilius/Letter_1 — Sam”.', rects: Object.keys(finalMarks), notes: 'Tue 15 10:00 and Wed 16 15:00 are free on the mock calendar (checked at capture).' })
+  record({ ...base, scene: 'thu-mail', name: 'drafted', kind: 'still', shows: 'Hero: the inline reply under Ana’s email, “Drafted by Jatayu. Check it before sending.”: “Hi Ana, lovely to see you too. Tuesday at 10:00 or Wednesday at 15:00 both work for me. The Seneca thing… On saving time: openletters.example/seneca/letter-1 — Sam”.', rects: Object.keys(finalMarks), notes: 'drafted-3x.png is the same frame at 4320x2700, for the close view (same rects, in 2x px). Tue 15 10:00 and Wed 16 15:00 are free on the mock calendar (checked at capture).' })
 }
 
 // ── run ──────────────────────────────────────────────────────────────────
 
 try {
+  if (all || want.has('desk')) await captureDesk()
   if (all || want.has('card')) await captureCard()
   if (all || want.has('notes')) await captureNotesCard()
   if (all || want.has('note')) await captureNote()
   if (all || want.has('mail')) await captureMail()
+  else if (want.has('inbox')) await captureMail({ inboxOnly: true })
 } finally {
   writeJson(MANIFEST, manifest)
   await done()
-  if (fastBrowser) await (await fastBrowser).close()
+  if (mainBrowser) await (await mainBrowser).close()
 }

@@ -13,7 +13,7 @@
 
 import { chromium } from 'playwright-core'
 import { BASE, DAYS, FILM_CSS, settle } from '../lib.mjs'
-import { stageWorld } from './rollcall-stage.mjs'
+import { checkStage, quietShell, stageWorld } from './rollcall-stage.mjs'
 
 /** An iPhone 14/15-size screen: 390x844 CSS px at 3x (1170x2532 images). */
 export const PHONE = { width: 390, height: 844 }
@@ -60,6 +60,7 @@ export async function mobileBrowser() {
       ...gpu,
       '--autoplay-policy=no-user-gesture-required',
       '--lang=en-GB',
+      '--disable-features=IsolateSandboxedIframes', // as lib's: an email drawn in half its width
     ],
     env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB:en', LC_ALL: 'en_GB.UTF-8' },
   })
@@ -122,9 +123,11 @@ export async function openPhone(opts = {}) {
   const q = new URLSearchParams({ theme, mobile: '', ...(opts.query ?? {}) })
   if (opts.section) q.set('section', opts.section)
   q.set('unlocked', '')
-  await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   await page.addStyleTag({ content: MOBILE_CSS + (opts.css ?? '') })
-  await page.locator('.shell').first().waitFor({ timeout: 30000 }).catch(() => {})
+  await page.locator('.shell').first().waitFor({ timeout: 180_000 })
+  checkStage(context)
+  await quietShell(page)
   if (opts.statusBar !== false && process.env.STATUSBAR !== '0') await statusBar(page, when, opts.edges ?? EDGES)
   await settle(page, 800)
   return { context, page, errors, close: () => context.close() }

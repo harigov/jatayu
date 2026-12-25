@@ -1,0 +1,1560 @@
+{
+ "id": "planning",
+ "beats": {
+  "ladder": {
+   "duration": 16.62,
+   "words": [
+    {
+     "word": "Twenty-two",
+     "start": 0.05,
+     "end": 0.775
+    },
+    {
+     "word": "things",
+     "start": 0.936,
+     "end": 1.177
+    },
+    {
+     "word": "to",
+     "start": 1.258,
+     "end": 1.338
+    },
+    {
+     "word": "do.",
+     "start": 1.419,
+     "end": 1.66
+    },
+    {
+     "word": "Which",
+     "start": 2.19,
+     "end": 2.357
+    },
+    {
+     "word": "ones",
+     "start": 2.441,
+     "end": 2.692
+    },
+    {
+     "word": "matter",
+     "start": 2.776,
+     "end": 3.027
+    },
+    {
+     "word": "today,",
+     "start": 3.279,
+     "end": 3.53
+    },
+    {
+     "word": "and",
+     "start": 3.82,
+     "end": 4.17
+    },
+    {
+     "word": "do",
+     "start": 4.4,
+     "end": 4.553
+    },
+    {
+     "word": "they",
+     "start": 4.629,
+     "end": 4.705
+    },
+    {
+     "word": "add",
+     "start": 4.781,
+     "end": 4.857
+    },
+    {
+     "word": "up",
+     "start": 4.934,
+     "end": 5.086
+    },
+    {
+     "word": "to",
+     "start": 5.124,
+     "end": 5.163
+    },
+    {
+     "word": "anything?",
+     "start": 5.239,
+     "end": 5.62
+    },
+    {
+     "word": "Start",
+     "start": 6.47,
+     "end": 6.842
+    },
+    {
+     "word": "at",
+     "start": 7.028,
+     "end": 7.122
+    },
+    {
+     "word": "the",
+     "start": 7.168,
+     "end": 7.215
+    },
+    {
+     "word": "top.",
+     "start": 7.308,
+     "end": 7.68
+    },
+    {
+     "word": "An",
+     "start": 8.2,
+     "end": 8.445
+    },
+    {
+     "word": "area",
+     "start": 8.526,
+     "end": 9.015
+    },
+    {
+     "word": "is",
+     "start": 9.097,
+     "end": 9.178
+    },
+    {
+     "word": "a",
+     "start": 9.26,
+     "end": 9.342
+    },
+    {
+     "word": "part",
+     "start": 9.464,
+     "end": 9.586
+    },
+    {
+     "word": "of",
+     "start": 9.668,
+     "end": 9.749
+    },
+    {
+     "word": "your",
+     "start": 9.831,
+     "end": 9.912
+    },
+    {
+     "word": "life.",
+     "start": 10.116,
+     "end": 10.32
+    },
+    {
+     "word": "A",
+     "start": 10.66,
+     "end": 10.744
+    },
+    {
+     "word": "goal",
+     "start": 11.036,
+     "end": 11.329
+    },
+    {
+     "word": "is",
+     "start": 11.412,
+     "end": 11.496
+    },
+    {
+     "word": "something",
+     "start": 11.663,
+     "end": 11.83
+    },
+    {
+     "word": "you",
+     "start": 11.914,
+     "end": 12.081
+    },
+    {
+     "word": "want",
+     "start": 12.207,
+     "end": 12.332
+    },
+    {
+     "word": "in",
+     "start": 12.416,
+     "end": 12.499
+    },
+    {
+     "word": "it.",
+     "start": 12.625,
+     "end": 12.75
+    },
+    {
+     "word": "A",
+     "start": 13.12,
+     "end": 13.203
+    },
+    {
+     "word": "project",
+     "start": 13.286,
+     "end": 13.866
+    },
+    {
+     "word": "gets",
+     "start": 13.991,
+     "end": 14.115
+    },
+    {
+     "word": "you",
+     "start": 14.198,
+     "end": 14.281
+    },
+    {
+     "word": "there,",
+     "start": 14.406,
+     "end": 14.53
+    },
+    {
+     "word": "and",
+     "start": 14.85,
+     "end": 14.982
+    },
+    {
+     "word": "tasks",
+     "start": 15.069,
+     "end": 15.683
+    },
+    {
+     "word": "are",
+     "start": 15.727,
+     "end": 15.771
+    },
+    {
+     "word": "the",
+     "start": 15.858,
+     "end": 15.946
+    },
+    {
+     "word": "steps.",
+     "start": 16.034,
+     "end": 16.56
+    }
+   ]
+  },
+  "catch": {
+   "duration": 10.45,
+   "words": [
+    {
+     "word": "For",
+     "start": 0.06,
+     "end": 0.15
+    },
+    {
+     "word": "anything",
+     "start": 0.24,
+     "end": 0.69
+    },
+    {
+     "word": "new,",
+     "start": 0.78,
+     "end": 1.05
+    },
+    {
+     "word": "press",
+     "start": 1.27,
+     "end": 1.517
+    },
+    {
+     "word": "C",
+     "start": 1.763,
+     "end": 2.256
+    },
+    {
+     "word": "in",
+     "start": 2.379,
+     "end": 2.503
+    },
+    {
+     "word": "Tasks.",
+     "start": 2.831,
+     "end": 3.16
+    },
+    {
+     "word": "The",
+     "start": 3.73,
+     "end": 3.813
+    },
+    {
+     "word": "gray",
+     "start": 3.937,
+     "end": 4.061
+    },
+    {
+     "word": "signs",
+     "start": 4.226,
+     "end": 4.64
+    },
+    {
+     "word": "show",
+     "start": 4.723,
+     "end": 4.971
+    },
+    {
+     "word": "what",
+     "start": 5.095,
+     "end": 5.219
+    },
+    {
+     "word": "one",
+     "start": 5.302,
+     "end": 5.467
+    },
+    {
+     "word": "line",
+     "start": 5.55,
+     "end": 5.798
+    },
+    {
+     "word": "can",
+     "start": 5.881,
+     "end": 6.046
+    },
+    {
+     "word": "hold:",
+     "start": 6.253,
+     "end": 6.46
+    },
+    {
+     "word": "a",
+     "start": 6.78,
+     "end": 6.878
+    },
+    {
+     "word": "tag,",
+     "start": 7.124,
+     "end": 7.37
+    },
+    {
+     "word": "a",
+     "start": 7.59,
+     "end": 7.633
+    },
+    {
+     "word": "priority,",
+     "start": 7.719,
+     "end": 8.41
+    },
+    {
+     "word": "how",
+     "start": 8.67,
+     "end": 8.765
+    },
+    {
+     "word": "long",
+     "start": 8.86,
+     "end": 8.955
+    },
+    {
+     "word": "it",
+     "start": 9.05,
+     "end": 9.145
+    },
+    {
+     "word": "takes,",
+     "start": 9.24,
+     "end": 9.62
+    },
+    {
+     "word": "a",
+     "start": 9.89,
+     "end": 9.935
+    },
+    {
+     "word": "day.",
+     "start": 10.026,
+     "end": 10.39
+    }
+   ]
+  },
+  "file": {
+   "duration": 10.53,
+   "words": [
+    {
+     "word": "You",
+     "start": 0.05,
+     "end": 0.134
+    },
+    {
+     "word": "don’t",
+     "start": 0.176,
+     "end": 0.301
+    },
+    {
+     "word": "have",
+     "start": 0.385,
+     "end": 0.469
+    },
+    {
+     "word": "to",
+     "start": 0.553,
+     "end": 0.637
+    },
+    {
+     "word": "say",
+     "start": 0.72,
+     "end": 0.972
+    },
+    {
+     "word": "where",
+     "start": 1.056,
+     "end": 1.14
+    },
+    {
+     "word": "it",
+     "start": 1.223,
+     "end": 1.307
+    },
+    {
+     "word": "goes.",
+     "start": 1.391,
+     "end": 1.81
+    },
+    {
+     "word": "With",
+     "start": 2.14,
+     "end": 2.225
+    },
+    {
+     "word": "an",
+     "start": 2.31,
+     "end": 2.394
+    },
+    {
+     "word": "AI",
+     "start": 2.479,
+     "end": 2.818
+    },
+    {
+     "word": "provider",
+     "start": 2.903,
+     "end": 3.327
+    },
+    {
+     "word": "connected,",
+     "start": 3.411,
+     "end": 3.92
+    },
+    {
+     "word": "Jatayu",
+     "start": 4.16,
+     "end": 4.728
+    },
+    {
+     "word": "files",
+     "start": 4.81,
+     "end": 5.134
+    },
+    {
+     "word": "it",
+     "start": 5.216,
+     "end": 5.297
+    },
+    {
+     "word": "where",
+     "start": 5.378,
+     "end": 5.54
+    },
+    {
+     "word": "it",
+     "start": 5.581,
+     "end": 5.622
+    },
+    {
+     "word": "fits.",
+     "start": 5.784,
+     "end": 6.19
+    },
+    {
+     "word": "Wrong",
+     "start": 6.73,
+     "end": 6.98
+    },
+    {
+     "word": "one?",
+     "start": 7.063,
+     "end": 7.23
+    },
+    {
+     "word": "Open",
+     "start": 7.61,
+     "end": 7.939
+    },
+    {
+     "word": "More,",
+     "start": 8.021,
+     "end": 8.35
+    },
+    {
+     "word": "take",
+     "start": 8.59,
+     "end": 8.74
+    },
+    {
+     "word": "it",
+     "start": 8.79,
+     "end": 8.84
+    },
+    {
+     "word": "out,",
+     "start": 8.94,
+     "end": 9.24
+    },
+    {
+     "word": "and",
+     "start": 9.41,
+     "end": 9.452
+    },
+    {
+     "word": "it",
+     "start": 9.537,
+     "end": 9.622
+    },
+    {
+     "word": "stays",
+     "start": 9.792,
+     "end": 10.131
+    },
+    {
+     "word": "out.",
+     "start": 10.216,
+     "end": 10.47
+    }
+   ]
+  },
+  "break": {
+   "duration": 6.05,
+   "words": [
+    {
+     "word": "Too",
+     "start": 0.06,
+     "end": 0.228
+    },
+    {
+     "word": "big",
+     "start": 0.312,
+     "end": 0.481
+    },
+    {
+     "word": "to",
+     "start": 0.523,
+     "end": 0.565
+    },
+    {
+     "word": "start?",
+     "start": 0.649,
+     "end": 1.07
+    },
+    {
+     "word": "Break",
+     "start": 1.47,
+     "end": 1.71
+    },
+    {
+     "word": "it",
+     "start": 1.79,
+     "end": 1.87
+    },
+    {
+     "word": "down",
+     "start": 1.95,
+     "end": 2.19
+    },
+    {
+     "word": "is",
+     "start": 2.27,
+     "end": 2.35
+    },
+    {
+     "word": "in",
+     "start": 2.43,
+     "end": 2.51
+    },
+    {
+     "word": "the",
+     "start": 2.55,
+     "end": 2.59
+    },
+    {
+     "word": "same",
+     "start": 2.75,
+     "end": 2.99
+    },
+    {
+     "word": "menu.",
+     "start": 3.07,
+     "end": 3.39
+    },
+    {
+     "word": "Click",
+     "start": 3.79,
+     "end": 4.034
+    },
+    {
+     "word": "the",
+     "start": 4.075,
+     "end": 4.116
+    },
+    {
+     "word": "steps",
+     "start": 4.197,
+     "end": 4.523
+    },
+    {
+     "word": "you",
+     "start": 4.605,
+     "end": 4.686
+    },
+    {
+     "word": "want",
+     "start": 4.809,
+     "end": 4.931
+    },
+    {
+     "word": "as",
+     "start": 5.012,
+     "end": 5.175
+    },
+    {
+     "word": "subtasks.",
+     "start": 5.257,
+     "end": 5.99
+    }
+   ]
+  },
+  "today": {
+   "duration": 6.98,
+   "words": [
+    {
+     "word": "So",
+     "start": 0.06,
+     "end": 0.42
+    },
+    {
+     "word": "what’s",
+     "start": 0.68,
+     "end": 0.894
+    },
+    {
+     "word": "for",
+     "start": 0.937,
+     "end": 1.022
+    },
+    {
+     "word": "today?",
+     "start": 1.236,
+     "end": 1.45
+    },
+    {
+     "word": "What’s",
+     "start": 1.9,
+     "end": 2.224
+    },
+    {
+     "word": "due,",
+     "start": 2.306,
+     "end": 2.63
+    },
+    {
+     "word": "and",
+     "start": 2.83,
+     "end": 2.991
+    },
+    {
+     "word": "anything",
+     "start": 3.072,
+     "end": 3.475
+    },
+    {
+     "word": "overdue.",
+     "start": 3.636,
+     "end": 4.2
+    },
+    {
+     "word": "Three",
+     "start": 4.71,
+     "end": 4.987
+    },
+    {
+     "word": "things.",
+     "start": 5.079,
+     "end": 5.54
+    },
+    {
+     "word": "The",
+     "start": 5.82,
+     "end": 5.905
+    },
+    {
+     "word": "rest",
+     "start": 6.116,
+     "end": 6.328
+    },
+    {
+     "word": "can",
+     "start": 6.412,
+     "end": 6.582
+    },
+    {
+     "word": "wait.",
+     "start": 6.751,
+     "end": 6.92
+    }
+   ]
+  },
+  "fixed": {
+   "duration": 9.54,
+   "words": [
+    {
+     "word": "Some",
+     "start": 0.04,
+     "end": 0.375
+    },
+    {
+     "word": "dates",
+     "start": 0.458,
+     "end": 0.793
+    },
+    {
+     "word": "can’t",
+     "start": 0.877,
+     "end": 1.128
+    },
+    {
+     "word": "move,",
+     "start": 1.212,
+     "end": 1.63
+    },
+    {
+     "word": "like",
+     "start": 1.9,
+     "end": 1.984
+    },
+    {
+     "word": "a",
+     "start": 2.068,
+     "end": 2.151
+    },
+    {
+     "word": "printer’s",
+     "start": 2.319,
+     "end": 2.57
+    },
+    {
+     "word": "deadline.",
+     "start": 2.654,
+     "end": 3.24
+    },
+    {
+     "word": "Check",
+     "start": 3.81,
+     "end": 4.066
+    },
+    {
+     "word": "Time-sensitive.",
+     "start": 4.322,
+     "end": 5.43
+    },
+    {
+     "word": "Jatayu",
+     "start": 6.02,
+     "end": 6.502
+    },
+    {
+     "word": "reminds",
+     "start": 6.583,
+     "end": 6.984
+    },
+    {
+     "word": "you",
+     "start": 7.065,
+     "end": 7.145
+    },
+    {
+     "word": "from",
+     "start": 7.226,
+     "end": 7.306
+    },
+    {
+     "word": "a",
+     "start": 7.386,
+     "end": 7.467
+    },
+    {
+     "word": "week",
+     "start": 7.547,
+     "end": 7.708
+    },
+    {
+     "word": "ahead,",
+     "start": 7.788,
+     "end": 8.19
+    },
+    {
+     "word": "and",
+     "start": 8.37,
+     "end": 8.463
+    },
+    {
+     "word": "locks",
+     "start": 8.555,
+     "end": 8.925
+    },
+    {
+     "word": "the",
+     "start": 8.971,
+     "end": 9.018
+    },
+    {
+     "word": "date.",
+     "start": 9.11,
+     "end": 9.48
+    }
+   ]
+  },
+  "raise": {
+   "duration": 7.94,
+   "words": [
+    {
+     "word": "Need",
+     "start": 0.05,
+     "end": 0.22
+    },
+    {
+     "word": "to",
+     "start": 0.263,
+     "end": 0.305
+    },
+    {
+     "word": "ask",
+     "start": 0.39,
+     "end": 0.645
+    },
+    {
+     "word": "somebody",
+     "start": 0.73,
+     "end": 1.07
+    },
+    {
+     "word": "first?",
+     "start": 1.155,
+     "end": 1.58
+    },
+    {
+     "word": "Press",
+     "start": 1.97,
+     "end": 2.286
+    },
+    {
+     "word": "More",
+     "start": 2.445,
+     "end": 2.84
+    },
+    {
+     "word": "under",
+     "start": 2.919,
+     "end": 3.077
+    },
+    {
+     "word": "the",
+     "start": 3.156,
+     "end": 3.235
+    },
+    {
+     "word": "fields,",
+     "start": 3.315,
+     "end": 3.71
+    },
+    {
+     "word": "and",
+     "start": 3.93,
+     "end": 4.014
+    },
+    {
+     "word": "fill",
+     "start": 4.181,
+     "end": 4.349
+    },
+    {
+     "word": "in",
+     "start": 4.433,
+     "end": 4.517
+    },
+    {
+     "word": "Raise",
+     "start": 4.852,
+     "end": 5.271
+    },
+    {
+     "word": "with.",
+     "start": 5.355,
+     "end": 5.69
+    },
+    {
+     "word": "It’ll",
+     "start": 6.07,
+     "end": 6.241
+    },
+    {
+     "word": "be",
+     "start": 6.284,
+     "end": 6.327
+    },
+    {
+     "word": "in",
+     "start": 6.413,
+     "end": 6.499
+    },
+    {
+     "word": "the",
+     "start": 6.541,
+     "end": 6.584
+    },
+    {
+     "word": "brief",
+     "start": 6.67,
+     "end": 7.013
+    },
+    {
+     "word": "before",
+     "start": 7.184,
+     "end": 7.356
+    },
+    {
+     "word": "you",
+     "start": 7.441,
+     "end": 7.527
+    },
+    {
+     "word": "meet.",
+     "start": 7.613,
+     "end": 7.87
+    }
+   ]
+  },
+  "time": {
+   "duration": 18.84,
+   "words": [
+    {
+     "word": "A",
+     "start": 0.05,
+     "end": 0.132
+    },
+    {
+     "word": "due",
+     "start": 0.214,
+     "end": 0.377
+    },
+    {
+     "word": "date",
+     "start": 0.459,
+     "end": 0.786
+    },
+    {
+     "word": "says",
+     "start": 0.868,
+     "end": 1.031
+    },
+    {
+     "word": "when",
+     "start": 1.195,
+     "end": 1.44
+    },
+    {
+     "word": "something’s",
+     "start": 1.522,
+     "end": 1.931
+    },
+    {
+     "word": "late,",
+     "start": 2.013,
+     "end": 2.34
+    },
+    {
+     "word": "not",
+     "start": 2.57,
+     "end": 2.744
+    },
+    {
+     "word": "when",
+     "start": 2.831,
+     "end": 3.005
+    },
+    {
+     "word": "you’ll",
+     "start": 3.092,
+     "end": 3.265
+    },
+    {
+     "word": "do",
+     "start": 3.352,
+     "end": 3.439
+    },
+    {
+     "word": "it.",
+     "start": 3.57,
+     "end": 3.7
+    },
+    {
+     "word": "In",
+     "start": 4.22,
+     "end": 4.304
+    },
+    {
+     "word": "Calendar,",
+     "start": 4.473,
+     "end": 4.98
+    },
+    {
+     "word": "press",
+     "start": 5.23,
+     "end": 5.397
+    },
+    {
+     "word": "Ctrl+Shift+B",
+     "start": 5.481,
+     "end": 7.069
+    },
+    {
+     "word": "if",
+     "start": 7.153,
+     "end": 7.236
+    },
+    {
+     "word": "the",
+     "start": 7.278,
+     "end": 7.32
+    },
+    {
+     "word": "side",
+     "start": 7.487,
+     "end": 7.654
+    },
+    {
+     "word": "panel’s",
+     "start": 7.738,
+     "end": 8.156
+    },
+    {
+     "word": "hidden.",
+     "start": 8.323,
+     "end": 8.49
+    },
+    {
+     "word": "Under",
+     "start": 9.02,
+     "end": 9.345
+    },
+    {
+     "word": "To",
+     "start": 9.508,
+     "end": 9.589
+    },
+    {
+     "word": "schedule",
+     "start": 9.671,
+     "end": 10.24
+    },
+    {
+     "word": "are",
+     "start": 10.43,
+     "end": 10.587
+    },
+    {
+     "word": "tasks",
+     "start": 10.823,
+     "end": 11.059
+    },
+    {
+     "word": "with",
+     "start": 11.137,
+     "end": 11.216
+    },
+    {
+     "word": "no",
+     "start": 11.294,
+     "end": 11.451
+    },
+    {
+     "word": "time",
+     "start": 11.609,
+     "end": 11.844
+    },
+    {
+     "word": "set",
+     "start": 11.923,
+     "end": 12.08
+    },
+    {
+     "word": "aside.",
+     "start": 12.159,
+     "end": 12.63
+    },
+    {
+     "word": "Click",
+     "start": 13.03,
+     "end": 13.27
+    },
+    {
+     "word": "one",
+     "start": 13.35,
+     "end": 13.51
+    },
+    {
+     "word": "for",
+     "start": 13.59,
+     "end": 13.67
+    },
+    {
+     "word": "the",
+     "start": 13.71,
+     "end": 13.75
+    },
+    {
+     "word": "next",
+     "start": 13.83,
+     "end": 14.07
+    },
+    {
+     "word": "free",
+     "start": 14.15,
+     "end": 14.31
+    },
+    {
+     "word": "time,",
+     "start": 14.39,
+     "end": 14.79
+    },
+    {
+     "word": "or",
+     "start": 15.04,
+     "end": 15.127
+    },
+    {
+     "word": "drag",
+     "start": 15.301,
+     "end": 15.561
+    },
+    {
+     "word": "it",
+     "start": 15.648,
+     "end": 15.735
+    },
+    {
+     "word": "where",
+     "start": 15.822,
+     "end": 15.909
+    },
+    {
+     "word": "you",
+     "start": 15.996,
+     "end": 16.082
+    },
+    {
+     "word": "want.",
+     "start": 16.256,
+     "end": 16.43
+    },
+    {
+     "word": "The",
+     "start": 16.85,
+     "end": 16.891
+    },
+    {
+     "word": "block",
+     "start": 16.973,
+     "end": 17.381
+    },
+    {
+     "word": "is",
+     "start": 17.463,
+     "end": 17.544
+    },
+    {
+     "word": "as",
+     "start": 17.585,
+     "end": 17.626
+    },
+    {
+     "word": "long",
+     "start": 17.79,
+     "end": 17.953
+    },
+    {
+     "word": "as",
+     "start": 17.994,
+     "end": 18.035
+    },
+    {
+     "word": "your",
+     "start": 18.116,
+     "end": 18.198
+    },
+    {
+     "word": "estimate.",
+     "start": 18.28,
+     "end": 18.77
+    }
+   ]
+  },
+  "plan": {
+   "duration": 10.47,
+   "words": [
+    {
+     "word": "Or",
+     "start": 0.06,
+     "end": 0.205
+    },
+    {
+     "word": "press",
+     "start": 0.398,
+     "end": 0.687
+    },
+    {
+     "word": "A,",
+     "start": 0.88,
+     "end": 1.17
+    },
+    {
+     "word": "and",
+     "start": 1.4,
+     "end": 1.564
+    },
+    {
+     "word": "ask",
+     "start": 1.687,
+     "end": 1.81
+    },
+    {
+     "word": "Jatayu",
+     "start": 1.892,
+     "end": 2.465
+    },
+    {
+     "word": "to",
+     "start": 2.547,
+     "end": 2.629
+    },
+    {
+     "word": "fit",
+     "start": 2.711,
+     "end": 2.793
+    },
+    {
+     "word": "in",
+     "start": 2.875,
+     "end": 2.957
+    },
+    {
+     "word": "the",
+     "start": 2.998,
+     "end": 3.038
+    },
+    {
+     "word": "rest.",
+     "start": 3.12,
+     "end": 3.53
+    },
+    {
+     "word": "Say",
+     "start": 3.93,
+     "end": 4.072
+    },
+    {
+     "word": "what",
+     "start": 4.166,
+     "end": 4.355
+    },
+    {
+     "word": "to",
+     "start": 4.402,
+     "end": 4.45
+    },
+    {
+     "word": "leave",
+     "start": 4.544,
+     "end": 4.828
+    },
+    {
+     "word": "free,",
+     "start": 4.922,
+     "end": 5.3
+    },
+    {
+     "word": "and",
+     "start": 5.52,
+     "end": 5.651
+    },
+    {
+     "word": "“show",
+     "start": 6.0,
+     "end": 6.175
+    },
+    {
+     "word": "me",
+     "start": 6.262,
+     "end": 6.436
+    },
+    {
+     "word": "first.”",
+     "start": 6.698,
+     "end": 6.96
+    },
+    {
+     "word": "When",
+     "start": 7.39,
+     "end": 7.478
+    },
+    {
+     "word": "the",
+     "start": 7.522,
+     "end": 7.565
+    },
+    {
+     "word": "times",
+     "start": 7.653,
+     "end": 7.916
+    },
+    {
+     "word": "look",
+     "start": 8.004,
+     "end": 8.179
+    },
+    {
+     "word": "right,",
+     "start": 8.267,
+     "end": 8.53
+    },
+    {
+     "word": "say",
+     "start": 8.72,
+     "end": 8.889
+    },
+    {
+     "word": "yes,",
+     "start": 9.058,
+     "end": 9.396
+    },
+    {
+     "word": "and",
+     "start": 9.607,
+     "end": 9.65
+    },
+    {
+     "word": "it",
+     "start": 9.734,
+     "end": 9.819
+    },
+    {
+     "word": "books",
+     "start": 9.903,
+     "end": 10.157
+    },
+    {
+     "word": "them.",
+     "start": 10.283,
+     "end": 10.41
+    }
+   ]
+  },
+  "back": {
+   "duration": 8.2,
+   "words": [
+    {
+     "word": "On",
+     "start": 0.06,
+     "end": 0.15
+    },
+    {
+     "word": "Friday,",
+     "start": 0.33,
+     "end": 0.87
+    },
+    {
+     "word": "open",
+     "start": 1.1,
+     "end": 1.355
+    },
+    {
+     "word": "the",
+     "start": 1.44,
+     "end": 1.483
+    },
+    {
+     "word": "goal.",
+     "start": 1.525,
+     "end": 1.95
+    },
+    {
+     "word": "Jatayu",
+     "start": 2.37,
+     "end": 2.89
+    },
+    {
+     "word": "has",
+     "start": 2.964,
+     "end": 3.113
+    },
+    {
+     "word": "counted",
+     "start": 3.187,
+     "end": 3.484
+    },
+    {
+     "word": "the",
+     "start": 3.521,
+     "end": 3.559
+    },
+    {
+     "word": "time",
+     "start": 3.633,
+     "end": 3.856
+    },
+    {
+     "word": "you",
+     "start": 3.93,
+     "end": 4.004
+    },
+    {
+     "word": "booked",
+     "start": 4.116,
+     "end": 4.45
+    },
+    {
+     "word": "and",
+     "start": 4.61,
+     "end": 4.743
+    },
+    {
+     "word": "the",
+     "start": 4.831,
+     "end": 4.875
+    },
+    {
+     "word": "tasks",
+     "start": 4.92,
+     "end": 5.451
+    },
+    {
+     "word": "you",
+     "start": 5.495,
+     "end": 5.539
+    },
+    {
+     "word": "finished.",
+     "start": 5.628,
+     "end": 6.07
+    },
+    {
+     "word": "That’s",
+     "start": 6.48,
+     "end": 6.812
+    },
+    {
+     "word": "what",
+     "start": 6.895,
+     "end": 6.978
+    },
+    {
+     "word": "the",
+     "start": 7.019,
+     "end": 7.061
+    },
+    {
+     "word": "week",
+     "start": 7.144,
+     "end": 7.393
+    },
+    {
+     "word": "added",
+     "start": 7.476,
+     "end": 7.642
+    },
+    {
+     "word": "up",
+     "start": 7.725,
+     "end": 7.891
+    },
+    {
+     "word": "to.",
+     "start": 7.974,
+     "end": 8.14
+    }
+   ]
+  },
+  "recap": {
+   "duration": 5.01,
+   "words": [
+    {
+     "word": "Catch",
+     "start": 0.06,
+     "end": 0.304
+    },
+    {
+     "word": "it",
+     "start": 0.385,
+     "end": 0.547
+    },
+    {
+     "word": "in",
+     "start": 0.628,
+     "end": 0.791
+    },
+    {
+     "word": "one",
+     "start": 0.872,
+     "end": 1.034
+    },
+    {
+     "word": "line.",
+     "start": 1.115,
+     "end": 1.44
+    },
+    {
+     "word": "Give",
+     "start": 1.88,
+     "end": 1.963
+    },
+    {
+     "word": "it",
+     "start": 2.047,
+     "end": 2.13
+    },
+    {
+     "word": "time.",
+     "start": 2.213,
+     "end": 2.63
+    },
+    {
+     "word": "On",
+     "start": 3.12,
+     "end": 3.287
+    },
+    {
+     "word": "Friday,",
+     "start": 3.37,
+     "end": 3.87
+    },
+    {
+     "word": "look",
+     "start": 4.13,
+     "end": 4.221
+    },
+    {
+     "word": "at",
+     "start": 4.312,
+     "end": 4.358
+    },
+    {
+     "word": "the",
+     "start": 4.403,
+     "end": 4.449
+    },
+    {
+     "word": "goal.",
+     "start": 4.494,
+     "end": 4.95
+    }
+   ]
+  }
+ }
+}

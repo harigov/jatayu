@@ -233,6 +233,9 @@ things as they were.
 for the first week, each only while it would do something (`more.ts`). It goes
 when it is empty or put away.
 
+The last screen offers the video "Your first day" over its three suggestions. It
+plays over that screen, and never by itself.
+
 ## Help
 
 The **?** at the top right, F1, and ⌘? or Ctrl+Shift+? open help on the page for
@@ -248,6 +251,17 @@ does not. `lib/help/` finds, searches and draws them.
 is answered from what the page says a button does, and not from what software
 like this usually has. The ranking is written once in each language and has to
 stay the same in both. The text is ours, so reading it arms no taint.
+
+**A page can have a video on it.** They are about two minutes each, one for an
+app or a skill, and the same ones are on the website's Learn page.
+`lib/help/videos.json` lists them, with the pages each belongs on; it is written
+by `launch/video/scripts/lessons.mjs data` from the videos themselves, and
+`search_help` reads it too, so Jatayu can offer one. They are streamed from
+getjatayu.app and none comes with the app. Until somebody presses Play nothing
+is asked for: the card is drawn from the app's own symbol and color, where a
+still would have been a request. The two window policies (`tauri.conf.json`,
+`web/routes.rs`) let sound and pictures come from that one site, and a test
+holds them to it. See `docs/plans/videos.md`.
 
 `privacy.md` has the only list of what leaves the computer, and says it is
 complete. Anything that sends something somewhere new adds its row there.
@@ -3433,6 +3447,12 @@ its own — compared by origin on the server side, so a save never reloads the
 list it was made in — and reloads for anybody else's, coalesced, because a
 calendar sync writes a thousand events and drawing the grid a thousand times
 is not a plan.
+
+Home is the exception to "ignores its own". What it shows was made somewhere
+else — a habit tapped on its card, a mood or a task typed in the bar — so with
+Home on screen a reading or a task this window wrote is read again a moment
+later, only the parts of Home it can have moved. A task ticked there keeps its
+place until the next whole read.
 
 ### Two locks, because a screen is not a key
 

@@ -6,6 +6,7 @@ import { Eyebrow } from '../components/Caption'
 import { mapPoint, type Cam } from '../lib/camera'
 import { glide, prog, rise } from '../lib/ease'
 import { useLayout } from '../lib/layout'
+import reader from '../../public/shots/tuesday/reader-rail.json'
 import { XFADE, type SceneSpec } from '../timeline'
 import { boxAt, camPath, frameOf, join, pl, retimed, Sfx, still, Underline, type Box, type BoxKey, type CK } from './Monday-kit'
 import type { SceneProps } from './registry'
@@ -13,18 +14,25 @@ import type { SceneProps } from './registry'
 // TUESDAY -- a novel, in chat. Quiet: no voice.
 //
 // The book is the star. Wide on the reader -- The Hound of the Baskervilles,
-// Chapter II, "said Dr. James Mortimer" picked out on the page -- with the
-// Jatayu rail beside it, held so it reads as reading a novel; a gentle push
-// that keeps the page and the rail together while Sam types "Remind me who
-// Mortimer is."; it is sent, the search_document card runs, and the answer
-// streams in beside the page; held, book and answer together.
+// Chapter II in its own words (capture/scenes/media-book.mjs), "said Dr. James
+// Mortimer" picked out on the page -- with the Jatayu rail beside it, held so it
+// reads as reading a novel; a gentle push that keeps the page and the rail
+// together while Sam types "Remind me who Mortimer is."; it is sent, the search_document card runs, and the answer
+// streams in beside the page; held, book and answer together. After the push the
+// camera only drifts: the book's title, the whole page and the whole rail are in
+// the window, and any closer would cut one of them.
 //
 // Tall cut: the page on top (shown first, alone), the rail rising in below it.
 
-const IMG = { imgW: 2880, imgH: 1800 }
+const IMG = { imgW: reader.width, imgH: reader.height }
 const SHOT = 'shots/tuesday'
+// Where things are, in image px, from the capture's own sidecar.
 const R = {
-  mortimer: { x: 1203, y: 374.7, w: 129.7, h: 48 },
+  mortimer: reader.rects.mortimerWord,
+  rail: reader.rects.rail,
+  // the reader's own title bar: the page begins under it
+  header: reader.rects.readerHeader,
+  text: reader.rects.mortimerParagraph,
 }
 
 // Film windows: one under the day label for the wide opening (the whole app);
@@ -34,14 +42,14 @@ const WB: Box = { x: 90, y: 30, w: 1740, h: 1020 }
 // Tall: the page alone, centred; then the stack -- the page, large, on top;
 // the rail below it, a composer strip while Sam types that opens into the
 // thread once the question is sent.
-const TP0: Box = { x: 40, y: 480, w: 1000, h: 920 }
-const TP: Box = { x: 40, y: 230, w: 1000, h: 920 }
-const TR_TYPE: Box = { x: 40, y: 1180, w: 1000, h: 330 }
-const TR: Box = { x: 40, y: 1180, w: 1000, h: 620 }
+const TP0: Box = { x: 40, y: 488, w: 1000, h: 852 }
+const TP: Box = { x: 40, y: 230, w: 1000, h: 870 }
+const TR_TYPE: Box = { x: 40, y: 1130, w: 1000, h: 280 }
+const TR: Box = { x: 40, y: 1130, w: 1000, h: 632 }
 
 // The capture types the question's 26 characters in 43 frames (typing/0000 to
 // 0043: 17 a second at 1x); the reply sequence runs the search card to frame
-// 24, streams the answer one word a frame over 30-55 and is finished at 57.
+// 24, streams the answer one word a frame over 30-53 and is finished at 56.
 const LAST_KEY = 43
 const KEYS_PER_S_1X = 25 / (LAST_KEY / 30)
 const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -83,17 +91,21 @@ function plan(spec: SceneSpec, tall: boolean) {
   const up0 = RS - (tall ? 2 : 6)
   const up1 = RS + (tall ? 32 : 40)
 
-  // film: one window over the whole app. Zoom is relative to its width.
+  // film: one window over the whole app. Zoom is relative to its width, and the
+  // app's right edge stays the window's: `right` keeps the reader's left edge
+  // (and the title that begins there) just inside the other one, and the app's
+  // foot at the window's.
+  const railTop = R.rail.y
+  const right = (zoom: number) => ({ cx: IMG.imgW - IMG.imgW / 2 / zoom, cy: IMG.imgH - IMG.imgH / 2 / zoom, zoom })
   const cam: CK[] = [
-    // the reader and the rail beside it, the book's title in the header
-    { at: 0, cx: 1440, cy: 934, zoom: 1 },
-    { at: hold, cx: 1440, cy: 930, zoom: 1.015 },
-    // in a little as Sam types: the chapter, the Mortimer paragraph, the composer
-    { at: in1, cx: 1571, cy: 1028, zoom: 1.1 },
-    { at: up0, cx: 1578, cy: 1028, zoom: 1.11 },
-    // sent: up to the answer, the page still whole beside it
-    { at: up1, cx: 1668, cy: 935, zoom: 1.19 },
-    { at: D, cx: 1670, cy: 930, zoom: 1.2 },
+    // the whole app: the reader and the rail beside it
+    { at: 0, cx: IMG.imgW / 2, cy: IMG.imgH / 2, zoom: 1 },
+    { at: hold, cx: IMG.imgW / 2, cy: IMG.imgH / 2, zoom: 1.012 },
+    // in a little as Sam types: the title, the chapter, the Mortimer
+    // paragraph, and the message box at the rail's foot
+    { at: in1, ...right(1.064) },
+    // ... and on, slowly, while it is sent and answered
+    { at: D, ...right(1.073) },
   ]
   const boxes: BoxKey[] = [
     { at: 0, ...W0 },
@@ -108,13 +120,16 @@ function plan(spec: SceneSpec, tall: boolean) {
     { at: hold, ...TP0 },
     { at: in1, ...TP },
   ]
+  const pane = R.header.x + R.header.w / 2
+  const column = R.text.x + R.text.w / 2
+  const page = R.header.y + R.header.h + 10
   const pcam: CK[] = [
-    // the book's header (its title) down to the page's foot
-    { at: 0, cx: 1034, cy: 800, s: 0.654 },
-    { at: hold, cx: 1034, cy: 798, s: 0.656 },
+    // the reader, whole: the book's title, the chapter, down to the page's foot
+    { at: 0, cx: pane, cy: railTop + 712, s: 0.598 },
+    { at: hold, cx: pane, cy: railTop + 710, s: 0.6 },
     // in to the text column, whole: the chapter, the Mortimer paragraph and on
-    { at: in1, cx: 1132, cy: 862, s: 0.745 },
-    { at: D, cx: 1132, cy: 865, s: 0.755 },
+    { at: in1, cx: column, cy: page + 608, s: 0.735 },
+    { at: D, cx: column, cy: page + 604, s: 0.742 },
   ]
   const rIn = [hold + 4, hold + 38] as const
   const rBoxes: BoxKey[] = [
@@ -125,12 +140,13 @@ function plan(spec: SceneSpec, tall: boolean) {
   // the context chip (Library > the book) and the composer while Sam types;
   // once sent, the thread (the question, the search card, the answer)
   // dissolves in as the strip opens -- no pan through the empty rail
-  const rcamType: CK[] = [{ at: 0, cx: 2482, cy: 1653, s: 1.3 }]
+  const railX = R.rail.x + R.rail.w / 2
+  const rcamType: CK[] = [{ at: 0, cx: railX, cy: R.rail.y + R.rail.h - 100, s: 1.32 }]
   // (pinned at the question's top, so it shows while the strip is opening)
-  const threadTop = 355
-  const threadS = (f: number) => 1.25 + 0.01 * prog(f, RS, D - RS, (t) => t)
+  const threadTop = 330
+  const threadS = (f: number) => 1.32 + 0.01 * prog(f, RS, D - RS, (t) => t)
   const rSwap = [RS, RS + 18] as const
-  return { D, T, RS, ts, hold, in1, layers, cam, boxes, pBoxes, pcam, rBoxes, rcamType, threadTop, threadS, rSwap, rIn, typeLen }
+  return { D, T, RS, ts, hold, in1, layers, cam, boxes, pBoxes, pcam, rBoxes, rcamType, railX, threadTop, threadS, rSwap, rIn, typeLen }
 }
 
 export const Tuesday: React.FC<SceneProps> = ({ spec }) => {
@@ -142,26 +158,26 @@ export const Tuesday: React.FC<SceneProps> = ({ spec }) => {
 
   // the book's window: the whole app (film) / the page (tall)
   const W = boxAt(f, tall ? P.pBoxes : P.boxes)
-  const cam = camPath(f, tall ? P.pcam : P.cam, frameOf(W))
+  const cam = camPath(f, tall ? P.pcam : P.cam, frameOf(W, IMG))
 
   // "Mortimer" on the page, picked out from the start and kept
   const mort = (c: Cam, b: Box) => {
-    const a = mapPoint({ x: R.mortimer.x, y: R.mortimer.y + R.mortimer.h - 2 }, c, IMG.imgW, b.w, b.h)
+    const a = mapPoint({ x: R.mortimer.x, y: R.mortimer.y + R.mortimer.h * 0.84 }, c, IMG.imgW, b.w, b.h)
     const e = mapPoint({ x: R.mortimer.x + R.mortimer.w, y: R.mortimer.y }, c, IMG.imgW, b.w, b.h)
-    return <Underline x={a.x} y={a.y + 2} w={e.x - a.x} p={prog(f, 6, 12, rise)} o={0.9} thick={tall ? 3 : 4} />
+    return <Underline x={a.x} y={a.y} w={e.x - a.x} p={prog(f, 6, 12, rise)} o={0.9} thick={tall ? 3 : 4} />
   }
 
   // tall: the rail, rising in from under the page
   const RB = boxAt(f, P.rBoxes)
-  const rcamA = camPath(f, P.rcamType, frameOf(RB))
+  const rcamA = camPath(f, P.rcamType, frameOf(RB, IMG))
   const tS = P.threadS(f)
-  const rcamB = { cx: 2482, cy: P.threadTop + RB.h / 2 / tS, zoom: (tS * IMG.imgW) / RB.w }
+  const rcamB = { cx: P.railX, cy: P.threadTop + RB.h / 2 / tS, zoom: (tS * IMG.imgW) / RB.w }
   const rp = prog(f, P.rIn[0], P.rIn[1] - P.rIn[0], rise)
   const rx = prog(f, P.rSwap[0], P.rSwap[1] - P.rSwap[0], glide)
   const rail = (
     <div style={{ position: 'relative', width: RB.w, height: RB.h }}>
-      {rx < 1 && <AppWindow layers={P.layers} w={RB.w} h={RB.h} cam={[{ at: 0, ...rcamA }]} />}
-      {rx > 0 && <AppWindow layers={P.layers} w={RB.w} h={RB.h} cam={[{ at: 0, ...rcamB }]} style={{ position: 'absolute', left: 0, top: 0, opacity: rx }} />}
+      {rx < 1 && <AppWindow layers={P.layers} imgW={IMG.imgW} imgH={IMG.imgH} w={RB.w} h={RB.h} cam={[{ at: 0, ...rcamA }]} />}
+      {rx > 0 && <AppWindow layers={P.layers} imgW={IMG.imgW} imgH={IMG.imgH} w={RB.w} h={RB.h} cam={[{ at: 0, ...rcamB }]} style={{ position: 'absolute', left: 0, top: 0, opacity: rx }} />}
     </div>
   )
 
@@ -182,7 +198,7 @@ export const Tuesday: React.FC<SceneProps> = ({ spec }) => {
         })}
       {win(
         W,
-        <AppWindow layers={P.layers} w={W.w} h={W.h} cam={[{ at: 0, ...cam }]}>
+        <AppWindow layers={P.layers} imgW={IMG.imgW} imgH={IMG.imgH} w={W.w} h={W.h} cam={[{ at: 0, ...cam }]}>
           {mort(cam, W)}
         </AppWindow>,
       )}

@@ -2,13 +2,13 @@ import React from 'react'
 import { AbsoluteFill, Audio, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion'
 import { AppWindow } from '../components/AppWindow'
 import { Caption } from '../components/Caption'
-import { Mark } from '../components/Mark'
 import { clamp, fall, glide, rise } from '../lib/ease'
 import { color, font } from '../theme'
 import type { SceneSpec } from '../timeline'
 import j05 from '../../public/audio/vo/j05_call.json'
 import s04 from '../../public/audio/vo/s04_yes.json'
 import j06 from '../../public/audio/vo/j06_approve.json'
+import folder from '../../public/shots/friday/files-proposals.json'
 
 // Helpers for the Friday scene (the walk, the call, the yes).
 
@@ -51,40 +51,14 @@ export const Sfx: React.FC<{ name: string; at: number; vol: number; dur?: number
   )
 }
 
-// ------------------------------------------------------------- the call's voice level
+// ------------------------------------------------------------- the beats, from the words
 
 type Words = { words: Array<{ word: string; start: number; end: number }> }
-const smooth = (a: number, b: number, t: number) => {
-  const x = Math.max(0, Math.min(1, (t - a) / (b - a)))
-  return x * x * (3 - 2 * x)
-}
-
-/** 0..1 loudness of the call at scene frame f, from the clips' word timings (Jatayu loud, Sam a little softer). */
-export function callLevel(f: number, cues: { j05: number; s04: number; j06: number }) {
-  let lv = 0.04
-  const runs: Array<[Words, number, number]> = [
-    [j05 as Words, cues.j05, 1],
-    [s04 as Words, cues.s04, 0.7],
-    [j06 as Words, cues.j06, 1],
-  ]
-  for (const [w, at, gain] of runs) {
-    const t = (f - at) / 30
-    if (t < -0.2 || t > 12) continue
-    w.words.forEach((x, i) => {
-      const a = smooth(x.start - 0.07, x.start + 0.03, t) * (1 - smooth(x.end, x.end + 0.2, t))
-      const stress = 0.78 + 0.22 * Math.abs(Math.sin(i * 2.17 + x.word.length))
-      lv = Math.max(lv, a * gain * stress)
-    })
-  }
-  return lv
-}
 
 export const vo = { j05: j05 as Words, s04: s04 as Words, j06: j06 as Words }
 /** Scene frame at which word `i` of a clip starting at `at` begins. */
 export const wordAt = (w: Words, at: number, i: number) => at + Math.round(w.words[i].start * 30)
 
-/** Frames the approval is on screen, still, before the tap (about 2.4 s) where the cut allows. */
-const READ = 72
 /** Frames the closing line is on screen at least (2.5 s). */
 const LINE = 76
 
@@ -99,12 +73,6 @@ export function fridayTimes(spec: SceneSpec) {
   const S4 = cue('s04_yes')
   const J6 = cue('j06_approve')
   const desk = (m.walk ?? -1) >= 0
-  const tap = m.tap
-  // The approval opens at its mark, or earlier if that leaves less than READ
-  // to read it before the tap -- but not before Jatayu has said "approve"
-  // (it opens on "...that in our chat", the thing he is talking about).
-  const approveWord = wordAt(vo.j06, J6, 4)
-  const chat = Math.max(approveWord + 16, Math.min(m.chat, tap - READ))
   return {
     J5,
     S4,
@@ -113,20 +81,50 @@ export function fridayTimes(spec: SceneSpec) {
     walk: desk ? m.walk : 0,
     ring: m.ring,
     accept: m.accept,
-    chat,
-    tap,
+    // the approval lands on "You'll need to approve...", never before it
+    card: Math.max(m.card, wordAt(vo.j06, J6, 1)),
+    aside: m.aside,
+    tap: m.tap,
     sent: m.sent,
     // the line at its mark, but up for at least LINE frames before the end
     caption: Math.min(m.caption, spec.duration - LINE),
     // the proposals come up as the call starts and stay, findings and all,
-    // through the question, leaving on Sam's "Yes, do that."
-    inAt: J5 + 2,
+    // through the question, leaving on Sam's "Yes, do that." Tall: once the
+    // headline over the ringing phone has been read (it goes as they come)
+    inAt: J5 + (desk ? 2 : 22),
     outAt: wordAt(vo.s04, S4, 2) + 4,
-    sweepAt: wordAt(vo.j05, J5, 1), // "read"
+    sweepAt: wordAt(vo.j05, J5, desk ? 1 : 3), // "read"; tall, "three"
     pickAt: wordAt(vo.j05, J5, 5), // "second"
     fitsAt: wordAt(vo.j05, J5, 6), // "fits"
     clashAt: wordAt(vo.j05, J5, 12), // "clashes"
   }
+}
+
+// ------------------------------------------------------------- the small print
+
+/** One quiet line in the film's own type, under a day label: what the picture alone would mislead about. */
+export const Note: React.FC<{ text: string; at: number; until?: number; style?: React.CSSProperties }> = ({ text, at, until = Infinity, style }) => {
+  const f = useCurrentFrame()
+  if (f < at || f > until) return null
+  const a = interpolate(f, [at, at + 14], [0, 1], { ...clamp, easing: rise })
+  const b = until === Infinity ? 1 : interpolate(f, [until - 10, until], [1, 0], { ...clamp, easing: fall })
+  return (
+    <div
+      style={{
+        fontFamily: font.sans,
+        fontWeight: 540,
+        letterSpacing: '-0.012em',
+        lineHeight: 1.1,
+        whiteSpace: 'nowrap',
+        color: 'rgba(245,243,238,0.86)',
+        opacity: Math.min(a, b),
+        transform: `translateY(${(1 - a) * 8}px)`,
+        ...style,
+      }}
+    >
+      {text}
+    </div>
+  )
 }
 
 // ------------------------------------------------------------- the walk
@@ -207,15 +205,23 @@ export const WalkGround: React.FC<{ on: number; W: number; H: number; tall: bool
 
 // ------------------------------------------------------------- touches on the phone
 
-/** A fingertip on glass: a soft disc that presses at `at` and lifts with a ripple. Phone-screen px. */
-export const Touch: React.FC<{ x: number; y: number; at: number }> = ({ x, y, at }) => {
+/** Frames a finger is down on a control, from landing on it to letting go. */
+export const PRESS = 9
+
+/**
+ * A fingertip on glass: a soft disc that comes down on a control, presses for
+ * PRESS frames with a ring going out from it, and is gone, ring and all, on
+ * `until`, the frame on which the screen has changed. The ring is the press's:
+ * it never plays over what the press brought. Phone-screen px.
+ */
+export const Touch: React.FC<{ x: number; y: number; until: number }> = ({ x, y, until }) => {
   const f = useCurrentFrame()
-  const d = f - at
-  if (d < -8 || d > 16) return null
+  const d = f - (until - PRESS) // frames since it landed
+  if (d < -8 || d >= PRESS) return null
   const inT = interpolate(d, [-8, -1], [0, 1], { ...clamp, easing: rise })
-  const outT = interpolate(d, [3, 12], [0, 1], { ...clamp, easing: fall })
-  const press = d >= -2 && d <= 3 ? 1 - Math.abs(d - 0.5) / 3 : 0
-  const ring = interpolate(d, [0, 14], [0, 1], clamp)
+  const outT = interpolate(d, [PRESS - 4, PRESS], [0, 1], clamp)
+  const press = interpolate(d, [-2, 1, PRESS - 4, PRESS - 1], [0, 1, 1, 0], clamp)
+  const ring = interpolate(d, [0, PRESS], [0, 1], clamp)
   const r = 26
   return (
     <div style={{ position: 'absolute', left: x, top: y, width: 0, height: 0, zIndex: 20, pointerEvents: 'none' }}>
@@ -229,7 +235,7 @@ export const Touch: React.FC<{ x: number; y: number; at: number }> = ({ x, y, at
             height: 80,
             borderRadius: '50%',
             border: '2px solid rgba(255,255,255,0.7)',
-            opacity: (1 - ring) * 0.8,
+            opacity: (1 - ring) * 0.9,
             transform: `scale(${0.5 + ring * 0.8})`,
           }}
         />
@@ -252,57 +258,6 @@ export const Touch: React.FC<{ x: number; y: number; at: number }> = ({ x, y, at
   )
 }
 
-/** A message notification sliding down over the call (neutral phone UI; sender Jatayu, in the chat app). */
-export const Banner: React.FC<{ at: number; until: number; text: string }> = ({ at, until, text }) => {
-  const f = useCurrentFrame()
-  const a = interpolate(f, [at, at + 10], [0, 1], { ...clamp, easing: rise })
-  const b = interpolate(f, [until - 6, until], [1, 0], clamp)
-  if (f < at || f > until) return null
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        top: 54,
-        left: 10,
-        right: 10,
-        zIndex: 8,
-        transform: `translateY(${(1 - a) * -90}px) scale(${0.96 + a * 0.04})`,
-        opacity: Math.min(a * 1.4, 1) * b,
-        background: 'rgba(36,38,72,0.92)',
-        borderRadius: 24,
-        padding: '13px 15px',
-        display: 'flex',
-        gap: 12,
-        alignItems: 'center',
-        boxShadow: '0 14px 40px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.10)',
-        fontFamily: font.sans,
-      }}
-    >
-      <div
-        style={{
-          width: 40,
-          height: 40,
-          flex: 'none',
-          borderRadius: '50%',
-          background: `radial-gradient(circle at 50% 35%, ${color.midnightHi}, ${color.midnightLo})`,
-          display: 'grid',
-          placeItems: 'center',
-          boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)',
-        }}
-      >
-        <Mark size={25} glow={0.3} />
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#fff', fontSize: 15, fontWeight: 650 }}>
-          <span>Jatayu</span>
-          <span style={{ color: 'rgba(255,255,255,0.5)', fontWeight: 500, fontSize: 13 }}>now</span>
-        </div>
-        <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 14.5, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</div>
-      </div>
-    </div>
-  )
-}
-
 /** A faint diagonal light across the glass that slides as the phone turns (`turn` -1..1). Phone-screen px. */
 export const Sheen: React.FC<{ turn: number }> = ({ turn }) => (
   <div
@@ -318,9 +273,10 @@ export const Sheen: React.FC<{ turn: number }> = ({ turn }) => (
 
 // ------------------------------------------------------------- what it found
 
-// The proposals folder, cropped from the real Files capture (image px).
-const CROP = { x: 716, y: 92, w: 844, h: 508 }
-const ROWS = [280, 384, 488] // fileAtelier / fileCasaVerde / fileNorthlight tops, 104 tall
+// The proposals folder, cropped from the real Files capture (image px): from
+// its name down to the third file, and across as far as the longest name.
+const ROWS = [folder.rects.fileAtelier, folder.rects.fileCasaVerde, folder.rects.fileNorthlight]
+const CROP = { x: folder.rects.head.x + 2, y: folder.rects.head.y + 8, w: 880, h: ROWS[2].y + ROWS[2].h + 24 - folder.rects.head.y - 8 }
 
 /**
  * The three proposals (a crop of the real Files list) floating beside the
@@ -349,7 +305,7 @@ export const Findings: React.FC<{
   const o = interpolate(f, [outAt, outAt + 14], [0, 1], { ...clamp, easing: fall })
   const pick = interpolate(f, [pickAt, pickAt + 10], [0, 1], { ...clamp, easing: rise })
   const rowY = (top: number) => (top - CROP.y) * s
-  const rowH = 104 * s
+  const rowH = ROWS[0].h * s
   return (
     <div
       style={{
@@ -366,7 +322,7 @@ export const Findings: React.FC<{
         radius={20}
         cam={[{ at: 0, cx: CROP.x + CROP.w / 2, cy: CROP.y + CROP.h / 2, zoom }]}
       >
-        {ROWS.map((top, i) => {
+        {ROWS.map(({ y: top }, i) => {
           // reading sweep: a soft light passes each row in turn
           const d = f - (sweepAt + i * 7)
           const sweep = d > -2 && d < 12 ? Math.sin((Math.max(0, d + 2) / 14) * Math.PI) : 0
@@ -385,7 +341,7 @@ export const Findings: React.FC<{
                   }}
                 />
               )}
-              {dim > 0 && <div style={{ position: 'absolute', left: 0, right: 0, top: rowY(top), height: rowH, background: `rgba(30,33,105,${dim})` }} />}
+              {dim > 0 && <div style={{ position: 'absolute', left: 0, right: 0, top: rowY(top), height: rowH, background: `rgba(24,25,52,${dim})` }} />}
             </React.Fragment>
           )
         })}
@@ -395,7 +351,7 @@ export const Findings: React.FC<{
               position: 'absolute',
               left: 10,
               right: 10,
-              top: rowY(ROWS[1]) + 3,
+              top: rowY(ROWS[1].y) + 3,
               height: rowH - 6,
               borderRadius: 14,
               border: `2px solid rgba(255,179,71,${0.9 * pick})`,

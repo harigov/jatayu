@@ -345,6 +345,64 @@ function palette() {
   return `${svgOpen(W, H)}${PAPER(W, H)}${defs}${cells}${note(70, 90, 'The Keeper’s Daughter — palette', 38, -1)}</svg>`
 }
 
+/** A finished poster, in colour: the moon over a night tide. */
+function tidePoster() {
+  const W = 1000
+  const H = 1400
+  const P = pencil(83, '#e9dfc8')
+  const bands = ['#2f6f7d', '#275d70', '#204c62', '#1a3c54', '#142e45']
+  const wave = (y, amp, len, phase) => {
+    let d = `M-40 ${H + 40} L-40 ${y}`
+    for (let x = -40; x <= W + 40; x += 20) d += ` L${x} ${f1(y + Math.sin((x / len) * Math.PI * 2 + phase) * amp)}`
+    return `${d} L${W + 40} ${H + 40} Z`
+  }
+  const seas = bands.map((c, i) => `<path d="${wave(800 + i * 118, 20 + i * 7, 330 + i * 60, i * 1.9)}" fill="${c}"/>`).join('')
+  // The moon on the water, broken by the waves.
+  const light = [[836, 210], [872, 150], [934, 190], [990, 110], [1060, 140], [1130, 70]].map(([y, w]) => `<rect x="${640 - w / 2}" y="${y}" width="${w}" height="13" rx="6" fill="#f6dfa4" opacity="0.55"/>`).join('')
+  boat(P, 330, 868, 1.5)
+  for (let i = 0; i < 5; i++) P.waves(40, W - 40, 850 + i * 118, 12, 330 + i * 60, { o: 0.3 })
+  return `${svgOpen(W, H)}
+<defs>
+  <filter id="bleed" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="3" seed="5" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="16"/></filter>
+  <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16264a"/><stop offset="1" stop-color="#5a6fa8"/></linearGradient>
+</defs>
+<rect width="${W}" height="${H}" fill="url(#night)"/>
+<g filter="url(#bleed)"><circle cx="640" cy="520" r="172" fill="#f6dfa4"/>${seas}${light}</g>
+<text x="500" y="214" text-anchor="middle" font-family="C059,'Nimbus Roman',serif" font-size="128" letter-spacing="26" fill="#f4e7c6">TIDES</text>
+<text x="500" y="274" text-anchor="middle" font-family="C059,'Nimbus Roman',serif" font-size="32" letter-spacing="9" fill="#f4e7c6" fill-opacity="0.8">A YEAR ON THE HARBOUR WALL</text>
+${P.svg()}</svg>`
+}
+
+/** The new studio, measured and drawn. */
+function studioPlan() {
+  const W = 1400
+  const H = 1000
+  const P = pencil(97)
+  const box = (x, y, w, h, o) => P.poly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], o)
+  box(150, 150, 1100, 680, { w: 3.2 })
+  box(166, 166, 1068, 648, { w: 1.4, o: 0.5 })
+  P.line(820, 166, 820, 520, { w: 2.4 })
+  for (const x of [250, 470, 690]) box(x, 140, 150, 36, { w: 1.4 })
+  // The drawing table under the windows, the plan chest, shelves, the sofa.
+  box(250, 230, 470, 170, { w: 2 })
+  P.hatch(262, 240, 446, 150, 16, { o: 0.16 })
+  P.circle(480, 480, 44, { w: 1.6 })
+  box(900, 220, 280, 190, { w: 1.8 })
+  for (const y of [268, 316, 364]) P.line(900, y, 1180, y, { w: 1, o: 0.5, passes: 1 })
+  box(186, 600, 70, 200, { w: 1.6 })
+  for (const y of [650, 700, 750]) P.line(186, y, 256, y, { w: 1, o: 0.5, passes: 1 })
+  box(480, 660, 360, 126, { w: 1.8 })
+  P.line(500, 700, 820, 700, { w: 1.1, o: 0.5 })
+  P.arc(1234, 700, 120, 120, Math.PI, Math.PI * 1.5, { w: 1.3 })
+  return `${svgOpen(W, H)}${PAPER(W, H)}${P.svg()}${note(330, 330, 'drawing table, north light', 32, -1)}${note(930, 470, 'plan chest', 30, 1)}${note(540, 745, 'sofa, for visitors', 28, -1)}${note(150, 920, 'the new studio, 5.4 × 3.3 m', 38, -1)}</svg>`
+}
+
+/** Sam's other things, loose at the root of Files. */
+export const loose = [
+  { name: 'Tide poster.png', svg: tidePoster(), w: 1000, h: 1400 },
+  { name: 'Studio plan.png', svg: studioPlan(), w: 1400, h: 1000 },
+]
+
 /** Sam's project folder: name, svg, size in px. */
 export const sketches = [
   { name: 'Ch 4 — harbour.png', svg: harbourDawn(), w: 1600, h: 1000 },

@@ -38,7 +38,7 @@
    */
   async function tapHabit(tracker: Tracker, done: boolean) {
     if (!done) {
-      await tracking.log(tracker, tracker.defaultValue)
+      await tracking.log(tracker, tracker.defaultValue, null, today)
       return
     }
     const result = await tracking.tapLit(tracker, today)
@@ -55,7 +55,7 @@
    * lit is left alone rather than logged twice.
    */
   async function tapTiny(tracker: Tracker, tiny: number) {
-    await tracking.log(tracker, tracker.kind === 'check' ? 1 : tiny)
+    await tracking.log(tracker, tracker.kind === 'check' ? 1 : tiny, null, today)
   }
 
   /** What every goal asks of one tracker: targets live on goals. */
@@ -80,10 +80,11 @@
     return tiny ?? own?.tiny ?? null
   }
 
-  /** "12 of last 14 days" -- how a habit has gone, before any streak. */
+  /** "12 of last 14 days" -- how a habit has gone, before any streak. A habit
+   *  begun today has nothing to be out of yet, so it says nothing. */
   function keptLine(trackerId: string): string | null {
     const c = overview.consistency(trackerId)
-    if (!c || c.of === 0) return null
+    if (!c || c.of < 2) return null
     return `${c.kept} of last ${c.of} ${c.unit}`
   }
 </script>
@@ -174,9 +175,9 @@
               )}
             </span>
             <span class="rest">
-              {#if c && c.of > 0}
-                <span class="kept-line">{c.kept} of last {c.of} {c.unit}</span>
-              {:else if row.summary.rate !== null}
+              {#if keptLine(row.tracker.id)}
+                <span class="kept-line">{keptLine(row.tracker.id)}</span>
+              {:else if c?.of !== 1 && row.summary.rate !== null}
                 <span>{Math.round(row.summary.rate * 100)}% kept</span>
               {/if}
               {#if c && c.shields > 0}

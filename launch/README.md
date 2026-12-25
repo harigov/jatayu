@@ -1,7 +1,7 @@
 # Launch: the film and the page
 
-- `storyboard.md` -- the film's script (v2), every line checked against the
-  code. What is claimed, and why it is true, is noted beat by beat.
+- `storyboard.md` -- the film's script (v3, Dec 24 2026), every line checked
+  against the code. What is claimed, and why it is true, is noted beat by beat.
 - `video/` -- the film, made in [Remotion](https://www.remotion.dev) from real
   screens of the app captured from the UI's mock backend.
 - `../site/` -- the GitHub Pages site (see `site/README.md`), published by
@@ -20,7 +20,14 @@
    per group. `capture/SHOTS.md` is the contract.
 
        cd launch/video && npm ci
-       node capture/scenes/opening.mjs     # rollcall, media, thursday, friday
+       node capture/scenes/opening.mjs     # rollcall, mobile, media, thursday, friday, friday-phone
+
+   `mobile` and `friday-phone` film Jatayu's phone app: the same interface laid
+   out for a phone (`?mobile`), 390x844 at 3x, with the status bar and home
+   indicator a phone draws over it.
+
+   Run one script at a time. A word after a script's name (`ONLY=` for media)
+   shoots a part of its group; the top of each script says which.
 
 2. **Voice, sound and music** (`video/scripts/audio.py`, `music.py`):
    ElevenLabs (key read from a local file, never committed). Voices: Jatayu =
@@ -28,6 +35,10 @@
    checked word for word with a local Parakeet model, loudness-normalised.
    Picks are pinned in `scripts/audio.picks.json` and
    `public/audio/music/picks.json`; outputs in `public/audio/`.
+   `node scripts/music-fit.mjs` lays the picked score to the timeline: its
+   sections on their scenes, its last chord on the end card, ringing to the last
+   frame. `render.mjs` runs it first; run it yourself after changing a scene's
+   length if you render any other way.
 
 3. **Scenes** (`video/src/`): `timeline.ts` is the single source of truth for
    scene lengths and voice cue frames (film 16:9 and social 9:16). `Cut.tsx`
@@ -35,7 +46,10 @@
    under them and burns subtitles into the social cut. Each scene is a file in
    `src/scenes/`. Design rules: `src/DESIGN.md`.
 
-       npx remotion studio src/index.ts          # browse; F-<scene>/S-<scene> preview one scene
+       node scripts/scene.mjs friday sheet       # one scene, needing only its own screens (or: video)
+       node scripts/scene.mjs all sheet          # the whole film in stills, every 2 s, on contact sheets
+       node scripts/scene.mjs all social sheet every=90   # and the 9:16 cut, every 3 s
+       npx remotion studio src/index.ts          # browse, once every group is shot; F-<scene>/S-<scene> are one scene
        node scripts/render.mjs film social encode # out/ and out/web/
 
 4. **Publish**: upload `out/web/{jatayu-film.mp4, jatayu-film.webm,

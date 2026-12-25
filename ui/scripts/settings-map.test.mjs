@@ -22,6 +22,7 @@ const {
   SETTINGS_TABS,
   isSettingsTarget,
   searchSettings,
+  settingOn,
   settingsParts,
   settingsPlace,
 } = map
@@ -119,6 +120,18 @@ assert.equal(first('im away').tab, 'notices')
 assert.equal(first('push to talk').part, 'typing')
 assert.ok(searchSettings('mcp').some((e) => e.part === 'agents'))
 assert.deepEqual(searchSettings('   '), [])
+
+// The bar at the top offers a page by the name of anything on it, and opens
+// the page at that thing; by its own name, it opens the page.
+const opens = (tab, q) => {
+  const at = settingOn(tab, q)
+  return at && [at.part, at.at]
+}
+assert.deepEqual(opens('notices', 'quiet hours'), ['quiet', 'Quiet hours'])
+assert.deepEqual(opens('notices', 'dnd'), ['quiet', 'Quiet hours'])
+assert.equal(opens('notices', 'notif'), undefined)
+assert.equal(opens('notices', 'zzzz'), undefined)
+assert.equal(opens('appearance', 'quiet hours'), undefined)
 assert.deepEqual(searchSettings('zzzz'), [])
 assert.ok(!searchSettings('tray', (e) => e.only !== 'desktop').some((e) => e.only === 'desktop'))
 

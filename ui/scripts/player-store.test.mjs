@@ -323,6 +323,28 @@ check('begun: where it was left, not the intro', el.currentTime, 200)
 player.stop()
 await settled()
 
+// ── A video in help takes its place ───────────────────────────────────────
+//
+// Put down for a conversation, it is picked up after; but not on top of a
+// video that has been playing meanwhile.
+
+await player.play(intro('st-18', 'file-ep-st-18'))
+el.emit('loadedmetadata')
+check('playing before the conversation', player.playing, true)
+player.pauseForVoice()
+check('put down for it', player.playing, false)
+player.resumeAfterVoice()
+check('picked up after it', player.playing, true)
+player.pauseForVoice()
+player.makeWayForVideo()
+player.resumeAfterVoice()
+check('not over a video', player.playing, false)
+player.resume()
+player.makeWayForVideo()
+check('a video quiets it', player.playing, false)
+player.stop()
+await settled()
+
 // ── Up Next's start follows the reports ──────────────────────────────────
 //
 // Episode 41 is queued, to start past its intro.

@@ -16,6 +16,8 @@ export type Seq = {
   from?: number
   /** last captured frame to show (inclusive; trims the tail) */
   to?: number
+  /** play from..to over and over (a light that breathes), instead of holding the last frame */
+  loop?: boolean
 }
 
 /** Which captured frame shows at film frame `f`. Holds the first/last frame outside. */
@@ -24,6 +26,7 @@ export function seqIndex(seq: Seq, f: number, filmFps: number) {
   const to = seq.to ?? seq.frames - 1
   const t = (f - (seq.start ?? 0)) / filmFps
   const i = from + Math.floor(t * (seq.fps ?? 30) * (seq.rate ?? 1))
+  if (seq.loop && i > to) return from + ((i - from) % (to - from + 1))
   return Math.max(from, Math.min(to, i))
 }
 

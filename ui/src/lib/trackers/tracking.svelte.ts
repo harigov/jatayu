@@ -233,22 +233,29 @@ class TrackingState {
    * `at` is left to the backend unless the caller has a time in mind: today
    * takes the current minute, a past day takes no time at all. See
    * `api.logReading`.
+   *
+   * `date` is the day it is about. Without one it is the page the Journal has
+   * open, so anything that is not on that page says which day it means: the
+   * Journal keeps its page while somebody is on Home.
    */
-  async log(tracker: Tracker, value: number, at?: string | null) {
+  async log(tracker: Tracker, value: number, at?: string | null, date?: string) {
     if (this.busy) return
     this.busy = tracker.id
+    // Empty until a page has been opened.
+    const day = date ?? (this.#date || todayIso())
+    const onPage = day === this.#date
     try {
       await api.logReading({
-        // Both absent when there is no page in view, which is what a
+        // Both absent when it was ticked on no page, which is what a
         // reading logged from the Overview or the tray looks like.
-        journalId: this.#journalId,
+        journalId: onPage ? this.#journalId : null,
         trackerId: tracker.id,
         value,
-        date: this.#date,
+        date: day,
         at: at ?? null,
         // Not a page that has not been written yet: the reading belongs to
         // the day either way, and a pointer to an unsaved page would dangle.
-        entryId: app.storedEntryId,
+        entryId: onPage ? app.storedEntryId : null,
       })
       await this.refresh()
     } catch (e) {
@@ -381,7 +388,7 @@ class TrackingState {
       tracker = this.tracker(made.id) ?? next
     }
 
-    const date = where.date ?? this.#date ?? todayIso()
+    const date = where.date ?? todayIso()
     try {
       await api.logReading({
         trackerId: tracker.id,
@@ -423,7 +430,7 @@ class TrackingState {
       if (!made) return null
       tracker = made
     }
-    const date = where.date ?? this.#date ?? todayIso()
+    const date = where.date ?? todayIso()
     try {
       await api.logReading({
         trackerId: tracker.id,

@@ -290,6 +290,56 @@ await overview.start()
   }
 }
 
+// ── this window's own write, with the page on screen ─────────────────
+//
+// A habit ticked on its own card, or logged from the bar, was written and
+// drawn nowhere: the page only marked its reads as stale for the next visit.
+
+{
+  // The check above leaves this one waiting for an answer.
+  api.measureSummary = async () => []
+  overview.reset()
+  await overview.start()
+  sent()
+  const settled = () => new Promise((r) => setTimeout(r, 400))
+
+  overview.wroteHere('reading')
+  overview.wroteHere('reading')
+  await settled()
+  const read = sent()
+  assert.equal(read.filter((n) => n === 'trackerDays').length, 1, 'the habits are read once')
+  assert.ok(read.includes('karma'), 'and Karma, which a habit moves')
+  assert.ok(!read.includes('tasks') && !read.includes('threads'), 'and nothing else')
+
+  overview.wroteHere('thread')
+  overview.wroteHere('settings')
+  await settled()
+  assert.deepEqual(sent(), [], 'other writes wait for the next visit, marked')
+
+  // The list read after a tick keeps the ticked row, in its place.
+  const due = { status: 'todo', completedAt: null, dueDate: '2026-12-24' }
+  const [a, b, c, added] = ['a', 'b', 'c', 'added'].map((id) => ({ ...due, id, title: id }))
+  overview.todayTasks = [a, { ...b, status: 'done', completedAt: '2026-12-24T09:00:00Z' }, c]
+  const realTasks = api.tasks
+  api.tasks = async () => [added, a, c]
+  try {
+    overview.wroteHere('task')
+    await settled()
+    const rows = () => overview.todayTasks.map((t) => `${t.id}:${t.status}`)
+    assert.deepEqual(rows(), ['a:todo', 'b:done', 'c:todo', 'added:todo'])
+    await overview.refresh()
+    assert.deepEqual(rows(), ['added:todo', 'a:todo', 'c:todo'], 'and the next visit lets it go')
+  } finally {
+    api.tasks = realTasks
+  }
+
+  sent()
+  overview.wroteHere('reading')
+  overview.reset()
+  await settled()
+  assert.deepEqual(sent(), [], 'a lock calls off a read that was about to go')
+}
+
 await close()
 console.log('overview-store: all checks passed')
 

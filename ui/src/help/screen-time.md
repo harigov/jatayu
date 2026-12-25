@@ -31,7 +31,7 @@ Websites need the browser extension. Without it, the time shows as the browser.
 
 ## Counting your phone
 
-In the Jatayu phone app, open [Settings → Screen time](settings:screentime) and turn on **Record this phone’s app usage**. Android asks for **Usage access**. An iPhone needs iOS 26.4 or later, and a version of Jatayu that can read app usage. The phone appears as its own device.
+In the Jatayu phone app, open [Settings → Screen time](settings:screentime) and turn on **Record this phone’s app usage**. Android asks for **Usage access**, and the phone appears as its own device. An iPhone can’t be counted yet: Apple has to allow it first.
 
 ## Reading the pages
 
@@ -56,7 +56,7 @@ Who holds you to it depends on where you are:
 
 - **Websites:** the browser extension, counted per browser.
 - **Android apps:** **Focus guard**, which needs the permissions it lists. If you installed Jatayu from a file on Android 15 or later, first open the phone’s Settings → Apps → Jatayu → ⋮ → **Allow restricted settings**.
-- **iPhone apps:** Apple’s Screen Time, with apps chosen on that iPhone. It needs iOS 16 or later, and session limits don’t work.
+- **iPhone apps:** not yet, for the same reason.
 - **Apps on a computer:** not blocked.
 
 ## Deleting and keeping less

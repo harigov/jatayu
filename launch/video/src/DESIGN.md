@@ -14,6 +14,10 @@ Nothing lingers, nothing is cluttered, every second shows something real.
   pointer (`cursor` keyframes in image px; `click: true` plays the press + ring).
   Captures are 2880x1800 (1440x900 CSS at 2x). Zoom stays crisp up to ~1.8;
   never above 2.4.
+- Where a camera comes to rest, no line of text is cut by the window's edge:
+  rest it between the app's own columns (`between` in `scenes/Roll-beats.tsx`),
+  or cover the sliver of the next one (`Mail` in `scenes/Thursday.tsx`). Moving
+  through a word is fine.
 - Default window: 1560x975 centred. When a caption shares the frame, scale the
   window down (0.82-0.9) and give the caption the top band (y 70-200) or the
   left third. In tall layout, use the window as a cropped viewport (e.g.
@@ -38,6 +42,10 @@ Nothing lingers, nothing is cluttered, every second shows something real.
 - Captions and VO never compete: a caption sits before or after a spoken line,
   or is the line's 2-3 key words, never a long text while someone talks.
 
+- The 9:16 cut's subtitles sit low, over the picture. Where what is spoken of is
+  down there, the cue has `over: true` (`timeline.ts`) and its subtitle goes to
+  the top.
+
 ## Sound
 - VO clips from `public/audio/vo/*.wav` (manifest `public/audio/manifest.json`)
   at the cue frames the timeline gives you; phone-band versions on the call.
@@ -48,6 +56,12 @@ Nothing lingers, nothing is cluttered, every second shows something real.
 
 ## Truth
 - Every screen is the real app (captured). Motion graphics may frame, zoom,
-  point and caption -- never invent app UI. The phone screens are neutral
-  phone/Matrix-chat UI (`components/Phone.tsx`), not a "Jatayu phone app".
-- Captions and VO are exactly the storyboard v2 lines (`../../storyboard.md`).
+  point and caption -- never invent app UI. On a phone, Jatayu is its own phone
+  app and always a capture: `AppScreen` in `components/Phone.tsx` (Friday) and
+  `Roll-phone.tsx` (the roll call). The one drawn screen is the phone's own
+  incoming call (`IncomingCall`), which no app draws: in no maker's likeness,
+  saying only what the phone is told, "Jatayu is calling".
+- Captions and VO are exactly the storyboard v3 lines (`../../storyboard.md`).
+- `node scripts/scene.mjs <scene> [social] sheet|video` shows one scene before
+  the others have their screens (the whole film bundles only when all do, and not
+  while one is being shot). `all` in place of a scene is the finished cut.

@@ -39,7 +39,7 @@ Jatayu stops and shows a card before it:
 - starts using your mouse and keyboard in an app
 - uses a tool of a connected service that is set to **Ask**
 
-When your own message asked for it, Jatayu may delete something you can restore, or move an event, without a card. So may a request you speak at your computer to change tasks, events, notes or the Library. These shortcuts stop once it has read something written by somebody else, such as a mail.
+When your own message asked for it, Jatayu may delete something you can restore, or move an event, without a card. So may a request you speak at your computer to change tasks, events, notes or the Library. These shortcuts stop once it has read something written by somebody else, such as a mail. After that, it also asks before it starts research or a watch. It usually asks for a watch on a connected service, because it looks at the service first.
 
 On a card, **Don’t** refuses. **Later**, where offered, saves it as a suggestion.
 

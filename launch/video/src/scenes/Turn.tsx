@@ -3,20 +3,24 @@ import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame } from 'rem
 import { AppWindow } from '../components/AppWindow'
 import { Backdrop } from '../components/Backdrop'
 import { Caption } from '../components/Caption'
-import type { CamKey } from '../lib/camera'
+import { camAt as cameraAt, mapPoint, type CamKey } from '../lib/camera'
 import { clamp, glide, inOut, lerp, prog } from '../lib/ease'
 import { useLayout } from '../lib/layout'
 import { Sfx } from './Open-parts'
 import type { SceneProps } from './registry'
+import one from '../../public/shots/roll-mail/rail.json'
 
 // 3. The turn. Every app from the roll call, floating as its own window,
 // glides slowly in until the windows close into one tile-perfect mosaic --
-// which becomes a single Jatayu window. "Everything you do, in one place."
-// Then the camera settles on the assistant beside it, whose empty rail says
-// it can read and change the journal, notes, tasks, calendar, library, mail,
-// health and files. "And one assistant who knows it all." arrives under the
-// first line, which stays (a little quieter): the scene is too short to
-// show the two one after the other and still give each time to be read.
+// which becomes a single Jatayu window, every app in the rail down its left
+// (Home, Notes, Tasks, Calendar, Library, Mail, Feed, Money, Screen time,
+// Files, Health, Practice, Journal, Assistant). "Everything you do, in one
+// place." Then the camera settles on the assistant open on its right, with
+// nothing asked yet, which says it can read and change your journal, notes,
+// tasks, calendar, library, mail, health and files. "And one assistant who
+// knows it all." arrives under the first line, which stays (a little
+// quieter): the scene is too short to show the two one after the other and
+// still give each time to be read.
 //
 // Paced to be followed (Dec 5 review): the mosaic dissolves into the one
 // window over most of a second, the window is seen whole for about a second,
@@ -43,9 +47,12 @@ const TALL_TILES = [
   'shots/roll-life/health.png',
   'shots/roll-life/money.png',
 ]
-// The one window: Mail with the Jatayu rail open and empty (2880x1800).
-const ONE = 'shots/thu-mail/inbox.png'
-const RAIL_TOP = { x: 2170, y: 96, w: 680, h: 640 } // eaglet, "Ask about anything in Jatayu", what it can read
+// The one window: Mail in the roll call's own Monday, the assistant beside it.
+const ONE = 'shots/roll-mail/rail.png'
+// The assistant from its top down: the eaglet, "Ask about anything in Jatayu",
+// what it can read and change, and three things to ask.
+const { rail, empty } = one.rects
+const ASSISTANT = { x: rail.x, y: rail.y, w: rail.w, h: empty.y + empty.h - rail.y }
 
 type Geo = {
   cols: number
@@ -57,7 +64,9 @@ type Geo = {
   radius: number
 }
 
-// The final window sits a little low so the two lines fit above it.
+// The final window sits a little low so the two lines fit above it: on the tall
+// cut, under the 250 px where the apps that show such films put their controls,
+// and under Monday's day label, which comes up in the dissolve at the end.
 const FILM_GEO: Geo = {
   cols: 3,
   rows: 3,
@@ -70,9 +79,9 @@ const FILM_GEO: Geo = {
 const TALL_GEO: Geo = {
   cols: 2,
   rows: 4,
-  final: { cx: 540, cy: 1112, w: 920, h: 1150 },
+  final: { cx: 540, cy: 1180, w: 856, h: 1070 },
   spreadX: 700,
-  rowsY: [570, 965, 1360, 1755],
+  rowsY: [624, 1004, 1384, 1764],
   rowScale: [1.08, 1.12, 1.16, 1.2],
   radius: 22,
 }
@@ -112,15 +121,20 @@ export const Turn: React.FC<SceneProps> = ({ spec }) => {
     ? [
         { at: 0, cx: 2160, cy: 900, zoom: 2 },
         { at: camAt, cx: 2180, cy: 890, zoom: 2.04 },
-        { at: camAt + camDur, rect: RAIL_TOP, pad: 1.2 },
-        { at: D, cx: 2400, cy: 600, zoom: 3.08, ease: (t) => t },
+        { at: camAt + camDur, rect: ASSISTANT, pad: 1.1, maxZoom: 3.5 },
+        { at: D, rect: ASSISTANT, pad: 1.06, maxZoom: 3.6, ease: (t) => t },
       ]
     : [
         { at: 0, full: true },
         { at: camAt, cx: 1450, cy: 900, zoom: 1.02 },
-        { at: camAt + camDur, rect: RAIL_TOP, pad: 1.25 },
-        { at: D, cx: 2300, cy: 440, zoom: 2.3, ease: (t) => t },
+        { at: camAt + camDur, rect: ASSISTANT, pad: 1.1 },
+        { at: D, rect: ASSISTANT, pad: 1.05, ease: (t) => t },
       ]
+
+  // what is left of Mail beside the assistant steps back as the camera
+  // arrives: the picture is the assistant's, and Mail's lines are cut there
+  const edge = mapPoint({ x: rail.x - 20, y: rail.y }, cameraAt(f, cam, one.width, one.height, fin.w, fin.h), one.width, fin.w, fin.h)
+  const quietMail = 0.72 * prog(f, camAt + 6, camDur - 6, inOut)
 
   // the first line steps back a little when the second arrives
   const quiet = 1 - 0.3 * prog(f, line2 + 4, 26, inOut)
@@ -203,7 +217,9 @@ export const Turn: React.FC<SceneProps> = ({ spec }) => {
             transform: `scale(${settle})`,
           }}
         >
-          <AppWindow layers={[{ source: { still: ONE } }]} imgW={2880} imgH={1800} w={fin.w} h={fin.h} cam={cam} radius={g.radius} />
+          <AppWindow layers={[{ source: { still: ONE } }]} imgW={one.width} imgH={one.height} w={fin.w} h={fin.h} cam={cam} radius={g.radius}>
+            {quietMail > 0 && edge.x > 0 && <div style={{ position: 'absolute', left: -2, top: edge.y, bottom: 0, width: edge.x + 2, borderTopRightRadius: 22, background: 'rgb(16,17,42)', opacity: quietMail }} />}
+          </AppWindow>
         </div>
 
         {/* a soft light passes as nine become one */}
@@ -231,7 +247,7 @@ export const Turn: React.FC<SceneProps> = ({ spec }) => {
         </div>
 
         {/* the words: the second line arrives under the first */}
-        <AbsoluteFill style={{ alignItems: 'center', top: tall ? 150 : 62, height: 'auto', bottom: 'auto' }}>
+        <AbsoluteFill style={{ alignItems: 'center', top: tall ? 262 : 62, height: 'auto', bottom: 'auto' }}>
           <Caption
             text={tall ? 'Everything you do,\nin one place.' : 'Everything you do, in one place.'}
             variant="title"

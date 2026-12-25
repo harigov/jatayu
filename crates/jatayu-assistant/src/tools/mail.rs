@@ -572,10 +572,9 @@ pub(super) static TOOLS: &[Tool] = &[
                         "draft_fingerprint",
                         text(
                             "Optional. The `fingerprint` field from a recent read of this draft \
-                             (draft_reply, draft_message, update_draft or the confirmation card's \
-                             own text). If given and the draft's recipients have since changed, the \
-                             send is refused rather than sent against recipients nobody just looked \
-                             at."
+                             (draft_reply, draft_message or update_draft). If given and the draft's \
+                             recipients have since changed, the send is refused rather than sent \
+                             against recipients nobody just looked at."
                         )
                     )
                 ],
@@ -2132,12 +2131,6 @@ fn send_draft_card(draft: &Draft) -> String {
             origin_label(changed_by)
         ));
     }
-    // See `run_send_draft`'s own comment for what passing this back as
-    // `draft_fingerprint` on the confirmed call actually buys: a send
-    // refused, rather than silently carried out, if anything this
-    // fingerprint covers moved between this card being built and the
-    // person answering it.
-    out.push_str(&format!(" (fingerprint {})", draft_fingerprint(draft)));
     if !inline {
         out.push_str("\n\n");
         out.push_str(&card_text(&body, "this message"));
@@ -2173,7 +2166,7 @@ fn run_send_draft(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // stops a scheduled routine's own `update_draft` -- a `Write`, so
     // neither confirmed nor refused unattended -- from landing on this
     // exact draft while the card is still on screen. A caller that passes
-    // back the fingerprint the card was built from gets that gap closed:
+    // back the fingerprint it last read the draft with gets that gap closed:
     // if this draft's recipients moved since, the send is refused rather
     // than carried out against recipients nobody just looked at. See
     // `draft_fingerprint`'s own doc for why that check is scoped to
@@ -3619,17 +3612,11 @@ mod tests {
     fn a_one_line_body_stays_on_the_send_cards_own_line() {
         let card = send_draft_card(&draft_with_body("<p>See you at eight.</p>"));
         assert!(!card.contains('\n'), "{card}");
-        assert!(
-            card.starts_with(
-                "to friend@example.com \u{2014} Dinner \u{2014} See you at eight. (fingerprint "
-            ),
-            "{card}"
-        );
+        // And ends there: the draft's fingerprint is for the assistant, which
+        // has it from reading the draft, not for the person asked.
+        assert_eq!(card, "to friend@example.com \u{2014} Dinner \u{2014} See you at eight.");
         let empty = send_draft_card(&draft_with_body(""));
-        assert!(
-            empty.starts_with("to friend@example.com \u{2014} Dinner (fingerprint "),
-            "{empty}"
-        );
+        assert_eq!(empty, "to friend@example.com \u{2014} Dinner");
     }
 
     /// The card once showed two lines and 160 characters of the body, so
@@ -3644,8 +3631,10 @@ mod tests {
         );
         let card = send_draft_card(&draft_with_body(&html));
         let (head, body) = card.split_once("\n\n").expect("a long body goes below the first line");
-        assert!(head.starts_with("to friend@example.com \u{2014} Dinner (fingerprint "), "{head}");
-        assert!(!head.contains("Thanks"), "the body is not repeated on the first line: {head}");
+        assert_eq!(
+            head, "to friend@example.com \u{2014} Dinner",
+            "the body is not repeated on the first line"
+        );
         assert_eq!(
             body,
             format!(

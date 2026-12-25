@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Voice and sound for the Jatayu launch film (storyboard v2), made with ElevenLabs.
+"""Voice and sound for the Jatayu launch film (storyboard v3), made with ElevenLabs.
 
     python3 scripts/audio.py            # generate what is missing, pick, process, write manifest
     python3 scripts/audio.py --only vo  # just the dialogue (or: sfx)
@@ -95,7 +95,7 @@ LINES = [
      "say": "It's such a quotable philosophy, and people love to say the Stoics were all about control — what you "
             "can change, what you can't. But I think that's only half the story when it comes to Seneca.",
      "keep": ("and", "story")},
-    {"id": "s02_stoics", "voice": "sam", "text": "She says the Stoics were mostly about control. Is that fair?"},
+    {"id": "s02_stoics", "voice": "sam", "text": "Were the Stoics really all about control?"},
     {"id": "j03_seneca", "voice": "jatayu",
      "text": "Mostly. Though Seneca leans more on time than control. You wrote about Seneca and time in your journal last month."},
     {"id": "s03_bringup", "voice": "sam", "text": "Hm. Bring that up with Ana on Thursday."},
@@ -104,7 +104,7 @@ LINES = [
      "text": "I've read all three. The second fits the budget, but its timeline clashes with your trip in March. "
              "Want me to ask them for April, and copy Ana?"},
     {"id": "s04_yes", "voice": "sam", "text": "Yes, do that."},
-    {"id": "j06_approve", "voice": "jatayu", "phone": True, "text": "Drafted. You'll need to approve that in our chat."},
+    {"id": "j06_approve", "voice": "jatayu", "phone": True, "text": "Drafted. You'll need to approve that on screen."},
 ]
 
 # ------------------------------------------------------------------- sound --

@@ -67,6 +67,9 @@ export async function browser() {
       '--use-angle=swiftshader',
       '--enable-unsafe-swiftshader',
       '--hide-scrollbars',
+      // A sandboxed frame of its own process gets the scale factor twice over,
+      // and an email is drawn in half its width.
+      '--disable-features=IsolateSandboxedIframes',
     ],
   })
   return browserPromise

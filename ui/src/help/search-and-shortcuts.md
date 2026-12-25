@@ -72,6 +72,17 @@ Press **?**, or **Ctrl+/**, to open **Keyboard shortcuts**. It lists the keys th
 
 **?** as a key opens shortcuts. The **?** button at the top right opens Help, as does **F1** (**⌘?** on a Mac).
 
+## Rewriting text in other programs
+
+Select text in any program on your computer and press **Ctrl+Alt+Space** (**⌃⌥Space** on a Mac). Then choose, or press the number:
+
+1. **Improve this**
+2. **Correct grammar**
+3. **Make it concise**
+4. **Ask Jatayu** does what you wrote in the selection. Type what you want above your text, such as “make this firmer, and ask for a date”, and select both. One line on an empty page works too.
+
+The new text replaces your selection at once. To go back, undo it in that program, with **Ctrl+Z** (**⌘Z**). What you select is sent to your AI provider, unless the model runs on your computer.
+
 ## Keys that work in other programs
 
 On a computer, four keys work everywhere: opening Jatayu, writing help, voice typing and talking to Jatayu. Writing help, voice typing and talking each have a switch and a shortcut on their tab in [Settings → Keyboard & voice](settings:keys). To change a key, click the shortcut and press the new one. **Esc** cancels. Some Linux desktops keep these keys themselves, and you change them in the system’s keyboard settings. See [Voice and dictation](help:voice).
