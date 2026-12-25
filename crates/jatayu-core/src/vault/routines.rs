@@ -2,13 +2,14 @@
 
 use super::Vault;
 use super::session::Domain;
-use crate::brief::BriefKind;
+use crate::brief::{BriefBook, BriefKind, BriefTap, HouseRules};
 use crate::error::{Error, Result};
 use crate::id::{RoutineId, RoutineRunId};
 use crate::record::RecordKind;
 use crate::routine::{DreamScope, Outcome, Routine, RoutineKind, RoutineRun, Trigger};
 use crate::store::routines::{RoutineStore, RunQuery};
 use crate::timestamped::Timestamped;
+use jiff::civil::Date;
 
 /// What `Vault::save_routine` says when somebody tries to make or unmake a
 /// dream by hand. One sentence, used from both directions -- a new routine
@@ -261,6 +262,36 @@ impl Vault {
     /// The routine behind one brief, if it has ever been switched on.
     pub fn brief_routine(&self, kind: BriefKind) -> Result<Option<Routine>> {
         Ok(self.routines()?.into_iter().find(|r| r.kind.brief_kind() == Some(kind)))
+    }
+
+    /// What briefs are steered by: the house rules, and what has been tapped.
+    pub fn brief_book(&self) -> Result<BriefBook> {
+        self.with_routines(|r| r.brief_book())
+    }
+
+    pub fn save_house_rules(&self, rules: HouseRules) -> Result<BriefBook> {
+        let rules = rules.tidied();
+        rules.validate()?;
+        self.update_brief_book(|book| book.rules = rules)
+    }
+
+    /// Something tapped on a brief: it is in hand, not that person, a quiet day.
+    pub fn tap_brief(&self, tap: BriefTap, today: Date) -> Result<BriefBook> {
+        self.update_brief_book(|book| book.tap(tap, today))
+    }
+
+    /// Read the record, change it and write it back, with nothing else doing the same
+    /// in between: a tap must not be lost to house rules saved at the same moment.
+    fn update_brief_book(&self, change: impl FnOnce(&mut BriefBook)) -> Result<BriefBook> {
+        self.writable()?;
+        let _held =
+            self.edit_locks.brief_book.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.with_routines(|r| {
+            let mut book = r.brief_book()?;
+            change(&mut book);
+            r.put_brief_book(&book)?;
+            Ok(book)
+        })
     }
 
     /// The briefs written so far, newest first: the finished runs of the

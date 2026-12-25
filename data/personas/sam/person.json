@@ -15,7 +15,8 @@
  "moments": {
   "weekly": "2026-11-15T08:00",
   "evening": "2026-11-16T20:00",
-  "now": "2026-11-17T09:00"
+  "now": "2026-11-17T09:00",
+  "weekend": "2026-11-13T18:00"
  },
  "accounts": [
   {
@@ -106,7 +107,9 @@
    "company": null,
    "birthday": "1996-07-19",
    "notes": "We take turns on the gas bill.",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-13"
   },
   {
    "id": "rick",
@@ -118,7 +121,10 @@
    "company": null,
    "birthday": "1961-11-29",
    "notes": "Lives in Salem. Still getting used to 'they'.",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-10-25",
+   "celebrates": "Thanksgiving, Christmas"
   },
   {
    "id": "wren",
@@ -130,7 +136,10 @@
    "company": null,
    "birthday": "1998-02-02",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-12",
+   "celebrates": "Christmas"
   },
   {
    "id": "teodor",
@@ -191,6 +200,37 @@
    "birthday": null,
    "notes": "",
    "card": false
+  },
+  {
+   "id": "noor",
+   "name": "Noor Haddad",
+   "emails": [
+    "noor.haddad@postbox.example"
+   ],
+   "relationship": "Friend from art school",
+   "company": null,
+   "birthday": "1997-12-18",
+   "notes": "Moved to Tacoma in the summer and had a baby, Idris, in October. Said to ring whenever, she is up at all hours.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-27",
+   "celebrates": "Eid al-Fitr, Eid al-Adha",
+   "key_dates": "Idris born: 2026-10-22"
+  },
+  {
+   "id": "maureen",
+   "name": "Maureen Oakes",
+   "emails": [
+    "maureen.oakes@lakemail.example"
+   ],
+   "relationship": "Old mentor, retired sign painter",
+   "company": null,
+   "birthday": "1956-01-04",
+   "notes": "Taught Sam to letter by hand. Retired to Astoria and likes hearing what they are making. Prefers the phone.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-08-30",
+   "celebrates": "Christmas"
   }
  ],
  "voice": {
@@ -286,5 +326,24 @@
    ],
    "ok_to": []
   }
- ]
+ ],
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Christmas"
+  ],
+  "first": [
+   "rick",
+   "wren",
+   "jules"
+  ],
+  "evenings": [
+   "thu",
+   "sun"
+  ]
+ }
 }

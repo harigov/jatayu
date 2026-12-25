@@ -53,13 +53,16 @@ DATED = [re.compile(rf"\b{D}\.?,?\s+(?:the\s+)?{M}\.?\s+(?P<n>\d{{1,2}})(?!\d|:)
 STALE = ["hope this email finds you well", "hope this message finds you", "circle back", "touch base",
          "i wanted to reach out", "please don't hesitate", "do not hesitate", "moving forward",
          "at your earliest convenience", "delve", "testament to", "navigate this"]
+OCCASIONS = {"birthday", "anniversary", "festival", "trip", "renewal", "school", "medical", "other"}
+CIRCLES = {"Inner circle", "Close", "Occasional"}
+WEEK = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 PERSON = {"slug", "first_name", "last_name", "born", "pronouns", "city", "timezone", "languages", "about",
-          "writing_instructions", "held_out", "moments", "accounts", "people", "voice", "storylines", "private"}
+          "writing_instructions", "held_out", "moments", "rules", "accounts", "people", "voice", "storylines", "private"}
 LIFE = dict(
     areas={"id", "name", "notes"}, goals={"id", "area", "title", "why", "notes", "by", "attention"},
     projects={"id", "name", "goal", "area", "notes", "due"},
     tasks={"id", "title", "notes", "due", "time", "priority", "tags", "project", "goal", "area", "created", "done"},
-    calendars={"id", "name", "account"},
+    calendars={"id", "name", "account", "feed"},
     events={"id", "calendar", "title", "start", "end", "all_day", "location", "with", "organizer", "response",
             "description"},
     blocks={"id", "title", "start", "minutes", "task"}, notes={"id", "title", "body", "created"},
@@ -165,7 +168,7 @@ def check_text(p, where, text):
 
 def check_person(p):
     d = p.person
-    fields(p, "person.json", d, PERSON, PERSON)
+    fields(p, "person.json", d, PERSON, PERSON - {"rules"})
     if d.get("slug") != p.slug:
         p.bad(f"person.json: slug is {d.get('slug')!r}")
     m = d["moments"]
@@ -174,10 +177,37 @@ def check_person(p):
     for name, want in (("weekly", "2026-11-15"), ("evening", "2026-11-16"), ("now", "2026-11-17")):
         if m[name][:10] != want:
             p.bad(f"person.json: moments.{name} should be on {want}")
+    weekend, quiet = m.get("weekend"), m.get("quiet")
+    if not weekend or not dt.datetime(2026, 11, 13) < when(weekend) < when(m["evening"]) or weekend[:10] == m["weekly"][:10] and when(weekend) < when(m["weekly"]):
+        p.bad("person.json: moments.weekend should be the evening before their days off, from 13 November to the Sunday")
+    if quiet and not when(m["now"]) < when(quiet) < dt.datetime(2026, 12, 1):
+        p.bad("person.json: moments.quiet should be after now, in November")
+    rules = d.get("rules") or {}
+    fields(p, "rules", rules, {"days_off", "festivals", "first", "evenings"}, ("days_off", "festivals", "first", "evenings"))
+    for name in ("days_off", "evenings"):
+        if set(rules.get(name, [])) - set(WEEK):
+            p.bad(f"rules: {name} are three letters each, mon to sun")
+    if weekend and rules and WEEK[(when(weekend) + dt.timedelta(days=1)).weekday()] not in rules.get("days_off", []):
+        p.bad("person.json: the day after moments.weekend is not one of their days off")
+    for who in rules.get("first", []):
+        if who not in p.people:
+            p.bad(f"rules: first names nobody: {who!r}")
     for q in p.people.values():
         fields(p, f"person {q['id']}", q,
-               {"id", "name", "emails", "relationship", "company", "timezone", "birthday", "notes", "card"},
-               ("name", "emails"))
+               {"id", "name", "emails", "relationship", "company", "timezone", "birthday", "notes", "card",
+                "circle", "caught_up", "celebrates", "key_dates"}, ("name", "emails"))
+        kept = [f for f in ("circle", "caught_up", "celebrates", "key_dates") if q.get(f)]
+        if kept and not q.get("card"):
+            p.bad(f"person {q['id']}: {', '.join(kept)} without a card")
+        if q.get("circle") and q["circle"] not in CIRCLES:
+            p.bad(f"person {q['id']}: circle {q['circle']!r}")
+        if q.get("circle") and not q.get("caught_up"):
+            p.bad(f"person {q['id']}: on their list, and no day they were last in touch")
+        if q.get("caught_up") and day_of(q["caught_up"]) > dt.date(2026, 11, 13):
+            p.bad(f"person {q['id']}: caught_up is after the first brief")
+        for line in (q.get("key_dates") or "").splitlines():
+            if not re.fullmatch(r"[^:]+: (\d{4}-)?\d\d-\d\d", line.strip()):
+                p.bad(f"person {q['id']}: key_dates line {line!r}")
         if "timezone" in q:
             if q["timezone"] not in zoneinfo.available_timezones():
                 p.bad(f"person {q['id']}: no time zone {q['timezone']!r}")
@@ -229,7 +259,10 @@ def check_life(p):
         if t.get("priority", "none") not in ("none", "low", "medium", "high", "urgent"):
             p.bad(f"task {t['id']}: priority")
     for c in life.get("calendars", []):
-        if c.get("account") not in p.accounts:
+        if c.get("feed"):
+            if c.get("account"):
+                p.bad(f"calendar {c['id']}: one they subscribe to has no account")
+        elif c.get("account") not in p.accounts:
             p.bad(f"calendar {c['id']}: no account {c.get('account')!r}")
     for e in life.get("events", []):
         if e.get("all_day"):
@@ -393,13 +426,36 @@ def check_key(p):
                     ok = {p.address(i)[1] for i in s.get("ok_to", [])} | p.own
                     if any(w.lower() in r["actual"].lower() for w in s["words"]) and not to <= ok:
                         p.bad(f"{where}: the actual reply gives away {s['id']!r}")
-    for kind in ("morning", "evening", "weekly"):
+    for kind in ("morning", "evening", "weekly", "weekend", "quiet"):
         b = p.key.get("briefs", {}).get(kind)
+        if kind == "quiet" and not b and not p.person["moments"].get("quiet"):
+            continue
         if not b:
             p.bad(f"key.json: no {kind} brief")
             continue
-        fields(p, f"brief {kind}", b, {"lead", "must", "nice", "must_not", "max_words"}, ("lead", "must", "must_not", "max_words"))
+        fields(p, f"brief {kind}", b, {"lead", "must", "nice", "glad", "can_wait", "must_not", "max_words"},
+               ("lead", "must", "must_not", "max_words", "glad"))
+        if len(b["must"]) > 6:
+            p.odd(f"brief {kind}: {len(b['must'])} musts; past five nobody reads them")
         check_text(p, f"brief {kind}", json.dumps(b, ensure_ascii=False))
+    for o in p.key.get("occasions", []):
+        where = f"occasion {o.get('what')!r}"
+        fields(p, where, o, {"what", "date", "kind", "their_part", "raise", "in_hand", "why"},
+               ("what", "date", "kind", "raise", "in_hand", "why"))
+        if o["kind"] not in OCCASIONS:
+            p.bad(f"{where}: kind {o['kind']!r}")
+        first, last = map(day_of, o["raise"])
+        if not dt.date(2026, 11, 1) <= first <= last <= day_of(o["date"]):
+            p.bad(f"{where}: raise is the first and last useful day, up to the day itself")
+    if len(p.key.get("occasions", [])) < 4:
+        p.bad("key.json: fewer than four occasions")
+    listed = {q["id"] for q in p.people.values() if q.get("circle")}
+    for name in ("due", "leave"):
+        for who in p.key.get("people", {}).get(name, []):
+            if who not in listed:
+                p.bad(f"key.json: people.{name} has {who!r}, who is not on their list")
+    if not p.key.get("people", {}).get("due"):
+        p.bad("key.json: nobody is due a call")
     if not 7 <= len(cases["needs_reply"]) <= 16:
         p.bad(f"{len(cases['needs_reply'])} reply cases; 8 to 15 are wanted")
 

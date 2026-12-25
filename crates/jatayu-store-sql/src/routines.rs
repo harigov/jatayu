@@ -6,10 +6,11 @@
 //! take is anything the routine ever made -- a task written by a routine that
 //! has since been deleted is still a task somebody has to do.
 
+use jatayu_core::brief::BriefBook;
 use jatayu_core::error::Result;
 use jatayu_core::id::{RoutineId, RoutineRunId};
 use jatayu_core::routine::{Routine, RoutineRun};
-use jatayu_core::store::routines::{RoutineStore, RunQuery, routine_aad, run_aad};
+use jatayu_core::store::routines::{RoutineStore, RunQuery, brief_book_aad, routine_aad, run_aad};
 
 use crate::conn::{SqlExt, ToValue, Value, Where};
 use crate::record::Record;
@@ -39,6 +40,14 @@ impl Record for RoutineRun {
 }
 
 impl RoutineStore for SqlStore {
+    fn brief_book(&self) -> Result<BriefBook> {
+        Ok(self.get_singleton("brief_book", &brief_book_aad())?.unwrap_or_default())
+    }
+
+    fn put_brief_book(&self, book: &BriefBook) -> Result<()> {
+        self.put_singleton("brief_book", &brief_book_aad(), book)
+    }
+
     fn list_routines(&self) -> Result<Vec<Routine>> {
         let rows = self.read().records("SELECT id, data FROM routines ORDER BY created_us", &[])?;
         self.collect(rows, routine_aad)

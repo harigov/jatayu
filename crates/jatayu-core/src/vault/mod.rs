@@ -328,6 +328,8 @@ pub struct Vault {
 struct EditLocks {
     /// A brief's routine found or made -- see `Vault::set_brief`.
     set_brief: Mutex<()>,
+    /// What briefs are steered by -- see `Vault::update_brief_book`.
+    brief_book: Mutex<()>,
     /// The keep-in-touch record -- see `Vault::update_keep_in_touch`.
     keep_in_touch: Mutex<()>,
     /// The connections row -- see the connections module.

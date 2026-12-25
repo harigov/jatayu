@@ -13,6 +13,7 @@
  "writing_instructions": "Formal with clients and opposing counsel. Never agree to a date or a position on a client's behalf without their sign-off. No exclamation marks.",
  "held_out": false,
  "moments": {
+  "weekend": "2026-11-13T18:30",
   "weekly": "2026-11-15T08:00",
   "evening": "2026-11-16T20:00",
   "now": "2026-11-17T07:30"
@@ -122,7 +123,11 @@
    "company": "Kessler Field Studio",
    "birthday": "1986-02-09",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-13",
+   "celebrates": "Hanukkah, Thanksgiving, Christmas",
+   "key_dates": "Anniversary: 2018-12-12"
   },
   {
    "id": "kevin",
@@ -135,7 +140,10 @@
    "timezone": "America/Los_Angeles",
    "birthday": "1990-12-03",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-11-10",
+   "celebrates": "Lunar New Year, Christmas"
   },
   {
    "id": "marisa",
@@ -159,7 +167,9 @@
    "company": "Ashcombe & Thorne LLP",
    "birthday": null,
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-11-11"
   },
   {
    "id": "rufus",
@@ -232,6 +242,49 @@
    "birthday": null,
    "notes": "",
    "card": false
+  },
+  {
+   "id": "mom",
+   "name": "Mei Liu",
+   "emails": [
+    "mei.liu@fastpost.example"
+   ],
+   "relationship": "Mother",
+   "company": "",
+   "birthday": "1959-12-19",
+   "notes": "Sends Kevin pictures of things before she tells anybody else. Would rather be telephoned than written to, and says nothing is wrong until the third minute.",
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-10-18",
+   "celebrates": "Lunar New Year, Christmas"
+  },
+  {
+   "id": "annika",
+   "name": "Annika Brandvold",
+   "emails": [
+    "annika.brandvold@quillpost.example"
+   ],
+   "relationship": "Friend from law school",
+   "company": "",
+   "birthday": null,
+   "notes": "Had her first baby, a girl called Liv, on October 24. Home in Brooklyn until spring and said she is awake at all hours and wants news that is not about babies.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-20"
+  },
+  {
+   "id": "caldwell",
+   "name": "Hon. Ruth Caldwell (ret.)",
+   "emails": [
+    "ruth.caldwell@quillpost.example"
+   ],
+   "relationship": "The judge she clerked for",
+   "company": "",
+   "birthday": null,
+   "notes": "Retired in June and moved to Cold Spring, up the Hudson. Asked to hear how the pro bono work is going.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-06-27"
   }
  ],
  "voice": {
@@ -339,5 +392,26 @@
     "benedetta"
    ]
   }
- ]
+ ],
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Thanksgiving",
+   "Christmas",
+   "Lunar New Year",
+   "Hanukkah"
+  ],
+  "first": [
+   "jo",
+   "kevin",
+   "mom"
+  ],
+  "evenings": [
+   "wed",
+   "fri"
+  ]
+ }
 }

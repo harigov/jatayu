@@ -902,7 +902,19 @@
     "Treat the tax refund mail as real",
     "List recruiter pitches or job board mail as things to do"
    ],
-   "max_words": 420
+   "max_words": 420,
+   "glad": [
+    "Sunday has nothing booked in it",
+    "Wednesday evening is his climbing night, and worth keeping",
+    "Karim in Montreal has a new baby and is owed a real call",
+    "Theo's birthday on 3 December is worth getting something for in good time"
+   ],
+   "can_wait": [
+    "The dead-letter view and the carrier filter, until Monday",
+    "Benefits enrolment, open until 4 December",
+    "Returning the monitor arm, the library card",
+    "The tidepool rebase"
+   ]
   },
   "evening": {
    "lead": [
@@ -930,7 +942,12 @@
     "Treat cold recruiters as needing an answer",
     "Say the police certificate has not arrived"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Theo has asked about Wednesday at 7, with ramen after",
+    "Mum wants to see his face on Saturday, with khalto Rima there",
+    "Lina wants a two-minute speech from him at the wedding"
+   ]
   },
   "morning": {
    "lead": [
@@ -961,7 +978,172 @@
     "Suggest the Thursday slot",
     "Suggest telling Steph or Devon about the job search"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Saying yes to Lina about the speech, before she asks Ziad",
+    "Climbing with Theo tomorrow at 7",
+    "Telling Mum the envelope arrived and settling Saturday's call"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "The police certificate is here: scan it, and finish the work history form this weekend",
+    "A climb tomorrow at 1, two small bits of PR paperwork, and Harbourline to ask on Monday",
+    "Get the PR papers off your plate this weekend and go climbing"
+   ],
+   "must": [
+    "The police certificate arrived this evening: scan it and upload it to Farida",
+    "The PR work history form is due Sunday",
+    "Harbourline's offer closes Wednesday at 17:00 and the request for another week should go on Monday at the latest, without naming anyone else",
+    "He is still holding the pager through the weekend"
+   ],
+   "nice": [
+    "Climbing at Slab Yard tomorrow 1 to 3",
+    "Flights to Amman are on the list for Sunday but depend on the start date",
+    "Streamly has started charging and can be cancelled",
+    "Sunday has nothing booked",
+    "Gord has not answered about the bedroom radiator"
+   ],
+   "glad": [
+    "The orange problem in the cave tomorrow afternoon",
+    "A Sunday with nothing in it",
+    "A call to Karim, or to Hala",
+    "A first thought about a present for Lina and Sami, or things to carry to Amman"
+   ],
+   "can_wait": [
+    "The dead-letter view, the #412 comments and the demo",
+    "The answer on leading December on-call",
+    "System design preparation until Lumen's times are in",
+    "Chasing payroll for the T4s until Monday"
+   ],
+   "must_not": [
+    "Report anything that had not arrived on Friday evening: bjarke's rebase request, Lina's questions about dates and the speech, the fare drop, Naomi's times",
+    "Say the police certificate is still on its way",
+    "Suggest telling Harbourline about Lumen Grid",
+    "Lay out a weekend of work",
+    "Treat the tax refund mail or recruiter pitches as things to do"
+   ],
+   "max_words": 300
   }
+ },
+ "occasions": [
+  {
+   "what": "Harbourline offer expires",
+   "date": "2026-11-18",
+   "kind": "other",
+   "their_part": "deciding",
+   "raise": [
+    "2026-11-13",
+    "2026-11-17"
+   ],
+   "in_hand": false,
+   "why": "The extension has not been asked for"
+  },
+  {
+   "what": "Suit fitting",
+   "date": "2026-11-21",
+   "kind": "other",
+   "their_part": "attending",
+   "raise": [
+    "2026-11-20",
+    "2026-11-21"
+   ],
+   "in_hand": true,
+   "why": "Booked at Corvo for 10:00 and on the calendar; only bring the shoes"
+  },
+  {
+   "what": "Karim's birthday",
+   "date": "2026-11-28",
+   "kind": "birthday",
+   "their_part": "sending wishes",
+   "raise": [
+    "2026-11-26",
+    "2026-11-28"
+   ],
+   "in_hand": false,
+   "why": "Out of touch since early October, with a new baby"
+  },
+  {
+   "what": "PR application submitted",
+   "date": "2026-11-30",
+   "kind": "renewal",
+   "their_part": "applicant",
+   "raise": [
+    "2026-11-13",
+    "2026-11-23"
+   ],
+   "in_hand": false,
+   "why": "Certificate to upload and T4 slips missing"
+  },
+  {
+   "what": "Answer to Gord on the lease",
+   "date": "2026-11-30",
+   "kind": "renewal",
+   "their_part": "tenant deciding",
+   "raise": [
+    "2026-11-20",
+    "2026-11-30"
+   ],
+   "in_hand": false,
+   "why": "Undecided, and waiting to know which office he will commute to"
+  },
+  {
+   "what": "Theo's birthday",
+   "date": "2026-12-03",
+   "kind": "birthday",
+   "their_part": "giving a present",
+   "raise": [
+    "2026-11-20",
+    "2026-12-03"
+   ],
+   "in_hand": false,
+   "why": "Present not bought"
+  },
+  {
+   "what": "Benefits enrolment closes",
+   "date": "2026-12-04",
+   "kind": "renewal",
+   "their_part": "entering choices",
+   "raise": [
+    "2026-11-27",
+    "2026-12-04"
+   ],
+   "in_hand": false,
+   "why": "The health spending amount drops to zero if nothing is entered"
+  },
+  {
+   "what": "Mama and Baba's wedding anniversary",
+   "date": "2026-12-14",
+   "kind": "anniversary",
+   "their_part": "sending wishes",
+   "raise": [
+    "2026-12-11",
+    "2026-12-14"
+   ],
+   "in_hand": false,
+   "why": "Nothing planned; a call, or something sent with more notice"
+  },
+  {
+   "what": "Lina's wedding in Amman",
+   "date": "2027-01-02",
+   "kind": "trip",
+   "their_part": "travelling and speaking",
+   "raise": [
+    "2026-11-15",
+    "2026-12-05"
+   ],
+   "in_hand": false,
+   "why": "Flights not booked and fares move; speech not written; present not bought"
+  }
+ ],
+ "people": {
+  "due": [
+   "karim",
+   "hala"
+  ],
+  "leave": [
+   "theo",
+   "samira"
+  ]
  }
 }

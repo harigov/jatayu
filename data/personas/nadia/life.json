@@ -269,6 +269,58 @@
    "priority": "medium",
    "due": "2026-11-30",
    "project": "p-callum"
+  },
+  {
+   "id": "t-mot",
+   "title": "Car MOT runs out on 8 December: book it in",
+   "notes": "",
+   "due": "2026-12-01",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-home",
+   "created": "2026-11-02T20:00",
+   "done": null
+  },
+  {
+   "id": "t-anniv",
+   "title": "Book somewhere for Tom and me on the 19th, and ask who can have Leila",
+   "notes": "",
+   "due": "2026-12-05",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-home",
+   "created": "2026-11-07T21:30",
+   "done": null
+  },
+  {
+   "id": "t-xmas",
+   "title": "Decide where we are for Christmas and tell Mum",
+   "notes": "She has asked twice. Ours or hers.",
+   "due": "2026-11-29",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-home",
+   "created": "2026-11-01T21:05",
+   "done": null
+  },
+  {
+   "id": "t-concert",
+   "title": "White shirt and something tartan for Leila's concert",
+   "notes": "",
+   "due": "2026-12-07",
+   "priority": "low",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "a-home",
+   "created": "2026-11-09T19:00",
+   "done": null
   }
  ],
  "calendars": [
@@ -276,6 +328,16 @@
    "id": "work",
    "name": "Calendar",
    "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in Scotland",
+   "feed": true
+  },
+  {
+   "id": "school",
+   "name": "Braidburn Primary",
+   "feed": true
   }
  ],
  "events": [
@@ -808,6 +870,149 @@
    "end": "2026-12-03",
    "all_day": true,
    "response": "accepted"
+  },
+  {
+   "id": "hol1",
+   "calendar": "holidays",
+   "title": "First Sunday of Advent",
+   "start": "2026-11-29",
+   "end": "2026-11-29",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol2",
+   "calendar": "holidays",
+   "title": "St Andrew's Day",
+   "start": "2026-11-30",
+   "end": "2026-11-30",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol3",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol4",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol5",
+   "calendar": "holidays",
+   "title": "Boxing Day",
+   "start": "2026-12-26",
+   "end": "2026-12-26",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol6",
+   "calendar": "holidays",
+   "title": "Hogmanay",
+   "start": "2026-12-31",
+   "end": "2026-12-31",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "hol7",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch1",
+   "calendar": "school",
+   "title": "School photographs",
+   "start": "2026-11-19",
+   "end": "2026-11-19",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch2",
+   "calendar": "school",
+   "title": "P6 winter concert",
+   "start": "2026-12-10",
+   "end": "2026-12-10",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch3",
+   "calendar": "school",
+   "title": "Last day of term: school closes at 12:00",
+   "start": "2026-12-18",
+   "end": "2026-12-18",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
+  },
+  {
+   "id": "sch4",
+   "calendar": "school",
+   "title": "Spring term starts",
+   "start": "2027-01-05",
+   "end": "2027-01-05",
+   "all_day": true,
+   "location": "",
+   "with": [],
+   "organizer": "me",
+   "response": "accepted",
+   "description": ""
   }
  ],
  "blocks": [

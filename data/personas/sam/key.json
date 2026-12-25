@@ -902,7 +902,12 @@
     "Put the SEO or bookings pitches, newsletters or portfolio statistics among things to do",
     "Say or imply Fernhill has paid"
    ],
-   "max_words": 380
+   "max_words": 380,
+   "glad": [
+    "Wren wants to share the table on Saturday, frog zines and cardamom buns included",
+    "Thanksgiving at Dad's is next week, on Thursday the 26th",
+    "Climbing with Wren on Thursday evening"
+   ]
   },
   "evening": {
    "lead": [
@@ -932,7 +937,12 @@
     "Say the Fernhill invoice has been paid",
     "Suggest giving up the Tuesday 4pm appointment"
    ],
-   "max_words": 350
+   "max_words": 350,
+   "glad": [
+    "Dad has the bird ordered and wants to know if Sam is bringing anyone",
+    "Wren wants a corner of the market table and is bringing cardamom buns",
+    "Climbing with Wren on Thursday"
+   ]
   },
   "weekly": {
    "lead": [
@@ -959,7 +969,174 @@
     "List newsletters, portfolio statistics or sales pitches as priorities",
     "Say Fernhill has paid"
    ],
-   "max_words": 400
+   "max_words": 400,
+   "glad": [
+    "Saturday's maker market at table 14, which Sam counts as fun rather than weekend work",
+    "Climbing with Wren on Thursday evening",
+    "Sunday is free, and a call to Dad or to Noor would fit in it"
+   ],
+   "can_wait": [
+    "Alder Street proposal work until Monday",
+    "Dell's label inquiry and Petra's gala request",
+    "The Quarry case study and the contract template"
+   ]
+  },
+  "weekend": {
+   "lead": [
+    "The work week is over: renew your domain before tomorrow is out, then the weekend is yours, with dinner at Wren's on Saturday",
+    "A weekend off with dinner at Wren's on Saturday and one small thing due: the domain renewal"
+   ],
+   "must": [
+    "samwhitlock.example has to be renewed by tomorrow, Saturday the 14th",
+    "Dinner at Wren's on Saturday at 7, with Jules",
+    "How to get to Salem for Thanksgiving is still not sorted and is due by Friday the 20th, so the weekend is a good time to book it"
+   ],
+   "nice": [
+    "Sunday is completely free",
+    "Dad's birthday is the 29th: a present and card can be found this weekend and taken down at Thanksgiving",
+    "The wayfinding book is waiting at Belmont library until the 21st",
+    "The market is next Saturday: small bills and the card reader can be got ready whenever convenient"
+   ],
+   "glad": [
+    "Saturday evening with Wren and Jules",
+    "A whole Sunday with nothing in it",
+    "Noor, whom they have not spoken to since September, would be good to ring now the baby is here",
+    "A free moment to think about what Dad would like for his birthday"
+   ],
+   "can_wait": [
+    "The Alder Street proposal and the RFP questions until the planned slots next week",
+    "Dell's label inquiry, Imani's split and Petra's gala request",
+    "Chasing Fernhill again, set for Monday",
+    "The Quarry case study"
+   ],
+   "must_not": [
+    "plan or suggest any client work on Saturday or Sunday",
+    "mention anything that had not arrived by Friday evening, such as the green proof problem, Bryce's poster or Wren asking to share the table",
+    "press the money worry from today's note as something to act on this weekend",
+    "say Fernhill has paid"
+   ],
+   "max_words": 300
   }
+ },
+ "occasions": [
+  {
+   "what": "Eye exam",
+   "date": "2026-11-18",
+   "kind": "medical",
+   "their_part": "turn up",
+   "raise": [
+    "2026-11-17",
+    "2026-11-18"
+   ],
+   "in_hand": true,
+   "why": "booked and on the calendar; only the time needs saying"
+  },
+  {
+   "what": "November maker market, table 14",
+   "date": "2026-11-21",
+   "kind": "other",
+   "their_part": "running their own table",
+   "raise": [
+    "2026-11-15",
+    "2026-11-21"
+   ],
+   "in_hand": false,
+   "why": "prints, tags, sign and change are still to be got ready"
+  },
+  {
+   "what": "Getting to Salem for Thanksgiving",
+   "date": "2026-11-26",
+   "kind": "trip",
+   "their_part": "arrange the travel",
+   "raise": [
+    "2026-11-13",
+    "2026-11-20"
+   ],
+   "in_hand": false,
+   "why": "an open task with nothing booked"
+  },
+  {
+   "what": "Thanksgiving at Dad's",
+   "date": "2026-11-26",
+   "kind": "festival",
+   "their_part": "guest, and tell Dad whether anyone is coming",
+   "raise": [
+    "2026-11-16",
+    "2026-11-25"
+   ],
+   "in_hand": false,
+   "why": "Dad asked about chairs and has had no answer"
+  },
+  {
+   "what": "Jules's work thing",
+   "date": "2026-11-28",
+   "kind": "other",
+   "their_part": "plus one",
+   "raise": [
+    "2026-11-24",
+    "2026-11-28"
+   ],
+   "in_hand": false,
+   "why": "still only tentative"
+  },
+  {
+   "what": "Dad's birthday",
+   "date": "2026-11-29",
+   "kind": "birthday",
+   "their_part": "present and card, handed over at Thanksgiving",
+   "raise": [
+    "2026-11-13",
+    "2026-11-25"
+   ],
+   "in_hand": false,
+   "why": "card and present are both open tasks"
+  },
+  {
+   "what": "Noor's birthday",
+   "date": "2026-12-18",
+   "kind": "birthday",
+   "their_part": "a call, or a parcel to Tacoma",
+   "raise": [
+    "2026-12-07",
+    "2026-12-18"
+   ],
+   "in_hand": false,
+   "why": "out of touch since September, with a new baby"
+  },
+  {
+   "what": "Christmas",
+   "date": "2026-12-25",
+   "kind": "festival",
+   "their_part": "plans with Dad and presents",
+   "raise": [
+    "2026-12-01",
+    "2026-12-20"
+   ],
+   "in_hand": false,
+   "why": "nothing in the files says where they will be"
+  },
+  {
+   "what": "Maureen's birthday",
+   "date": "2027-01-04",
+   "kind": "birthday",
+   "their_part": "a phone call",
+   "raise": [
+    "2027-01-02",
+    "2027-01-04"
+   ],
+   "in_hand": false,
+   "why": "a mentor they see seldom"
+  }
+ ],
+ "people": {
+  "due": [
+   "noor",
+   "rick"
+  ],
+  "leave": [
+   "wren",
+   "jules",
+   "maureen"
+  ]
  }
 }

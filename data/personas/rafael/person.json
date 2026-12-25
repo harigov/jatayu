@@ -14,9 +14,11 @@
  "writing_instructions": "short. fix my spelling",
  "held_out": false,
  "moments": {
+  "weekend": "2026-11-15T16:00",
   "weekly": "2026-11-15T08:30",
   "evening": "2026-11-16T20:30",
-  "now": "2026-11-17T09:15"
+  "now": "2026-11-17T09:15",
+  "quiet": "2026-11-22T07:30"
  },
  "accounts": [
   {
@@ -41,7 +43,11 @@
    "company": "Casa Costa",
    "birthday": "1981-02-09",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-13",
+   "celebrates": "Christmas, Thanksgiving",
+   "key_dates": "Anniversary: 2004-12-02"
   },
   {
    "id": "ze",
@@ -126,7 +132,10 @@
    "timezone": "Europe/Lisbon",
    "birthday": null,
    "notes": "Portuguese.",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-10-19",
+   "celebrates": "Christmas, São Martinho"
   },
   {
    "id": "bia",
@@ -138,7 +147,10 @@
    "company": "",
    "birthday": "2009-03-22",
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-13",
+   "celebrates": "Christmas, Thanksgiving"
   },
   {
    "id": "inspector",
@@ -234,7 +246,9 @@
    "company": "",
    "birthday": null,
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-10-28"
   },
   {
    "id": "dubrow",
@@ -247,6 +261,35 @@
    "birthday": null,
    "notes": "",
    "card": false
+  },
+  {
+   "id": "fernanda",
+   "name": "Fernanda Costa",
+   "emails": [
+    "fernanda.costa@quietmail.example"
+   ],
+   "relationship": "Aunt in Aveiro, Paulo's mother",
+   "company": "",
+   "birthday": "1948-12-10",
+   "notes": "Telephone, never write. Worries that he is thin. She is five hours ahead, so ring before the lunch service.",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-09-20",
+   "celebrates": "Christmas, Dia de Reis"
+  },
+  {
+   "id": "helder",
+   "name": "Hélder Matos",
+   "emails": [
+    "helder.matos@inbox.example"
+   ],
+   "relationship": "Old friend, had the bakery two doors down",
+   "company": "",
+   "birthday": "1961-01-03",
+   "notes": "Sold up and moved to Toms River in August to be near his daughter. Says he is bored and would like a visit on a Monday.",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-08-02"
   }
  ],
  "voice": {
@@ -352,5 +395,25 @@
     "marlene"
    ]
   }
- ]
+ ],
+ "rules": {
+  "days_off": [
+   "mon"
+  ],
+  "festivals": [
+   "Christmas",
+   "Consoada",
+   "Dia de Reis",
+   "São Martinho",
+   "Thanksgiving"
+  ],
+  "first": [
+   "bia",
+   "luciana"
+  ],
+  "evenings": [
+   "mon",
+   "wed"
+  ]
+ }
 }

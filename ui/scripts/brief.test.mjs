@@ -6,6 +6,14 @@ import { load, makeCheck } from './harness.mjs'
 
 const { module: brief, close } = await load('/src/lib/brief/brief.ts')
 const {
+  DEFAULT_HOUSE_RULES,
+  addHouseLine,
+  entryLines,
+  entryTap,
+  entryTarget,
+  hasFigure,
+  quietDayOf,
+  toggleDay,
   DEFAULT_SECTIONS,
   KIND_INFO,
   briefSpec,
@@ -306,4 +314,79 @@ check(
 )
 
 await close()
+// ── The lines of a brief ───────────────────────────────────────────────
+
+const entry = (id, more = {}) => ({ id, key: id, kind: 'task', title: id, who: '', ...more })
+const two = [entry('n1'), entry('n2')]
+const numbered = entryLines({ body: '1. **One.**\n2. Two\n   and more\n\nThe rest can wait.' }, two)
+check(
+  'each numbered line goes with its entry',
+  numbered.lines.map((l) => [l.entry.id, l.text]),
+  [
+    ['n1', '**One.**'],
+    ['n2', 'Two and more'],
+  ],
+)
+check(
+  'the closing sentence is kept apart',
+  [numbered.ordered, numbered.start, numbered.after],
+  [true, 1, 'The rest can wait.'],
+)
+check('a bulleted list too', entryLines({ body: '- A\n- B' }, two).ordered, false)
+check('too few lines, and no telling whose', entryLines({ body: '1. A' }, two), null)
+check('a second list is not guessed at', entryLines({ body: '- A\n\nThen:\n- B' }, two), null)
+check('nothing to pair', entryLines({ body: 'Nothing needs you today.' }, []), null)
+
+const book = {
+  rules: DEFAULT_HOUSE_RULES,
+  inHand: [{ key: 'occasion:mum', on: day }],
+  notThem: [],
+  quiet: [],
+}
+check(
+  'an occasion said to be in hand offers the undoing',
+  entryTap(entry('w1', { kind: 'occasion', key: 'occasion:mum' }), book),
+  { label: 'In hand', done: true, tap: { what: 'inHand', key: 'occasion:mum', on: false } },
+)
+check(
+  'somebody can be left out',
+  entryTap(entry('w2', { kind: 'person', itemId: 'i1' }), book).tap,
+  { what: 'notThem', itemId: 'i1', on: true },
+)
+check('a task offers no tap', entryTap(entry('n1'), book), null)
+check(
+  'nor does anything before the book is read',
+  entryTap(entry('w', { kind: 'person' }), null),
+  null,
+)
+check(
+  'a line leads to its conversation first',
+  entryTarget(entry('n1', { threadId: 't', taskId: 'k' })).to,
+  'thread',
+)
+check('and nowhere without an id', entryTarget(entry('n1')), null)
+
+const about = (kind, ahead) => ({ kind, digest: { day, ahead } })
+check(
+  'tonight’s brief keeps tomorrow quiet',
+  quietDayOf(about('evening', '2026-11-22'), day),
+  '2026-11-22',
+)
+check('a day gone by is left', quietDayOf(about('morning', '2026-11-20'), day), null)
+check('the weekly brief has no one day', quietDayOf(about('weekly', day), day), null)
+
+check('a name is added tidied', addHouseLine([], '  Aunt   Jo '), { list: ['Aunt Jo'] })
+check('a repeat is not', addHouseLine(['Diwali'], 'diwali'), { list: ['Diwali'] })
+check('too long is refused', 'problem' in addHouseLine([], 'a'.repeat(81)), true)
+check('a day toggles', toggleDay(toggleDay(['sat'], 'sun'), 'sat'), ['sun'])
+
+check(
+  'the people figure is not drawn under what already names them',
+  [
+    hasFigure('occasions', { occasions: [{}], worth: [entry('w1')] }),
+    hasFigure('occasions', { occasions: [{}] }),
+  ],
+  [false, true],
+)
+
 finish('brief')

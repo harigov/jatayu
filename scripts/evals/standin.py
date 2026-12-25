@@ -3,6 +3,7 @@
 
     standin.py [--port 8377] [--at-once 24] [--cache DIR]
                [--pass PREFIX=https://.../v1] [--decide NAME=http://.../v1/systemone]
+               [--plain-briefs]
 
 An OpenAI-compatible endpoint (`/v1/chat/completions`, streamed or not) and a
 decision model (`/v1/systemone`) on this machine only. By itself it answers with
@@ -15,6 +16,9 @@ that endpoint instead, with the key in JATAYU_EVAL_PASS_KEY (read once, sent
 nowhere else, never written down). `--decide d3-nano=http://...` sends the
 decisions asked of that model to a server that speaks `/v1/systemone`, such as
 llama.cpp's with a d3 model in it.
+
+`--plain-briefs` answers every brief with a headline and nothing else, so that what
+the app chose for it, said in the app's own words, can be read without asking anybody.
 
 Every answer is kept in the cache folder under the hash of what was asked, with
 the question beside it. A second run asks only what changed, and what the app
@@ -50,6 +54,8 @@ QUIET = ("CLAUDE_CODE_DISABLE_CURRENT_DATE", "CLAUDE_CODE_DISABLE_ENVIRONMENT_IN
 # which would make every run a new question.
 FRESH = re.compile(r"\b(?:(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})"
                    r"|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6,9}Z)")
+# What stands before the digest in a brief's prompt (`DIGEST_MARKER`).
+DIGEST = "--- brief digest ---"
 FIRMER = ("\n\nYour last answer to this was not that object. Answer again with the JSON object alone: "
           "the first character is { and the last is }.")
 
@@ -215,6 +221,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     elsewhere = {}
     deciders = {}
     key = None
+    plain_briefs = False
 
     def log_message(self, *_):
         pass
@@ -272,6 +279,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         # The answer was taken; this is only its receipt.
         if submit and any(m["role"] == "tool" for m in messages):
             return self.say(asked, "Done.")
+        # Only what the app chose is wanted: it says the plain facts itself.
+        if self.plain_briefs and any(DIGEST in words_of(m["content"]) for m in messages):
+            return self.say(asked, "# Brief")
         system = "\n\n".join(words_of(m["content"]) for m in messages if m["role"] == "system")
         talk = [m for m in messages if m["role"] != "system"]
         prompt = words_of(talk[0]["content"]) if len(talk) == 1 else "\n\n".join(map(spoken, talk))
@@ -385,7 +395,9 @@ def main():
     parser.add_argument("--cache", default=os.path.expanduser("~/.cache/jatayu-evals/cache"))
     parser.add_argument("--pass", dest="elsewhere", action="append", default=[], metavar="PREFIX=URL")
     parser.add_argument("--decide", action="append", default=[], metavar="NAME=URL")
+    parser.add_argument("--plain-briefs", action="store_true")
     args = parser.parse_args()
+    Handler.plain_briefs = args.plain_briefs
     Handler.claude = Asked(args.cache, args.at_once)
     Handler.elsewhere = dict(e.split("=", 1) for e in args.elsewhere)
     Handler.deciders = dict(d.split("=", 1) for d in args.decide)

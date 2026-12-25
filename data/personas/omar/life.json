@@ -419,6 +419,45 @@
    "area": "life",
    "created": "2026-11-12T09:15",
    "done": null
+  },
+  {
+   "id": "t26",
+   "title": "Get Theo something for his birthday",
+   "notes": "He keeps borrowing my chalk bag.",
+   "due": "2026-12-03",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "life",
+   "created": "2026-11-04T22:00",
+   "done": null
+  },
+  {
+   "id": "t27",
+   "title": "Buy things to carry to Amman",
+   "notes": "Coffee for Baba, maple things for the cousins, something warm for Mama.",
+   "due": "2026-12-20",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "life",
+   "created": "2026-10-20T21:30",
+   "done": null
+  },
+  {
+   "id": "t28",
+   "title": "Renew tenant insurance",
+   "notes": "Policy ends 15 December.",
+   "due": "2026-12-10",
+   "priority": "none",
+   "tags": [],
+   "project": null,
+   "goal": null,
+   "area": "admin",
+   "created": "2026-11-02T19:00",
+   "done": null
   }
  ],
  "calendars": [
@@ -431,6 +470,11 @@
    "id": "work",
    "name": "Parcelwise",
    "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in Canada",
+   "feed": true
   }
  ],
  "events": [
@@ -1083,6 +1127,62 @@
    "organizer": "me",
    "response": "accepted",
    "description": ""
+  },
+  {
+   "id": "hol-1",
+   "calendar": "holidays",
+   "title": "Remembrance Day",
+   "start": "2026-11-11",
+   "end": "2026-11-11",
+   "all_day": true
+  },
+  {
+   "id": "hol-2",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true
+  },
+  {
+   "id": "hol-3",
+   "calendar": "holidays",
+   "title": "Christmas Eve",
+   "start": "2026-12-24",
+   "end": "2026-12-24",
+   "all_day": true
+  },
+  {
+   "id": "hol-4",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true
+  },
+  {
+   "id": "hol-5",
+   "calendar": "holidays",
+   "title": "Boxing Day",
+   "start": "2026-12-26",
+   "end": "2026-12-26",
+   "all_day": true
+  },
+  {
+   "id": "hol-6",
+   "calendar": "holidays",
+   "title": "New Year's Eve",
+   "start": "2026-12-31",
+   "end": "2026-12-31",
+   "all_day": true
+  },
+  {
+   "id": "hol-7",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true
   }
  ],
  "blocks": [

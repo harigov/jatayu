@@ -2,7 +2,9 @@
 
 A brief is what a first-rate chief of staff hands somebody before the day
 starts: the shape of the day in one sentence, then only what helps them act.
-Written 21 November 2026 against `f880499d`.
+Written 21 November 2026 against `f880499d`. How a brief is chosen and worded is
+now in [whole-life-briefs.md](whole-life-briefs.md); its routine, delivery and page
+are still as they are here.
 
 ## What a good brief is
 

@@ -304,6 +304,45 @@
    "done": null,
    "due": "2026-11-17",
    "area": "a-home"
+  },
+  {
+   "id": "t25",
+   "title": "Send Joanna something for the baby",
+   "created": "2026-09-28T21:10",
+   "priority": "none",
+   "done": null,
+   "area": "a-home",
+   "notes": "Nora. Not clothes, she has a mountain."
+  },
+  {
+   "id": "t26",
+   "title": "Book a table for the 19th of December, Anand and me",
+   "created": "2026-11-07T21:15",
+   "priority": "none",
+   "done": null,
+   "area": "a-home",
+   "due": "2026-12-05",
+   "notes": "Our anniversary. Somewhere quiet; December Saturdays go early."
+  },
+  {
+   "id": "t27",
+   "title": "Emissions test on the Volvo",
+   "created": "2026-11-01T10:00",
+   "priority": "none",
+   "done": null,
+   "area": "a-home",
+   "due": "2026-11-30",
+   "notes": "Plate renewal won't go through without it. Station is open Saturday mornings."
+  },
+  {
+   "id": "t28",
+   "title": "Renew Anika's passport",
+   "created": "2026-10-18T19:30",
+   "priority": "none",
+   "done": null,
+   "area": "a-home",
+   "due": "2026-12-15",
+   "notes": "Both of us have to be there with her. Needs new photos."
   }
  ],
  "calendars": [
@@ -311,6 +350,16 @@
    "id": "work",
    "name": "Calendar",
    "account": "work"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in the United States",
+   "feed": true
+  },
+  {
+   "id": "school",
+   "name": "Lakeview Middle School",
+   "feed": true
   }
  ],
  "events": [
@@ -1840,6 +1889,102 @@
    ],
    "organizer": "colleen",
    "response": "accepted"
+  },
+  {
+   "id": "h1",
+   "calendar": "holidays",
+   "title": "Veterans Day",
+   "start": "2026-11-11",
+   "end": "2026-11-11",
+   "all_day": true
+  },
+  {
+   "id": "h2",
+   "calendar": "holidays",
+   "title": "Thanksgiving Day",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true
+  },
+  {
+   "id": "h3",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true
+  },
+  {
+   "id": "h4",
+   "calendar": "holidays",
+   "title": "Christmas Eve",
+   "start": "2026-12-24",
+   "end": "2026-12-24",
+   "all_day": true
+  },
+  {
+   "id": "h5",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true
+  },
+  {
+   "id": "h6",
+   "calendar": "holidays",
+   "title": "New Year's Eve",
+   "start": "2026-12-31",
+   "end": "2026-12-31",
+   "all_day": true
+  },
+  {
+   "id": "h7",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true
+  },
+  {
+   "id": "s1",
+   "calendar": "school",
+   "title": "Gearhawks robotics at regionals",
+   "start": "2026-11-21",
+   "end": "2026-11-21",
+   "all_day": true
+  },
+  {
+   "id": "s2",
+   "calendar": "school",
+   "title": "No school: Thanksgiving break",
+   "start": "2026-11-25",
+   "end": "2026-11-27",
+   "all_day": true
+  },
+  {
+   "id": "s3",
+   "calendar": "school",
+   "title": "Winter concert, 6:30 pm",
+   "start": "2026-12-10",
+   "end": "2026-12-10",
+   "all_day": true
+  },
+  {
+   "id": "s4",
+   "calendar": "school",
+   "title": "Early dismissal, 12:15",
+   "start": "2026-12-18",
+   "end": "2026-12-18",
+   "all_day": true
+  },
+  {
+   "id": "s5",
+   "calendar": "school",
+   "title": "No school: winter break",
+   "start": "2026-12-21",
+   "end": "2027-01-01",
+   "all_day": true
   }
  ],
  "blocks": [

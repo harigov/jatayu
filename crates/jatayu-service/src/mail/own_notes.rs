@@ -29,6 +29,7 @@ use jatayu_core::search::{Found, SearchScope};
 use jatayu_core::store::notes::NoteQuery;
 use jatayu_core::store::tasks::TaskQuery;
 use jatayu_core::task::{Task, TaskSource, TaskStatus};
+use jatayu_core::text::stems;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::mail::text::excerpt;
@@ -52,119 +53,6 @@ What this person has in their own notes and tasks that may bear on it (PRIVATE N
 before you put anything off. The day a task is due is their own target and no promise: do not \
 give it as the day something will be done. Nobody this goes to has seen it: never quote it or say \
 it exists, and give no reason, plan or doubt from it that the message does not call for:";
-
-/// Words too common to say what anything is about.
-const COMMON: &[&str] = &[
-    "about",
-    "all",
-    "and",
-    "any",
-    "are",
-    "ask",
-    "back",
-    "been",
-    "but",
-    "call",
-    "can",
-    "come",
-    "could",
-    "day",
-    "december",
-    "did",
-    "does",
-    "for",
-    "friday",
-    "from",
-    "get",
-    "good",
-    "got",
-    "had",
-    "has",
-    "have",
-    "her",
-    "here",
-    "him",
-    "his",
-    "how",
-    "into",
-    "its",
-    "just",
-    "know",
-    "last",
-    "let",
-    "like",
-    "make",
-    "monday",
-    "more",
-    "need",
-    "next",
-    "not",
-    "november",
-    "now",
-    "october",
-    "one",
-    "only",
-    "our",
-    "out",
-    "over",
-    "please",
-    "saturday",
-    "see",
-    "she",
-    "should",
-    "some",
-    "still",
-    "sunday",
-    "take",
-    "tell",
-    "than",
-    "thank",
-    "thanks",
-    "that",
-    "the",
-    "their",
-    "them",
-    "then",
-    "there",
-    "they",
-    "this",
-    "thursday",
-    "time",
-    "too",
-    "tuesday",
-    "two",
-    "very",
-    "via",
-    "want",
-    "was",
-    "wednesday",
-    "week",
-    "were",
-    "what",
-    "when",
-    "which",
-    "who",
-    "will",
-    "with",
-    "would",
-    "yes",
-    "yet",
-    "you",
-    "your",
-];
-
-/// A word as it is matched: its first six letters, so that "fitting" finds
-/// "fittings" and "invoice" finds "invoiced".
-fn stems(text: &str) -> Vec<String> {
-    let mut seen = HashSet::new();
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() >= 3)
-        .map(str::to_lowercase)
-        .filter(|w| !COMMON.contains(&w.as_str()))
-        .map(|w| w.chars().take(6).collect::<String>())
-        .filter(|stem| seen.insert(stem.clone()))
-        .collect()
-}
 
 /// One note or task that may be shown.
 struct Candidate {

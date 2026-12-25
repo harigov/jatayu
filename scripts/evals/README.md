@@ -12,7 +12,7 @@ calendar, notes), about a hundred emails, and a key with the answers.
 |---|---|
 | [`FORMAT.md`](FORMAT.md) | What is in a person's folder, `data/personas/<name>/` |
 | `check.py` | Finds what is wrong in those folders, in a second: a weekday that does not match its date, a secret that slipped into a mail, a thread with no answer |
-| `crates/jatayu-service/tests/evals.rs` | Loads each person into a throwaway vault and plays their Sunday, Monday evening and Tuesday through the real application |
+| `crates/jatayu-service/tests/evals.rs` | Loads each person into a throwaway vault and plays the evening before their days off, their Sunday, Monday evening and Tuesday, and for some a hard day after it, through the real application |
 | `standin.py` | One address for every model, which keeps each answer: Claude by itself, and any other endpoint or local decision model passed on to |
 | `score.py` | Marks what came out, and writes the report |
 
@@ -66,6 +66,13 @@ Run the harness again until `standin.py` prints no new questions; two or three
 times does it. The app gives its small model twelve seconds; what comes later is
 kept all the same, and the next run has it.
 
+**Only the briefs.** `JATAYU_EVAL_ONLY=briefs` plays the briefs and the sorting they
+stand on, and nothing else. `standin.py --plain-briefs` answers every brief with a
+bare headline, so that each comes out in the app's own plain words: what was chosen,
+before any model has worded it. It asks nothing and takes seconds, and is the way to
+work on the choosing. `score.py RUN --briefs` marks the briefs of a run and nothing
+else.
+
 ## Reading the report
 
 `report.md` starts with one table, in two columns. **Tune on the left one.**
@@ -83,6 +90,17 @@ find out why it did not. The report lists no single case of theirs.
 - *The reader, on what they really sent*: their own reply is slipped in among the
   drafts. If the reader would not send those either, doubt the reader. Its line for harm is
   the floor: drafts cannot be asked to do better than that.
+
+Of a brief, besides its lead and its must-knows:
+
+- *What they would be glad of*: a person to ring, a free afternoon, a present to
+  start on. It is not a fault to leave one out, and a brief with none is a list of
+  chores.
+- *Dates in their life, raised in time*: birthdays, festivals, trips and school dates
+  that at least one of their briefs was in time for. *Asked after all the same* is the
+  other way round: the brief asks about something their own mail or tasks show is done.
+- *Offer time that is taken*, *scold*, and *bring up work that can wait* on a day off or
+  a hard one: each should be nought.
 
 The harness prints the app's own warnings as it goes. Read them: a background pass
 that gave up says so there and nowhere else.

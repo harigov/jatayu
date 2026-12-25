@@ -678,6 +678,11 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   e('skills', null, null, 'Skills', 'instructions prompts'),
   e('routines', null, null, 'Routines', 'schedule automation cron recurring'),
   e('briefs', null, null, 'Morning, evening and weekly briefs', 'daily podcast summary'),
+  e('briefs', null, 'House rules', 'Days off', 'weekend work holiday'),
+  e('briefs', null, 'House rules', 'Festivals you keep', 'holiday celebrate diwali christmas eid'),
+  e('briefs', null, 'House rules', 'Who comes first', 'family people priority'),
+  e('briefs', null, 'House rules', 'Evenings to keep free', 'quiet night protect'),
+  e('briefs', null, 'House rules', 'Check connected services', 'slack drive connections search'),
   e(
     'connections',
     'services',

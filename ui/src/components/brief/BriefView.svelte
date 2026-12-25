@@ -21,6 +21,7 @@
   // audio is made the panel says so.
 
   import { onMount } from 'svelte'
+  import { api } from '../../lib/api'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import { assistant } from '../../lib/assistant/assistant.svelte'
@@ -28,10 +29,14 @@
     KIND_INFO,
     SECTION_INFO,
     briefDay,
+    entryLines,
+    entryTap,
+    entryTarget,
     greeting,
     hasFigure,
     listeningMinutes,
     podcastPlayRequest,
+    quietDayOf,
     readingMinutes,
     scriptMinutes,
     sectionTitle,
@@ -45,11 +50,19 @@
   import { panels } from '../../lib/ui/panels.svelte'
   import { details } from '../../lib/phone/phone.svelte'
   import { player } from '../../lib/player/player.svelte'
-  import { app } from '../../lib/state.svelte'
-  import { isoDate } from '../../lib/time'
+  import { app, handle } from '../../lib/state.svelte'
+  import { isoDate, todayIso } from '../../lib/time'
+  import { openItem } from '../../lib/cards/open'
+  import { calendar } from '../../lib/calendar/calendar.svelte'
+  import { mail } from '../../lib/mail/mail.svelte'
+  import { todo } from '../../lib/todo/todo.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { openExternal } from '../../lib/shell/open-external'
   import {
     BRIEF_KINDS,
+    type BriefEntry,
     type BriefKind,
+    type BriefPart,
     type BriefSection,
     type ContentRef,
     type Delivered,
@@ -155,6 +168,72 @@
 
   function openSettings() {
     panels.openSettings('briefs')
+  }
+
+  /** The forecast is shown under the day when no part of its own draws it. */
+  const weatherUnderDay = $derived(
+    !!digest?.weather && !brief?.parts.some((p) => p.section === 'weather'),
+  )
+
+  // ── A line's controls ────────────────────────────────────────────────
+
+  /** The entries a part's lines are about: the numbered first part, and
+   *  "Worth doing". None on a brief kept before there were entries. */
+  function entriesOf(part: BriefPart): BriefEntry[] {
+    if (!part.section && !part.title) return digest?.needs ?? []
+    if (part.section === 'occasions') return digest?.worth ?? []
+    return []
+  }
+
+  /** Only "Worth doing" is tapped; what needs them is only opened. */
+  function tapOf(part: BriefPart, entry: BriefEntry) {
+    return part.section === 'occasions' ? entryTap(entry, briefs.book) : null
+  }
+
+  async function open(entry: BriefEntry) {
+    const target = entryTarget(entry)
+    if (!target) return
+    const { to, id } = target
+    try {
+      if (to === 'link') {
+        if (!(await openExternal(id))) briefs.error = `Couldn’t open ${id}`
+      } else if (to === 'thread') await mail.openFromElsewhere(id)
+      else if (to === 'item') await openItem(id)
+      else if (to === 'task') {
+        if (!(await app.goTo('todo'))) return
+        await todo.setScope({ kind: 'all' })
+        await todo.open(id)
+      } else {
+        if (!(await app.goTo('calendar'))) return
+        // On its own day: an event the grid has not loaded cannot be drawn.
+        const event = await api.event(id)
+        calendar.goto(event.allDay ? event.localDate : isoDate(new Date(event.start)))
+        calendar.selection = { kind: 'event', id }
+      }
+    } catch (e) {
+      await handle(e)
+    }
+  }
+
+  // ── A quiet day ──────────────────────────────────────────────────────
+
+  const quietDay = $derived(briefs.book && brief ? quietDayOf(brief, todayIso()) : null)
+  const keptQuiet = $derived(!!quietDay && !!briefs.book?.quiet.includes(quietDay))
+
+  function setQuiet(on: boolean) {
+    if (quietDay) void briefs.tap({ what: 'quiet', day: quietDay, on })
+  }
+
+  function more(e: MouseEvent) {
+    const at = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    menu.showAt(at.left, at.bottom + 4, [
+      {
+        label: 'Keep this day quiet',
+        icon: 'moon',
+        checked: keptQuiet,
+        run: () => setQuiet(!keptQuiet),
+      },
+    ])
   }
 
   // ── The daily podcast ────────────────────────────────────────────────
@@ -270,6 +349,29 @@
   )
 </script>
 
+{#snippet controls(entry: BriefEntry, tap: ReturnType<typeof entryTap>)}
+  {@const target = entryTarget(entry)}
+  <span class="acts">
+    {#if tap}
+      <button
+        class="btn btn-sm tap"
+        aria-label="{tap.done ? 'Undo' : tap.label}: {entry.who || entry.title}"
+        onclick={() => void briefs.tap(tap.tap)}
+      >
+        {tap.done ? 'Undo' : tap.label}
+      </button>
+    {/if}
+    {#if target}
+      <IconButton
+        icon="chevron"
+        label={target.label}
+        size="small"
+        onclick={() => void open(entry)}
+      />
+    {/if}
+  </span>
+{/snippet}
+
 <div class="briefs">
   <div class="scroll body">
     {#if briefs.enabled && briefs.loaded}
@@ -360,8 +462,26 @@
             <Icon name="settings" size={13} />
             <span class="word">Settings</span>
           </button>
+          {#if quietDay}
+            <IconButton icon="more" label="More for this brief" size="small" menu onclick={more} />
+          {/if}
         </div>
       </div>
+    {/if}
+
+    {#if briefs.enabled && briefs.loaded && quietDay && keptQuiet}
+      <p class="quiet-note text" role="status">
+        <Icon name="moon" size={13} />
+        <span>{briefDay(quietDay)} is kept quiet: no suggestions.</span>
+        <button class="btn btn-sm" onclick={() => setQuiet(false)}>Undo</button>
+      </p>
+    {/if}
+
+    {#if briefs.bookError}
+      <p class="oops" role="alert">
+        <span class="oops-icon"><Icon name="alert" size={14} weight={1.8} /></span>
+        {briefs.bookError}
+      </p>
     {/if}
 
     {#if briefs.error}
@@ -452,7 +572,7 @@
               {#if section || part.title}
                 <h2
                   class="part-title text"
-                  id={`${prefix}-part-{i}`}
+                  id={`${prefix}-part-${i}`}
                   style="--tint: {section ? SECTION_TINT[section] : 'var(--accent)'}"
                 >
                   {#if section}
@@ -465,10 +585,56 @@
               {/if}
 
               {#if part.body.trim()}
+                {@const entries = entriesOf(part)}
+                {@const listed = entries.length ? entryLines(part, entries) : null}
+                <!-- Safe by construction, as the headline is. -->
+                <!-- eslint-disable svelte/no-at-html-tags -->
                 <div class="prose text">
-                  <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                  {@html renderMarkdown(part.body)}
+                  {#if listed}
+                    {#if listed.before}{@html renderMarkdown(listed.before)}{/if}
+                    <svelte:element
+                      this={listed.ordered ? 'ol' : 'ul'}
+                      class="entries"
+                      start={listed.ordered ? listed.start : undefined}
+                    >
+                      {#each listed.lines as { entry, text } (entry.id)}
+                        {@const tap = tapOf(part, entry)}
+                        <li>
+                          <div class="entry-line" class:tappable={tap}>
+                            <div class="said" class:done={tap?.done}>{@html inline(text)}</div>
+                            {@render controls(entry, tap)}
+                          </div>
+                        </li>
+                      {/each}
+                    </svelte:element>
+                    {#if listed.after}{@html renderMarkdown(listed.after)}{/if}
+                  {:else}
+                    {@html renderMarkdown(part.body)}
+                  {/if}
                 </div>
+                <!-- eslint-enable svelte/no-at-html-tags -->
+                {#if !listed}
+                  {@const usable = entries.filter((e) => tapOf(part, e) || entryTarget(e))}
+                  {#if usable.length}
+                    <ul class="after-part text" aria-label="From this part">
+                      {#each usable as entry (entry.id)}
+                        {@const tap = tapOf(part, entry)}
+                        <li class:done={tap?.done}>
+                          <span class="name">{entry.who || entry.title}</span>
+                          {@render controls(entry, tap)}
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+                {/if}
+              {/if}
+
+              {#if (section === 'schedule' || section === 'week') && weatherUnderDay}
+                <!-- The forecast has no part of its own now: it goes under the day. -->
+                <details class="fold figure-fold wide">
+                  <summary>At a glance: Weather</summary>
+                  <div class="figure"><BriefFigure section="weather" {digest} /></div>
+                </details>
               {/if}
 
               {#if section && hasFigure(section, digest)}
@@ -960,6 +1126,77 @@
     color: var(--fg-muted);
   }
 
+  /* ── A line's controls ────────────────────────────────────────────
+     The list reads as prose; what can be done with a line sits quietly at its
+     end. */
+  .entry-line {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-3);
+  }
+  .said {
+    flex: 1;
+    min-width: 0;
+  }
+  .said :global(p) {
+    margin: 0;
+  }
+  .said.done,
+  .done .name {
+    color: var(--fg-subtle);
+  }
+  .acts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-1);
+    font-family: var(--font-ui);
+    line-height: 1.4;
+  }
+  .tap {
+    color: var(--fg-muted);
+  }
+  /* The list is what the first part is, so it reads at full strength; the
+     sentence that closes it stays quiet. */
+  .part.intro .entries {
+    color: var(--fg);
+    font-size: var(--text-prose);
+  }
+  .part.intro :global(.entries ~ *) {
+    font-size: var(--text-prose);
+  }
+  .after-part {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-4);
+    margin-block: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+  }
+  .after-part li {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .after-part .name {
+    overflow: hidden;
+    max-width: 16rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .quiet-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    margin: calc(-1 * var(--sp-4)) auto var(--sp-5);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+
   /* ── Footer ───────────────────────────────────────────────────────── */
 
   .foot {
@@ -1012,6 +1249,20 @@
      least. */
   :global([data-phone]) .body {
     padding: 0;
+  }
+  :global([data-phone]) .acts .btn,
+  :global([data-phone]) .quiet-note .btn {
+    min-height: 44px;
+  }
+  :global([data-phone]) .acts :global(.icon-button),
+  :global([data-phone]) .tools :global(.icon-button) {
+    width: 44px;
+    height: 44px;
+  }
+  /* A tap's words go under the line, which keeps the screen's width. */
+  :global([data-phone]) .entry-line.tappable {
+    flex-direction: column;
+    gap: 0;
   }
   :global([data-phone]) .kind,
   :global([data-phone]) .controls .btn,

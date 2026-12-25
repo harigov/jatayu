@@ -16,7 +16,29 @@
  "moments": {
   "weekly": "2026-11-15T08:00",
   "evening": "2026-11-16T20:00",
-  "now": "2026-11-17T08:00"
+  "now": "2026-11-17T08:00",
+  "weekend": "2026-11-13T17:30"
+ },
+ "rules": {
+  "days_off": [
+   "sat",
+   "sun"
+  ],
+  "festivals": [
+   "Första advent",
+   "Lucia",
+   "Jul",
+   "Nyår"
+  ],
+  "first": [
+   "elsa",
+   "magnus",
+   "karin"
+  ],
+  "evenings": [
+   "tue",
+   "sun"
+  ]
  },
  "accounts": [
   {
@@ -211,7 +233,10 @@
    "company": "",
    "birthday": "2007-02-18",
    "notes": "Studies in Lund",
-   "card": true
+   "card": true,
+   "circle": "Inner circle",
+   "caught_up": "2026-11-10",
+   "celebrates": "Jul, Lucia, första advent"
   },
   {
    "id": "magnus",
@@ -221,9 +246,10 @@
    ],
    "relationship": "Husband",
    "company": "",
-   "birthday": null,
+   "birthday": "1971-12-03",
    "notes": "",
-   "card": true
+   "card": true,
+   "key_dates": "Anniversary: 2003-01-04"
   },
   {
    "id": "karin",
@@ -235,7 +261,10 @@
    "company": "",
    "birthday": null,
    "notes": "",
-   "card": true
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-10-24",
+   "celebrates": "Jul"
   },
   {
    "id": "birgitta",
@@ -248,6 +277,50 @@
    "birthday": null,
    "notes": "",
    "card": true
+  },
+  {
+   "id": "asa",
+   "name": "Åsa Norén",
+   "emails": [
+    "asa.noren@hemposten.example"
+   ],
+   "relationship": "Friend since university",
+   "company": "",
+   "birthday": "1974-12-20",
+   "notes": "Flyttade till en tvåa i Uppsala i september, efter skilsmässan. Jag har lovat komma och se den. 070-555 01 34",
+   "card": true,
+   "circle": "Close",
+   "caught_up": "2026-08-22",
+   "celebrates": "Jul"
+  },
+  {
+   "id": "ulla",
+   "name": "Ulla Sandberg",
+   "emails": [
+    "ulla.sandberg@hemposten.example"
+   ],
+   "relationship": "Aunt (mum's younger sister)",
+   "company": "",
+   "birthday": "1949-11-19",
+   "notes": "Moster Ulla i Gävle, änka sedan i våras. Ringer och frågar hur det går för Gunvor. 070-555 01 57",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-10-24",
+   "celebrates": "Jul, första advent"
+  },
+  {
+   "id": "siv",
+   "name": "Siv Hallgren",
+   "emails": [
+    "siv.hallgren@hemposten.example"
+   ],
+   "relationship": "Old neighbour",
+   "company": "",
+   "birthday": null,
+   "notes": "Grannen i tolv år. Flyttade till Nynäshamn i maj när hon sålde huset. Vattnade våra blommor varje sommar. 070-555 01 88",
+   "card": true,
+   "circle": "Occasional",
+   "caught_up": "2026-05-30"
   }
  ],
  "voice": {

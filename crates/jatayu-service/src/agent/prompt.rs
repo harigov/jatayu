@@ -1786,8 +1786,8 @@ pub(super) fn unattended_context(reach: &Reach) -> String {
 
 /// What a brief's run is told in place of [`unattended_context`]: the shared
 /// wording says the reply is sent "exactly as you write it ... short enough to
-/// read on a phone", but a brief is 380 to 700 words in two halves that the app
-/// takes apart, and only some of it is sent. With no delivery set it also told
+/// read on a phone", but a brief has a shape that the app takes apart, and only
+/// some of it is sent. With no delivery set it also told
 /// the model to write more than a paragraph "as a note", and a brief has no
 /// `create_note`. A brief's turn is the only one that is unattended and may
 /// only read ([`Turn::read_only`]) that is not a job's, which has its own
@@ -1796,8 +1796,7 @@ pub(super) const BRIEF_RUN: &str = "This is one of the briefs the app writes for
      Follow the brief's own instructions for its purpose and shape: a written brief or a podcast \
      script, not a chat reply; where the general reply guidance asks for a few sentences or no \
      headings, the brief's own instructions and shape win. First be clear which brief this is \
-     and what shape the app will take apart; think privately through what matters most today \
-     and what follows from it; then write the brief. Nobody is watching and nobody can answer a \
+     and what shape the app will take apart; then write the brief. Nobody is watching and nobody can answer a \
      question, so do not ask one. Your final message is the brief, in the shape its instructions \
      give: the app takes it apart and sends each piece where it belongs, so write nothing before \
      or after it.";

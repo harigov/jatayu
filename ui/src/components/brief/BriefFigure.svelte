@@ -228,7 +228,7 @@
     return ''
   }
 
-  // ── People to remember ──────────────────────────────────────────────
+  // ── Birthdays and catch-ups ──────────────────────────────────────────────
 
   const birthdays = $derived(
     digest.occasions
@@ -1183,7 +1183,7 @@
     font-size: var(--text-sm);
   }
 
-  /* ── People to remember ──────────────────────────────────────────── */
+  /* ── Birthdays and catch-ups ──────────────────────────────────────────── */
 
   .occasions {
     display: flex;

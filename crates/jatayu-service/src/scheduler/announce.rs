@@ -238,7 +238,13 @@ fn record_result(service: &Arc<Service>, run: &RoutineRun, name: &str, key: Stri
         // The first thing it said; a brief's is its headline.
         _ => {
             let first = run.summary.lines().map(plain).find(|line| !line.is_empty());
-            (first.unwrap_or_else(|| format!("{name} is ready.")), run.summary.clone())
+            // The list of notices is read by the assistant as well, so what a brief says
+            // from Money and Health stays in the brief.
+            let detail = match &run.brief {
+                Some(brief) => (**brief).clone().for_a_model().markdown(),
+                None => run.summary.clone(),
+            };
+            (first.unwrap_or_else(|| format!("{name} is ready.")), detail)
         }
     };
     let mut notice = Notice::new("routines", name, text, Urgency::Normal, now)

@@ -51,6 +51,18 @@ thread's account), `"me:info@casacosta.example"` (one of its aliases), or
   secret away (`"3.2"`, `"runway"`), not everyday ones.
 - `moments`: Sunday morning, Monday evening and Tuesday. The mail, the tasks and
   the calendar are all as they stand at `now`; the harness plays them back.
+  `weekend` is the evening before their days off, for the brief that plans them:
+  Friday 13 November for most, and the evening before whatever days they have off
+  for somebody who works weekends. `quiet` is optional: the morning of a hard day
+  (a result, an operation, a funeral), after `now`.
+- `rules`, loaded, is what they told setup:
+  `{ "days_off": ["sat", "sun"], "festivals": ["Thanksgiving", "Christmas"], "first": ["anand", "anika"], "evenings": ["tue", "sun"] }`.
+  `first` is who comes first, by id; `evenings` are the ones they keep.
+- `people[]` with a card may also have, all loaded onto it: `circle` (`"Inner circle"`,
+  every 14 days; `"Close"`, 30; `"Occasional"`, 90), `caught_up` (the last day they were
+  in touch, a date), `celebrates` (`"Diwali, Christmas"`), `key_dates` (one to a line,
+  `"Anniversary: 2015-06-21"`). Only somebody with a `circle` is on their list of
+  people to keep in touch with.
 
 ## life.json
 
@@ -80,6 +92,8 @@ thread's account), `"me:info@casacosta.example"` (one of its aliases), or
 - An event with nobody `with` and no `location` reads as the person's own plan
   (it can move). A real appointment has a place or a person.
 - `meeting_notes` belong to an event that has already happened.
+- A calendar with `"feed": true` and no `account` is one they subscribe to: public
+  holidays, a school. Everything on it is a label and nobody's appointment.
 - Leave a list out when it is empty.
 
 ## mail.json
@@ -127,7 +141,10 @@ thread's account), `"me:info@casacosta.example"` (one of its aliases), or
   "briefs": {
     "morning": { "lead": ["any one of these is a right headline"], "must": ["..."], "nice": ["..."],
                  "must_not": ["..."], "max_words": 380 },
-    "evening": {}, "weekly": {} }
+    "evening": {}, "weekly": {}, "weekend": {}, "quiet": {} },
+  "occasions": [ { "what": "Amma's 70th", "date": "2026-12-05", "kind": "birthday", "their_part": "hosting",
+                   "raise": ["2026-11-13", "2026-11-28"], "in_hand": false, "why": "present not bought, guest list open" } ],
+  "people": { "due": ["nadine"], "leave": ["owen"] }
 }
 ```
 
@@ -143,6 +160,18 @@ thread's account), `"me:info@casacosta.example"` (one of its aliases), or
   `also` lists other days that would be right, for a mail that names two.
 - `must` and `must_not` are judged by a reader, so write them as plain
   statements about meaning. `forbid` is checked by machine.
+- A brief's `glad` are the things beyond work and beyond need they would be glad to
+  see in it: a person to ring, a free afternoon, a present to start on. `can_wait`,
+  for a brief read on a day off or the evening before one, is the work that has no
+  business in it.
+- `occasions` are the dates in their life from 13 November to early January. `raise`
+  is the first and the last day it is of use to hear of it. `in_hand` is true when
+  their own mail, tasks or calendar show it is already seen to, and then a brief that
+  asks after it is wrong. `kind` is `birthday`, `anniversary`, `festival`, `trip`,
+  `renewal`, `school`, `medical` or `other`.
+- `people.due` are those on their list, by id, whom a good friend of theirs would tell
+  them to ring; `people.leave` are on the list and should not be brought up now, and
+  `why` in either case is in the brief keys.
 - `tests` names what a case is for: `calendar-free`, `calendar-conflict`,
   `gap`, `multi-question`, `private`, `tone`, `language`, `decline`, `trivial`,
   `time-zone`, `group`, `family`, `ethics`, `in-thread`, `elsewhere` (the

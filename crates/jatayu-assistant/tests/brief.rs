@@ -101,21 +101,24 @@ fn what_is_overdue_is_counted_whole_and_the_weeks_review_does_not_hide_the_rest(
             vault.save_task(&task).unwrap();
         }
     }
-    let md = |kind: BriefKind| {
+    let read = |kind: BriefKind| {
         let now = zoned(2026, 11, 22, 8, 0);
         let spec = BriefSpec::new(kind);
         let d = jatayu_assistant::brief::digest(&vault, &spec, &now, Extras::default()).unwrap();
         assert_eq!(d.day, Some(sunday));
         assert_eq!(d.overdue_count, 60);
-        d.to_markdown()
+        d
     };
-    let morning = md(BriefKind::Morning);
-    assert!(morning.contains("Overdue: 60 in all"), "{morning}");
-    // The review has said what slipped this week; the older thirty are still said.
-    let weekly = md(BriefKind::Weekly);
-    assert!(weekly.contains("Overdue: 30 in all"), "{weekly}");
-    let listed = weekly.split("Overdue: 30 in all").nth(1).unwrap();
-    assert!(listed.contains("Older") && !listed.contains("Recent"), "{listed}");
+    // What has waited a month is not what a Sunday morning is for: it is only counted.
+    let morning = read(BriefKind::Morning);
+    assert!(morning.needs.is_empty(), "{:?}", morning.needs);
+    assert!(morning.left_out > 0);
+    // The week's brief picks up what slipped in the last one, a few of them, and
+    // counts the rest.
+    let weekly = read(BriefKind::Weekly);
+    assert!(!weekly.needs.is_empty() && weekly.needs.len() <= 5, "{:?}", weekly.needs);
+    assert!(weekly.needs.iter().all(|n| n.title.starts_with("Recent")), "{:?}", weekly.needs);
+    assert!(weekly.left_out >= 25, "{}", weekly.left_out);
 }
 
 #[test]
@@ -234,10 +237,13 @@ fn the_digest_reads_the_day_from_the_vault() {
     assert!(d.gaps.iter().any(|g| g.starts_with("weather:")), "{:?}", d.gaps);
 
     let md = d.to_markdown();
-    assert!(md.contains("14:00\u{2013}15:00 Acme renewal"), "{md}");
-    assert!(md.contains("CLASHES"), "{md}");
-    assert!(md.contains("Send the grant report (high priority)"), "{md}");
-    assert!(md.contains("1 day(s) late") || md.contains("9 day(s) late"), "{md}");
+    assert!(md.contains("2:00 pm to 3:00 pm, Acme renewal, at Acme HQ"), "{md}");
+    let clash =
+        "\u{201c}Acme renewal\u{201d} and \u{201c}Dentist\u{201d} overlap, 2:30 pm to 3:00 pm";
+    assert!(md.contains(clash), "{md}");
+    assert!(md.contains("[n1] Send the grant report (MUST)\n  Due Saturday, November 21."), "{md}");
+    // Their own work calendar, followed by its address, is nobody else's.
+    assert!(!md.contains("Worth doing"), "{md}");
 }
 
 #[test]
@@ -254,13 +260,14 @@ fn the_evening_brief_looks_at_tomorrow() {
     let d = jatayu_assistant::brief::digest(&vault, &spec, &now, Extras::default()).unwrap();
     assert_eq!(d.ahead, Some(jiff::civil::date(2026, 11, 22)));
     assert_eq!(d.due.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), vec!["Pack for Lisbon"]);
-    assert!(d.to_markdown().contains("## Today, so far"));
     // Today's own, still open at eight, is what slipped: the evening says so.
     assert_eq!(
         d.overdue.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(),
         vec!["Send the grant report"]
     );
-    assert!(d.to_markdown().contains("Still open: 1 due today and 0 overdue"));
+    let needs: Vec<_> = d.needs.iter().map(|n| n.title.as_str()).collect();
+    assert_eq!(needs, vec!["Send the grant report", "Pack for Lisbon"]);
+    assert!(d.to_markdown().contains("## Tomorrow, Sunday, November 22"));
 }
 
 #[test]
@@ -352,10 +359,12 @@ fn the_weekly_brief_looks_at_today_and_the_week_ahead() {
     assert_eq!(d.done.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), vec!["Board slides"]);
 
     let md = d.to_markdown();
+    assert!(md.contains("## The week\n"), "{md}");
     assert!(
-        md.contains("## The week ahead, Monday 23 November 2026 to Sunday 29 November 2026"),
+        md.contains("- Monday, November 23: 10:00 am to 11:30 am, Board meeting, with Petra Shah"),
         "{md}"
     );
+    assert!(md.contains("[n1] Draft the Q1 plan\n  Due Friday, November 27."), "{md}");
     assert!(md.contains("## Last seven days"), "{md}");
 }
 
@@ -448,7 +457,9 @@ fn the_weekly_brief_connects_last_week_to_their_areas_and_goals() {
             .for_purpose(jatayu_core::purpose::Purpose::Area { id: work.id });
     vault.save_block(&afternoon).unwrap();
 
-    let spec = BriefSpec::new(BriefKind::Weekly);
+    // A long one has room for both the look back and the goals.
+    let mut spec = BriefSpec::new(BriefKind::Weekly);
+    spec.length = jatayu_core::brief::BriefLength::Long;
     let now = zoned(2026, 11, 22, 8, 0);
     let d = jatayu_assistant::brief::digest(&vault, &spec, &now, Extras::default()).unwrap();
 
@@ -547,8 +558,8 @@ fn the_evening_review_names_the_meeting_notes_finished_today() {
     let md = d.to_markdown();
     assert!(md.contains("## Today, so far"), "{md}");
     assert!(
-        md.contains(&format!("\n- \"Design sync\" (note {note})\n")),
-        "the review can read the note to find what the meeting left them to do: {md}"
+        md.contains(&format!("\n- \"Design sync\" (note {note})")),
+        "the evening can read the note to find what the meeting left them to do: {md}"
     );
     assert!(md.contains("read one with get_note"), "{md}");
 

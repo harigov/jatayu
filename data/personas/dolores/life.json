@@ -272,6 +272,46 @@
    "done": "2026-11-13T11:00",
    "due": "2026-11-13",
    "area": "health"
+  },
+  {
+   "id": "t-trumpet",
+   "title": "Find Mateo an early Christmas present to take to Denver",
+   "notes": "Something for the trumpet. Not loud.",
+   "priority": "none",
+   "created": "2026-10-22T09:00",
+   "done": null,
+   "due": "2026-11-23",
+   "area": "family"
+  },
+  {
+   "id": "t-tamales",
+   "title": "Order the Christmas Eve tamales from Doña Licha",
+   "notes": "Four dozen. She stops taking orders when her list is full.",
+   "priority": "none",
+   "created": "2026-11-01T16:00",
+   "done": null,
+   "due": "2026-12-10",
+   "area": "home"
+  },
+  {
+   "id": "t-license",
+   "title": "Renew my driver's license",
+   "notes": "Go in person. Eye test and a new photograph.",
+   "priority": "none",
+   "created": "2026-09-30T10:00",
+   "done": null,
+   "due": "2026-12-31",
+   "area": "home"
+  },
+  {
+   "id": "t-passport",
+   "title": "Renew my passport before Hermosillo",
+   "notes": "It runs out in February. The bus is not booked either.",
+   "priority": "none",
+   "created": "2026-10-25T17:00",
+   "done": null,
+   "due": "2026-12-15",
+   "area": "family"
   }
  ],
  "calendars": [
@@ -279,6 +319,11 @@
    "id": "cal",
    "name": "Calendar",
    "account": "home"
+  },
+  {
+   "id": "holidays",
+   "name": "Holidays in the United States",
+   "feed": true
   }
  ],
  "events": [
@@ -639,6 +684,70 @@
     "mateo"
    ],
    "response": "accepted"
+  },
+  {
+   "id": "hol-1",
+   "calendar": "holidays",
+   "title": "Veterans Day",
+   "start": "2026-11-11",
+   "end": "2026-11-11",
+   "all_day": true
+  },
+  {
+   "id": "hol-2",
+   "calendar": "holidays",
+   "title": "Thanksgiving Day",
+   "start": "2026-11-26",
+   "end": "2026-11-26",
+   "all_day": true
+  },
+  {
+   "id": "hol-3",
+   "calendar": "holidays",
+   "title": "First Sunday of Advent",
+   "start": "2026-11-29",
+   "end": "2026-11-29",
+   "all_day": true
+  },
+  {
+   "id": "hol-4",
+   "calendar": "holidays",
+   "title": "Hanukkah begins at sundown",
+   "start": "2026-12-04",
+   "end": "2026-12-04",
+   "all_day": true
+  },
+  {
+   "id": "hol-5",
+   "calendar": "holidays",
+   "title": "Our Lady of Guadalupe",
+   "start": "2026-12-12",
+   "end": "2026-12-12",
+   "all_day": true
+  },
+  {
+   "id": "hol-6",
+   "calendar": "holidays",
+   "title": "Christmas Day",
+   "start": "2026-12-25",
+   "end": "2026-12-25",
+   "all_day": true
+  },
+  {
+   "id": "hol-7",
+   "calendar": "holidays",
+   "title": "New Year's Day",
+   "start": "2027-01-01",
+   "end": "2027-01-01",
+   "all_day": true
+  },
+  {
+   "id": "hol-8",
+   "calendar": "holidays",
+   "title": "Epiphany",
+   "start": "2027-01-06",
+   "end": "2027-01-06",
+   "all_day": true
   }
  ],
  "blocks": [
@@ -704,6 +813,12 @@
    "title": "About Teresa",
    "created": "2026-11-06T21:30",
    "body": "Not saying anything about the test until there is something to say. She has enough on her plate and she would be on an airplane by supper."
+  },
+  {
+   "id": "n-thursday",
+   "title": "Thursday",
+   "created": "2026-11-09T19:00",
+   "body": "Heart test, Thursday the 19th, quarter past nine at Desert Heart. Be there at nine.\nNo tea or chocolate after nine on Wednesday night. Walking shoes, the list of medicines.\nNobody to know until there is something to know."
   }
  ],
  "meeting_notes": [

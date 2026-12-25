@@ -70,7 +70,7 @@ The **Browser** tab gets you an extension that saves pages to Jatayu and counts 
 
 ## What Jatayu does here
 
-It uses a connection for what you ask, and for routines and background work you allow. With the web on, it also searches when the Library can’t find an item and when it prepares you for a meeting. To stop it, turn off **Let Jatayu use it** on a connection, or **Let Jatayu use the web**.
+It uses a connection for what you ask, and for routines and background work you allow. A brief looks in one only if you turn on **Check connected services** in [Settings → Briefs](settings:briefs). With the web on, it also searches when the Library can’t find an item and when it prepares you for a meeting. To stop it, turn off **Let Jatayu use it** on a connection, or **Let Jatayu use the web**.
 
 ## Questions
 
