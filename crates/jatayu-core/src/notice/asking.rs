@@ -15,6 +15,7 @@ pub fn ask_title(kind: &str) -> &'static str {
         "outward" => "Send this?",
         "search" => "Look this up?",
         "fetch" => "Open this page?",
+        "own_browser" => "Read this in your browser?",
         "type" | "desktop" => "Type this?",
         "copy" => "Copy this?",
         "keep" | "routine" => "Save this?",

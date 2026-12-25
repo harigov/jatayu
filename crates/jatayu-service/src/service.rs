@@ -1381,6 +1381,11 @@ impl Service {
         self.get().ok_or_else(|| CommandError::new(codes::NO_VAULT, "no vault is open"))
     }
 
+    /// The person's own browser, and the pages it is asked to read.
+    pub fn own_browser(&self) -> &Arc<crate::browser::own::OwnBrowser> {
+        &self.state.own_browser
+    }
+
     /// The open vault, refusing if it is locked.
     ///
     /// For the commands that put a request on the network. A locked vault is

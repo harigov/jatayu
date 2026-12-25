@@ -695,7 +695,7 @@ pub(crate) async fn enriched(result: &SearchResult) -> SearchResult {
         }
     };
     // Off the runtime's threads: a page can be a few megabytes of markup,
-    // and reading it is real work -- the reason `webpage::read` gives.
+    // and reading it is real work -- the reason `webpage::attempt` gives.
     let mut filled = result.clone();
     let merged = tokio::task::spawn_blocking(move || {
         if request.page {

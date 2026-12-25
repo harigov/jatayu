@@ -239,6 +239,11 @@ export interface Bootstrap {
 export interface HostCapabilities {
   runPrograms: boolean
   driveBrowser: boolean
+  /**
+   * Whether a page can be opened in a browser nobody sees and read there: a
+   * computer's Chrome, or a phone's own web view. Absent from an older one.
+   */
+  readInBrowser?: boolean
   localModels: boolean
   recordMeetings: boolean
   serveOthers: boolean

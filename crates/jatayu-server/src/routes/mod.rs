@@ -331,7 +331,9 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
             .route(path::EXTENSION_LINK, post(crate::extension::shared_link))
             .route(path::EXTENSION_NOTE, post(crate::extension::shared_note))
             .route(path::EXTENSION_ASK, post(crate::extension::shared_ask))
-            .route(path::EXTENSION_RESULT, post(crate::extension::shared_result));
+            .route(path::EXTENSION_RESULT, post(crate::extension::shared_result))
+            .route(path::EXTENSION_WANTED, post(crate::extension::shared_wanted))
+            .route(path::EXTENSION_PAGE, post(crate::extension::shared_page));
         // Only a server holding several people has a way in by name, a way
         // to join, and (below, for every transport) a callback for the providers
         // that send somebody back:

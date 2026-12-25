@@ -50,6 +50,8 @@ if (
     "clip.js",
     "drawer.js",
     "update.js",
+    "actlib.js",
+    "reader.js",
   );
 }
 const L = globalThis.ScreenTimeLib;
@@ -152,7 +154,11 @@ async function look(config, hint) {
   } catch (_) {
     win = null;
   }
-  if (!win || !win.focused) return { seen: null, reason: "unfocused" };
+  // A minimized window is in front of nobody, whatever it says of itself:
+  // reader.js opens one when the browser has no window to use.
+  if (!win || !win.focused || win.state === "minimized") {
+    return { seen: null, reason: "unfocused" };
+  }
   const tab = (win.tabs || []).find((t) => t.active);
   if (!tab) return { seen: null, reason: "unfocused" };
   // A private window is somebody asking not to be remembered.
@@ -223,11 +229,11 @@ function where(config) {
     : config.endpoint;
 }
 
-async function call(config, method, path, body) {
+async function call(config, method, path, body, timeoutMs) {
   const init = {
     method,
     headers: { Authorization: "Bearer " + config.token },
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs || FETCH_TIMEOUT_MS),
     cache: "no-store",
     credentials: "omit",
   };
@@ -660,6 +666,9 @@ if (ext.idle && ext.idle.onStateChanged) {
 
 ext.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === TICK) {
+    // The wait for pages to read (reader.js), if it has died. Not waited
+    // for: it lasts as long as it can.
+    globalThis.JatayuReader.wake();
     // Every tick looks (and so counts, and closes tabs whose session or
     // minutes ran out, in enforce.js) even when nothing changed.
     quietly(
@@ -684,6 +693,8 @@ ext.runtime.onInstalled.addListener(() => {
 // these.
 globalThis.JatayuEnforce.listen();
 globalThis.JatayuClip.listen();
+// Waiting for pages the app asks to have read (reader.js).
+globalThis.JatayuReader.listen();
 // What the toolbar button does (drawer.js). It adds its click listener here,
 // in this first run, like the others.
 globalThis.JatayuDrawer.start(ext);

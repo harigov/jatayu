@@ -407,6 +407,105 @@ async fn a_run_nobody_watches_opens_a_page_name_on_a_safe_site_and_nothing_else(
     }
 }
 
+// ---- a page read in the person's own browser ---------------------------
+
+/// Reading a page in their own browser asks the first time for each site,
+/// whatever the switch for web questions says and however safe the site; any
+/// yes covers that site and no name under it, for good.
+#[tokio::test]
+async fn their_own_browser_is_asked_about_once_for_each_site() {
+    let (vault, _dir) = test_vault();
+    let (gate, rx) = gate_with_sites(vault.clone(), &["news.example"]);
+    let gate = ConfirmGate { confirm_web: false, ..gate };
+    let theirs = |url: &str| serde_json::json!({ "url": url, "their_browser": true });
+    let story = theirs("https://www.news.example/story/one");
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &story), Some("own_browser"));
+    assert!(gate.address_to_vet(READ_WEB_PAGE, &story).is_none(), "nobody else can vouch for it");
+    // Without the argument, or with it said no, it is a page like any other.
+    for plain in [
+        serde_json::json!({ "url": "https://www.news.example/story/one" }),
+        serde_json::json!({ "url": "https://www.news.example/story/one", "their_browser": false }),
+    ] {
+        assert_eq!(gate.confirmation(READ_WEB_PAGE, &plain), None, "{plain}");
+    }
+    // What the tool will refuse is not put to them.
+    for refused in ["http://localhost/", "http://192.168.1.1/admin", "not an address"] {
+        assert_eq!(gate.confirmation(READ_WEB_PAGE, &theirs(refused)), None, "{refused}");
+    }
+
+    let asked = answer_next(&gate, rx, ConfirmAnswer::Confirm);
+    let subject = fetch_subject(READ_WEB_PAGE, &story);
+    let action = gate
+        .put_to_person("own_browser", subject, "c1".into(), READ_WEB_PAGE.into(), story.clone())
+        .await;
+    assert!(matches!(action, ToolCallAction::Run), "{action:?}");
+    let (kind, subject, site) = asked.await.unwrap();
+    assert_eq!((kind.as_str(), site), ("own_browser", None), "one yes, and no second button");
+    assert_eq!(subject, "https://www.news.example/story/one");
+
+    let stored = vault.agent_settings().unwrap();
+    assert_eq!(stored.own_browser_sites, ["news.example"]);
+    assert!(stored.safe_sites.is_empty(), "a different list");
+    assert!(written_in_turn(&[], &gate.site_trusted).contains(&(Kind::Settings, Vec::new())));
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &theirs("https://news.example/two")), None);
+    let under = theirs("https://account.news.example/");
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &under), Some("own_browser"));
+}
+
+/// A no is kept for nothing, and with nobody to ask only a site already said
+/// yes to is read; even there an address that could carry something out asks.
+#[tokio::test]
+async fn their_own_browser_is_not_used_on_a_no_or_unasked() {
+    let (vault, _dir) = test_vault();
+    let (gate, rx) = gate_with_sites(vault.clone(), &[]);
+    let theirs = |url: &str| serde_json::json!({ "url": url, "their_browser": true });
+    let ask = async |gate: &ConfirmGate, url: &str| {
+        let call = ("c1".to_string(), READ_WEB_PAGE.to_string(), theirs(url));
+        gate.put_to_person("own_browser", url.to_string(), call.0, call.1, call.2).await
+    };
+    let asked = answer_next(&gate, rx, ConfirmAnswer::Decline);
+    let action = ask(&gate, "https://news.example/one").await;
+    assert!(skipped(&action).is_some_and(|said| said.contains("declined")), "{action:?}");
+    asked.await.unwrap();
+    assert!(vault.agent_settings().unwrap().own_browser_sites.is_empty());
+    assert_eq!(
+        gate.confirmation(READ_WEB_PAGE, &theirs("https://news.example/one")),
+        Some("own_browser")
+    );
+
+    let gate = ConfirmGate { unattended: true, watched: false, ..gate };
+    let action = ask(&gate, "https://news.example/one").await;
+    assert_eq!(skipped(&action), Some(unattended_refusal("own_browser", false)));
+    gate.own_browser_sites.lock().unwrap().push("news.example".into());
+    learn_addresses(
+        &mut gate.provenance.lock().unwrap(),
+        WEB_SEARCH,
+        &serde_json::json!({ "results": [
+            { "url": "https://news.example/found" },
+            { "url": "https://news.example/orders/cancel/5" },
+        ] }),
+    );
+    let found = theirs("https://news.example/found");
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &found), None);
+    // Found as well, and allowed as well: but opening it may do something.
+    let acts = theirs("https://news.example/orders/cancel/5");
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &acts), Some("own_browser"));
+    let made_up = theirs("https://news.example/x?token=abc");
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &made_up), Some("own_browser"));
+}
+
+/// The argument is offered only while a browser is there to ask.
+#[tokio::test]
+async fn the_page_tool_offers_their_browser_only_while_one_is_connected() {
+    use crate::webpage::ways::{Unseen, Ways};
+    let offered = async |ways: Ways| {
+        let tool = read_web_page_tool(ways);
+        tool.definition().parameters["properties"].get(THEIR_BROWSER).is_some()
+    };
+    assert!(!offered(Ways { unseen: Unseen::Missing, own: None }).await);
+    assert!(offered(Ways { unseen: Unseen::Missing, own: Some(Arc::default()) }).await);
+}
+
 // ---- websites a model vouches for -------------------------------------
 
 /// After a stranger has spoken, a page the model wrote on a website a model
@@ -4306,6 +4405,7 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         safe_sites: Arc::default(),
         vouched_sites: Arc::default(),
         search_sites: jatayu_assistant::desk::all_sites(&[]),
+        own_browser_sites: Arc::default(),
         site_trusted: Arc::default(),
         note_budget: None,
         reads_only: false,

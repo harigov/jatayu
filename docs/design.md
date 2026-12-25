@@ -1851,7 +1851,12 @@ The browser extension does more than count (see
   web tools of its own, leaves out Money, Health, Files and Screen time, and
   treats the page as somebody else's words.
 
-Each of the last two needs its box checked under **Connect a browser**; the
+- **Read pages that refuse Jatayu**, for the assistant, in a tab behind
+  yours. Off until switched on in the extension's options, which is when the
+  browser asks whether it may read sites. Comes with asking about pages. See
+  [`docs/plans/pages-that-refuse.md`](plans/pages-that-refuse.md).
+
+Saving and asking each need their box checked under **Connect a browser**; the
 token behind the code can do what was checked and nothing more. The Release
 workflow builds the extension for Chrome, Firefox and Safari beside the app.
 
@@ -2934,6 +2939,20 @@ in the conversation; a scheduled run still refuses. A cover named by address
 is held to the same rule, since downloading it is reading it. It cannot reach
 this machine or your network at all, whoever gave it the address: names are
 resolved through the same filter that guards a message's remote images.
+
+**A site that turns a program away.** Many do, with a refusal, a check for
+robots or a page with nothing on it, so `read_web_page` knows those for what
+they are and tries another way. With **Let Jatayu use a browser** on, it opens
+the page in a browser nobody sees, signed in to nothing, reads it and closes
+it: Chrome with no window on a computer, the phone's own web view on a phone
+that keeps its own vault. If the site refuses that too, the browser you use can
+read it, through the browser extension: a tab behind yours, signed in if you
+are, read and closed, nothing clicked. That one asks the first time for each
+site, whatever the other switches say, and again for an address that reads as
+doing something, like a cancellation or a sign-out. The sites you said yes to
+are listed under Settings → Web search → Access. Nothing pretends to be a person: a site
+that wants proof of one has said no, and Jatayu says so and looks elsewhere.
+See [`docs/plans/pages-that-refuse.md`](plans/pages-that-refuse.md).
 
 **A search does not ask.** It goes only to the search engine, the catalogues
 or the map, which whoever wrote a mail cannot read, and asking before each one

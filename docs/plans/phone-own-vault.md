@@ -181,6 +181,7 @@ base64 strings.
 |---|---|---|---|
 | `draw_page(DrawPage)` | `drawPage` | `{html, width, height?, scale, maxSide, maxPixels}` | `{png, width, height, contentWidth, contentHeight}` |
 | `print_page(PrintPage)` | `printPage` | `{html, paperWidthMm, paperHeightMm, marginMm}` | `{pdf}` |
+| `read_page(ReadPage)` | `readPage` | `{url, proxyPort, ready, last, withinMs}` | `{url, answer}` |
 | `vault_key_store(name, key)` | `vaultKeyStore` | `{name, key}` | `{}` |
 | `vault_key_recall(name)` | `vaultKeyRecall` | `{name}` | `{key: string \| null}` |
 | `vault_key_forget(name)` | `vaultKeyForget` | `{name}` | `{}` |
@@ -204,6 +205,20 @@ Background channel messages, native to Rust:
 
 The folder commands are Android only. iOS answers them with an unsupported
 error.
+
+**Reading a site, natively.** `readPage` opens a site that refuses a plain
+request in a web view nobody sees (`Reader.swift`, `Reader.kt`), runs its
+scripts, and asks it `ready` every half second, then `last` when the time is
+up. Unlike the pages below, it has the network, so it is held to the app's own
+proxy on `127.0.0.1`, loopback included, and left without WebRTC and
+WebTransport. It keeps nothing and grants nothing. An iPhone needs iOS 17, and
+Android needs a WebView with proxy override, document-start scripts and
+profiles, since one without profiles would share the app's cookies and storage
+with the site; without them it answers `unsupported`. On Android the proxy
+override is the whole app's, so it is on only while a page is read; the app's
+own window is served by `shouldInterceptRequest` and never reaches it. Why
+there is such a thing at all is
+[pages-that-refuse.md](pages-that-refuse.md).
 
 **Pages, natively.** Both phones hold the same locks the headless Chrome
 does:

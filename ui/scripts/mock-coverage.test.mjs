@@ -57,6 +57,8 @@ const UNMOCKED = new Set([
   // never the interface.
   'clip_link',
   'clip_page',
+  'wanted_page',
+  'answer_page',
 ])
 
 const here = dirname(fileURLToPath(import.meta.url))

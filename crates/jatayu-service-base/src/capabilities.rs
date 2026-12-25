@@ -18,6 +18,12 @@ pub struct Capabilities {
     pub run_programs: bool,
     /// Drive a browser of its own for the assistant (`jatayu_service::browser`).
     pub drive_browser: bool,
+    /// Open a page in a browser nobody sees, to read what a site refuses a
+    /// plain request (`jatayu_service::browser::reader`): the browser above on
+    /// a computer, the phone's own web view on a phone. An older shell does
+    /// not say, and cannot.
+    #[serde(default)]
+    pub read_in_browser: bool,
     /// Download and run models on this device: speech, decisions, pictures.
     pub local_models: bool,
     /// Record a meeting and write its notes.
@@ -32,6 +38,7 @@ impl Capabilities {
     pub const FULL: Self = Self {
         run_programs: true,
         drive_browser: true,
+        read_in_browser: true,
         local_models: true,
         record_meetings: true,
         serve_others: true,
@@ -41,6 +48,7 @@ impl Capabilities {
     pub const PHONE: Self = Self {
         run_programs: false,
         drive_browser: false,
+        read_in_browser: true,
         local_models: false,
         record_meetings: false,
         serve_others: false,

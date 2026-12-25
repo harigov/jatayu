@@ -55,6 +55,7 @@ pub mod newsmail;
 pub mod notes;
 pub mod notices;
 pub mod openrouter;
+pub mod ownbrowser;
 pub mod phones;
 pub mod podcasts;
 pub mod practice;
@@ -122,6 +123,7 @@ pub fn catalog() -> &'static [&'static Command] {
             insights::COMMANDS,
             library::COMMANDS,
             clip::COMMANDS,
+            ownbrowser::COMMANDS,
             mail::COMMANDS,
             mailcleanup::COMMANDS,
             mailunsub::COMMANDS,

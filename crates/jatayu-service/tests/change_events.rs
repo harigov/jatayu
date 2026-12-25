@@ -1844,6 +1844,9 @@ async fn every_write() {
     // spelling of it.
     run(&svc, &h, "trust_site", json!({ "site": "https://www.Docs.example/guide?page=2" })).await;
     run(&svc, &h, "untrust_site", json!({ "site": "docs.example" })).await;
+    let read_there = json!({ "site": "https://shop.example/a?b=1" });
+    run(&svc, &h, "allow_own_browser_site", read_there).await;
+    run(&svc, &h, "forget_own_browser_site", json!({ "site": "shop.example" })).await;
     run(&svc, &h, "set_pronunciation", json!({ "word": "Siobhan", "say": "shiv-AWN" })).await;
     run(&svc, &h, "remove_pronunciation", json!({ "word": "siobhan" })).await;
 

@@ -328,6 +328,7 @@ import type {
   OpenRouterConnected,
   OpmlImportReport,
   OutboxItem,
+  OwnBrowserPage,
   OwnExercise,
   OwnerVoice,
   PageContext,
@@ -533,6 +534,7 @@ import type {
   VoiceprintId,
   VoiceprintInfo,
   Vouched,
+  WantedPage,
   WeatherReport,
   WebSearchInfo,
   WorkItem,
@@ -615,6 +617,7 @@ export interface Commands {
   addToAlbum: { args: { id: string; files: string[] }; result: void }
   addToQueue: { args: { what: ContentRef; place?: QueuePlace | null }; result: QueueEntry }
   agentSettings: { args: Record<string, never>; result: AgentSettings }
+  allowOwnBrowserSite: { args: { site: string }; result: AgentSettings }
   allowRemoteImages: {
     args: { sender?: string | null; domain?: string | null; messageId?: MailMessageId | null }
     result: void
@@ -623,6 +626,10 @@ export interface Commands {
   answerFiling: { args: { record: FilingRef; accept: boolean }; result: void }
   answerJob: { args: { id: JobId }; result: void }
   answerNotice: { args: { id: NoticeId; answer: string }; result: string }
+  answerPage: {
+    args: { id: string; ok: boolean; page?: OwnBrowserPage | null; error?: string }
+    result: boolean
+  }
   answerPracticeCard: {
     args: {
       id: PracticeItemId
@@ -978,6 +985,7 @@ export interface Commands {
   followHelpers: { args: { connection: ConnectionId }; result: string }
   forgetConsumption: { args: { id: ConsumptionId }; result: void }
   forgetMissingFiles: { args: { ids: string[] }; result: number }
+  forgetOwnBrowserSite: { args: { site: string }; result: AgentSettings }
   forgetScreenItem: { args: { key: string }; result: number }
   generateImage: { args: { prompt: string; shape?: ImageShape | null }; result: GeneratedImage }
   getAccount: { args: { id: AccountId }; result: AccountView }
@@ -1867,6 +1875,7 @@ export interface Commands {
   voiceModels: { args: Record<string, never>; result: LocalModelInfo[] }
   voiceSample: { args: { voice?: VoiceConfig | null }; result: VoiceSample }
   vouchForSender: { args: { messageId: MailMessageId }; result: Vouched }
+  wantedPage: { args: Record<string, never>; result: WantedPage | null }
   weather: { args: { place?: string | null }; result: WeatherReport }
   webSearch: { args: { request: SearchRequest }; result: SearchResult[] }
   webSearchInfo: { args: Record<string, never>; result: WebSearchInfo }
@@ -1896,11 +1905,13 @@ export const COMMAND_NAMES = {
   addToAlbum: 'add_to_album',
   addToQueue: 'add_to_queue',
   agentSettings: 'agent_settings',
+  allowOwnBrowserSite: 'allow_own_browser_site',
   allowRemoteImages: 'allow_remote_images',
   answerCall: 'answer_call',
   answerFiling: 'answer_filing',
   answerJob: 'answer_job',
   answerNotice: 'answer_notice',
+  answerPage: 'answer_page',
   answerPracticeCard: 'answer_practice_card',
   answerPracticeGap: 'answer_practice_gap',
   answerSuggestion: 'answer_suggestion',
@@ -2107,6 +2118,7 @@ export const COMMAND_NAMES = {
   followHelpers: 'follow_helpers',
   forgetConsumption: 'forget_consumption',
   forgetMissingFiles: 'forget_missing_files',
+  forgetOwnBrowserSite: 'forget_own_browser_site',
   forgetScreenItem: 'forget_screen_item',
   generateImage: 'generate_image',
   getAccount: 'get_account',
@@ -2679,6 +2691,7 @@ export const COMMAND_NAMES = {
   voiceModels: 'voice_models',
   voiceSample: 'voice_sample',
   vouchForSender: 'vouch_for_sender',
+  wantedPage: 'wanted_page',
   weather: 'weather',
   webSearch: 'web_search',
   webSearchInfo: 'web_search_info',
@@ -2718,11 +2731,13 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'add_to_album',
   'add_to_queue',
   'agent_settings',
+  'allow_own_browser_site',
   'allow_remote_images',
   'answer_call',
   'answer_filing',
   'answer_job',
   'answer_notice',
+  'answer_page',
   'answer_practice_card',
   'answer_practice_gap',
   'answer_suggestion',
@@ -2929,6 +2944,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'follow_helpers',
   'forget_consumption',
   'forget_missing_files',
+  'forget_own_browser_site',
   'forget_screen_item',
   'generate_image',
   'get_account',
@@ -3500,6 +3516,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'voice_models',
   'voice_sample',
   'vouch_for_sender',
+  'wanted_page',
   'weather',
   'web_search',
   'web_search_info',
@@ -3532,6 +3549,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'add_story_to_library',
   'add_to_album',
   'add_to_queue',
+  'allow_own_browser_site',
   'allow_remote_images',
   'answer_call',
   'answer_filing',
@@ -3695,6 +3713,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'follow_helpers',
   'forget_consumption',
   'forget_missing_files',
+  'forget_own_browser_site',
   'forget_screen_item',
   'hold_call',
   'hold_phone_reminders',
@@ -3987,6 +4006,7 @@ export const CHANGE_KINDS = {
   add_story_to_library: 'item',
   add_to_album: 'album',
   add_to_queue: 'queue',
+  allow_own_browser_site: 'settings',
   allow_remote_images: 'settings',
   answer_filing: 'task',
   answer_job: 'job',
@@ -4123,6 +4143,7 @@ export const CHANGE_KINDS = {
   follow_helpers: 'job',
   forget_consumption: 'consumption',
   forget_missing_files: 'file',
+  forget_own_browser_site: 'settings',
   forget_screen_item: 'screenSpan',
   import_apple_health: 'healthSample',
   import_apple_health_file: 'healthSample',

@@ -23,7 +23,9 @@ already did (`crates/jatayu-app/src/remote.rs`).
 the app's data folder. The models come from one OpenRouter account, connected
 in one tap. Every request to OpenRouter asks it to use only providers that do
 not keep or train on what they are sent, and there is no switch for that.
-Mail is added with an app password (Gmail, iCloud, Yahoo) for now. Background
+Mail is added with an app password (Gmail, iCloud, Yahoo) for now. A site
+that refuses a plain request is opened out of sight in the phone's own web view
+and read (iOS 17 or later; `docs/plans/phone-own-vault.md`). Background
 work runs when the system gives the app time: it catches up when the app
 opens, reminders are scheduled as system notifications, and the OS wakes the
 app in the background (WorkManager on Android, `BGTaskScheduler` on iOS).

@@ -53,6 +53,8 @@ if it *names* the scope (the screen-time rule).
 
 [browser-assistant.md](browser-assistant.md), "The wire", adds to the ask
 route (`act`) and adds `POST /v1/extension/result`.
+[pages-that-refuse.md](pages-that-refuse.md) adds `POST /v1/extension/wanted`
+and `POST /v1/extension/page`, and `read` to what `hello` says a token can do.
 
 All on the loopback listener (`127.0.0.1:7399`, `jatayu_server::screentime`'s
 router, behind the same guard: loopback `Host`, extension-or-no `Origin`,

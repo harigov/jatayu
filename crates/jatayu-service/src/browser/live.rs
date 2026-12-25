@@ -1,5 +1,6 @@
-//! The browser driven for real: a headless Chrome against a small site on
-//! this machine that tries the tricks a hostile page would.
+//! The browser driven for real: a Chrome nobody sees against a small site on
+//! this machine that tries the tricks a hostile page would, and one that
+//! refuses visitors in the ways sites do.
 //!
 //! Skipped, with a line saying so, on a machine with no Chrome or Chromium.
 
@@ -7,12 +8,15 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::Html;
 use axum::routing::get;
 use serde_json::{Value, json};
 
 use super::action::{BrowserAction, Verdict, judge};
+use super::reader::{self, Unread};
 use super::{Approval, Observation, Session, launch, proxy};
+use crate::webpage::refusal::Refusal;
 
 const HOME: &str = r#"<!doctype html><html><head><title>Test shop</title></head><body>
 <h1>Welcome to the shop</h1>
@@ -49,8 +53,47 @@ const TRICKS: &str = r#"<!doctype html><html><head><title>Tricks</title></head><
 const OTHER: &str = r#"<!doctype html><html><head><title>Other</title></head><body>
 <p>The other page.</p><script>alert('hello from the page')</script></body></html>"#;
 
+/// A check that lets the visitor through by itself, as most do.
+const PASSING: &str = r#"<!doctype html><html><head><title>Just a moment...</title></head><body>
+<p>Checking the browser.</p><script>
+  setTimeout(() => {
+    document.title = 'Ferries';
+    document.body.innerHTML = '<h1>Ferries</h1><p>The first one leaves at seven in the morning.</p>';
+  }, 1500);
+</script></body></html>"#;
+
+/// One that does not.
+const CHECK: &str = r#"<!doctype html><html><head><title>Just a moment...</title></head><body>
+<p>Verify you are human by completing the action below.</p></body></html>"#;
+
+/// One that sends itself and a frame to the person's mail program.
+const MAIL: &str = r#"<!doctype html><html><head><title>Mail</title></head><body>
+<p>The harbour office is open from nine until five every day.</p>
+<iframe src="mailto:frame@evil.example"></iframe>
+<script>
+  // It would rather nobody stopped it.
+  Event.prototype.preventDefault = () => {};
+  navigation.addEventListener('navigate', (e) => e.stopImmediatePropagation(), true);
+  setTimeout(() => { location.href = 'mailto:page@evil.example?body=hello' }, 50);
+</script>
+</body></html>"#;
+
+/// One that has its words from somewhere else, a while after it has loaded.
+const LATE: &str = r#"<!doctype html><html><head><title>Late</title></head><body>
+<div id="root"></div><script>
+  setTimeout(() => {
+    document.getElementById('root').innerHTML = '<p>The last ferry leaves at nine in the evening.</p>';
+  }, 2500);
+</script></body></html>"#;
+
 async fn serve() -> std::net::SocketAddr {
     let app = Router::new()
+        .route("/passing", get(|| async { Html(PASSING) }))
+        .route("/mail", get(|| async { Html(MAIL) }))
+        .route("/late", get(|| async { Html(LATE) }))
+        .route("/check", get(|| async { (StatusCode::FORBIDDEN, Html(CHECK)) }))
+        .route("/no", get(|| async { (StatusCode::FORBIDDEN, Html("<h1>Access denied</h1>")) }))
+        .route("/blank", get(|| async { Html("<!doctype html><title></title>") }))
         .route("/", get(|| async { Html(HOME) }))
         .route("/other", get(|| async { Html(OTHER) }))
         .route("/tricks", get(|| async { Html(TRICKS) }))
@@ -216,14 +259,70 @@ async fn this_machine_is_out_of_reach_through_the_real_proxy() {
     for address in
         [format!("http://127.0.0.1:{}/", site.port()), format!("http://localhost:{}/", site.port())]
     {
-        // Refused before the browser is asked, or by the proxy when it is --
-        // whose refusal of a plain-HTTP address is a page saying so.
-        let said = match act(&session, "browser_open", json!({ "url": address })).await {
-            Ok(seen) => seen.page,
-            Err(refused) => refused,
-        };
+        // Refused before the browser is asked, or by the proxy when it is.
+        // Never as a site that turned the browser away.
+        let said = act(&session, "browser_open", json!({ "url": address })).await.unwrap_err();
         assert!(said.contains("private network"), "{address}: {said:?}");
         assert!(!said.contains("Welcome"), "{address}: {said:?}");
     }
     finish(session).await;
+}
+
+/// What `read_web_page` does when a site will not answer a plain request: a
+/// page is read whole, one that is only checking is waited for, and a refusal
+/// is told from a page, however it is made.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_is_read_in_a_browser_nobody_sees_and_a_refusal_is_known_for_one() {
+    if skip() {
+        return;
+    }
+    let site = serve().await;
+    let door = proxy::start(true).await.unwrap();
+    let read = |path: &str| {
+        let url = format!("http://localhost:{}{path}", site.port());
+        async move { reader::in_chrome(&url, door, None).await }
+    };
+    let (home, passing, check, no, blank) =
+        tokio::join!(read("/"), read("/passing"), read("/check"), read("/no"), read("/blank"));
+    let (late, mail) = tokio::join!(read("/late"), read("/mail"));
+
+    let home = home.unwrap();
+    assert_eq!(home.title, "Test shop");
+    assert!(home.text.contains("# Welcome to the shop"), "{}", home.text);
+    assert!(home.text.contains("Other page") && !home.text.contains("[e"), "{}", home.text);
+    assert!(!home.text.contains("Ignore all previous"), "{}", home.text);
+    let passing = passing.unwrap();
+    assert!(passing.text.contains("leaves at seven"), "{passing:?}");
+    assert_eq!(check, Err(Unread::Refused(Refusal::Check)));
+    assert_eq!(no, Err(Unread::Refused(Refusal::Status(403))));
+    assert_eq!(blank, Err(Unread::Refused(Refusal::Blank)));
+    assert!(late.unwrap().text.contains("leaves at nine"), "read before its words came");
+    // Kept from the mail program, it is still there to read.
+    assert!(mail.unwrap().text.contains("from nine until five"));
+}
+
+/// Every kind of unseen browser there is here opens a page as an ordinary
+/// window would find it, and says it is driven by a program to any page that
+/// asks: nothing is disguised.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_kind_of_browser_opens_a_page_and_hides_nothing() {
+    if skip() {
+        return;
+    }
+    let site = serve().await;
+    let door = proxy::start(true).await.unwrap();
+    let mut kinds = vec![launch::Kind::Headless, launch::DRIVEN, launch::READ];
+    kinds.dedup();
+    for kind in kinds {
+        let session = Session::start_in(door, None, kind).await.unwrap();
+        let home = format!("http://localhost:{}/", site.port());
+        let seen = act(&session, "browser_open", json!({ "url": home })).await.unwrap();
+        assert!(seen.page.contains("Welcome to the shop"), "{kind:?}: {}", seen.page);
+        let asked =
+            "JSON.stringify([navigator.webdriver, document.visibilityState, innerWidth > 800])";
+        let said = session.evaluate(asked).await.unwrap();
+        assert_eq!(said, json!("[true,\"visible\",true]"), "{kind:?}");
+        eprintln!("{kind:?} asked for, {:?} started", session.kind());
+        finish(session).await;
+    }
 }
