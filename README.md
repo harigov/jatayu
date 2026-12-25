@@ -41,7 +41,7 @@ is a desktop app for macOS, Windows and Linux, built from a Rust core, a
   iCalendar, CSV and OPML.
 - **Free and open source,** under the [MIT licence](#licence).
 
-> **Status: alpha.** Expect rough edges, and expect things to change between
+> **Status: beta.** Expect rough edges, and expect things to change between
 > releases. **Back up your vault**
 > before you rely on it, with Settings → Backup (see
 > [Backups and restore](#backups-and-restore)).
@@ -1128,6 +1128,7 @@ single quotes, width 100) and ESLint for correctness only.
 |---|---|---|
 | `check.yml` | every push to `main`, every PR | **Rust:** fmt, clippy, `cargo test` and `cargo test -p jatayu-app` with a Postgres service. **Rust (local models):** fmt, clippy and test of `jatayu-service` with `speech,decisions`. **Interface:** `npm run check`, a release build, a check that the generated client is current, the browser-extension tests and a package check |
 | `platforms.yml` | every push to `main`, every PR, and by hand on a branch | Compiles and lints the app for macOS, Windows, iOS and Android |
+| `retry-runners.yml` | when `platforms.yml` or `release.yml` fails, and by hand | Runs the jobs again that GitHub had no computer for, which with Macs is often. A run with a job that failed on its own is left as it is |
 | `audit.yml` | weekly, and when lockfiles change | `cargo audit` and `npm audit --omit=dev` |
 | `release.yml` | by hand only | Builds installers and extensions, and optionally a draft or published release |
 | `pages.yml` | pushes to `main` touching `site/`, and the `launch-film` release | Publishes `site/` to GitHub Pages |

@@ -1188,7 +1188,7 @@ xcrun altool --upload-app -f gen/apple/build/arm64/Jatayu.ipa -t ios \
   --apiKey <key id> --apiIssuer <issuer id>
 ```
 
-Every `1.0.0-alpha.N` is version 1.0.0 to App Store Connect, so each upload
+Every alpha and beta of 1.0.0 is version 1.0.0 to App Store Connect, so each upload
 needs a build number it has not seen. The workflow asks for one
 (`scripts/ios-next-build.mjs`); by hand, set `bundle.iOS.bundleVersion` to
 what that script prints (it reads the same `APPLE_API_*` variables) and

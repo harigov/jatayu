@@ -1,0 +1,51 @@
+# Run a job again that GitHub had no computer for.
+#
+# Between Dec 22 and 24 2026, 16 of 30 finished runs of `platforms.yml` were
+# marked as failed because no Apple silicon Mac was free within fifteen
+# minutes, and two releases in a row went out without their TestFlight build
+# for the same reason. Nothing was wrong with the code in any of the jobs that
+# were dropped. See `scripts/retry-lost-runners.sh` for what counts as one.
+
+name: Retry lost runners
+
+on:
+  workflow_run:
+    workflows: [Platforms, Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "The run to look at (the number at the end of its address)"
+        type: string
+        required: true
+
+# `workflow_run` runs this file and the script as they are on `main`, whatever
+# branch or pull request the other run was for, so what is given here is never
+# given to somebody else's code.
+permissions:
+  actions: write # to run jobs again
+  checks: read # why a job was dropped
+  contents: read
+
+concurrency:
+  group: retry-runners-${{ github.event.workflow_run.id || inputs.run }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Retry
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    # It waits for the jobs it had run again. GitHub's limit is six hours.
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Ask for them again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id || inputs.run }}
+        run: scripts/retry-lost-runners.sh "$RUN"
