@@ -5,7 +5,9 @@
   //
   // A component of its own so it can be loaded like every other app's view
   // (`lib/views.svelte.ts`), and the editor, and TipTap under it, with it.
+  import { untrack } from 'svelte'
   import { app } from '../../lib/state.svelte'
+  import { currentDay } from '../../lib/today.svelte'
   import { details, phone } from '../../lib/phone/phone.svelte'
   import EntryList from './EntryList.svelte'
   import Editor from './Editor.svelte'
@@ -14,6 +16,12 @@
   // after an unlock, not at the unlock: a window that opens on another app
   // has no use for them yet. Once only; see `ensureEntries`.
   void app.ensureEntries()
+
+  // Shown, or midnight gone by with it open: an empty page is today's.
+  $effect(() => {
+    currentDay()
+    untrack(() => void app.freshPage())
+  })
 </script>
 
 {#if phone.on}

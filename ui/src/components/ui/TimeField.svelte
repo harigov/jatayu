@@ -125,7 +125,12 @@
       {required}
       {disabled}
       value={now}
-      onchange={(e) => set(e.currentTarget.value.slice(0, 5))}
+      onchange={(e) => {
+        const next = e.currentTarget.value.slice(0, 5)
+        // The picker has a Reset whatever the field says.
+        if (!next && required) e.currentTarget.value = now
+        else set(next)
+      }}
     />
   </span>
 {:else}

@@ -3,10 +3,11 @@
   // value, `YYYY-MM-DDTHH:MM` in local time, or empty for none -- what
   // `toLocalInputValue` gives and `new Date()` reads.
   //
-  // Choosing a day gives it `defaultTime` until a time is said, or the next half
-  // hour where that has gone by today: a reminder for this morning would ring
-  // at once. Taking the day away takes the time with it, since an hour of no
-  // day is nothing.
+  // Choosing a day gives it `defaultTime` until a time is said. Today that may
+  // be the wrong side of now: the next half hour where it has gone by, since a
+  // reminder for this morning would ring at once, and `max` on the last day
+  // there may be, for what has happened already. Taking the day away takes the
+  // time with it, since an hour of no day is nothing.
 
   import { toLocalInputValue } from '../../lib/format'
   import { pad2, todayIso } from '../../lib/time'
@@ -47,6 +48,7 @@
 
   /** The time a day starts out with. */
   function firstTime(iso: string): string {
+    if (max && iso === max.slice(0, 10)) return max.slice(11, 16) || defaultTime
     const now = toLocalInputValue(new Date()).slice(11, 16)
     if (iso !== todayIso() || defaultTime > now) return defaultTime
     const half = Math.ceil((Number(now.slice(0, 2)) * 60 + Number(now.slice(3)) + 1) / 30) * 30

@@ -42,8 +42,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // Counted at the `api` object, which is what the store calls through. An
 // answer can be held back after the backend has given it (`late`), to land
 // after something else has happened.
-const calls = { entries: 0, entry: 0, saveEntry: 0 }
-const late = { entries: 0, entry: 0, saveEntry: 0 }
+const calls = { entries: 0, entry: 0, saveEntry: 0, newEntry: 0 }
+const late = { entries: 0, entry: 0, saveEntry: 0, newEntry: 0 }
 const saved = []
 for (const name of Object.keys(calls)) {
   const real = api[name]
@@ -183,6 +183,60 @@ assert.equal(calls.entries, 0)
 await sleep(2_300)
 assert.equal(calls.entries, 1, 'an idle window reads the journal it may switch to')
 assert.ok(app.entriesLoaded)
+
+// ── An empty page left open overnight ──────────────────────────────────
+
+// The clock, moved on by whole days.
+const RealDate = Date
+let days = 0
+globalThis.Date = class extends RealDate {
+  constructor(...args) {
+    if (args.length) super(...args)
+    else super(RealDate.now() + days * 86_400_000)
+  }
+  static now() {
+    return RealDate.now() + days * 86_400_000
+  }
+}
+await app.lock()
+days = 1
+await app.unlock('jatayu')
+await app.ensureEntries()
+const evening = app.entry
+assert.equal(evening?.localDate, todayIso())
+assert.ok(!app.entries.some((e) => e.id === evening.id), 'a day with nothing written: a blank page')
+await app.freshPage()
+assert.equal(app.entry?.id, evening.id, 'the same day keeps the page it has')
+days = 2
+await app.freshPage()
+assert.equal(app.entry?.localDate, todayIso(), 'and the next morning has its own')
+assert.notEqual(app.entry.id, evening.id)
+
+// Written in, it is that day's and stays.
+const begun = app.entry.id
+app.scheduleSave()
+days = 3
+await app.freshPage()
+assert.equal(app.entry?.id, begun, 'a page begun before midnight stays open')
+await app.flush()
+
+// ── Another journal chosen while today's page is being made ────────────
+
+await app.lock()
+days = 4
+await app.unlock('jatayu')
+late.newEntry = 300
+reset()
+const opening = app.ensureEntries()
+while (!calls.newEntry) await sleep(5)
+const other = { ...app.journals[0], id: 'empty-journal', name: 'Empty' }
+app.journals = [...app.journals, other]
+await app.selectJournal(other.id)
+await opening
+late.newEntry = 0
+assert.equal(app.selectedJournal, other.id)
+assert.equal(app.entry, null, 'a page of the journal that was left does not open in this one')
+globalThis.Date = RealDate
 
 await close()
 console.log('journal-store: all checks passed')

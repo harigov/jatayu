@@ -2,6 +2,9 @@
 
 import { load, makeCheck } from './harness.mjs'
 
+const navigator = { userAgent: 'node', language: 'en-US' }
+Object.defineProperty(globalThis, 'navigator', { value: navigator, configurable: true })
+
 const { module, close } = await load('/src/lib/ui/date-words.ts')
 const { dateFromWords, timeFromWords, dayInWords } = module
 const { check, finish } = makeCheck()
@@ -44,9 +47,29 @@ for (const [said, iso] of [
   ['fri', '2026-11-20'],
   ['yesterday', '2026-11-24'],
   ['dec 4 2027', '2027-12-04'],
+  ['3/12/85', '1985-03-12'],
+  ['3/12/24', '2024-03-12'],
   ['tomorrow', '2026-11-26'],
 ])
   check(`"${said}", at the latest today`, dateFromWords(said, TODAY, TODAY), iso)
+
+// Months as they are said here, as well as in English.
+for (const [language, said, iso] of [
+  ['de-DE', '4. Dez. 2026', '2026-12-04'],
+  ['de-DE', '4 märz', '2027-03-04'],
+  ['de-DE', 'dec 4', '2026-12-04'],
+  ['fr-FR', '15 août 2027', '2027-08-15'],
+  ['fr-FR', '15 aout 2027', '2027-08-15'],
+  ['fr-FR', '3 juil. 2027', '2027-07-03'],
+  ['fr-FR', '3 jui 2027', null],
+  ['es-ES', '4 de enero de 2027', '2027-01-04'],
+  // "Marraskuu", and not March.
+  ['fi-FI', '4 marraskuu 2027', '2027-11-04'],
+]) {
+  navigator.language = language
+  check(`"${said}" in ${language}`, day(said), iso)
+}
+navigator.language = 'en-US'
 
 for (const [said, time] of [
   ['9', '09:00'],

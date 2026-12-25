@@ -63,6 +63,8 @@
   const uid = $props.id()
   let trigger = $state<HTMLElement | null>(null)
   let typed = $state('')
+  /** The day the arrows are on, which the line only says. */
+  let stepped = $state('')
   /** The month on show, as a day in it. */
   let shown = $state(todayIso())
 
@@ -81,12 +83,13 @@
       { label: 'Next week', iso: nextWeekday(today, 1) },
     ].filter((p) => allowed(p.iso))
   })
-  const read = $derived(typed.trim() ? dateFromWords(typed, todayIso(), max) : null)
+  const read = $derived(stepped || (typed.trim() ? dateFromWords(typed, todayIso(), max) : null))
   const readable = $derived(!!read && allowed(read))
 
   $effect(() => {
     if (!open) return
     typed = ''
+    stepped = ''
     shown = iso || (max && max < todayIso() ? max : todayIso())
   })
   $effect(() => {
@@ -125,10 +128,9 @@
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     e.preventDefault()
     const next = addDays(read ?? (iso || todayIso()), e.key === 'ArrowDown' ? 1 : -1)
-    if (allowed(next))
-      typed = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' }).format(
-        startOfDay(next),
-      )
+    if (!allowed(next)) return
+    stepped = next
+    typed = dateFormat({ month: 'short', day: 'numeric', year: 'numeric' }).format(startOfDay(next))
   }
 </script>
 
@@ -148,6 +150,11 @@
       onchange={(e) => {
         const next = e.currentTarget.value
         if (next && next < '1000') return
+        // The picker has a Reset whatever the field says.
+        if (!next && required) {
+          e.currentTarget.value = iso
+          return
+        }
         value = next
         onchange?.(next)
       }}
@@ -189,6 +196,7 @@
         autocomplete="off"
         spellcheck="false"
         bind:value={typed}
+        oninput={() => (stepped = '')}
         onkeydown={ontype}
       />
       {#if typed.trim()}

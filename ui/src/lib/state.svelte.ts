@@ -413,6 +413,9 @@ class AppState {
    */
   #untouched = $state<EntryId | null>(null)
   #unstored = $state<EntryId | null>(null)
+  /** The empty page of the day that `#openToday` put out, until it is written
+   *  in: at midnight it is yesterday's. See `freshPage`. */
+  #blankToday: EntryId | null = null
   /**
    * The `updatedAt` and request id of the write currently being attempted.
    *
@@ -1919,6 +1922,27 @@ class AppState {
   }
 
   /**
+   * A new day's page in place of an empty one put out on another day: a window
+   * left open overnight would file this morning under yesterday. `JournalView`
+   * calls it when the journal is shown and when the day turns. A page somebody
+   * opened for that day, or wrote in, is theirs and stays.
+   */
+  async freshPage(): Promise<void> {
+    const held = this.entry
+    if (!held || held.id !== this.#blankToday || held.id !== this.#untouched) return
+    if (phone.on || held.localDate === todayIso()) return
+    this.entry = null
+    this.selectedEntry = null
+    this.#untouched = null
+    this.#unstored = null
+    try {
+      await this.#openToday()
+    } catch (e) {
+      await handle(e)
+    }
+  }
+
+  /**
    * Today's page: the one already written, or an empty one that is held like
    * a page from a template (`#untouched`) and so reaches the vault only once
    * something is typed into it. Where today's page is not what is being
@@ -1939,9 +1963,13 @@ class AppState {
     )
     if (written) return await this.openEntry(written.id)
     const ticket = ++this.#opening
+    const from = this.selectedJournal
     const entry = await api.newEntry(journal.id)
-    // Something else was asked for meanwhile, or the vault was locked.
+    // Something else was asked for meanwhile, another journal among them, or
+    // the vault was locked.
     if (ticket !== this.#opening || this.screen !== 'main' || this.entry) return
+    if (this.selectedJournal !== from || this.showStarredOnly) return
+    this.#blankToday = entry.id
     this.#untouched = entry.id
     this.#unstored = entry.id
     this.#baseVersion = null

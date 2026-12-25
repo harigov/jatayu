@@ -726,8 +726,9 @@ photographs dropped onto the page.
 
 The app opens on the note changed last, as the journal opens on today's page.
 Today's page is not saved until something is written on it, so opening the
-journal leaves nothing behind. A call still being written up, or one that
-failed, is a row over the list until it is a note.
+journal leaves nothing behind, and one still empty at midnight gives way to the
+new day's. A call still being written up, or one that failed, is a row over the
+list until it is a note.
 
 Sharing the *editor* is the part that mattered. `RichText` is one component —
 the toolbar, the ProseMirror document, the media pipeline, and both of the

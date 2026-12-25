@@ -28,9 +28,27 @@ function day(year: number, month: number, date: number): string | null {
   return probe.getMonth() === month - 1 && probe.getDate() === date ? isoDate(probe) : null
 }
 
-/** The month a word begins, 1 to 12: "dec", "December", "sept". */
+/** Without its accents, as a word is compared. */
+const bare = (word: string) => word.normalize('NFD').replace(/\p{M}/gu, '')
+
+/** The month a word begins, 1 to 12: this place's own first ("Dez", "août",
+ *  none where it could be two, as "jui"), then "dec", "December", "sept". */
 function monthOf(word: string): number {
-  return word.length < 3 ? 0 : MONTHS.indexOf(word.slice(0, 3)) + 1
+  if (word.length < 3) return 0
+  const said = bare(word)
+  const begun = MONTHS.flatMap((_, i) => {
+    const at = new Date(2001, i, 1)
+    const names = [
+      dateFormat({ month: 'long' }).format(at),
+      // As it stands in a date, where some languages turn the ending.
+      ...dateFormat({ day: 'numeric', month: 'long' }).format(at).split(' '),
+      ...dateFormat({ day: 'numeric', month: 'short' }).format(at).split(' '),
+    ]
+    return names.some((n) => bare(n.toLowerCase().replace(/\./g, '')).startsWith(said))
+      ? [i + 1]
+      : []
+  })
+  return begun.length === 1 ? begun[0]! : MONTHS.indexOf(word.slice(0, 3)) + 1
 }
 
 /** With no year said, the next time that day comes round. */
@@ -58,19 +76,19 @@ export function dateFromWords(
   latest?: string | null,
 ): string | null {
   const said = plain(text)
-  const iso = ahead(said, today)
+  const iso = coming(said, today)
   if (!iso || !latest || iso <= latest) return iso
   if (/^(?:this )?(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*$/.test(said)) {
     const before = addDays(iso, -7)
     return before <= latest ? before : iso
   }
-  if (/\d{4}/.test(said) || !/^(?:[a-z]+ \d{1,2}|\d{1,2} [a-z]+|\d{1,2}[/ -]\d{1,2})$/.test(said)) {
-    return iso
-  }
-  const [, month, date] = iso.split('-').map(Number)
-  const year = Number(latest.slice(0, 4))
-  const here = day(year, month!, date!)
-  return (here && here <= latest ? here : day(year - 1, month!, date!)) ?? iso
+  const [year, month, date] = iso.split('-').map(Number)
+  // A year in two figures is this century's until that has yet to come.
+  if (/^\d{1,2}[/ -]\d{1,2}[/ -]\d{2}$/.test(said)) return day(year! - 100, month!, date!) ?? iso
+  if (!/^(?:\p{L}+ \d{1,2}|\d{1,2} \p{L}+|\d{1,2}[/ -]\d{1,2})$/u.test(said)) return iso
+  const last = Number(latest.slice(0, 4))
+  const here = day(last, month!, date!)
+  return (here && here <= latest ? here : day(last - 1, month!, date!)) ?? iso
 }
 
 function plain(text: string): string {
@@ -83,7 +101,7 @@ function plain(text: string): string {
     .trim()
 }
 
-function ahead(said: string, today: string): string | null {
+function coming(said: string, today: string): string | null {
   if (!said) return null
   if (said === 'yesterday') return addDays(today, -1)
   if (said === 'next week') return nextWeekday(today, 1)
@@ -112,7 +130,9 @@ function ahead(said: string, today: string): string | null {
   }
 
   // "dec 4", "4 dec", either with a year
-  const words = /^(?:([a-z]+) (\d{1,2})|(\d{1,2}) ([a-z]+))(?: (\d{4}))?$/.exec(said)
+  const words = /^(?:(\p{L}+) (\d{1,2})|(\d{1,2}) (?:de )?(\p{L}+))(?: (?:de )?(\d{4}))?$/u.exec(
+    said,
+  )
   if (words) {
     const month = monthOf(words[1] ?? words[4]!)
     const date = Number(words[2] ?? words[3])

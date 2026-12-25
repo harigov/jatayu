@@ -28,7 +28,7 @@
     newId,
     sideName,
   } from '../../lib/health/health'
-  import { dateFormat, formatInstantTime, plural } from '../../lib/format'
+  import { dateFormat, formatInstantTime, plural, toLocalInputValue } from '../../lib/format'
   import { phone } from '../../lib/phone/phone.svelte'
   import { addDays, isoDate, todayIso } from '../../lib/time'
   import type { BodyRegion, EntryKind, HealthEntry, Instrument, Side } from '../../lib/types'
@@ -534,7 +534,12 @@
             </label>
             <div class="form-row small">
               <span>When</span>
-              <DateTimeField label="When" placeholder="Just now" bind:value={medAt} />
+              <DateTimeField
+                label="When"
+                placeholder="Just now"
+                max={toLocalInputValue(new Date())}
+                bind:value={medAt}
+              />
             </div>
             <button class="btn btn-outline" disabled={!medMinutes || medMinutes <= 0 || savingMed}>
               Save session

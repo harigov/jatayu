@@ -23,6 +23,7 @@
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
   import { app } from '../../../lib/state.svelte'
   import { shownTab } from '../../../lib/ui/subtabs'
+  import { todayIso } from '../../../lib/time'
   import AreasPanel from '../parts/AreasPanel.svelte'
   import WhatMatters from '../parts/WhatMatters.svelte'
   import GrowthSettings from '../parts/GrowthSettings.svelte'
@@ -139,6 +140,7 @@
       <SettingRow label="Born" for="profile-born" hint="Used to work out your age.">
         <DateField
           id="profile-born"
+          max={todayIso()}
           value={draft.born ?? ''}
           onchange={(v: string) => {
             draft!.born = v || null
