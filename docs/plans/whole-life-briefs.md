@@ -163,4 +163,13 @@ switched off stay off, and the page's own drawings (the timeline, the weather) s
   read, and a second question reads what came back. A finding is kept only if the words it quotes
   are there letter for letter. It has been tried on a made-up service and on no real one.
 - *A brief asked for in another language is left as it was written.* The checks read English.
+- *One more line, "After those".* The first four or five are written out. The next few are
+  named in one line, a few words each, and the rest counted: the count alone was hiding things
+  they had to know. It says how many more there are, and not that they can wait, which the app
+  cannot know.
+- *A stranger's question is counted and not listed*, unless it gives a day or has some weight: one
+  from an address they have never written to, that is on no contact card and not where they work.
+  Somebody they do know who asks is on the list before the mail is read, too.
+- *Letters sent to many are read for one thing*, a last day in a sentence about something with
+  weight, from a sender they know. Nothing else in one is on the list.
 - *Setup asks four of the five questions* and leaves the length to the brief's own settings.

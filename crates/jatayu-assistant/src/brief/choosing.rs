@@ -18,13 +18,17 @@ use jatayu_core::brief::{
 use jatayu_core::routine::Weekday;
 use jatayu_core::text::one_line_ellipsized;
 use jiff::civil::{Date, Time, time};
-use jiff::{Span, Timestamp, Zoned};
+use jiff::{SignedDuration, Span, Timestamp, Zoned};
 use std::collections::HashMap;
 
 /// The most that needs them in one brief.
 const NEEDS: usize = 5;
+/// The most work among them on a day off.
+const WORK_WHEN_OFF: usize = 2;
 /// The most things that belong with one said beside it.
 const BESIDE: usize = 2;
+/// How late something of their own may be before it is let go.
+const LET_GO_DAYS: i64 = 7;
 /// How many days on end off are looked for, and how many days of the past a
 /// suggestion is remembered for.
 const LONGEST_OFF: i64 = 16;
@@ -59,6 +63,7 @@ pub(super) fn choose(
     let kept = calendar
         .then(|| Kept::on_the_calendar(vault, now.timestamp(), today, &zone, &own, &holds))
         .flatten();
+    let cards = if on("library") { vault.contacts().unwrap_or_default() } else { Vec::new() };
     let mut life = Life {
         vault,
         kind: spec.brief,
@@ -68,8 +73,11 @@ pub(super) fn choose(
         horizon: after(ahead, 3),
         zone,
         book: vault.brief_book().unwrap_or_default(),
-        cards: if on("library") { vault.contacts().unwrap_or_default() } else { Vec::new() },
+        workplaces: super::list::workplaces(&own, &cards),
+        cards,
+        first_name: d.first_name.clone(),
         own,
+        written: vault.mail_contacts().ok().filter(|book| book.backfilled),
         holds,
         kept,
         calendar,
@@ -106,7 +114,8 @@ pub(super) fn choose(
     if spec.covers(BriefSection::Mail) && !extras.mail_accounts.is_empty() {
         list.extend(from_mail(&life, extras));
     }
-    let list = one_an_issue(rank(&life, list));
+    // Ranked again once joined: a small task and the mail it is about weigh more together.
+    let list = rank(&life, one_an_issue(rank(&life, list)));
     let before = Before::read(&life);
 
     // Whoever they are about to see is waiting only if nothing has answered them since.
@@ -123,7 +132,6 @@ pub(super) fn choose(
     let coming = if suggests { coming(&life, &list) } else { Vec::new() };
     let most = if spec.length == BriefLength::Short { 3 } else { NEEDS };
     let (needs, rest) = needs(&life, d, list, back, most);
-    d.left_out = rest.iter().filter(|f| f.entry.kind != EntryKind::News).count() as u32;
     d.shape = if spec.covers(BriefSection::Schedule) || spec.covers(BriefSection::Week) {
         shape(&life, d)
     } else {
@@ -132,8 +140,12 @@ pub(super) fn choose(
     if suggests && d.day_kind != DayKind::Quiet {
         d.worth = worth(&life, d, spec, &needs, coming, &rest, &before);
     }
+    d.next = next(&life, d, spec.length, &rest, back);
+    let named = |f: &Found| d.next.iter().any(|e| e.key == f.entry.key) || said_in(&d.worth, f);
+    let left = rest.iter().filter(|(_, f)| f.entry.kind != EntryKind::News && !named(f));
+    d.left_out = left.count() as u32;
     d.needs = needs.into_iter().map(|f| f.entry).collect();
-    for (tag, entries) in [("n", &mut d.needs), ("w", &mut d.worth)] {
+    for (tag, entries) in [("n", &mut d.needs), ("a", &mut d.next), ("w", &mut d.worth)] {
         for (i, entry) in entries.iter_mut().enumerate() {
             entry.id = format!("{tag}{}", i + 1);
         }
@@ -151,27 +163,31 @@ pub(super) fn choose(
 fn tier(life: &Life, f: &Found) -> u8 {
     let days = f.on().map(|on| (on - life.ahead).get_days());
     let within = |n: i32| days.is_some_and(|d| d <= n);
-    let late = f.entry.by.is_some_and(|by| by < life.today);
+    let late = is_late(life, f);
+    let let_go = f.entry.by.is_some_and(|by| by < after(life.today, -LET_GO_DAYS));
+    // Somebody waits for it, or it cannot be undone. A stretch to do and a book to take
+    // back are due today as well, and come after.
+    let matters_most = f.weighty || f.firm || f.urgent;
+    let matters = matters_most || f.close || f.asked;
     match f.entry.kind {
+        _ if f.optional && !matters_most => 3,
         // Theirs to send, not hers: it matters by the day it holds something up.
         EntryKind::Nudge if within(2) => 1,
         EntryKind::Nudge if within(7) || f.close => 2,
         EntryKind::News if f.weighty && within(3) => 1,
-        EntryKind::News if within(2) => 2,
+        EntryKind::News if within(2) || f.close || f.weighty => 2,
         EntryKind::Nudge | EntryKind::News => 3,
         // A week's brief is where what slipped in the last one is picked up again.
-        _ if late
-            && life.kind == BriefKind::Weekly
-            && f.entry.by >= Some(after(life.today, -7)) =>
-        {
-            2
-        }
+        _ if let_go && !(f.firm && f.weighty) => 3,
+        _ if late && life.kind == BriefKind::Weekly => 2 - u8::from(f.weighty),
         _ if late && !(f.firm || f.urgent || f.weighty) => 3,
-        _ if within(0) && !late => 0,
+        _ if within(0) && !late && matters => 0,
         _ if f.weighty && within(3) => 0,
         _ if (f.firm || f.urgent) && within(1) => 0,
+        _ if within(0) && !late => 1,
         _ if f.weighty && within(7) => 1,
-        _ if f.close && f.asked => 1,
+        // A child's teacher, the clinic: with no day to it, it is still first.
+        _ if f.asked && (f.close || f.weighty) => 1,
         _ if f.urgent && within(3) => 1,
         _ if within(3) && f.firm => 1,
         _ if within(7) => 2,
@@ -180,17 +196,41 @@ fn tier(life: &Life, f: &Found) -> u8 {
     }
 }
 
+/// Whether its time has gone by: its day, or the hour of today it was wanted at.
+fn is_late(life: &Life, f: &Found) -> bool {
+    let gone = |by: Date| {
+        by == life.today
+            && f.entry.by_time.is_some_and(|t| {
+                by.to_datetime(t)
+                    .to_zoned(life.zone.clone())
+                    .is_ok_and(|at| at.timestamp() < life.now)
+            })
+    };
+    f.entry.by.is_some_and(|by| by < life.today || gone(by))
+}
+
 fn rank(life: &Life, mut list: Vec<Found>) -> Vec<(u8, Found)> {
+    // Somebody who waits with no day given is waiting now.
+    let soon = after(life.ahead, 2);
+    let weekly = life.kind == BriefKind::Weekly;
     list.sort_by_key(|f| {
-        let on = f.on().unwrap_or(Date::MAX);
-        (tier(life, f), on.max(life.today), !f.close, !f.weighty, !f.urgent, f.since)
+        let on = match (f.entry.by, f.about) {
+            (Some(by), _) => by,
+            (None, about) if f.asked => about.map_or(soon, |day| day.min(soon)),
+            (None, about) => about.unwrap_or(Date::MAX),
+        };
+        // A week is told by what weighs most in it, and a day by what comes first.
+        let light = weekly && !f.weighty;
+        // What can still be on time comes before what is late already.
+        let day = (on.max(life.today), is_late(life, f));
+        (tier(life, f), light, day, !f.close, !f.weighty, !f.urgent, f.since)
     });
     list.into_iter().map(|f| (tier(life, &f), f)).collect()
 }
 
 /// The list with one entry an issue: the same conversation, and what plainly belongs
 /// with it, are facts of the first one of them.
-fn one_an_issue(ranked: Vec<(u8, Found)>) -> Vec<(u8, Found)> {
+fn one_an_issue(ranked: Vec<(u8, Found)>) -> Vec<Found> {
     let mut held: HashMap<String, usize> = HashMap::new();
     for (_, f) in &ranked {
         for word in &f.words {
@@ -199,16 +239,25 @@ fn one_an_issue(ranked: Vec<(u8, Found)>) -> Vec<(u8, Found)> {
     }
     // A word that is on half the list says nothing about any of it.
     let telling = |word: &&String| held.get(*word).is_some_and(|n| *n <= 4);
-    let mut out: Vec<(u8, Found, usize)> = Vec::new();
-    for (tier, f) in ranked {
+    let mut out: Vec<(Found, usize)> = Vec::new();
+    for (_, f) in ranked {
         let same = |o: &Found| {
             let thread = f.entry.thread_id.is_some() && f.entry.thread_id == o.entry.thread_id;
             let shared = f.words.intersection(&o.words).filter(telling).count();
             let who = !f.entry.who.is_empty() && f.entry.who == o.entry.who;
-            thread || shared >= 3 || (shared >= 2 && who)
+            // Two people who each wrote are two things to answer, whatever words they share.
+            if !thread && !who && f.entry.kind != EntryKind::Task && o.entry.kind != EntryKind::Task
+            {
+                return false;
+            }
+            thread
+                || shared >= 3
+                || (who && shared >= 2)
+                || answers(&f.entry, &o.entry)
+                || answers(&o.entry, &f.entry)
         };
-        match out.iter_mut().find(|(_, o, beside)| *beside < BESIDE && same(o)) {
-            Some((_, o, beside)) => {
+        match out.iter_mut().find(|(o, beside)| *beside < BESIDE && same(o)) {
+            Some((o, beside)) => {
                 *beside += 1;
                 let thread = f.entry.thread_id == o.entry.thread_id && f.entry.thread_id.is_some();
                 o.entry.facts.push(format!("The same matter: {}", f.entry.title));
@@ -220,7 +269,13 @@ fn one_an_issue(ranked: Vec<(u8, Found)>) -> Vec<(u8, Found)> {
                         .filter(|line| !(thread && line.starts_with("Part of")))
                         .cloned(),
                 );
-                if f.entry.by < o.entry.by && f.entry.by.is_some() || o.entry.by.is_none() {
+                // A day of its own is not the day of a thing it only has words in common
+                // with.
+                let theirs = thread || f.entry.kind == o.entry.kind || {
+                    answers(&f.entry, &o.entry) || answers(&o.entry, &f.entry)
+                };
+                let sooner = f.entry.by.is_some_and(|by| o.entry.by.is_none_or(|on| by < on));
+                if sooner && theirs {
                     o.entry.by = f.entry.by;
                     o.entry.by_time = f.entry.by_time;
                 }
@@ -229,38 +284,111 @@ fn one_an_issue(ranked: Vec<(u8, Found)>) -> Vec<(u8, Found)> {
                 if o.entry.quote.is_empty() {
                     o.entry.quote = f.entry.quote.clone();
                 }
-                o.words.extend(f.words);
+                // Its words stay its own: what belongs with what belongs with it may have
+                // nothing to do with it.
+                o.weighty |= f.weighty;
+                o.close |= f.close;
+                o.firm |= f.firm;
+                o.asked |= f.asked;
+                // What is on their own list as well is no longer up to somebody else.
+                let own = [f.entry.kind, o.entry.kind].contains(&EntryKind::Task);
+                o.optional = !own && (o.optional || f.optional);
+                o.work = o.work.or(f.work);
             }
-            None => out.push((tier, f, 0)),
+            None => out.push((f, 0)),
         }
     }
-    out.into_iter().map(|(tier, f, _)| (tier, f)).collect()
+    out.into_iter().map(|(f, _)| f).collect()
+}
+
+/// Whether `task` is to give `reply` its answer: "Answer Ms Odum" on their list, and the
+/// mail from her that waits.
+fn answers(task: &BriefEntry, reply: &BriefEntry) -> bool {
+    if (task.kind, reply.kind) != (EntryKind::Task, EntryKind::Reply)
+        || !words::is_an_answer(&task.title)
+    {
+        return false;
+    }
+    let title: Vec<&str> = task.title.split(|c: char| !c.is_alphanumeric()).collect();
+    let named = |name: &str| name.chars().count() >= 3 && title.contains(&name);
+    !reply.who.is_empty() && (task.who == reply.who || reply.who.split_whitespace().any(named))
 }
 
 /// The few that need them, and the rest. Work that can wait has no place on a day off,
-/// and a quiet day has only what cannot be left.
+/// where what is their own comes first, and a quiet day has only what cannot be left.
 fn needs(
     life: &Life,
     d: &BriefDigest,
-    list: Vec<(u8, Found)>,
+    mut list: Vec<(u8, Found)>,
     back: Date,
     most: usize,
-) -> (Vec<Found>, Vec<Found>) {
+) -> (Vec<Found>, Vec<(u8, Found)>) {
+    let off = d.day_kind == DayKind::Off && life.kind != BriefKind::Weekly;
+    if off {
+        list.sort_by_key(|(_, f)| (f.work == Some(true), f.work == Some(true) && !f.weighty));
+    }
     let mut rest = Vec::new();
-    let mut out = Vec::new();
+    let mut out: Vec<Found> = Vec::new();
     for (tier, f) in list {
         let due_by = |day: Date| f.entry.by.is_some_and(|by| by <= day);
+        let work = |f: &Found| f.work == Some(true);
+        let room = !off || !work(&f) || out.iter().filter(|o| work(o)).count() < WORK_WHEN_OFF;
         let fits = match d.day_kind {
             // The week is seen from its first day, whatever that day is.
             _ if life.kind == BriefKind::Weekly => tier <= 2,
             DayKind::Working => tier <= 2,
-            DayKind::Off if f.work == Some(true) => tier == 0 || (tier == 1 && due_by(back)),
+            // Nobody is reminded of work on a day off.
+            DayKind::Off if work(&f) && f.entry.kind == EntryKind::Nudge => false,
+            // Work that was to be done by now is not done on a day off.
+            DayKind::Off if work(&f) => {
+                (f.weighty || !is_late(life, &f)) && (tier == 0 || (tier == 1 && due_by(back)))
+            }
             DayKind::Off => tier <= 1 || (tier == 2 && due_by(after(back, 2))),
-            DayKind::Quiet => due_by(life.ahead) && tier == 0,
+            // What was let go by already can go by one day more.
+            DayKind::Quiet => due_by(life.ahead) && tier == 0 && !is_late(life, &f),
         };
-        if fits && out.len() < most { out.push(f) } else { rest.push(f) }
+        if fits && room && out.len() < most { out.push(f) } else { rest.push((tier, f)) }
     }
+    rest.sort_by_key(|(tier, _)| *tier);
     (out, rest)
+}
+
+/// What comes right after those, which the app names in one line: five things are read
+/// and ten are not, but the sixth is no secret.
+fn next(
+    life: &Life,
+    d: &BriefDigest,
+    length: BriefLength,
+    rest: &[(u8, Found)],
+    back: Date,
+) -> Vec<BriefEntry> {
+    let most = match (d.day_kind, length) {
+        (DayKind::Quiet, _) => 0,
+        (_, BriefLength::Short) => 2,
+        (_, BriefLength::Standard) => 4,
+        (_, BriefLength::Long) => 6,
+    };
+    let off = d.day_kind == DayKind::Off && life.kind != BriefKind::Weekly;
+    // Of their work, on a day off, only what is wanted as soon as they are back.
+    let waits = |tier: u8, f: &Found| {
+        off && f.work == Some(true) && !(tier == 0 && f.entry.by.is_some_and(|by| by <= back))
+    };
+    rest.iter()
+        .filter(|(tier, f)| *tier <= 2 && !waits(*tier, f))
+        .filter(|(_, f)| !said_in(&d.worth, f))
+        .take(most)
+        .map(|(_, f)| f.entry.clone())
+        .collect()
+}
+
+/// Whether one of `entries` already says `f`.
+fn said_in(entries: &[BriefEntry], f: &Found) -> bool {
+    entries.iter().any(|e| {
+        e.key == f.entry.key
+            || e.task_id.is_some() && e.task_id == f.entry.task_id
+            || e.title.contains(&f.entry.title)
+            || e.facts.iter().any(|fact| fact.contains(&f.entry.title))
+    })
 }
 
 // ---- what is worth doing ----------------------------------------------------
@@ -313,7 +441,7 @@ fn worth(
     spec: &BriefSpec,
     needs: &[Found],
     coming: Vec<Coming>,
-    rest: &[Found],
+    rest: &[(u8, Found)],
     before: &Before,
 ) -> Vec<BriefEntry> {
     let off = d.day_kind == DayKind::Off;
@@ -362,16 +490,18 @@ fn worth(
     }
     out.truncate(most);
     if errands > 0 && out.len() < most {
-        out.extend(small_things(rest));
+        out.extend(small_things(rest, &out));
     }
     out
 }
 
 /// Two small things of their own that are late or soon due, to do in one go.
-fn small_things(rest: &[Found]) -> Option<BriefEntry> {
+fn small_things(rest: &[(u8, Found)], said: &[BriefEntry]) -> Option<BriefEntry> {
     const SMALL_CHARS: usize = 60;
     let small: Vec<&Found> = rest
         .iter()
+        .map(|(_, f)| f)
+        .filter(|f| !said_in(said, f))
         .filter(|f| f.entry.kind == EntryKind::Task && f.work == Some(false))
         .filter(|f| f.entry.title.chars().count() <= SMALL_CHARS)
         .take(2)
@@ -388,6 +518,9 @@ fn small_things(rest: &[Found]) -> Option<BriefEntry> {
     entry.facts = small.iter().flat_map(|f| f.entry.facts.iter().cloned()).collect();
     Some(entry)
 }
+
+/// The least time to offer for a call: nobody rings with an eye on the clock.
+const A_CALL: SignedDuration = SignedDuration::from_mins(75);
 
 /// The first stretch of free time worth calling somebody in: an evening, or half of a
 /// day off. The evenings they keep are not offered.
@@ -407,18 +540,35 @@ fn opening(life: &Life, d: &BriefDigest) -> Option<String> {
             ],
             DayKind::Working => &[("evening", time(18, 30, 0, 0), time(20, 30, 0, 0))],
         };
-        let events = &life.day(day).events;
+        let on_it = life.day(day);
+        let events = || on_it.events.iter().filter(|e| !e.all_day && e.busy);
         for (name, from, until) in halves {
             let kept = *name == "evening" && life.book.rules.evenings.contains(&Weekday::of(day));
             let at =
                 |t: Time| Some(day.to_datetime(t).to_zoned(life.zone.clone()).ok()?.timestamp());
             let (Some(start), Some(end)) = (at(*from), at(*until)) else { continue };
-            let taken = |a: Timestamp, b: Timestamp| a < end && b > start;
-            let free = start > life.now
-                && !events.iter().any(|e| !e.all_day && e.busy && taken(e.start, e.end))
-                && !life.holds.iter().any(|h| taken(h.start, h.end));
-            if free && !kept {
-                return Some(format!("{} {name}", day.strftime("%A")));
+            if kept || start <= life.now {
+                continue;
+            }
+            let taken: Vec<(Timestamp, Timestamp)> = events()
+                .map(|e| (e.start, e.end))
+                .chain(on_it.blocks.iter().map(|b| (b.start, b.end)))
+                .chain(life.holds.iter().map(|h| (h.start, h.end)))
+                .filter(|(a, b)| *a < end && *b > start)
+                .collect();
+            let day_name = day.strftime("%A");
+            let clock = |t: Timestamp| time_words(t.to_zoned(life.zone.clone()).time());
+            let long_enough = |a: Timestamp, b: Timestamp| b.duration_since(a) >= A_CALL;
+            // All of it, or what is left of it before the first thing or after the last.
+            match (taken.iter().map(|t| t.0).min(), taken.iter().map(|t| t.1).max()) {
+                (Some(first), _) if long_enough(start, first) => {
+                    return Some(format!("{day_name} {name}, until {},", clock(first)));
+                }
+                (_, Some(last)) if long_enough(last, end) => {
+                    return Some(format!("{day_name} {name}, from {},", clock(last)));
+                }
+                (None, None) => return Some(format!("{day_name} {name}")),
+                _ => {}
             }
         }
         day = after(day, 1);
@@ -428,8 +578,11 @@ fn opening(life: &Life, d: &BriefDigest) -> Option<String> {
 
 // ---- the shape of the day ---------------------------------------------------
 
-/// The most events of a day that are named one by one.
+/// The most events of a day that are named one by one, and of a day of the week ahead.
 const NAMED: usize = 6;
+const NAMED_IN_A_WEEK: usize = 4;
+/// The most stretches they set aside that are named in a day.
+const BLOCKS_NAMED: usize = 2;
 
 /// The day, or each of the days, that the brief is about: what is fixed, what is
 /// theirs to leave by, what clashes, and how open the rest is.
@@ -472,6 +625,7 @@ fn event_said(life: &Life, e: &BriefEvent) -> String {
     }
     if let [one] = e.guests.as_slice()
         && !e.title.contains(one.split(' ').next().unwrap_or_default())
+        && !e.title.contains(" with ")
     {
         line.push_str(&format!(", with {one}"));
     }
@@ -511,12 +665,21 @@ fn one_day(life: &Life, d: &BriefDigest, day: Date, many: bool) -> Vec<BriefShap
         if when.is_empty() { line.to_string() } else { format!("{when}: {line}") }
     };
     let mut out = Vec::new();
+    let clock = |t: Timestamp| time_words(t.to_zoned(life.zone.clone()).time());
+    let begins = day.to_zoned(life.zone.clone()).map(|z| z.timestamp()).unwrap_or_default();
+    // What ran into it from the night before was said the day before, except to whoever
+    // is still at it; and what is over is over.
+    let told = |e: &BriefEvent| {
+        let over = day == life.today && e.end <= life.now;
+        let from_before = e.start < begins && !(life.kind == BriefKind::Morning && !many);
+        e.all_day || !(over || from_before)
+    };
     let (all_day, timed): (Vec<BriefEvent>, Vec<BriefEvent>) =
-        read.events.iter().cloned().partition(|e| e.all_day);
+        read.events.iter().filter(|e| told(e)).cloned().partition(|e| e.all_day);
     let quiet = |e: &BriefEvent| kind == DayKind::Quiet && words::is_hard(&e.title);
 
     // What their own notes say of the day, and when to leave.
-    for h in life.holds.iter().filter(|h| h.day == day) {
+    for h in life.holds.iter().filter(|h| h.day == day && h.start > life.now) {
         let at = time_words(h.start.to_zoned(life.zone.clone()).time());
         let on_the_calendar = timed.iter().any(|e| e.start == h.start);
         let (fact, plain) = match (h.leave, h.quiet) {
@@ -541,31 +704,57 @@ fn one_day(life: &Life, d: &BriefDigest, day: Date, many: bool) -> Vec<BriefShap
     let routine = |e: &&BriefEvent| is_routine(life, e);
     let (usual, own): (Vec<&BriefEvent>, Vec<&BriefEvent>) =
         timed.iter().filter(|e| e.busy).partition(|e| routine(e) && !e.clash);
+    let weekly = many && life.kind == BriefKind::Weekly;
+    let (mut own, more) = most_telling(own, if weekly { NAMED_IN_A_WEEK } else { NAMED });
+    // One or two of the usual are told in their place in the day, and more are counted. A
+    // week is told by what is out of the ordinary in it.
+    let quietly = weekly && kind == DayKind::Working;
+    let few = usual.len() <= 2 && !quietly;
+    if few {
+        own.extend(usual.iter().copied());
+        own.sort_by_key(|e| (e.start, e.end));
+    }
     let mut said: Vec<String> = all_day
         .iter()
         .filter(|e| !words::is_holidays(&e.calendar) || life.keeps(&e.title))
         .take(2)
         .map(|e| if quiet(e) { "an appointment".into() } else { format!("{} (all day)", e.title) })
         .collect();
-    said.extend(own.iter().take(NAMED).map(|e| {
-        if quiet(e) {
-            let clock = |t: Timestamp| time_words(t.to_zoned(life.zone.clone()).time());
-            format!("{} to {}, an appointment", clock(e.start), clock(e.end))
-        } else {
-            event_said(life, e)
-        }
-    }));
-    let mut usual_said = match usual.len() {
-        0 => String::new(),
-        1 | 2 => usual.iter().map(|e| event_said(life, e)).collect::<Vec<_>>().join("; "),
-        n => format!("{n} usual meetings"),
-    };
-    // A week is told by what is out of the ordinary in it.
-    if many && life.kind == BriefKind::Weekly {
-        usual_said.clear();
+    let mut hours: Vec<(Timestamp, String)> = own
+        .iter()
+        .map(|e| {
+            let line = if quiet(e) {
+                format!("{} to {}, an appointment", clock(e.start), clock(e.end))
+            } else if e.start < begins {
+                format!("until {}, {}", clock(e.end), e.title.trim())
+            } else {
+                event_said(life, e)
+            };
+            (e.start, line)
+        })
+        .collect();
+    // What they keep for themselves: the run, the hour for the paperwork.
+    if !weekly && kind != DayKind::Quiet {
+        let kept = read.blocks.iter().filter(|b| b.start >= begins && b.end > life.now);
+        hours.extend(kept.take(BLOCKS_NAMED).map(|b| {
+            let line = format!(
+                "{} to {} is set aside for {}",
+                clock(b.start),
+                clock(b.end),
+                b.title.trim()
+            );
+            (b.start, line)
+        }));
+        hours.sort_by_key(|(start, _)| *start);
     }
-    if !usual_said.is_empty() {
-        said.push(usual_said);
+    said.extend(hours.into_iter().map(|(_, line)| line));
+    if more > 0 {
+        said.push(format!("and {more} more"));
+    }
+    if quietly && said.is_empty() && !usual.is_empty() {
+        said.push("only the usual".to_string());
+    } else if !few && !quietly {
+        said.push(format!("{} usual meetings", usual.len()));
     }
     let open = timed.iter().all(|e| !e.busy) && !life.holds.iter().any(|h| h.day == day);
     let line = match (said.is_empty(), open, kind) {
@@ -587,17 +776,22 @@ fn one_day(life: &Life, d: &BriefDigest, day: Date, many: bool) -> Vec<BriefShap
         out.push(BriefShape { day: Some(day), fact: head(&clash), plain, must: true });
     }
     if let Some(weather) = weather_on(life, d, day, kind) {
-        let plain = if many {
-            format!("{name}: {weather}.")
-        } else {
-            format!("{}.", upper_first(&weather))
-        };
-        out.push(BriefShape {
-            day: Some(day),
-            fact: head(&format!("the weather: {weather}")),
-            plain,
-            must: false,
-        });
+        let plain = format!("{}.", upper_first(&weather));
+        let fact = head(&format!("the weather: {weather}"));
+        // In a list of days, beside what is on that day.
+        match out.iter_mut().find(|s| many && !s.must) {
+            Some(line) => {
+                line.plain.push_str(&format!(" {plain}"));
+                line.fact.push_str(&format!("; the weather: {weather}"));
+            }
+            None if many => out.push(BriefShape {
+                day: Some(day),
+                fact,
+                plain: format!("**{name}.** {plain}"),
+                must: false,
+            }),
+            None => out.push(BriefShape { day: Some(day), fact, plain, must: false }),
+        }
     }
     out
 }
@@ -609,7 +803,26 @@ fn upper_first(text: &str) -> String {
 
 /// Whether an event is one of a series, with nobody new on it: standup, not the board.
 fn is_routine(life: &Life, e: &BriefEvent) -> bool {
-    life.vault.event(e.id).is_ok_and(|event| event.series.is_some()) && !words::is_weighty(&e.title)
+    let of_a_series = || life.vault.event(e.id).is_ok_and(|event| event.series.is_some());
+    (words::is_usual(&e.title) || of_a_series()) && !words::is_weighty(&e.title)
+}
+
+/// The `most` events that say most of a day, in their order, and how many more there
+/// are: what clashes, what is their own and what cannot be missed before the longest.
+fn most_telling(events: Vec<&BriefEvent>, most: usize) -> (Vec<&BriefEvent>, usize) {
+    let more = events.len().saturating_sub(most);
+    if more == 0 {
+        return (events, 0);
+    }
+    let mut order: Vec<usize> = (0..events.len()).collect();
+    order.sort_by_key(|&i| {
+        let e = events[i];
+        let telling = e.clash || words::is_weighty(&e.title) || words::is_life(&e.title);
+        (!telling, std::cmp::Reverse(e.end.as_second() - e.start.as_second()))
+    });
+    order.truncate(most);
+    order.sort_unstable();
+    (order.into_iter().map(|i| events[i]).collect(), more)
 }
 
 /// The forecast for `day` in a few words, when it changes something: rain, snow, wind,
@@ -652,7 +865,7 @@ fn extra_sections(d: &BriefDigest, spec: &BriefSpec, last: Option<&Brief>) -> Ve
             !d.done.is_empty() || !d.met.is_empty() || !d.meeting_notes.is_empty()
         }
         Review => !d.done.is_empty() || !d.slipped.is_empty(),
-        Goals => !d.goals.is_empty() || !d.goal_progress.is_empty() || !d.active_goals.is_empty(),
+        Goals => !d.goals.is_empty() || !d.goal_progress.is_empty(),
         Tidbit => !d.active_goals.is_empty(),
         Reading => !d.stories.is_empty(),
         Growth => d.growth.is_some(),

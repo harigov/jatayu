@@ -66,6 +66,7 @@ mod parse;
 mod prompt;
 mod upkeep;
 mod words;
+use build::blocks_on;
 pub(crate) use build::events_on;
 pub use build::{
     Extras, digest, free_stretches, newest, own_addresses, podcast_digest, weather_from,

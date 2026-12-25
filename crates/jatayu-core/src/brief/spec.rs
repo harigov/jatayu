@@ -637,7 +637,8 @@ impl Brief {
     /// Whether what it says is needed, or worth doing, came from mail.
     pub fn draws_on_mail(&self) -> bool {
         let d = &self.digest;
-        !d.mail.is_empty() || d.needs.iter().chain(&d.worth).any(|e| e.thread_id.is_some())
+        let said = d.needs.iter().chain(&d.next).chain(&d.worth);
+        !d.mail.is_empty() || said.into_iter().any(|e| e.thread_id.is_some())
     }
 }
 
@@ -759,7 +760,10 @@ pub struct BriefDigest {
     /// Renewals and refills, from Money and Health: said by the app itself, and never
     /// shown to a model.
     pub upkeep: Vec<BriefEntry>,
-    /// How much more is on their list than [`BriefDigest::needs`] says.
+    /// What comes right after those, which the app names in one line.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<BriefEntry>,
+    /// How much more is on their list than the brief says.
     pub left_out: u32,
     /// The shape of the day, or of each day the brief is about. Read by the model and
     /// not kept: the page draws the events themselves.

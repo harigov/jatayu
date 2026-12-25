@@ -8,13 +8,14 @@ use super::holds::{Kept, OwnHold};
 use super::{Extras, MailWaiting, words};
 use jatayu_core::Vault;
 use jatayu_core::brief::{
-    BriefBook, BriefEntry, BriefEvent, BriefKind, BriefThread, DayKind, EntryKind,
+    BriefBlock, BriefBook, BriefEntry, BriefEvent, BriefKind, BriefThread, DayKind, EntryKind,
 };
 use jatayu_core::id::{AccountId, CalendarId, MailMessageId, ThreadId};
 use jatayu_core::keepintouch::{self, NameMatch};
 use jatayu_core::library::Item;
-use jatayu_core::mail::{MailboxRole, times};
+use jatayu_core::mail::{Address, ContactBook, MailboxRole, times};
 use jatayu_core::meeting::brief::{is_public_provider, registrable_domain};
+use jatayu_core::purpose::Purpose;
 use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::mail::ThreadFilter;
 use jatayu_core::store::tasks::{BlockQuery, TaskQuery};
@@ -35,6 +36,14 @@ const NOTE_CHARS: usize = 240;
 const WAITING_ON_YOU: usize = 40;
 const WAITING_ON_THEM: usize = 15;
 const NEWS: usize = 12;
+/// How long ago something sent to many may have come and still be read for a day it
+/// gives, and how many of each sort are opened.
+const NOTICE_DAYS: i64 = 14;
+const NOTICES_READ: usize = 40;
+/// How much of such a day's sentence is a title.
+const NOTICE_CHARS: usize = 110;
+/// Before the fact that a time asked for is taken, which the app's own words say too.
+pub(super) const CLASH: &str = "Clash: ";
 /// How late a task may be and still be on the list: past this it has been let go.
 const LATE_DAYS: i64 = 45;
 /// The most threads read per account in looking for a later word.
@@ -55,22 +64,61 @@ pub(super) struct Life<'a> {
     pub zone: TimeZone,
     pub book: BriefBook,
     pub cards: Vec<Item>,
+    pub first_name: String,
     /// The person's own addresses.
     pub own: HashSet<String>,
+    /// Whom they have written to, once that has been counted.
+    pub written: Option<ContactBook>,
     pub holds: Vec<OwnHold>,
     pub kept: Option<Kept>,
     /// Whether there is a calendar to read, and it is not switched off.
     pub calendar: bool,
     /// The calendars that are somebody else's to keep: holidays, a school's.
     pub feeds: HashMap<CalendarId, String>,
+    /// The domains of where they work, from the addresses they have there.
+    pub workplaces: Vec<String>,
     /// The days asked about so far.
     pub days: RefCell<HashMap<Date, Rc<OneDay>>>,
+}
+
+/// The domain of an address.
+fn domain(address: &str) -> String {
+    registrable_domain(address.rsplit('@').next().unwrap_or_default())
+}
+
+/// The domains of their own addresses that are an organisation's. One where it is
+/// mostly their family and friends who have addresses is a provider this app does not
+/// know, or the family's own.
+pub(super) fn workplaces(own: &HashSet<String>, cards: &[Item]) -> Vec<String> {
+    let there = |card: &Item, place: &str| {
+        card.facts.get(keepintouch::FACT_EMAIL).is_some_and(|field| {
+            field
+                .split(|c: char| c.is_whitespace() || matches!(c, ',' | ';'))
+                .any(|a| a.contains('@') && domain(a) == place)
+        })
+    };
+    let near = |card: &&Item| {
+        card.facts.get("relationship").is_some_and(|r| words::is_life(r) && !words::is_work(r))
+    };
+    let mut places: Vec<String> = own.iter().map(|a| domain(a)).collect();
+    places.sort_unstable();
+    places.dedup();
+    places.retain(|place| {
+        let people: Vec<&Item> = cards.iter().filter(|c| there(c, place)).collect();
+        let theirs = people.iter().copied().filter(|c| near(&c)).count();
+        !place.is_empty()
+            && !is_public_provider(place)
+            && (theirs < 2 || theirs * 2 <= people.len())
+    });
+    places
 }
 
 /// A day: what is on it, and what kind of day that makes it.
 pub(super) struct OneDay {
     pub kind: DayKind,
     pub events: Vec<BriefEvent>,
+    /// The time they set aside for something of their own.
+    pub blocks: Vec<BriefBlock>,
 }
 
 /// The calendars somebody else keeps, with their names: a school's, a team's, the
@@ -95,6 +143,14 @@ pub(super) fn kept_by_others(vault: &Vault, today: Date) -> HashMap<CalendarId, 
 }
 
 impl Life<'_> {
+    /// Whether `address` is somebody they have to do with: a stranger's question is no
+    /// debt of theirs.
+    fn knows(&self, address: &str, card: Option<&Item>) -> bool {
+        card.is_some()
+            || self.workplaces.contains(&domain(address))
+            || self.written.as_ref().is_none_or(|book| book.has_sent_to(address))
+    }
+
     /// `day`, read once.
     pub fn day(&self, day: Date) -> Rc<OneDay> {
         if let Some(known) = self.days.borrow().get(&day) {
@@ -105,7 +161,8 @@ impl Life<'_> {
         } else {
             Vec::new()
         };
-        let read = Rc::new(OneDay { kind: self.kind_of(day, &events), events });
+        let blocks = if self.calendar { super::blocks_on(self.vault, day) } else { Vec::new() };
+        let read = Rc::new(OneDay { kind: self.kind_of(day, &events), events, blocks });
         self.days.borrow_mut().insert(day, read.clone());
         read
     }
@@ -130,6 +187,49 @@ impl Life<'_> {
         let title = format!(" {} ", keepintouch::fold(title));
         let named = |f: &String| title.contains(&format!(" {} ", keepintouch::fold(f)));
         self.book.rules.festivals.iter().any(named)
+    }
+
+    /// Whether an area of theirs is work: it is called that, or it has the name of
+    /// where they have an address.
+    fn is_workplace(&self, area: &str) -> bool {
+        const TELLING: usize = 4;
+        let name: String =
+            keepintouch::fold(area).chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let same = |place: &String| {
+            let place = place.split('.').next().unwrap_or_default();
+            place.starts_with(&name) || name.starts_with(place)
+        };
+        words::is_work(area) || (name.len() >= TELLING && self.workplaces.iter().any(same))
+    }
+
+    /// What a task is part of, as the digest says it, and whether that is work.
+    fn part_of(&self, t: &Task) -> (String, Option<bool>) {
+        let project = t.project_id.and_then(|id| self.vault.project(id).ok());
+        let purpose = t.purpose.or(project.as_ref().and_then(|p| p.purpose));
+        let mut label = super::build::purpose_label(self.vault, purpose);
+        let area = match purpose {
+            Some(Purpose::Area { id }) => self.vault.area(id).ok(),
+            Some(Purpose::Goal { id }) => {
+                self.vault.goal(id).and_then(|g| self.vault.area(g.area_id)).ok()
+            }
+            None => None,
+        }
+        .map(|a| a.name);
+        if let Some(project) = &project {
+            label = match &area {
+                Some(area) => format!("{} ({area})", project.name.trim()),
+                None => project.name.trim().to_string(),
+            };
+        }
+        let said = area.as_ref().unwrap_or(&label);
+        let work = if self.is_workplace(said) {
+            Some(true)
+        } else if words::is_life(said) {
+            Some(false)
+        } else {
+            None
+        };
+        (label, work)
     }
 
     pub fn day_of(&self, at: Timestamp) -> Date {
@@ -182,6 +282,8 @@ pub(super) struct Found {
     pub urgent: bool,
     /// Somebody asked for something, in so many words.
     pub asked: bool,
+    /// Whoever asks says that no answer is needed, or is nobody they have ever written to.
+    pub optional: bool,
     /// The day it is about, where it has no deadline.
     pub about: Option<Date>,
     pub since: Option<Timestamp>,
@@ -227,6 +329,8 @@ struct Read {
     by: Option<(Date, Option<Time>)>,
     about: Option<Date>,
     asked: bool,
+    /// It was sent to somebody else, and names them nowhere.
+    copied: bool,
     whole: String,
 }
 
@@ -237,6 +341,11 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
         extras.follow_ups.iter().filter(move |t| t.waiting == which).take(most)
     };
     let news = unread(life.vault, &extras.mail_accounts, &extras.follow_ups);
+    let mut out = notices(life, extras);
+    // One with a day in it is not told again as news.
+    let told: HashSet<ThreadId> = out.iter().filter_map(|f| f.entry.thread_id).collect();
+    let news: Vec<BriefThread> =
+        news.into_iter().filter(|t| !told.contains(&t.thread_id)).collect();
     let threads: Vec<&BriefThread> = waiting(MailWaiting::OnYou, WAITING_ON_YOU)
         .chain(waiting(MailWaiting::OnThem, WAITING_ON_THEM))
         .chain(news.iter())
@@ -251,7 +360,6 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
         .into_iter()
         .map(|a| (a.id, a.address.to_lowercase()))
         .collect();
-    let mut out = Vec::new();
     for t in threads {
         let Some(read) = read(life, t) else { continue };
         if later_word(&recent, t, &read.from, &life.own) {
@@ -264,8 +372,13 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
             .unwrap_or_default();
         let subject = subject_of(&t.subject);
         let who = t.with.trim().to_string();
+        // Asked of somebody else, and only shown to them.
+        let copied = read.copied;
+        // Somebody they know who asks waits for them, whether or not it was read yet.
+        let known = life.knows(&read.from, card);
+        let waits = t.waiting == MailWaiting::OnYou || t.waiting == MailWaiting::Unread && known;
         let (kind, title) = match t.waiting {
-            MailWaiting::OnYou if read.asked => {
+            MailWaiting::OnYou | MailWaiting::Unread if waits && read.asked && !copied => {
                 (EntryKind::Reply, format!("Answer {who}: {subject}"))
             }
             MailWaiting::OnThem => (EntryKind::Nudge, format!("{who} has not answered: {subject}")),
@@ -280,6 +393,7 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
         entry.facts.push(match kind {
             EntryKind::Reply => format!("{who} waits for an answer from them."),
             EntryKind::Nudge => format!("They wrote to {who} and wait for an answer."),
+            _ if copied => format!("{who} wrote to somebody else, and copied them in."),
             _ => format!("{who} wrote. Nothing is asked."),
         });
         if !relationship.is_empty() {
@@ -303,15 +417,18 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
                     .into_iter()
                     .map(|line| format!("On their calendar: {line}")),
             );
+            entry.facts.extend(kept.clash(&read.whole, t.since).map(|c| format!("{CLASH}{c}")));
         }
         let text = format!("{subject} {}", read.quote);
         out.push(Found {
-            work: mail_is_work(&relationship, &read, accounts.get(&read.account), &text),
-            close: life.is_close(&who, card),
+            work: mail_is_work(life, &relationship, &read, accounts.get(&read.account), &text),
+            close: !copied && life.is_close(&who, card),
             weighty: words::is_weighty(&text),
-            firm: read.by.is_some() && t.waiting != MailWaiting::OnThem,
+            firm: read.by.is_some() && t.waiting != MailWaiting::OnThem && !copied,
             urgent: false,
-            asked: read.asked,
+            asked: read.asked && !copied,
+            optional: t.waiting != MailWaiting::OnThem
+                && (!known || words::needs_no_answer(&read.whole)),
             about: read.about,
             since: Some(t.since),
             words: stems(&format!("{who} {text}")).into_iter().collect(),
@@ -321,9 +438,139 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
     out
 }
 
+/// What was sent to many and still has to be seen to: the school's newsletter with
+/// the day the slip is due, the office's with a last day for a form.
+///
+/// Nothing waits on them there, so it is in no list of mail to answer. Only a sentence
+/// that gives a last day for something that cannot be undone, and only from somebody
+/// who has written before: a first letter that wants money by Friday is not a reminder.
+fn notices(life: &Life, extras: &Extras) -> Vec<Found> {
+    use jatayu_core::mail::Category;
+    let since = life.today.checked_sub(Span::new().days(NOTICE_DAYS)).unwrap_or(life.today);
+    let waiting: HashSet<ThreadId> = extras.follow_ups.iter().map(|t| t.thread_id).collect();
+    let mut out = Vec::new();
+    for &account in &extras.mail_accounts {
+        let threads: Vec<_> = Category::ALL
+            .into_iter()
+            .filter(|c| *c != Category::Promotion)
+            .filter_map(|c| {
+                life.vault.threads_in_category(account, c, None, NOTICES_READ as u32).ok()
+            })
+            .flat_map(|page| page.threads)
+            .collect();
+        let mut written: HashMap<String, usize> = HashMap::new();
+        for t in &threads {
+            if let Some(from) = t.participants.iter().find(|a| !life.own.contains(&a.email)) {
+                *written.entry(domain(&from.email)).or_default() += 1;
+            }
+        }
+        for t in &threads {
+            if waiting.contains(&t.id) || life.day_of(t.last_date) < since {
+                continue;
+            }
+            let Ok((_, messages)) = life.vault.thread(t.id) else { continue };
+            let Some(m) = messages.iter().filter(|m| !m.flags.draft).max_by_key(|m| m.date) else {
+                continue;
+            };
+            let from = m.from.email.trim().to_ascii_lowercase();
+            let place = domain(&from);
+            let known = life.workplaces.contains(&place)
+                || written.get(&place).is_some_and(|n| *n > 1)
+                || life.card("", &from).is_some();
+            if life.own.contains(&from) || !known {
+                continue;
+            }
+            let whole = whole_words(life.vault, m.id, &m.snippet);
+            if words::sees_to_itself(&whole) {
+                continue;
+            }
+            let named = times::with_limits(&whole, life.day_of(m.date));
+            let Some(last) = named
+                .iter()
+                .filter(|n| n.day >= life.today && n.day <= life.horizon && !n.turned_down())
+                .filter(|n| gives_the_last_day(n) && words::is_grave(&n.sentence))
+                .min_by_key(|n| (n.day, n.from))
+            else {
+                continue;
+            };
+            let sentence = lower_days(&jatayu_core::hidden::strip_hidden(&last.sentence));
+            let who = match m.from.name.trim() {
+                "" => from.clone(),
+                name => name.to_string(),
+            };
+            let subject = subject_of(&t.subject);
+            let time = last.from.filter(|_| last.or_else.is_none());
+            let mut entry = BriefEntry::new(
+                EntryKind::Task,
+                format!("thread:{}", t.id),
+                one_line_ellipsized(sentence.trim().trim_end_matches('.'), NOTICE_CHARS),
+            );
+            entry.thread_id = Some(t.id);
+            entry.who = who.clone();
+            entry.by = Some(last.day);
+            entry.by_time = time;
+            entry.facts = vec![
+                format!("From a message {who} sent to many, \u{201c}{subject}\u{201d}."),
+                format!("The day it gives: {}", by_words(last.day, time)),
+                format!("It says: \u{201c}{}\u{201d}", one_line_ellipsized(&sentence, QUOTE_CHARS)),
+            ];
+            let text = format!("{who} {sentence}");
+            out.push(Found {
+                work: if words::is_life(&text) { Some(false) } else { None },
+                close: false,
+                weighty: true,
+                firm: true,
+                urgent: false,
+                asked: false,
+                optional: false,
+                about: None,
+                since: Some(m.date),
+                words: stems(&text).into_iter().collect(),
+                entry,
+            });
+        }
+    }
+    out
+}
+
+/// `text` with its shouted days and months said quietly: "due WEDNESDAY, NOVEMBER 18".
+fn lower_days(text: &str) -> String {
+    const LOUD: &[&str] = &[
+        "MONDAY",
+        "TUESDAY",
+        "WEDNESDAY",
+        "THURSDAY",
+        "FRIDAY",
+        "SATURDAY",
+        "SUNDAY",
+        "JANUARY",
+        "FEBRUARY",
+        "MARCH",
+        "APRIL",
+        "MAY",
+        "JUNE",
+        "JULY",
+        "AUGUST",
+        "SEPTEMBER",
+        "OCTOBER",
+        "NOVEMBER",
+        "DECEMBER",
+    ];
+    text.split_inclusive(|c: char| !c.is_ascii_alphabetic())
+        .map(|piece| {
+            let word = piece.trim_end_matches(|c: char| !c.is_ascii_alphabetic());
+            if !LOUD.contains(&word) {
+                return piece.to_string();
+            }
+            format!("{}{}", &piece[..1], piece[1..].to_lowercase())
+        })
+        .collect()
+}
+
 /// Whether a mail is about work: by who they are to them, by a domain the two share,
 /// and by whose address it came to.
 fn mail_is_work(
+    life: &Life,
     relationship: &str,
     read: &Read,
     account: Option<&String>,
@@ -335,10 +582,9 @@ fn mail_is_work(
     if words::is_life(relationship) {
         return Some(false);
     }
-    let domain = |a: &str| registrable_domain(a.rsplit('@').next().unwrap_or_default());
     let own = account.map(|a| domain(a)).unwrap_or_default();
-    let organised = !own.is_empty() && !is_public_provider(&own);
-    if organised && own == domain(&read.from) {
+    let organised = life.workplaces.contains(&own);
+    if life.workplaces.contains(&domain(&read.from)) {
         return Some(true);
     }
     if words::is_life(text) {
@@ -381,6 +627,14 @@ fn read(life: &Life, t: &BriefThread) -> Option<Read> {
         .min_by_key(|n| (n.day, n.from))
         .map(|n| (n.day, n.from.filter(|_| n.or_else.is_none())));
     let about = named.iter().filter(ahead).map(|n| n.day).min();
+    let mine = |list: &[Address]| list.iter().any(|a| life.own.contains(&lower(&a.email)));
+    let by_name = || {
+        let name = life.first_name.trim().to_lowercase();
+        !name.is_empty()
+            && whole.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|word| word == name)
+    };
+    let copied =
+        t.waiting != MailWaiting::OnThem && !mine(&newest.to) && mine(&newest.cc) && !by_name();
     Some(Read {
         from,
         account: newest.account_id,
@@ -389,6 +643,7 @@ fn read(life: &Life, t: &BriefThread) -> Option<Read> {
         by,
         about,
         asked: words::asks(&whole),
+        copied,
         whole,
     })
 }
@@ -400,6 +655,10 @@ fn gives_the_last_day(named: &times::Named) -> bool {
         return true;
     }
     let sentence = named.sentence.to_lowercase();
+    // "She locks the rota on Wednesday, so tell me before then."
+    if ["before then", "by then"].iter().any(|then| sentence.contains(then)) {
+        return true;
+    }
     let said = named.words.to_lowercase();
     let before = match sentence.find(&said) {
         Some(at) => sentence[..at].split_whitespace().rev().take(5).collect::<Vec<_>>(),
@@ -483,8 +742,9 @@ fn later_word(
     recent.iter().filter(|w| w.thread != thread.thread_id && w.at > thread.since).any(|w| {
         match thread.waiting {
             MailWaiting::OnThem => w.from == *other && w.to.iter().any(|a| own.contains(a)),
-            MailWaiting::OnYou => own.contains(&w.from) && w.to.contains(other),
-            MailWaiting::Unread => false,
+            MailWaiting::OnYou | MailWaiting::Unread => {
+                own.contains(&w.from) && w.to.contains(other)
+            }
         }
     })
 }
@@ -620,7 +880,7 @@ pub(super) fn from_tasks(life: &Life) -> Vec<Found> {
 pub(super) fn one_task(life: &Life, t: &Task, planned: bool) -> Found {
     let title = one_line_ellipsized(&jatayu_core::hidden::strip_hidden(&t.title), 120);
     let notes = one_line_ellipsized(&jatayu_core::hidden::strip_hidden(&t.notes), NOTE_CHARS);
-    let purpose = super::build::purpose_label(life.vault, t.purpose);
+    let (purpose, work) = life.part_of(t);
     let mut entry = BriefEntry::new(EntryKind::Task, format!("task:{}", t.id), title.clone());
     entry.task_id = Some(t.id);
     entry.by = t.due_date;
@@ -646,30 +906,32 @@ pub(super) fn one_task(life: &Life, t: &Task, planned: bool) -> Found {
     {
         entry.facts.push(format!("It takes about {minutes} minutes, and no time is set aside."));
     }
-    // Who it is for, by a name on a card that stands in its title.
-    let named = life.cards.iter().find(|c| {
-        let first = c.title.split_whitespace().next().unwrap_or_default();
-        first.chars().count() >= 3
-            && title.split(|c: char| !c.is_alphanumeric()).any(|w| w == first)
-    });
+    // Who it is for, by a name on a card that stands in its title: the first, or the
+    // last after a "Ms".
+    let in_title = |name: &str| {
+        name.chars().count() >= 3
+            && title.split(|c: char| !c.is_alphanumeric()).any(|word| word == name)
+    };
+    let named = life
+        .cards
+        .iter()
+        .find(|c| in_title(c.title.split_whitespace().next().unwrap_or_default()))
+        .or_else(|| {
+            let last = |c: &&Item| c.title.split_whitespace().skip(1).last().is_some_and(in_title);
+            life.cards.iter().find(last)
+        });
     if let Some(card) = named {
         entry.who = card.title.clone();
     }
     let text = format!("{title} {notes}");
-    let life_words = words::is_life(&format!("{title} {purpose}"));
     Found {
-        work: if words::is_work(&purpose) {
-            Some(true)
-        } else if life_words {
-            Some(false)
-        } else {
-            None
-        },
+        work: work.or(words::is_life(&title).then_some(false)),
         close: named.is_some_and(|c| life.is_close(&c.title, Some(c))),
         weighty: words::is_weighty(&text),
         firm: t.time_sensitive || t.source.is_some(),
         urgent: t.priority >= Priority::High,
         asked: false,
+        optional: false,
         about: None,
         since: None,
         words: stems(&text).into_iter().collect(),

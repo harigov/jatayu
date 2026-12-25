@@ -712,7 +712,7 @@ fn guest_names(event: &jatayu_core::Event, own: &HashSet<String>) -> Vec<String>
         .collect()
 }
 
-fn blocks_on(vault: &Vault, day: Date) -> Vec<BriefBlock> {
+pub(crate) fn blocks_on(vault: &Vault, day: Date) -> Vec<BriefBlock> {
     let Ok(blocks) =
         vault.blocks(&BlockQuery { from: Some(day), to: Some(day), ..Default::default() })
     else {

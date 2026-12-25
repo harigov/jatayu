@@ -215,16 +215,16 @@ export const LENGTH_LABELS: Record<BriefLength, string> = {
   long: 'Long',
 }
 
-/** `BriefLength::max_words`: the most words each may run to, by length. */
-const MAX_WORDS: Record<BriefLength, Record<'morning' | 'evening' | 'weekly', number>> = {
-  short: { morning: 150, evening: 130, weekly: 220 },
-  standard: { morning: 250, evening: 220, weekly: 320 },
-  long: { morning: 450, evening: 400, weekly: 600 },
+/** `BriefLength::max_words`: the most words a day's brief may run to, and a week's. */
+const MAX_WORDS: Record<BriefLength, { day: number; week: number }> = {
+  short: { day: 100, week: 160 },
+  standard: { day: 160, week: 260 },
+  long: { day: 300, week: 450 },
 }
 
 /** The most minutes a brief takes to hear, at 150 words a minute, to the half. */
 export function minutesToHear(kind: BriefKind, length: BriefLength): number {
-  const words = MAX_WORDS[length][kind === 'evening' || kind === 'weekly' ? kind : 'morning']
+  const words = MAX_WORDS[length][kind === 'weekly' ? 'week' : 'day']
   return Math.round((words / 150) * 2) / 2
 }
 

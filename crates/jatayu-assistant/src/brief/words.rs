@@ -47,6 +47,8 @@ const LEGAL: &[&str] = &[
     "police certificate",
     "declaration",
     "affidavit",
+    "motion to",
+    "opposition to",
 ];
 const HEALTH: &[&str] = &[
     "doctor",
@@ -68,7 +70,9 @@ const HEALTH: &[&str] = &[
     "blood pressure",
     "blood thinner",
     "medication",
-    "scan",
+    "ct scan",
+    "mri",
+    "scan results",
     "test results",
     "medicare",
 ];
@@ -98,19 +102,129 @@ const CHILD: &[&str] = &[
     "daycare",
     "teacher",
     "permission slip",
+    "permission slips",
     "field trip",
     "kindergarten",
-    "pickup",
-    "pick up",
+    "school pickup",
+    "conference week",
+    "conferences",
+    "conference time",
+    "conference times",
+    "parent teacher",
     "babysitter",
     "nanny",
     "school office",
 ];
 
+/// What is offered once, and closes.
+const CHANCES: &[&str] = &[
+    "application",
+    "scholarship",
+    "job offer",
+    "interview",
+    "expires",
+    "expire",
+    "renews",
+    "auto renew",
+    "auto renews",
+    "let it renew",
+    "written notice",
+    "offer closes",
+    "registration opens",
+    "registration closes",
+];
+
 /// Whether missing it cannot be undone: the law, somebody's health, money that costs
-/// more late, a child.
+/// more late, a child, a chance that closes.
 pub(super) fn is_weighty(text: &str) -> bool {
+    is_grave(text) || says(text, CHANCES)
+}
+
+/// The same without the chances, which mail sent to many is full of.
+pub(super) fn is_grave(text: &str) -> bool {
     [LEGAL, HEALTH, MONEY, CHILD].iter().any(|list| says(text, list))
+}
+
+/// Whether a bill or a renewal sees to itself.
+pub(super) fn sees_to_itself(text: &str) -> bool {
+    says(
+        text,
+        &[
+            "autopay",
+            "auto pay",
+            "automatic payment",
+            "automatically",
+            "no action",
+            "nothing to do",
+            "for your records",
+            "no response is required",
+        ],
+    )
+}
+
+/// Whether whoever wrote `text` says that nobody has to answer it.
+pub(super) fn needs_no_answer(text: &str) -> bool {
+    says(
+        text,
+        &[
+            "no response is required",
+            "no response required",
+            "no response needed",
+            "no reply needed",
+            "no reply is needed",
+            "no reply necessary",
+            "no need to reply",
+            "no need to respond",
+            "no need to answer",
+            "no action needed",
+            "no action is needed",
+            "no action required",
+            "no action is required",
+        ],
+    )
+}
+
+/// What closes or lapses at a time, and is not something that takes place then.
+pub(super) fn lapses(text: &str) -> bool {
+    says(
+        text,
+        &[
+            "expires", "expire", "expiring", "closes", "cutoff", "cut off", "deadline", "due",
+            "runs out", "last day", "opens", "dies",
+        ],
+    )
+}
+
+/// Whether something to do is an answer to somebody.
+pub(super) fn is_an_answer(title: &str) -> bool {
+    let first = title.split_whitespace().next().unwrap_or_default().to_lowercase();
+    matches!(
+        first.as_str(),
+        "answer" | "reply" | "tell" | "respond" | "write" | "email" | "text" | "confirm" | "give"
+    ) || says(title, &["get back to"])
+}
+
+/// A meeting that is there every week, by what it is called.
+pub(super) fn is_usual(title: &str) -> bool {
+    says(
+        title,
+        &[
+            "stand up",
+            "standup",
+            "1 1",
+            "one on one",
+            "sync",
+            "check in",
+            "all hands",
+            "retro",
+            "scrum",
+            "huddle",
+            "team meeting",
+            "gym",
+            "run",
+            "sleep",
+        ],
+    )
 }
 
 /// A day with one of these on it is a hard one.

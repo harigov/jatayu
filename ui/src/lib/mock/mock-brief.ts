@@ -599,7 +599,9 @@ const MORNING_PARTS = [
 2. **Petra Shah is waiting on the renewal terms.** Answer before you meet her at 2.
 3. **Draft the Acme pricing options** before the 2 o’clock, so you have numbers to hand.
 
-2 smaller things can wait.`,
+After those: Answer Ana Ruiz on the offsite venue (Friday); Renew the parking permit (Monday).
+
+2 more things are on your list.`,
   },
   {
     section: 'schedule' as const,
@@ -665,7 +667,7 @@ const WEEKLY_PARTS = [
 2. **Petra Shah is waiting on the renewal terms** before Monday at 2.
 3. **The Acme pricing options** are needed for the same meeting.
 
-2 smaller things can wait.`,
+2 more things are on your list.`,
   },
   {
     section: 'week' as const,

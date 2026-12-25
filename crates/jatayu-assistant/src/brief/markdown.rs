@@ -114,7 +114,9 @@ impl Sections for BriefDigest {
             (DayKind::Off, Some(last)) if last > ahead => {
                 format!("{} to {} are days off for them.", day_words(ahead), day_words(last))
             }
-            (DayKind::Off, _) => format!("{} is a day off for them.", day_words(ahead)),
+            (DayKind::Off, _) => {
+                format!("{} is a day off for them, and one day only.", day_words(ahead))
+            }
             (DayKind::Quiet, _) => {
                 format!("{} is a hard day for them. Never say why.", day_words(ahead))
             }
@@ -137,6 +139,10 @@ impl Sections for BriefDigest {
             out.push_str("Nothing.\n\n");
         } else {
             entries(out, &self.needs);
+        }
+        if !self.next.is_empty() {
+            heading(out, "After those, for a few words each");
+            entries(out, &self.next);
         }
         if !self.shape.is_empty() {
             let title = match (self.kind, self.off_until) {

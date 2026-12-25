@@ -15,7 +15,7 @@ use jatayu_core::mail::times;
 use jatayu_core::note::NoteOrigin;
 use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::notes::NoteQuery;
-use jatayu_core::text::one_line_ellipsized;
+use jatayu_core::text::{one_line_ellipsized, stems};
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Span, Timestamp};
@@ -133,7 +133,9 @@ fn is_deadline(named: &times::Named) -> bool {
     let first = words.split(" \u{2026} ").next().unwrap_or_default();
     let sentence = named.sentence.to_lowercase();
     let before = sentence.split(first).next().unwrap_or_default();
+    // "Expires Wed 18 Nov 17:00": it lapses then, and nobody has to be anywhere.
     named.limit
+        || words::lapses(&clause(named))
         || by(first.split_whitespace().next().unwrap_or_default())
         || before.split_whitespace().last().is_some_and(by)
 }
@@ -141,13 +143,19 @@ fn is_deadline(named: &times::Named) -> bool {
 /// Whether the words right around the time turn it down. "Pick up Zuri at 2:50, Emeka
 /// is away" does not: it is why they go.
 fn turned_down(named: &times::Named) -> bool {
+    times::Named { sentence: clause(named), ..named.clone() }.turned_down()
+}
+
+/// The part of the sentence that has the time in it.
+fn clause(named: &times::Named) -> String {
     let time = named.words.split_whitespace().last().unwrap_or_default();
-    let around = named
+    named
         .sentence
         .split([',', ';', '(', ')', '\u{2013}', '\u{2014}'])
         .find(|part| part.contains(time))
-        .unwrap_or(&named.sentence);
-    times::Named { sentence: around.trim().to_string(), ..named.clone() }.turned_down()
+        .unwrap_or(&named.sentence)
+        .trim()
+        .to_string()
 }
 
 /// What is on the person's calendar and in their notes for the weeks a mail is
@@ -203,6 +211,22 @@ impl Kept {
             .take(MOST)
             .collect()
     }
+
+    /// The first time `text` asks for that is not free, and what is on then. What the
+    /// two have a word in common for is what was asked about, and clashes with nothing.
+    pub(super) fn clash(&self, text: &str, at: Timestamp) -> Option<String> {
+        let about = stems(text);
+        times::named(text, at.to_zoned(self.zone.clone()).date())
+            .iter()
+            .filter(|n| n.day >= self.today && !n.limit && n.or_else.is_none())
+            .filter(|n| !n.turned_down())
+            .find_map(|n| {
+                let on = self.schedule.taken(n, &self.zone)?;
+                let itself = stems(on).iter().any(|word| about.contains(word));
+                (!itself)
+                    .then(|| format!("{} is taken: {on}.", super::list::by_words(n.day, n.from)))
+            })
+    }
 }
 
 #[cfg(test)]
@@ -240,6 +264,7 @@ mod tests {
         assert_eq!(read("Send Peg the paper by Wednesday at 12:00"), []);
         assert_eq!(read("Order 30 units on Friday, by 3"), []);
         assert_eq!(read("Lunch with Jo on Friday at noon, canceled"), []);
+        assert_eq!(read("Offer: expires Wed 18 Nov 17:00"), []);
         // The next paragraph is about something else.
         assert_eq!(read("Friday is the party.\n\nCall the plumber at 4:00"), []);
     }

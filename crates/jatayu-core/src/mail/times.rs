@@ -656,9 +656,12 @@ fn days_in(lower: &[String], written: Date) -> Vec<DayAt> {
                 let Ok(next) = date.tomorrow() else { break };
                 date = next;
             }
-            // "Thursday the 19th", when that is a Thursday.
-            if the == 1
-                && let Some(n) = day_number(word(after))
+            // "Thursday the 19th", when that is a Thursday; and "Sun 29", where the number
+            // is past any that is an hour of the clock.
+            let number = day_number(word(after)).filter(|n| {
+                the == 1 || (*n > 12 && !matches!(word(after + 1), "-" | "to" | "till" | "h"))
+            });
+            if let Some(n) = number
                 && let Some(named) = the_nth(n, written).filter(|d| d.weekday() == day)
             {
                 out.push(DayAt { date: named, at: i, to: after });
@@ -1021,6 +1024,8 @@ mod tests {
         assert_eq!(read("next Thursday at 11"), one("Thu 26 Nov", "11:00"));
         assert_eq!(read("3 December, 14:15"), one("Thu 3 Dec", "14:15"));
         assert_eq!(read("Can we talk Friday?"), vec![("Fri 20 Nov".into(), None, None)]);
+        assert_eq!(read("Back Sun 29, lands 7:55pm"), one("Sun 29 Nov", "19:55"));
+        assert_eq!(read("Fri 4-6pm")[0].0, "Fri 20 Nov");
     }
 
     #[test]
@@ -1066,7 +1071,10 @@ mod tests {
             limits("Wednesday 18: results at 3:30. Leave by 3."),
             [(18, "15:30".to_string(), false), (18, "15:00".to_string(), true)]
         );
-        assert_eq!(limits("The form is due by noon on Thursday"), [(19, "12:00".to_string(), true)]);
+        assert_eq!(
+            limits("The form is due by noon on Thursday"),
+            [(19, "12:00".to_string(), true)]
+        );
         assert_eq!(limits("On Friday, by 3 people at the most"), []);
         let hours = |text| clock_times_and_limits(text).len();
         assert_eq!((hours("Leave by 11:20."), clock_times("Leave by 11:20.").len()), (1, 0));

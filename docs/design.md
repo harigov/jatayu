@@ -2934,6 +2934,14 @@ what is fixed, when to leave, what clashes. A small model asked to pick from
 forty lines picks the loudest; a written rule can be read, argued with and
 changed.
 
+The few come first, the next few are named in one line under them ("After
+those: ..."), and the rest are only counted, so nothing that nearly made the
+list is out of sight. What somebody else waits for goes before a small thing of
+their own due the same day; what has let a week go by without them goes after
+both. A last day in a letter sent to everybody (a permission slip, an enrolment)
+is on the list too, if the sender is known and the matter is one with weight:
+nobody asked them by name, and it still lapses.
+
 The model gets those entries, each with its facts and a tag, and writes a line
 for each. `brief::check` then reads every line against its entry. One that
 gives a time, a day, a figure or a name nothing says, that calls something

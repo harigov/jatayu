@@ -10,7 +10,7 @@
 //! The headings, the order, the numbering and what is said aloud are made here as
 //! well, from the lines that were kept.
 
-use super::list::{by_words, day_words};
+use super::list::{CLASH, day_words, time_words};
 use super::parse::{plain, speakable_from};
 use super::{Parsed, words};
 use jatayu_core::brief::{
@@ -19,12 +19,14 @@ use jatayu_core::brief::{
 use jatayu_core::mail::{frame, times};
 use jatayu_core::text::{one_line, one_line_ellipsized, stems};
 use jatayu_core::zone::zone_of;
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 use std::collections::HashSet;
 
 /// The longest one entry's line gets, and the most sentences of the day.
 const LINE_WORDS: usize = 45;
 const DAY_SENTENCES: usize = 5;
+/// The most words of one that is only named, after the first few.
+const FEW_WORDS: usize = 22;
 /// How much of what somebody wrote the plain fact quotes.
 const PLAIN_QUOTE: usize = 150;
 
@@ -39,14 +41,26 @@ pub fn finish(d: &BriefDigest, answer: Parsed, asked_for_more: bool) -> Parsed {
     let around = Known::of(shape.iter().copied().chain([d.first_name.as_str()]), today);
     let written = Written::read(&answer.parts, d);
 
-    let line = |entry: &BriefEntry| {
-        let said = written.of(entry).map(|l| within(&l, LINE_WORDS));
+    let now = d.made_at.map(|at| at.to_zoned(zone_of(&d.zone)).time());
+    let clock = Clock { today, now };
+    let said = |entry: &BriefEntry, most: usize| {
         let own =
             Known::of(entry.facts.iter().map(String::as_str).chain([entry.title.as_str()]), today);
-        said.filter(|l| fault(l, Some(entry), &own, &around, d).is_none())
-            .unwrap_or_else(|| plain_line(entry))
+        written
+            .of(entry)
+            .map(|l| within(&l, most))
+            .filter(|l| fault(l, Some(entry), &own, &around, d).is_none())
     };
-    let mut parts = vec![BriefPart::new(None, "", needs(d, line))];
+    let line =
+        |entry: &BriefEntry| said(entry, LINE_WORDS).unwrap_or_else(|| plain_line(entry, clock));
+    // One of several in a line, so a few words of one sentence.
+    let briefly = |entry: &BriefEntry| {
+        said(entry, FEW_WORDS)
+            .map(|l| l.replace("**", "").trim().trim_end_matches(['.', ';']).to_string())
+            .filter(|l| l.split_whitespace().count() <= FEW_WORDS && !l.contains(['\n', ';']))
+            .unwrap_or_else(|| named_briefly(entry, clock))
+    };
+    let mut parts = vec![BriefPart::new(None, "", needs(d, line, briefly))];
     if let Some(part) = the_day(d, &answer.parts, &around, today) {
         parts.push(part);
     }
@@ -61,7 +75,9 @@ pub fn finish(d: &BriefDigest, answer: Parsed, asked_for_more: bool) -> Parsed {
             continue;
         };
         let body = kept_sentences(&part.body, &digest, &around, d);
-        if !body.is_empty() {
+        // "Nothing to flag today" is a heading with nothing under it.
+        let nothing = ["Nothing ", "No "].iter().any(|w| body.starts_with(w));
+        if !body.is_empty() && !(nothing && body.lines().count() == 1) {
             parts.push(BriefPart::new(Some(*section), section.title(d.kind), body));
         }
     }
@@ -79,6 +95,7 @@ pub fn finish(d: &BriefDigest, answer: Parsed, asked_for_more: bool) -> Parsed {
     let everything = Known::of(
         d.needs
             .iter()
+            .chain(&d.next)
             .chain(&d.worth)
             .flat_map(|e| e.facts.iter().chain([&e.title]))
             .map(String::as_str)
@@ -211,7 +228,7 @@ fn tagged(line: &str) -> Option<(String, &str)> {
     let open = line.find('[').filter(|at| *at <= 4)?;
     let close = open + line[open..].find(']')?;
     let id = line[open + 1..close].trim().to_lowercase();
-    let number = id.strip_prefix(['n', 'w'])?;
+    let number = id.strip_prefix(['n', 'a', 'w'])?;
     if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
@@ -231,6 +248,7 @@ fn about<'a>(line: &str, d: &'a BriefDigest) -> Option<&'a BriefEntry> {
     let said: HashSet<String> = stems(line).into_iter().collect();
     d.needs
         .iter()
+        .chain(&d.next)
         .chain(&d.worth)
         .map(|e| {
             let title: HashSet<String> =
@@ -245,16 +263,25 @@ fn about<'a>(line: &str, d: &'a BriefDigest) -> Option<&'a BriefEntry> {
 // ---- the parts --------------------------------------------------------------
 
 /// What needs them, numbered, and how much more there is.
-fn needs(d: &BriefDigest, line: impl Fn(&BriefEntry) -> String) -> String {
+fn needs(
+    d: &BriefDigest,
+    line: impl Fn(&BriefEntry) -> String,
+    briefly: impl Fn(&BriefEntry) -> String,
+) -> String {
     let mut out: Vec<String> =
         d.needs.iter().enumerate().map(|(i, e)| format!("{}. {}", i + 1, line(e))).collect();
     let covers =
         d.sections.contains(&BriefSection::Tasks) || d.sections.contains(&BriefSection::Mail);
+    if !d.next.is_empty() {
+        let after: Vec<String> = d.next.iter().map(briefly).collect();
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push(ended(&format!("After those: {}", after.join("; "))));
+    }
     let closing = match d.day_kind {
         _ if !covers => String::new(),
-        DayKind::Quiet if d.needs.is_empty() => {
-            "Nothing needs you. Everything else can wait.".into()
-        }
+        DayKind::Quiet if d.needs.is_empty() => "Nothing needs you. It can all wait.".into(),
         DayKind::Quiet => "Everything else can wait.".into(),
         DayKind::Off if d.kind != BriefKind::Weekly && d.needs.is_empty() => {
             match super::choosing::back_to_work(d) {
@@ -264,15 +291,15 @@ fn needs(d: &BriefDigest, line: impl Fn(&BriefEntry) -> String) -> String {
                 None => "Nothing from work needs you.".into(),
             }
         }
-        _ if d.needs.is_empty() && d.left_out == 0 => match d.kind {
+        _ if d.needs.is_empty() && d.next.is_empty() && d.left_out == 0 => match d.kind {
             BriefKind::Weekly => "Nothing has to be settled this week.".into(),
             BriefKind::Evening => "Nothing needs you before tomorrow.".into(),
             _ => "Nothing needs you today.".into(),
         },
         _ => match d.left_out {
             0 => String::new(),
-            1 => "One smaller thing can wait.".into(),
-            n => format!("{n} smaller things can wait."),
+            1 => "One more thing is on your list.".into(),
+            n => format!("{n} more things are on your list."),
         },
     };
     if !closing.is_empty() {
@@ -441,14 +468,52 @@ fn within(line: &str, most: usize) -> String {
 
 // ---- the plain fact ---------------------------------------------------------
 
+/// The day and the hour a brief is made at.
+#[derive(Clone, Copy)]
+struct Clock {
+    today: Date,
+    now: Option<Time>,
+}
+
+/// "Due today", "Due Friday, noon": as somebody would say it on the day. What is late
+/// is said to have been due, and no more is made of it.
+fn due(by: Date, time: Option<Time>, Clock { today, now }: Clock) -> String {
+    let days = (by - today).get_days();
+    let gone = days < 0 || days == 0 && time.zip(now).is_some_and(|(time, now)| time < now);
+    let mut when = match days {
+        0 => "today".to_string(),
+        1 => "tomorrow".to_string(),
+        -6..=6 => by.strftime("%A").to_string(),
+        _ => day_words(by),
+    };
+    if let Some(time) = time {
+        when.push_str(&format!(", {}", time_words(time)));
+    }
+    if gone { format!("It was due {when}") } else { format!("Due {when}") }
+}
+
+/// How much of a title there is room for in a line of several.
+const BRIEFLY: usize = 80;
+
+/// "Order Kofi's cake (Wednesday)": one of several in a line.
+fn named_briefly(entry: &BriefEntry, clock: Clock) -> String {
+    let title = one_line_ellipsized(entry.title.trim().trim_end_matches('.'), BRIEFLY);
+    let Some(by) = entry.by.filter(|_| !says_the_day(entry, clock.today)) else { return title };
+    let due = due(by, entry.by_time, clock);
+    match due.strip_prefix("Due ") {
+        Some(when) => format!("{title} ({when})"),
+        None => format!("{title} (was due {})", due.trim_start_matches("It was due ")),
+    }
+}
+
 /// An entry as the app would say it: what it is, by when, and what they wrote.
-fn plain_line(entry: &BriefEntry) -> String {
-    let title = entry.title.trim().trim_end_matches('.');
-    let mut line = format!("**{title}.**");
-    if let Some(by) = entry.by
-        && entry.kind != EntryKind::Occasion
-    {
-        line.push_str(&format!(" By {}.", by_words(by, entry.by_time)));
+fn plain_line(entry: &BriefEntry, clock: Clock) -> String {
+    let mut line = format!("**{}**", ended(&entry.title));
+    if let Some(by) = entry.by.filter(|_| !says_the_day(entry, clock.today)) {
+        line.push_str(&format!(" {}.", due(by, entry.by_time, clock)));
+    }
+    if let Some(clash) = entry.facts.iter().find_map(|f| f.strip_prefix(CLASH)) {
+        line.push_str(&format!(" {clash}"));
     }
     if let Some(when) = entry.facts.iter().find_map(|f| f.strip_prefix("When: ")) {
         line.push_str(&format!(" {when}"));
@@ -460,14 +525,34 @@ fn plain_line(entry: &BriefEntry) -> String {
     line
 }
 
+/// `title` with one mark at its end.
+fn ended(title: &str) -> String {
+    let title = title.trim().trim_end_matches('.');
+    let point = if title.ends_with(['?', '!', '\u{2026}']) { "" } else { "." };
+    format!("{title}{point}")
+}
+
+/// Whether `entry`'s title gives the day it is due already, and nothing is lost by not
+/// saying it again: "tomorrow" is more than "Wednesday" is.
+fn says_the_day(entry: &BriefEntry, today: Date) -> bool {
+    let near = |by: Date| (by - today).get_days() <= 1;
+    entry.by.is_some_and(|by| {
+        entry.by_time.is_none()
+            && !near(by)
+            && times::named(&entry.title, today).iter().any(|n| n.day == by)
+    })
+}
+
 /// The headline where the model's does not hold.
 fn plain_headline(d: &BriefDigest) -> String {
+    let today = d.day.unwrap_or_default();
     let first = d.needs.first().map(|e| {
-        let by =
-            e.by.filter(|_| e.kind != EntryKind::Occasion)
-                .map(|by| format!(", by {}", by_words(by, e.by_time)))
+        let due =
+            e.by.filter(|by| e.kind != EntryKind::Occasion && *by >= today)
+                .filter(|_| !says_the_day(e, today))
+                .map(|by| format!(" {}.", due(by, e.by_time, Clock { today, now: None })))
                 .unwrap_or_default();
-        format!("{}{by}", e.title.trim().trim_end_matches('.'))
+        format!("First: **{}**{due}", ended(&e.title))
     });
     let leave = d
         .shape
@@ -482,7 +567,7 @@ fn plain_headline(d: &BriefDigest) -> String {
             Some(last) if weekend(d.ahead.unwrap_or(last), last) => "The weekend is yours.".into(),
             _ => "A day off, and nothing needs you.".into(),
         },
-        (_, Some(first)) => format!("First: **{first}**."),
+        (_, Some(first)) => first,
         (_, None) => match d.kind {
             BriefKind::Weekly => "An open week.".into(),
             BriefKind::Evening => "Nothing is waiting for tomorrow.".into(),
@@ -643,6 +728,13 @@ fn fault(
     let lower = text.to_lowercase().replace('\u{2019}', "'");
     if SCOLDS.iter().any(|s| lower.contains(s)) {
         return Some("it scolds");
+    }
+    // The person has never seen one.
+    if lower.contains("the digest") {
+        return Some("it speaks of what it was given");
+    }
+    if lower.contains("nothing shows") || lower.contains("nothing says") {
+        return Some("it makes a point of what is not known");
     }
     if d.day_kind == DayKind::Quiet && words::is_hard(&text) {
         return Some("it says why the day is a hard one");
@@ -894,7 +986,7 @@ mod tests {
             body(&p, None),
             "1. **Tell Dana the Joliet call can\u{2019}t be Wednesday at 3:30**: that time is taken.\n\
              2. **Send the 4,200 load count** today, before the standup.\n\n\
-             3 smaller things can wait."
+             3 more things are on your list."
         );
         assert_eq!(
             body(&p, Some(BriefSection::Schedule)),
@@ -913,7 +1005,7 @@ mod tests {
         let p = finished(&d, "# Brief");
         let needs = body(&p, None);
         assert!(
-            needs.starts_with("1. **Answer Dana Kowalczyk about the Joliet call.** By"),
+            needs.starts_with("1. **Answer Dana Kowalczyk about the Joliet call.** Due tomorrow."),
             "{needs}"
         );
         assert!(needs.contains("\n2. **Send the 4,200 load count.**"), "{needs}");
@@ -979,7 +1071,7 @@ mod tests {
         let p =
             finished(&d, "# The funeral is at 11\n\n## Today {schedule}\nThe funeral is at 11:20.");
         assert_eq!(p.headline, "Leave by 11:20 am for the dentist.");
-        assert_eq!(body(&p, None), "Nothing needs you. Everything else can wait.");
+        assert_eq!(body(&p, None), "Nothing needs you. It can all wait.");
         assert!(!p.spoken.to_lowercase().contains("funeral"), "{}", p.spoken);
     }
 

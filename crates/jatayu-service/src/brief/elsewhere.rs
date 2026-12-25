@@ -333,16 +333,23 @@ fn squeezed(text: &str) -> String {
 /// Whether `link` leads into the service it came from. A message there can hold any
 /// address; the one to the message itself is on the service's own site.
 fn is_theirs(link: &str, connection: &Connection) -> bool {
+    // A few answer from one site and keep what people open on another.
+    const KEPT_ON: &[(&str, &str)] = &[
+        ("googleapis.com", "google.com"),
+        ("notion.com", "notion.so"),
+        ("atlassian.com", "atlassian.net"),
+    ];
     let Transport::Http { url, .. } = &connection.transport else { return false };
-    let site = |address: &str| {
+    let host = |address: &str| {
         let parsed = reqwest::Url::parse(address.trim()).ok()?;
         (parsed.scheme() == "https" && parsed.username().is_empty())
-            .then(|| parsed.host_str().map(registrable))
+            .then(|| parsed.host_str().map(str::to_lowercase))
             .flatten()
     };
-    let (Some(link), Some(service)) = (site(link), site(url)) else { return false };
-    // Drive answers from Google's API address, and its files are on google.com.
-    link == service || (service == "googleapis.com" && link == "google.com")
+    let (Some(link), Some(service)) = (host(link), host(url)) else { return false };
+    let on = |host: &str, site: &str| host == site || host.ends_with(&format!(".{site}"));
+    registrable(&link) == registrable(&service)
+        || KEPT_ON.iter().any(|(answers, keeps)| on(&service, answers) && on(&link, keeps))
 }
 
 fn plan_schema() -> Value {
@@ -541,5 +548,7 @@ mod tests {
         assert!(!is_theirs("http://acme.slack.com/p1", &slack));
         let drive = at("https://drivemcp.googleapis.com/mcp/v1");
         assert!(is_theirs("https://docs.google.com/document/d/1", &drive));
+        assert!(!is_theirs("https://google.com.evil.example/d/1", &drive));
+        assert!(!is_theirs("https://notgoogle.com/d/1", &drive));
     }
 }

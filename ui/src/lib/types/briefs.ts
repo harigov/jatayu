@@ -175,7 +175,9 @@ export interface BriefDigest {
   worth?: BriefEntry[]
   /** Money's and Health's: what renews and what runs out. Never given to a model. */
   upkeep?: BriefEntry[]
-  /** How much more is on their list than `needs` says. */
+  /** What comes right after those, which the brief names in one line. */
+  next?: BriefEntry[]
+  /** How much more is on their list than the brief says. */
   leftOut?: number
 }
 

@@ -81,8 +81,9 @@ no offer of help.\n\
 sent or agreed unless the digest says that it is.\n\
 - Who waits for whom is written beside each. Never turn it round.\n\
 - A time marked TAKEN does not suit, whoever asks for it: say what is there, and do not offer it.\n\
-- Where a birthday, a festival or a trip has nothing to show that it was started, end its line with \
-one idea or \"Is it in hand?\"\n\
+- Where it is not known whether a birthday, a festival or a trip was started, end its line with one \
+idea or \"Is it in hand?\" Never say that nothing was done.\n\
+- What opens at a time can be done from then on. It is not due by then.\n\
 - Somebody to call: say when is a good time and what to ask them about. Never how long it has been, \
 or that anything is late.\n\
 - Say each thing once. If the last brief said it, say what has changed.";
@@ -100,6 +101,9 @@ fn shape(spec: &BriefSpec, d: &BriefDigest) -> String {
     let first = match (kind, d.day_kind) {
         (_, DayKind::Quiet) => "what they have to do and when, and nothing else",
         (BriefKind::Weekly, _) => "what this week is about, with its one most important thing",
+        (_, DayKind::Off) if d.off_until.is_none_or(|last| Some(last) == d.ahead) => {
+            "what this one day off holds, with the one thing not to miss"
+        }
         (_, DayKind::Off) => "what these days off hold, with the one thing not to miss",
         (BriefKind::Evening, _) => "what tomorrow is about, with its one most important thing",
         _ => "what today is about, with its one most important thing",
@@ -116,6 +120,15 @@ fn shape(spec: &BriefSpec, d: &BriefDigest) -> String {
     };
     if !d.needs.is_empty() {
         tagged(&mut out, &d.needs);
+    }
+    if !d.next.is_empty() {
+        for entry in &d.next {
+            out.push_str(&format!(
+                "- [{}] <at most 14 words, no bold: what to do, what was asked, by when>\n",
+                entry.id
+            ));
+        }
+        out.push('\n');
     }
     if !d.shape.is_empty() {
         let section =

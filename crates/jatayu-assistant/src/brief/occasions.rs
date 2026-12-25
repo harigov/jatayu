@@ -73,6 +73,9 @@ impl Lead {
     }
 }
 
+/// How long before a festival the journey to it is made.
+const JOURNEY_DAYS: i64 = 4;
+
 /// Everything coming in the next weeks that they have a part in, the nearest first.
 /// `list` is what is already on the list, for what belongs with each.
 pub(super) fn coming(life: &Life, list: &[(u8, Found)]) -> Vec<Coming> {
@@ -93,7 +96,7 @@ pub(super) fn coming(life: &Life, list: &[(u8, Found)]) -> Vec<Coming> {
             one.found.entry.facts.push(task.clone());
         }
         if beside.is_empty() {
-            one.found.entry.facts.push("Nothing shows that it has been started.".into());
+            one.found.entry.facts.push("Whether anything was done for it is not known.".into());
         }
     }
     from_tasks(life, &signs, &mut out);
@@ -118,6 +121,7 @@ fn one(life: &Life, key: String, title: String, date: Date, lead: Lead) -> Comin
         firm: true,
         urgent: false,
         asked: false,
+        optional: false,
         about: Some(date),
         since: None,
         words: stems(&title).into_iter().collect(),
@@ -206,6 +210,11 @@ fn festivals(life: &Life, events: &[Event], out: &mut Vec<Coming>) {
             // Going somewhere, at a time that is set, is arranged.
             c.in_hand = !e.all_day && !e.location.trim().is_empty();
         }
+        // The way there is booked.
+        let leaves = after(date, -JOURNEY_DAYS);
+        c.in_hand |= events.iter().any(|e| {
+            !on_a_feed(&e) && words::is_trip(&e.title) && (leaves..=date).contains(&e.local_date)
+        });
         out.push(c);
     }
     // Somebody close keeps one they do not: wishes, on the day.
@@ -404,7 +413,9 @@ pub(super) fn people(life: &Life, opening: Option<&str>) -> Vec<Found> {
         return Vec::new();
     }
     let tz = life.vault.person_tz();
-    let due = life.vault.people_due(life.today, &tz).unwrap_or_default();
+    let mut due = life.vault.people_due(life.today, &tz).unwrap_or_default();
+    // Those closest to them first, and then whoever is longest due.
+    due.sort_by_key(|p| !life.is_close(&p.name, life.cards.iter().find(|c| c.id == p.item_id)));
     let mut out = Vec::new();
     for p in due.into_iter().filter(|p| p.days_over > 0) {
         if life.book.not_them.contains(&p.item_id) {
@@ -436,6 +447,7 @@ pub(super) fn people(life: &Life, opening: Option<&str>) -> Vec<Found> {
             firm: false,
             urgent: false,
             asked: false,
+            optional: false,
             about: None,
             since: None,
             words: stems(&p.name).into_iter().collect(),

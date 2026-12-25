@@ -27,7 +27,7 @@ On its day, Sunday unless you change it, the weekly brief takes the place of the
 
 ## How a brief is chosen
 
-The first part is a numbered list of what needs you, at most five things, with work and home together. What can’t be undone if missed comes first, then someone close who is waiting. What is left out is counted in one line. Then comes the day, and **Worth doing**: someone to get in touch with, or an occasion to start on.
+The first part is a numbered list of what needs you, at most five things, with work and home together. What can’t be undone if missed comes first, then someone close who is waiting. The few that come after them are named in one line, and the rest are counted. Then comes the day, and **Worth doing**: someone to get in touch with, or an occasion to start on.
 
 On the evening before days off, the brief is about all of them together: what is fixed, what is open, and what is worth doing.
 
