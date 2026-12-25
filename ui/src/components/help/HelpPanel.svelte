@@ -6,6 +6,7 @@
 
   import { tick } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
+  import { sayNotSent } from '../../lib/goals/plan-actions'
   import { help } from '../../lib/help/help.svelte'
   import { onScreenNow } from '../../lib/shell/screen.svelte'
   import { toWire } from '../../lib/shell/onscreen'
@@ -38,6 +39,7 @@
     if (phone.on) help.close()
     if (!agent.open) await agent.toggle()
     await agent.ensureLoaded()
+    if (!(await agent.openRegular())) return sayNotSent()
     const screen = onScreenNow()
     await agent.send(question, toWire(screen.app, screen.showing))
   }

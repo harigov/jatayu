@@ -873,6 +873,42 @@ impl Message {
     }
 }
 
+/// A chat kept at hand for one subject -- "Fitness", "Health" -- as an emoji in
+/// the bar over the Assistant.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pin {
+    /// What its button shows.
+    pub emoji: String,
+    /// When it was pinned: pins stay in this order, oldest first.
+    pub at: Timestamp,
+}
+
+impl Pin {
+    /// Longest an emoji may be, in characters. One that reads as a single
+    /// picture can be several joined together: a family of four is seven, two
+    /// people kissing ten.
+    pub const MAX_EMOJI_CHARS: usize = 16;
+
+    /// `written` as a button can show it: no spaces, nothing that is not
+    /// drawn, not too long. Empty when nothing is left.
+    ///
+    /// The joiner (U+200D), the variation selectors and the tags a flag is
+    /// spelled with draw nothing on their own and are kept beside something
+    /// that does: they are what makes several characters one picture.
+    pub fn written_emoji(written: &str) -> String {
+        let joins = |c: char| matches!(c, '\u{200C}' | '\u{200D}' | '\u{FE00}'..='\u{FE0F}' | '\u{E0020}'..='\u{E007F}');
+        let emoji: String = written
+            .chars()
+            .filter(|&c| !c.is_whitespace() && !c.is_control())
+            .filter(|&c| joins(c) || !crate::hidden::is_hidden(c))
+            .take(Self::MAX_EMOJI_CHARS)
+            .collect();
+        if emoji.chars().all(joins) { String::new() } else { emoji }
+    }
+}
+
 /// A titled thread.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -909,6 +945,15 @@ pub struct Conversation {
     /// replayed to it. See `jatayu_service::Service::send_message`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_browser: bool,
+    /// Kept for one subject, with a button of its own. Nothing the assistant
+    /// has to say unasked is written in it, and nothing asked from elsewhere
+    /// in the app lands in it: see [`Self::is_regular`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<Pin>,
+    /// Begun by the assistant, to write to the person in: the week's chat its
+    /// contacts go to. Theirs, and no longer this, once they pin it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_assistant: bool,
 }
 
 impl Conversation {
@@ -922,6 +967,8 @@ impl Conversation {
             run_id: None,
             job_id: None,
             from_browser: false,
+            pin: None,
+            from_assistant: false,
         }
     }
 
@@ -939,6 +986,13 @@ impl Conversation {
     /// transcript of a routine run or a job.
     pub fn is_chat(&self) -> bool {
         self.run_id.is_none() && self.job_id.is_none()
+    }
+
+    /// Whether this is an everyday chat: one a question from anywhere may
+    /// carry on in. Not a pinned one, which is for its own subject, and not
+    /// the one the assistant writes to the person in.
+    pub fn is_regular(&self) -> bool {
+        self.is_chat() && self.pin.is_none() && !self.from_assistant
     }
 
     /// Longest a derived title may be.

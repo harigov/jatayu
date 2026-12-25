@@ -54,6 +54,7 @@
   import { feed } from '../../lib/feed/feed.svelte'
   import { library } from '../../lib/library/library.svelte'
   import { errorMessage } from '../../lib/errors'
+  import { sayNotSent } from '../../lib/goals/plan-actions'
   import { notes } from '../../lib/notes/notes.svelte'
   import { notify } from '../../lib/ui/notify.svelte'
   import { toWire } from '../../lib/shell/onscreen'
@@ -441,6 +442,7 @@
   async function ask(typed: string) {
     if (!agent.open) await agent.toggle()
     await agent.ensureLoaded()
+    if (!(await agent.openRegular())) return sayNotSent()
     const screen = onScreenNow()
     await agent.send(typed, toWire(screen.app, screen.showing))
   }

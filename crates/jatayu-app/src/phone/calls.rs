@@ -179,14 +179,16 @@ fn heard(app: &AppHandle, action: CallAction) {
 }
 
 /// The conversation the call carries on in. `answer_call` says where; a call
-/// belonging to no conversation opens the latest one, or a new one when there
-/// is none, as the assistant does when it opens.
+/// belonging to no conversation opens the latest everyday one -- never a
+/// pinned chat -- or a new one when there is none, as the assistant does when
+/// it opens.
 async fn conversation_of(session: &Session, answered: &Value) -> Result<ConversationId, String> {
     let answered: Answered = serde_json::from_value(answered.clone()).map_err(|e| e.to_string())?;
     if let Some(conversation) = answered.conversation {
         return Ok(conversation);
     }
-    let listed = session.call(ctx(), "list_conversations", json!({ "limit": 1 })).await;
+    let listed =
+        session.call(ctx(), "list_conversations", json!({ "limit": 1, "regular": true })).await;
     if let Ok(Value::Array(rows)) = listed
         && let Some(id) = rows
             .first()

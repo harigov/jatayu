@@ -65,6 +65,7 @@ export type PrefKey =
   | 'jatayu.board.screentime'
   | 'jatayu:assistant-open'
   | 'jatayu:assistant-width'
+  | 'jatayu:own-chat-seen'
 
 export interface Pref<T> {
   /** The stored value, parsed and validated -- `fallback` for anything else. */

@@ -105,22 +105,13 @@ fn gather(vault: &Vault, woke: &Woke, situation: &Situation, now: Timestamp) -> 
         .flatten()
         .map(|note| picture_excerpt(&note.body.to_markdown(), PICTURE_CHARS));
     let contacts: Vec<Contact> = book.contacts_on(today, &tz).into_iter().cloned().collect();
-    let thread = book
-        .thread
-        .as_ref()
-        .filter(|t| t.date == today)
-        .and_then(|t| vault.messages(t.conversation).ok())
-        .map(|messages| {
-            let lines: Vec<(bool, String)> = messages
-                .iter()
-                .filter(|m| matches!(m.role, MessageRole::User | MessageRole::Assistant))
-                .filter(|m| !m.content.trim().is_empty())
-                .map(|m| (m.role == MessageRole::User, m.content.clone()))
-                .collect();
-            let from = lines.len().saturating_sub(THREAD_MESSAGES);
-            lines[from..].to_vec()
-        })
-        .unwrap_or_default();
+    let mut thread: Vec<(bool, String)> = super::contact::said_on(vault, &book, today, &tz)
+        .into_iter()
+        .filter(|m| matches!(m.role, MessageRole::User | MessageRole::Assistant))
+        .filter(|m| !m.content.trim().is_empty())
+        .map(|m| (m.role == MessageRole::User, m.content))
+        .collect();
+    thread.drain(..thread.len().saturating_sub(THREAD_MESSAGES));
     let owed = owed_note(woke, situation, now, &tz);
     let feedback = feedback_note(vault, today);
     prompt(&Brief {

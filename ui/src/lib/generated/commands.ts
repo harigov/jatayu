@@ -1146,7 +1146,7 @@ export interface Commands {
   listConditions: { args: Record<string, never>; result: Condition[] }
   listConsumed: { args: { query: ConsumedQuery }; result: Consumption[] }
   listConversations: {
-    args: { limit?: number | null; includeRuns?: boolean }
+    args: { limit?: number | null; includeRuns?: boolean; regular?: boolean }
     result: ConversationSummary[]
   }
   listDoses: {
@@ -1381,6 +1381,10 @@ export interface Commands {
   outbox: { args: { account?: AccountId | null }; result: OutboxItem[] }
   ownerVoice: { args: Record<string, never>; result: OwnerVoice | null }
   phoneReminders: { args: Record<string, never>; result: PhoneReminder[] }
+  pinConversation: {
+    args: { id: ConversationId; title: string; emoji: string }
+    result: Conversation
+  }
   plaidSetup: { args: Record<string, never>; result: PlaidSetup }
   podcastGenres: { args: Record<string, never>; result: PodcastGenre[] }
   pollAutoLock: { args: Record<string, never>; result: boolean }
@@ -1870,6 +1874,7 @@ export interface Commands {
   unlabel: { args: { threads: ThreadId[]; label: string }; result: Op[] }
   unlinkSession: { args: { id: TaskId }; result: Task }
   unlock: { args: { password: string }; result: VaultStatus }
+  unpinConversation: { args: { id: ConversationId }; result: Conversation }
   unseenJobs: { args: Record<string, never>; result: number }
   unseenProposals: { args: Record<string, never>; result: number }
   unseenRuns: { args: Record<string, never>; result: number }
@@ -2390,6 +2395,7 @@ export const COMMAND_NAMES = {
   outbox: 'outbox',
   ownerVoice: 'owner_voice',
   phoneReminders: 'phone_reminders',
+  pinConversation: 'pin_conversation',
   plaidSetup: 'plaid_setup',
   podcastGenres: 'podcast_genres',
   pollAutoLock: 'poll_auto_lock',
@@ -2703,6 +2709,7 @@ export const COMMAND_NAMES = {
   unlabel: 'unlabel',
   unlinkSession: 'unlink_session',
   unlock: 'unlock',
+  unpinConversation: 'unpin_conversation',
   unseenJobs: 'unseen_jobs',
   unseenProposals: 'unseen_proposals',
   unseenRuns: 'unseen_runs',
@@ -3227,6 +3234,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'outbox',
   'owner_voice',
   'phone_reminders',
+  'pin_conversation',
   'plaid_setup',
   'podcast_genres',
   'poll_auto_lock',
@@ -3539,6 +3547,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'unlabel',
   'unlink_session',
   'unlock',
+  'unpin_conversation',
   'unseen_jobs',
   'unseen_proposals',
   'unseen_runs',
@@ -3809,6 +3818,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'not_spam',
   'openrouter_connect_finish',
   'openrouter_use_everywhere',
+  'pin_conversation',
   'poll_auto_lock',
   'prepare_picture',
   'push_public_key',
@@ -4022,6 +4032,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'unlabel',
   'unlink_session',
   'unlock',
+  'unpin_conversation',
   'unsnooze',
   'unstack_files',
   'unstar',
@@ -4239,6 +4250,7 @@ export const CHANGE_KINDS = {
   not_spam: 'thread',
   openrouter_connect_finish: 'settings',
   openrouter_use_everywhere: 'settings',
+  pin_conversation: 'conversation',
   rate_eloquence: 'transcript',
   record_phone_contacts: 'item',
   record_phone_events: 'calendar',
@@ -4426,6 +4438,7 @@ export const CHANGE_KINDS = {
   undo_tidy: 'thread',
   unlabel: 'thread',
   unlink_session: 'task',
+  unpin_conversation: 'conversation',
   unsnooze: 'thread',
   unstack_files: 'file',
   unstar: 'thread',

@@ -32,6 +32,7 @@ const {
 const {
   activity,
   applyEvent,
+  dayBreaks,
   choicesOf,
   DeltaBatch,
   elapsed,
@@ -40,10 +41,14 @@ const {
   isLoopback,
   liveTurn,
   madePictures,
+  newestRegular,
+  ownThread,
+  pinnedThreads,
   shownLinks,
   pastTense,
   planOf,
   replay,
+  saidNow,
   searchSiteProblem,
   BUILT_IN_SEARCH_SITES,
   listedNames,
@@ -1284,6 +1289,45 @@ assert.equal(elapsed(72_000), '1m 12s')
   )
 }
 
+// A chat that goes on for weeks says the day where it changes. One that is all
+// from today says none, and a turn still being written counts as now.
+{
+  const now = new Date(2026, 11, 25, 15, 0)
+  const turn = (id, d, h = 12) => ({ id, at: new Date(2026, 11, d, h).toISOString() })
+  const breaks = (turns) => [...dayBreaks(turns, now)].map(([id, at]) => [id, at.getDate()])
+
+  assert.deepEqual(breaks([]), [])
+  assert.deepEqual(breaks([turn('a', 25, 0), turn('b', 25), { id: 'c', at: null }]), [])
+  assert.deepEqual(
+    breaks([
+      turn('a', 21, 9),
+      turn('b', 21, 23),
+      turn('c', 22, 0),
+      turn('d', 25, 9),
+      { id: 'e', at: null },
+    ]),
+    [
+      ['a', 21],
+      ['c', 22],
+      ['d', 25],
+    ],
+    'the first turn of each day, and today too once an older day came before it',
+  )
+}
+
+// What is said in this window is dated as it is said, so a window left open
+// overnight does not pass yesterday off as today.
+{
+  const thursday = new Date(2026, 11, 24, 22, 0)
+  const friday = new Date(2026, 11, 25, 9, 0)
+  const turns = [
+    saidNow(emptyTurn('user', 'a', 'late'), thursday.getTime()),
+    liveTurn('b', thursday.getTime()),
+    saidNow(emptyTurn('user', 'c', 'early'), friday.getTime()),
+  ]
+  assert.deepEqual([...dayBreaks(turns, friday).keys()], ['a', 'c'])
+}
+
 // The sites Settings says the assistant already knows are the assistant's own,
 // read out of the Rust: a site added, dropped or renamed there and not here
 // fails this rather than leaving Settings telling somebody something untrue.
@@ -1302,6 +1346,41 @@ assert.equal(elapsed(72_000), '1m 12s')
   assert.equal(listedNames(['A', 'B', 'C']), 'A, B and C')
   assert.equal(listedNames(['A']), 'A')
   assert.equal(listedNames([]), '')
+}
+
+// The chats kept at hand: the pinned ones, the one Jatayu writes in, and the
+// everyday ones a question from elsewhere goes to.
+{
+  const now = new Date('2026-12-23T12:00:00Z')
+  const ago = (days) => new Date(now.getTime() - days * 86_400_000).toISOString()
+  const thread = (id, days, more = {}) => ({ id, updatedAt: ago(days), ...more })
+  const pin = (days) => ({ pin: { emoji: '💪', at: ago(days) } })
+  const ids = (list) => list.map((t) => t.id)
+
+  const threads = [
+    thread('later-pin', 0, pin(2)),
+    thread('own', 1, { fromAssistant: true }),
+    thread('everyday', 3),
+    thread('older', 5),
+    thread('first-pin', 4, pin(9)),
+    thread('old-own', 8, { fromAssistant: true }),
+  ]
+  assert.deepEqual(
+    ids(pinnedThreads(threads)),
+    ['first-pin', 'later-pin'],
+    'in the order pinned, not the order last used',
+  )
+  assert.equal(newestRegular(threads).id, 'everyday', 'not a pinned one, nor Jatayu’s')
+  assert.equal(newestRegular([thread('p', 0, pin(1))]), null)
+
+  assert.equal(ownThread(threads, now).id, 'own')
+  assert.equal(
+    ownThread([thread('kept', 0, { fromAssistant: true, ...pin(1) })], now),
+    null,
+    'one the person pinned is theirs',
+  )
+  assert.equal(ownThread([thread('old', 7, { fromAssistant: true })], now), null, 'a week on')
+  assert.equal(ownThread([thread('a', 6, { fromAssistant: true })], now).id, 'a')
 }
 
 await close()

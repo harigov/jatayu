@@ -63,7 +63,7 @@
   // only be skipped.
   const noThinkingLeft = $derived((view?.situation.budget.deepLeft ?? 1) <= 0)
 
-  /** Today's conversation, in the assistant's own thread list. */
+  /** The chat Jatayu writes to the person in. */
   async function openThread(id: string) {
     await agent.load()
     if (await app.goTo('assistant')) await agent.openThread(id)
@@ -120,7 +120,7 @@
     <div class="row">
       {#if view.thread}
         <button class="link" onclick={() => void openThread(view.thread!)}>
-          Open today’s chat
+          Open Jatayu’s chat
         </button>
       {/if}
       <button

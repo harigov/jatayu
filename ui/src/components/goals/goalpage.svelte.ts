@@ -8,6 +8,7 @@
 import { agent } from '../../lib/assistant/agent.svelte'
 import { api } from '../../lib/api'
 import { app } from '../../lib/state.svelte'
+import { sayNotSent } from '../../lib/goals/plan-actions'
 import { purpose } from '../../lib/goals/purpose.svelte'
 import { todo } from '../../lib/todo/todo.svelte'
 import type { Goal, GoalId, Task } from '../../lib/types'
@@ -29,7 +30,11 @@ export async function talkAbout(message: string): Promise<boolean> {
   if (app.section !== 'assistant' && !agent.open) await agent.toggle()
   await agent.ensureLoaded()
   await agent.startThread()
-  return agent.send(message, null)
+  // One that could not be begun leaves the last chat on screen, and a pinned
+  // one is not for this.
+  const sent = agent.onRegular && (await agent.send(message, null))
+  if (!sent) sayNotSent()
+  return sent
 }
 
 // Both say "goal" on purpose: the word is what brings the assistant's goal

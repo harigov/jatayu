@@ -46,7 +46,7 @@ const DESK_RECENT_SECONDS: i64 = 10 * 60;
 ///   the desktop with nobody at it or no panel to ask on, likewise falls back
 ///   to the phone; no channel named picks by the situation.
 ///
-/// Every contact is written to the day's thread (made on the first contact
+/// Every contact is written to the week's chat (made on the first contact
 /// of the day), to the book, and as a line in the assistant's own journal
 /// with its why-now; and recorded with the notices router, with where it
 /// went, which changes none of that. What comes back -- an answer on the
@@ -160,8 +160,8 @@ fn contact_title(contact: &Contact) -> String {
     }
 }
 
-/// `contact` as the router records it: from the assistant, in the day's
-/// thread, with the answers it offered when it waits for one. An answer
+/// `contact` as the router records it: from the assistant, in the week's
+/// chat, with the answers it offered when it waits for one. An answer
 /// given through the router is the person's next message in that thread,
 /// which is what a reply on the phone is.
 fn contact_notice(contact: &Contact, thread: Option<ConversationId>, now: Timestamp) -> Notice {
@@ -260,7 +260,7 @@ fn record_unsent(service: &Arc<Service>, contact: &Contact) {
 /// What [`prepare`] decided and wrote.
 struct Prepared {
     contact: Contact,
-    /// The day's thread, for a contact that is sent; a held or silent one
+    /// The week's chat, for a contact that is sent; a held or silent one
     /// makes none.
     thread: Option<ConversationId>,
     name: String,
@@ -269,7 +269,7 @@ struct Prepared {
 }
 
 /// The vault half of a contact: check the limits, choose the channel, make
-/// the day's thread, write the message to it, the contact to the book and a
+/// the week's chat, write the message to it, the contact to the book and a
 /// line to the journal. On the blocking pool.
 fn prepare(
     service: &Arc<Service>,
@@ -324,12 +324,12 @@ fn prepare(
         settled_at: None,
     };
     let charged = will_send && !floor_free;
-    let title = format!("{name} \u{b7} {}", today.strftime("%a %-d %b"));
+    let title = thread_title(&name, today);
     let (_, thread) = vault
         .update_assistant_book(|book| {
-            // Only a contact that is sent makes the day's thread: an
+            // Only a contact that is sent makes the week's chat: an
             // assistant that is practising (or chose silence) leaves no empty
-            // conversation behind it every day.
+            // one behind it.
             let thread = if will_send {
                 let thread = ensure_thread(vault, book, today, &title)?;
                 vault.save_message(&Message::assistant(thread, contact.text.clone()))?;
@@ -395,22 +395,27 @@ pub(crate) fn awake(book: &AssistantBook, situation: &Situation, now: jiff::Time
         || seen.is_some_and(|at| now.duration_since(at).as_mins() < AWAKE_WITHIN_MINUTES)
 }
 
-/// Today's thread: the one in the book if it is today's and still there,
-/// else a new conversation titled for the day, kept in the book.
+/// What the week's chat is called: "Jatayu \u{b7} week of 21 Dec".
+fn thread_title(name: &str, today: jiff::civil::Date) -> String {
+    let week = jatayu_core::agent::proactive::week_of(today);
+    format!("{name} \u{b7} week of {}", week.strftime("%-d %b"))
+}
+
+/// The week's chat: the one in the book if it was begun this week and is
+/// still the assistant's to write in, else a new one, kept in the book.
+///
+/// See [`Vault::assistant_thread`].
 fn ensure_thread(
     vault: &Vault,
     book: &mut AssistantBook,
     today: jiff::civil::Date,
     title: &str,
 ) -> jatayu_core::Result<ConversationId> {
-    if let Some(thread) = &book.thread
-        && thread.date == today
-        && vault.conversation(thread.conversation).is_ok()
-    {
-        return Ok(thread.conversation);
+    if let Some(id) = vault.assistant_thread(book, today) {
+        return Ok(id);
     }
-    let mut conversation = Conversation::new();
-    conversation.title = title.to_string();
+    let conversation =
+        Conversation { title: title.to_string(), from_assistant: true, ..Conversation::new() };
     vault.save_conversation(&conversation)?;
     book.thread = Some(DayThread { date: today, conversation: conversation.id });
     Ok(conversation.id)
@@ -527,7 +532,7 @@ pub fn resolve_channel(
     }
 }
 
-/// Send the contact to the owner's phone, in today's thread so a reply
+/// Send the contact to the owner's phone, in the week's chat so a reply
 /// carries on there: a notification from the app on it when it can be
 /// reached, else one from a browser with the web app's notifications on.
 async fn send_to_phone(
@@ -535,7 +540,7 @@ async fn send_to_phone(
     contact: &Contact,
     thread: ConversationId,
 ) -> (ContactOutcome, Option<String>) {
-    // A notification on their phone, which opens on today's thread. Its
+    // A notification on their phone, which opens on the week's chat. Its
     // words stay off the lock screen, as an update's do.
     let open = if contact.expects_reply {
         "Open the chat to answer."
@@ -593,7 +598,7 @@ async fn ring(
 }
 
 /// A card on the panel, and what follows an answer to it: a turn in the
-/// day's thread, whose reply -- when it says anything -- is put on the panel
+/// week's chat, whose reply -- when it says anything -- is put on the panel
 /// as the next card, up to [`DESK_ROUNDS`] times.
 async fn desk_conversation(
     service: Arc<Service>,
@@ -878,7 +883,7 @@ fn cut(text: &str) -> String {
 
 // ---- hearing what came of it -------------------------------------------------
 
-/// One message of the day's thread, as settling needs it.
+/// One of today's messages in the week's chat, as settling needs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadLine {
     pub at: Timestamp,
@@ -888,7 +893,7 @@ pub struct ThreadLine {
 }
 
 /// What came of the contacts still waiting: `(id, outcome, answer)` for each
-/// that settles. Pure over the contacts, the day's thread and the time.
+/// that settles. Pure over the contacts, today's part of the chat and the time.
 ///
 /// - a phone message (or a call that became one) is answered by the first
 ///   message the owner wrote in the thread after it -- its first 300
@@ -949,8 +954,8 @@ pub fn settle_replies(service: &Arc<Service>, vault: &Vault) {
     let tz = vault.agent_settings().map(|s| s.zone()).unwrap_or(TimeZone::UTC);
     let today = jatayu_core::agent::proactive::owner_day(now, &tz);
     let day: Vec<Contact> = book.contacts_on(today, &tz).into_iter().cloned().collect();
-    let lines = thread_lines(vault, &book, today);
-    // A reply can only answer a contact of the thread's own day.
+    let lines = thread_lines(vault, &book, today, &tz);
+    // A reply can only answer a contact of its own day.
     let mut decided = settle_decision(&day, &lines, now);
     let older: Vec<Contact> =
         book.contacts.iter().filter(|c| !day.iter().any(|d| d.id == c.id)).cloned().collect();
@@ -983,15 +988,29 @@ pub fn settle_replies(service: &Arc<Service>, vault: &Vault) {
     }
 }
 
-/// Today's thread as settling reads it: the owner's messages and the
-/// assistant's, with their times. Empty when there is no thread today.
-fn thread_lines(vault: &Vault, book: &AssistantBook, today: jiff::civil::Date) -> Vec<ThreadLine> {
-    let Some(thread) = book.thread.as_ref().filter(|t| t.date == today) else {
-        return Vec::new();
-    };
-    vault
-        .messages(thread.conversation)
-        .unwrap_or_default()
+/// What the week's chat holds from `today`, oldest first. Empty when the
+/// assistant has not written to them this week.
+pub(super) fn said_on(
+    vault: &Vault,
+    book: &AssistantBook,
+    today: jiff::civil::Date,
+    tz: &TimeZone,
+) -> Vec<Message> {
+    let Some(id) = vault.assistant_thread(book, today) else { return Vec::new() };
+    let mut messages = vault.messages(id).unwrap_or_default();
+    messages.retain(|m| jatayu_core::agent::proactive::owner_day(m.created_at, tz) == today);
+    messages
+}
+
+/// Today's part of the chat as settling reads it: the owner's messages, with
+/// their times.
+fn thread_lines(
+    vault: &Vault,
+    book: &AssistantBook,
+    today: jiff::civil::Date,
+    tz: &TimeZone,
+) -> Vec<ThreadLine> {
+    said_on(vault, book, today, tz)
         .into_iter()
         .filter(|m| m.role == jatayu_core::MessageRole::User)
         .map(|m| ThreadLine { at: m.created_at, from_owner: true, text: m.content })
@@ -1344,5 +1363,44 @@ mod tests {
         assert_eq!(notice.deliveries.len(), 1);
         assert!(!notice.deliveries[0].ok);
         assert!(notice.deliveries[0].detail.contains("reaching out is off"));
+    }
+
+    // ---- the week's chat ----------------------------------------------------
+
+    #[test]
+    fn the_weeks_chat_is_named_for_its_monday() {
+        let friday = jiff::civil::date(2026, 12, 25);
+        assert_eq!(thread_title("Jatayu", friday), "Jatayu \u{b7} week of 21 Dec");
+    }
+
+    #[test]
+    fn one_chat_serves_a_week_until_the_owner_pins_it() {
+        let (_svc, vault, _dir) = reaching(true);
+        let mut book = AssistantBook::default();
+        let mut on = |day: i8| {
+            let today = jiff::civil::date(2026, 12, day);
+            ensure_thread(&vault, &mut book, today, &thread_title("Jatayu", today)).unwrap()
+        };
+
+        let first = on(14);
+        assert!(vault.conversation(first).unwrap().from_assistant);
+        assert_eq!(on(18), first, "another day of the same week");
+        let next = on(21);
+        assert_ne!(next, first, "a new week begins another");
+        assert_eq!(on(23), next);
+
+        vault.pin_conversation(next, "Mornings", "\u{2600}").unwrap();
+        // Theirs at once, not from the next time there is something to write.
+        let said = jatayu_core::Message::user(next, "something else entirely");
+        vault.save_message(&said).unwrap();
+        let day = jatayu_core::agent::proactive::owner_day(said.created_at, &TimeZone::UTC);
+        let thread = Some(DayThread { date: day, conversation: next });
+        let pinned = AssistantBook { thread, ..AssistantBook::default() };
+        assert!(said_on(&vault, &pinned, day, &TimeZone::UTC).is_empty());
+        let after = on(24);
+        assert_ne!(after, next, "a pinned chat is theirs");
+        assert!(vault.conversation(after).unwrap().from_assistant);
+        assert_eq!(on(25), after);
+        assert_eq!(vault.messages(next).unwrap().len(), 1);
     }
 }

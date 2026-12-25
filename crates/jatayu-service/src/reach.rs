@@ -13,7 +13,8 @@
 //! 1. **The thread.** A system line in the conversation the job was started
 //!    in, so the model reads it there next turn and the person sees it in the
 //!    rail. Also in the conversation of any open voice session, when that is
-//!    another one, so "stop that one" said aloud has it in front of the model.
+//!    another one, so "stop that one" said aloud has it in front of the model
+//!    -- but never in a pinned chat the job was not started in.
 //! 2. **A voice session.** Every open one -- at this computer or on a call --
 //!    is handed the update to say ([`VoiceInput::Update`]). The session says it
 //!    at its next chance: never over the person, never over its own reply.
@@ -271,7 +272,9 @@ impl Service {
     }
 
     /// Put the update in the thread: a system line in the conversation the job
-    /// was started in, and in each open voice session's, when that is another.
+    /// was started in, and in each open voice session's, when that is another
+    /// -- unless that other is pinned: a chat kept for one subject takes only
+    /// what was asked for in it, and hears the rest aloud.
     /// Whether any went in. A conversation that is gone, or cannot be written,
     /// is skipped and logged.
     async fn write_thread(&self, update: &Update, voices: &[OpenVoice]) -> bool {
@@ -286,12 +289,16 @@ impl Service {
             return false;
         }
         let line = thread_line(&update.from, &update.text);
+        let began_in = update.conversation;
         let written = blocking(move || {
             let mut written = Vec::new();
             for id in conversations {
-                let saved = vault
-                    .conversation(id)
-                    .and_then(|_| vault.save_message(&Message::system(id, line.clone())));
+                let chat = vault.conversation(id);
+                if began_in != Some(id) && chat.as_ref().is_ok_and(|c| c.pin.is_some()) {
+                    continue;
+                }
+                let saved =
+                    chat.and_then(|_| vault.save_message(&Message::system(id, line.clone())));
                 match saved {
                     Ok(()) => written.push(id),
                     // Deleted since: nobody is reading it.
@@ -748,6 +755,41 @@ mod tests {
         ];
         want.sort();
         assert_eq!(told_of, want);
+    }
+
+    #[tokio::test]
+    async fn an_update_from_elsewhere_is_not_written_in_a_pinned_chat_but_is_still_said() {
+        let (svc, vault, _told, _dir) = with_vault();
+        let (asked_in, talking_in) = (Conversation::new(), Conversation::new());
+        vault.save_conversation(&asked_in).unwrap();
+        vault.save_conversation(&talking_in).unwrap();
+        vault.pin_conversation(talking_in.id, "Fitness", "\u{1f3cb}").unwrap();
+        let mut heard = open_voice(&svc, talking_in.id);
+        let mut update = update("Watch: CI", "It passed.");
+        update.conversation = Some(asked_in.id);
+        let delivered = svc.deliver_update(update).await;
+
+        assert_eq!(delivered.sent_to, ["thread", "voice"]);
+        assert_eq!(vault.messages(asked_in.id).unwrap().len(), 1);
+        assert!(vault.messages(talking_in.id).unwrap().is_empty());
+        assert!(matches!(heard.try_recv(), Ok(VoiceInput::Update(_))));
+    }
+
+    #[tokio::test]
+    async fn an_update_from_a_job_begun_in_a_pinned_chat_is_written_there() {
+        let (svc, vault, _told, _dir) = with_vault();
+        let asked_in = Conversation::new();
+        vault.save_conversation(&asked_in).unwrap();
+        vault.pin_conversation(asked_in.id, "Fitness", "\u{1f3cb}").unwrap();
+        let _heard = open_voice(&svc, asked_in.id);
+        let mut update = update("Watch: CI", "It passed.");
+        update.conversation = Some(asked_in.id);
+        let delivered = svc.deliver_update(update).await;
+
+        assert_eq!(delivered.sent_to, ["thread", "voice"]);
+        let lines = vault.messages(asked_in.id).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].content, "Watch: CI: It passed.");
     }
 
     #[tokio::test]

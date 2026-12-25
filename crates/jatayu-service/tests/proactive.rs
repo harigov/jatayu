@@ -1,5 +1,5 @@
 //! The assistant's body against a real vault: a contact is recorded as held while
-//! reaching out is off, a contact goes to the desk in the day's thread and is
+//! reaching out is off, a contact goes to the desk in the week's chat and is
 //! charged, the daily limit refuses the next one but not a daily conversation,
 //! and a reply in the thread settles it.
 
@@ -104,7 +104,7 @@ async fn a_contact_goes_to_the_desk_in_todays_thread_and_the_limit_holds() {
     assert_eq!(first.outcome, ContactOutcome::Sent);
 
     let book = vault.assistant_book().unwrap();
-    let thread = book.thread.clone().expect("the day's thread was made").conversation;
+    let thread = book.thread.clone().expect("the week's chat was made").conversation;
     assert_eq!(book.spent.contacts, 1);
     let messages = vault.messages(thread).unwrap();
     assert!(messages.iter().any(|m| m.content == "Morning. One thing today?"));

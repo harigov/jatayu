@@ -132,6 +132,9 @@ export interface Turn {
    */
   startedAt: number | null
   endedAt: number | null
+  /** When a stored message was written. Null for a turn of this window's
+   *  own, which was just now. */
+  at: string | null
 }
 
 export function emptyTurn(
@@ -155,12 +158,19 @@ export function emptyTurn(
     stopped: false,
     startedAt: null,
     endedAt: null,
+    at: null,
   }
+}
+
+/** `turn` as made just now, in this window: it is dated like one read back, or
+ *  yesterday's would pass for today's in a window left open overnight. */
+export function saidNow(turn: Turn, now = Date.now()): Turn {
+  return { ...turn, at: new Date(now).toISOString() }
 }
 
 /** A reply that is about to be streamed into: thinking, and on the clock. */
 export function liveTurn(id: string, now = Date.now()): Turn {
-  return { ...emptyTurn('assistant', id), phase: 'thinking', startedAt: now }
+  return { ...saidNow(emptyTurn('assistant', id), now), phase: 'thinking', startedAt: now }
 }
 
 /**
@@ -461,12 +471,16 @@ export function replay(messages: AgentMessage[]): Turn[] {
   const turns: Turn[] = []
   for (const m of messages) {
     if (m.role === 'user') {
-      turns.push(emptyTurn('user', m.id, m.content, m.attachments ?? [], m.files ?? []))
+      turns.push({
+        ...emptyTurn('user', m.id, m.content, m.attachments ?? [], m.files ?? []),
+        at: m.createdAt,
+      })
       continue
     }
     if (m.role === 'assistant') {
       turns.push({
         ...emptyTurn('assistant', m.id, m.content),
+        at: m.createdAt,
         cards: m.toolCalls.map((c) => ({
           callId: c.id,
           name: c.name,
@@ -499,7 +513,7 @@ export function replay(messages: AgentMessage[]): Turn[] {
       }
     }
     if (m.role === 'system') {
-      turns.push(emptyTurn('system', m.id, m.content))
+      turns.push({ ...emptyTurn('system', m.id, m.content), at: m.createdAt })
     }
   }
   return turns
@@ -1253,10 +1267,65 @@ export function workSummary(turn: Turn): string {
 
 // ── The history list ──────────────────────────────────────────────────
 
+/** Pinned chats, in the order they were pinned. */
+export function pinnedThreads(threads: ConversationSummary[]): ConversationSummary[] {
+  return threads
+    .filter((t) => t.pin)
+    .sort((a, b) => new Date(a.pin!.at).getTime() - new Date(b.pin!.at).getTime())
+}
+
+/** Everyday chats: not a pinned one, and not one Jatayu writes in. What is
+ *  asked from anywhere else in the app goes to the newest of these. */
+export function isRegular(thread: ConversationSummary): boolean {
+  return !thread.pin && !thread.fromAssistant
+}
+
+const newestOf = (threads: ConversationSummary[]): ConversationSummary | null =>
+  threads.reduce<ConversationSummary | null>(
+    (best, t) =>
+      best && new Date(best.updatedAt).getTime() >= new Date(t.updatedAt).getTime() ? best : t,
+    null,
+  )
+
+export function newestRegular(threads: ConversationSummary[]): ConversationSummary | null {
+  return newestOf(threads.filter(isRegular))
+}
+
+/** How long after its last message the chat Jatayu writes in keeps its
+ *  button: as long as one is written in before the next is begun. */
+const OWN_FOR_MS = 7 * 86_400_000
+
+/** The chat Jatayu is writing to the person in now, if it has one. */
+export function ownThread(
+  threads: ConversationSummary[],
+  now = new Date(),
+): ConversationSummary | null {
+  const own = newestOf(threads.filter((t) => t.fromAssistant && !t.pin))
+  return own && now.getTime() - new Date(own.updatedAt).getTime() < OWN_FOR_MS ? own : null
+}
+
 /** A heading in the conversation list, and the threads under it. */
 export interface ThreadGroup {
   label: string
   threads: ConversationSummary[]
+}
+
+/**
+ * Where a thread passes from one day into another: the turns a day is to be
+ * named above, by id. The first is one unless it is from today, so a thread
+ * that is all from today names none. A turn with no time is this window's own,
+ * from just now.
+ */
+export function dayBreaks(turns: Turn[], now = new Date()): Map<string, Date> {
+  const breaks = new Map<string, Date>()
+  let day = now.toDateString()
+  for (const turn of turns) {
+    const at = turn.at === null ? now : new Date(turn.at)
+    if (at.toDateString() === day) continue
+    day = at.toDateString()
+    breaks.set(turn.id, at)
+  }
+  return breaks
 }
 
 /**

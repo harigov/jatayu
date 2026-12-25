@@ -6,7 +6,7 @@ app: assistant
 settings: assistant, activity, skills
 order: 1
 related: ai-models, routines, memory, privacy
-words: ai, chatbot, chat, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul
+words: ai, chatbot, chat, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul, pin, pinned, emoji
 ---
 
 Assistant is where you ask Jatayu for things in your own words. It can look across your apps, answer, and make changes for you. It needs an [AI provider](help:ai-models) and **Use Assistant** turned on in [Settings → Assistant](settings:assistant).
@@ -22,6 +22,16 @@ Press **a** or **Ctrl+.** (**⌘.** on a Mac) to open the chat beside whatever y
 - A chat goes on until you choose **New chat**. In a very long one, Jatayu rereads only the recent part.
 
 To talk instead, choose **Talk to Jatayu**. See [Voice and dictation](help:voice).
+
+## Pinned chats
+
+Keep a chat for one subject, such as fitness or health, apart from your everyday chats. Pin it from the pin button over the chat, or from its menu in the list. Give it a name and an emoji. You can pin a new chat before you say anything in it.
+
+- The row of icons over the Assistant holds **Recent**, your everyday chats, then **From Jatayu** when it has written to you in the last week, then your pins. A dot means something new. On a phone, press the chat’s title.
+- Pins stay in the order you pinned them. Rename a pinned chat, change its emoji or unpin it from its menu. Deleting asks first.
+- Jatayu never writes its own messages, such as reminders or check-ins, into a pinned chat. Results of research, a watch or a project you started in one do come back to it.
+- Questions from outside the Assistant, such as the command bar, Help or a call that belongs to no chat, go to your latest everyday chat. Leaving the Assistant puts the side panel back on an everyday chat.
+- Jatayu writes to you in one chat a week, under **From Jatayu**. Pin it and it becomes yours; Jatayu starts another.
 
 ## What it can do
 

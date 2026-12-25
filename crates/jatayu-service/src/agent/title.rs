@@ -82,7 +82,7 @@ fn to_name(vault: &Vault, id: ConversationId) -> CommandResult<Option<(String, P
         return Ok(None);
     }
     let thread = vault.conversation(id)?;
-    if !thread.is_chat() || vault.message_count(id)? > FEW_MESSAGES {
+    if !thread.is_chat() || thread.pin.is_some() || vault.message_count(id)? > FEW_MESSAGES {
         return Ok(None);
     }
     let messages = vault.messages(id)?;

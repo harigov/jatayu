@@ -83,7 +83,8 @@ impl Portable for AssistantPart {
                 .always("id", conversation.id.to_string())
                 .set("started", super::doc::stamp(conversation.created_at))
                 .set("updated", super::doc::stamp(conversation.updated_at))
-                .flag("routine", conversation.run_id.is_some());
+                .flag("routine", conversation.run_id.is_some())
+                .set("pinned", conversation.pin.as_ref().map_or("", |pin| pin.emoji.as_str()));
 
             let mut body = front.render();
             let title = match conversation.title.trim() {

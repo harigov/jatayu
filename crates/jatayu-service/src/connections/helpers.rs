@@ -1191,6 +1191,10 @@ pub async fn start_following(
         }) {
             return Ok((job.id, false));
         }
+        // A follow job tells of everything its helpers do until it is
+        // stopped, so it belongs to no pinned chat: that is for one subject.
+        let asked_in =
+            asked_in.filter(|id| writing.conversation(*id).is_ok_and(|c| c.pin.is_none()));
         let job = Job::follow(name, asked_in, now);
         writing.save_job(&job)?;
         Ok((job.id, true))
