@@ -33,11 +33,22 @@
   import AssistantCompanion from './AssistantCompanion.svelte'
   import ChatThread from './ChatThread.svelte'
   import RenameConversation from './RenameConversation.svelte'
+  import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   let showHistory = $state(false)
   let renaming = $state<ConversationSummary | null>(null)
+  let pendingDelete = $state<ConversationSummary | null>(null)
+
+  /** Pinned first, as they are kept at hand; then the rest, newest first. */
+  const listed = $derived([...agent.pinned, ...agent.threads.filter((t) => !t.pin)])
+
+  /** A pinned chat is one somebody kept on purpose, so it is asked about. */
+  function remove(thread: ConversationSummary) {
+    if (thread.pin) pendingDelete = thread
+    else void agent.deleteThread(thread.id)
+  }
 
   // ── The bird ────────────────────────────────────────────────────────
   //
@@ -238,7 +249,7 @@
       {#if agent.threads.length === 0}
         <EmptyState lead="No past chats yet." centred={false} />
       {:else}
-        {#each agent.threads as thread (thread.id)}
+        {#each listed as thread (thread.id)}
           <div class="thread" class:on={thread.id === agent.conversationId}>
             <button
               class="threadname"
@@ -249,6 +260,7 @@
                 if (bird) showHistory = false
               }}
             >
+              {#if thread.pin}<span aria-hidden="true">{thread.pin.emoji}</span>{/if}
               <span class="threadtitle">{thread.title || 'Untitled'}</span>
               <span class="count">{thread.messages}</span>
             </button>
@@ -263,7 +275,7 @@
               label="Delete {thread.title || 'Untitled'}"
               size="small"
               danger
-              onclick={() => void agent.deleteThread(thread.id)}
+              onclick={() => remove(thread)}
             />
           </div>
         {/each}
@@ -306,6 +318,22 @@
 
 {#if renaming}
   <RenameConversation thread={renaming} onclose={() => (renaming = null)} />
+{/if}
+
+{#if pendingDelete}
+  <ConfirmDialog
+    title="Delete this chat?"
+    detail={'“' +
+      (pendingDelete.title || 'Untitled') +
+      '” will be removed. Notes and tasks made in it stay. A chat waits in Recently deleted. The record of a routine or background run doesn’t.'}
+    confirmLabel="Delete chat"
+    onconfirm={() => {
+      const thread = pendingDelete
+      pendingDelete = null
+      if (thread) void agent.deleteThread(thread.id)
+    }}
+    oncancel={() => (pendingDelete = null)}
+  />
 {/if}
 
 <style>

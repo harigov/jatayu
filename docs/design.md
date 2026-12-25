@@ -2623,23 +2623,42 @@ is *generated* from that table rather than written beside it.
 
 ### One conversation
 
-The Assistant app opens on the last conversation rather than a blank one, and
-it goes on until you press **New chat**. It used to start a fresh thread every
+The Assistant app opens on the last everyday chat rather than a blank one, and
+it goes on until you press **New chat**. It used to start a fresh chat every
 session, which made it something you asked one question at a time and then
 lost — and made "what did we decide yesterday" a trip to a history list.
 
-A thread months long would be a bill months long if the model were sent all of
-it, so it is not: each turn sends the recent part of the conversation (the
-last eighty messages or so, and never more than about sixty thousand
-characters of them), and the model is told when the start has been left out.
-What has to survive longer than that is what its [memory](#who-it-works-for)
-is for. The vault keeps every word either way; this is only what is read back.
+A chat months long would be a bill months long if the model were sent all of
+it, so it is not: each turn sends the recent part of the chat (the last eighty
+messages or so, and never more than about sixty thousand characters of them),
+and the model is told when the start has been left out. Messages from an
+earlier day are dated, on screen by a divider and for the model by a line, so
+a week of mornings is not read as this morning's talk. What has to survive
+longer than that is what its [memory](#who-it-works-for) is for. The vault
+keeps every word either way; this is only what is read back, and the model can
+search and read further back in the chat it is in.
 
-A new conversation is called by the start of its first question, and a moment
-after the first answer the Fast model gives it a short name (`agent/title.rs`).
-It is sent what you said, and never the answer, which may quote your journal or
-your mail. You can rename a conversation from its title, or its menu in the
-list, and a name you gave is never written over.
+A new chat is called by the start of its first question, and a moment after
+the first answer the Fast model gives it a short name (`agent/title.rs`). It is
+sent what you said, and never the answer, which may quote your journal or your
+mail. You can rename a chat from its title, or its menu in the list, and a name
+you gave is never written over.
+
+**Pinned chats** are kept apart from the everyday ones for one subject, such as
+Fitness or Health. Pin a chat from the pin button over it, or from its menu in
+the list, with a name and an emoji; pins sit in a row of icon buttons over the
+Assistant, in the order they were pinned, after **Recent** (the everyday chats)
+and **From Jatayu**. On a phone, press the chat's title. Nothing Jatayu says
+unasked goes into a pinned chat. The results of research, a watch or a project
+started in one do come back to it, and a question from outside the Assistant
+(the command bar, Help, a plan, a call that belongs to no chat) goes to the
+newest everyday chat. The reasons and the code are in
+[pinned-chats](plans/pinned-chats.md).
+
+Jatayu writes to you in one chat a week, titled "Jatayu · week of …", not one a
+day: a chat a day left a list of chats with two lines in each. It has its own
+button beside the pins, though it is not pinned. Pin it and it is yours, and
+Jatayu begins another.
 
 ### What it can see
 

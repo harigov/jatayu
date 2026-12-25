@@ -633,13 +633,15 @@ mod tests {
         }
         thread.push(said(c, "now"));
         let current = thread.last().unwrap().id;
-        let (history, trimmed) = super::super::replay(&thread, current, |_| None, |_| None);
+        let (history, trimmed) =
+            super::super::replay(&thread, current, &jiff::tz::TimeZone::UTC, |_| None, |_| None);
         assert!(trimmed, "long messages are cut off the front");
         assert!(history.len() < thread.len() - 1);
         assert!(!from_history(&thread, current, history.len()).has(Kit::Mail));
         // Untrimmed, the first call is in the window.
         let short = &thread[..4];
-        let (history, trimmed) = super::super::replay(short, short[3].id, |_| None, |_| None);
+        let (history, trimmed) =
+            super::super::replay(short, short[3].id, &jiff::tz::TimeZone::UTC, |_| None, |_| None);
         assert!(!trimmed);
         assert!(from_history(short, short[3].id, history.len()).has(Kit::Mail));
     }
@@ -652,7 +654,8 @@ mod tests {
         thread.push(VaultMessage::system(c, "A job finished.".to_string()));
         thread.push(said(c, "next"));
         let current = thread.last().unwrap().id;
-        let (history, _) = super::super::replay(&thread, current, |_| None, |_| None);
+        let (history, _) =
+            super::super::replay(&thread, current, &jiff::tz::TimeZone::UTC, |_| None, |_| None);
         assert_eq!(history.len(), 2);
         assert!(from_history(&thread, current, history.len()).has(Kit::Mail));
     }

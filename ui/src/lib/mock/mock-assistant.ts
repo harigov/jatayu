@@ -1,7 +1,14 @@
 // The assistant's conversations, memories and skills.
 
 import { VaultError } from '../types'
-import type { AgentMessage, Memory, MemoryOrigin, Skill, LibrarySkillEntry } from '../types'
+import type {
+  AgentMessage,
+  Conversation,
+  Memory,
+  MemoryOrigin,
+  Skill,
+  LibrarySkillEntry,
+} from '../types'
 import { DIGEST_MARKER } from '../assistant/dream'
 import { mockMemoryTopics } from './mock-memory-topics'
 import {
@@ -13,6 +20,7 @@ import {
   skillLibrary,
   skills,
   DREAM_CONVERSATION,
+  MOCK_CHAT_LINES,
   mockTrustSite,
   takeId,
 } from './mock-db'
@@ -85,6 +93,24 @@ agentMessages.push(
   },
 )
 
+// What was said in the seeded pinned chats and in Jatayu's own, over several
+// days so that the dividers between days are there to see. Each chat was last
+// used when its last message was written.
+for (const [conversationId, lines] of Object.entries(MOCK_CHAT_LINES)) {
+  lines.forEach(([role, daysAgo, content], n) => {
+    agentMessages.push({
+      id: `am-${conversationId}-${n + 1}`,
+      conversationId,
+      role,
+      content,
+      toolCalls: [],
+      toolCallId: null,
+      failed: false,
+      createdAt: iso(daysAgo),
+    })
+  })
+}
+
 /** How a confirmation the scripted turn below is waiting on was answered. */
 export type MockAnswer = 'confirm' | 'decline' | 'later'
 
@@ -130,6 +156,8 @@ export const MOCK_ASSISTANT_COMMANDS: ReadonlySet<string> = new Set([
   'conversation_messages',
   'rename_conversation',
   'delete_conversation',
+  'pin_conversation',
+  'unpin_conversation',
   'confirm_tool_call',
   'cancel_turn',
   'list_memories',
@@ -146,6 +174,14 @@ export const MOCK_ASSISTANT_COMMANDS: ReadonlySet<string> = new Set([
   'delete_skill',
 ])
 
+/** Whether somebody talks in it: not the transcript of a routine or a job. */
+function isChat(c: Conversation): boolean {
+  return !c.jobId && !runs.some((r) => r.conversationId === c.id)
+}
+
+const notPinnable = () =>
+  new VaultError('invalid', 'the record of a routine or a background job cannot be pinned')
+
 /** Answers the commands above, as the service would. */
 export function mockAssistant(cmd: string, args: Record<string, unknown>): unknown {
   switch (cmd) {
@@ -154,16 +190,51 @@ export function mockAssistant(cmd: string, args: Record<string, unknown>): unkno
       // asked for -- as the service's `chats_only` does -- so the history
       // list is the person's own conversations, not every routine's.
       // So is a background job's, which carries its job's id.
-      const ofRuns = new Set(runs.map((r) => r.conversationId).filter(Boolean))
-      const rows = [...conversations]
-        .filter((c) => args.includeRuns === true || (!ofRuns.has(c.id) && !c.jobId))
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .map((c) => ({
-          ...c,
-          messages: agentMessages.filter((m) => m.conversationId === c.id).length,
-        }))
+      const regular = args.regular === true
+      const sorted = conversations
+        .filter(
+          (c) =>
+            (args.includeRuns === true || isChat(c)) &&
+            (!regular || (isChat(c) && !c.pin && !c.fromAssistant)),
+        )
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
+      // Asked for everyday chats there are no pinned ones; otherwise all of
+      // them follow the page of the others, whatever the limit.
+      const pinned = sorted.filter((c) => c.pin)
+      const others = sorted.filter((c) => !c.pin)
       const limit = args.limit as number | undefined
-      return limit == null ? rows : rows.slice(0, limit)
+      return [...(limit == null ? others : others.slice(0, limit)), ...pinned].map((c) => ({
+        ...c,
+        messages: agentMessages.filter((m) => m.conversationId === c.id).length,
+      }))
+    }
+
+    case 'pin_conversation': {
+      const title = str(args.title).split(/\s+/).filter(Boolean).join(' ')
+      const name = [...title].slice(0, 120).join('').trimEnd()
+      if (!name) throw new VaultError('invalid', 'a pinned chat needs a name')
+      const emoji = [...str(args.emoji).replace(/[\s\p{Cc}]/gu, '')].slice(0, 16).join('')
+      if (!emoji) throw new VaultError('invalid', 'a pinned chat needs an emoji')
+      let thread = conversations.find((c) => c.id === args.id)
+      if (!thread) {
+        const now = new Date().toISOString()
+        thread = { id: str(args.id), title: '', createdAt: now, updatedAt: now }
+        if (!isChat(thread)) throw notPinnable()
+        conversations.push(thread)
+      } else if (!isChat(thread)) {
+        throw notPinnable()
+      }
+      thread.title = name
+      thread.pin = { emoji, at: thread.pin?.at ?? new Date().toISOString() }
+      thread.fromAssistant = false
+      return { ...thread }
+    }
+
+    case 'unpin_conversation': {
+      const thread = conversations.find((c) => c.id === args.id)
+      if (!thread) throw new VaultError('not_found', 'no such conversation')
+      thread.pin = null
+      return { ...thread }
     }
 
     case 'new_conversation': {

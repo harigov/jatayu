@@ -66,39 +66,62 @@ pub struct ConversationQuery {
     /// of a list of conversations somebody actually had.
     #[serde(default)]
     pub chats_only: bool,
+    /// Only everyday chats ([`Conversation::is_regular`]): no transcripts, no
+    /// pinned chats, not the assistant's own.
+    #[serde(default)]
+    pub regular_only: bool,
+    /// Every pinned chat as well, after the page of the others, however long
+    /// ago it was last used: one kept at hand must not drop out of a list of
+    /// the newest fifty. The limit and offset are the others' alone.
+    #[serde(default)]
+    pub with_pinned: bool,
 }
 
 impl ConversationQuery {
     /// The `n` most recently used threads. What the history pane opens with.
     pub fn recent(n: u32) -> Self {
-        Self { limit: Some(n), offset: 0, chats_only: false }
+        Self { limit: Some(n), ..Self::default() }
     }
 
     /// The `n` most recent threads somebody actually typed into.
     pub fn chats(n: u32) -> Self {
-        Self { limit: Some(n), offset: 0, chats_only: true }
+        Self { limit: Some(n), chats_only: true, ..Self::default() }
     }
 
-    /// Does this conversation pass the filter? The only one there is:
-    /// `chats_only` keeps the threads somebody actually typed into, which is
-    /// exactly the ones with no routine run behind them.
+    /// Whether answering needs the rows opened: what is asked about lives
+    /// inside the sealed payload, so a store can order by itself but not page.
+    pub fn reads_payload(&self) -> bool {
+        self.chats_only || self.regular_only || self.with_pinned
+    }
+
+    /// Does this conversation pass the filter? `chats_only` keeps the threads
+    /// somebody actually typed into, which is exactly the ones with no
+    /// routine run behind them; `regular_only` the everyday ones of those.
     pub fn matches(&self, c: &Conversation) -> bool {
-        !self.chats_only || c.is_chat()
+        (!self.chats_only || c.is_chat()) && (!self.regular_only || c.is_regular())
     }
 
     /// Filter, sort newest-first and page. The fallback for a backend that
-    /// cannot push `chats_only` into its own query -- which is every
-    /// backend, since the pointer lives inside the sealed payload -- so a
-    /// history pane sees the same list regardless of how much filtering a
-    /// store did before handing rows here.
+    /// cannot push these into its own query -- which is every backend, since
+    /// what they read lives inside the sealed payload -- so a history pane
+    /// sees the same list regardless of how much filtering a store did before
+    /// handing rows here.
     pub fn apply(&self, mut rows: Vec<Conversation>) -> Vec<Conversation> {
         rows.retain(|c| self.matches(c));
         rows.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| b.id.cmp(&a.id)));
+        let pinned = if self.with_pinned {
+            let (pinned, others) = rows.into_iter().partition(|c| c.pin.is_some());
+            rows = others;
+            pinned
+        } else {
+            Vec::new()
+        };
         let start = (self.offset as usize).min(rows.len());
         rows.drain(..start);
         if let Some(limit) = self.limit {
             rows.truncate(limit as usize);
         }
+        rows.extend(pinned);
         rows
     }
 }
@@ -322,6 +345,37 @@ mod tests {
     }
 
     #[test]
+    fn a_pinned_chat_is_listed_however_old_and_takes_no_place_from_the_others() {
+        let aged = |secs: i64| {
+            let mut c = Conversation::new();
+            c.updated_at = jiff::Timestamp::from_second(1_800_000_000 - secs).unwrap();
+            c
+        };
+        let (newest, second, third) = (aged(1), aged(2), aged(3));
+        let mut pinned = aged(1_000_000);
+        pinned.pin = Some(crate::agent::Pin { emoji: "\u{1f3cb}".into(), at: pinned.created_at });
+        let rows = vec![third, pinned.clone(), newest.clone(), second.clone()];
+
+        let query = ConversationQuery { with_pinned: true, ..ConversationQuery::chats(2) };
+        let ids: Vec<_> = query.apply(rows.clone()).iter().map(|c| c.id).collect();
+        assert_eq!(ids, [newest.id, second.id, pinned.id]);
+        // Without it a pinned chat is one like any other.
+        let ids: Vec<_> = ConversationQuery::chats(2).apply(rows).iter().map(|c| c.id).collect();
+        assert_eq!(ids, [newest.id, second.id]);
+    }
+
+    #[test]
+    fn regular_only_leaves_out_pinned_chats_transcripts_and_the_assistants_own() {
+        let q = ConversationQuery { regular_only: true, ..ConversationQuery::default() };
+        let chat = Conversation::new();
+        assert!(q.matches(&chat));
+        let pin = crate::agent::Pin { emoji: "\u{2764}".into(), at: chat.created_at };
+        assert!(!q.matches(&Conversation { pin: Some(pin), ..Conversation::new() }));
+        assert!(!q.matches(&Conversation { from_assistant: true, ..Conversation::new() }));
+        assert!(!q.matches(&Conversation::for_run(RoutineRunId::new(), "Morning brief")));
+    }
+
+    #[test]
     fn chats_only_keeps_threads_with_no_run_behind_them() {
         let chat = Conversation::new();
         let brief = Conversation::for_run(RoutineRunId::new(), "Morning brief");
@@ -346,8 +400,13 @@ mod tests {
         let out = ConversationQuery::chats(10).apply(vec![old.clone(), brief, new.clone()]);
         assert_eq!(out.iter().map(|c| c.id).collect::<Vec<_>>(), vec![new.id, old.id]);
 
-        let paged = ConversationQuery { limit: Some(1), offset: 1, chats_only: false }
-            .apply(vec![old.clone(), new.clone()]);
+        let paged = ConversationQuery {
+            limit: Some(1),
+            offset: 1,
+            chats_only: false,
+            ..Default::default()
+        }
+        .apply(vec![old.clone(), new.clone()]);
         assert_eq!(paged.len(), 1);
         assert_eq!(paged[0].id, old.id, "newest is first, so an offset of one skips it");
     }

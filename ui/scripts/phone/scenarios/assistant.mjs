@@ -7,7 +7,7 @@
 // ..." starts a background job, "think ..." streams reasoning. A scenario
 // types one, sends it and waits for the card it is after.
 
-import { back, barView, press, tap } from '../helpers.mjs'
+import { back, barAction, barView, press, tap } from '../helpers.mjs'
 
 /** A row of the conversations' list: on a phone the list is the app's home
  *  page; on a desktop it is the sidebar. */
@@ -73,6 +73,27 @@ const pane =
       await settle(600)
     }
   }
+
+/** A chat kept at hand, by its button in the header; on a phone, by its row
+ *  in the list. */
+const pinned = (name) => async (ctx) => {
+  await toList(ctx.page)
+  await press(
+    globalThis.PHONE_CHECK_DESKTOP
+      ? ctx.page.locator('.pins').getByRole('button', { name })
+      : row(ctx.page, name),
+  )
+  await ctx.settle(600)
+  await drawn(ctx.page)
+}
+
+/** The pin's dialog, from the header or from a phone's ⋯. */
+async function askPin(page, label) {
+  await barAction(page, 'pin', `${label}…`, () =>
+    press(page.locator('header.head').getByRole('button', { name: label, exact: true })),
+  )
+  await page.getByRole('dialog').waitFor({ timeout: 8000 })
+}
 
 /** Say something in the open conversation. */
 async function say(ctx, text) {
@@ -200,6 +221,48 @@ export default {
         await toList(page)
         await press(page.getByRole('button', { name: 'New chat' }).first())
         await settle(600)
+      },
+    },
+    {
+      // A pinned chat: its emoji in the bar, and the day named where it changes.
+      name: 'pinned',
+      run: pinned('Fitness'),
+    },
+    {
+      // The other chats kept at hand, which the title opens on a phone.
+      name: 'pinned-views',
+      run: async (ctx) => {
+        await pinned('Fitness')(ctx)
+        if (!globalThis.PHONE_CHECK_DESKTOP)
+          await press(ctx.page.locator('header.strip .names-button'))
+        await ctx.settle()
+      },
+    },
+    {
+      // The week's chat, which Jatayu writes in.
+      name: 'from-jatayu',
+      run: pinned('From Jatayu'),
+    },
+    {
+      // Pinning a chat nothing has been said in yet.
+      name: 'pin',
+      run: async (ctx) => {
+        await drawn(ctx.page)
+        await toList(ctx.page)
+        await press(ctx.page.getByRole('button', { name: 'New chat' }).first())
+        await ctx.settle(600)
+        await askPin(ctx.page, 'Pin chat')
+        await press(ctx.page.getByRole('button', { name: 'Strength' }))
+        await ctx.page.getByRole('textbox', { name: 'Name' }).fill('Running')
+        await ctx.settle()
+      },
+    },
+    {
+      name: 'pin-change',
+      run: async (ctx) => {
+        await pinned('Fitness')(ctx)
+        await askPin(ctx.page, 'Change pin')
+        await ctx.settle()
       },
     },
     {

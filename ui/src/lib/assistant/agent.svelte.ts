@@ -25,7 +25,11 @@ import {
   cutReply,
   DeltaBatch,
   emptyTurn,
+  isRegular,
   liveTurn,
+  newestRegular,
+  ownThread,
+  pinnedThreads,
   replay,
   settle,
   type Turn,
@@ -55,8 +59,12 @@ const openPref = pref<boolean>(
   (v) => (v ? '1' : '0'),
 )
 
+/** The last message in Jatayu's own chat that was on screen here. */
+const ownSeenPref = pref<string>('jatayu:own-chat-seen', (raw) => raw ?? '', '')
+
 class AgentState {
-  /** Threads, newest first. Loaded when the panel opens. */
+  /** Threads, newest first, then every pinned one. Loaded when the panel
+   *  opens. */
   threads = $state<ConversationSummary[]>([])
   /** The thread on screen. Null before the panel has opened one. */
   conversationId = $state<ConversationId | null>(null)
@@ -180,7 +188,8 @@ class AgentState {
   /**
    * Settings and threads, and a conversation to be in.
    *
-   * The conversation is the last one, not a fresh one. It used to start a new
+   * The conversation is the last everyday one, not a fresh one -- nor a
+   * pinned one or Jatayu's own, which are a press away. It used to start a new
    * thread every time the rail first opened in a session, which made the
    * assistant something you asked one question at a time and then lost --
    * and made "what did we decide yesterday" a trip to the history list. Now
@@ -193,11 +202,7 @@ class AgentState {
     try {
       ;[this.settings] = await Promise.all([api.agentSettings(), models.load()])
       this.threads = await api.conversations(50)
-      if (!this.conversationId) {
-        const last = this.threads[0]
-        if (last) await this.openThread(last.id)
-        else await this.startThread()
-      }
+      if (!this.conversationId) await this.openRegular()
     } catch (e) {
       if (isLocked(e)) return void (await handle(e))
       this.error = e instanceof Error ? e.message : String(e)
@@ -228,14 +233,93 @@ class AgentState {
     return this.threads.find((t) => t.id === this.conversationId) ?? null
   }
 
+  // ── Chats kept at hand ──────────────────────────────────────────────
+  //
+  // Pinned chats are each for one subject, and Jatayu has one of its own to
+  // write to the person in. Both have a button over the Assistant. Everything
+  // else asked in the app -- from the command bar, Help, a page's "Ask by
+  // voice", a call that belongs to no chat -- goes to an everyday chat, and
+  // every one of those ways in calls `openRegular` first.
+
+  /** Pinned chats, in the order they were pinned. */
+  get pinned(): ConversationSummary[] {
+    return pinnedThreads(this.threads)
+  }
+
+  /** The chat Jatayu writes to the person in, while it has a recent one. */
+  get own(): ConversationSummary | null {
+    return ownThread(this.threads)
+  }
+
+  /** When the message last seen in Jatayu's own chat was written. */
+  #ownSeen = $state(ownSeenPref.get())
+
+  /** Whether Jatayu has written something there that was not on screen here. */
+  get ownFresh(): boolean {
+    const own = this.own
+    return own !== null && own.id !== this.conversationId && own.updatedAt !== this.#ownSeen
+  }
+
+  #sawOwn() {
+    const own = this.own
+    if (!own || own.id !== this.conversationId || own.updatedAt === this.#ownSeen) return
+    this.#ownSeen = own.updatedAt
+    ownSeenPref.set(own.updatedAt)
+  }
+
+  /** Whether the chat on screen is an everyday one. One not in the list has
+   *  just been begun, or is a routine's record; neither is kept at hand. */
+  get onRegular(): boolean {
+    const current = this.current
+    return this.conversationId !== null && (current === null || isRegular(current))
+  }
+
+  /**
+   * Have an everyday chat on screen: the one there is, else the last one,
+   * else a new one. Answers whether there is -- a reply still being written
+   * into a pinned chat is not interrupted -- and whoever is about to say
+   * something in it must not when there is not.
+   */
+  async openRegular(): Promise<boolean> {
+    if (this.onRegular) return true
+    if (this.busy || this.talking) return false
+    const last = newestRegular(this.threads)
+    if (last) await this.openThread(last.id)
+    else await this.startThread()
+    return this.onRegular
+  }
+
+  /** Pin a chat, or give a pinned one a new name or emoji. The backend's
+   *  refusal is thrown, for the dialog to show. */
+  async pinThread(id: ConversationId, title: string, emoji: string) {
+    await api.pinConversation(id, title, emoji)
+    await this.refreshThreads()
+  }
+
+  async unpinThread(id: ConversationId) {
+    try {
+      await api.unpinConversation(id)
+      await this.refreshThreads()
+    } catch (e) {
+      await handle(e)
+    }
+  }
+
+  /** Counts the threads asked for, so that of two pressed one after the
+   *  other the second is the one shown, whichever is read first. */
+  #opening = 0
+
   /** Open a thread from the history list and replay it. */
   async openThread(id: ConversationId) {
     if (this.busy) return
+    const asked = ++this.#opening
     try {
       const messages = await api.conversationMessages(id)
+      if (asked !== this.#opening || this.busy) return
       this.conversationId = id
       this.turns = replay(messages)
       this.error = null
+      this.#sawOwn()
     } catch (e) {
       await handle(e)
     }
@@ -316,6 +400,7 @@ class AgentState {
       )
       // The thread has a title now, and has moved to the top of the list.
       this.threads = await api.conversations(50)
+      this.#sawOwn()
     } catch (e) {
       if (isLocked(e)) {
         await handle(e)
@@ -432,15 +517,25 @@ class AgentState {
    * after its first answer, or it was renamed or carried on elsewhere. The
    * list alone is read again, never the thread on screen; and not during a
    * turn, which reads it when it ends.
+   *
+   * Except Jatayu's own chat, which it writes in without being asked: open,
+   * it would otherwise not show what the person has just been told of.
    */
   async threadsChanged() {
-    if (this.ready && !this.busy) await this.refreshThreads()
+    if (!this.ready || this.busy) return
+    const before = this.current?.updatedAt
+    await this.refreshThreads()
+    const now = this.current
+    if (now?.fromAssistant && now.updatedAt !== before && !this.busy && !this.talking) {
+      await this.openThread(now.id)
+    }
   }
 
   /** Read the thread list again: a spoken turn gives a new thread its title. */
   async refreshThreads() {
     try {
       this.threads = await api.conversations(50)
+      this.#sawOwn()
     } catch (e) {
       await quietly(e)
     }

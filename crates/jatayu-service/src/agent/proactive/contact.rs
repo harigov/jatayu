@@ -314,12 +314,12 @@ fn prepare(
         settled_at: None,
     };
     let charged = will_send && !floor_free;
-    let title = format!("{name} \u{b7} {}", today.strftime("%a %-d %b"));
+    let title = thread_title(&name, today);
     let (_, thread) = vault
         .update_assistant_book(|book| {
-            // Only a contact that is sent makes the day's thread: an
+            // Only a contact that is sent makes the week's chat: an
             // assistant that is practising (or chose silence) leaves no empty
-            // conversation behind it every day.
+            // one behind it.
             let thread = if will_send {
                 let thread = ensure_thread(vault, book, today, &title)?;
                 vault.save_message(&Message::assistant(thread, contact.text.clone()))?;
@@ -385,22 +385,30 @@ pub(crate) fn awake(book: &AssistantBook, situation: &Situation, now: jiff::Time
         || seen.is_some_and(|at| now.duration_since(at).as_mins() < AWAKE_WITHIN_MINUTES)
 }
 
-/// Today's thread: the one in the book if it is today's and still there,
-/// else a new conversation titled for the day, kept in the book.
+/// What the week's chat is called: "Jatayu \u{b7} week of 21 Dec".
+fn thread_title(name: &str, today: jiff::civil::Date) -> String {
+    let week = jatayu_core::agent::proactive::week_of(today);
+    format!("{name} \u{b7} week of {}", week.strftime("%-d %b"))
+}
+
+/// The week's chat: the one in the book if it was begun this week and is
+/// still the assistant's to write in, else a new one, kept in the book.
+///
+/// One the owner has pinned is theirs from then on (`Vault::pin_conversation`),
+/// and so is one they deleted.
 fn ensure_thread(
     vault: &Vault,
     book: &mut AssistantBook,
     today: jiff::civil::Date,
     title: &str,
 ) -> jatayu_core::Result<ConversationId> {
-    if let Some(thread) = &book.thread
-        && thread.date == today
-        && vault.conversation(thread.conversation).is_ok()
+    if let Some(id) = book.thread_on(today)
+        && vault.conversation(id).is_ok_and(|c| c.from_assistant && c.pin.is_none())
     {
-        return Ok(thread.conversation);
+        return Ok(id);
     }
-    let mut conversation = Conversation::new();
-    conversation.title = title.to_string();
+    let conversation =
+        Conversation { title: title.to_string(), from_assistant: true, ..Conversation::new() };
     vault.save_conversation(&conversation)?;
     book.thread = Some(DayThread { date: today, conversation: conversation.id });
     Ok(conversation.id)
@@ -937,8 +945,8 @@ pub fn settle_replies(service: &Arc<Service>, vault: &Vault) {
     let tz = vault.agent_settings().map(|s| s.zone()).unwrap_or(TimeZone::UTC);
     let today = jatayu_core::agent::proactive::owner_day(now, &tz);
     let day: Vec<Contact> = book.contacts_on(today, &tz).into_iter().cloned().collect();
-    let lines = thread_lines(vault, &book, today);
-    // A reply can only answer a contact of the thread's own day.
+    let lines = thread_lines(vault, &book, today, &tz);
+    // A reply can only answer a contact of its own day.
     let mut decided = settle_decision(&day, &lines, now);
     let older: Vec<Contact> =
         book.contacts.iter().filter(|c| !day.iter().any(|d| d.id == c.id)).cloned().collect();
@@ -971,15 +979,29 @@ pub fn settle_replies(service: &Arc<Service>, vault: &Vault) {
     }
 }
 
-/// Today's thread as settling reads it: the owner's messages and the
-/// assistant's, with their times. Empty when there is no thread today.
-fn thread_lines(vault: &Vault, book: &AssistantBook, today: jiff::civil::Date) -> Vec<ThreadLine> {
-    let Some(thread) = book.thread.as_ref().filter(|t| t.date == today) else {
-        return Vec::new();
-    };
-    vault
-        .messages(thread.conversation)
-        .unwrap_or_default()
+/// What the week's chat holds from `today`, oldest first. Empty when the
+/// assistant has not written to them this week.
+pub(super) fn said_on(
+    vault: &Vault,
+    book: &AssistantBook,
+    today: jiff::civil::Date,
+    tz: &TimeZone,
+) -> Vec<Message> {
+    let Some(id) = book.thread_on(today) else { return Vec::new() };
+    let mut messages = vault.messages(id).unwrap_or_default();
+    messages.retain(|m| jatayu_core::agent::proactive::owner_day(m.created_at, tz) == today);
+    messages
+}
+
+/// Today's part of the chat as settling reads it: the owner's messages, with
+/// their times.
+fn thread_lines(
+    vault: &Vault,
+    book: &AssistantBook,
+    today: jiff::civil::Date,
+    tz: &TimeZone,
+) -> Vec<ThreadLine> {
+    said_on(vault, book, today, tz)
         .into_iter()
         .filter(|m| m.role == jatayu_core::MessageRole::User)
         .map(|m| ThreadLine { at: m.created_at, from_owner: true, text: m.content })
@@ -1331,5 +1353,37 @@ mod tests {
         assert_eq!(notice.deliveries.len(), 1);
         assert!(!notice.deliveries[0].ok);
         assert!(notice.deliveries[0].detail.contains("reaching out is off"));
+    }
+
+    // ---- the week's chat ----------------------------------------------------
+
+    #[test]
+    fn the_weeks_chat_is_named_for_its_monday() {
+        let friday = jiff::civil::date(2026, 12, 25);
+        assert_eq!(thread_title("Jatayu", friday), "Jatayu \u{b7} week of 21 Dec");
+    }
+
+    #[test]
+    fn one_chat_serves_a_week_until_the_owner_pins_it() {
+        let (_svc, vault, _dir) = reaching(true);
+        let mut book = AssistantBook::default();
+        let mut on = |day: i8| {
+            let today = jiff::civil::date(2026, 12, day);
+            ensure_thread(&vault, &mut book, today, &thread_title("Jatayu", today)).unwrap()
+        };
+
+        let first = on(14);
+        assert!(vault.conversation(first).unwrap().from_assistant);
+        assert_eq!(on(18), first, "another day of the same week");
+        let next = on(21);
+        assert_ne!(next, first, "a new week begins another");
+        assert_eq!(on(23), next);
+
+        vault.pin_conversation(next, "Mornings", "\u{2600}").unwrap();
+        let after = on(24);
+        assert_ne!(after, next, "a pinned chat is theirs");
+        assert!(vault.conversation(after).unwrap().from_assistant);
+        assert_eq!(on(25), after);
+        assert!(vault.messages(next).unwrap().is_empty());
     }
 }

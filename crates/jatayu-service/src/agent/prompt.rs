@@ -478,6 +478,9 @@ pub(super) fn build(
     let available: Vec<&'static tools::Tool> =
         reachable.iter().copied().filter(|tool| joined.offers(tool)).collect();
     let can_remember = available.iter().any(|t| t.name == "remember");
+    let can_reread = ["search_conversations", "read_conversation"]
+        .iter()
+        .all(|name| available.iter().any(|t| t.name == *name));
     // Mail is the one domain a person has to open to the assistant account
     // by account, so it is the one whose absence needs explaining: a model
     // handed no mail tools otherwise answers "I can't read email" and leaves
@@ -840,6 +843,7 @@ pub(super) fn build(
             research: research_offered,
             history_trimmed,
             can_remember,
+            can_reread,
             calendar,
             mail_voice,
             own_journal,
@@ -1035,6 +1039,8 @@ pub(super) struct Guidance {
     pub(super) history_trimmed: bool,
     /// Whether there is a `remember` tool to point a long conversation at.
     pub(super) can_remember: bool,
+    /// Whether the tools that find and read what was left out are offered.
+    pub(super) can_reread: bool,
     /// Where new events go, in a sentence -- see [`calendar_guidance`].
     /// `None` when `create_event` is not offered, or there is only one place
     /// an event could go.
@@ -1358,6 +1364,12 @@ impl std::fmt::Display for Guidance {
                 "\n\nThis is a long conversation, and only its most recent part is shown to \
                  you.",
             )?;
+            if self.can_reread {
+                f.write_str(
+                    " search_conversations finds earlier parts of this chat, and \
+                     read_conversation reads them.",
+                )?;
+            }
             if self.can_remember {
                 f.write_str(" Anything that should outlast it belongs in memory: use remember.")?;
             }

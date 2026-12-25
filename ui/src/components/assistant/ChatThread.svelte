@@ -20,7 +20,7 @@
   // one line so the answer is what is left to read.
 
   import { onDestroy, tick, untrack } from 'svelte'
-  import { madePictures } from '../../lib/assistant/agent'
+  import { dayBreaks, madePictures } from '../../lib/assistant/agent'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { lookOf } from '../../lib/assistant/companion'
   import { lookupFiles } from '../../lib/files/file-lookup'
@@ -30,6 +30,7 @@
   import { panels } from '../../lib/ui/panels.svelte'
   import type { ReaderPlaceRequest } from '../../lib/reader/reader.svelte'
   import { openFileLink } from '../../lib/files/open-file-link'
+  import { dateFormat, daysBetween } from '../../lib/format'
   import { app } from '../../lib/state.svelte'
   import type { ConversationId, FileEntry, FileId, Job } from '../../lib/types'
   import { voice } from '../../lib/voice/voice.svelte'
@@ -131,6 +132,23 @@
     return at
   })
   const visible = $derived(first === 0 ? agent.turns : agent.turns.slice(first))
+
+  /** Where a day is named: a chat can run over weeks, and "tomorrow" said in
+   *  one of them means nothing without the day it was said. */
+  const breaks = $derived(dayBreaks(visible))
+
+  function dayName(at: Date): string {
+    const today = new Date()
+    const ago = daysBetween(at, today)
+    if (ago === 0) return 'Today'
+    if (ago === 1) return 'Yesterday'
+    return dateFormat({
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: at.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+    }).format(at)
+  }
 
   /** Draw more of the thread above, keeping what is on screen where it is. */
   async function showEarlier() {
@@ -473,6 +491,10 @@
       {/if}
 
       {#each visible as turn (turn.id)}
+        {@const day = breaks.get(turn.id)}
+        {#if day}
+          <div class="day" role="separator" aria-label={dayName(day)}>{dayName(day)}</div>
+        {/if}
         <ChatTurn
           {turn}
           {entries}
@@ -632,6 +654,13 @@
   /* Over the oldest turn drawn, when there are older ones. */
   .earlier {
     align-self: center;
+  }
+
+  .day {
+    align-self: center;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    user-select: none;
   }
 
   .failed {

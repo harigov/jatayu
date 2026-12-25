@@ -829,6 +829,27 @@ async fn a_must_reach_notice_tries_the_next_channel_until_it_is_seen() {
     assert_eq!(told.keys().len(), 1);
 }
 
+// ---- the thread channel ------------------------------------------------------
+
+#[tokio::test]
+async fn only_news_of_a_job_is_written_in_a_pinned_chat() {
+    let (svc, vault, _told, _dir) = with_vault();
+    let chat = jatayu_core::Conversation::new();
+    vault.save_conversation(&chat).unwrap();
+    vault.pin_conversation(chat.id, "Fitness", "\u{1f3cb}").unwrap();
+
+    let helper = from_a_helper(&svc, "Done.").with_conversation(Some(chat.id));
+    let (ok, why) = super::channels::deliver(&svc, &helper, Channel::Thread, false).await;
+    assert!(!ok, "{why}");
+    assert!(why.contains("pinned"), "{why}");
+    assert!(vault.messages(chat.id).unwrap().is_empty());
+
+    let job = a_jobs_update(&svc, JobId::new()).with_conversation(Some(chat.id));
+    let (ok, why) = super::channels::deliver(&svc, &job, Channel::Thread, false).await;
+    assert!(ok, "{why}");
+    assert_eq!(vault.messages(chat.id).unwrap().len(), 1);
+}
+
 // ---- standing requests ---------------------------------------------------
 
 #[tokio::test]

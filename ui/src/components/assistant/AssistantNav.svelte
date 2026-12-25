@@ -29,12 +29,14 @@
   import { app } from '../../lib/state.svelte'
   import type { ConversationSummary } from '../../lib/types'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import PinChat from './PinChat.svelte'
   import RenameConversation from './RenameConversation.svelte'
   import SideHead from '../ui/sidebar/SideHead.svelte'
   import SideRow from '../ui/sidebar/SideRow.svelte'
 
   let pendingDelete = $state<ConversationSummary | null>(null)
   let renaming = $state<ConversationSummary | null>(null)
+  let pinning = $state<ConversationSummary | null>(null)
 
   // The "Needs you" count is kept current while the sidebar is on screen:
   // notices are polled, not pushed, so something has to be looking.
@@ -43,7 +45,10 @@
   // not something they missed.
   const needsYou = $derived(notices.awayCount)
 
-  const groups = $derived(threadGroups(agent.threads))
+  // The pinned chats and the one Jatayu writes in now have places of their
+  // own above the dates, and are not listed twice.
+  const own = $derived(agent.own)
+  const groups = $derived(threadGroups(agent.threads.filter((t) => !t.pin && t.id !== own?.id)))
   /** "What it did", unseen: routine runs and background jobs, which are
    *  listed together there. Jobs do not need routines to exist. */
   const didUnseen = $derived(
@@ -90,6 +95,16 @@
         run: () => open(thread),
       },
       { label: 'Rename…', icon: 'pencil', run: () => (renaming = thread) },
+      {
+        label: thread.pin ? 'Change pin…' : 'Pin chat…',
+        icon: 'pin',
+        run: () => (pinning = thread),
+      },
+      !!thread.pin && {
+        label: 'Unpin',
+        icon: 'close',
+        run: () => void agent.unpinThread(thread.id),
+      },
       SEP,
       {
         label: 'Delete chat…',
@@ -134,6 +149,24 @@
   }
 </script>
 
+{#snippet chat(thread: ConversationSummary)}
+  <SideRow
+    label={thread.title || 'Untitled'}
+    selected={assistant.pane === null && thread.id === agent.conversationId}
+    data-row={thread.id}
+    onclick={() => open(thread)}
+    oncontextmenu={(e: MouseEvent) => {
+      e.stopPropagation()
+      menu.show(e, threadMenu(thread))
+    }}
+    title={thread.title || 'Untitled'}
+    leading={thread.pin ? emoji : undefined}
+  />
+  {#snippet emoji()}
+    <span class="side-icon" aria-hidden="true">{thread.pin?.emoji}</span>
+  {/snippet}
+{/snippet}
+
 <nav
   class="scroll side-nav"
   data-key-list
@@ -147,6 +180,26 @@
     disabled={agent.busy || !agent.ready}
   />
 
+  {#if own}
+    <SideRow
+      label="From Jatayu"
+      icon="wing"
+      selected={assistant.pane === null && own.id === agent.conversationId}
+      data-row={own.id}
+      onclick={() => open(own)}
+      oncontextmenu={(e: MouseEvent) => {
+        e.stopPropagation()
+        menu.show(e, threadMenu(own))
+      }}
+      title={own.title || 'From Jatayu'}
+    >
+      {#if agent.ownFresh}
+        <span class="fresh" aria-hidden="true"></span>
+        <span class="sr-only">, something new</span>
+      {/if}
+    </SideRow>
+  {/if}
+
   {#if needsYou > 0}
     <!-- Not a pane of this app: its panes are the four at the foot. It opens
          Settings at the notices that need an answer. -->
@@ -159,24 +212,22 @@
     />
   {/if}
 
+  {#if agent.pinned.length > 0}
+    <SideHead label="Pinned" />
+    {#each agent.pinned as thread (thread.id)}
+      {@render chat(thread)}
+    {/each}
+  {/if}
+
   {#each groups as group (group.label)}
     <SideHead label={group.label} />
     {#each group.threads as thread (thread.id)}
-      <SideRow
-        label={thread.title || 'Untitled'}
-        selected={assistant.pane === null && thread.id === agent.conversationId}
-        data-row={thread.id}
-        onclick={() => open(thread)}
-        oncontextmenu={(e: MouseEvent) => {
-          e.stopPropagation()
-          menu.show(e, threadMenu(thread))
-        }}
-        title={thread.title || 'Untitled'}
-      />
+      {@render chat(thread)}
     {/each}
-  {:else}
-    <p class="hint">Your chats are kept here.</p>
   {/each}
+  {#if agent.threads.length === 0}
+    <p class="hint">Your chats are kept here.</p>
+  {/if}
 </nav>
 
 <!-- The app's standing pages, always in the same place. The first two count
@@ -223,6 +274,10 @@
   <RenameConversation thread={renaming} onclose={() => (renaming = null)} />
 {/if}
 
+{#if pinning}
+  <PinChat thread={pinning} onclose={() => (pinning = null)} />
+{/if}
+
 {#if pendingDelete}
   <ConfirmDialog
     title="Delete this chat?"
@@ -252,6 +307,15 @@
   .side-nav :global(.side-row.new:disabled) {
     opacity: 0.5;
     background: none;
+  }
+
+  /* Jatayu wrote there since it was last looked at. */
+  .fresh {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
   }
 
   .hint {

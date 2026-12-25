@@ -2937,6 +2937,50 @@ conversations.push({
   updatedAt: iso(0),
 })
 
+/** What was said in the chats seeded below: who, how many days ago, and what.
+ *  Oldest first. */
+export const MOCK_CHAT_LINES: Record<string, ['user' | 'assistant', number, string][]> = {
+  'c-pin-fitness': [
+    ['user', 2, 'I ran 5 km this morning and my knee felt fine.'],
+    ['assistant', 2, 'Good. Keep the next one easy and see how the knee is the day after.'],
+    ['user', 0, 'What should I do today?'],
+    ['assistant', 0, 'A short strength session: squats, lunges and calf raises.'],
+  ],
+  'c-pin-health': [
+    ['user', 3, 'Remind me what the dentist said about flossing.'],
+    ['assistant', 3, 'Once a day, in the evening, and to come back in six months.'],
+  ],
+  'c-own-week': [
+    ['assistant', 2, 'Your report is due on Friday and nothing is blocked out for it yet.'],
+    ['user', 2, 'Block two hours tomorrow morning.'],
+    ['assistant', 1, 'Two hours are held from nine for the report.'],
+    ['assistant', 0, 'The oar locks arrive on Thursday. Someone should be in to take them.'],
+  ],
+}
+
+// Two pinned chats and the week's chat Jatayu writes in. None is an everyday
+// one, so what is asked from elsewhere still goes where it did.
+const monday = new Date(`${periodStart('week', day(0))}T00:00:00`)
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+for (const [id, title, more] of [
+  ['c-pin-fitness', 'Fitness', { pin: { emoji: '💪', at: iso(20) } }],
+  ['c-pin-health', 'Health', { pin: { emoji: '❤️', at: iso(12) } }],
+  [
+    'c-own-week',
+    `Jatayu · week of ${monday.getDate()} ${MONTHS[monday.getMonth()]}`,
+    { fromAssistant: true },
+  ],
+] as const) {
+  const lines = MOCK_CHAT_LINES[id]!
+  conversations.push({
+    id,
+    title,
+    createdAt: iso(lines[0]![1]),
+    updatedAt: iso(lines[lines.length - 1]![1]),
+    ...more,
+  })
+}
+
 export function plainText(node: unknown): string {
   if (!node || typeof node !== 'object') return ''
   const n = node as Record<string, unknown>

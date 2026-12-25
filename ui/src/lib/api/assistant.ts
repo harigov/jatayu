@@ -60,7 +60,17 @@ export const assistantApi = {
   rateEloquence: (noteId: string, rating: number | null) =>
     call('rateEloquence', { noteId, rating }),
 
+  /** The newest chats, and every pinned one after them whatever the limit. */
   conversations: (limit?: number) => call('listConversations', { limit }),
+
+  /**
+   * Keep a chat at hand under an emoji and a name, or give a pinned one new
+   * ones. Saves a chat nothing has been said in yet.
+   */
+  pinConversation: (id: ConversationId, title: string, emoji: string) =>
+    call('pinConversation', { id, title, emoji }),
+
+  unpinConversation: (id: ConversationId) => call('unpinConversation', { id }),
 
   /** Mints an unsaved thread; the first message is what saves it. */
   newConversation: () => call('newConversation', {}),

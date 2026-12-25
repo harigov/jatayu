@@ -1249,6 +1249,7 @@ fn the_preamble_describes_only_what_was_offered() {
         web: Some(true),
         planning: true,
         can_remember: true,
+        can_reread: false,
         places: true,
         lookup: true,
         images: true,
@@ -1309,6 +1310,7 @@ fn the_preamble_describes_only_what_was_offered() {
         research: false,
         history_trimmed: false,
         can_remember: true,
+        can_reread: false,
         calendar: None,
         mail_voice: None,
         own_journal: false,
@@ -1342,6 +1344,7 @@ fn the_preamble_describes_only_what_was_offered() {
         research: false,
         history_trimmed: false,
         can_remember: true,
+        can_reread: false,
         calendar: None,
         mail_voice: None,
         own_journal: false,
@@ -1371,6 +1374,7 @@ fn the_preamble_describes_only_what_was_offered() {
         research: false,
         history_trimmed: true,
         can_remember: true,
+        can_reread: false,
         calendar: None,
         mail_voice: None,
         own_journal: false,
@@ -1387,6 +1391,16 @@ fn the_preamble_describes_only_what_was_offered() {
     }
     .to_string();
     assert!(long.contains("only its most recent part") && long.contains("use remember"));
+    assert!(!long.contains("search_conversations"), "not without the tools: {long}");
+    let rereading =
+        Guidance { history_trimmed: true, can_reread: true, ..Guidance::default() }.to_string();
+    assert!(
+        rereading.contains("search_conversations finds earlier parts of this chat")
+            && rereading.contains("read_conversation reads them"),
+        "{rereading}"
+    );
+    let whole = Guidance { can_reread: true, ..Guidance::default() }.to_string();
+    assert!(!whole.contains("earlier parts"), "{whole}");
     let long_forgetful = Guidance {
         web: None,
         mail: None,
@@ -1399,6 +1413,7 @@ fn the_preamble_describes_only_what_was_offered() {
         research: false,
         history_trimmed: true,
         can_remember: false,
+        can_reread: false,
         calendar: None,
         mail_voice: None,
         own_journal: false,
@@ -1488,6 +1503,7 @@ fn the_preamble_names_the_default_calendar_and_whether_this_computer_is_one() {
         research: false,
         history_trimmed: false,
         can_remember: true,
+        can_reread: false,
         calendar: Some(off.clone()),
         mail_voice: None,
         own_journal: false,
@@ -1525,6 +1541,7 @@ fn the_preamble_says_how_to_use_mail_or_where_to_allow_it() {
             research: false,
             history_trimmed: false,
             can_remember: true,
+            can_reread: false,
             calendar: None,
             mail_voice: None,
             own_journal: false,
@@ -1574,6 +1591,7 @@ fn the_preamble_says_what_money_cannot_do_and_whose_words_a_bank_line_is() {
             research: false,
             history_trimmed: false,
             can_remember: true,
+            can_reread: false,
             calendar: None,
             mail_voice: None,
             own_journal: false,
@@ -1616,6 +1634,7 @@ fn the_preamble_says_health_is_read_out_and_never_prescribed() {
             research: false,
             history_trimmed: false,
             can_remember: true,
+            can_reread: false,
             calendar: None,
             mail_voice: None,
             own_journal: false,
@@ -1810,7 +1829,7 @@ fn what_was_shown_is_told_beside_the_persons_next_message() {
     assert!(line.contains("https://www.youtube.com/watch?v=eQYVnOWlIZI"), "{line}");
     assert_eq!(line.lines().count(), 1, "a title cannot start a line of its own: {line}");
 
-    let (history, _) = replay(&thread, current.id, |_| None, |_| None);
+    let (history, _) = replay(&thread, current.id, &jiff::tz::TimeZone::UTC, |_| None, |_| None);
     assert_eq!(
         history,
         vec![
@@ -5011,8 +5030,13 @@ fn a_message_that_carried_files_is_replayed_with_a_line_naming_them() {
     let current = VaultMessage::user(conversation, "and the second page?");
     let thread = vec![handed, only_a_file, reply, current.clone()];
 
-    let (history, _) =
-        replay(&thread, current.id, |_| None, |ids| Some(format!("[{} attached]", ids.len())));
+    let (history, _) = replay(
+        &thread,
+        current.id,
+        &jiff::tz::TimeZone::UTC,
+        |_| None,
+        |ids| Some(format!("[{} attached]", ids.len())),
+    );
     assert_eq!(
         history,
         vec![
@@ -5038,6 +5062,7 @@ fn the_preamble_explains_start_research_only_to_a_model_that_has_it() {
             research,
             history_trimmed: false,
             can_remember: true,
+            can_reread: false,
             calendar: None,
             mail_voice: None,
             own_journal: false,
@@ -5077,6 +5102,7 @@ fn the_guidance_is_one_section_of_bullets_each_keeping_its_reminder() {
         planning: true,
         research: true,
         can_remember: true,
+        can_reread: false,
         calendar: Some("Their default calendar is \u{201c}Work\u{201d}.".into()),
         mail_voice: Some("When you write email for them, it goes out as them.".into()),
         own_journal: true,
@@ -6194,7 +6220,8 @@ fn a_follow_up_is_not_replayed_as_history_and_does_not_cost_the_reply_before_it(
     let follow_up = VaultMessage::system(conversation, "The job finished; answer them.");
     let thread = vec![asked, started, card, follow_up.clone()];
 
-    let (history, trimmed) = replay(&thread, follow_up.id, |_| None, |_| None);
+    let (history, trimmed) =
+        replay(&thread, follow_up.id, &jiff::tz::TimeZone::UTC, |_| None, |_| None);
     assert!(!trimmed);
     assert_eq!(
         history,
@@ -6215,7 +6242,7 @@ fn an_ordinary_turn_still_leaves_its_own_prompt_out_of_the_history() {
     let three = VaultMessage::user(conversation, "three");
     let thread = vec![one, two, three.clone()];
 
-    let (history, _) = replay(&thread, three.id, |_| None, |_| None);
+    let (history, _) = replay(&thread, three.id, &jiff::tz::TimeZone::UTC, |_| None, |_| None);
     assert_eq!(
         history,
         vec![
@@ -6985,4 +7012,68 @@ fn a_tab_call_earlier_in_the_thread_taints_the_turns_after_it() {
         let called = assistant_message(conversation, &[name]);
         assert!(thread_heard_strangers(&[asked, called]), "{name}");
     }
+}
+
+// ---- the days messages were sent ----------------------------------------
+
+/// Noon UTC on a day of December 2026, `seq` seconds on.
+fn on_day(day: i8, seq: i64) -> jiff::Timestamp {
+    let noon = jiff::civil::date(2026, 12, day).at(12, 0, 0, 0);
+    let noon = noon.to_zoned(jiff::tz::TimeZone::UTC).unwrap().timestamp();
+    jiff::Timestamp::from_second(noon.as_second() + seq).unwrap()
+}
+
+/// A chat of `said`: who, and the day.
+fn dated(said: &[(Role, i8)]) -> Vec<VaultMessage> {
+    let conversation = ConversationId::new();
+    said.iter()
+        .zip(0..)
+        .map(|(&(role, day), seq)| {
+            let mut m = VaultMessage::user(conversation, "something");
+            m.role = role;
+            m.created_at = on_day(day, seq);
+            m
+        })
+        .collect()
+}
+
+#[test]
+fn a_chat_all_from_today_says_no_day() {
+    let thread = dated(&[(Role::User, 21), (Role::Assistant, 21), (Role::User, 21)]);
+    let days = days_of(&thread, thread[2].id, &jiff::tz::TimeZone::UTC);
+    assert!(days.is_empty(), "{days:?}");
+}
+
+#[test]
+fn the_first_of_the_persons_messages_on_an_earlier_day_says_the_day() {
+    let thread =
+        dated(&[(Role::User, 14), (Role::Assistant, 14), (Role::User, 14), (Role::User, 21)]);
+    let days = days_of(&thread, thread[3].id, &jiff::tz::TimeZone::UTC);
+    assert_eq!(days.len(), 1, "{days:?}");
+    assert_eq!(days[&thread[0].id], "[They sent this on Monday 14 December 2026.]");
+}
+
+#[test]
+fn what_was_written_unasked_is_told_beside_the_persons_next_message() {
+    // Two mornings written to them that they did not answer, then a message of
+    // theirs; then one more morning, and what they are asking now.
+    let thread = dated(&[
+        (Role::Assistant, 14),
+        (Role::Assistant, 15),
+        (Role::User, 16),
+        (Role::Assistant, 16),
+        (Role::Assistant, 18),
+        (Role::User, 21),
+    ]);
+    let days = days_of(&thread, thread[5].id, &jiff::tz::TimeZone::UTC);
+    assert_eq!(days.len(), 2, "{days:?}");
+    assert_eq!(
+        days[&thread[2].id],
+        "[They sent this on Wednesday 16 December 2026. You wrote what comes just before it \
+         on Monday 14 December 2026 and Tuesday 15 December 2026.]"
+    );
+    assert_eq!(
+        days[&thread[5].id],
+        "[You wrote what comes just before it on Friday 18 December 2026.]"
+    );
 }

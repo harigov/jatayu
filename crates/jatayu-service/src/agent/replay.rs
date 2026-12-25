@@ -53,6 +53,9 @@ pub(super) const PICTURE_CHARS: usize = 4_000;
 ///
 /// And only the recent part of it: see [`window`].
 ///
+/// Each message says when it was sent if that was another day: see
+/// [`days_of`]. `tz` is the person's.
+///
 /// `current` is the message this turn is answering, already saved by
 /// [`run_turn`] and passed to the model separately, so it must not also
 /// appear in the history. Named rather than assumed to be the newest user or
@@ -67,10 +70,12 @@ pub(super) const PICTURE_CHARS: usize = 4_000;
 pub(super) fn replay(
     thread: &[VaultMessage],
     current: MessageId,
+    tz: &jiff::tz::TimeZone,
     picture: impl Fn(&Attachment) -> Option<rig_agent::completion::message::UserContent>,
     files: impl Fn(&[FileId]) -> Option<String>,
 ) -> (Vec<rig_agent::completion::Message>, bool) {
     let shown_before = links_before(thread);
+    let days = days_of(thread, current, tz);
     let spoken: Vec<&VaultMessage> = thread
         .iter()
         .filter(|m| m.id != current)
@@ -106,6 +111,7 @@ pub(super) fn replay(
         let text = with_unseen(&m.content, &unseen);
         let text = with_files_line(text, (!m.files.is_empty()).then(|| files(&m.files)).flatten());
         let text = with_files_line(text, shown_before.get(&m.id).and_then(|l| links_line(l)));
+        let text = with_files_line(text, days.get(&m.id).cloned());
         lines.push((m.role, text, shown.len() * PICTURE_CHARS));
         pictures.push(shown);
     }
@@ -204,6 +210,64 @@ pub(super) fn with_files_line(text: String, line: Option<String>) -> String {
         Some(line) => format!("{text}\n\n{line}"),
         None => text,
     }
+}
+
+/// When the messages of `thread` were sent, where that was not the day of
+/// `current`: a line for each of the person's messages that needs one, and
+/// for `current` itself, which is told in the turn's note.
+///
+/// A chat goes on for weeks, and "I ran 5k today" is about the wrong day read
+/// back a week later without one. The first of the person's messages on an
+/// earlier day says which day that was. What the assistant wrote unasked on a
+/// day they did not write -- a week of good mornings -- is told beside their
+/// next message, and never in the reply itself, for the reason
+/// [`links_before`] gives: a line in its own voice is one a model learns to
+/// write.
+pub(super) fn days_of(
+    thread: &[VaultMessage],
+    current: MessageId,
+    tz: &jiff::tz::TimeZone,
+) -> HashMap<MessageId, String> {
+    let day = |m: &VaultMessage| m.created_at.to_zoned(tz.clone()).date();
+    let said = |d: jiff::civil::Date| d.strftime("%A %-d %B %Y").to_string();
+    let Some(today) = thread.iter().find(|m| m.id == current).map(day) else {
+        return HashMap::new();
+    };
+    let mut days = HashMap::new();
+    // The last day named, or written on by the person.
+    let mut known: Option<jiff::civil::Date> = None;
+    // Days the assistant wrote on since, that were neither.
+    let mut unasked: Vec<jiff::civil::Date> = Vec::new();
+    for m in thread {
+        let on = day(m);
+        let current = m.id == current;
+        if !current && m.role == Role::Assistant && !m.content.trim().is_empty() {
+            if on != today && known != Some(on) && !unasked.contains(&on) {
+                unasked.push(on);
+            }
+            continue;
+        }
+        if !current && m.role != Role::User {
+            continue;
+        }
+        unasked.retain(|d| *d != on);
+        let mut line = String::new();
+        if on != today && known != Some(on) {
+            line = format!("They sent this on {}.", said(on));
+        }
+        if !unasked.is_empty() {
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            let on: Vec<String> = unasked.drain(..).map(said).collect();
+            line.push_str(&format!("You wrote what comes just before it on {}.", on.join(" and ")));
+        }
+        known = Some(on);
+        if !line.is_empty() {
+            days.insert(m.id, format!("[{line}]"));
+        }
+    }
+    days
 }
 
 /// The links and videos shown since the person last spoke, by the message of

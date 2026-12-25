@@ -15,7 +15,7 @@
   // the todo app and continued there, and the rail is not drawn while this is
   // open, because it would be this page again, narrower.
 
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { models } from '../../lib/models/models.svelte'
   import { assistant, PANE_LABELS, PANES, type Pane } from '../../lib/assistant/assistant.svelte'
@@ -26,10 +26,13 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { sidebar } from '../../lib/shell/sidebar.svelte'
   import type { MenuItem } from '../../lib/ui/menu'
+  import type { ConversationSummary } from '../../lib/types'
   import AssistantCompanion from './AssistantCompanion.svelte'
   import AssistantNav from './AssistantNav.svelte'
   import AssistantPanes from './AssistantPanes.svelte'
+  import ChatPins from './ChatPins.svelte'
   import ChatThread from './ChatThread.svelte'
+  import PinChat from './PinChat.svelte'
   import RenameConversation from './RenameConversation.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -137,6 +140,55 @@
   /** Asked for by the title's own button, or a phone's menu. */
   let renaming = $state(false)
 
+  // ── Chats kept at hand ──────────────────────────────────────────────
+
+  /** The chat being pinned, or whose pin is being changed, as it was when
+   *  that was asked for. */
+  let pinning = $state<Pick<ConversationSummary, 'id' | 'title' | 'pin'> | null>(null)
+
+  /** A routine's or a job's record: something was said, and it is not one of
+   *  the chats, so there is nothing to pin. */
+  const transcript = $derived(
+    (!agent.current && agent.turns.length > 0) ||
+      assistant.runs.some((r) => r.conversationId === agent.conversationId),
+  )
+  /** What "Pin chat" is about, a chat nothing has been said in among them. */
+  const pinnable = $derived<Pick<ConversationSummary, 'id' | 'title' | 'pin'> | null>(
+    agent.ready && !transcript && agent.conversationId !== null
+      ? (agent.current ?? { id: agent.conversationId, title: '' })
+      : null,
+  )
+  const pinLabel = $derived(pinnable?.pin ? 'Change pin' : 'Pin chat')
+
+  // The side panel in the other apps shows the same chat, and what is asked
+  // there belongs in an everyday one: leaving the page puts one back, unless
+  // something is still being written or said.
+  onDestroy(() => {
+    // Locked, there is no chat to leave and none to begin.
+    if (agent.conversationId !== null && !agent.busy && !agent.talking) void agent.openRegular()
+  })
+
+  /** A phone's switcher, under the chat's name: the buttons a desktop has. */
+  const chatViews = (): MenuItem[] => {
+    const row = (thread: ConversationSummary, label: string): MenuItem => ({
+      label,
+      checked: thread.id === agent.conversationId,
+      disabled: (agent.busy && thread.id !== agent.conversationId) || undefined,
+      run: () => void agent.openThread(thread.id),
+    })
+    const own = agent.own
+    return [
+      {
+        label: 'Recent',
+        checked: agent.onRegular,
+        disabled: (agent.busy && !agent.onRegular) || undefined,
+        run: () => void agent.openRegular(),
+      },
+      ...(own ? [row(own, agent.ownFresh ? 'From Jatayu, something new' : 'From Jatayu')] : []),
+      ...agent.pinned.map((t) => row(t, `${t.pin?.emoji} ${t.title || 'Untitled'}`)),
+    ]
+  }
+
   // ── A phone's top bar ────────────────────────────────────────────────
   //
   // The list of conversations, one of them, or one of the standing tabs: each
@@ -171,7 +223,8 @@
     return {
       back,
       title,
-      mark: marked ? face : undefined,
+      mark: agent.current?.pin?.emoji ?? (marked ? face : undefined),
+      views: agent.pinned.length > 0 || agent.own ? chatViews : undefined,
       actions: [
         agent.ready && {
           id: 'new',
@@ -189,6 +242,20 @@
           tucked: true,
           run: () => (renaming = true),
         },
+        pinnable && {
+          id: 'pin',
+          label: `${pinLabel}…`,
+          icon: 'pin',
+          tucked: true,
+          run: () => (pinning = pinnable),
+        },
+        !!pinnable?.pin && {
+          id: 'unpin',
+          label: 'Unpin',
+          icon: 'close',
+          tucked: true,
+          run: () => void agent.unpinThread(pinnable.id),
+        },
         { ...settings, tucked: true },
       ],
     }
@@ -202,6 +269,9 @@
   {#if !phone.on}
     <header class="head">
       <div class="side left">
+        {#if !listing}
+          <ChatPins onselect={() => (assistant.pane = null)} />
+        {/if}
         {#if marked}
           <span class="mark" title={agent.displayName}>
             <AssistantCompanion width={28} height={24} />
@@ -239,6 +309,14 @@
             onclick={() => void agent.startThread()}
             disabled={agent.busy || agent.turns.length === 0}
           />
+          {#if pinnable}
+            <IconButton
+              icon="pin"
+              label={pinLabel}
+              size="large"
+              onclick={() => (pinning = pinnable)}
+            />
+          {/if}
         {/if}
         <IconButton
           icon="settings"
@@ -313,6 +391,10 @@
   <RenameConversation thread={agent.current} onclose={() => (renaming = false)} />
 {/if}
 
+{#if pinning}
+  <PinChat thread={pinning} onclose={() => (pinning = null)} />
+{/if}
+
 <style>
   /* No background of its own: the raised surface every app sits on is
      App.svelte's. */
@@ -346,8 +428,15 @@
     gap: var(--sp-2);
     min-width: 0;
   }
+  .side:not(.left) {
+    flex: none;
+  }
   .side.left {
     flex: 1;
+  }
+  /* The pins give way, by scrolling, before the chat's name is lost. */
+  .side.left .pane-titles {
+    min-width: 8rem;
   }
   .mark {
     display: flex;

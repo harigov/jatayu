@@ -149,7 +149,8 @@ pub struct AssistantBook {
     /// writes one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture: Option<NoteId>,
-    /// Today's conversation: where contacts are written and replies land.
+    /// The week's chat: where contacts are written and replies land. See
+    /// [`Self::thread_on`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<DayThread>,
     /// When the assistant means to look next, and why.
@@ -237,10 +238,15 @@ pub struct Pause {
     pub why: String,
 }
 
-/// Today's conversation.
+/// The chat the assistant writes to the owner in.
+///
+/// One a week. A new one every day left a list of chats with two lines in
+/// each; one that went on for good would be read back to the model on every
+/// reply with last month's mornings in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DayThread {
+    /// The owner's day it was begun on.
     pub date: Date,
     pub conversation: ConversationId,
 }
@@ -413,7 +419,20 @@ pub struct ChannelRate {
     pub answered: u32,
 }
 
+/// The Monday of the week `day` is in.
+pub fn week_of(day: Date) -> Date {
+    let since = i32::from(day.weekday().to_monday_zero_offset());
+    day.checked_sub(jiff::Span::new().days(since)).unwrap_or(day)
+}
+
 impl AssistantBook {
+    /// The chat the assistant writes in on `day`: the one in the book, if it
+    /// was begun that week.
+    pub fn thread_on(&self, day: Date) -> Option<ConversationId> {
+        let thread = self.thread.as_ref()?;
+        (week_of(thread.date) == week_of(day)).then_some(thread.conversation)
+    }
+
     /// Add `contact`, keeping the newest [`MAX_CONTACTS_KEPT`].
     pub fn record_contact(&mut self, contact: Contact) {
         self.contacts.push(contact);
@@ -1516,5 +1535,28 @@ mod tests {
         book.saw(Place::Desk, ts(sat, 0, 30), &tz);
         assert_eq!(book.days.len(), 1);
         assert_eq!(book.day(fri).unwrap().last, ts(sat, 0, 30));
+    }
+
+    #[test]
+    fn a_week_begins_on_its_monday_over_a_new_year_too() {
+        let monday = date(2026, 12, 21);
+        assert_eq!(week_of(monday), monday);
+        assert_eq!(week_of(date(2026, 12, 27)), monday, "Sunday ends it");
+        let last = date(2026, 12, 28);
+        for day in [date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 3)] {
+            assert_eq!(week_of(day), last, "{day}");
+        }
+        assert_eq!(week_of(date(2027, 1, 4)), date(2027, 1, 4));
+    }
+
+    #[test]
+    fn the_thread_in_the_book_serves_its_own_week_only() {
+        let conversation = ConversationId::new();
+        let thread = DayThread { date: date(2026, 12, 23), conversation };
+        let book = AssistantBook { thread: Some(thread), ..AssistantBook::default() };
+        assert_eq!(book.thread_on(date(2026, 12, 27)), Some(conversation));
+        assert_eq!(book.thread_on(date(2026, 12, 21)), Some(conversation));
+        assert_eq!(book.thread_on(date(2026, 12, 28)), None);
+        assert_eq!(AssistantBook::default().thread_on(date(2026, 12, 23)), None);
     }
 }

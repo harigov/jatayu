@@ -68,6 +68,7 @@ line below. When a later note replaces one, say so on both lines.
 | [pictures.md](pictures.md)                 | Pictures sent to the assistant                                                                                       |
 | [making-pictures.md](making-pictures.md)   | Pictures it makes                                                                                                    |
 | [links-in-chat.md](links-in-chat.md)       | Links and videos it shows in a conversation, videos linked in what you write, and the page a video plays in          |
+| [pinned-chats.md](pinned-chats.md)         | Chats pinned for one subject with an emoji, the row of them over the Assistant, and the one chat Jatayu writes in a week |
 | [making-documents.md](making-documents.md) | Documents, slides and spreadsheets it makes and changes                                                              |
 | [desk.md](desk.md)                         | Acting on this computer: opening, searching, media, volume                                                           |
 | [screen.md](screen.md)                     | Seeing the screen, and using the mouse and keyboard                                                                  |

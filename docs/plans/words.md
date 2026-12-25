@@ -55,6 +55,7 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | Overview | the cards at the front of an app, and a goal's first tab | Dashboard, Summary, Home |
 | Tasks; task | the app; one thing to do | Todo, to-do |
 | Assistant; chat | the app you talk to Jatayu in; one exchange there | conversation, thread, session |
+| Pin; pinned chat | a chat kept at hand for one subject, with an emoji, in the bar over the Assistant | favourite, star, bookmark |
 | Settings → Mail | how a place in Settings is named, everywhere | |
 | Recently deleted | where deleted things wait 30 days | trash, bin |
 | Trash | Mail's own folder, and nothing else | |

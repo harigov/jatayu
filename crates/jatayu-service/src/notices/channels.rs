@@ -356,6 +356,9 @@ async fn call(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
 
 /// A system line in the notice's conversation, for the model to read next
 /// turn there; the conversation's change is raised as `reach` raises it.
+///
+/// Not in a pinned chat, unless it is news of a job started there: nothing
+/// else was asked for in it.
 async fn thread(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
     let Some(conversation) = notice.conversation else {
         return (false, "it belongs to no conversation".into());
@@ -364,14 +367,18 @@ async fn thread(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
         return (false, "no vault is open".into());
     };
     let line = crate::reach::thread_line(&notice.title, &notice.text);
+    let of_a_job = notice.source == "jobs";
     let saved = blocking(move || {
-        vault.conversation(conversation)?;
+        if vault.conversation(conversation)?.pin.is_some() && !of_a_job {
+            return Ok(false);
+        }
         vault.save_message(&Message::system(conversation, line))?;
-        Ok(())
+        Ok(true)
     })
     .await;
     match saved {
-        Ok(()) => {
+        Ok(false) => (false, "its chat is pinned, and kept for its own subject".into()),
+        Ok(true) => {
             service.events().changed(Change {
                 kind: Kind::Conversation,
                 op: Op::Updated,
