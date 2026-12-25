@@ -293,6 +293,9 @@ export interface Notice {
   answer?: NoticeAnswered | null
   job?: JobId | null
   conversation?: ConversationId | null
+  /** Where a tap on it goes, when its source says: an address of the page's
+   *  own (`open-address.ts`). */
+  opens?: string | null
   /** Delivered by today's own path; the router only recorded it. */
   legacy?: boolean
   /** Waiting for a batch, the brief, or their return. */

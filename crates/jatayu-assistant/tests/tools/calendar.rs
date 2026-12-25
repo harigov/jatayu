@@ -6,12 +6,14 @@ use std::cell::RefCell;
 
 use jatayu_assistant::tools::{self, CalendarWriter, Effect, ToolContext};
 use jatayu_core::account::{Account, AuthMethod, Provider};
+use jatayu_core::agent::changes::{ChangeQuery, RecordRef};
 use jatayu_core::calendar::{
     AccountCalendarSource, Attendee, Calendar, CalendarOrigin, EditableEvent, Event, EventDraft,
     EventScope, EventStatus,
 };
 use jatayu_core::error::Result;
-use jatayu_core::id::{CalendarId, EventId};
+use jatayu_core::id::{CalendarId, EventId, RoutineRunId};
+use jatayu_core::proposal::ProposalSource;
 use jatayu_core::recurrence::Frequency;
 use jatayu_core::store::tasks::BlockQuery;
 use jatayu_core::task::BlockSubject;
@@ -74,8 +76,21 @@ fn a_google_calendar(vault: &jatayu_core::Vault, name: &str) -> Calendar {
 
 /// An event as a sync would have stored it, with guests.
 fn a_synced_event(vault: &jatayu_core::Vault, calendar: &Calendar, guests: &[&str]) -> Event {
-    let start: jiff::Timestamp = "2026-09-10T09:00:00Z".parse().unwrap();
-    let event = Event {
+    let event = an_event(calendar, guests, "2026-09-10T09:00:00Z");
+    sync(vault, &event, &[]);
+    event
+}
+
+fn sync(vault: &jatayu_core::Vault, event: &Event, gone: &[EventId]) {
+    let changed = std::slice::from_ref(event);
+    vault.sync_account_calendar(event.calendar_id, changed, gone, Default::default()).unwrap();
+}
+
+/// An hour of the person's own, unless `guests` says otherwise.
+fn an_event(calendar: &Calendar, guests: &[&str], start: &str) -> Event {
+    let start: jiff::Timestamp = start.parse().unwrap();
+    let day = start.to_zoned(jiff::tz::TimeZone::UTC).date();
+    Event {
         id: EventId::new(),
         calendar_id: calendar.id,
         uid: "abc123".into(),
@@ -84,8 +99,8 @@ fn a_synced_event(vault: &jatayu_core::Vault, calendar: &Calendar, guests: &[&st
         location: String::new(),
         start,
         end: start + jiff::SignedDuration::from_hours(1),
-        local_date: jiff::civil::date(2026, 9, 10),
-        end_date: jiff::civil::date(2026, 9, 10),
+        local_date: day,
+        end_date: day,
         tz: "UTC".into(),
         all_day: false,
         status: EventStatus::Confirmed,
@@ -98,11 +113,30 @@ fn a_synced_event(vault: &jatayu_core::Vault, calendar: &Calendar, guests: &[&st
         own: None,
         alerts: None,
         updated_at: start,
-    };
-    vault
-        .sync_account_calendar(calendar.id, std::slice::from_ref(&event), &[], Default::default())
-        .unwrap();
-    event
+    }
+}
+
+/// `event` as its server would load it, to be changed.
+fn as_loaded(event: &Event, recurring: bool) -> EditableEvent {
+    EditableEvent {
+        event_id: event.id,
+        calendar_id: event.calendar_id,
+        draft: EventDraft {
+            title: event.title.clone(),
+            description: event.description.clone(),
+            location: event.location.clone(),
+            start: event.start,
+            end: event.end,
+            all_day: event.all_day,
+            tz: event.tz.clone(),
+            attendees: event.attendees.iter().map(Attendee::new).collect(),
+            recurrence: None,
+        },
+        recurring,
+        custom_recurrence: false,
+        own: true,
+        organizer: event.organizer.clone(),
+    }
 }
 
 #[test]
@@ -710,4 +744,151 @@ fn only_a_delete_the_service_keeps_is_promised_back() {
     assert!(promised(&repeating, "occurrence"));
     assert!(!promised(&repeating, "series"), "a whole series is never kept");
     assert!(!promised(&guested, "occurrence"), "a cancellation cannot be unsent");
+}
+
+/// A run working unasked, which moves what is the person's to move.
+fn a_run() -> (tools::Drafting, RoutineRunId) {
+    let run_id = RoutineRunId::new();
+    let drafting = tools::Drafting {
+        source: Some(ProposalSource::Run { run_id }),
+        direct: Vec::new(),
+        max_proposals: None,
+        pass: None,
+        moves_directly: true,
+    };
+    (drafting, run_id)
+}
+
+/// The person's own event, moved by a run: done at once, and written down as
+/// what it was, so that they can be told and can put it back.
+#[test]
+fn a_run_moves_an_event_nobody_else_is_in_and_writes_down_what_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let work = a_google_calendar(&vault, "Work");
+    let event = an_event(&work, &[], "2030-06-03T09:00:00Z");
+    sync(&vault, &event, &[]);
+    let server = FakeServer { loaded: Some(as_loaded(&event, false)), ..Default::default() };
+    let (drafting, run_id) = a_run();
+    let ctx =
+        ToolContext { calendar_writer: Some(&server), drafting: Some(drafting), ..ctx(&vault) };
+    let update = |more: serde_json::Value| {
+        let mut args = json!({ "event_id": event.id.to_string() });
+        args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        tools::dispatch(&ctx, "update_event", &args).map_err(|e| e.to_string())
+    };
+
+    // Anything but its time is not a move, and the past is not ahead.
+    for more in [
+        json!({ "title": "Something else" }),
+        json!({ "date": "2030-06-04", "location": "Room 5" }),
+        json!({ "date": "2030-06-04", "add_attendees": ["sam@example.com"] }),
+    ] {
+        let err = update(more.clone()).unwrap_err();
+        assert!(err.contains("its day and time and nothing else"), "{more}: {err}");
+    }
+    let err = update(json!({ "date": "2026-01-05" })).unwrap_err();
+    assert!(err.contains("that time has passed"), "{err}");
+    assert!(server.sent.borrow().is_empty());
+
+    let done = update(json!({ "date": "2030-06-04", "start_time": "14:00", "why": "Clash" }));
+    assert_eq!(done.unwrap()["action"], "updated");
+    let sent = server.sent.borrow();
+    let [Sent::Update(id, draft, EventScope::Occurrence)] = sent.as_slice() else {
+        panic!("one change, to one event: {sent:?}")
+    };
+    assert_eq!(*id, event.id);
+    assert_eq!(draft.start, "2030-06-04T14:00:00Z".parse::<jiff::Timestamp>().unwrap());
+
+    let changes =
+        vault.changes(&ChangeQuery { run_id: Some(run_id), ..Default::default() }).unwrap();
+    let [change] = changes.as_slice() else { panic!("one change: {changes:?}") };
+    assert_eq!(
+        change.summary,
+        "Moved \u{201c}Planning\u{201d} from Monday 3 June at 09:00 to Tuesday 4 June at 14:00"
+    );
+    assert_eq!(change.why, "Clash");
+    assert!(change.touches_events(), "undone on its calendar's server, not in the vault");
+}
+
+#[test]
+fn a_run_leaves_an_event_with_guests_and_one_that_repeats_where_they_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let work = a_google_calendar(&vault, "Work");
+    let alone = an_event(&work, &[], "2030-06-03T09:00:00Z");
+    let shared = an_event(&work, &["Sam Lee"], "2030-06-03T11:00:00Z");
+    let theirs = Event { own: Some(false), ..an_event(&work, &[], "2030-06-03T13:00:00Z") };
+    for event in [&alone, &shared, &theirs] {
+        sync(&vault, event, &[]);
+    }
+    // Only the server knows that this one repeats.
+    let server = FakeServer { loaded: Some(as_loaded(&alone, true)), ..Default::default() };
+    let (drafting, run_id) = a_run();
+    let ctx =
+        ToolContext { calendar_writer: Some(&server), drafting: Some(drafting), ..ctx(&vault) };
+    for (event, says) in [
+        (&alone, "this event repeats"),
+        (&shared, "one-off event with nobody else in it"),
+        (&theirs, "one-off event with nobody else in it"),
+    ] {
+        let args = json!({ "event_id": event.id.to_string(), "date": "2030-06-04" });
+        let err = tools::dispatch(&ctx, "update_event", &args).unwrap_err().to_string();
+        assert!(err.contains(says), "{err}");
+    }
+    assert!(server.sent.borrow().is_empty());
+    let changes =
+        vault.changes(&ChangeQuery { run_id: Some(run_id), ..Default::default() }).unwrap();
+    assert!(changes.is_empty(), "{changes:?}");
+}
+
+/// iCloud knows an event by when it starts, so one that was moved comes back
+/// as another record. What is written down has to name that one, or there is
+/// nothing to undo.
+#[test]
+fn a_move_that_gives_the_event_a_new_id_is_written_down_under_it() {
+    struct ICloud<'a> {
+        vault: &'a jatayu_core::Vault,
+        event: Event,
+        moved: EventId,
+    }
+    impl CalendarWriter for ICloud<'_> {
+        fn create(&self, _: CalendarId, _: &EventDraft) -> Result<Option<Event>> {
+            unreachable!()
+        }
+        fn load(&self, _: EventId) -> Result<EditableEvent> {
+            Ok(as_loaded(&self.event, false))
+        }
+        fn update(&self, event: EventId, draft: &EventDraft, _: EventScope) -> Result<()> {
+            let day = draft.start.to_zoned(jiff::tz::TimeZone::UTC).date();
+            let moved = Event {
+                id: self.moved,
+                start: draft.start,
+                end: draft.end,
+                local_date: day,
+                end_date: day,
+                ..self.event.clone()
+            };
+            sync(self.vault, &moved, &[event]);
+            Ok(())
+        }
+        fn delete(&self, _: EventId, _: EventScope) -> Result<()> {
+            unreachable!()
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let work = a_google_calendar(&vault, "Home");
+    let event = an_event(&work, &[], "2030-06-03T09:00:00Z");
+    sync(&vault, &event, &[]);
+    let server = ICloud { vault: &vault, event: event.clone(), moved: EventId::new() };
+    let (drafting, run_id) = a_run();
+    let ctx =
+        ToolContext { calendar_writer: Some(&server), drafting: Some(drafting), ..ctx(&vault) };
+    let args = json!({ "event_id": event.id.to_string(), "date": "2030-06-05" });
+    tools::dispatch(&ctx, "update_event", &args).unwrap();
+    let changes =
+        vault.changes(&ChangeQuery { run_id: Some(run_id), ..Default::default() }).unwrap();
+    assert_eq!(changes[0].created, [RecordRef::Event(server.moved)]);
 }

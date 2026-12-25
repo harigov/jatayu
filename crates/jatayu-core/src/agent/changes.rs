@@ -7,9 +7,11 @@
 //! - **Its own memory**: filing, merging, retiring, rewriting a topic's
 //!   summary, remembering what it worked out. Organising what it knows is
 //!   its job, and the person sees what changed and can put it back.
-//! - **Their schedule**: moving when a task is due or starts, and creating or
-//!   moving their own time blocks. Never an event with other people, never a
-//!   deletion, never what a task *is* -- those are still proposals.
+//! - **Their schedule**: moving when a task is due or starts, creating or
+//!   moving their own time blocks, and creating or moving an event nobody
+//!   else is in. Never an event with other people, never a deletion, never
+//!   what a task *is* -- those are still proposals, or theirs to do. The
+//!   person is told of each (`jatayu_service::told`).
 //! - **A goal it is helping with**: updating its plan facts, writing sessions
 //!   that follow the approved plan on a Nudge or Push goal, adding a weekly
 //!   review, and drafting an experiment's verdict. The goal's attention, the
@@ -24,11 +26,18 @@
 //! back and removes what was made -- refused, record by record, when one has
 //! been changed since, the same guard an accepted proposal uses.
 //!
+//! An event is on its account's server, not in the vault, so the vault cannot
+//! put one back: [`Change::touches_events`] is how the service knows to do it
+//! through the calendar instead.
+//!
 //! Kept for [`CHANGE_DAYS`], then purged.
 
 use crate::agent::Memory;
 use crate::agent::topics::MemoryTopic;
-use crate::id::{BlockId, ChangeId, GoalId, MemoryId, MemoryTopicId, NoteId, RoutineRunId, TaskId};
+use crate::calendar::Event;
+use crate::id::{
+    BlockId, ChangeId, EventId, GoalId, MemoryId, MemoryTopicId, NoteId, RoutineRunId, TaskId,
+};
 use crate::note::Note;
 use crate::purpose::Goal;
 use crate::task::{Task, TimeBlock};
@@ -73,6 +82,24 @@ pub struct Change {
     pub undone_at: Option<Timestamp>,
 }
 
+impl Change {
+    /// Every record it changed or made, each once.
+    pub fn records(&self) -> Vec<RecordRef> {
+        let mut out: Vec<RecordRef> = Vec::new();
+        for record in self.before.iter().map(Before::record).chain(self.created.iter().copied()) {
+            if !out.contains(&record) {
+                out.push(record);
+            }
+        }
+        out
+    }
+
+    /// Whether undoing it is a change on a calendar's server.
+    pub fn touches_events(&self) -> bool {
+        self.records().iter().any(|r| matches!(r, RecordRef::Event(_)))
+    }
+}
+
 /// What a change was about, for grouping: the Memory view shows `Memory`
 /// changes as "Changed last night"; What it did shows the rest -- `Schedule`
 /// for their tasks and time blocks, `Goal` for attention, plan versions,
@@ -97,6 +124,7 @@ pub enum Before {
     Block(Box<TimeBlock>),
     Note(Box<Note>),
     Goal(Box<Goal>),
+    Event(Box<Event>),
 }
 
 impl Before {
@@ -109,6 +137,7 @@ impl Before {
             Before::Block(b) => RecordRef::Block(b.id),
             Before::Note(n) => RecordRef::Note(n.id),
             Before::Goal(g) => RecordRef::Goal(g.id),
+            Before::Event(e) => RecordRef::Event(e.id),
         }
     }
 }
@@ -124,10 +153,12 @@ pub enum RecordRef {
     Block(BlockId),
     Note(NoteId),
     Goal(GoalId),
+    Event(EventId),
 }
 
 /// A record's `updated_at` right after a change; `None` when the change
-/// removed it.
+/// removed it. An event keeps no such time, so its stamp is when it starts:
+/// one moved again since is one the person has decided about.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

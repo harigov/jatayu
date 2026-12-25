@@ -147,6 +147,7 @@ fn library_domain_aad_labels_are_pinned() {
         store::library::log_aad(id::<LogId>()),
         b"jatayu.log.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
     );
+    assert_eq!(store::library::phone_book_aad(), b"jatayu.phone_book.v1");
 }
 
 // ---- the feed -------------------------------------------------------------

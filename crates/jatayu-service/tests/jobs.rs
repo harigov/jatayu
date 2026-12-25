@@ -282,8 +282,8 @@ async fn a_queued_research_job_runs_to_done_with_a_note_and_a_transcript() {
     let notices = events.notices.lock().unwrap();
     let ready: Vec<_> = notices.iter().filter(|n| n.title == "Research is ready").collect();
     assert_eq!(ready.len(), 1, "once: {notices:?}");
-    // Never the question: this is drawn over a lock screen.
-    assert_eq!(ready[0].body, None);
+    // The question says which one, when two are in flight.
+    assert_eq!(ready[0].body.as_deref(), Some("Which e-bike for hills?"));
     assert_eq!(ready[0].key.as_deref(), Some(format!("job:{}", job.id).as_str()));
     assert!(matches!(ready[0].reach, Reach::User));
 }
@@ -652,11 +652,11 @@ async fn a_queued_project_runs_to_done_in_a_note_of_its_own_and_is_announced() {
         assert!(first.content.contains(needle), "should say {needle:?}: {}", first.content);
     }
 
-    // Announced as research is, with the kind in the title and no body.
+    // Announced as research is, with the kind in the title and the goal under it.
     let notices = events.notices.lock().unwrap();
     let ready: Vec<_> = notices.iter().filter(|n| n.title == "Project is ready").collect();
     assert_eq!(ready.len(), 1, "once: {notices:?}");
-    assert_eq!(ready[0].body, None);
+    assert_eq!(ready[0].body.as_deref(), Some(GOAL));
     assert_eq!(ready[0].key.as_deref(), Some(format!("job:{}", job.id).as_str()));
 }
 

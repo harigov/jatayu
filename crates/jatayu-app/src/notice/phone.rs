@@ -19,7 +19,7 @@ pub(super) async fn deliver(
     use jatayu_phone::{PhoneExt, Post};
 
     use crate::phone::native::{NATIVE_LIMIT, ask};
-    use crate::phone::notify::clean_url;
+    use crate::phone::notify::tap_address;
 
     if !crate::phone::notify_shell::may_post(app).await {
         return false;
@@ -33,7 +33,7 @@ pub(super) async fn deliver(
         id: jatayu_service::push::collapse_id(key),
         title,
         body: Some(body).filter(|b| !b.is_empty()),
-        url: url.and_then(clean_url),
+        url: Some(tap_address(url, key, None)),
         quiet: false,
     };
     let shown =

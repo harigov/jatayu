@@ -4,7 +4,15 @@
 // how late, and in what order. This is only how the interface says it. See
 // docs/plans/keep-in-touch.md.
 
-import type { CatchUpVia, KindInfo, LogSource, PersonDue, ProposedLog } from '../types'
+import type {
+  CatchUpVia,
+  Circle,
+  Item,
+  KindInfo,
+  LogSource,
+  PersonDue,
+  ProposedLog,
+} from '../types'
 
 /** The slug of the shelf of people. */
 export const CONTACT_SLUG = 'contact'
@@ -88,4 +96,50 @@ export function catchUpSource(source: LogSource | null | undefined): string {
 export function choose(proposed: ProposedLog, itemId: string): ProposedLog | null {
   if (!proposed.candidates?.some((c) => c.itemId === itemId)) return null
   return { ...proposed, log: { ...proposed.log, itemId } }
+}
+
+// ── Choosing who matters ─────────────────────────────────────────────────
+
+/** The circles offered before the settings have been read. */
+const CIRCLE_NAMES = ['Inner circle', 'Close', 'Occasional']
+
+/** Everybody nobody has placed yet: no circle and no number of days, by name.
+ *  Somebody given up on is left alone. */
+export function unchosen(items: readonly Item[]): Item[] {
+  return items
+    .filter(
+      (i) =>
+        i.status !== 'abandoned' &&
+        !(i.facts.circle ?? '').trim() &&
+        !(i.facts.every_days ?? '').trim(),
+    )
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
+/** What tells two people of one name apart: where they work, else an email,
+ *  else a telephone. */
+export function personLine(item: Pick<Item, 'facts'>): string {
+  const { company, email, phone } = item.facts
+  const first = (list: string | undefined) => (list ?? '').split(/[,;\n]/)[0]?.trim() ?? ''
+  return (company ?? '').trim() || first(email) || first(phone)
+}
+
+/** Whether `item` answers a search for `query`, by anything its row shows or
+ *  could have shown. */
+export function personMatches(item: Pick<Item, 'title' | 'facts'>, query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return true
+  const { aliases, company, email, phone } = item.facts
+  return [item.title, aliases, company, email, phone].some((v) =>
+    (v ?? '').toLowerCase().includes(needle),
+  )
+}
+
+/** The circles as a menu offers them, each with how often it means. */
+export function circleOptions(circles: readonly Circle[]): { value: string; label: string }[] {
+  if (circles.length === 0) return CIRCLE_NAMES.map((name) => ({ value: name, label: name }))
+  return circles.map((c) => ({
+    value: c.name,
+    label: `${c.name} (${every(c.everyDays).toLowerCase()})`,
+  }))
 }

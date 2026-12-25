@@ -2045,6 +2045,15 @@ fn dispatch_drafting(
     drafting: &Drafting,
 ) -> Result<Value> {
     let Some(build) = tool.build else {
+        if matches!(tool.name, "create_event" | "update_event") {
+            return Err(Error::Invalid(
+                "while nobody is watching, only a one-off event with nobody else in it, still to \
+                 come, is made or moved, and only 12 changes in one run; a move changes its day \
+                 and time and nothing else. This one is theirs: mention it in your note instead, \
+                 or set the time aside with create_time_block."
+                    .into(),
+            ));
+        }
         return Err(Error::Invalid(format!(
             "while dreaming you can only propose tasks, time on the calendar, memories, \
              routines, notes and skills, or write a mail draft; {:?} is not something you \

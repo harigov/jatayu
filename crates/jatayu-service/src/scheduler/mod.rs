@@ -311,6 +311,10 @@ pub struct SchedulerMarks {
     /// rest of the assistant's day, so a pass at 03:00 and one at 04:05 are
     /// two days and one at 04:05 and 15:00 the same.
     last_daily_pass: std::sync::Mutex<Option<jiff::civil::Date>>,
+    /// The runs over that `crate::told` has looked at are all of them: `false`
+    /// until it has, so a vault just opened is looked at, and again once
+    /// another run ends.
+    pub(crate) told: std::sync::atomic::AtomicBool,
     /// Set once `wide_look_at` has been given its "never" value, so the
     /// derived `Default` (which would say 0, a look at the epoch) is not
     /// mistaken for a recent look.
@@ -388,6 +392,7 @@ impl SchedulerMarks {
         *self.last_expire_sweep.lock().unwrap() = None;
         *self.last_change_purge.lock().unwrap() = None;
         *self.last_daily_pass.lock().unwrap() = None;
+        self.told.store(false, Ordering::Relaxed);
     }
 
     /// Whether the daily pass has yet to run on the owner's day `today`.

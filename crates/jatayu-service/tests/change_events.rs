@@ -1386,8 +1386,31 @@ async fn every_write() {
         json!({ "calendars": [{ "remoteId": "EK-1", "name": "Family", "account": "iCloud" }] }),
     )
     .await;
-    run_as(&svc, &h, the_phone, "record_phone_events", json!({ "remoteId": "EK-1", "events": [] }))
-        .await;
+    run_as(
+        &svc,
+        &h,
+        the_phone.clone(),
+        "record_phone_events",
+        json!({ "remoteId": "EK-1", "events": [] }),
+    )
+    .await;
+    // A phone's contacts go on a shelf the library app makes, which nothing
+    // here has opened.
+    let contacts = jatayu_core::library::default_kinds()
+        .into_iter()
+        .find(|k| k.slug == jatayu_core::library::CONTACT_SLUG)
+        .unwrap();
+    svc.get().unwrap().save_kind(&contacts).unwrap();
+    h.take();
+    run_as(
+        &svc,
+        &h,
+        the_phone.clone(),
+        "record_phone_contacts",
+        json!({ "contacts": [{ "id": "C-1", "name": "Somebody On The Phone" }] }),
+    )
+    .await;
+    run_as(&svc, &h, the_phone, "remove_phone_contacts", json!({})).await;
     run(
         &svc,
         &h,

@@ -62,6 +62,7 @@ mod news;
 mod notes;
 mod notices;
 mod period_plans;
+mod phonebook;
 mod plans;
 mod practice;
 mod proactive;
@@ -332,6 +333,9 @@ struct EditLocks {
     brief_book: Mutex<()>,
     /// The keep-in-touch record -- see `Vault::update_keep_in_touch`.
     keep_in_touch: Mutex<()>,
+    /// Which card each of a phone's contacts went to -- see
+    /// `Vault::record_phone_contacts`.
+    phone_book: Mutex<()>,
     /// The connections row -- see the connections module.
     connections: Mutex<()>,
     /// The assistant's settings -- see `Vault::update_agent_settings`.

@@ -43,13 +43,13 @@ From a plan, Jatayu writes sessions: tasks for the coming days. Change a session
 
 Set the level under **How much Jatayu helps**, on the goal’s **Overview**.
 
-| Level     | What happens                                                            |
-| --------- | ----------------------------------------------------------------------- |
-| **Quiet** | Jatayu only counts. No sessions, no reminders.                          |
-| **Nudge** | It schedules sessions from your plan, reminds you and suggests changes. |
-| **Push**  | It also moves missed sessions without asking, and follows up.           |
+| Level     | What happens                                                             |
+| --------- | ------------------------------------------------------------------------ |
+| **Quiet** | Jatayu only counts. No sessions, no reminders.                           |
+| **Nudge** | It schedules sessions from your plan, moves one you miss, and tells you. |
+| **Push**  | It also follows up when sessions slip.                                   |
 
-Moving a missed session and suggesting a change need the nightly review, and a reminder also needs **Message me first**. Both are off until you turn them on in [Settings → Assistant](settings:assistant).
+Moving a missed session and suggesting a change to the plan need the nightly review, and a reminder also needs **Message me first**. Both are off until you turn them on in [Settings → Assistant](settings:assistant).
 
 A new goal starts on **Nudge**. Changing the goal, its targets or how the plan goes about it is always your call.
 

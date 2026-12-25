@@ -15,6 +15,7 @@ use jatayu_core::id::{FileId, ItemId, LogId};
 use jatayu_core::keepintouch::note_from_journal;
 use jatayu_core::library::catalogue::Shelving;
 use jatayu_core::library::{FILE_SOURCE, Item, ItemStatus, Kind, LogEntry, LogEvent, Via};
+use jatayu_core::phonebook::PHONE_SOURCE;
 use jatayu_core::store::library::{ItemQuery, LogQuery};
 use jatayu_core::timestamped::Timestamped;
 use jatayu_core::websearch::{Source, http_url};
@@ -631,6 +632,8 @@ fn run_get_item(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     if !item.source.trim().is_empty() {
         let from = if item.source == FILE_SOURCE {
             "the file it was made from"
+        } else if item.source == PHONE_SOURCE {
+            "the contacts on their phone"
         } else {
             Source::from_slug(&item.source).label()
         };

@@ -158,6 +158,22 @@ export interface PhoneCalendars {
   lastError?: string
 }
 
+/** What the phone shell answers to every `phone_contacts*` command. See
+ *  docs/plans/phone-contacts.md. */
+export interface PhoneContactsStatus {
+  /** This phone's contacts can be read at all. */
+  available: boolean
+  /** `limited`: an iPhone where the person chose only some people. */
+  access: 'granted' | 'limited' | 'ask' | 'denied'
+  /** They are added to Contacts, and sent again when they change. */
+  on: boolean
+  count: number
+  /** When they were last sent, RFC 3339. */
+  lastAt?: string
+  /** Why the last sync of them failed, in a sentence. */
+  lastError?: string
+}
+
 export type PhoneFeatureName = 'usage' | 'guard' | 'health'
 
 export interface PhoneFeature {

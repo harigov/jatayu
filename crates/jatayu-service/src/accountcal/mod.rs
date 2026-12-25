@@ -79,6 +79,7 @@ pub mod graph;
 mod rest;
 pub(crate) mod restore;
 pub mod tokens;
+pub(crate) mod undo;
 
 use std::collections::HashSet;
 use std::future::Future;

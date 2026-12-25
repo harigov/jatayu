@@ -79,6 +79,7 @@ use crate::ctx::Scope;
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::reach::Update;
 use crate::service::{Service, blocking};
+use jatayu_core::notice::Channel;
 use jatayu_core::{Conversation, ConversationId, Job, JobId, JobKind, JobQuery, JobStatus, Vault};
 use jiff::Timestamp;
 use std::collections::HashSet;
@@ -1250,25 +1251,28 @@ fn announce(service: &Arc<Service>, job: &Job) {
         return;
     }
     let key = format!("job:{}", job.id);
-    match job.status {
-        // No body: the question is what the person asked about, and this is a
-        // notification that will be drawn over a lock screen -- the rule
-        // `scheduler::announce` keeps for a routine's findings. The thread it
-        // came from says what it was.
-        JobStatus::Done => service.events().notify(
-            Notification::new(Level::Info, format!("{} is ready", job.kind.label()))
-                .domain(Scope::Agent)
-                .for_user()
-                .key(key),
-        ),
-        JobStatus::Failed => service.events().notify(
+    let notification = match job.status {
+        JobStatus::Done => Notification::new(Level::Info, format!("{} is ready", job.kind.label()))
+            .body(job.title()),
+        JobStatus::Failed => {
             Notification::warning(format!("{} could not finish", job.kind.label()))
                 .body(job.reason.clone())
-                .domain(Scope::Agent)
-                .for_user()
-                .key(key),
-        ),
-        JobStatus::Queued | JobStatus::Running | JobStatus::Waiting | JobStatus::Cancelled => {}
+        }
+        JobStatus::Queued | JobStatus::Running | JobStatus::Waiting | JobStatus::Cancelled => {
+            return;
+        }
+    }
+    .domain(Scope::Agent)
+    .for_user()
+    .key(key);
+    service.events().notify(notification.clone());
+    // A job asked for in a chat answers there, so a tap opens the chat. The
+    // record, made after the notification, replaces the one the router's
+    // sink made of it, as a routine's does.
+    if let Some(conversation) = job.asked_in {
+        let notice = crate::notices::sink::notice_of(&notification, service.now())
+            .with_conversation(Some(conversation));
+        service.notice_delivered(notice, &[Channel::Desktop]);
     }
 }
 
@@ -1357,6 +1361,20 @@ fn short(text: &str, max: usize) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn a_job_asked_for_in_a_chat_says_which_and_opens_that_chat() {
+        let service = Arc::new(Service::new());
+        let asked_in = ConversationId::new();
+        let kind = JobKind::Research { question: "Which e-bike?".into(), brief: String::new() };
+        let mut job = Job::new(kind, Some(asked_in));
+        job.status = JobStatus::Done;
+        announce(&service, &job);
+        let notices = service.notices_now();
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        assert_eq!(notices[0].text, "Which e-bike?");
+        assert_eq!(notices[0].address(), format!("/?conversation={asked_in}"));
+    }
 
     #[test]
     fn a_search_says_what_it_is_looking_for() {

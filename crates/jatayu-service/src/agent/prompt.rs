@@ -1811,7 +1811,8 @@ pub(super) const DREAM_RUN: &str = "This is one of the app's own dreams, run whi
      through what matters and what follows from the changes you propose or make; then do the \
      work. Nobody is watching and nobody can answer a question, so do not ask one. What you \
      make is saved as proposals for them to accept or decline in the app, except your own \
-     memory of them, when their own tasks and blocks of time happen, and what a goal with \
+     memory of them, when their own tasks and blocks of time happen, a one-off event with \
+     nobody else in it, and what a goal with \
      attention Nudge or Push lets you write directly -- plan facts, sessions that follow its \
      plan, a weekly review and an experiment's draft verdict -- each with a reason they can \
      read and undo; your final message is the account of this run, in the shape your \

@@ -14,8 +14,10 @@
 //   -- Apple sees the push -- so once signed in the page asks the computer to
 //   hold the call itself (`hold_call`), then shows the card.
 //
-// A tapped notification can also be about a notice (Settings → Activity, at
-// that notice) or a conversation.
+// A tapped notification can also be about anything else it names: a chat, a
+// notice (Settings → Activity, at that notice), a page of Settings, or an app
+// and the record in it (`open-record.ts`). Every one opens something: an
+// address that says nothing known shows the recent notifications.
 //
 // Answering is always a tap on the card, never automatic: a browser only lets
 // a page start sound from somebody's tap, and voice mode is sound. The tap
@@ -30,25 +32,30 @@
 // the assistant in the call's conversation with voice mode shown as already
 // running, `ended` puts it away. Nothing is asked or started from here.
 
-import { untrack } from 'svelte'
+import { tick, untrack } from 'svelte'
 import { agent } from '../assistant/agent.svelte'
+import { assistant } from '../assistant/assistant.svelte'
 import { api, isWeb, mobileShell, onPhoneCall, onRing } from '../api'
-import { APP_ORDER, type Section } from '../apps'
-import { hasOpening, openedBy, withoutOpening } from '../shell/open-address'
+import { APP_ORDER } from '../apps'
+import { hasOpening, openedBy, RECENT, withoutOpening, type Opened } from '../shell/open-address'
+import { openRecord } from '../shell/open-record'
 import { noticePart } from '../notices/notices'
 import { panels } from '../ui/panels.svelte'
-import { phone } from './phone.svelte'
-import { practice } from '../practice/practice.svelte'
-import { app, errorMessage, quietly } from '../state.svelte'
+import { details } from './phone.svelte'
+import { app, errorMessage, handle, quietly } from '../state.svelte'
 import type { ConversationId, PhoneCall, Ring } from '../types'
+import { notify } from '../ui/notify.svelte'
 import { voice } from '../voice/voice.svelte'
 import { warmBrowserVoiceAudio } from '../voice/web-voice'
 
 /** How long Answer waits for a voice session that was running to end. */
 const STOP_WAIT_MS = 3_500
 
+/** How long a tapped chat waits for a reply still being written elsewhere. */
+const BUSY_WAIT_MS = 8_000
+
 /** A call this page was opened on, from its notification. */
-interface Opened {
+interface Call {
   call: string
   /** Absent for the phone app's: its page holds the call itself. */
   token: string | null
@@ -62,15 +69,9 @@ class Calls {
   /** Why the last answer did not go through, for the card. */
   error = $state<string | null>(null)
 
-  #opened: Opened | null = null
-  /** A conversation a tapped notification was about, to open once signed in. */
-  #conversation: ConversationId | null = null
-  /** A notice a tapped notification was about, to open once signed in. */
-  #notice: string | null = null
-  /** An app a tapped notification was about, to open once signed in. */
-  #app: Section | null = null
-  /** The record that app is to show, when the notification named one. */
-  #item: string | null = null
+  #opened: Call | null = null
+  /** What else a tapped notification was about, to open once signed in. */
+  #target: Opened | null = null
   /** Calls answered or declined here: never shown again, whatever a late
    *  answer to `ringing_calls` says. */
   #decided = new Set<string>()
@@ -114,23 +115,16 @@ class Calls {
   /**
    * An address a notification opened, or asked the open app to open
    * (`public/sw.js`, or the phone app's own notification): a call to pick
-   * up, or a conversation, a notice or an app to show. Only an address of this page's
-   * own is taken. The page's own address is tidied afterwards, so a reload
-   * does not do it again.
+   * up, or a chat, a notice, a page of Settings or a record to show. Only an
+   * address of this page's own is followed; one that says nothing known
+   * shows the recent notifications, so that a tap never does nothing. The
+   * page's own address is tidied afterwards, so a reload does not do it again.
    */
   openAddress(address: string) {
-    const opened = openedBy(address, location.origin)
-    if (!opened) return
-    if (opened.call) this.openedOn(opened.call.id, opened.call.token)
-    else if (opened.conversation) {
-      this.#conversation = opened.conversation
-      this.#openWhenSignedIn()
-    } else if (opened.notice) {
-      this.#notice = opened.notice
-      this.#openWhenSignedIn()
-    } else if (opened.app) {
-      this.#app = APP_ORDER.find((section) => section === opened.app) ?? null
-      this.#item = opened.item ?? null
+    const opened = openedBy(address, location.origin) ?? openedBy(RECENT, location.origin)
+    if (opened?.call) this.openedOn(opened.call.id, opened.call.token)
+    else if (opened) {
+      this.#target = opened
       this.#openWhenSignedIn()
     }
   }
@@ -205,18 +199,9 @@ class Calls {
 
   async #catchUp() {
     void this.#showAnsweredOnPhone()
-    const conversation = this.#conversation
-    this.#conversation = null
-    if (conversation) void openConversation(conversation)
-    const notice = this.#notice
-    this.#notice = null
-    if (notice) panels.openSettings('activity', noticePart(notice))
-    const section = this.#app
-    this.#app = null
-    const item = this.#item
-    this.#item = null
-    if (section === 'practice' && item) void practice.reveal(item)
-    else if (section) void openApp(section)
+    const target = this.#target
+    this.#target = null
+    if (target) void openTarget(target)
     const asked = ++this.#asked
     try {
       if (this.#opened && !this.#opened.token) await this.#hold(this.#opened.call)
@@ -312,23 +297,61 @@ class Calls {
   }
 }
 
-/** Show the assistant on `conversation`, as a tapped notification asks. */
+/** Show what a tapped notification was about. */
+async function openTarget({ conversation, notice, settings, app: named, item }: Opened) {
+  // Both would sit over whatever is opened underneath them.
+  panels.closeSettings()
+  panels.closePalette()
+  if (conversation) return openConversation(conversation)
+  if (notice) return panels.openSettings('activity', noticePart(notice))
+  if (settings) return panels.openSettings(settings.tab, settings.part)
+  const section = APP_ORDER.find((s) => s === named)
+  if (section) return openRecord(section, item ?? null)
+  panels.openSettings('activity', 'recent')
+}
+
+/**
+ * Show the assistant on `conversation`, as a tapped notification asks. It is
+ * read again even when it is the one open: what the notification was about is
+ * newer than what is on screen.
+ */
 async function openConversation(conversation: ConversationId) {
   try {
-    if (!agent.open && app.section !== 'assistant') await agent.toggle()
+    panels.closeSettings()
+    panels.closePalette()
+    if (!app.canShow('assistant')) {
+      notify.info('Jatayu is turned off here.')
+      panels.openSettings('activity', 'recent')
+      return
+    }
+    if (app.section === 'assistant') {
+      assistant.pane = null
+      // A phone shows the chat over the list only when told to.
+      details.open('assistant')
+    } else if (!agent.open) await agent.toggle()
     if (!agent.conversationId) await agent.load()
-    if (agent.conversationId !== conversation) await agent.openThread(conversation)
+    const until = Date.now() + BUSY_WAIT_MS
+    while (agent.busy && Date.now() < until) await new Promise((r) => setTimeout(r, 100))
+    if (agent.busy) {
+      // The one on screen is the one being written into: it is up to date.
+      if (agent.conversationId !== conversation) {
+        notify.info('A reply is still being written. Try that chat again when it’s done.')
+      }
+    } else if (!(await agent.openThread(conversation))) return
+    await showLatest()
   } catch (e) {
-    await quietly(e)
+    await handle(e)
   }
 }
 
-/** Show an app, as a tapped notification about something in it asks. */
-async function openApp(section: Section) {
-  // On a phone the assistant covers the app it was opened over: choosing
-  // another app puts it away, and this one is put back on screen here.
-  if (phone.on && agent.open && section === app.section) await agent.toggle()
-  await app.goTo(section)
+/** Scroll the chat to its newest message: one that was already open keeps the
+ *  place it was read to. */
+async function showLatest() {
+  await tick()
+  if (typeof document === 'undefined') return
+  for (const log of document.querySelectorAll<HTMLElement>('.log.scroll')) {
+    log.scrollTop = log.scrollHeight
+  }
 }
 
 /** Take the call's notification down: the phone's list in the phone app, the service worker's elsewhere. */

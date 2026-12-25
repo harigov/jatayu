@@ -223,6 +223,7 @@ pub(super) async fn run_dream(
         Ok(())
     })
     .await;
+    crate::told::look(service);
 }
 
 /// A dream's first message.
@@ -483,6 +484,7 @@ async fn run_daytime(
         drafting
     };
     resume(service, vault, routine, run, prompt, Mode::Dream(drafting)).await;
+    crate::told::look(service);
 }
 
 /// Record a dream as skipped, stamp its slot so it is not reported again on

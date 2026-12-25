@@ -23,6 +23,7 @@ pub fn run_library_suite(store: &dyn LibraryStore) {
     deleting_a_kind_takes_its_shelf_with_it(store);
     unicode_survives_a_library_round_trip(store);
     keeping_in_touch_round_trips(store);
+    the_phone_book_round_trips(store);
 
     library_cleanup(store);
     eprintln!("--- library suite passed ---");
@@ -454,4 +455,22 @@ fn keeping_in_touch_round_trips(store: &dyn LibraryStore) {
     assert_eq!(store.keep_in_touch().unwrap(), record);
     store.put_keep_in_touch(&KeepInTouch::default()).unwrap();
     assert_eq!(store.keep_in_touch().unwrap(), KeepInTouch::default(), "a second write replaces");
+}
+
+fn the_phone_book_round_trips(store: &dyn LibraryStore) {
+    use crate::phonebook::{PhoneBook, Remembered};
+    assert_eq!(store.phone_book().unwrap(), PhoneBook::default(), "nothing saved yet");
+    let mut book = PhoneBook::default();
+    book.contacts.insert(
+        "A1B2".into(),
+        Remembered {
+            item: crate::id::ItemId::new(),
+            name: "Se\u{00f1}or Babel".into(),
+            facts: [("phone".to_string(), "+1 415 555 0100".to_string())].into(),
+        },
+    );
+    store.put_phone_book(&book).unwrap();
+    assert_eq!(store.phone_book().unwrap(), book);
+    store.put_phone_book(&PhoneBook::default()).unwrap();
+    assert_eq!(store.phone_book().unwrap(), PhoneBook::default(), "a second write replaces");
 }

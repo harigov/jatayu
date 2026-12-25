@@ -170,6 +170,21 @@ onPage('templates-edit', 'Templates', async ({ page, settle }) => {
   await press(page.locator('.thing button.words').first())
   await settle()
 })
+// Only the phone app has the section, and everybody in the mock has a circle
+// until the phone brings somebody who has none.
+const contactsOn = async ({ page, settle }) => {
+  await press(page.getByRole('switch', { name: 'Add them to Contacts' }))
+  await settle()
+}
+onPage('keepintouch-contacts-on', 'Keeping in touch', async (at) => {
+  if (!desktop()) await contactsOn(at)
+})
+onPage('keepintouch-choose', 'Keeping in touch', async (at) => {
+  if (desktop()) return
+  await contactsOn(at)
+  await press(at.page.getByRole('button', { name: 'Choose…' }))
+  await at.settle()
+})
 onPage('about-you-area-menu', 'About you', async ({ page, settle }) => {
   await openSub({ page, settle }, 'Areas')
   await press(page.getByRole('button', { name: /^More, for/ }).first())

@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 14;
+pub const SCHEMA_VERSION: i64 = 15;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -50,6 +50,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (12, observations(d)),
         (13, brief_book(d)),
         (14, custom_cards(d)),
+        (15, phone_book(d)),
     ]
 }
 
@@ -434,6 +435,20 @@ fn custom_cards(d: Dialect) -> Vec<String> {
              id         TEXT PRIMARY KEY NOT NULL,
              created_us {int} NOT NULL,
              data       {blob} NOT NULL
+         )"
+    )]
+}
+
+/// Which card on the Contacts shelf each of a phone's contacts went to, and
+/// what the phone last said of it
+/// ([`jatayu_core::phonebook::PhoneBook`]). One sealed row: the table says
+/// nothing of how many people there are or who they are.
+fn phone_book(d: Dialect) -> Vec<String> {
+    let (int, blob) = (d.int(), d.blob());
+    vec![format!(
+        "CREATE TABLE IF NOT EXISTS phone_book (
+             id          {int} PRIMARY KEY CHECK (id = 1),
+             data        {blob} NOT NULL
          )"
     )]
 }

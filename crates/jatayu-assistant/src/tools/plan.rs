@@ -65,8 +65,8 @@ pub(super) static TOOLS: &[Tool] = &[
                         "attention",
                         one_of(
                             "quiet (counts only), nudge (writes sessions that follow the plan \
-                             and proposes moves) or push (also moves sessions on its own and \
-                             chases).",
+                             and moves one that will not happen) or push (also chases when \
+                             they slip).",
                             ATTENTIONS
                         )
                     ),
@@ -74,8 +74,8 @@ pub(super) static TOOLS: &[Tool] = &[
                 &["goal", "attention"]
             ),
             "Set how much attention the assistant gives a goal: quiet counts only, nudge writes \
-             sessions that follow the approved plan and proposes moves, push also moves \
-             sessions and blocks on its own. Only in a conversation with them; a run nobody is \
+             sessions that follow the approved plan and moves the ones that will not happen, \
+             telling them; push also chases when they slip. Only in a conversation with them; a run nobody is \
              watching cannot change it. Strategy changes still need the person on every \
              setting.",
             run_set_attention

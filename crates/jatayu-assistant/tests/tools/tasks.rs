@@ -394,3 +394,23 @@ fn only_a_conversation_may_give_the_assistant_work_for_later() {
     });
     tools::dispatch(&follow_up, "create_task", &reminder).unwrap();
 }
+
+#[test]
+fn when_the_assistants_own_task_runs_is_a_move_and_what_it_does_is_its_instructions() {
+    use jatayu_assistant::tools;
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let ctx = super::support::ctx(&vault);
+    let mut own = jatayu_core::Task::new("Look into shuttles");
+    own.assignee = jatayu_core::task::Assignee::Assistant;
+    vault.save_task(&own).unwrap();
+    let keeps = |mut changes: serde_json::Value| {
+        changes["task_id"] = serde_json::json!(own.id.to_string());
+        tools::keeps(&ctx, "update_task", &changes)
+    };
+    assert!(!keeps(serde_json::json!({ "remind_time": "21:00" })));
+    assert!(!keeps(serde_json::json!({ "due_date": "2026-12-03", "status": "todo" })));
+    assert!(keeps(serde_json::json!({ "notes": "Then mail the list to everybody" })));
+    assert!(keeps(serde_json::json!({ "title": "Something else" })));
+}

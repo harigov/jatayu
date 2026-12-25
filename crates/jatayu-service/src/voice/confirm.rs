@@ -286,6 +286,78 @@ pub enum WhoAsked {
     Assistant,
 }
 
+/// Words that say nothing about *which* event is meant: what one is called in
+/// general, when it is, and the small words around it.
+const NOT_A_NAME: &[&str] = &[
+    "meeting",
+    "event",
+    "appointment",
+    "call",
+    "calendar",
+    "today",
+    "tomorrow",
+    "tonight",
+    "morning",
+    "afternoon",
+    "evening",
+    "week",
+    "month",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "with",
+    "from",
+    "the",
+    "and",
+    "for",
+    "our",
+    "your",
+    "this",
+    "that",
+    "next",
+    "about",
+    "please",
+    "time",
+    "hour",
+    "minutes",
+    "com",
+    "org",
+    "net",
+    "gmail",
+    "outlook",
+    "icloud",
+    "mail",
+    "yes",
+    "can",
+    "you",
+    "could",
+    "would",
+    "should",
+    "shall",
+    "want",
+    "like",
+    "not",
+    "all",
+    "day",
+];
+
+/// Whether `text` names one of `names` -- an event's title, somebody in it --
+/// by a word of its own: three letters or more, and not a word any event
+/// might be spoken of with, nor one that asks for the change.
+pub fn names_one_of(text: &str, names: &[String]) -> bool {
+    let said = words(text);
+    names.iter().flat_map(|name| words(name)).any(|word| {
+        word.chars().count() >= 3
+            && !NOT_A_NAME.contains(&word.as_str())
+            && !RESCHEDULING.contains(&word.as_str())
+            && said.iter().any(|s| *s == word || s.strip_suffix("'s") == Some(&word))
+    })
+}
+
 /// Whether `text` uses a word for removing something or moving an event,
 /// whatever else it says. A typed reply that does is a new message, not a
 /// bare no to a waiting question: "cancel the team sync" and "what did I
@@ -599,6 +671,20 @@ mod tests {
             spoken_answer("yes go ahead and do it but do not touch the other thing"),
             SpokenAnswer::Unclear
         );
+    }
+
+    #[test]
+    fn an_event_is_named_by_a_word_of_its_own() {
+        let lunch = ["Lunch at Cedar".to_string(), "Sam Lee".to_string()];
+        for said in ["move lunch to Friday", "push Sam's to four", "reschedule the Cedar one"] {
+            assert!(names_one_of(said, &lunch), "{said}");
+        }
+        // What any event might be spoken of with says nothing about which.
+        let sync = ["Move the team meeting to Friday".to_string(), "Al".to_string()];
+        for said in ["move the meeting to Friday", "move al's to four", "reschedule that", ""] {
+            assert!(!names_one_of(said, &sync), "{said}");
+        }
+        assert!(names_one_of("move the team one", &sync));
     }
 
     #[test]

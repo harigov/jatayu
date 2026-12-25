@@ -46,6 +46,7 @@ import {
   setBrowserVoiceScreen,
   stopBrowserVoice,
 } from './voice/web-voice'
+import { addressForKey, RECENT } from './shell/open-address'
 import { openBrowserDictation } from './voice/web-dictation'
 
 type Args = Record<string, unknown> | Uint8Array
@@ -271,7 +272,9 @@ const SHELL: Record<string, (args: Record<string, unknown>) => unknown> = {
  * service worker where there is one: Android's Chrome has no other way (its
  * `new Notification` throws), nor has an iPhone's home-screen app -- and it
  * is the same notification a push with the same tag would show, so one
- * thing is never shown twice. `tag` is the notice's key.
+ * thing is never shown twice. `tag` is the notice's key, which also says
+ * where a tap goes: it replaces a push that carried its own address, so it
+ * must carry one too.
  */
 export async function showWebNotification(title: string, body: string, tag: string) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
@@ -279,6 +282,7 @@ export async function showWebNotification(title: string, body: string, tag: stri
     body: body || undefined,
     tag: tag || undefined,
     icon: '/icon-192.png',
+    data: { url: addressForKey(tag) ?? RECENT },
   }
   try {
     const registration = await navigator.serviceWorker?.getRegistration()

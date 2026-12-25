@@ -213,6 +213,10 @@ const UNDO_GRACE = 2
 /** The longest the server holds a move -- `UNDO_SEND_MAX_SECONDS`. */
 const UNDO_HOLD_MAX = 30
 
+/** How many of the newest conversations are read to find a notification's
+ *  message: see `openMessage`. */
+const MESSAGE_SEARCH = 25
+
 /** Out of the Inbox, and where to. */
 export type MailMove = 'archive' | 'trash' | 'spam'
 
@@ -1406,6 +1410,71 @@ class MailState {
   async openFromElsewhere(id: ThreadId) {
     if (!(await app.goTo('mail'))) return
     await this.openThreadById(id)
+  }
+
+  /**
+   * Open the conversation one message is in, as a notification about new mail
+   * asks: it is named by the message, and no command says which conversation
+   * that is, so the newest of every inbox are read until one has it. A new
+   * message is near the top. False when none of them do, with the inbox left
+   * on screen.
+   */
+  async openMessage(id: MailMessageId): Promise<boolean> {
+    if (!(await app.goTo('mail'))) return true
+    if (this.openThread?.messages.some((m) => m.id === id)) return true
+    const accounts = await this.#everyAccount()
+    const boxes = (
+      await Promise.all(
+        accounts.map(async (a) => promoteGmailInbox(await mailApi.listMailboxes(a))),
+      )
+    ).flat()
+    const inboxes = boxes.filter((m) => m.role === 'inbox').map((m) => m.id)
+    if (inboxes.length === 0) return false
+    const { threads } = await mailApi.listThreadsAcross(inboxes, undefined, null, MESSAGE_SEARCH)
+    for (const thread of threads) {
+      const detail = await mailApi.getThread(thread.id)
+      if (detail.messages.some((m) => m.id === id)) {
+        await this.openThreadById(thread.id)
+        return true
+      }
+    }
+    await this.#showInbox()
+    return false
+  }
+
+  /**
+   * Open a draft a notification named: in the compose sheet while it is being
+   * written, in the Outbox while it waits to go. Says which it was, so that
+   * one already sent or thrown away can be told so.
+   */
+  async openSavedDraft(id: DraftId): Promise<'shown' | 'sent' | 'gone'> {
+    if (!(await app.goTo('mail'))) return 'shown'
+    for (const account of await this.#everyAccount()) {
+      const draft = (await mailApi.listDrafts(account)).find((d) => d.id === id)
+      if (!draft) continue
+      if (draft.state.type === 'sent') return 'sent'
+      if (draft.state.type === 'discarded') return 'gone'
+      if (draft.state.type === 'queued') this.selectOutbox(null)
+      else this.openDraft(draft)
+      return 'shown'
+    }
+    return 'gone'
+  }
+
+  /** Every mail account, whichever one the nav is showing: a notification
+   *  can be about any of them. */
+  async #everyAccount(): Promise<AccountId[]> {
+    const list = await mailApi.listAccounts()
+    return list.filter((a) => a.services.mail).map((a) => a.id)
+  }
+
+  /** The inbox of every account, or the one there is. */
+  async #showInbox() {
+    await this.refreshMailboxes()
+    const inbox =
+      this.unifiedMailboxes.find((m) => m.id === unifiedMailboxId('inbox')) ??
+      this.mailboxes.find((m) => m.role === 'inbox')
+    if (inbox) await this.selectMailbox(inbox.id)
   }
 
   /**

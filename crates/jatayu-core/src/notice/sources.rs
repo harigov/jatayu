@@ -66,6 +66,13 @@ pub const SOURCES: &[SourceInfo] = &[
         own_action: false,
     },
     SourceInfo {
+        key: "schedule",
+        name: "Changes to your schedule",
+        urgency: Urgency::Normal,
+        about: "Time Jatayu set aside or moved for you.",
+        own_action: false,
+    },
+    SourceInfo {
         key: "mail",
         name: "Mail",
         urgency: Urgency::Normal,
@@ -207,6 +214,7 @@ const KEYS: &[(&str, Option<&str>, Option<&str>)] = &[
     ("ask", Some("questions"), None),
     ("confirm", Some("questions"), None),
     ("contact", Some("assistant"), None),
+    ("schedule", Some("schedule"), None),
     ("notice", None, None),
 ];
 
@@ -227,7 +235,7 @@ const DOMAINS: &[(&str, &str, Option<&str>)] = &[
 ];
 
 /// A key's prefix: the part before the first `:`, or the whole key.
-fn key_prefix(key: Option<&str>) -> &str {
+pub(super) fn key_prefix(key: Option<&str>) -> &str {
     key.unwrap_or("").trim().split(':').next().unwrap_or("")
 }
 
@@ -273,6 +281,7 @@ fn key_prefix(key: Option<&str>) -> &str {
 /// | `helpers:{connection}:…` | a followed helper (`jobs::follow`) | helpers |
 /// | `question:…`, `ask:…`, `confirm:…` | a question a turn waits on | questions |
 /// | `contact:…` | the assistant reaching out on its own | assistant |
+/// | `schedule:{run}` | what a run put on their calendar or moved (`told`) | schedule |
 /// | none, domain `files` | files that could not be added (`domains::files`) | app |
 /// | none, domain `meetings` | a recording stopped (the desktop's `capture`) | meetings |
 /// | none, no domain | a timer rang with no desk to ring (`jatayu-server`) | other |
@@ -377,6 +386,7 @@ mod tests {
             (Some("money:0193-link"), Some("money"), "money"),
             (Some("news:0193-source"), Some("news"), "feed"),
             (Some("backup"), None, "backup"),
+            (Some("schedule:0193-run"), Some("tasks"), "schedule"),
             (Some("helpers:paseo:agent-1:request-1"), Some("agent"), "helpers"),
             (Some("helpers:paseo:down"), Some("agent"), "helpers"),
             (Some("timer:0193-timer"), None, "reminders"),

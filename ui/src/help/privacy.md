@@ -88,6 +88,7 @@ Without the password or the code, nobody can open your vault, including us. If y
 - **Turn the assistant off** in [Settings → Assistant](settings:assistant). Nothing is sent to answer you any more.
 - **Allow or stop mail**, one account at a time, in [Settings → Accounts](settings:accounts).
 - **Switch off single features** in [Settings → AI features](settings:ai). Each says what it sends.
+- **Choose whether your phone’s contacts come in**, in [Settings → Keeping in touch](settings:keepintouch) on the phone. They go into your vault like any other card, and nothing is written back.
 - **See what happened** in [Settings → Activity](settings:activity): what Jatayu read, changed and did on its own.
 
 Jatayu always asks before it sends a message for you. Money, once connected, can only be read: Jatayu can’t move any.

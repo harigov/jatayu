@@ -1,5 +1,5 @@
 import type { Push } from './assistant-day'
-import type { Recurrence } from './calendar'
+import type { CalendarEvent, Recurrence } from './calendar'
 import type { ContentRef } from './feed'
 import type { FileId } from './files'
 import type { GrowthSettings } from './growth'
@@ -622,7 +622,8 @@ export interface AssistantChange {
   undoneAt?: string | null
 }
 
-export type ChangeRecordKind = 'memory' | 'memoryTopic' | 'task' | 'block' | 'note' | 'goal'
+export type ChangeRecordKind =
+  'memory' | 'memoryTopic' | 'task' | 'block' | 'note' | 'goal' | 'event'
 
 export type ChangeRecord = { kind: ChangeRecordKind; id: string }
 
@@ -633,6 +634,7 @@ export type ChangeBefore =
   | { kind: 'block'; value: TimeBlock }
   | { kind: 'note'; value: Note }
   | { kind: 'goal'; value: Goal }
+  | { kind: 'event'; value: CalendarEvent }
 
 export interface ChangeStamp {
   record: ChangeRecord

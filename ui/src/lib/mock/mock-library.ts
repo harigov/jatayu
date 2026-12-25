@@ -18,10 +18,13 @@ import type {
   SourceInfo,
   PassReport,
   PersonDue,
+  PhoneContact,
+  PhoneContactsReport,
 } from '../types'
 import { VaultError, isAhead } from '../types'
 import { DEFAULT_COLORS } from '../colors'
 import { mockDocumentFields } from './mock-documents'
+import { mockPhoneContacts } from './mock-phone'
 import { str, day, verbs, kinds, seedItem, items, logs, fakeResults, articleShelf } from './mock-db'
 
 // ── The library domain ───────────────────────────────────────────────────
@@ -259,6 +262,76 @@ function fakePage(hit: SearchResult): SearchResult {
   }
 }
 
+// ── The contacts on a phone ──────────────────────────────────────────
+
+/** Which card each contact of the phone's became, as the vault's `PhoneBook`
+ *  remembers, so that sending them again adds nobody twice. */
+const phoneBook = new Map<string, string>()
+
+/** A card nobody has done anything with since the phone sent it. */
+function untouched(item: Item): boolean {
+  return (
+    item.source === 'phone' &&
+    !item.facts.circle &&
+    !item.facts.every_days &&
+    item.updatedAt === item.createdAt &&
+    !logs.some((l) => l.itemId === item.id)
+  )
+}
+
+/** As `record_phone_contacts` does, without the matching of somebody already
+ *  on the shelf. */
+function recordPhoneContacts(contacts: PhoneContact[]): PhoneContactsReport {
+  const report = { added: 0, updated: 0, unchanged: 0, skipped: 0 }
+  for (const c of contacts) {
+    const id = phoneBook.get(c.id)
+    if (id && items.some((i) => i.id === id)) {
+      report.unchanged++
+      continue
+    }
+    const now = new Date().toISOString()
+    const facts: Record<string, string> = {}
+    if (c.emails.length) facts.email = c.emails.join(', ')
+    if (c.phones.length) facts.phone = c.phones.join(', ')
+    if (c.company) facts.company = c.company
+    if (c.birthday?.length === 10) facts.birthday = c.birthday
+    else if (c.birthday) facts.key_dates = `Birthday: ${c.birthday}`
+    const item = seedItem({
+      kindId: 'k-contact',
+      title: c.name,
+      status: 'active',
+      facts,
+      source: 'phone',
+      createdAt: now,
+      updatedAt: now,
+    })
+    items.unshift(item)
+    phoneBook.set(c.id, item.id)
+    report.added++
+  }
+  return report
+}
+
+function removePhoneContacts(): { removed: number } {
+  let removed = 0
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (!untouched(items[i]!)) continue
+    items.splice(i, 1)
+    removed++
+  }
+  // Forgotten, so that turning it on again brings them back.
+  for (const [contact, id] of phoneBook) {
+    if (!items.some((i) => i.id === id)) phoneBook.delete(contact)
+  }
+  return { removed }
+}
+
+mockPhoneContacts({
+  record: (contacts) => void recordPhoneContacts(contacts),
+  count: () => items.filter((i) => i.source === 'phone').length,
+  remove: () => void removePhoneContacts(),
+})
+
 export const MOCK_LIBRARY_COMMANDS: ReadonlySet<string> = new Set([
   'list_kinds',
   'new_kind',
@@ -286,6 +359,8 @@ export const MOCK_LIBRARY_COMMANDS: ReadonlySet<string> = new Set([
   'apply_metadata',
   'fetch_image',
   'shrink_cover',
+  'record_phone_contacts',
+  'remove_phone_contacts',
 ])
 
 export const MOCK_LIBRARY_SHELL_COMMANDS: ReadonlySet<string> = new Set(['search_sources'])
@@ -350,6 +425,12 @@ export function mockLibrary(cmd: string, args: Record<string, unknown>): unknown
       const q = (args.query ?? {}) as ItemQuery
       return applyItemQuery(q)
     }
+
+    case 'record_phone_contacts':
+      return recordPhoneContacts((args.contacts ?? []) as PhoneContact[])
+
+    case 'remove_phone_contacts':
+      return removePhoneContacts()
 
     case 'get_item': {
       const item = items.find((i) => i.id === args.id)

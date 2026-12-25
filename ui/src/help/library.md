@@ -6,7 +6,7 @@ app: library
 settings: keepintouch
 order: 9
 related: feed, files, tasks
-words: reading list, watchlist, books, movies, tv shows, music, games, recipes, restaurants, contacts, address book, people, birthdays, crm, goodreads, letterboxd, keep in touch
+words: reading list, watchlist, books, movies, tv shows, music, games, recipes, restaurants, contacts, address book, people, birthdays, crm, goodreads, letterboxd, keep in touch, phone contacts, import contacts, iphone, android, circle
 ---
 
 The Library is for things you mean to get to and what you thought of them. It also holds your contacts. An item records details, a status, your rating and notes; you can attach a file, but you don’t need one.
@@ -37,6 +37,19 @@ With **Put books, films and shows in the Library** on in [Settings → Files](se
 ## Contacts
 
 Contacts are cards on the **Contacts** shelf, with how you know somebody, their email, birthday and your notes. After you talk, press **Caught up**, then pick how on the new line in **History**: **Call**, **Message**, **In person** and so on.
+
+### Bringing in the contacts on your phone
+
+1. In the phone app, open [Settings → Keeping in touch](settings:keepintouch).
+2. Under **Contacts on this phone**, turn on **Add them to Contacts**, and allow it when the phone asks. On an iPhone you can choose only some people.
+
+Names, nicknames, emails, telephones, company, address, website, birthdays and other dates come in. Pictures and the phone’s notes about somebody don’t. Nothing is ever written back to the phone.
+
+Somebody already on the shelf has only their empty fields filled, and what you changed stays yours. Removing a contact from the phone leaves the card, and a card you delete stays deleted. When you turn it off, you can remove the ones you haven’t touched.
+
+### Choosing who matters
+
+Press **Choose who to keep in touch with**, on the **Contacts** shelf or in [Settings → Keeping in touch](settings:keepintouch). Search for somebody and pick a circle beside their name. Each choice is saved at once. It works on a computer too.
 
 ## Keeping in touch
 

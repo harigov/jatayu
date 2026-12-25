@@ -203,7 +203,7 @@ impl Service {
         let whose = update.job.map_or_else(|| update.from.clone(), |job| job.to_string());
         if notification {
             self.events().notify(
-                Notification::new(Level::Info, update.from.clone())
+                Notification::new(Level::Info, update_title(&update.from))
                     .domain(Scope::Agent)
                     .for_user()
                     .key(format!("update:{whose}")),
@@ -241,7 +241,7 @@ impl Service {
         let urgency = if update.call_me { Urgency::High } else { Urgency::Normal };
         let text = plain(&update.text);
         let clipped = text.chars().count() > MAX_TEXT_CHARS;
-        let mut notice = Notice::new("jobs", update.from.clone(), text, urgency, now)
+        let mut notice = Notice::new("jobs", update_title(&update.from), text, urgency, now)
             .with_key(format!("update:{whose}"))
             .with_job(update.job)
             .with_conversation(update.conversation)
@@ -495,6 +495,12 @@ pub(crate) fn update_channel(way: &str) -> Option<Channel> {
     }
 }
 
+/// What an update's notification is headed. Its words stay off a lock
+/// screen, so the title has to say that there is news, not only from whom.
+fn update_title(from: &str) -> String {
+    format!("News from {from}")
+}
+
 /// What an update is about, for a standing request that names it: who it is
 /// from without the kind of job in front, so "keep me posted on the CI
 /// watch" matches "Watch: CI on PR 412". The kinds are the words of
@@ -677,7 +683,7 @@ mod tests {
         assert!(delivered.reached());
         let notices = told.notifications.lock().unwrap();
         assert_eq!(notices.len(), 1);
-        assert_eq!(notices[0].title, "Watch: CI on PR 412");
+        assert_eq!(notices[0].title, "News from Watch: CI on PR 412");
         assert_eq!(notices[0].body, None, "what it says may be drawn over a lock screen");
         assert_eq!(notices[0].key, Some(format!("update:{job}")));
         assert!(matches!(notices[0].reach, Reach::User));
@@ -986,7 +992,7 @@ mod tests {
                 }
             } => {}
         }
-        assert_eq!(apple.titles(), ["Project: Lisbon"]);
+        assert_eq!(apple.titles(), ["Project: Lisbon has a question"]);
     }
 
     #[tokio::test]
@@ -995,7 +1001,7 @@ mod tests {
         let apple = crate::push::testing::phone_app(&svc, 200).await;
         svc.deliver_update(update("Watch: CI", "It passed.")).await;
         crate::notices::run::pass(&svc).await;
-        assert_eq!(apple.titles(), ["Watch: CI"]);
+        assert_eq!(apple.titles(), ["News from Watch: CI"]);
     }
 
     // ---- recorded as notices ------------------------------------------------

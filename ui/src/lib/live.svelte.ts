@@ -18,7 +18,6 @@
 // is adding a line here.
 
 import {
-  api,
   onChange,
   onLockState,
   onOwnWrite,
@@ -30,8 +29,7 @@ import {
 } from './api'
 import type { Section } from './apps'
 import { ownOrigin, pinned } from './shell/appwindow'
-import { quietly } from './errors'
-import { isoDate } from './time'
+import { openRecord } from './shell/open-record'
 import { onWebStream } from './web'
 import { accounts } from './accounts/accounts.svelte'
 import { agent } from './assistant/agent.svelte'
@@ -895,51 +893,13 @@ class Live {
   #asked: ShowInMain | null = null
 
   #show({ section, settings, part, heading, open }: ShowInMain) {
-    if (open && appForItem(open)) void this.#open(open, section)
+    const into = appForItem(open)
+    // As a link to it inside this window would be. A task is named by its id
+    // alone; the rest say what they are.
+    if (open && into)
+      void openRecord(into, open.kind === 'task' ? open.id : `${open.kind}:${open.id}`)
     else if (section) app.setSection(section)
     else if (isSettingsTab(settings)) panels.openSettings(settings, part ?? null, heading ?? null)
-  }
-
-  /**
-   * Open one record in its app -- the thread a mail card on the panel was
-   * about, the note a notes card was -- the way a link to it inside this
-   * window would: switch to the app, then that app's own way of opening one.
-   * Anything that goes wrong leaves the app on screen (or `section`, if it
-   * could not be shown), not an error about a card that has already gone.
-   */
-  async #open({ kind, id }: OpenItem, section: Section | null) {
-    try {
-      switch (kind) {
-        case 'thread':
-          await mail.openFromElsewhere(id)
-          return
-        case 'note':
-          if (await app.goTo('notes')) await notes.openNote(id)
-          return
-        case 'task':
-          // Every open task, since the card cannot say which list it is in;
-          // the detail pane opens beside it either way.
-          if (!(await app.goTo('todo'))) return
-          await todo.setScope({ kind: 'all' })
-          await todo.open(id)
-          return
-        case 'entry':
-          await app.revealEntry(id)
-          return
-        case 'event': {
-          if (!(await app.goTo('calendar'))) return
-          // On the day it starts, picked out in the rail: an event the
-          // grid has not loaded is not one the rail can draw.
-          const event = await api.event(id)
-          calendar.goto(event.allDay ? event.localDate : isoDate(new Date(event.start)))
-          calendar.selection = { kind: 'event', id }
-          return
-        }
-      }
-    } catch (e) {
-      await quietly(e)
-      if (section && app.section !== section) app.setSection(section)
-    }
   }
 
   #note(change: ChangeEvent) {

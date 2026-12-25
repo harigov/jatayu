@@ -72,6 +72,23 @@ impl Vault {
         self.with_agent(|a| a.list_changes(query))
     }
 
+    /// One change.
+    pub fn change(&self, id: ChangeId) -> Result<Change> {
+        self.with_agent(|a| a.get_change(id))
+    }
+
+    /// Marks a change undone, once the service has put its events back on
+    /// their calendar: what [`Self::undo_change`] does by itself for records
+    /// the vault holds.
+    pub fn mark_change_undone(&self, id: ChangeId) -> Result<Change> {
+        self.writable()?;
+        let mut change = self.change(id)?;
+        change.undone_at = Some(Timestamp::now());
+        self.with_agent(|a| a.put_change(&change))?;
+        self.wrote(RecordKind::Change, change.id);
+        Ok(change)
+    }
+
     /// Undoes a change: puts each before-image back and removes what it
     /// made. Refused as a whole, before anything is written, when one of its
     /// records has changed since (its `updated_at` is no longer the stamp)
@@ -81,6 +98,9 @@ impl Vault {
         let mut change = self.with_agent(|a| a.get_change(id))?;
         if change.undone_at.is_some() {
             return Err(Error::Invalid("this has already been undone".into()));
+        }
+        if change.touches_events() {
+            return Err(Error::Unsupported("an event is put back on its own calendar"));
         }
 
         // Every record must still be as the change left it.
@@ -142,6 +162,8 @@ impl Vault {
                 // Not `save_goal`, which keeps the stored drive: the drive is
                 // most of what the assistant changes on a goal.
                 Before::Goal(g) => self.put_back_goal(g)?,
+                // Refused above: its server has it, not the vault.
+                Before::Event(_) => {}
             }
         }
 
@@ -176,6 +198,7 @@ impl Vault {
                         self.delete_goal(id)?;
                     }
                 }
+                RecordRef::Event(_) => {}
             }
         }
         if !tree.gone.is_empty() {
@@ -229,6 +252,7 @@ impl Vault {
             RecordRef::Block(id) => found(self.block(id))?.map(|b| b.updated_at),
             RecordRef::Note(id) => found(self.note(id))?.map(|n| n.updated_at),
             RecordRef::Goal(id) => found(self.goal(id))?.map(|g| g.updated_at),
+            RecordRef::Event(id) => found(self.event(id))?.map(|e| e.start),
         })
     }
 
@@ -308,6 +332,7 @@ impl Vault {
                     _ => None,
                 })
                 .map(|n| quoted(&n)),
+            RecordRef::Event(id) => self.event(id).ok().map(|e| quoted(&e.title)),
         };
         name.unwrap_or_else(|| {
             match record {
@@ -317,6 +342,7 @@ impl Vault {
                 RecordRef::Block(_) => "A time block",
                 RecordRef::Note(_) => "A note",
                 RecordRef::Goal(_) => "A goal",
+                RecordRef::Event(_) => "An event",
             }
             .to_string()
         })

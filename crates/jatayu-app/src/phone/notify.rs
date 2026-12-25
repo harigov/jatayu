@@ -8,6 +8,7 @@
 //! plugin or the computer, are `notify_shell`. See
 //! `docs/plans/phone-notifications.md`.
 
+use jatayu_core::notice::{RECENT, address_for_key};
 use jatayu_service::push::relay::Pass;
 use jatayu_service::push::{HeldReminder, MAX_TOLD, Preview};
 use jiff::Timestamp;
@@ -267,6 +268,16 @@ pub(crate) fn clean_url(url: &str) -> Option<String> {
     fine.then(|| url.to_string())
 }
 
+/// Where a tap on a notification this shell posts goes: `url` when it is one
+/// of the app's, else what `key` or `domain` names, else the list of recent
+/// notifications, so that no tap opens the app on whatever was there before
+/// (`docs/plans/notifications-that-open.md`).
+pub(crate) fn tap_address(url: Option<&str>, key: &str, domain: Option<&str>) -> String {
+    url.and_then(clean_url)
+        .or_else(|| address_for_key(Some(key), domain))
+        .unwrap_or_else(|| RECENT.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,6 +370,9 @@ mod tests {
     fn only_a_short_path_with_a_query_inside_the_app_is_followed() {
         assert_eq!(clean_url("/?notice=n_1").as_deref(), Some("/?notice=n_1"));
         assert_eq!(clean_url("/?call=c1&x=y").as_deref(), Some("/?call=c1&x=y"));
+        for address in ["/?app=calendar&item=uid%3Aabc", "/?settings=activity&part=recent"] {
+            assert_eq!(clean_url(address).as_deref(), Some(address));
+        }
         for bad in [
             "",
             "/",
@@ -374,6 +388,14 @@ mod tests {
         let longest = format!("/?{}", "a".repeat(510));
         assert_eq!(clean_url(&longest).as_deref(), Some(longest.as_str()));
         assert_eq!(clean_url(&format!("{longest}a")), None);
+    }
+
+    #[test]
+    fn a_tap_always_has_somewhere_to_go() {
+        assert_eq!(tap_address(Some("/?notice=n_1"), "reminder:t1", None), "/?notice=n_1");
+        assert_eq!(tap_address(None, "reminder:t1", None), "/?app=todo&item=t1");
+        assert_eq!(tap_address(Some("/"), "shell:1", Some("mail")), "/?app=mail");
+        assert_eq!(tap_address(None, "plain:0", None), RECENT);
     }
 
     #[test]

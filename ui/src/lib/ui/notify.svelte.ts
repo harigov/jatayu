@@ -43,7 +43,7 @@
 //     normal case, not the error case.
 
 import { api, hasShell, mobileShell, onShellNotification } from '../api'
-import { addressForKey } from '../shell/open-address'
+import { addressForKey, RECENT } from '../shell/open-address'
 import { showWebNotification } from '../web'
 import {
   channelFor,
@@ -118,12 +118,13 @@ export function usePhoneGate(gate: PhoneGate) {
 function phoneChannel(): OsChannel {
   return {
     ready: () => (phoneGate ? phoneGate.ready() : Promise.resolve(false)),
+    // Never without an address: a tap on it opens something.
     send: (toast) =>
       api.postNotification(
         toast.title,
         toast.body,
         toast.key,
-        addressForKey(toast.key),
+        addressForKey(toast.key) ?? RECENT,
         toast.private,
       ),
   }

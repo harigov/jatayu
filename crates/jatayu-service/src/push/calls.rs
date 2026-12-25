@@ -280,7 +280,7 @@ impl Service {
                 body: (!title.is_empty()).then(|| title.clone()),
                 tag: format!("call-{id}"),
                 url: from.conversation.map_or_else(
-                    || "/".to_string(),
+                    || jatayu_core::notice::RECENT.to_string(),
                     |conversation| format!("/?conversation={conversation}"),
                 ),
                 call: Some(id.clone()),

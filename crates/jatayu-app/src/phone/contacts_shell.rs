@@ -1,0 +1,174 @@
+//! Asking the phone for its contacts, and the vault to take them: the commands
+//! the settings page uses, and the sync's step for them. The rules are in
+//! [`super::contacts`].
+
+use jatayu_phone::{ContactsAccess, PhoneExt};
+use jatayu_service::error::{CommandError, CommandResult, codes};
+use jiff::Timestamp;
+use serde_json::json;
+use tauri::{AppHandle, Manager};
+
+use super::contacts::{CHUNK, PhoneContactsStatus};
+use super::native::{NATIVE_LIMIT, ask, native_error};
+use super::platform;
+use super::sync::{self, Holder, Shell};
+
+/// Why it was turned off when the vault has nowhere to put them.
+const NO_SHELF: &str = "There’s no Contacts shelf in your Library, so this was turned off";
+
+/// Whether this phone's contacts are sent, and whether they may be read. Asks
+/// the person nothing.
+#[tauri::command]
+pub async fn phone_contacts(app: AppHandle) -> CommandResult<PhoneContactsStatus> {
+    let access = access(&app).await?;
+    Ok(status(&app, access))
+}
+
+/// Show the system's question about contacts, when it was not answered yet.
+/// A refusal is an answer: `access` says it.
+#[tauri::command]
+pub async fn phone_contacts_allow(app: AppHandle) -> CommandResult<PhoneContactsStatus> {
+    let access = ask(&app, None, |app| async move { app.phone().contacts_allow().await })
+        .await
+        .map_err(native_error)?;
+    Ok(status(&app, access))
+}
+
+/// Turn sending the contacts on, and send them now; or off, and with `remove`
+/// take back the cards nobody has touched first. Contacts that did not go are
+/// in the answer's `lastError`, and the next sync tries again. Cards that
+/// could not be removed leave it on, so the person can ask again.
+///
+/// Under the sync lock, so a sync beside this never sends the contacts that
+/// are being taken back.
+#[tauri::command]
+pub async fn phone_contacts_keep(
+    app: AppHandle,
+    on: bool,
+    remove: bool,
+) -> CommandResult<PhoneContactsStatus> {
+    let access = access(&app).await?;
+    let shell = app.state::<Shell>();
+    let holder = sync::holder(&app);
+    let _not_beside_a_sync = shell.hold_sync().await;
+    if on {
+        let Some(server) = holder.id() else { return Err(sync::no_vault()) };
+        if !readable(access) {
+            return Err(CommandError::new(codes::FORBIDDEN, platform::CONTACTS_NOT_ALLOWED));
+        }
+        // Before the switch: a new pairing turns it off.
+        sync::adopt(&app, &shell, &holder, &server).await;
+        shell.change(|c| {
+            c.contacts.on = true;
+            // Sent again from here: removed cards come back.
+            c.contacts.sent = None;
+            c.contacts.last.error.clear();
+        })?;
+        step(&app, &shell, &holder, None).await;
+    } else {
+        if remove {
+            let Some(server) = holder.id() else { return Err(sync::no_vault()) };
+            sync::adopt(&app, &shell, &holder, &server).await;
+            holder.call("remove_phone_contacts", json!({})).await?;
+        }
+        shell.change(|c| {
+            c.contacts.on = false;
+            c.contacts.last.error.clear();
+            if remove {
+                c.contacts.sent = None;
+                c.contacts.count = 0;
+            }
+        })?;
+    }
+    super::background::reschedule(&app).await;
+    Ok(status(&app, access))
+}
+
+/// The sync's step for contacts, when they are on: send them if any changed,
+/// and keep what became of it. Whether nothing failed. `deadline` stops
+/// between one call and the next, and what was not finished is sent again.
+pub(super) async fn step(
+    app: &AppHandle,
+    shell: &Shell,
+    holder: &Holder,
+    deadline: Option<tokio::time::Instant>,
+) -> bool {
+    if !shell.snapshot().contacts.on {
+        return true;
+    }
+    let result = match send(app, shell, holder, deadline).await {
+        Ok(Sent::Whole) => Ok(()),
+        // Neither worked nor failed: the page keeps saying what it said.
+        Ok(Sent::OutOfTime) => return true,
+        Err(error) => Err(error),
+    };
+    let went = result.is_ok();
+    if let Err(error) = &result {
+        tracing::info!(%error, "phone: contacts were not all sent");
+    }
+    shell.change_quietly(|c| c.contacts.last.record(result, Timestamp::now()));
+    went
+}
+
+/// How far [`send`] got without failing.
+enum Sent {
+    /// The vault has them as the phone does.
+    Whole,
+    OutOfTime,
+}
+
+async fn send(
+    app: &AppHandle,
+    shell: &Shell,
+    holder: &Holder,
+    deadline: Option<tokio::time::Instant>,
+) -> Result<Sent, String> {
+    let access = ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().contacts().await })
+        .await
+        .map_err(|e| e.to_string())?;
+    if !readable(access) {
+        return Err(platform::CONTACTS_NOT_ALLOWED.to_string());
+    }
+    // An iPhone may refuse this while locked: said on the page like any other
+    // failure, and read again by the next sync.
+    let read = ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().contacts_read().await })
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(digest) = shell.snapshot().contacts.to_send(&read) else { return Ok(Sent::Whole) };
+    for chunk in read.chunks(CHUNK) {
+        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            return Ok(Sent::OutOfTime);
+        }
+        match holder.call("record_phone_contacts", json!({ "contacts": chunk })).await {
+            Ok(_) => {}
+            Err(e) if e.code == codes::NOT_FOUND => {
+                shell.change_quietly(|c| c.contacts.on = false);
+                return Err(NO_SHELF.to_string());
+            }
+            Err(e) => return Err(holder.said(&e)),
+        }
+    }
+    shell.change_quietly(|c| c.contacts.took(digest, read.len()));
+    Ok(Sent::Whole)
+}
+
+async fn access(app: &AppHandle) -> CommandResult<ContactsAccess> {
+    ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().contacts().await })
+        .await
+        .map_err(native_error)
+}
+
+/// Some or all of them: an iPhone may give only the people chosen.
+fn readable(access: ContactsAccess) -> bool {
+    matches!(access, ContactsAccess::Granted | ContactsAccess::Limited)
+}
+
+fn status(app: &AppHandle, access: ContactsAccess) -> PhoneContactsStatus {
+    let access = match access {
+        ContactsAccess::Granted => "granted",
+        ContactsAccess::Limited => "limited",
+        ContactsAccess::Ask => "ask",
+        ContactsAccess::Denied => "denied",
+    };
+    PhoneContactsStatus::new(access, &app.state::<Shell>().snapshot().contacts)
+}
