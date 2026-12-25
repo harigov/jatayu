@@ -265,6 +265,13 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "add_practice_cards",
     "add_practice_case",
     "record_practice_answer",
+    // A session is gone through by the person, now: nothing starts one, ticks
+    // off its steps or changes it while they are away. A saved one is made
+    // with them, in a conversation.
+    "start_session",
+    "session_step",
+    "change_session",
+    "save_session",
     // What the assistant keeps is its own, and the deep pass writes it for real by
     // naming these in `Drafting::direct`, which bypasses drafting. Priorities
     // and pauses are only ever the person's own words, so a drafting caller
