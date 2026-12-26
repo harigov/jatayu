@@ -92,6 +92,13 @@ impl<R: Runtime> Phone<R> {
         let _: Value = self.run("keyboardOpenSettings", NO_ARGS).await?;
         Ok(())
     }
+
+    /// Open this app's own page in the system's settings, where a permission
+    /// that was refused is allowed.
+    pub async fn open_app_settings(&self) -> Result<()> {
+        let _: Value = self.run("openAppSettings", NO_ARGS).await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

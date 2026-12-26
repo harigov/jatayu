@@ -719,6 +719,8 @@ const PHONE_SHELL_COMMANDS = new Set([
   'keyboard_setup',
   'keyboard_clear',
   'keyboard_open_settings',
+  // This app's page in the phone's settings.
+  'open_app_settings',
   // The number on the icon, on an iPhone's Home Screen (`phone::badge`).
   'set_badge',
   // This phone's notifications: the system's question, the push address

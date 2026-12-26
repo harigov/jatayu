@@ -37,7 +37,8 @@ export function settingsTabShown(tab: SettingsTab): boolean {
     case 'briefs':
       return agent.supported && app.supportsRoutines
     case 'accounts':
-      return app.canShow('mail') || app.canShow('calendar')
+      // A phone's own contacts and calendars are there whatever apps are on.
+      return mobileShell || app.canShow('mail') || app.canShow('calendar')
     case 'sorting':
       return app.canShow('mail')
     case 'writing':

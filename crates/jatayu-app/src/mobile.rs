@@ -280,6 +280,8 @@ pub fn run() {
             phone::commands::keyboard_setup,
             phone::commands::keyboard_open_settings,
             phone::commands::keyboard_clear,
+            // This app's page in the phone's settings.
+            phone::commands::open_app_settings,
             // Who is holding the phone, asked before anything is shown. See
             // `applock`.
             applock::commands::app_lock_status,

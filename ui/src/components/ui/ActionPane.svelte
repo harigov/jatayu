@@ -158,7 +158,7 @@
     display: grid;
     align-items: center;
     height: var(--header-h);
-    padding: 0 var(--page-end, var(--page-pad)) 0 var(--page-pad);
+    padding: 0 var(--page-pad);
   }
   /* A phone's floats in the place of the app selector, the same height and
      shape, the whole width of the screen: `.floatbar`, app.css. */

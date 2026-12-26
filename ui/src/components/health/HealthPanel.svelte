@@ -46,7 +46,10 @@
     readingLatest,
     sleepStrip,
     stageTotals,
+    uncounted,
+    uncountedLine,
   } from '../../lib/health/healthpanels'
+  import { logMeal } from '../../lib/health/log-meal'
   import {
     dateFormat,
     formatInstantTime,
@@ -111,6 +114,8 @@
 
   const eaten = $derived(day ? sumNutrients([day.nutrition.logged, day.nutrition.imported]) : null)
   const showFood = $derived(ateAnything(day, eaten?.kcal ?? 0))
+  /** Meals with no foods yet, said so the totals are not read as the whole day. */
+  const notCounted = $derived(uncounted(day))
   const groupOf = (m: Metric) => health.metricInfo(m)?.group
 
   const DAY = 86_400_000
@@ -139,6 +144,8 @@
     value: string
     note: string
     view: HealthView
+    /** What a press does, where that is not opening `view`. */
+    pick?: () => void
   }
 
   const night = $derived(day?.sleep ?? null)
@@ -186,10 +193,13 @@
         label: 'Eaten today',
         value: showFood && eaten ? health.display('dietary_energy', eaten.kcal) : '—',
         note:
-          showFood && eaten
-            ? `Protein ${health.display('dietary_protein', eaten.proteinG)}`
-            : 'Nothing logged',
+          notCounted > 0
+            ? uncountedLine(notCounted)
+            : showFood && eaten
+              ? `Protein ${health.display('dietary_protein', eaten.proteinG)}`
+              : 'Log a meal',
         view: 'nutrition',
+        pick: showFood || notCounted > 0 ? undefined : () => logMeal({ day: day.date }),
       },
       {
         key: 'mood',
@@ -566,7 +576,7 @@
                   value={tile.value}
                   units={tile.key !== 'mood'}
                   note={tile.note}
-                  onpick={() => inHealth(() => health.setView(tile.view))}
+                  onpick={tile.pick ?? (() => inHealth(() => health.setView(tile.view)))}
                 />
               </div>
             {/each}
@@ -778,10 +788,20 @@
             {/each}
           </div>
         </div>
-      {:else}
-        <p class="quiet">Nothing is logged for this day.</p>
+      {:else if notCounted === 0}
+        <p class="quiet">
+          {day.date === todayIso()
+            ? 'Nothing logged yet today.'
+            : 'Nothing is logged for this day.'}
+        </p>
+      {/if}
+      {#if notCounted > 0}
+        <p class="quiet">{uncountedLine(notCounted)}.</p>
       {/if}
       <div class="links">
+        <button class="card-link log" onclick={() => logMeal({ day: day.date })}>
+          <Icon name="plus" size={13} />Log a meal
+        </button>
         <button class="card-link" onclick={() => inHealth(() => health.setView('nutrition'))}
           >Nutrition</button
         >
@@ -916,7 +936,14 @@
      its body: what it opens, not "More". */
   .links {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
+    gap: var(--sp-4);
+  }
+  .log {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
   }
 
   /* The body and the trends are whole blocks with a frame and a name of their

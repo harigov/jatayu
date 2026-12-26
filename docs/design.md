@@ -391,7 +391,8 @@ account instead.
 
 An iPhone has its owner's calendars before Jatayu is installed, so the app
 reads those rather than ask for an address and a password again. Setup and
-**Add a calendar** offer them first on an iPhone: one question from iOS, then
+**Add a calendar** offer them first on an iPhone (so do *On this phone*, after
+pairing and under Settings → Accounts): one question from iOS, then
 a list with all of them checked but birthdays and any already in Jatayu. Each
 chosen one is a `Calendar` whose origin is
 `Device`, read-only like a feed, and never fetched from here: the phone sends
@@ -851,8 +852,10 @@ event on any calendar) is proposed a couple of days ahead with a reminder
 that morning. Any proposal not accepted is gone a week after it was made. See
 `docs/plans/keep-in-touch.md`.
 
-**The people already on a phone** can start the shelf. **Add them to
-Contacts**, in the phone app, sends the phone's address book to the vault and
+**The people already on a phone** can start the shelf. The phone app offers it
+on setup's accounts screen, once after pairing (*On this phone*), on an empty
+Contacts page (with people there, in its ⋯) and under Settings → Accounts.
+Turning it on turns the Library on. It sends the phone's address book to the vault and
 keeps sending what changes; nothing is written back. Each person becomes a
 card, or fills the empty fields of the card they already have when an email, a
 number or a whole name says surely who they are. It adds and never takes
@@ -1958,9 +1961,22 @@ for diabetes, TSH six weeks after any dose change for hypothyroidism.
 **Prepare for a visit** writes a page for your next appointment from your
 own numbers.
 
-**Meals and records.** Meals by food search (yours first, then USDA FoodData
-Central; barcodes through Open Food Facts) or from a photo the model
-estimates, with what glucose did afterwards. Lab reports and other documents,
+**Meals.** *Log a meal* is one sheet, opened from Nutrition, the *Eaten
+today* card (there before the first meal of the day), **Add** on Health's
+Overview, **Log** on Home and the bar at the top. It is say it or show it,
+then correct it: words, a photo or both; the model's foods in the units people
+count in, with other choices where it isn't sure; and a line to fix or add in
+words. Usual and recent meals take one press, and your own foods come before
+any model is asked. **Save** works at every step, so a meal may have no foods
+yet: it is filled in later, and the day says how many meals aren't counted
+beside its totals. A picture is asked of the Everyday model, then the Fast and
+the Deep one, passing over any known not to see; if the first of those is on
+this computer, the picture is never sent elsewhere. With no AI set up the box
+is the food search (yours first, then USDA FoodData Central, survey dishes
+included; barcodes through Open Food Facts). Nutrition shows what glucose did
+after a meal.
+
+**Records.** Lab reports and other documents,
 and meal photos, are files in Files, always sealed into the vault rather than
 written to the folder: Files shows which document each page belongs to, and
 deleting a document puts its pages in Recently deleted there. **Read results**
@@ -2005,9 +2021,10 @@ Thrown away after such an end was logged, the workout, the time and the line go
 to Recently deleted. A plain clock is never ended this way, but only one runs at
 a time: starting another stops it, and Done with a clock is Stop.
 
-**Where one starts.** The Sessions pane (`Ctrl/Cmd Shift L`, or the Tasks
-sidebar) lists what is under way, today's, the saved ones and, for somebody
-with fewer than three, the ready-made ones. A task, a goal's session, a time
+**Where one starts.** **Sessions** is a page in Tasks, like Goals: what is
+under way, today's, the saved ones and the ready-made ones, with *Walk me through…* at the top, **Start a clock** and +.
+`Ctrl/Cmd Shift L` opens what is under way where you are, or with nothing under
+way that page. A task, a goal's session, a time
 block, an event named exactly like something saved and a saved workout have
 **Start**, and the assistant can start one, including from steps it writes on
 the spot. A task can name what it starts, and repeating the task is how it
@@ -2015,7 +2032,17 @@ comes round. Under way, the current step is in the pane, a pill in the
 top bar (a strip on a phone) and the phone's lock screen; `Ctrl/Cmd Shift D`
 is Done.
 
-**Today only, and the next weight.** **Change today** makes what is left
+**Where one is looked at.** In Tasks a session opens in the column on the
+right, as a task does; the column belongs to whatever was pressed last, and the
+pill brings the session back. Other apps have no such column, so it opens in a
+pane over the right edge that holds one session. On a phone it is a page of its
+own. A saved session is read and changed on one screen: the name in place, a
+step's fields opened under it, steps dragged or moved with Alt and the arrows,
+saved as you go, with **Undo** for what is taken out. A new one is not kept
+until it has a name and a step. A workout's steps are Health's (**Edit in
+Health**).
+
+**Today only, and the next weight.** **Change today…**, for a session under way, makes what is left
 lighter, shorter or different and never touches what is saved. A day lightened
 by choice is not a miss. The weight is read off past workouts each time
 (`sitting/next.rs`), comparing the same sets and reps, so no second record of

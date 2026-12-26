@@ -287,7 +287,8 @@ impl Vault {
             .cloned()
             .unwrap_or_else(|| empty_nutrition(date));
         let nutrition_coverage = NutritionCoverage {
-            days_with_meals: days_food.iter().filter(|d| d.meals > 0).count() as u32,
+            // One still without its foods is no day of eating to average over.
+            days_with_meals: days_food.iter().filter(|d| d.items > 0).count() as u32,
             items: days_food.iter().map(|d| d.items).sum(),
             items_with_micros: days_food.iter().map(|d| d.items_with_micros).sum(),
         };
@@ -939,6 +940,7 @@ fn empty_nutrition(date: Date) -> NutritionDay {
         logged: Nutrients::default(),
         imported: Nutrients::default(),
         meals: 0,
+        unfilled: 0,
         items: 0,
         items_with_micros: 0,
         supplements: Nutrients::default(),

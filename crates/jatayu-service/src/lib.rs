@@ -96,6 +96,7 @@ pub(crate) mod reminders;
 pub(crate) mod runtime;
 pub mod scheduler;
 pub(crate) mod scratch;
+pub(crate) mod seeing;
 pub mod service;
 pub mod session_asks;
 pub mod shellview;

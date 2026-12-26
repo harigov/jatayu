@@ -257,6 +257,7 @@ import type {
   ManualReading,
   McpConnection,
   Meal,
+  MealEstimate,
   MealId,
   MealItem,
   MealResponse,
@@ -956,6 +957,10 @@ export interface Commands {
   endStandingRequest: { args: { id: string }; result: NoticeSettings }
   enrolVoice: { args: { pcm: string }; result: VoiceprintInfo }
   estimateBodyCheckin: { args: { photos: CheckinPhoto[] }; result: BodyEstimate }
+  estimateMeal: {
+    args: { words?: string; photo?: FileId | null; change?: string; items?: MealItem[] }
+    result: MealEstimate
+  }
   estimateMealPhoto: { args: { photo: FileId }; result: MealItem[] }
   exerciseHistory: { args: { exercise: string; limit?: number | null }; result: ExerciseSession[] }
   exerciseLibrary: {
@@ -2125,6 +2130,7 @@ export const COMMAND_NAMES = {
   endStandingRequest: 'end_standing_request',
   enrolVoice: 'enrol_voice',
   estimateBodyCheckin: 'estimate_body_checkin',
+  estimateMeal: 'estimate_meal',
   estimateMealPhoto: 'estimate_meal_photo',
   exerciseHistory: 'exercise_history',
   exerciseLibrary: 'exercise_library',
@@ -2964,6 +2970,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'end_standing_request',
   'enrol_voice',
   'estimate_body_checkin',
+  'estimate_meal',
   'estimate_meal_photo',
   'exercise_history',
   'exercise_library',

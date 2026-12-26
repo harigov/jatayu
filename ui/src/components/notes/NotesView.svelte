@@ -398,7 +398,7 @@
   {/if}
 {:else}
   <div
-    class="editor"
+    class="editor writing-page"
     class:dropping
     ondragover={onDragOver}
     ondragleave={() => (dropping = false)}
@@ -430,7 +430,7 @@
       />
 
       <div class="scroll canvas">
-        <div class="page">
+        <div class="page writing-column">
           <header class="head">
             <textarea
               class="title"
@@ -626,7 +626,8 @@
 
   /* --measure is the text column; the padding sits outside it. Setting it as
      the box width instead cost two thirds of an inch of line on every side.
-     It starts on the pane's edge, under the row over it. */
+     A phone's is the width of the screen; beside a pointer it stands in the
+     middle of the pane, by `writing-column`. */
   .page {
     max-width: calc(var(--measure) + var(--sp-4) * 2);
     padding: var(--sp-6) var(--sp-4) 30vh;

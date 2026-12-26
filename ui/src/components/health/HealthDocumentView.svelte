@@ -312,7 +312,7 @@
 </script>
 
 {#if doc}
-  <div class="doc">
+  <div class="doc" class:single={!file}>
     <DetailShell {spec} label="Actions for this document">
       {#if phone.on}
         <header class="top">
@@ -567,6 +567,11 @@
     /* This page fills its pane: its row starts where the columns do. */
     --page-pad: var(--sp-4);
   }
+  /* A document with no file to show is one column, in the middle, and the row
+     over it stands on the same edges. */
+  :global(:root:not([data-phone])) .doc.single {
+    --page-pad: max(var(--sp-4), calc((100% - var(--page-narrow)) / 2));
+  }
 
   .top {
     flex: none;
@@ -589,6 +594,12 @@
   }
   .cols.single {
     grid-template-columns: minmax(0, var(--page-narrow));
+  }
+  :global(:root:not([data-phone])) .cols.single {
+    justify-content: center;
+  }
+  :global(:root:not([data-phone])) .cols.single .side {
+    padding-right: 0;
   }
 
   .page {

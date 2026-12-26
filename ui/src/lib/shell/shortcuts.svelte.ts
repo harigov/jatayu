@@ -48,6 +48,7 @@ import { EDITOR_KEYS, SCREEN_KEYS } from '../editor/editor-keys'
 import { feed } from '../feed/feed.svelte'
 import { phone } from '../phone/phone.svelte'
 import { HEALTH_RANGE_VIEWS, health } from '../health/health.svelte'
+import { logMeal } from '../health/log-meal'
 import { provideKeys } from '../ui/key-hints'
 import { SEQUENCE_MS, chordOf, isTyping, match, withoutShift, type Binding } from '../ui/keys'
 import { library } from '../library/library.svelte'
@@ -67,6 +68,7 @@ import { GRADES } from '../practice/practice'
 import { practice } from '../practice/practice.svelte'
 import { reader } from '../reader/reader.svelte'
 import { pillPress } from '../sessions/press'
+import { openSessions } from '../sessions/go'
 import { sessions } from '../sessions/sessions.svelte'
 import { screentime } from '../screentime/screentime.svelte'
 import { files } from '../files/files.svelte'
@@ -766,8 +768,9 @@ export const ACTIONS: Row[] = [
     keywords: ['session', 'workout', 'focus', 'checklist', 'timer', 'start'],
     icon: 'list',
     whileTyping: true,
-    when: anywhere,
-    run: () => void sessions.showList(),
+    // With Tasks put away there is no page of them, only the one under way.
+    when: () => anywhere() && (app.canShow('todo') || sessions.front !== null),
+    run: () => void openSessions(),
   },
   {
     id: 'sessions:done',
@@ -779,6 +782,16 @@ export const ACTIONS: Row[] = [
     whileTyping: true,
     when: () => anywhere() && sessions.front?.current != null,
     run: () => pillPress('done'),
+  },
+  {
+    // No key: typed by name. In the app's own bar it is a button.
+    id: 'health:log-meal',
+    label: 'Log a meal',
+    group: 'Everywhere',
+    keywords: ['food', 'eat', 'ate', 'breakfast', 'lunch', 'dinner', 'snack', 'calories', 'photo'],
+    icon: 'meal',
+    when: () => app.screen === 'main' && app.canShow('health'),
+    run: () => logMeal(),
   },
   {
     id: 'app:settings',
@@ -1853,7 +1866,7 @@ export const ACTIONS: Row[] = [
       // Straight to the page, and the field opens itself. A quick action from
       // the menu bar has no component to reach for, which is the same problem
       // `focusCapture` solves for the todo app's line.
-      if (await app.goTo('overview')) overview.wantsLog = true
+      if (await app.goTo('overview')) overview.wantsLog = 'habit'
     },
   },
   {

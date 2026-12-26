@@ -2,21 +2,24 @@
   // A session looked at before it is started: what is in it, and why each
   // weight is what it is.
 
+  import { phone } from '../../lib/phone/phone.svelte'
   import { sessions } from '../../lib/sessions/sessions.svelte'
   import type { SittingFrom, Sitting } from '../../lib/types'
-  import Icon from '../ui/Icon.svelte'
+  import type { ActionPaneSpec } from '../../lib/ui/action-pane'
+  import type { MenuItem } from '../../lib/ui/menu'
+  import { notify } from '../../lib/ui/notify.svelte'
+  import DetailShell from '../ui/DetailShell.svelte'
+  import { editInHealth } from './actions'
   import SessionHead from './SessionHead.svelte'
   import SessionSteps from './SessionSteps.svelte'
 
   let {
     from,
     sitting,
-    onchange,
     onclose,
   }: {
     from: SittingFrom
     sitting: Sitting
-    onchange: () => void
     onclose: () => void
   } = $props()
 
@@ -27,40 +30,55 @@
     await sessions.start(from)
     starting = false
   }
+
+  async function keep() {
+    const list = from
+    await sessions.keep(sitting)
+    // Refused, it can still be kept.
+    if (!sessions.canKeep(list)) notify.success('Saved to your sessions.')
+  }
+
+  function more(): MenuItem[] {
+    return [
+      { label: 'Change today…', icon: 'hourglass', run: () => void sessions.adjust() },
+      ...(sessions.canKeep(from)
+        ? [{ label: 'Save to do again', icon: 'star' as const, run: () => void keep() }]
+        : []),
+      ...(from.type === 'workout'
+        ? [{ label: 'Edit in Health', icon: 'pencil' as const, run: () => void editInHealth() }]
+        : []),
+    ]
+  }
+
+  const spec = $derived<ActionPaneSpec>({
+    // A phone's way out is in the line at the top.
+    back: phone.on ? undefined : { label: 'Close', run: onclose },
+    title: sitting.name,
+    main: {
+      id: 'start',
+      label: 'Start',
+      icon: 'play',
+      disabled: starting,
+      run: () => void start(),
+    },
+    actions: [],
+    more,
+  })
 </script>
 
-<SessionHead title={sitting.name} onback={() => void sessions.showList()} {onclose} />
-
-<div class="body scroll">
-  <SessionSteps {sitting} why />
-</div>
-
-<footer>
-  {#if sessions.canKeep(from)}
-    <button class="btn" onclick={() => void sessions.keep(sitting)}>Save to do again</button>
-  {/if}
-  <button class="btn btn-outline" onclick={onchange}>Change today</button>
-  <button class="btn btn-primary" disabled={starting} onclick={() => void start()}>
-    <Icon name="play" size={13} filled />Start
-  </button>
-</footer>
+<DetailShell {spec} label="Actions for this session">
+  {#if phone.on}<SessionHead title={sitting.name} {onclose} />{/if}
+  <div class="body scroll">
+    <SessionSteps {sitting} why />
+  </div>
+</DetailShell>
 
 <style>
   .body {
     flex: 1;
     min-height: 0;
   }
-  footer {
-    flex: none;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-5) calc(var(--safe-bottom) + var(--sp-4));
-    border-top: 1px solid var(--border);
-  }
-  :global([data-phone]) footer .btn {
-    flex: 1;
-    height: 48px;
+  :global([data-phone]) .body {
+    padding-bottom: var(--fab-clear);
   }
 </style>

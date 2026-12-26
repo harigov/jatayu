@@ -413,7 +413,7 @@
 {#snippet editor()}
   {#if draft}
     <form
-      class="editor"
+      class="editor page-narrow"
       aria-label={draft.base ? 'Correct this result' : 'Add a result'}
       onsubmit={(e) => {
         e.preventDefault()
@@ -506,7 +506,7 @@
      there; beside a pointer it stays, as the page's title row. -->
 <DetailShell spec={trend && !(phone.on && draft) && spec} label="Actions for this test">
   <div class="trends scroll">
-    <div class="page-column trends-page" class:narrow={!trend}>
+    <div class="page-column trends-page" class:narrow={phone.on && !trend}>
       {#if trend}
         {#if phone.on}
           <div class="pane-titles d-head">
@@ -688,16 +688,10 @@
     font-weight: 600;
     color: var(--fg-subtle);
   }
-  /* Wider than the column by what hangs outside it, which the column's own
-     `width: 100%` would not allow. */
   /* A heading takes the spare room along a row (`.pane-titles`); down this
      column that was a blank half screen. */
   .trends-page > .d-head {
     flex: none;
-  }
-  .trends-page > .cols,
-  .trends-page > .tests {
-    width: auto;
   }
   .end,
   .t-count {
@@ -913,6 +907,12 @@
      are a finger tall. */
   :global([data-phone]) .d-head .pane-title {
     white-space: normal;
+  }
+  /* Wider than the column by what hangs outside it, which the column's own
+     `width: 100%` would not allow. */
+  .trends-page.narrow > .cols,
+  .trends-page.narrow > .tests {
+    width: auto;
   }
   :global([data-phone]) .test {
     min-height: 56px;

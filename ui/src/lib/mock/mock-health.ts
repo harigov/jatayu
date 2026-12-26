@@ -93,6 +93,7 @@ import type {
   Latest,
   ManualReading,
   Meal,
+  MealEstimate,
   MealItem,
   MealResponse,
   Medication,
@@ -3639,6 +3640,7 @@ function nutritionDays(from: string, to: string): NutritionDay[] {
       logged: sumNutrients(items.map((i) => i.nutrients)),
       imported: sumNutrients([]),
       meals: todays.length,
+      unfilled: todays.filter((m) => m.items.length === 0).length,
       items: items.length,
       itemsWithMicros: items.filter((i) => Object.keys(i.nutrients.extra).length > 0).length,
       supplements: supplements.nutrients,
@@ -4951,6 +4953,118 @@ function listBodyCheckins(fromArg: string | null, toArg: string | null): BodyChe
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }
 
+/** A food as Jatayu guesses it: counted in `unit`, and weighed. */
+function guessed(
+  name: string,
+  [amount, unit, grams]: [number, string, number],
+  per100g: Nutrients,
+  doubt?: string,
+): MealItem {
+  return {
+    foodId: null,
+    name,
+    amount,
+    unit,
+    grams,
+    nutrients: scaleNutrients(per100g, grams),
+    estimated: true,
+    ...(doubt ? { doubt } : {}),
+  }
+}
+
+/**
+ * A model standing in: a pizza it is unsure of, whatever else is said as one
+ * food, and a plate for a photo. "laptop" is a picture with no food in it, and
+ * "fail" is a provider that can't be reached, so that each can be looked at.
+ */
+function estimateMeal(
+  words: string,
+  photo: string | null,
+  change: string,
+  items: MealItem[],
+): MealEstimate {
+  // The picture was added through Files first.
+  if (photo && !mockCatalogFile(photo)) throw notFound('photo')
+  const by = 'anthropic/claude-haiku-5.5'
+  if (/\bfail\b/i.test(words))
+    throw new VaultError(
+      'network',
+      'Couldn’t reach OpenRouter. Check your connection and try again.',
+    )
+  if (/\blaptop\b/i.test(words)) return { name: '', saw: 'a laptop on a desk', by, items: [] }
+  const count = (text: string, or: number) => {
+    const n = /\b(\d+(?:\.\d+)?|one|two|three|four|half)\b/i.exec(text)?.[1]?.toLowerCase()
+    const named: Record<string, number> = { half: 0.5, one: 1, two: 2, three: 3, four: 4 }
+    return n ? (named[n] ?? Number(n)) : or
+  }
+  const slices = (n: number): [number, string, number] => [n, 'slice', n * 125]
+  const TOPPED = {
+    chicken: ['Tandoori chicken pizza', nutrients(248, 12.4, 28.1, 9.4)],
+    paneer: ['Tandoori paneer pizza', nutrients(262, 11, 28.4, 11.4)],
+    vegetable: ['Tandoori vegetable pizza', nutrients(221, 8.6, 29.6, 7.4)],
+  } as const
+  const topped = (kind: keyof typeof TOPPED, n: number, doubt?: string) =>
+    guessed(TOPPED[kind][0], slices(n), TOPPED[kind][1], doubt)
+
+  if (change) {
+    const kind = (['paneer', 'vegetable', 'chicken'] as const).find((k) =>
+      change.toLowerCase().includes(k),
+    )
+    const found = items.map((item) => {
+      if (!/pizza/i.test(item.name)) return { item, choices: [] }
+      const was = (Object.keys(TOPPED) as (keyof typeof TOPPED)[]).find(
+        (k) => TOPPED[k][0] === item.name,
+      )
+      return { item: topped(kind ?? was ?? 'chicken', count(change, item.amount)), choices: [] }
+    })
+    return { name: found[0]?.item.name ?? '', saw: '', by, items: found }
+  }
+  if (/pizza/i.test(words)) {
+    const n = count(words, 2)
+    const drink = /coke|cola/i.test(words)
+      ? [{ item: guessed('Cola', [1, 'can', 355], nutrients(42, 0, 10.6, 0)), choices: [] }]
+      : []
+    return {
+      name: 'Tandoori pizza',
+      saw: '',
+      by,
+      items: [
+        {
+          item: topped('chicken', n, 'The topping isn’t said'),
+          choices: [topped('paneer', n), topped('vegetable', n)],
+        },
+        ...drink,
+      ],
+    }
+  }
+  if (words.trim()) {
+    const name = words.trim().replace(/^./, (c) => c.toUpperCase())
+    return {
+      name,
+      saw: '',
+      by,
+      items: [{ item: guessed(name, [1, 'serving', 240], nutrients(160, 7, 19, 6)), choices: [] }],
+    }
+  }
+  const rice = nutrients(130, 2.7, 28.2, 0.3)
+  return {
+    name: 'Chicken, rice and salad',
+    saw: '',
+    by,
+    items: [
+      {
+        item: guessed('Grilled chicken', [150, 'g', 150], nutrients(165, 31, 0, 3.6)),
+        choices: [],
+      },
+      {
+        item: guessed('White rice', [1, 'bowl', 180], rice, '150-250 g; the bowl is deep'),
+        choices: [guessed('Cauliflower rice', [1, 'bowl', 180], nutrients(25, 1.9, 5, 0.3))],
+      },
+      { item: guessed('Green salad', [1, 'bowl', 80], nutrients(20, 1.4, 3.6, 0.2)), choices: [] },
+    ],
+  }
+}
+
 function estimateBodyCheckin(photos: CheckinPhoto[]): BodyEstimate {
   if (!Array.isArray(photos) || photos.length === 0) throw invalid('Choose at least one photo.')
   if (photos.length > 3) throw invalid('At most three photos can be read at once.')
@@ -5399,6 +5513,7 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'list_meals',
   'save_meal',
   'delete_meal',
+  'estimate_meal',
   'estimate_meal_photo',
   'read_supplement_label',
   'meal_response',
@@ -6010,30 +6125,17 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       if (gone.photo) mockFilesReleased([gone.photo], { kind: 'meal', id: gone.id })
       return undefined
     }
-    case 'estimate_meal_photo': {
-      // The picture was added through Files first.
-      if (!mockCatalogFile(str(args.photo))) throw notFound('photo')
-      const guess = (
-        name: string,
-        grams: number,
-        per100g: Nutrients,
-        doubt?: string,
-      ): MealItem => ({
-        foodId: null,
-        name,
-        amount: grams,
-        unit: 'g',
-        grams,
-        nutrients: scaleNutrients(per100g, grams),
-        estimated: true,
-        ...(doubt ? { doubt } : {}),
-      })
-      return wire([
-        guess('Grilled chicken', 150, nutrients(165, 31, 0, 3.6)),
-        guess('Rice', 180, nutrients(130, 2.7, 28.2, 0.3), '150-250 g; the bowl is deep'),
-        guess('Green salad', 80, nutrients(20, 1.4, 3.6, 0.2)),
-      ])
-    }
+    case 'estimate_meal':
+      return wire(
+        estimateMeal(
+          str(args.words),
+          strOrNull(args.photo ?? null),
+          str(args.change ?? ''),
+          (args.items as MealItem[] | undefined) ?? [],
+        ),
+      )
+    case 'estimate_meal_photo':
+      return wire(estimateMeal('', str(args.photo), '', []).items.map((g) => g.item))
     case 'read_supplement_label':
       return wire(readSupplementLabel(str(args.photo)))
     case 'meal_response':

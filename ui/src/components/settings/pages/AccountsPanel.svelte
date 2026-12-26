@@ -5,16 +5,24 @@
   // `jatayu_core::account`'s module doc -- so this is a tab of its own
   // beside About You and the Assistant, not a section tucked under either.
   // The list, an "Add account" sheet, and a detail sheet to edit or remove
-  // one are the whole of it; reading and sending mail is a later app.
+  // one are the whole of it; reading and sending mail is a later app. The
+  // phone app has a second section under them: what is on the phone itself,
+  // its contacts and an iPhone's calendars.
 
   import { accounts } from '../../../lib/accounts/accounts.svelte'
   import { PROVIDER_LABELS, statusLabel } from '../../../lib/accounts/accounts'
+  import { mobileShell } from '../../../lib/api'
+  import { calendar } from '../../../lib/calendar/calendar.svelte'
+  import { PhoneCalendarPicker } from '../../../lib/phone/phone-calendars.svelte'
+  import { phoneContacts } from '../../../lib/phone/phone-contacts.svelte'
   import { app } from '../../../lib/state.svelte'
   import { menu } from '../../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../../lib/ui/menu'
   import type { AccountId, AccountView } from '../../../lib/types'
   import AddAccount from '../../accounts/AddAccount.svelte'
   import AccountDetail from '../../accounts/AccountDetail.svelte'
+  import PhoneCalendarsRow from '../../calendar/PhoneCalendarsRow.svelte'
+  import PhoneContactsRow from '../../library/PhoneContactsRow.svelte'
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
   import Icon from '../../ui/Icon.svelte'
   import IconButton from '../../ui/IconButton.svelte'
@@ -23,6 +31,15 @@
 
   void accounts.load()
   void accounts.loadPresets()
+
+  const calendars = new PhoneCalendarPicker()
+  if (mobileShell) {
+    void phoneContacts.load()
+    // What is in Jatayu already is read first: it decides what starts checked.
+    void calendar.start().then(() => calendars.load())
+  }
+  const contactsHere = $derived(phoneContacts.available && app.supportsLibrary)
+  const calendarsHere = $derived(calendars.available && app.supportsCalendar)
 
   let adding = $state(false)
   let detailId = $state<AccountId | null>(null)
@@ -122,6 +139,13 @@
     </ul>
   {/if}
 </SettingsSection>
+
+{#if mobileShell && (contactsHere || calendarsHere)}
+  <SettingsSection title="On this phone">
+    {#if contactsHere}<PhoneContactsRow setting />{/if}
+    {#if calendarsHere}<PhoneCalendarsRow picker={calendars} setting />{/if}
+  </SettingsSection>
+{/if}
 
 {#if adding}
   <AddAccount onclose={() => (adding = false)} />

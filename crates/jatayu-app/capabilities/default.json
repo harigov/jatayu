@@ -189,6 +189,7 @@
     "allow-keyboard-setup",
     "allow-keyboard-clear",
     "allow-keyboard-open-settings",
+    "allow-open-app-settings",
     "allow-phone-notify",
     "allow-set-phone-notify",
     "allow-set-phone-preview",

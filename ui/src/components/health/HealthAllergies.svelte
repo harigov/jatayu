@@ -109,7 +109,7 @@
 
 {#snippet editor(allergy: Allergy)}
   <form
-    class="editor"
+    class="editor page-narrow"
     onsubmit={(e) => {
       e.preventDefault()
       void save(allergy)
@@ -309,6 +309,26 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
+  }
+  /* Across a wide card the reaction has a column of its own, and the buttons
+     follow it rather than standing at the far end. */
+  .list {
+    container-type: inline-size;
+  }
+  @container (min-width: 52rem) {
+    .text {
+      flex: 0 1 44rem;
+      flex-direction: row;
+      align-items: baseline;
+      gap: var(--sp-4);
+    }
+    .line {
+      flex: 0 0 22rem;
+    }
+    .sub {
+      flex: 1;
+      min-width: 0;
+    }
   }
   .grid {
     display: grid;

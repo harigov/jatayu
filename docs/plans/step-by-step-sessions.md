@@ -2,7 +2,8 @@
 
 December 2026. Built. Follows `goals-and-plans.md` (a plan's sessions),
 `health-v2.md` (workouts) and `native-audio-player` in `../mobile.md` (what a
-phone shows while it is locked).
+phone shows while it is locked). Where the pane stands, and how a saved one is changed, moved
+since: `within-reach.md`.
 
 A goal's plan could say "Tuesday: squat 5×5 @ 80 kg", and then left somebody in the
 gym with a line of text. The first request was a workout done set by set. The same
@@ -73,7 +74,9 @@ written by the Rust tests and played through both
 ## Where it shows
 
 - **The pane**, on every page, like the player's: today's, the saved ones, "walk me
-  through…", or just a clock. With one under way, its current step.
+  through…", or just a clock. With one under way, its current step. (Since
+  `within-reach.md`: Tasks has a Sessions page with these on it, and one opens in the
+  right-hand column there. The pane elsewhere holds only the one that is open.)
 - **A pill in the top bar**, and on a phone a strip above the bottom bar. The counts in the
   bar give way when there is no room.
 - **The lock screen**: the exercise, the weight and the reps, Done, and the rest counting

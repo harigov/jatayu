@@ -18,7 +18,7 @@ On your computer:
 2. Turn on **Let other computers use this vault**.
 3. Press **Add a phone or computer…**. A QR code and a link appear. They work once, for five minutes.
 
-On your phone, open the Jatayu app, choose **Connect to my computer**, and scan the code or paste the link. Then type the vault’s password.
+On your phone, open the Jatayu app, choose **Connect to my computer**, and scan the code or paste the link. Then type the vault’s password. The first time, **On this phone** offers to bring in your contacts, an iPhone’s calendars and your health data. You can do it later: contacts and calendars are in [Settings → Accounts](settings:accounts) on the phone, and health data in [Settings → Health](settings:health).
 
 At home the phone needs to be on the same network as the computer.
 

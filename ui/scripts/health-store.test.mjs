@@ -740,7 +740,10 @@ assert.deepEqual(health.editingMeal.items, [])
   )
 
   const oats = health.foods.find((f) => f.name.startsWith('Oatmeal'))
-  const first = await health.estimatePhoto(new File(['one'], 'first-plate.jpg'))
+  // As the meal sheet does: the picture is put in Files, and the meal names it.
+  const upload = async (name) =>
+    (await addFiles([new File([name], name)], { origin: 'health', encrypted: true }))[0].id
+  const first = { photo: await upload('first-plate.jpg') }
   const meal = await health.saveMeal({
     ...newMeal(),
     name: 'Photographed',
@@ -752,7 +755,7 @@ assert.deepEqual(health.editingMeal.items, [])
   assert.equal((await api.getFile(first.photo)).uses[0].owner.kind, 'meal')
 
   // A photo the saved meal no longer has goes to the Files trash.
-  const second = await health.estimatePhoto(new File(['two'], 'second-plate.jpg'))
+  const second = { photo: await upload('second-plate.jpg') }
   const swapped = await health.saveMeal({ ...meal, photo: second.photo })
   assert.equal((await api.getFile(first.photo)).file.status.state, 'trashed', 'the old one')
   assert.equal((await api.getFile(second.photo)).file.status.state, 'present', 'not the new')
@@ -790,38 +793,6 @@ assert.deepEqual(health.editingMeal.items, [])
   assert.ok(health.question)
   await health.question.run()
   assert.ok(!health.foods.some((f) => f.id === saved.id))
-
-  const photo = await health.estimatePhoto(new File(['x'], 'plate.jpg', { type: 'image/jpeg' }))
-  assert.equal(photo.items.length, 3)
-  assert.ok(
-    photo.items.every((i) => i.estimated === true),
-    'every item is a guess',
-  )
-  assert.ok(photo.photo)
-  // The photo is a file in Files, sealed as Health's, and is handed back by id.
-  const kept = (await api.getFile(photo.photo)).file
-  assert.equal(kept.origin, 'health')
-  assert.equal(kept.storage.kind, 'sealed')
-  assert.equal(kept.name, 'plate.jpg')
-  assert.equal(kept.status.state, 'present')
-
-  // A picture the model cannot read is not kept: it goes to the Files trash
-  // and the editor is told nothing was read.
-  const estimate = api.estimateMealPhoto
-  api.estimateMealPhoto = async () => {
-    throw new Error('the model is not answering')
-  }
-  assert.equal(await health.estimatePhoto(new File(['y'], 'blurred.jpg')), null)
-  api.estimateMealPhoto = estimate
-  assert.deepEqual(
-    (await trashedHealthFiles()).map((f) => f.name).filter((n) => n === 'blurred.jpg'),
-    ['blurred.jpg'],
-    'the picture went to the trash',
-  )
-  assert.ok(
-    notify.toasts.some((t) => t.title === 'Couldn’t read the photo'),
-    'and it was said',
-  )
 }
 
 // ── medications ──────────────────────────────────────────────────────

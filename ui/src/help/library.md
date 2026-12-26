@@ -40,8 +40,10 @@ Contacts are cards on the **Contacts** shelf, with how you know somebody, their 
 
 ### Bringing in the contacts on your phone
 
-1. In the phone app, open [Settings → Keeping in touch](settings:keepintouch).
-2. Under **Contacts on this phone**, turn on **Add them to Contacts**, and allow it when the phone asks. On an iPhone you can choose only some people.
+1. In the phone app, open **Library**, then **Contacts**. With no contacts yet, the page offers to add them; otherwise it is in the **⋯** menu.
+2. Allow it when the phone asks. On an iPhone you can choose only some people, and **Choose more people** adds others.
+
+It is also in [Settings → Accounts](settings:accounts) on the phone, under **On this phone**, and offered during setup and after you connect a phone to your computer. Turning it on turns Library on. If you said no when the phone asked, choose **Open iPhone settings** or **Open phone settings**.
 
 Names, nicknames, emails, telephones, company, address, website, birthdays and other dates come in. Pictures and the phone’s notes about somebody don’t. Nothing is ever written back to the phone.
 

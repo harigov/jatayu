@@ -4556,6 +4556,38 @@
     {
       "args": [
         {
+          "name": "words",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "photo",
+          "required": false,
+          "type": "FileId | null"
+        },
+        {
+          "name": "change",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "items",
+          "required": false,
+          "type": "MealItem[]"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "estimate_meal",
+      "orScope": null,
+      "returns": "MealEstimate",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "photo",
           "required": true,
           "type": "FileId"

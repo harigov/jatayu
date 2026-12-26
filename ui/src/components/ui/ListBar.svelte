@@ -356,7 +356,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
-    padding: var(--sp-2) var(--page-end, var(--page-pad)) var(--sp-2) var(--page-pad);
+    padding: var(--sp-2) var(--page-pad);
   }
   /* The title gives way last: buttons keep their size, the title ellipses
      down to a few letters but never vanishes in a narrow column. */
@@ -671,7 +671,7 @@
   }
   .problem {
     margin: 0;
-    padding: 0 var(--page-end, var(--page-pad)) var(--sp-2) var(--page-pad);
+    padding: 0 var(--page-pad) var(--sp-2);
     font-size: var(--text-sm);
     color: var(--danger);
   }

@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** What was last seen selected, kept across visits: see the column below. */
+  let seen: string | null = null
+</script>
+
 <script lang="ts">
   // The todo app's main pane: a header, the capture line, and either view.
   //
@@ -26,6 +31,9 @@
   import ExperimentsPane from '../goals/ExperimentsPane.svelte'
   import GoalsPane from '../goals/GoalsPane.svelte'
   import GoalProjects from '../goals/GoalProjects.svelte'
+  import { sessions } from '../../lib/sessions/sessions.svelte'
+  import SessionColumn from '../sessions/SessionColumn.svelte'
+  import SessionsPane from '../sessions/SessionsPane.svelte'
   import QuickAdd from './QuickAdd.svelte'
   import TaskList from './TaskList.svelte'
   import TaskBoard from './TaskBoard.svelte'
@@ -72,6 +80,32 @@
       })
     }
     wasOpen = open
+  })
+
+  // ── The column on the right ──────────────────────────────────────────
+  //
+  // A session takes it as a task does, and it belongs to whatever was pressed
+  // last. One effect for both directions, so that the two cannot undo each
+  // other: something newly selected shuts the session, and a session newly
+  // there lets go of the selection (so Start on an open task swaps the two).
+  // A selection left from before a visit elsewhere is not new.
+  const column = $derived(sessions.expanded && sessions.docked)
+  let had = false
+
+  $effect(() => {
+    const now = column
+    const picked = selection
+    untrack(() => {
+      const fresh = picked !== null && picked !== seen
+      const arrived = now && !had
+      had = now
+      seen = picked
+      if (now && fresh) sessions.close()
+      else if (arrived) {
+        purpose.selected = null
+        if (todo.selectedTask || todo.selectedProposal) void todo.open(null)
+      }
+    })
   })
 
   let capture = $state<ReturnType<typeof QuickAdd> | null>(null)
@@ -324,9 +358,12 @@
   )
 
   // Goals have a bar of their own: `GoalsPane`, `GoalProjects`, and the list
-  // of experiments, `ExperimentsPane`.
+  // of experiments, `ExperimentsPane`. So has the page of sessions.
   inTopBar(() =>
-    todo.showingGoals || todo.goal || todo.scope.kind === 'experiments'
+    todo.showingGoals ||
+    todo.goal ||
+    todo.scope.kind === 'experiments' ||
+    todo.scope.kind === 'sessions'
       ? null
       : { ...toTopBar(listSpec), mark: todo.project?.icon },
   )
@@ -353,13 +390,27 @@
      it, because `.pane` is a *column* -- a rail rendered in there would sit
      under the list rather than beside it. -->
 {#if todo.showingGoals}
-  <main class="todo" class:layered={phone.on && details.isOpen('todo')}><GoalsPane /></main>
+  <main class="todo" class:layered={phone.on && details.isOpen('todo')}>
+    <GoalsPane />
+    {#if column}<SessionColumn />{/if}
+  </main>
 {:else if todo.scope.kind === 'experiments'}
   <!-- Every experiment, across goals; a row opens its goal. -->
-  <main class="todo"><ExperimentsPane /></main>
+  <main class="todo">
+    <ExperimentsPane />
+    {#if column}<SessionColumn />{/if}
+  </main>
 {:else if todo.goal}
   <!-- One goal: the projects filed under it, as a project is its tasks. -->
-  <main class="todo"><GoalProjects id={todo.goal} /></main>
+  <main class="todo">
+    <GoalProjects id={todo.goal} />
+    {#if column}<SessionColumn />{/if}
+  </main>
+{:else if todo.scope.kind === 'sessions'}
+  <main class="todo">
+    <SessionsPane />
+    {#if column}<SessionColumn />{/if}
+  </main>
 {:else}
   <main class="todo" class:layered={phone.on && details.isOpen('todo')}>
     <!-- A board fills the pane; a list is one column under its title. -->
@@ -415,7 +466,9 @@
       {/if}
     </div>
 
-    {#if todo.selectedProposal}
+    {#if column}
+      <SessionColumn />
+    {:else if todo.selectedProposal}
       <!-- Its action pane carries its close; a phone puts it over the list. -->
       <div class="proposalpage">
         <TaskProposalDetail proposal={todo.selectedProposal} />

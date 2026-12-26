@@ -228,9 +228,13 @@ pub fn days(
     while date <= to {
         let ate = by_day.get(&date).map(Vec::as_slice).unwrap_or_default();
         let totals: Vec<Nutrients> = ate.iter().map(|meal| meal_total(meal)).collect();
-        let from_phone =
-            if ate.is_empty() { imported_on(imported, date) } else { Nutrients::default() };
         let items = ate.iter().flat_map(|meal| &meal.items);
+        // A meal still to be filled in says nothing that another app's day would repeat.
+        let from_phone = if items.clone().next().is_none() {
+            imported_on(imported, date)
+        } else {
+            Nutrients::default()
+        };
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         let (supplements, supplement_doses) = supplements_by_day.remove(&date).unwrap_or_default();
         out.push(NutritionDay {
@@ -238,6 +242,7 @@ pub fn days(
             logged: sum(&totals),
             imported: from_phone,
             meals: count(ate.len()),
+            unfilled: count(ate.iter().filter(|meal| meal.items.is_empty()).count()),
             items: count(items.clone().count()),
             items_with_micros: count(items.filter(|i| has_micros(&i.nutrients)).count()),
             supplements,
@@ -464,6 +469,8 @@ mod tests {
             // Noon on the 16th, and another an hour later.
             eaten("2026-11-16T20:00:00Z", 400.0, 40.0),
             eaten("2026-11-16T21:00:00Z", 100.0, 10.0),
+            // Noon on the 17th, only photographed so far.
+            Meal { items: vec![], ..eaten("2026-11-17T20:00:00Z", 0.0, 0.0) },
         ];
         let mut imported: BTreeMap<Metric, BTreeMap<Date, f64>> = BTreeMap::new();
         imported.entry(Metric::DietaryEnergy).or_default().extend([
@@ -505,9 +512,11 @@ mod tests {
         assert_eq!((third.logged.kcal, third.logged.carbs_g), (500.0, 50.0));
         assert_eq!(third.imported, Nutrients::default());
 
-        // Nothing logged, and only some of the phone's values.
+        // A meal with no foods yet takes nothing away, and is said to be missing. Only some
+        // of the phone's values.
         let last = &range[3];
-        assert_eq!((last.meals, last.imported.kcal, last.imported.carbs_g), (0, 2000.0, 0.0));
+        assert_eq!((first.unfilled, third.unfilled, last.meals, last.unfilled), (0, 0, 1, 1));
+        assert_eq!((last.imported.kcal, last.imported.carbs_g), (2000.0, 0.0));
         assert_eq!((last.imported.sodium_mg, last.imported.fiber_g), (Some(2300.0), None));
     }
 

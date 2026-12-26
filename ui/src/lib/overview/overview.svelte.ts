@@ -302,9 +302,10 @@ class OverviewState {
    * A request to open the reading field, made before the view was there to
    * take it. The ordinary case for a tray action: the request arrives while
    * another app is on screen and this view mounts a frame later. The same
-   * arrangement the todo app's capture line uses.
+   * arrangement the todo app's capture line uses. `habit` when a habit was
+   * named; `ask` where Log offers a meal as well.
    */
-  wantsLog = $state(false)
+  wantsLog = $state<false | 'ask' | 'habit'>(false)
 
   // ── what has been loaded for it ──────────────────────────────────────
 

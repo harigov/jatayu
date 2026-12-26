@@ -61,6 +61,7 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'keyboard_setup',
   'keyboard_clear',
   'keyboard_open_settings',
+  'open_app_settings',
 ])
 
 /** Now, by the page's clock -- which the phone check stops at one moment, so
@@ -433,6 +434,11 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
       return {}
     case 'keyboard_open_settings':
       keyboard.enabled = true
+      return {}
+    case 'open_app_settings':
+      // Sent to the right page, the person allows what was refused.
+      if (contactsAccess === 'denied') contactsAccess = 'granted'
+      if (calendarAccess === 'denied') calendarAccess = 'granted'
       return {}
   }
   throw new VaultError('unsupported', `The mock phone has no ${cmd}.`)

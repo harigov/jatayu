@@ -419,7 +419,7 @@
   }
   /* Over one of the standing tabs, the title and the column share an edge. */
   .column-page .head {
-    padding-inline: var(--page-pad) var(--page-end, var(--page-pad));
+    padding-inline: var(--page-pad);
   }
   .side {
     display: flex;

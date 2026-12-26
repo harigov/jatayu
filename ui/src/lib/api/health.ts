@@ -11,6 +11,7 @@ import type {
   HealthSource,
   HealthSourceId,
   ImportStatus,
+  MealItem,
   MedicationId,
   Metric,
   Muscle,
@@ -152,9 +153,11 @@ export const healthApi = {
   listMeals: (from: string, to: string) => call('listMeals', { from, to }),
   listBodyCheckins: (from?: string | null, to?: string | null) =>
     call('listBodyCheckins', { from: from ?? undefined, to: to ?? undefined }),
-  /** A picture added through Files (sealed, origin `health`), sent to the
-   *  model: foods and grams, every item an estimate. */
-  estimateMealPhoto: (photo: FileId) => call('estimateMealPhoto', { photo }),
+  /** A meal worked out from what was said, a picture of it added through Files
+   *  (sealed, origin `health`), or both; and with `change`, what is wrong with the
+   *  `items` there are. Every item is an estimate. */
+  estimateMeal: (words: string, photo: FileId | null, change = '', items: MealItem[] = []) =>
+    call('estimateMeal', { words, photo, change, items }),
   /** A picture of a supplement label, read by the medium model. */
   readSupplementLabel: (photo: FileId) => call('readSupplementLabel', { photo }),
   listHealthEntries: (from?: string, to?: string, kinds?: string[] | null) =>

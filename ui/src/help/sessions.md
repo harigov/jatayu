@@ -7,11 +7,13 @@ related: health, tasks, calendar, goals, assistant
 words: workout, gym, sets, reps, rest timer, stopwatch, focus, pomodoro, wind down, weekly review, checklist, packing list, routine, walk me through, step by step, lock screen, live activity
 ---
 
-A session is something you go through step by step. You do it, and Jatayu keeps what’s next, the clock, the count and what you did. Press **Ctrl+Shift+L** (**⌘⇧L** on a Mac) to open **Sessions**, or choose **Sessions** in the Tasks sidebar.
+A session is something you go through step by step. You do it, and Jatayu keeps what’s next, the clock, the count and what you did. **Sessions** is a page in [Tasks](help:tasks): choose it in the sidebar, or press **Ctrl+Shift+L** (**⌘⇧L** on a Mac). With something under way, the keys open that instead.
 
 ## Starting one
 
-The pane lists what’s under way, **Today**’s sessions, your **Saved** ones and, while you have fewer than three, **Ready-made** ones: **5×5 strength**, **Focus** (4 × 25 minutes, with breaks), **Wind down**, **Weekly review** and **Leave for a trip**. Press a name to look first, then **Start**. A ready-made one is saved as you start it, so you can change it.
+The page lists what’s under way, **Today**’s sessions, your **Saved** ones and **Ready-made** ones: **5×5 strength**, **Focus** (4 × 25 minutes, with breaks), **Wind down**, **Weekly review** and **Leave for a trip**. Press a name, then **Start**. A ready-made one is saved as you start it, so you can change it.
+
+In Tasks a session opens in the column on the right, from this page or from **Start** on a task. In other apps it opens in a pane at the right edge, and on a phone on a page of its own. Press a task and the column is the task’s; the session stays in the top bar.
 
 You can also start from:
 
@@ -27,11 +29,11 @@ Every step ends when you say so: press **Done**, or **Ctrl+Shift+D** (**⌘⇧D*
 
 In a workout, change the weight or reps before **Done**. During the rest you can **Change** the set before it, add **+30 s** or **Skip rest**. **Undo** and **Skip** are under the step.
 
-While you’re elsewhere in Jatayu, the session stays in the top bar, or in a strip above the bottom bar on a phone. The **⋯** menu in the pane has **Pause**, **Finish early**, **Throw away** and **Sound at the end**.
+While you’re elsewhere in Jatayu, the session stays in the top bar, or in a strip above the bottom bar on a phone. Press it to go back. The session’s **⋯** menu has **Pause**, **Finish early**, **Throw away** and **Sound at the end**.
 
 ## Changing today
 
-**Change today** makes what’s left lighter or shorter, swaps an exercise, or adds or takes out steps. You can also type how you feel, such as “slept badly”, and Jatayu suggests the change. It’s for this time only: what you saved stays as it was.
+**Change today…**, on a session under way, makes what’s left lighter or shorter, swaps an exercise, or adds or takes out steps. You can also type how you feel, such as “slept badly”, and Jatayu suggests the change. It’s for this time only: what you saved stays as it was.
 
 A day you chose to make lighter is not a miss. Next time starts from where you were.
 
@@ -72,12 +74,14 @@ Subtasks are the exception: each is checked as you do it. **Throw away** logs no
 
 ## Saving your own
 
-- In the pane, press **+** (**New session**), name it and add steps, with minutes, breaks and rounds.
+- On the **Sessions** page, press **+** (**New session**), name it and add a step. It is kept once it has both.
 - Or type in **Walk me through…**, press **Enter**, then **Save to do again**. Your words go to your AI provider.
-- A workout is saved in [Health](help:health): finish one under **Start workout**, then press **Save for next time**. The pencil under **Saved workouts** changes it.
+- A workout is saved in [Health](help:health): finish one under **Start workout**, then press **Save for next time**. To change it, use the pencil under **Saved workouts**, or **Edit in Health** in the session’s **⋯** menu.
+
+To change a saved session, open it. Press the name to rename it, or a step to set how it’s done, its minutes, a break or a question. Drag steps to move them, open one and press **Move up** or **Move down**, or press **Alt** and an arrow key. Changes are saved as you go, and **Undo** brings back what you took out.
 
 To repeat one, open its **⋯** menu and choose **Add to tasks**. Then give that task a day and **Repeat**.
 
 ## Just a clock
 
-**Just start a clock** times anything, with **Stop** when you’re done. It’s the same clock as tracking time on the calendar, so a clock started on your computer shows on your phone too. A clock is never ended for you, except by starting another.
+**Start a clock**, on the **Sessions** page, times anything, with **Stop** when you’re done. It’s the same clock as tracking time on the calendar, so a clock started on your computer shows on your phone too. A clock is never ended for you, except by starting another.

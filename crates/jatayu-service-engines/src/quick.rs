@@ -357,6 +357,7 @@ pub async fn run_prompt_with_pictures(
     within: Duration,
 ) -> CommandResult<Value> {
     let answer = Answer::default();
+    let schema_for_text = schema.clone();
     let submit = answer.submit(schema);
     let builder = AgentBuilder::new(client.completion_model(&model.model))
         .preamble(&format!("{system}\n\nCall the `submit` function with your answer."))
@@ -369,7 +370,14 @@ pub async fn run_prompt_with_pictures(
     let timeout = within.max(timeout_for(model));
     let asked = agent.prompt(message_with_pictures(text, pictures)).max_turns(MAX_TURNS);
     match answer.or_within(timeout, asked).await {
-        None | Some(Ok(Ok(_))) => {}
+        None => {}
+        // The answer written out as text in place of the call, which many
+        // models that can see do ([`exchange`] takes it the same way).
+        Some(Ok(Ok(text))) => {
+            if let Some(written) = json_in_text(&text, &schema_for_text) {
+                return Ok(written);
+            }
+        }
         Some(Ok(Err(e))) => {
             let raw = e.to_string();
             // A month's share used up is its own case, with its own

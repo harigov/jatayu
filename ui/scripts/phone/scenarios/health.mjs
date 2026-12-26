@@ -124,7 +124,19 @@ const openBloodPressure = steps(vitals, tapText('Blood pressure'))
 
 const openMealEditor = steps(nutrition, bar('log', 'Log a meal'))
 const openMeal = steps(nutrition, tapText('Oatmeal and banana'))
-const openFoodSearch = steps(openMealEditor, tapButton('Add a food'))
+/** Say what was eaten, in the box of "Log a meal". */
+const sayMeal =
+  (words) =>
+  async ({ page, settle }) => {
+    await page.locator('.sheet textarea').first().fill(words)
+    await settle(600)
+  }
+/** Said and estimated: the foods, with other choices where it isn't sure. */
+const estimated = steps(openMealEditor, sayMeal('tandoori pizza, 2 slices'), async (ctx) => {
+  await press(ctx.page.getByRole('option', { name: /^Add “/ }).first())
+  await ctx.page.getByPlaceholder('Fix or add anything…').waitFor({ timeout: 15000 })
+  await ctx.settle()
+})
 
 const openMedication = steps(medications, tapText('Metformin', { exact: true }))
 const addMedication = steps(medications, bar('add', 'Add medication'))
@@ -314,15 +326,34 @@ export default {
     { name: 'meal-new', run: openMealEditor },
     { name: 'meal-edit', run: openMeal },
     { name: 'meal-edit-bottom', run: steps(openMeal, scrollEnd) },
-    { name: 'food-search', run: openFoodSearch },
+    { name: 'meal-said', run: steps(openMealEditor, sayMeal('dal')) },
+    { name: 'meal-check', run: estimated },
+    { name: 'meal-check-bottom', run: steps(estimated, scrollEnd) },
+    { name: 'meal-amount', run: steps(estimated, tapButton(/^Change the amount of/)) },
+    { name: 'meal-when', run: steps(estimated, tapButton(/Today, /), scrollEnd) },
+    { name: 'meal-details', run: steps(estimated, tapButton('Details'), scrollEnd) },
+    { name: 'meal-add-food', run: steps(estimated, tapButton('Add a food')) },
+    {
+      // Nothing in it to eat: said, with what was typed still there.
+      name: 'meal-no-food',
+      run: steps(openMealEditor, sayMeal('laptop'), async ({ page, settle }) => {
+        await press(page.getByRole('option', { name: /^Add “/ }).first())
+        await page.getByRole('alert').first().waitFor({ timeout: 15000 })
+        await settle()
+      }),
+    },
+    {
+      name: 'food-barcode',
+      run: steps(openMealEditor, sayMeal('biscuits'), tapButton('Look up a barcode'), scrollEnd),
+    },
     {
       name: 'food-make',
-      run: steps(openFoodSearch, tapButton('Make a food'), scrollEnd),
+      run: steps(openMealEditor, sayMeal('biscuits'), tapButton('Make a food'), scrollEnd),
     },
     {
       name: 'meal-back',
-      run: steps(openFoodSearch, async ({ page, settle }) => {
-        // Back closes the food search, then the editor.
+      run: steps(estimated, tapButton('Add a food'), async ({ page, settle }) => {
+        // Back puts away the food being added, then the sheet.
         await back(page)
         await settle()
       }),

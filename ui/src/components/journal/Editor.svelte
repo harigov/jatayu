@@ -324,7 +324,7 @@
   </div>
 {:else}
   <div
-    class="editor"
+    class="editor writing-page"
     class:dropping
     ondragover={onDragOver}
     ondragleave={() => (dropping = false)}
@@ -358,7 +358,7 @@
             writeAtEnd()
         }}
       >
-        <div class="page">
+        <div class="page writing-column">
           {#if inPlans}
             {#key entry.id}<PlanBar {entry} />{/key}
           {/if}
@@ -557,8 +557,9 @@
     flex: 1;
   }
 
-  /* --measure is the text column; the padding sits outside it. It starts on
-     the pane's edge, under the row over it. The writing is as tall as what is
+  /* --measure is the text column; the padding sits outside it. A phone's is
+     the width of the screen; beside a pointer it stands in the middle of the
+     pane, by `writing-column`. The writing is as tall as what is
      written, so what is known about the day follows it; a `min-height` in a
      plain block, since a page grown by a flex column moved everything under
      the text on every key. */

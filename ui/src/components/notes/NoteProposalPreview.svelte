@@ -46,7 +46,7 @@
 {#if note}
   <div class="editor proposal">
     <div class="scroll canvas">
-      <div class="page">
+      <div class="page writing-column">
         <header class="head">
           <span class="badge"><Icon name="sparkle" size={12} /> Suggested note</span>
           <h1 class="title">{note.title || 'Untitled note'}</h1>
@@ -98,7 +98,7 @@
   .canvas {
     flex: 1;
   }
-  /* On the same edge as the note it would become. */
+  /* On the same edges as the note it would become. */
   .page {
     max-width: calc(var(--measure) + var(--sp-4) * 2);
     padding: var(--sp-6) var(--sp-4) 30vh;

@@ -25,6 +25,7 @@
   import { boardActions } from '../../lib/boards/boardbar'
   import { specOf } from '../../lib/boards/dashboard'
   import { dayHeading, friendlyDate } from '../../lib/format'
+  import { logMeal } from '../../lib/health/log-meal'
   import { startOfDay } from '../../lib/time'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
@@ -60,13 +61,44 @@
   // A tray action can ask for the reading field before this view exists to
   // give it.
   $effect(() => {
-    if (overview.wantsLog) {
+    const wants = overview.wantsLog
+    if (wants) {
       overview.wantsLog = false
+      // With a meal to log as well, it asks which, where the button is.
+      if (wants === 'ask' && app.canShow('health')) {
+        const at = logButton()
+        menu.showAt(at?.left ?? window.innerWidth / 2, (at?.bottom ?? 0) + 4, logItems())
+        return
+      }
       // Not from the bar's button, so not placed under it.
       logAt = null
       logging = true
     }
   })
+
+  const logButton = () => document.querySelector('[data-action="log"]')?.getBoundingClientRect()
+
+  /** The habit field, hung under the Log button. */
+  function openHabit(): void {
+    const at = logButton()
+    logAt = at ? { top: at.bottom + 8, right: window.innerWidth - at.right } : null
+    logging = true
+  }
+
+  /** What Log offers where there is Health to keep a meal in. */
+  function logItems(): MenuItem[] {
+    return [
+      {
+        label: 'Log a meal',
+        icon: 'meal',
+        run: () => {
+          logging = false
+          logMeal()
+        },
+      },
+      { label: 'Log a habit…', icon: 'check', run: openHabit },
+    ]
+  }
 
   // Followed across midnight, as the cards are: a reading logged from the
   // popover after the clock turned belongs to the new day.
@@ -103,7 +135,9 @@
         icon: 'grip',
         run: () => (overview.editing = !overview.editing),
       },
-      { label: 'Log a habit…', icon: 'check', run: () => (logging = true) },
+      ...(app.canShow('health')
+        ? logItems()
+        : [{ label: 'Log a habit…', icon: 'check' as const, run: openHabit }]),
       SEP,
       { label: 'Refresh', icon: 'refresh', run: () => void refresh() },
       {
@@ -164,15 +198,13 @@
       : undefined,
     main: {
       id: 'log',
-      label: 'Log a habit',
+      label: app.canShow('health') ? 'Log' : 'Log a habit',
       word: 'Log',
       icon: 'check',
       shortcut: 'app:new',
-      run: (e?: MouseEvent) => {
-        const at = (e?.currentTarget as HTMLElement | null | undefined)?.getBoundingClientRect()
-        logAt = at ? { top: at.bottom + 8, right: window.innerWidth - at.right } : null
-        logging = !logging
-      },
+      ...(app.canShow('health')
+        ? { menu: logItems }
+        : { run: () => (logging ? (logging = false) : openHabit()) }),
     },
     actions: boardActions(overview, () => (adding = true)),
     more: moreRows,

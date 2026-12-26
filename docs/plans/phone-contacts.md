@@ -1,5 +1,9 @@
 # The people already on your phone
 
+Since `within-reach.md` (section 4), the switch is in Settings → Accounts → **On this
+phone**, not Keeping in touch, and the same row is offered in setup, after pairing a phone
+and on an empty Contacts shelf. Turning it on turns Library on.
+
 December 2026. Follows `iphone-calendars.md` (the pattern this copies) and
 `keep-in-touch.md` (what it is for). The person asked for their phone's contacts in
 the Library, as the start of keeping in touch.

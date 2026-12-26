@@ -12,6 +12,12 @@
   const front = $derived(sessions.front)
   const words = $derived(front && pillWords(front, sessions.nowMs, weightUnit()))
   const next = $derived(sessions.overview?.today.find((r) => !r.done && !r.sitting))
+  /** What is under way is what is on screen. On another screen of sessions, a
+   *  press brings it back rather than closing that. */
+  const showing = $derived(
+    sessions.expanded &&
+      (sessions.place === 'now' || (sessions.place === 'today' && !sessions.ready)),
+  )
 </script>
 
 {#if front && words}
@@ -19,8 +25,8 @@
   <div class="pill" role="group" aria-label="Session">
     <button
       class="what"
-      aria-expanded={sessions.expanded}
-      onclick={() => (sessions.expanded ? sessions.close() : void sessions.show())}
+      aria-expanded={showing}
+      onclick={() => (showing ? sessions.close() : void sessions.show())}
     >
       <span style:color={look.color}><Icon name={look.icon} size={14} /></span>
       <b>{words.title}</b>
@@ -39,7 +45,7 @@
     </button>
   </div>
 {:else if next}
-  <button class="soon" title="Today’s session" onclick={() => void sessions.show()}>
+  <button class="soon" title="Today’s session" onclick={() => void sessions.look(next.from)}>
     <Icon name="play" size={13} filled />
     <span>{next.name}</span>
   </button>

@@ -264,7 +264,7 @@
   })
 </script>
 
-<div class="picker page-card">
+<div class="picker page-card page-narrow">
   {#if !chosen}
     <div class="head">
       <h2 class="eyebrow">Add a condition from a template</h2>

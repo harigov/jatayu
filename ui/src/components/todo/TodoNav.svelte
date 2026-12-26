@@ -307,11 +307,12 @@
     </SideRow>
   {/each}
 
-  <!-- Not a query of tasks: it opens the session pane on its list. -->
+  <!-- Not a query of tasks: what can be gone through step by step. -->
   <SideRow
     label="Sessions"
     count={sessionsLeft > 0 ? sessionsLeft : null}
-    onclick={() => void sessions.showList()}
+    selected={todo.scope.kind === 'sessions'}
+    onclick={() => void todo.setScope({ kind: 'sessions' })}
   >
     {#snippet leading()}
       <span class="side-icon"><Icon name="play" size={16} /></span>

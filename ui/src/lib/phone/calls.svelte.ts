@@ -39,7 +39,7 @@ import { api, isWeb, mobileShell, onPhoneCall, onRing } from '../api'
 import { APP_ORDER } from '../apps'
 import { hasOpening, openedBy, RECENT, withoutOpening, type Opened } from '../shell/open-address'
 import { openRecord } from '../shell/open-record'
-import { sessions } from '../sessions/sessions.svelte'
+import { openSessions } from '../sessions/go'
 import { noticePart } from '../notices/notices'
 import { panels } from '../ui/panels.svelte'
 import { details } from './phone.svelte'
@@ -317,7 +317,7 @@ async function openTarget(opened: Opened) {
   panels.closePalette()
   if (conversation) return openConversation(conversation)
   if (notice) return panels.openSettings('activity', noticePart(notice))
-  if (opened.sessions) return sessions.show()
+  if (opened.sessions) return openSessions()
   if (settings) return panels.openSettings(settings.tab, settings.part)
   const section = APP_ORDER.find((s) => s === named)
   if (section) return openRecord(section, item ?? null)

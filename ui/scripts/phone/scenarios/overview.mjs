@@ -7,7 +7,7 @@
 // height of the whole page first (`tall`), which puts every card, tile and
 // figure in front of it.
 
-import { barAction, listAction, press } from '../helpers.mjs'
+import { barAction, listAction, menuRow, press } from '../helpers.mjs'
 
 /** Make the window as tall as the page's scroller, so all of it is checked. */
 async function tall(page, selector = '.overview .body') {
@@ -93,9 +93,16 @@ const scenarios = [
   {
     name: 'record',
     run: async (ctx) => {
-      await barAction(ctx.page, 'log', 'Log a habit', () =>
-        press(ctx.page.locator('[data-action="log"]')),
-      )
+      await barAction(ctx.page, 'log', 'Log', () => press(ctx.page.locator('[data-action="log"]')))
+      await menuRow(ctx.page, 'Log a habit…')
+      await ctx.settle()
+    },
+  },
+  {
+    // Which to log: a meal or a habit.
+    name: 'log-menu',
+    run: async (ctx) => {
+      await barAction(ctx.page, 'log', 'Log', () => press(ctx.page.locator('[data-action="log"]')))
       await ctx.settle()
     },
   },

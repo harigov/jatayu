@@ -27,7 +27,7 @@ export function startButton(from: SittingFrom, under: Sitting | null): StartButt
     label: place ? `Go on · ${place}` : 'Go on',
     run: () => {
       sessions.bring(under.id)
-      void sessions.show()
+      void sessions.refresh()
     },
   }
 }

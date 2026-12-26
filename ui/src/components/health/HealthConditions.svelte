@@ -169,12 +169,12 @@
   <HealthConditionDashboard />
 {:else}
   <div class="conditions scroll">
-    <div class="page page-column narrow">
+    <div class="page page-column" class:narrow={phone.on}>
       {#if adding === 'template'}
         <HealthTemplatePicker onclose={() => (adding = null)} ondone={() => (adding = null)} />
       {:else if adding === 'blank'}
         <form
-          class="blank card page-card"
+          class="blank card page-card page-narrow"
           onsubmit={(e) => {
             e.preventDefault()
             void saveBlank()
@@ -235,7 +235,12 @@
           <ul class="list">
             {#each list as c (c.id)}
               <li>
-                <button class="list-row row-main" onclick={() => health.openCondition(c.id)}>
+                <button
+                  class="row-main"
+                  class:list-row={phone.on}
+                  class:page-card={!phone.on}
+                  onclick={() => health.openCondition(c.id)}
+                >
                   <span class="top">
                     <span class="name">{c.name}</span>
                     {#if c.status !== 'active'}<span class="tag">{statusName(c.status)}</span>{/if}
@@ -283,11 +288,6 @@
     flex-direction: column;
     gap: var(--sp-1);
   }
-  /* Wider than the column by what hangs outside it, which the column's own
-     `width: 100%` would not allow. */
-  .page > .list {
-    width: auto;
-  }
   .row-main {
     width: 100%;
     margin: 0;
@@ -295,6 +295,25 @@
     flex-direction: column;
     gap: 2px;
     padding: var(--sp-3);
+    text-align: left;
+  }
+  /* Beside a pointer, cards in a grid from the column's left edge: one
+     condition across the whole of it would be a banner. */
+  :global(:root:not([data-phone])) .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    gap: var(--sp-3);
+    margin: 0;
+  }
+  :global(:root:not([data-phone])) .list li {
+    max-width: 36rem;
+  }
+  :global(:root:not([data-phone])) .row-main {
+    height: 100%;
+    padding: var(--sp-4) var(--sp-5);
+  }
+  :global(:root:not([data-phone])) .row-main:hover {
+    border-color: var(--border-strong);
   }
   .top {
     display: flex;
@@ -338,6 +357,9 @@
   }
 
   /* A phone: the blank form's pairs stack; a condition's row is a finger tall. */
+  .page.narrow > .list {
+    width: auto;
+  }
   :global([data-phone]) .grid {
     grid-template-columns: minmax(0, 1fr);
   }

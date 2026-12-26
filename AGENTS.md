@@ -37,3 +37,79 @@ behaviour changes, and a note in `docs/plans/`, with its line in the index,
 for a new feature.
 
 Shipping a change: `.agents/skills/ship/SKILL.md`.
+
+## Patterns
+
+What the whole application already does, drawn from every note above. Use
+these; do not invent another. To change one, change it here, in the rulebook it
+comes from and everywhere it is used, in the same commit.
+
+**Where code goes**
+
+- The lowest crate that can hold it. `jatayu-core`: records and rules, pure, no
+  sockets, no tasks, today passed in. `jatayu-assistant`: its tools and prompts.
+  `jatayu-service`: network, clock, models. `jatayu-app`: windows and this
+  computer.
+- What a client asks for is one `command!` in `crates/jatayu-service/src/domains`,
+  never a Tauri command unless it is about this computer. Then the surface
+  snapshot, `gen:api`, `ui/src/lib/types`, `ui/src/lib/api` and an answer in
+  `ui/src/lib/mock`.
+- In `ui/src`: `components/<app>/` draws, `lib/<app>/x.svelte.ts` is the store,
+  `lib/<app>/x.ts` is the rules, tested in `ui/scripts`. `components/ui` and
+  `lib/ui` know of no app.
+- Stored bytes, seal labels and wire names never change. A new field is
+  `#[serde(default)]` inside the sealed record, with no schema step.
+- An operating system's difference is one file per system behind one name,
+  picked once.
+
+**How a page is laid out**
+
+- A page is a `column-page` with its content in a `page-column`, in the middle
+  of a wide window, title and buttons on the same edges. `narrow` is for forms,
+  settings and lists of names and values; writing is a `writing-column` in a
+  `writing-page`. The tabs of one app share a width. No component sets a page width.
+- An opened thing goes in the **right-hand column** beside its list
+  (`DetailShell`), never a drawer or a dialog; on a phone it covers the list and
+  has a way back. A `Sheet` is for a short question or for adding one thing.
+- A page says its actions once: `inTopBar`, or a `ListBarSpec`, or `ActionPane`
+  for an open thing. One filled button in a window, a few icons, the rest in the
+  ⋯, and what deletes always there.
+- Colours, sizes and spaces are tokens. Selection is neutral; red is late,
+  failed or destructive; gold is Jatayu. Never a box inside a box.
+
+**How it behaves**
+
+- Ask for one thing, fill in the rest, and let the person correct it. A form of
+  empty fields is the last resort, and "nothing found" always comes with the
+  nearest guess or a way to put it in by hand.
+- What people do daily is one press from Home and from its app's first page, and
+  is in the command bar. An import is offered in setup, in its own app when that
+  is empty, and in Settings.
+- Save as they go. Act, then offer Undo; confirm only what cannot be undone.
+- Beside the button, say what leaves the device or costs money.
+- Every change is for a phone too: `phone.on` for layout, `app.can(…)` for what
+  the host can do, never a width of your own. 44px to press, nothing on hover
+  only, no keyboard raised before it is asked for, `--safe-*` at the edges.
+- Sentence case and curly quotes. An error says what happened, then what to do.
+
+**Before you write a … use …**
+
+| Need | Use |
+|---|---|
+| Any control, dialog, list, empty or loading state | the table under "Where interface files go" in `docs/plans/adding-things.md`, then `ui/src/components/ui` |
+| Reading again, a write in flight, saving as you type, the last answer only | `freshness.ts`, `writes.ts`, `autosave.ts`, `latest.ts` in `ui/src/lib/store`; `app.onLock` clears the store |
+| A date or a time | `DateField`, `TimeField`, `DateTimeField` |
+| A key | a row in `ui/src/lib/shell/shortcuts.svelte.ts`, shown with `data-shortcut` |
+| A toast, an Undo | `notify` in `ui/src/lib/ui/notify.svelte.ts` |
+| A question to a model | `crates/jatayu-service-engines/src/quick.rs`, by tier, never by vendor; code does the counting and the dates |
+| A question about a picture | `crates/jatayu-service/src/seeing.rs`, which falls back to another model and to prose |
+| Words a stranger wrote, in a prompt | `prompt::fence` |
+| An HTTP request | the clients in `crates/jatayu-service-base/src/http.rs`, and `read_capped` |
+| Background work | a row in `SWEEPS`, or `worker::ensure`; never a bare `tokio::spawn` loop. Say what it does while locked |
+| Telling the person something unasked | the router in `crates/jatayu-service/src/notices`, with an address that opens its subject |
+| A delete | `keep_deleted` first, so it is in Recently deleted |
+| A setting for one computer only | `machine_config`; anything that follows the person is in the vault |
+
+**In the same change**: the help page, `ui/src/help/privacy.md` if something new
+leaves the device, `docs/design.md`, the note in `docs/plans` and its line in
+the index. Look at it at phone width, 900 px, 1440 px and 2560 px.

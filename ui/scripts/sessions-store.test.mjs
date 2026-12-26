@@ -34,7 +34,7 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [sessionsModule, stateModule, apiModule, typesModule, pressModule],
+  modules: [sessionsModule, stateModule, apiModule, typesModule, pressModule, notifyModule],
   close,
 } = await load(
   [
@@ -43,6 +43,7 @@ const {
     '/src/lib/api.ts',
     '/src/lib/types.ts',
     '/src/lib/sessions/press.ts',
+    '/src/lib/ui/notify.svelte.ts',
   ],
   { svelte: true },
 )
@@ -51,6 +52,7 @@ const { app } = stateModule
 const { pillPress } = pressModule
 const { api } = apiModule
 const { VaultError } = typesModule
+const { notify } = notifyModule
 
 const UNSENT = 'jatayu.sessions.unsent'
 const unsent = () => JSON.parse(stored.get(UNSENT) ?? '[]')
@@ -207,10 +209,10 @@ await until('thrown away', () => sessions.front?.id === workout)
 // ── a clock stopped from the bar closes nothing else ────────────────
 
 await sessions.clockOn({ type: 'adhoc' }, 'Reading')
-await sessions.edit(null)
+await sessions.startNew()
 await sessions.stopClock()
 await until('stopped', () => sessions.front?.id === workout)
-assert.equal(sessions.place, 'edit', 'a session half written stays open')
+assert.equal(sessions.place, 'saved', 'a session half written stays open')
 assert.ok(sessions.editing)
 
 // ── a list is saved once ────────────────────────────────────────────
@@ -221,6 +223,53 @@ assert.ok(sessions.canKeep(sessions.ready.from))
 await Promise.all([sessions.keep(sessions.ready.sitting), sessions.keep(sessions.ready.sitting)])
 assert.ok(!sessions.canKeep(packing), 'whichever screen asks')
 assert.equal(sessions.overview.saved.filter((r) => r.name === 'Packing').length, 1)
+
+// ── a saved one is kept as it is changed ────────────────────────────
+
+/** Long enough for the wait after a change, and the mock's answer. */
+const settled = () => new Promise((r) => setTimeout(r, 900))
+await sessions.startNew()
+const fresh = sessions.editing.id
+const held = async () => (await api.savedSessions()).find((s) => s.id === fresh)
+sessions.change((s) => (s.name = 'Unpacking'))
+await settled()
+assert.equal(await held(), undefined, 'not with a name alone')
+assert.equal(sessions.startable, false)
+sessions.change((s) => (s.steps[0].what = 'Open the case'))
+assert.equal(await held(), undefined, 'not before the wait is over')
+await until('kept', () => sessions.stored)
+assert.equal((await held()).steps.length, 1)
+
+sessions.change((s) => void s.steps.push({ what: '' }))
+await settled()
+assert.equal((await held()).steps.length, 1, 'a blank step is not sent')
+assert.equal(sessions.editing.steps.length, 2, 'and stays on the screen')
+
+sessions.change((s) => (s.steps[1].what = 'Hang the coats'))
+sessions.removeStep(0)
+assert.deepEqual(
+  sessions.editing.steps.map((s) => s.what),
+  ['Hang the coats'],
+)
+notify.toasts.find((t) => t.key === 'session-step-gone').action.run()
+assert.deepEqual(
+  sessions.editing.steps.map((s) => s.what),
+  ['Open the case', 'Hang the coats'],
+  'and put back where it was',
+)
+
+await sessions.adjust()
+assert.equal(sessions.place, 'today')
+assert.ok(sessions.ready)
+sessions.backFromToday()
+assert.equal(sessions.place, 'saved')
+assert.equal(sessions.ready, null)
+
+await sessions.remove(fresh)
+assert.equal(sessions.editing, null)
+assert.ok(!sessions.overview.saved.some((r) => r.from.id === fresh))
+await sessions.openSaved(fresh)
+assert.equal(sessions.editing, null, 'one that was deleted is not opened')
 
 // ── a task ticked is another list for today ─────────────────────────
 
@@ -242,7 +291,10 @@ api.actOnSitting = unreachable
 sessions.skip()
 await tick()
 assert.equal(sessions.waiting, 1)
+await sessions.openSaved(sessions.overview.saved[0].from.id)
+assert.ok(sessions.editing)
 await app.lock()
+assert.equal(sessions.editing, null)
 assert.equal(sessions.open.length, 0)
 assert.equal(sessions.front, null)
 assert.equal(sessions.overview, null)

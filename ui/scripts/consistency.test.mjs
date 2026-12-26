@@ -78,6 +78,7 @@ const EXCEPT = {
     'components/files/FilesList.svelte': 'the files themselves',
     'components/goals/PurposePicker.svelte':
       'a whole list with no field to narrow it, not moved yet',
+    'components/health/MealAsk.svelte': 'suggestions under the box being typed in',
     'components/library/AddItem.svelte': 'matches from a lookup on the web, not moved yet',
     'components/mail/ComposeAddressRow.svelte': 'suggestions under the address being typed',
     'components/shell/CommandBar.svelte': 'the search of the whole app',

@@ -41,6 +41,7 @@ pub(super) fn run_health_today(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result
         "nutrition".into(),
         json!({
             "meals": today.nutrition.meals,
+            "meals_not_counted_yet": today.nutrition.unfilled,
             "logged": frame.nutrients(&today.nutrition.logged),
             "from_other_apps": frame.nutrients(&today.nutrition.imported),
             "targets": frame.targets(),
@@ -1145,6 +1146,9 @@ pub(super) fn run_nutrition_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Re
             let mut m = Map::new();
             m.insert("date".into(), json!(d.date.to_string()));
             m.insert("meals".into(), json!(d.meals));
+            if d.unfilled > 0 {
+                m.insert("meals_not_counted_yet".into(), json!(d.unfilled));
+            }
             m.insert("logged".into(), frame.nutrients(&d.logged));
             if d.supplement_doses > 0 {
                 m.insert("supplements".into(), frame.nutrients(&d.supplements));
@@ -1156,7 +1160,7 @@ pub(super) fn run_nutrition_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Re
             Value::Object(m)
         })
         .collect();
-    let counted: Vec<&NutritionDay> = days.iter().filter(|d| d.meals > 0).collect();
+    let counted: Vec<&NutritionDay> = days.iter().filter(|d| d.items > 0).collect();
     let items: u32 = days.iter().map(|d| d.items).sum();
     let with_micros: u32 = days.iter().map(|d| d.items_with_micros).sum();
     let mut out = json!({

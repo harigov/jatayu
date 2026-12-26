@@ -20,7 +20,6 @@
   import { itemMenu } from '../../lib/shell/menus'
   import { isContactShelf, lateness, unchosen } from '../../lib/library/keepintouch'
   import { mobileShell } from '../../lib/api'
-  import { panels } from '../../lib/ui/panels.svelte'
   import { looksThingsUp } from '../../lib/library/websearch'
   import type { Item, ItemSort, KindInfo } from '../../lib/types'
   import AddItem from './AddItem.svelte'
@@ -34,6 +33,8 @@
   import Sheet from '../ui/Sheet.svelte'
   import ItemCard from './ItemCard.svelte'
   import PeoplePicker from './PeoplePicker.svelte'
+  import PhoneContactsRow from './PhoneContactsRow.svelte'
+  import { phoneContacts } from '../../lib/phone/phone-contacts.svelte'
   import { rovingFocus } from '../../lib/ui/roving'
   import {
     CARD_MIN,
@@ -153,8 +154,23 @@
         icon: 'close',
         run: () => library.clearFilters(),
       },
+      SEP,
+      ...contactsMenu(),
     ])
   }
+
+  // ── The contacts on this phone ───────────────────────────────────────
+
+  if (mobileShell) void phoneContacts.load()
+  /** The offer, over a shelf that has people on it already. */
+  let offeringContacts = $state(false)
+  const contactsMenu = (): MenuItem[] =>
+    isContactShelf(shelf) &&
+    phoneContacts.available &&
+    !phoneContacts.status?.on &&
+    library.items.length > 0
+      ? [{ label: 'Add contacts from this phone…', run: () => (offeringContacts = true) }]
+      : []
 
   /**
    * How many are shown, and of how many when something narrows them.
@@ -317,6 +333,7 @@
       },
     ].filter((a) => !!a),
     clear: () => library.clearFilters(),
+    more: contactsMenu().length > 0 ? contactsMenu : undefined,
     sort: {
       label: dueFirst
         ? 'Due to get in touch'
@@ -619,11 +636,18 @@
             <EmptyState lead="Nobody on this shelf yet.">
               {#snippet note()}Bring in the people on this phone, or add one by name.{/snippet}
               {#snippet action()}
-                <button
-                  class="btn btn-outline"
-                  onclick={() => panels.openSettings('keepintouch', null, 'Contacts on this phone')}
-                >
-                  Add the contacts on this phone
+                <PhoneContactsRow bare />
+              {/snippet}
+            </EmptyState>
+          {:else if isContactShelf(shelf)}
+            <EmptyState lead="Nobody on this shelf yet.">
+              {#snippet note()}
+                Add one by name. To add your phone’s contacts, open the Jatayu app on your phone and
+                go to Library, then Contacts.
+              {/snippet}
+              {#snippet action()}
+                <button class="btn btn-outline" onclick={() => library.focusCapture()}>
+                  Add a contact
                 </button>
               {/snippet}
             </EmptyState>
@@ -777,6 +801,12 @@
 
 {#if choosingPeople}
   <PeoplePicker onclose={() => (choosingPeople = false)} />
+{/if}
+
+{#if offeringContacts}
+  <Sheet title="Contacts on this phone" onclose={() => (offeringContacts = false)}>
+    <PhoneContactsRow bare />
+  </Sheet>
 {/if}
 
 {#if picking}

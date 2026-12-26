@@ -31,7 +31,9 @@
   import { inTopBar, topbar } from '../../lib/ui/topbar.svelte'
   import { RANGE_LABELS, timeBar } from '../../lib/health/healthbar'
   import { labPage } from '../../lib/health/lab-page.svelte'
+  import { logMeal } from '../../lib/health/log-meal'
   import { fromTopBar, toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
+  import type { MenuItem } from '../../lib/ui/menu'
   import ListBar from '../ui/ListBar.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import HealthActivity from './HealthActivity.svelte'
@@ -90,6 +92,8 @@
     health.latest.length > 0 ||
       (health.today?.latest.length ?? 0) > 0 ||
       (health.today?.activity.steps ?? 0) > 0 ||
+      // A meal is data too: the first one logged has to show on the Overview.
+      (health.today?.nutrition.meals ?? 0) > 0 ||
       health.activity.some((d) => d.activeKcal > 0 || d.steps > 0 || d.exerciseMin > 0) ||
       health.sleep.some((n) => n.asleepMin > 0),
   )
@@ -102,6 +106,15 @@
 
   function openSettings() {
     panels.openSettings('health')
+  }
+
+  /** What can be written down from the Overview. A meal goes on the day being
+   *  looked at. */
+  function addItems(): MenuItem[] {
+    return [
+      { label: 'Log a meal', icon: 'meal', run: () => logMeal({ day: health.date }) },
+      { label: 'Add a reading', icon: 'heart-pulse', run: () => (health.readingOpen = true) },
+    ]
   }
 
   // ── On a phone ───────────────────────────────────────────────────────
@@ -140,6 +153,8 @@
             run: () => health.setRange(r),
           })),
       viewsLabel: 'How much time to show',
+      // Not "add": "Add a card" has that id.
+      main: isDay ? { id: 'record', label: 'Add', icon: 'plus', menu: addItems } : undefined,
       // The dashboard is a page of cards: put one on it, or move them about.
       actions: isDay ? boardActions(healthBoard, () => (adding = true)) : undefined,
       step: {
@@ -215,6 +230,9 @@
       {#snippet action()}
         <div class="actions">
           <button class="btn btn-primary" onclick={openSettings}>Set up Health</button>
+          {#if view === 'today'}
+            <button class="btn" onclick={() => logMeal({ day: health.date })}>Log a meal</button>
+          {/if}
           <button class="btn" onclick={() => (health.readingOpen = true)}>Add a reading</button>
         </div>
       {/snippet}

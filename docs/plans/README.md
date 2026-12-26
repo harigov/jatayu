@@ -10,7 +10,8 @@ note and the code disagree, the code is right. How things are now is in
 [`../design.md`](../design.md). Many notes open with what went differently from
 the plan: read that part first.
 
-**Rules that still hold for every change** are in [adding-things.md](adding-things.md)
+**Rules that still hold for every change** are, in short, under "Patterns" in
+[`../../AGENTS.md`](../../AGENTS.md), and in full in [adding-things.md](adding-things.md)
 (where each kind of thing goes, and the steps to add one), [consistency.md](consistency.md)
 (shared parts, tooltips and keys), [words.md](words.md) (what everything is
 called and how it is said), [settings.md](settings.md)
@@ -46,6 +47,7 @@ line below. When a later note replaces one, say so on both lines.
 | [trash.md](trash.md)                                               | Recently deleted                                                                                    |
 | [templates.md](templates.md)                                       | Templates for the journal, notes and meeting notes                                                  |
 | [updates.md](updates.md)                                           | How the desktop app finds and installs its next version                                             |
+| [within-reach.md](within-reach.md)                                 | Contacts, meals and sessions put where people look, pages centered on a wide screen             |
 
 ## The assistant
 

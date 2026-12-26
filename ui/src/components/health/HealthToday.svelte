@@ -21,6 +21,7 @@
   import { heardAt, sumNutrients } from '../../lib/health/health'
   import {
     DAY_PANELS,
+    hasFood,
     healthPanelHasContent,
     type HealthPanelType,
   } from '../../lib/health/healthpanels'
@@ -49,11 +50,15 @@
   const hasContent = (w: Widget) =>
     healthPanelHasContent(w.type as HealthPanelType, day, dashboard, eatenKcal, groupOf)
 
+  /** Whether a card says something was recorded. The food card is there on an
+   *  empty today, to log from, so for it the food is what is asked. */
+  const records = (w: Widget) => (w.type === 'healthFood' ? hasFood(day, eatenKcal) : hasContent(w))
+
   /** No card that is about the day itself has anything: the strip and the body
    *  are always there, so they do not count. */
   const quietDay = $derived(
     !healthBoard.shownWidgets.some(
-      (w) => DAY_PANELS.includes(w.type as HealthPanelType) && hasContent(w),
+      (w) => DAY_PANELS.includes(w.type as HealthPanelType) && records(w),
     ) && !(dashboard?.trends.length || dashboard?.insights.length),
   )
 

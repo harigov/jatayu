@@ -6,7 +6,8 @@
   // Google's calendar is asked for by its private address, since an app
   // password opens only the mail; so are Outlook's and anybody else's. An
   // iPhone already has them all, so there it offers those first
-  // (`phone-calendars.svelte.ts`).
+  // (`phone-calendars.svelte.ts`). A phone offers its contacts here too, and
+  // only those when neither mail nor the calendar was chosen.
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { providersLabel, staysHere } from '../../lib/accounts/accounts'
   import { Mailbox, WHO } from '../../lib/accounts/mailbox.svelte'
@@ -22,6 +23,7 @@
   import AppPassword from '../accounts/AppPassword.svelte'
   import AddCalendar from '../calendar/AddCalendar.svelte'
   import PhoneCalendarList from '../calendar/PhoneCalendarList.svelte'
+  import PhoneContactsRow from '../library/PhoneContactsRow.svelte'
   import MailConsent from '../accounts/MailConsent.svelte'
   import MailServers from '../accounts/MailServers.svelte'
   import PasteSignInAddress from '../accounts/PasteSignInAddress.svelte'
@@ -34,9 +36,14 @@
   const mail = onboarding.wantsMail
   const wantsCalendar = onboarding.wantsCalendar
   const services = { mail, calendar: wantsCalendar }
+  const contacts = onboarding.offersContacts
+  /** Neither mail nor the calendar: the screen is about contacts. */
+  const contactsOnly = contacts && !mail && !wantsCalendar
   const MARK = mail
     ? ({ app: 'mail', tint: 'var(--app-mail)' } as const)
-    : ({ app: 'calendar', tint: 'var(--app-calendar)' } as const)
+    : wantsCalendar
+      ? ({ app: 'calendar', tint: 'var(--app-calendar)' } as const)
+      : ({ app: 'book', tint: 'var(--app-library)' } as const)
 
   void accounts.load()
   let box = $state(new Mailbox(services))
@@ -142,7 +149,25 @@
   </p>
 {/snippet}
 
-{#if picking}
+{#snippet people()}
+  {#if contacts}
+    <div class="people"><PhoneContactsRow /></div>
+  {/if}
+{/snippet}
+
+{#if contactsOnly}
+  <Stage
+    mark={MARK}
+    title="Add your contacts"
+    line="Birthdays, who to catch up with, and addresses when you write."
+    {onback}
+    {at}
+    {of}
+    next={{ label: 'Continue', run: done }}
+  >
+    <PhoneContactsRow bare />
+  </Stage>
+{:else if picking}
   <Stage
     mark={{ app: 'calendar', tint: 'var(--app-calendar)' }}
     title="Use the calendars on this iPhone"
@@ -272,6 +297,7 @@
         ><Icon name="plus" size={14} />Add another account</button
       >
     </p>
+    {@render people()}
   </Stage>
 {:else if box.stage === 'address'}
   <Stage
@@ -327,6 +353,7 @@
         >
       </p>
     {/if}
+    {@render people()}
   </Stage>
 {:else if box.stage === 'who'}
   <Stage
@@ -485,6 +512,9 @@
     font-size: var(--text-sm);
   }
   .second {
+    margin-top: var(--sp-4);
+  }
+  .people {
     margin-top: var(--sp-4);
   }
   .more {

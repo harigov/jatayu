@@ -1,0 +1,317 @@
+// Logging a meal: the rules in `lib/health/meals.ts`, and one sitting of it
+// (`meal-draft.svelte.ts`) driven through the mock, whose stand-in model is
+// unsure of a pizza, sees no food in a laptop and fails on "fail".
+
+import assert from 'node:assert/strict'
+import { load, stubBrowser } from './harness.mjs'
+
+const stored = new Map()
+
+stubBrowser({
+  window: globalThis,
+  localStorage: {
+    getItem: (key) => stored.get(key) ?? null,
+    setItem: (key, value) => stored.set(key, String(value)),
+    removeItem: (key) => stored.delete(key),
+  },
+  matchMedia: true,
+  document: {
+    querySelector: () => null,
+    documentElement: {
+      style: { setProperty: () => {} },
+      classList: { toggle: () => {} },
+      setAttribute: () => {},
+      removeAttribute: () => {},
+    },
+    addEventListener: () => {},
+  },
+  location: new URL('http://localhost/?unlocked=1'),
+  createObjectURL: () => 'blob:stub',
+})
+Object.defineProperty(globalThis, 'navigator', {
+  value: { userAgent: 'node', language: 'en-US' },
+  configurable: true,
+})
+
+const {
+  modules: [meals, helpers, draftModule, stateModule, apiModule, agentModule, healthModule],
+  close,
+} = await load(
+  [
+    '/src/lib/health/meals.ts',
+    '/src/lib/health/health.ts',
+    '/src/lib/health/meal-draft.svelte.ts',
+    '/src/lib/state.svelte.ts',
+    '/src/lib/api.ts',
+    '/src/lib/assistant/agent.svelte.ts',
+    '/src/lib/health/health.svelte.ts',
+  ],
+  { svelte: true },
+)
+const {
+  amountText,
+  mealMoment,
+  mealName,
+  nextAmount,
+  ownMatches,
+  saidAs,
+  usualMeals,
+  whenPhotographed,
+  withAmount,
+  withUnit,
+  wordsOf,
+} = meals
+const { newMeal, itemFor } = helpers
+const { MealDraft } = draftModule
+const { app } = stateModule
+const { api } = apiModule
+const { agent } = agentModule
+const { health } = healthModule
+
+// ── the rules ────────────────────────────────────────────────────────
+
+const none = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, extra: {} }
+const had = (name, slot, day, foods = [name]) => ({
+  id: `${name}-${day}`,
+  name,
+  slot,
+  at: `2026-12-${String(day).padStart(2, '0')}T12:00:00Z`,
+  offsetMin: 0,
+  items: foods.map((f) => ({ name: f, amount: 1, unit: 'g', nutrients: none })),
+})
+
+{
+  const list = [
+    had('Soup', 'dinner', 1),
+    had('Porridge', 'breakfast', 2),
+    had('porridge ', 'breakfast', 3, ['Porridge']),
+    had('Toast', 'breakfast', 4),
+    had('Salad', 'lunch', 5),
+    had('Salad', 'lunch', 6),
+    had('Salad', 'lunch', 7),
+    had('Waiting', 'breakfast', 8, []),
+  ]
+  const usual = usualMeals(list, 'breakfast')
+  assert.deepEqual(
+    usual.map((m) => m.name),
+    ['porridge ', 'Toast', 'Salad', 'Soup'],
+    'this time of day, then the often had; two alike are one, the latest; unfilled left out',
+  )
+  assert.equal(usualMeals(list, 'breakfast', 1).length, 1)
+}
+
+{
+  const own = [{ name: 'Steel-cut oats' }, { name: 'Oatmeal' }, { name: 'Rice', brand: 'Oatley' }]
+  assert.deepEqual(
+    ownMatches(own, 'oat').map((f) => f.name),
+    ['Oatmeal', 'Steel-cut oats', 'Rice'],
+  )
+  assert.deepEqual(ownMatches(own, 'oats steel').length, 1, 'every word, in any order')
+  assert.deepEqual(ownMatches(own, '  '), [])
+}
+
+assert.equal(nextAmount(2, 'slice', 1), 3)
+assert.equal(nextAmount(2, 'slice', -1), 1)
+assert.equal(nextAmount(1, 'slice', -1), 0.5)
+assert.equal(nextAmount(0.5, 'slice', 1), 1)
+assert.equal(nextAmount(0.5, 'slice', -1), 0.5, 'never nothing')
+assert.equal(nextAmount(0.25, 'cup', -1), 0.25, 'down never goes up')
+assert.equal(nextAmount(180, 'g', 1), 190)
+assert.equal(nextAmount(180, 'g', -1), 170)
+assert.equal(nextAmount(50, 'ml', 1), 60)
+assert.equal(nextAmount(50, 'ml', -1), 45)
+assert.equal(nextAmount(5, 'g', -1), 5, 'never nothing')
+
+{
+  const item = {
+    name: 'Pizza',
+    amount: 2,
+    unit: 'slice',
+    grams: 250,
+    nutrients: { ...none, kcal: 600 },
+    estimated: true,
+  }
+  const one = withAmount(item, undefined, 1)
+  assert.equal(one.grams, 125)
+  assert.equal(one.nutrients.kcal, 300)
+  assert.equal(withAmount(item, undefined, 0), item, 'nothing is Remove, not an amount')
+  assert.equal(withUnit(item, undefined, 'g').amount, 250)
+
+  const food = {
+    id: 'f',
+    name: 'Bread',
+    brand: '',
+    source: { type: 'own' },
+    per100g: { ...none, kcal: 250 },
+    servings: [{ name: 'slice', grams: 40 }],
+  }
+  const bread = itemFor(food, 2, 'slice')
+  assert.equal(withAmount(bread, food, 3).grams, 120)
+  assert.equal(withAmount(bread, food, 3).nutrients.kcal, 300)
+  assert.equal(withUnit(bread, food, 'g').amount, 80)
+  assert.equal(withUnit(withUnit(bread, food, 'g'), food, 'slice').amount, 2)
+}
+
+assert.equal(amountText(2, 'slice'), '2 slices')
+assert.equal(amountText(1, 'slice'), '1 slice')
+assert.equal(amountText(180, 'g'), '180 g')
+assert.equal(amountText(2, 'box'), '2 boxes')
+assert.equal(amountText(3, 'berry'), '3 berries')
+assert.equal(amountText(2, 'tbsp'), '2 tbsp')
+assert.equal(amountText(1, '1 cup'), '1 cup')
+assert.equal(amountText(2, '1 cup'), '2 cups')
+assert.equal(amountText(1, '2 cookies'), '2 cookies')
+assert.equal(amountText(1.5, '1 cup (240 g)'), '1.5 × 1 cup (240 g)')
+
+assert.equal(mealName([], 'Lunch'), 'Lunch')
+assert.equal(mealName([{ name: 'Rice' }, { name: 'Dal' }], 'Lunch'), 'Rice, Dal')
+assert.equal(
+  mealName([{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }], 'Lunch'),
+  'a, b and 2 more',
+)
+
+for (const words of ['two eggs', `${'a long account of lunch '.repeat(8)}`.trim()]) {
+  const said = saidAs(words)
+  assert.ok(said.name.length <= 91)
+  assert.equal(wordsOf(said), words)
+}
+
+{
+  const now = new Date(2026, 11, 25, 19, 40)
+  const yesterday = new Date(2026, 11, 24, 13, 0)
+  assert.equal(whenPhotographed(yesterday.toISOString(), now)?.getTime(), yesterday.getTime())
+  assert.equal(whenPhotographed(new Date(2026, 10, 1).toISOString(), now), null, 'too old')
+  assert.equal(whenPhotographed(new Date(2026, 11, 26).toISOString(), now), null, 'the future')
+  assert.equal(whenPhotographed('not a time', now), null)
+  assert.equal(whenPhotographed(null, now), null)
+
+  const at = (m) => [m.at.getDate(), m.at.getHours(), m.at.getMinutes(), m.slot]
+  assert.deepEqual(at(mealMoment(now)), [25, 19, 40, 'dinner'])
+  assert.deepEqual(at(mealMoment(now, '2026-12-20')), [20, 12, 30, 'lunch'])
+  assert.deepEqual(at(mealMoment(now, '2026-12-25', 'breakfast')), [25, 8, 0, 'breakfast'])
+  assert.deepEqual(at(mealMoment(now, undefined, 'dinner')), [25, 19, 40, 'dinner'])
+}
+
+// ── one sitting ──────────────────────────────────────────────────────
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function until(what, condition) {
+  for (let i = 0; i < 200; i++) {
+    if (await condition()) return
+    await sleep(20)
+  }
+  assert.fail(`never happened: ${what}`)
+}
+
+const mealOf = async (id) =>
+  (
+    await api.listMeals(
+      new Date(Date.now() - 2 * 86_400_000).toISOString(),
+      new Date(Date.now() + 86_400_000).toISOString(),
+    )
+  ).find((m) => m.id === id)
+
+const trashed = async (name) =>
+  (
+    await api.listFiles({ origin: 'health', status: 'trashed', sort: 'added', descending: true })
+  ).files.some((f) => f.name === name)
+
+const sitting = (words = '') => {
+  const draft = new MealDraft(newMeal(), false)
+  draft.words = words
+  return draft
+}
+
+await app.start()
+await agent.loadSettings()
+
+// Words become a list, with what else it could be.
+{
+  const draft = sitting('tandoori pizza, 2 slices')
+  assert.equal(draft.canEstimate, true, 'the mock has a model set up')
+  await draft.look()
+  assert.equal(draft.stage, 'check')
+  const [line] = draft.lines
+  assert.equal(line.item.amount, 2)
+  assert.equal(line.choices.length, 2)
+
+  // Another of them keeps how much there was, and offers the old one back.
+  draft.setAmount(line.key, 1)
+  const was = draft.lines[0].item.name
+  draft.swap(line.key, draft.lines[0].choices[0])
+  assert.notEqual(draft.lines[0].item.name, was)
+  assert.equal(draft.lines[0].item.amount, 1)
+  assert.equal(draft.lines[0].choices[0].name, was)
+  draft.dispose()
+}
+
+// No food in it: back to asking, saying what was seen.
+{
+  const draft = sitting('a laptop')
+  await draft.show(new File(['x'], 'desk.jpg', { type: 'image/jpeg' }))
+  await draft.look()
+  assert.equal(draft.stage, 'ask')
+  assert.match(draft.problem, /looks like a laptop on a desk, not food/)
+  draft.dispose()
+  await until('the photo of no meal is trashed', () => trashed('desk.jpg'))
+}
+
+// A failure keeps the words.
+{
+  const draft = sitting('fail')
+  await draft.look()
+  assert.equal(draft.stage, 'ask')
+  assert.equal(draft.words, 'fail')
+  assert.match(draft.problem, /OpenRouter/)
+  draft.dispose()
+}
+
+// Nobody waits: kept as said, and filled in behind.
+let filled
+{
+  const draft = sitting('tandoori pizza, 2 slices')
+  assert.equal(await draft.save(), true)
+  draft.dispose()
+  await until('the foods are filled in', async () => {
+    filled = await mealOf(draft.base.id)
+    return !!filled && filled.items.length > 0
+  })
+}
+{
+  // With nobody to ask, it stays a meal with no foods yet.
+  const draft = sitting('fail')
+  assert.equal(await draft.save(), true)
+  draft.dispose()
+  const kept = await mealOf(draft.base.id)
+  assert.equal(kept.name, 'fail')
+  assert.deepEqual(kept.items, [])
+}
+
+// A usual one, logged again with one press.
+{
+  const draft = sitting()
+  assert.equal(await draft.logAgain(filled), true)
+  const again = await mealOf(draft.base.id)
+  assert.notEqual(again.id, filled.id)
+  assert.equal(again.name, filled.name)
+  assert.equal(again.items.length, filled.items.length)
+  await health.dropMeal(again.id)
+  assert.equal(await mealOf(again.id), undefined, 'and taken back')
+}
+
+// A photo on no meal does not stay in Files.
+{
+  const draft = sitting()
+  await draft.show(new File(['x'], 'unsaved.jpg', { type: 'image/jpeg' }))
+  await draft.look()
+  assert.equal(draft.stage, 'check')
+  assert.equal(await trashed('unsaved.jpg'), false)
+  draft.dispose()
+  await until('it is trashed', () => trashed('unsaved.jpg'))
+}
+
+await close()
+console.log('meals: all checks passed')
+// `app.start()` arms the idle-vault poll, which would hold the process open.
+process.exit(0)
