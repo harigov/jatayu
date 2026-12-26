@@ -93,9 +93,6 @@ const STOP_GRACE: Duration = Duration::from_secs(15);
 /// it for a crash's: longer than any recording takes to hear.
 const STALE_SCRATCH: Duration = Duration::from_secs(12 * 60 * 60);
 
-/// The folder scratch copies go in, inside the scratch root.
-pub(crate) const SCRATCH_NAME: &str = "jatayu-extract";
-
 /// The most settled outcomes remembered for waiters before they are let go.
 const MAX_SETTLED: usize = 2_000;
 
@@ -1207,7 +1204,7 @@ pub(crate) fn scratch_dir(vault: &Vault) -> PathBuf {
         Some(layout) => layout.scratch,
         None => jatayu_core::files::disk::scratch_base(vault.path()),
     };
-    crate::scratch::own(&root.join(SCRATCH_NAME))
+    crate::scratch::own(&root.join(crate::scratch::EXTRACT))
 }
 
 /// A file on disk that can be read: its own, when plain, or a private copy

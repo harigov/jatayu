@@ -18,6 +18,9 @@ test-http = ["dep:axum"]
 
 [dependencies]
 jatayu-core.workspace = true
+# Whether the process whose decrypted copies these are is still running --
+# see `scratch.rs`.
+jatayu-os.workspace = true
 # For what a source's failure means as a `CommandError` -- see `error.rs`.
 jatayu-sources.workspace = true
 serde.workspace = true
@@ -39,4 +42,5 @@ axum = { version = "0.8", optional = true }
 
 [dev-dependencies]
 axum = "0.8"
+tempfile = "3"
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "net", "io-util"] }

@@ -10,18 +10,18 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::extract::queue::SCRATCH_NAME as EXTRACT;
+/// What the folder of files decrypted to be read is called.
+pub const EXTRACT: &str = "jatayu-extract";
 
-/// What the folder of recordings decrypted to be listened to is called
-/// (`speech::recording`).
-const TRANSCRIPTS: &str = "jatayu-transcripts";
+/// What the folder of recordings decrypted to be listened to is called.
+pub const TRANSCRIPTS: &str = "jatayu-transcripts";
 
 /// How old another process's copies must be before they are deleted while a
 /// process of that id is running.
 const ABANDONED: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// This process's own place in the scratch folder `folder`.
-pub(crate) fn own(folder: &Path) -> PathBuf {
+pub fn own(folder: &Path) -> PathBuf {
     folder.join(std::process::id().to_string())
 }
 
@@ -30,7 +30,7 @@ pub(crate) fn own(folder: &Path) -> PathBuf {
 /// A copy is removed when the work on it ends, but a crash, or a lock that
 /// comes while it is being read, leaves it behind in the clear with no key to
 /// justify it. A folder left empty goes too. A link is removed as a link.
-pub(crate) fn clear_decrypted(root: &Path) {
+pub fn clear_decrypted(root: &Path) {
     for name in [TRANSCRIPTS, EXTRACT] {
         clear(&root.join(name));
     }

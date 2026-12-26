@@ -178,9 +178,6 @@ impl Drop for PlainCopy {
     }
 }
 
-/// What the folder of decrypted recordings is called, in the cache folder.
-const SCRATCH_NAME: &str = "jatayu-transcripts";
-
 /// The folder scratch is made in: the person's own scratch directory on a
 /// server holding several people (memory-backed, wiped at lock), and where it
 /// always was on a personal installation.
@@ -194,7 +191,7 @@ fn scratch_root(vault: &Vault) -> PathBuf {
 /// Where decrypted recordings are put to be listened to: outside the files
 /// folder, which a sync tool may be carrying to every device.
 pub(crate) fn scratch_dir(vault: &Vault) -> PathBuf {
-    crate::scratch::own(&scratch_root(vault).join(SCRATCH_NAME))
+    crate::scratch::own(&scratch_root(vault).join(crate::scratch::TRANSCRIPTS))
 }
 
 /// Remove what a crash left: copies nobody is reading any more. Only those
