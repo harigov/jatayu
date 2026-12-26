@@ -1206,6 +1206,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         // written.
         move_request: said.move_request.filter(|_| !woken && !reach.reply_is_the_view),
         move_reply,
+        asked: reach.asked.clone().filter(|_| !woken),
         woken,
         unattended: nobody_to_ask,
         job: job.is_some(),

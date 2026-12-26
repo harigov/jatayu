@@ -91,4 +91,4 @@ An item that can’t be read is left out, and everything else opens as usual. Cl
 
 Update Jatayu on this computer. An older version doesn’t open a vault a newer one has used, so that nothing in it is lost.
 
-If it says Jatayu is open somewhere else in an older version, close that one, then quit this one and open it again.
+If it says Jatayu is open somewhere else and hasn’t updated this vault yet, unlock it there, or close it there if it is an older version. Then quit this one and open it again.

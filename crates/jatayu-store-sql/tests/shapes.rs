@@ -36,10 +36,11 @@ fn shape(value: &Value, names: bool) -> Value {
                 .map(|(key, child)| {
                     let mut child = shape(child, !names && NAMED.contains(&key.as_str()));
                     // The order fields are declared in is not their shape.
-                    if !names && key == "required" {
-                        if let Value::Array(list) = &mut child {
-                            list.sort_by_key(Value::to_string);
-                        }
+                    if !names
+                        && key == "required"
+                        && let Value::Array(list) = &mut child
+                    {
+                        list.sort_by_key(Value::to_string);
                     }
                     (key, child)
                 })

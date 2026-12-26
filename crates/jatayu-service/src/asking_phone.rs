@@ -291,7 +291,14 @@ impl PhoneAsker {
             }
             subject => subject.to_string(),
         };
-        let cut = clip_saying_how_much(&whole, MAX_DETAIL_CHARS);
+        // Kept for later, it can be read whole in the app. Anything else is
+        // only here, and can't be agreed to unread.
+        let after = if can_park {
+            "Open Jatayu to read it all."
+        } else {
+            "That is too long to agree to here. Ask for it in a chat in Jatayu instead."
+        };
+        let cut = clip_saying_how_much(&whole, MAX_DETAIL_CHARS, after);
         let mut answers = Vec::new();
         if cut.is_none() {
             answers.push(NoticeAnswer::new("Yes", YES));

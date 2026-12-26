@@ -36,6 +36,9 @@ impl std::fmt::Display for FolderError {
     }
 }
 
+/// A file in a folder: its name, and its length where the folder says.
+pub type Listed = (String, Option<u64>);
+
 /// Four verbs on named files under a picked folder. See the module doc.
 pub trait FolderAccess: Send + Sync + 'static {
     /// Write `body` as `name`, replacing what was there, making the folders
@@ -61,7 +64,7 @@ pub trait FolderAccess: Send + Sync + 'static {
         &self,
         uri: String,
         prefix: String,
-    ) -> BoxFuture<'static, Result<Vec<(String, Option<u64>)>, FolderError>>;
+    ) -> BoxFuture<'static, Result<Vec<Listed>, FolderError>>;
     /// Remove `name`; removing one that is not there is not an error.
     fn delete(&self, uri: String, name: String) -> BoxFuture<'static, Result<(), FolderError>>;
 }

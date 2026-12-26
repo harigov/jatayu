@@ -38,12 +38,12 @@ pub(super) const READY_WAIT: Duration = Duration::from_secs(10);
 /// thread costs more than the work it would take off the unlock.
 const THREAD_FROM: usize = 64;
 
-/// What the index is filed from: every note, every entry, and each note's
-/// transcript. A record that cannot be read is left out (see
+/// Every note, every entry, and each note's transcript.
+type Indexed = (Vec<Note>, Vec<Entry>, HashMap<NoteId, String>);
+
+/// What the index is filed from. A record that cannot be read is left out (see
 /// [`bad_rows`]); a store that cannot be read at all fails.
-pub(super) fn read_for_index(
-    store: &dyn JournalStore,
-) -> Result<(Vec<Note>, Vec<Entry>, HashMap<NoteId, String>)> {
+pub(super) fn read_for_index(store: &dyn JournalStore) -> Result<Indexed> {
     let (read, left_out) = bad_rows::skipping(|| {
         let notes = match store.notes() {
             Some(n) => n.all_notes()?,

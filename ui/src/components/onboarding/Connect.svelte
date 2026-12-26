@@ -19,7 +19,7 @@
   import { isoDate } from '../../lib/time'
   import { keysLabel } from '../../lib/ui/keys'
   import { isPairingLink, parseEnrollLink } from '../../lib/onboarding/pairing'
-  import { LEND_HINT, LEND_LABEL, lendAsk } from '../../lib/settings/lending'
+  import { LEND_HINT, LEND_LABEL } from '../../lib/settings/lending'
   import Icon from '../ui/Icon.svelte'
   import RecoveryCodeField from '../shell/RecoveryCodeField.svelte'
   import { latest } from '../../lib/store/latest'
@@ -337,25 +337,11 @@
             disabled={busy}
             title="Remove this computer. You’ll need a new link to connect again.">Remove</button
           >
-          {#if computer && connection.lendsDesk === undefined}
-            <div class="lending">
-              <p class="lead">{lendAsk(connection.name)}</p>
-              <button
-                type="button"
-                class="linkish"
-                onclick={() => app.setLendsDesk(connection.id, true)}>Allow</button
-              >
-              <button
-                type="button"
-                class="linkish"
-                onclick={() => app.setLendsDesk(connection.id, false)}>Keep off</button
-              >
-            </div>
-          {:else if computer}
+          {#if computer}
             <label class="check-row lending">
               <input
                 type="checkbox"
-                checked={connection.lendsDesk}
+                checked={connection.lendsDesk === true}
                 onchange={(e) => app.setLendsDesk(connection.id, e.currentTarget.checked)}
               />
               <span>{LEND_LABEL}</span>
@@ -926,9 +912,6 @@
   }
   :global([data-phone]) .row {
     min-height: 56px;
-  }
-  :global([data-phone]) .lending .linkish {
-    min-height: 44px;
   }
   :global([data-phone]) .forget {
     min-width: 64px;

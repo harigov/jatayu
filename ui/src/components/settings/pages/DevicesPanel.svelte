@@ -4,7 +4,7 @@
   // direction, this window looking at a vault on another computer.
 
   import { hasShell, isMock, isWeb, mobileShell } from '../../../lib/api'
-  import { LEND_HINT, lendAsk } from '../../../lib/settings/lending'
+  import { LEND_HINT, LEND_NOT_HERE, lendAsk, lendable } from '../../../lib/settings/lending'
   import { servesNothing } from '../../../lib/settings/settings-shown'
   import { app } from '../../../lib/state.svelte'
   import AdminTokenSetup from '../../admin/AdminTokenSetup.svelte'
@@ -20,16 +20,23 @@
   /** The connection this window is on, where this is a computer that can be
    *  used from there. */
   const lending = $derived((hasShell && !mobileShell) || isMock ? app.remote : null)
+  let cannot = $state(false)
+  $effect(() => {
+    if (lending?.id) void lendable().then((yes) => (cannot = yes === false))
+  })
 </script>
 
 {#if lending}
   <SettingsSection title="This computer">
     <SwitchRow
       label="Let Jatayu on {lending.name} use this computer"
-      hint={lending.lendsDesk === undefined
-        ? lendAsk(lending.name)
-        : 'Open apps, see the screen, use the mouse and keyboard.'}
+      hint={cannot
+        ? LEND_NOT_HERE
+        : lending.lendsDesk === undefined
+          ? lendAsk(lending.name)
+          : 'Open apps, see the screen, use the mouse and keyboard.'}
       info={LEND_HINT}
+      disabled={cannot && lending.lendsDesk !== true}
       checked={lending.lendsDesk === true}
       onchange={(on: boolean) => app.setLendsDesk(lending.id, on)}
     />

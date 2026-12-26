@@ -854,7 +854,8 @@ sudo systemctl restart jatayu
 
 The desktop app and phones can be updated at different times. A release keeps
 serving the clients of the last 90 days; one older than that is refused and
-told which side to update.
+told which side to update. That starts with the release after 1.0.0-beta.4:
+coming from beta.4 or earlier, update the server and every app together.
 
 ## Configuring and operating
 

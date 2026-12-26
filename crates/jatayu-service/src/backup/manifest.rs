@@ -164,7 +164,7 @@ impl Manifest {
 
     /// Whether this copy holds a database laid out by a newer build, which
     /// this one could not open once restored.
-    pub fn from_a_newer_schema(&self) -> bool {
+    pub fn is_newer_schema(&self) -> bool {
         newer_schema(self.schema_version)
     }
 
@@ -244,11 +244,11 @@ mod tests {
         let mut newer = manifest(None);
         newer.schema_version = Some(SCHEMA_VERSION + 1);
         let read = Manifest::unpack(&newer.pack().unwrap(), "s").unwrap();
-        assert!(read.from_a_newer_schema());
+        assert!(read.is_newer_schema());
 
         let same = Manifest { schema_version: Some(SCHEMA_VERSION), ..manifest(None) };
-        assert!(!same.from_a_newer_schema());
+        assert!(!same.is_newer_schema());
         // A copy from before the version was said reads as it did.
-        assert!(!manifest(None).from_a_newer_schema());
+        assert!(!manifest(None).is_newer_schema());
     }
 }

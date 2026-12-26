@@ -75,7 +75,8 @@ fn write_the_frozen_fixtures() {
         return;
     }
 
-    let generations: [(&str, fn(&Vault)); 2] = [("frozen", first), ("frozen-1.0", one_point_0)];
+    type Fill = fn(&Vault);
+    let generations: [(&str, Fill); 2] = [("frozen", first), ("frozen-1.0", one_point_0)];
     let mut written = 0;
     for (generation, fill) in generations {
         let dir = fixtures_dir(generation);

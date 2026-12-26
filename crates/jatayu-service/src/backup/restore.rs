@@ -445,7 +445,7 @@ async fn choose_snapshot(
 }
 
 fn refuse_newer_schema(manifest: &Manifest) -> Result<(), BackupError> {
-    if manifest.from_a_newer_schema() {
+    if manifest.is_newer_schema() {
         return Err(BackupError::Refused(NEWER_BACKUP.into()));
     }
     Ok(())

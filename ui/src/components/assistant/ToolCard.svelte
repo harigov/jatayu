@@ -88,7 +88,7 @@
       icon: 'search',
     },
     fetch: {
-      ask: 'Jatayu built this web address itself. The site will see everything in it.',
+      ask: 'Jatayu chose this web address. The site will see everything in it.',
       yes: 'Open',
       icon: 'globe',
     },
@@ -98,7 +98,7 @@
       icon: 'globe',
     },
     click: {
-      ask: 'Jatayu read mail here, so the mail could be steering this click.',
+      ask: 'Jatayu read something of yours here, so this click could send some of it.',
       yes: 'Click',
       icon: 'globe',
     },

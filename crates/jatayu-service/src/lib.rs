@@ -120,8 +120,8 @@ pub(crate) mod writing_layout;
 
 // The bottom of this crate is a crate of its own (`jatayu-service-base`),
 // under the paths it has always had here.
-pub(crate) use jatayu_service_base::{scratch, touched};
 pub use jatayu_service_base::{ctx, error, events, http, retry, supervisor};
+pub(crate) use jatayu_service_base::{scratch, touched};
 // How a model is talked to is another (`jatayu-service-engines`).
 pub(crate) use jatayu_service_engines::textstream;
 pub use jatayu_service_engines::{llm, quick, sights};

@@ -176,6 +176,11 @@ pub struct Reach {
     /// channel nobody is watching, and a local decision model is not waited
     /// on. Set for the reply to an answer on the panel.
     pub reply_is_the_view: bool,
+    /// The person's own words, for such a turn, whose prompt may hold more
+    /// than them: what they asked for in the writing popup, or answered on
+    /// the panel. Read for whether they asked for a change to their mail (see
+    /// `ConfirmGate::asked_to_clear_mail`), and for nothing else.
+    pub asked: Option<String>,
 }
 
 /// Confirmations waiting on a person, and the turns that could be stopped.
@@ -401,6 +406,8 @@ pub(super) struct ConfirmGate {
     /// that is not theirs, a call, and one the wake word opened.
     pub(super) move_request: Option<String>,
     pub(super) move_reply: Option<String>,
+    /// [`Reach::asked`].
+    pub(super) asked: Option<String>,
     /// The conversation was opened by the wake word: see [`Turn::woken`].
     pub(super) woken: bool,
     /// Whether there is anybody to ask.
@@ -1144,10 +1151,11 @@ pub(super) fn unattended_refusal(kind: &str, job: bool) -> &'static str {
         }
         ("fetch", false) => {
             "This page's address did not come from the routine's instructions, a \
-             search result or a page already read this run, and this is a scheduled \
-             run with nobody watching to confirm it, so it was not visited. Do not try \
-             it again or work around it; read only addresses you were given or found, \
-             exactly as they were written."
+             search result or a page already read this run, or many links written on \
+             pages have been opened already. This is a scheduled run with nobody \
+             watching to confirm it, so it was not visited. Do not try it again or work \
+             around it; read only addresses you were given or found, exactly as they \
+             were written."
         }
         ("type", false) => {
             "This types into a web page, which sends what is typed to that site, and this is \
@@ -1184,10 +1192,10 @@ pub(super) fn unattended_refusal(kind: &str, job: bool) -> &'static str {
         }
         ("fetch", true) => {
             "This page's address did not come from what they asked, a search result \
-             or a page already read this job, and this is a background job with nobody \
-             watching to confirm it, so it was not visited. Do not try it again or work \
-             around it; read only addresses you found in a search or on a page, exactly \
-             as they were written."
+             or a page already read this job, or many links written on pages have been \
+             opened already. This is a background job with nobody watching to confirm \
+             it, so it was not visited. Do not try it again or work around it; read only \
+             addresses you found in a search or on a page, exactly as they were written."
         }
         ("routine", false) => {
             "These instructions name an address that did not come from them, a search \

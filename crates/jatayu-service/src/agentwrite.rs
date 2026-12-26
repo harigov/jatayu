@@ -150,7 +150,7 @@ pub(crate) async fn write(
         spoken: false,
         voice_approves: false,
         woken: false,
-        reach: Reach { reply_is_the_view: true, ..Reach::default() },
+        reach: Reach { reply_is_the_view: true, asked: Some(instruction), ..Reach::default() },
         job: None,
         follow_up: None,
         about_job: None,

@@ -288,7 +288,8 @@ async function hello(config) {
     let shown;
     try {
       shown = await Proof.shows(config, FETCH_TIMEOUT_MS);
-    } catch (_) {
+    } catch (e) {
+      if (Proof.says(e)) throw e;
       throw unreachable();
     }
     if (!shown && proven) throw Proof.other();
@@ -456,6 +457,14 @@ async function sendWaiting({ force }) {
     try {
       res = await call(config, "POST", "/v1/screentime/heartbeats", body);
     } catch (e) {
+      if (e && e.revoked) {
+        await updateStatus({
+          revoked: true,
+          lastError: e.message,
+          lastErrorAt: Date.now(),
+        });
+        return;
+      }
       await failed(
         e && e.impostor
           ? e.message

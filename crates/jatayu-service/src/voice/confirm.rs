@@ -346,6 +346,42 @@ const CLEARING_MAIL: &[&str] = &[
 const LETTING_THROUGH: &[&str] =
     &["allow", "allowed", "allowing", "approve", "accept", "keep", "screen", "unblock"];
 
+/// Words that ask for senders, or their mail, to be put in their places.
+const FILING_MAIL: &[&str] = &[
+    "sort",
+    "sorts",
+    "sorted",
+    "sorting",
+    "organise",
+    "organises",
+    "organised",
+    "organising",
+    "organize",
+    "organizes",
+    "organized",
+    "organizing",
+    "categorise",
+    "categorises",
+    "categorised",
+    "categorising",
+    "categorize",
+    "categorizes",
+    "categorized",
+    "categorizing",
+    "category",
+    "categories",
+    "label",
+    "labels",
+    "labelled",
+    "labeled",
+    "group",
+    "put",
+    "puts",
+    "screen",
+    "screens",
+    "screening",
+];
+
 /// Whether `text` asks for mail to be cleared away -- see [`CLEARING_MAIL`].
 /// `who` is [`WhoAsked::Person`] for what somebody said this turn, and
 /// [`WhoAsked::Assistant`] for a routine's instructions and for what the
@@ -363,6 +399,11 @@ pub fn asks_to_clear_mail(text: &str, who: WhoAsked) -> bool {
 /// [`asks_to_clear_mail`] for letting a sender through.
 pub fn asks_to_let_through(text: &str, who: WhoAsked) -> bool {
     text_asks(text, LETTING_THROUGH, who)
+}
+
+/// [`asks_to_clear_mail`] for deciding where a sender's mail goes.
+pub fn asks_to_file(text: &str, who: WhoAsked) -> bool {
+    text_asks(text, FILING_MAIL, who)
 }
 
 /// Whose words `text` is. A person's message that opens as a question is not
@@ -646,6 +687,11 @@ mod tests {
         assert!(asks_to_clear_mail("Shall I archive these?", WhoAsked::Assistant));
         assert!(asks_to_let_through("Let Sam in: allow them", WhoAsked::Person));
         assert!(!asks_to_let_through("Summarise my mail", WhoAsked::Person));
+        for said in ["Sort new senders into my categories", "Put receipts under Finance"] {
+            assert!(asks_to_file(said, WhoAsked::Assistant), "{said}");
+            assert!(!asks_to_clear_mail(said, WhoAsked::Assistant), "{said}");
+        }
+        assert!(!asks_to_file("Summarise my mail", WhoAsked::Assistant));
     }
 
     #[test]

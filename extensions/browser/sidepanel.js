@@ -1117,7 +1117,7 @@
     } catch (e) {
       if (signal.aborted) {
         // Said below.
-      } else if (e instanceof Refusal || (e && e.impostor)) {
+      } else if (e instanceof Refusal || globalThis.JatayuProof.says(e)) {
         reply.problem(e.message);
         failed = true;
       } else {

@@ -2211,6 +2211,24 @@ fn a_routine_hides_mail_after_a_strangers_words_only_if_its_instructions_ask() {
     }
 }
 
+/// The writing popup draws no question, and its prompt is not theirs alone,
+/// so what they typed is handed over by itself.
+#[test]
+fn what_was_typed_in_the_popup_asks_for_a_change_to_mail_and_sorting_only_files() {
+    let (vault, _dir) = test_vault();
+    let mut gate = test_gate(vault, ConversationId::new());
+    let thread = serde_json::json!({ "thread_id": "x" });
+    let file = serde_json::json!({ "sender": "a@b.example", "category": "Receipts" });
+    gate.mail_read_this_turn.store(true, Ordering::Release);
+    assert_eq!(gate.confirmation("snooze_thread", &thread), Some("mail"));
+    gate.asked = Some("Snooze the Acme mail until Monday".into());
+    assert_eq!(gate.confirmation("snooze_thread", &thread), None);
+    assert_eq!(gate.confirmation("file_mail_from", &file), None);
+    gate.asked = Some("Sort these senders into my categories".into());
+    assert_eq!(gate.confirmation("snooze_thread", &thread), Some("mail"));
+    assert_eq!(gate.confirmation("file_mail_from", &file), None);
+}
+
 // ---- routines: the gate -------------------------------------------------
 
 #[test]
@@ -4591,6 +4609,7 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         earlier_reply: None,
         move_request: None,
         move_reply: None,
+        asked: None,
         woken: false,
         unattended: false,
         job: false,

@@ -93,6 +93,19 @@ test("once an app has shown a proof, nothing is sent without one", async () => {
   await P.check({ endpoint: APP, token: TOKEN, proven: true });
 });
 
+test("an app that keeps no such connection any more has revoked it", async () => {
+  const config = { endpoint: APP, token: TOKEN, proven: true };
+  answer = () => ({ status: 401, body: { code: "unauthorized" } });
+  await assert.rejects(
+    P.check(config),
+    (e) => e.revoked === true && !e.impostor && P.says(e),
+  );
+  // Something else that asks for a sign-in is not the app saying so.
+  answer = () => ({ status: 401, body: null });
+  await assert.rejects(P.check(config), (e) => e.impostor === true && P.says(e));
+  assert.equal(P.says(new Error("offline")), false);
+});
+
 test("an older app and a server elsewhere are not asked first", async () => {
   answer = () => ({ status: 401, body: {} });
   await P.check({ endpoint: APP, token: TOKEN });

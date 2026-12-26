@@ -164,12 +164,12 @@ impl Broadcaster {
     /// `end` is part of the stream rather than a task beside it, so it goes
     /// when the client does, and nothing is left waiting each time one
     /// reconnects.
-    pub fn stream_while(
+    pub fn stream_while<E: Future<Output = ()> + Send + 'static>(
         &self,
         me: String,
         scopes: Vec<Scope>,
-        end: impl Future<Output = ()> + Send + 'static,
-    ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>> + use<>> {
+        end: E,
+    ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>> + use<E>> {
         Sse::new(self.events_while(me, scopes, Box::pin(end)))
             .keep_alive(KeepAlive::new().interval(KEEPALIVE))
     }

@@ -1762,12 +1762,11 @@ impl ConfirmGate {
             return false;
         }
         // Filing a sender where mail is hidden asks as a delete does, and
-        // their own words for it are the yes while nothing a stranger wrote
-        // is here.
-        let filed = tools::MailChange::Filed;
+        // their own words for that -- not for sorting it -- are the yes while
+        // nothing a stranger wrote is here.
         if kind == "destructive"
-            && tools::mail_change(name, arguments) == Some(filed)
-            && self.asked_to_clear_mail(filed)
+            && tools::mail_change(name, arguments) == Some(tools::MailChange::Filed)
+            && self.asked_to_clear_mail(tools::MailChange::Trashed)
         {
             return true;
         }
@@ -1800,10 +1799,14 @@ impl ConfirmGate {
     /// they typed or said this turn, or their yes to what the assistant had
     /// just offered; and with nobody there, the routine's own instructions.
     fn asked_to_clear_mail(&self, change: tools::MailChange) -> bool {
-        use crate::voice::confirm::{WhoAsked, agrees, asks_to_clear_mail, asks_to_let_through};
+        use crate::voice::confirm::{
+            WhoAsked, agrees, asks_to_clear_mail, asks_to_file, asks_to_let_through,
+        };
         let asks = |text: &str, who: WhoAsked| {
             asks_to_clear_mail(text, who)
-                || (change == tools::MailChange::LetThrough && asks_to_let_through(text, who))
+                || (change == tools::MailChange::Filed && asks_to_file(text, who))
+                || (change == tools::MailChange::LetThrough
+                    && (asks_to_let_through(text, who) || asks_to_file(text, who)))
         };
         if let Some(run) = self.run_id {
             // Read from the vault: a run's prompt may carry more than the
@@ -1817,7 +1820,8 @@ impl ConfirmGate {
         // Words heard after the wake word may not be theirs.
         let spoken = self.spoken_request.iter().filter(|_| !self.woken);
         let offered = [&self.earlier_reply, &self.move_reply];
-        self.chat_request.iter().chain(&self.move_request).chain(spoken).any(|said| {
+        let said = self.chat_request.iter().chain(&self.move_request).chain(&self.asked);
+        said.chain(spoken).any(|said| {
             asks(said, WhoAsked::Person)
                 || (agrees(said)
                     && offered.into_iter().flatten().any(|reply| asks(reply, WhoAsked::Assistant)))

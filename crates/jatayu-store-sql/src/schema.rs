@@ -159,8 +159,8 @@ pub fn refuse_to_step(
     let version = versions.schema_version(conn)?;
     if (1..SCHEMA_VERSION).contains(&version) {
         return Err(Error::Invalid(
-            "Jatayu is open somewhere else in an older version. Close it there, then quit this \
-             one and open it again."
+            "Jatayu is open somewhere else and hasn’t updated this vault yet. Unlock it there, or \
+             close it there, then quit this one and open it again."
                 .into(),
         ));
     }

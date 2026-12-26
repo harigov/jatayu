@@ -31,18 +31,26 @@
   import { hasShell, isMock, mobileShell } from '../../lib/api'
   import { updates } from '../../lib/shell/updates.svelte'
   import { pinned } from '../../lib/shell/appwindow'
-  import { lendAsk } from '../../lib/settings/lending'
+  import { lendAsk, lendable } from '../../lib/settings/lending'
 
   const readOnly = $derived(app.status?.writable === false)
   // The computer's own name for the vault where it is known; failing that, a
   // plain "your computer", which is true of a browser on web access too.
   const computer = $derived(app.remote?.name ?? app.status?.name ?? 'your computer')
-  // A connection nobody has said yes or no for: asked in the main window.
-  const unasked = $derived(
+  // A connection nobody has said yes or no for: asked in the main window,
+  // where the answer would change anything.
+  const unsaid = $derived(
     ((hasShell && !mobileShell) || isMock) && !pinned && app.remote?.lendsDesk === undefined
       ? app.remote
       : null,
   )
+  let mayLend = $state<string | null>(null)
+  $effect(() => {
+    const id = unsaid?.id
+    if (!id) return
+    void lendable().then((yes) => (mayLend = yes ? id : null))
+  })
+  const unasked = $derived(unsaid && unsaid.id === mayLend ? unsaid : null)
 </script>
 
 {#if !live.reachable}

@@ -28,6 +28,9 @@
   const ELSE =
     "Something else is answering where Jatayu should be. Open Jatayu, or " +
     "connect again.";
+  const REVOKED =
+    "The app no longer accepts this connection code. Make a new one in " +
+    "Settings → Connections → Browser and connect again.";
   // The app's own two (crates/jatayu-server/src/screentime.rs).
   const ID = "jatayu extension id v1";
   const HELLO = "jatayu extension hello v1";
@@ -49,7 +52,9 @@
 
   // Asks whether what is at `config.endpoint` holds this connection. True
   // when it shows it does, false when it answers without showing it; throws
-  // when nothing answers.
+  // when nothing answers. An app that has shown it before and now says it
+  // keeps no such connection has had it revoked, which is thrown as well:
+  // whoever says so, nothing has been sent, and nothing more is.
   async function shows(config, timeoutMs) {
     const nonce = hex(root.crypto.getRandomValues(new Uint8Array(32)));
     const at = new URL(config.endpoint).host;
@@ -67,8 +72,18 @@
         redirect: "manual",
       },
     );
-    if (!res.ok) return false;
     const answer = await res.json().catch(() => null);
+    if (
+      res.status === 401 &&
+      config.proven &&
+      answer &&
+      answer.code === "unauthorized"
+    ) {
+      const error = new Error(REVOKED);
+      error.revoked = true;
+      throw error;
+    }
+    if (!res.ok) return false;
     return !!answer && answer.proof === proofOf(config.token, nonce, at);
   }
 
@@ -79,6 +94,9 @@
     return error;
   }
 
+  // Whether `error` is one of the two above, whose message is what to show.
+  const says = (error) => !!error && !!(error.impostor || error.revoked);
+
   // Throws unless `config`'s token may be sent to its address.
   async function check(config, timeoutMs) {
     if (!config.proven || !root.ScreenTimeLib.isLoopback(config.endpoint)) {
@@ -87,5 +105,5 @@
     if (!(await shows(config, timeoutMs))) throw other();
   }
 
-  return { ELSE, connectionId, proofOf, shows, check, other };
+  return { ELSE, connectionId, proofOf, shows, check, other, says };
 });

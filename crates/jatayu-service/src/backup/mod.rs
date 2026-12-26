@@ -839,8 +839,8 @@ pub fn parse_location(raw: &str, options: &LocationOptions) -> Result<Destinatio
 
 /// Where everybody's backups on a server are to go, as its administrator
 /// wrote it, with what they did not say again kept from the destination in
-/// use: the same bucket's service, region and profile, and its stored access
-/// key. A key given now (`new_keys`) is what the bucket is reached with. A
+/// use: the same bucket's service, region and profile, its stored access key
+/// or its credentials file. A key given now (`new_keys`) is what the bucket is reached with. A
 /// folder is given whole: the server has no "here" to take it from.
 pub fn server_destination(
     to: &str,
@@ -882,6 +882,12 @@ pub fn server_destination(
         if new_keys {
             *credentials = jatayu_core::backup::S3Credentials::Stored;
         }
+    }
+    if let Destination::Gcs { bucket, credentials_file, .. } = &mut destination
+        && let Some(Destination::Gcs { bucket: was, credentials_file: was_file, .. }) = current
+        && *was == *bucket
+    {
+        *credentials_file = credentials_file.take().or_else(|| was_file.clone());
     }
     destination.validate().map_err(|e| e.to_string())?;
     Ok(destination)
@@ -1070,6 +1076,18 @@ mod server_tests {
             moved,
             Destination::S3 { credentials: jatayu_core::backup::S3Credentials::ThisComputer, .. }
         ));
+
+        // A Google bucket's credentials file is kept the same way.
+        let google = |file: Option<&str>| Destination::Gcs {
+            bucket: "copies".into(),
+            prefix: "home".into(),
+            credentials_file: file.map(Into::into),
+        };
+        let current = google(Some("/etc/jatayu/sa.json"));
+        let same = server_destination("gs://copies/home", &options, false, Some(&current)).unwrap();
+        assert_eq!(same, current);
+        let other = server_destination("gs://others/home", &options, false, Some(&current));
+        assert!(matches!(other, Ok(Destination::Gcs { credentials_file: None, .. })));
 
         assert!(server_destination("backups", &options, false, None).is_err());
         assert!(server_destination("/mnt/copies", &options, true, None).is_err());
