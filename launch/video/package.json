@@ -7,7 +7,7 @@
     "render": "node scripts/render.mjs"
   },
   "dependencies": {
-    "@remotion/cli": "4.0.549",
+    "@remotion/cli": "4.0.551",
     "@remotion/google-fonts": "4.0.549",
     "@remotion/media-utils": "4.0.549",
     "@remotion/transitions": "4.0.549",
