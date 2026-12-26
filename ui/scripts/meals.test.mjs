@@ -131,7 +131,11 @@ assert.equal(nextAmount(180, 'g', 1), 190)
 assert.equal(nextAmount(180, 'g', -1), 170)
 assert.equal(nextAmount(50, 'ml', 1), 60)
 assert.equal(nextAmount(50, 'ml', -1), 45)
-assert.equal(nextAmount(5, 'g', -1), 5, 'never nothing')
+assert.equal(nextAmount(5, 'g', -1), 4)
+assert.equal(nextAmount(3, 'g', -1), 2, 'three grams of oil, less, is not five')
+assert.equal(nextAmount(4, 'g', 1), 5)
+assert.equal(nextAmount(1, 'g', -1), 1, 'never nothing')
+assert.equal(nextAmount(0.4, 'g', -1), 0.4, 'down never goes up')
 
 {
   const item = {
@@ -378,6 +382,41 @@ let filled
   assert.ok((await mealOf(draft.base.id)).photo, 'and it is kept with the meal')
 }
 
+// A photo put beside a list is not sent with a correction of the list.
+{
+  const draft = sitting('two eggs')
+  await draft.look()
+  await draft.show(new File(['x'], 'beside-too.jpg', { type: 'image/jpeg' }))
+  const real = api.estimateMeal
+  const sent = []
+  api.estimateMeal = (words, photo, change, items) => {
+    sent.push(photo)
+    return real(words, photo, change, items)
+  }
+  draft.fix = 'three eggs'
+  await draft.revise()
+  assert.deepEqual(sent, [null])
+  assert.equal(draft.picture.unread, true, 'its foods are still on offer')
+  await draft.lookAtPicture()
+  draft.fix = 'three eggs'
+  await draft.revise()
+  api.estimateMeal = real
+  assert.ok(sent[2], 'once they are on the list it helps to put them right')
+  draft.dispose()
+}
+
+// A photo pasted while the words are being estimated has not been looked at.
+{
+  const draft = sitting('two eggs')
+  const going = draft.look()
+  await draft.show(new File(['x'], 'pasted.jpg', { type: 'image/jpeg' }))
+  await going
+  assert.equal(draft.stage, 'ask', 'asked again, with the photo')
+  assert.equal(draft.words, 'two eggs')
+  assert.equal(draft.picture.unread, true)
+  draft.dispose()
+}
+
 // The photo's foods, once estimated, are not offered again.
 {
   const draft = sitting()
@@ -426,6 +465,21 @@ let filled
   assert.equal(await draft.save(), true)
   assert.ok(await mealOf(filled.id), 'a second press keeps it')
   draft.dispose()
+}
+
+// Closed while a stored meal is being saved with a photo, it keeps the photo.
+{
+  const draft = new MealDraft(filled, true)
+  await draft.show(new File(['x'], 'closing.jpg', { type: 'image/jpeg' }))
+  await draft.lookAtPicture()
+  const saving = draft.save()
+  draft.dispose()
+  assert.equal(await saving, true)
+  const { photo } = await mealOf(filled.id)
+  assert.ok(photo)
+  await sleep(300)
+  assert.equal((await api.getFile(photo)).file.status.state, 'present')
+  assert.equal(await trashed('closing.jpg'), false)
 }
 
 // Not being able to look doesn't stop the save.

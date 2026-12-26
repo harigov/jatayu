@@ -394,6 +394,14 @@ assert.equal(sessions.finishing, null)
 assert.equal(sessions.changing, null)
 assert.equal(sessions.draft, null)
 
+// ── shut while it is being read again, it stays shut ────────────────
+
+const showing = sessions.show()
+assert.ok(sessions.expanded, 'at once')
+sessions.close()
+await showing
+assert.equal(sessions.expanded, false)
+
 // ── with Tasks put away the pane lists them ─────────────────────────
 
 const setup = app.setup
@@ -417,6 +425,30 @@ sessions.noteChange('note')
 await until('read again', () => reads > 0)
 assert.equal(reads, 1, 'once for a run of them')
 api.sessionsOverview = overview
+
+// ── an older reading does not undo a newer one ──────────────────────
+
+await sessions.openSaved(sessions.overview.saved[0].from.id)
+assert.ok(sessions.editing)
+const readSaved = api.savedSessions
+let letGo
+api.savedSessions = async () => {
+  await new Promise((r) => (letGo = r))
+  return readSaved()
+}
+const older = sessions.refresh()
+await until('asked for', () => letGo)
+api.savedSessions = readSaved
+api.sessionsOverview = async () => ({ ...(await overview()), open: [] })
+await sessions.refresh()
+assert.equal(sessions.open.length, 0)
+api.sessionsOverview = overview
+letGo()
+await older
+assert.equal(sessions.open.length, 0, 'the older one had it open')
+await sessions.refresh()
+assert.ok(sessions.open.length > 0)
+sessions.close()
 
 // ── the lock forgets what the vault held ────────────────────────────
 

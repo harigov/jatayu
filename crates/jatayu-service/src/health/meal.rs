@@ -364,7 +364,7 @@ fn carried(guess: MealGuess, before: &[MealItem]) -> MealGuess {
     }
     let per_100g = nutrition::scale(&old.nutrients, 100.0 * 100.0 / was);
     let item = MealItem {
-        amount: round(old.amount * by),
+        amount: hundredths(old.amount * by),
         grams: Some(round(is)),
         nutrients: nutrition::scale(&per_100g, is),
         ..old.clone()
@@ -449,7 +449,12 @@ fn counted(entry: &Value) -> Option<(f64, String)> {
         return None;
     }
     let amount = bounded(&entry["amount"], MAX_COUNT).filter(|n| *n > 0.0)?;
-    Some(((amount * 100.0).round() / 100.0, unit))
+    Some((hundredths(amount), unit))
+}
+
+/// To two decimal places, for what is counted: a quarter of a cup is not 0.3.
+fn hundredths(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
 }
 
 /// To one decimal place: an estimate has no more than that to say.
@@ -712,6 +717,15 @@ mod tests {
         assert_eq!((bowl.amount, bowl.unit.as_str()), (1.0, "bowl"));
         let three = carried(food(3, "slice", 150, 4.0), &before).item;
         assert_eq!(three.amount, 3.0, "as heavy as before, and counted differently");
+        let mut quarter = food(1, "slice", 75, 2.0);
+        let mut whole = quarter.item.clone();
+        whole.estimated = false;
+        quarter.item.amount = 0.25;
+        quarter.item.grams = whole.grams.map(|g| g / 4.0);
+        quarter.item.nutrients = nutrition::scale(&whole.nutrients, 25.0);
+        let quarter = carried(quarter, std::slice::from_ref(&whole)).item;
+        assert_eq!(quarter.amount, 0.25);
+        assert!(!quarter.estimated, "the item on the list, and less of it");
     }
 
     #[test]

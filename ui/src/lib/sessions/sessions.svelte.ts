@@ -245,7 +245,11 @@ class SessionsState {
   /** Bring up the one under way. With none there is nothing to show: see
    *  `openSessions` in `go.ts`. */
   async show(): Promise<void> {
-    if (this.front) this.bring(this.front.id)
+    if (this.front) {
+      this.bring(this.front.id)
+      // Shut again while that was read, it stays shut.
+      return this.refresh()
+    }
     await this.refresh()
     if (this.front && !this.expanded) this.bring(this.front.id)
   }
@@ -768,6 +772,8 @@ class SessionsState {
       if (!this.#loads.isCurrent(token)) return
       this.overview = overview
       await this.#reread()
+      // One may have been started, or the vault locked, while that was read.
+      if (!this.#loads.isCurrent(token)) return
       const open = new Set(overview.open.map((s) => s.id))
       for (const id of this.#answered.keys()) {
         if (!open.has(id)) this.#answered.delete(id)

@@ -106,8 +106,12 @@
     })
   }
 
-  function minutes(at: number, value: string) {
+  /** An empty field is somebody about to type another number, and only once it is
+   *  left does it take the time away. A break has to have one, so it would stop
+   *  being a break. */
+  function minutes(at: number, value: string, left = false) {
     const seconds = Math.round(Number(value) * 60)
+    if (!(seconds > 0) && !left) return
     patch(at, (step) => {
       step.seconds = seconds > 0 ? seconds : undefined
       if (!step.seconds) step.rest = undefined
@@ -382,6 +386,7 @@
                       step="0.5"
                       value={step.seconds ? Math.round((step.seconds / 60) * 100) / 100 : ''}
                       oninput={(e) => minutes(at, e.currentTarget.value)}
+                      onchange={(e) => minutes(at, e.currentTarget.value, true)}
                     />
                   </label>
                   <div class="checks">

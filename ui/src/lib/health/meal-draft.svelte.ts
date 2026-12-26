@@ -210,6 +210,8 @@ export class MealDraft {
     // The meal being saved names the picture it has.
     if (this.saving) return
     this.removePicture()
+    // An estimate of the words alone would take this photo for one it had seen.
+    if (this.stage === 'looking') this.cancel()
     this.problem = ''
     // Put beside a list, a photo changes nothing else, the time included.
     if (this.stage === 'check') this.#timed = true
@@ -285,7 +287,10 @@ export class MealDraft {
   #ask(change = ''): Promise<MealEstimate> {
     const words = this.words.trim()
     const items = $state.snapshot(this.items)
-    return this.#pictureId().then((photo) => api.estimateMeal(words, photo, change, items))
+    // A correction is of the list. A photo put beside it whose foods are not on
+    // it would have them added unasked.
+    const photo = change && this.picture?.unread ? Promise.resolve(null) : this.#pictureId()
+    return photo.then((id) => api.estimateMeal(words, id, change, items))
   }
 
   /** Have the foods worked out from what was said and shown. */
@@ -616,15 +621,17 @@ export class MealDraft {
       return true
     } finally {
       this.saving = false
+      if (this.#gone) this.#discard()
     }
   }
 
-  /** The sheet has gone. What was added to Files and is on no meal goes too. */
+  /** The sheet has gone. What was added to Files and is on no meal goes too,
+   *  once a save under way has taken what it wants. */
   dispose(): void {
     this.#gone = true
     this.#asks.next()
     if (this.picture?.url) URL.revokeObjectURL(this.picture.url)
-    this.#discard()
+    if (!this.saving) this.#discard()
   }
 
   #discard(): void {

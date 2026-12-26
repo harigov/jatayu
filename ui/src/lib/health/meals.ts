@@ -86,12 +86,14 @@ export function ownMatches<T extends { name: string; brand?: string }>(
 const weighed = (unit: string) => /^(g|ml)$/i.test(unit.trim())
 
 /** The next amount up or down: whole ones of what is counted, and halves under
- *  one; tens of grams, and fives under fifty. Never nothing: that is Remove. */
+ *  one; tens of grams, fives under fifty and single ones under five. Down never
+ *  goes up, nor to nothing: that is Remove. */
 export function nextAmount(amount: number, unit: string, by: 1 | -1): number {
   if (weighed(unit)) {
-    const step = amount + (by < 0 ? -1 : 0) < 50 ? 5 : 10
-    const next = by > 0 ? Math.floor(amount / step) + 1 : Math.ceil(amount / step) - 1
-    return Math.max(step, next * step)
+    const from = by < 0 ? amount - 1 : amount
+    const step = from < 5 ? 1 : from < 50 ? 5 : 10
+    if (by > 0) return (Math.floor(amount / step) + 1) * step
+    return Math.min(amount, Math.max(step, (Math.ceil(amount / step) - 1) * step))
   }
   if (by > 0) return amount < 1 ? Math.min(1, amount + 0.5) : Math.floor(amount) + 1
   // Under a half already, down stays where it is rather than going up to one.
