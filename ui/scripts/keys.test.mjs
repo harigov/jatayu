@@ -127,6 +127,13 @@ assert.equal(isTyping(element('TEXTAREA')), true)
 // A `<select>` counts: a letter in one jumps to the option starting with it.
 assert.equal(isTyping(element('SELECT')), true)
 assert.equal(isTyping(element('DIV', { isContentEditable: true })), true, 'the entry editor')
+assert.equal(isTyping(element('INPUT', { type: 'text' })), true)
+assert.equal(isTyping(element('INPUT', { type: 'checkbox' })), true, 'a box in a form')
+assert.equal(
+  isTyping(element('INPUT', { type: 'checkbox', dataset: { pick: '' } })),
+  false,
+  'the box of a row just picked',
+)
 assert.equal(isTyping(element('BUTTON')), false)
 assert.equal(isTyping(element('DIV')), false)
 assert.equal(isTyping(null), false)

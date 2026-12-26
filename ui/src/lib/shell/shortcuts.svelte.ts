@@ -38,6 +38,7 @@
 // (`hintFor`, through `key-hints.ts`), so no component types a key into its
 // words. Two spellings of one action share the id; the first is the one shown.
 
+import { tick } from 'svelte'
 import { agent } from '../assistant/agent.svelte'
 import { help } from '../help/help.svelte'
 import { api, isWeb, mobileShell } from '../api'
@@ -46,7 +47,7 @@ import { canOpenWindows, pinned } from './appwindow'
 import { calendar } from '../calendar/calendar.svelte'
 import { EDITOR_KEYS, SCREEN_KEYS } from '../editor/editor-keys'
 import { feed } from '../feed/feed.svelte'
-import { phone } from '../phone/phone.svelte'
+import { details, phone } from '../phone/phone.svelte'
 import { HEALTH_RANGE_VIEWS, health } from '../health/health.svelte'
 import { logMeal } from '../health/log-meal'
 import { provideKeys } from '../ui/key-hints'
@@ -1740,6 +1741,33 @@ export const ACTIONS: Row[] = [
     (id) => agent.openThread(id),
     () => !agent.busy,
   ),
+  // While chats are being picked in the list. None of these is there
+  // otherwise: a stray Backspace never costs the chat that is open.
+  {
+    id: 'assistant:select-all',
+    keys: 'mod+a',
+    label: 'Select all chats',
+    group: 'Assistant',
+    when: () => here('assistant')() && agent.selecting,
+    run: () => agent.checkAll(),
+  },
+  ...DELETE_KEYS.map((keys): Row => ({
+    id: 'assistant:delete',
+    keys,
+    label: 'Delete the selected chats',
+    group: 'Assistant',
+    when: () => here('assistant')() && agent.selecting && offered('delete') !== null,
+    run: () => pressOffered('delete'),
+  })),
+  // Not while the assistant is being talked to: Escape ends that first.
+  {
+    id: 'assistant:stop-selecting',
+    keys: 'Escape',
+    label: 'Stop selecting chats',
+    group: 'Assistant',
+    when: () => here('assistant')() && agent.selecting && !voice.active,
+    run: () => agent.stopSelecting(),
+  },
 
   // ── Practice ────────────────────────────────────────────────────────
   //
@@ -2085,6 +2113,24 @@ export const ACTIONS: Row[] = [
       // In its own app the thread is the page; elsewhere it is the rail.
       if (app.section !== 'assistant' && !agent.open) await agent.toggle()
       await agent.startThread()
+    },
+  },
+  {
+    id: 'assistant:select-chats',
+    label: 'Delete chats…',
+    group: 'Assistant',
+    keywords: ['chat', 'clear', 'history', 'select', 'remove', 'clean up', 'bulk'],
+    icon: 'trash',
+    when: () => app.screen === 'main' && !pinned && agent.supported && app.canShow('assistant'),
+    // To the list, with its rows ready to be picked: which ones is the person's
+    // to say.
+    run: async () => {
+      if (!(await app.goTo('assistant'))) return
+      // A phone's page opens on a chat as it appears; the list is wanted here.
+      await tick()
+      if (phone.on) details.close('assistant')
+      else if (sidebar.folded('assistant')) sidebar.toggle('assistant')
+      agent.startSelecting()
     },
   },
   {

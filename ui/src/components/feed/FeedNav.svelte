@@ -57,6 +57,7 @@
   import { inProgress } from '../../lib/feed/inprogress.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import type { TopBarAction } from '../../lib/ui/topbar'
   import { openExternal } from '../../lib/shell/open-external'
   import { phone } from '../../lib/phone/phone.svelte'
   import { sidebar } from '../../lib/shell/sidebar.svelte'
@@ -66,6 +67,8 @@
   import FeedResort from './FeedResort.svelte'
   import Icon from '../ui/Icon.svelte'
   import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SidePick from '../ui/sidebar/SidePick.svelte'
+  import SidePickRow from '../ui/sidebar/SidePickRow.svelte'
   import SideRow from '../ui/sidebar/SideRow.svelte'
   import SourceIcon from './SourceIcon.svelte'
   import SourceSettings from './SourceSettings.svelte'
@@ -144,6 +147,54 @@
   const anyNewsletter = $derived(picked.some((s) => isMailSender(s)))
   /** Unsubscribing already only unfollows when nothing picked is a newsletter, so one button does. */
   const unfollowApart = $derived(unsubscribeVerb(picked) === 'Unsubscribe')
+
+  const pickActions = $derived.by((): TopBarAction[] => {
+    const actions: TopBarAction[] = [
+      {
+        id: 'unsubscribe',
+        label: `${unsubscribeVerb(picked)}…`,
+        icon: unfollowApart ? 'mail-x' : 'minus',
+        run: () => (pendingUnsubscribe = picked),
+      },
+      {
+        id: 'sort',
+        label: 'Sort again…',
+        icon: 'sparkle',
+        tucked: !anyNewsletter,
+        disabled: !anyNewsletter,
+        run: () => feed.openResort(picked.map((s) => s.id)),
+      },
+      {
+        id: 'not-newsletters',
+        label: 'Not newsletters…',
+        row: {
+          label: 'Not newsletters…',
+          hint: allNewsletters ? undefined : 'Newsletters only',
+        },
+        icon: 'inbox',
+        tucked: true,
+        disabled: !allNewsletters,
+        run: () => (pendingNotNewsletters = picked),
+      },
+      {
+        id: 'delete-stories',
+        label: 'Delete stories…',
+        icon: 'trash',
+        danger: true,
+        run: () => (pendingClear = feed.clearTargetForPicked()),
+      },
+    ]
+    if (unfollowApart) {
+      actions.push({
+        id: 'unfollow',
+        label: 'Unfollow only…',
+        icon: 'minus',
+        tucked: true,
+        run: () => (pendingUnfollowMany = picked),
+      })
+    }
+    return actions
+  })
 
   function toggleSelecting() {
     if (feed.selecting) feed.stopSelecting()
@@ -401,21 +452,22 @@
 
   <SideHead
     label="Following"
-    add={{
-      label: 'Follow something',
-      run: () => {
-        if (phone.on) sidebar.hide()
-        feed.openAdd()
-      },
-    }}
+    add={feed.selecting
+      ? undefined
+      : {
+          label: 'Follow something',
+          run: () => {
+            if (phone.on) sidebar.hide()
+            feed.openAdd()
+          },
+        }}
   >
     <!-- What All and the rows are narrowed to, in words while it is, and
-         "Done" while sources are being picked: both put it back. -->
-    {#if feed.selecting}
-      <button class="side-pick on" title="Done selecting" onclick={toggleSelecting}>Done</button>
-    {:else if feed.kind !== 'all'}
+         "Done" while sources are being picked: both put it back. Done stands
+         last, where the + was, over what is done to the ones picked. -->
+    {#if !feed.selecting && feed.kind !== 'all'}
       <button
-        class="side-pick on"
+        class="side-pick"
         aria-label="Show: {KIND_LABELS[feed.kind]}"
         aria-haspopup="menu"
         onclick={(e) => (menu.at ? menu.close() : menu.show(e, kindMenu()))}
@@ -431,100 +483,38 @@
     >
       <Icon name="more" size={15} />
     </button>
+    {#if feed.selecting}
+      <button class="side-pick" title="Done selecting" onclick={toggleSelecting}>Done</button>
+    {/if}
   </SideHead>
 
   {#if feed.selecting}
-    <!-- What is done to the picked sources, under the heading of what they
-         are picked from, and held there while a long list scrolls under it. -->
-    <div class="pick" role="group" aria-label="Selected sources">
-      <div class="pick-line">
-        <label class="pick-all">
-          <input
-            type="checkbox"
-            checked={allShownPicked}
-            indeterminate={someShownPicked && !allShownPicked}
-            disabled={pickableShown.length === 0}
-            aria-label="Select all"
-            onchange={pickAll}
-          />
-          <span>All</span>
-        </label>
-        {#if picked.length > 0}
-          <span class="pick-count">{picked.length} selected</span>
-          <button
-            class="pick-clear"
-            aria-label="Clear selection"
-            onclick={() => feed.clearChecked()}
-          >
-            <Icon name="close" size={14} />
-          </button>
-        {/if}
-      </div>
-      {#if picked.length > 0}
-        <div class="pick-actions">
-          <button class="btn btn-sm btn-outline" onclick={() => (pendingUnsubscribe = picked)}>
-            {unsubscribeVerb(picked)}…
-          </button>
-          <button
-            class="btn btn-sm btn-outline"
-            disabled={!allNewsletters}
-            onclick={() => (pendingNotNewsletters = picked)}
-          >
-            These aren’t newsletters…
-          </button>
-          <button
-            class="btn btn-sm btn-outline"
-            disabled={!anyNewsletter}
-            title="Let Jatayu check what each newsletter is"
-            onclick={() => feed.openResort(picked.map((s) => s.id))}
-          >
-            Sort again…
-          </button>
-          {#if unfollowApart}
-            <button class="btn btn-sm btn-outline" onclick={() => (pendingUnfollowMany = picked)}>
-              Unfollow only…
-            </button>
-          {/if}
-          <button
-            class="btn btn-sm btn-outline"
-            onclick={() => (pendingClear = feed.clearTargetForPicked())}
-          >
-            Delete stories…
-          </button>
-        </div>
-        {#if !allNewsletters}
-          <p class="pick-note">Select only newsletters to mark them as not newsletters.</p>
-        {/if}
-      {:else}
-        <p class="pick-note">Select sources to unsubscribe, sort or delete their stories.</p>
-      {/if}
-    </div>
+    <SidePick
+      label="Selected sources"
+      count={picked.length}
+      all={allShownPicked}
+      some={someShownPicked}
+      disabled={pickableShown.length === 0}
+      onall={pickAll}
+      actions={pickActions}
+    />
   {/if}
 
   {#snippet sourceRow(summary: SourceSummary)}
     {#if feed.selecting && isPickable(summary.source)}
-      <!-- Picking: the whole row is the checkbox's label, so a click anywhere
-           on it ticks it, and the keyboard reaches the box. Its click is
-           stopped here, on the way in -- the box is still ticked, which no
-           stopping prevents -- since the sidebar puts a phone's drawer away
-           on any row clicked, and a row ticked is not somewhere chosen. -->
-      <label
-        class="side-row pick-row"
-        class:paused={summary.source.paused}
-        class:picked={feed.checkedSources.has(summary.source.id)}
+      <SidePickRow
+        label={sourceLabel(summary.source)}
+        picked={feed.checkedSources.has(summary.source.id)}
+        also={{ paused: summary.source.paused }}
         title={rowTitle(summary)}
-        onclickcapture={(e) => e.stopPropagation()}
+        ontoggle={() => feed.toggleSource(summary.source.id)}
         oncontextmenu={(e: MouseEvent) => menu.show(e, sourceMenu(summary))}
       >
-        <input
-          type="checkbox"
-          checked={feed.checkedSources.has(summary.source.id)}
-          onchange={() => feed.toggleSource(summary.source.id)}
-        />
-        <span class="side-icon"><SourceIcon source={summary.source} size={18} /></span>
-        <span class="side-text">{sourceLabel(summary.source)}</span>
+        {#snippet leading()}
+          <span class="side-icon"><SourceIcon source={summary.source} size={18} /></span>
+        {/snippet}
         {#if summary.unread > 0}<span class="side-count">{summary.unread}</span>{/if}
-      </label>
+      </SidePickRow>
     {:else}
       <SideRow
         label={sourceLabel(summary.source)}
@@ -672,120 +662,5 @@
     padding: var(--sp-3);
     color: var(--fg-subtle);
     font-size: var(--text-sm);
-  }
-
-  /* ── Picking several ───────────────────────────────────────────────── */
-
-  /* The heading's word for picking, beside its round buttons: a word, since
-     "Select" and "Done" say what an icon would have to be learned for. */
-  .side-pick {
-    flex: none;
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border-radius: 999px;
-    font-size: var(--text-xs);
-    font-weight: 500;
-    color: var(--fg-subtle);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .side-pick:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .side-pick.on {
-    background: var(--bg-active);
-    color: var(--fg);
-  }
-
-  /* The picked sources' bar. Solid, since it is held over the rows scrolling
-     under it. */
-  .pick {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin-bottom: var(--sp-2);
-    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--float);
-  }
-  .pick-line {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-height: 24px;
-  }
-  .pick-all {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: var(--text-sm);
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .pick-all input,
-  .pick-row input {
-    flex: none;
-    margin: 0;
-    accent-color: var(--accent);
-  }
-  .pick-count {
-    margin-left: auto;
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .pick-clear {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    color: var(--fg-muted);
-  }
-  .pick-clear:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .pick-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-  .pick-note {
-    margin: 0;
-    font-size: var(--text-xs);
-    line-height: var(--leading-normal);
-    color: var(--fg-subtle);
-  }
-
-  /* A row being picked is the label of its box: the whole of it ticks. */
-  .pick-row {
-    cursor: pointer;
-  }
-  .pick-row.picked {
-    background: var(--bg-selected);
-    color: var(--fg);
-  }
-
-  /* A word, a box and a clear button to hit with a finger. */
-  :global([data-phone]) .side-pick {
-    height: 36px;
-    padding: 0 var(--sp-3);
-  }
-  :global([data-phone]) .pick-all input,
-  :global([data-phone]) .pick-row input {
-    width: 22px;
-    height: 22px;
-  }
-  :global([data-phone]) .pick-clear {
-    width: 44px;
-    height: 44px;
-    margin: -10px -6px -10px 0;
   }
 </style>

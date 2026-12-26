@@ -24,11 +24,13 @@ Models that run on your computer keep the sound on it. With a provider, the audi
 
 In the assistant, press **Talk to Jatayu**, the microphone beside the message box. Talk over an answer to interrupt it. Say you’re done, press **Esc** or choose **End voice chat** to stop. Some questions can be answered aloud with yes or no; others wait for your click or tap.
 
+While your computer is locked, you can’t start talking to Jatayu, and locking it ends a conversation. On a phone, a conversation goes on with the screen off.
+
 To talk from any app, turn on **Talk to Jatayu from anywhere** in [Settings → Keyboard & voice](settings:keys). Then press **Ctrl+Alt+A** (**⌃⌥A** on a Mac). You can choose **Hold to talk** instead of pressing it on and off.
 
 ## Calling Jatayu by name
 
-Turn on **Answer when you say “Jatayu”** under **Call by name** in [Settings → Keyboard & voice](settings:keys). Say “Jatayu” and what you want. The name is listened for on your computer, and nothing said without it is kept or sent. It stops listening while another app uses the microphone, unless you turn off **Stop listening during calls**.
+Turn on **Answer when you say “Jatayu”** under **Call by name** in [Settings → Keyboard & voice](settings:keys). Say “Jatayu” and what you want. The name is listened for on your computer, and nothing said without it is kept or sent. It never listens while your computer is locked. It stops while another app uses the microphone, unless you turn off **Stop listening during calls**.
 
 ## Typing by voice in other apps
 
@@ -69,7 +71,7 @@ These filters don’t affect meeting recordings. For those, see [Meetings](help:
 
 ## What Jatayu does here
 
-It listens only when you start it, or for its name if you turn that on. A conversation is kept with your other chats. What you type by voice is saved in your vault. What’s sent to a provider is listed on the [privacy page](help:privacy).
+It listens only when you start it, or for its name if you turn that on, and never while your computer is locked. A conversation is kept with your other chats. What you type by voice is saved in your vault. What’s sent to a provider is listed on the [privacy page](help:privacy).
 
 ## Questions
 

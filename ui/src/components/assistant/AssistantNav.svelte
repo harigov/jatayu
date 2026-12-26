@@ -11,30 +11,46 @@
   // routines did, suggestions waiting for an answer, routines, memory. The
   // first two are half of the count on the app bar -- pressing Assistant
   // because of a number has to lead somewhere the number can be cleared.
+  // "Select chats", in the ⋯ of the list's first heading and in every row's
+  // menu, turns the rows into checkboxes, to delete many at once.
+  //
   // "Needs you" is above the list, and only when there is something: the
   // notices router's questions and decisions from any source, the agents it
   // follows among them, answered under Settings → Activity.
 
-  import { onMount } from 'svelte'
+  import { onMount, type Snippet } from 'svelte'
   import { threadGroups } from '../../lib/assistant/agent'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { assistant, type Pane } from '../../lib/assistant/assistant.svelte'
   import { jobs } from '../../lib/assistant/jobs.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
+  import { offer } from '../../lib/ui/offers'
   import { notices } from '../../lib/notices/notices.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import type { TopBarAction } from '../../lib/ui/topbar'
   import { panels } from '../../lib/ui/panels.svelte'
   import { details } from '../../lib/phone/phone.svelte'
   import { proposals } from '../../lib/assistant/proposals.svelte'
   import { app } from '../../lib/state.svelte'
   import type { ConversationSummary } from '../../lib/types'
-  import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import DeleteChats from './DeleteChats.svelte'
   import PinChat from './PinChat.svelte'
   import RenameConversation from './RenameConversation.svelte'
+  import Icon from '../ui/Icon.svelte'
   import SideHead from '../ui/sidebar/SideHead.svelte'
+  import SidePick from '../ui/sidebar/SidePick.svelte'
+  import SidePickRow from '../ui/sidebar/SidePickRow.svelte'
   import SideRow from '../ui/sidebar/SideRow.svelte'
+  import Symbol from '../ui/Symbol.svelte'
 
-  let pendingDelete = $state<ConversationSummary | null>(null)
+  let {
+    page = false,
+  }: {
+    /** Drawn as a phone's page, whose top bar names the picking and ends it. */
+    page?: boolean
+  } = $props()
+
+  let deleting = $state<{ remove: (threads: ConversationSummary[]) => void } | null>(null)
   let renaming = $state<ConversationSummary | null>(null)
   let pinning = $state<ConversationSummary | null>(null)
 
@@ -49,6 +65,50 @@
   // own above the dates, and are not listed twice.
   const own = $derived(agent.own)
   const groups = $derived(threadGroups(agent.threads.filter((t) => !t.pin && t.id !== own?.id)))
+  // ── Picking several ───────────────────────────────────────────────────
+
+  const picked = $derived(agent.checked)
+  /** The rows as they are drawn, for a press with Shift. */
+  const order = $derived(
+    [...(own ? [own] : []), ...agent.pinned, ...groups.flatMap((g) => g.threads)].map((t) => t.id),
+  )
+  const checkable = $derived(agent.checkable)
+  const allPicked = $derived(checkable.length > 0 && checkable.every((id) => agent.isChecked(id)))
+  /** What "All" left out, said once it has been pressed. */
+  const pickNote = $derived.by(() => {
+    if (!allPicked) return null
+    const pins = agent.pinned.some((t) => !agent.isChecked(t.id))
+    const wing = own !== null && !agent.isChecked(own.id)
+    if (pins && wing) return 'Pinned chats and From Jatayu stay unless you select them.'
+    if (pins) return 'Pinned chats stay unless you select them.'
+    return wing ? 'From Jatayu stays unless you select it.' : null
+  })
+
+  /** What is done to them. A pinned one is asked about first. */
+  const remove = $derived<TopBarAction>({
+    id: 'delete',
+    label:
+      (picked.length === 1 ? 'Delete chat' : 'Delete chats') +
+      (picked.some((t) => t.pin) ? '…' : ''),
+    icon: 'trash',
+    danger: true,
+    shortcut: 'assistant:delete',
+    run: () => deleting?.remove(picked),
+  })
+
+  // What Delete and # press.
+  $effect(() => offer(() => [agent.selecting && picked.length > 0 && remove]))
+
+  function pickAll() {
+    if (allPicked) agent.clearChecked()
+    else agent.checkAll()
+  }
+
+  function toggleSelecting() {
+    if (agent.selecting) agent.stopSelecting()
+    else agent.startSelecting()
+  }
+
   /** "What it did", unseen: routine runs and background jobs, which are
    *  listed together there. Jobs do not need routines to exist. */
   const didUnseen = $derived(
@@ -105,15 +165,37 @@
         icon: 'close',
         run: () => void agent.unpinThread(thread.id),
       },
+      {
+        label: agent.isChecked(thread.id) ? 'Deselect' : 'Select',
+        icon: 'check',
+        disabled: !agent.canDelete(thread.id),
+        run: () =>
+          agent.selecting ? agent.toggleChecked(thread.id) : agent.startSelecting(thread.id),
+      },
       SEP,
       {
-        label: 'Delete chat…',
+        label: thread.pin ? 'Delete chat…' : 'Delete chat',
         icon: 'trash',
         danger: true,
-        disabled: agent.busy && thread.id === agent.conversationId,
-        run: () => (pendingDelete = thread),
+        disabled: !agent.canDelete(thread.id),
+        run: () => deleting?.remove([thread]),
       },
     ])
+  }
+
+  const selectItem = (): MenuItem => ({
+    label: agent.selecting ? 'Done selecting' : 'Select chats',
+    icon: 'check',
+    disabled: agent.threads.length === 0,
+    run: toggleSelecting,
+  })
+
+  /** What the first heading's ⋯ holds. */
+  function listMenu(): MenuItem[] {
+    return [
+      selectItem(),
+      { label: 'Recently deleted', icon: 'trash', run: () => panels.openSettings('trash') },
+    ]
   }
 
   function navMenu(): MenuItem[] {
@@ -125,6 +207,7 @@
         disabled: agent.busy,
         run: start,
       },
+      selectItem(),
       SEP,
       { label: 'Routines', icon: 'clock', run: () => openPane('routines') },
       { label: 'Memory', icon: 'sparkle', run: () => openPane('memory') },
@@ -135,36 +218,57 @@
       },
     ])
   }
-
-  async function remove() {
-    const thread = pendingDelete
-    pendingDelete = null
-    if (!thread) return
-    const shown = thread.id === agent.conversationId
-    await agent.deleteThread(thread.id)
-    // Deleting the open conversation starts a fresh one in its place, which
-    // the thread page would follow into (see `AssistantView`); what a phone
-    // wants after a delete is the list it was deleted from.
-    if (shown) details.close('assistant')
-  }
 </script>
 
-{#snippet chat(thread: ConversationSummary)}
-  <SideRow
-    label={thread.title || 'Untitled'}
-    selected={assistant.pane === null && thread.id === agent.conversationId}
-    data-row={thread.id}
-    onclick={() => open(thread)}
+{#snippet pickRow(thread: ConversationSummary, label: string, leading?: Snippet)}
+  <SidePickRow
+    {label}
+    {leading}
+    picked={agent.isChecked(thread.id)}
+    disabled={!agent.canDelete(thread.id)}
+    keys
+    title={label}
+    ontoggle={(through) => agent.toggleChecked(thread.id, through ? order : undefined)}
     oncontextmenu={(e: MouseEvent) => {
       e.stopPropagation()
       menu.show(e, threadMenu(thread))
     }}
-    title={thread.title || 'Untitled'}
-    leading={thread.pin ? emoji : undefined}
   />
+{/snippet}
+
+{#snippet chat(thread: ConversationSummary)}
+  {#if agent.selecting}
+    {@render pickRow(thread, thread.title || 'Untitled', thread.pin ? emoji : undefined)}
+  {:else}
+    <SideRow
+      label={thread.title || 'Untitled'}
+      selected={assistant.pane === null && thread.id === agent.conversationId}
+      data-row={thread.id}
+      onclick={() => open(thread)}
+      oncontextmenu={(e: MouseEvent) => {
+        e.stopPropagation()
+        menu.show(e, threadMenu(thread))
+      }}
+      title={thread.title || 'Untitled'}
+      leading={thread.pin ? emoji : undefined}
+    />
+  {/if}
   {#snippet emoji()}
     <span class="side-icon" aria-hidden="true">{thread.pin?.emoji}</span>
   {/snippet}
+{/snippet}
+
+{#snippet more()}
+  {#if !agent.selecting}
+    <button
+      class="side-add"
+      aria-label="More for your chats"
+      aria-haspopup="menu"
+      onclick={(e) => (menu.at ? menu.close() : menu.show(e, listMenu()))}
+    >
+      <Icon name="more" size={15} />
+    </button>
+  {/if}
 {/snippet}
 
 <nav
@@ -180,7 +284,31 @@
     disabled={agent.busy || !agent.ready}
   />
 
-  {#if own}
+  {#if agent.selecting}
+    {#if !page}
+      <SideHead label="Select chats">
+        <button class="side-pick" title="Done selecting" onclick={toggleSelecting}>Done</button>
+      </SideHead>
+    {/if}
+    <SidePick
+      label="Selected chats"
+      count={picked.length}
+      all={allPicked}
+      some={picked.length > 0}
+      disabled={checkable.length === 0}
+      keys
+      note={pickNote}
+      onall={pickAll}
+      actions={[remove]}
+    />
+  {/if}
+
+  {#if own && agent.selecting}
+    {@render pickRow(own, 'From Jatayu', wing)}
+    {#snippet wing()}
+      <span class="side-icon"><Symbol name="wing" size={17} /></span>
+    {/snippet}
+  {:else if own}
     <SideRow
       label="From Jatayu"
       icon="wing"
@@ -213,14 +341,16 @@
   {/if}
 
   {#if agent.pinned.length > 0}
-    <SideHead label="Pinned" />
+    <SideHead label="Pinned">{@render more()}</SideHead>
     {#each agent.pinned as thread (thread.id)}
       {@render chat(thread)}
     {/each}
   {/if}
 
-  {#each groups as group (group.label)}
-    <SideHead label={group.label} />
+  {#each groups as group, i (group.label)}
+    <SideHead label={group.label}>
+      {#if i === 0 && agent.pinned.length === 0}{@render more()}{/if}
+    </SideHead>
     {#each group.threads as thread (thread.id)}
       {@render chat(thread)}
     {/each}
@@ -278,17 +408,7 @@
   <PinChat thread={pinning} onclose={() => (pinning = null)} />
 {/if}
 
-{#if pendingDelete}
-  <ConfirmDialog
-    title="Delete this chat?"
-    detail={'“' +
-      (pendingDelete.title || 'Untitled') +
-      '” will be removed. Notes and tasks made in it stay. A chat waits in Recently deleted. The record of a routine or background run doesn’t.'}
-    confirmLabel="Delete chat"
-    onconfirm={remove}
-    oncancel={() => (pendingDelete = null)}
-  />
-{/if}
+<DeleteChats bind:this={deleting} />
 
 <style>
   /* The headings, rows, counts and selection are the shared sidebar's --

@@ -2818,6 +2818,26 @@
     {
       "args": [
         {
+          "name": "ids",
+          "required": true,
+          "type": "ConversationId[]"
+        }
+      ],
+      "changes": {
+        "kind": "conversation",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "delete_conversations",
+      "orScope": null,
+      "returns": "ConversationId[]",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "id",
           "required": true,
           "type": "CustomCardId"

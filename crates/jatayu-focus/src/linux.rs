@@ -28,10 +28,12 @@
 //! desktop is expected to set (GNOME, KDE, and the `swaylock` family through
 //! `loginctl lock-session`/their own logind integration). It lives on the
 //! system bus; [`Logind`] finds this process's session once and reads the
-//! property on each call.
+//! property on each call. GNOME and KDE are asked themselves first: see
+//! [`lock`].
 
 mod gnome;
 mod kde;
+mod lock;
 mod wlroots;
 mod x11;
 
@@ -46,6 +48,8 @@ use zbus::message::Message;
 use zbus::zvariant::{DynamicType, OwnedObjectPath, OwnedValue, Type};
 
 use crate::{Error, Result, Unsupported, Watcher};
+
+pub(crate) use lock::Lock;
 
 /// How long any one D-Bus call may take before it counts as failed. The
 /// shell asks every few seconds from a thread of its own; a desktop service

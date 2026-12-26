@@ -158,7 +158,9 @@ Per-machine `talk.json`: `enabled` (off), `shortcut`, `mode` (toggle | hold),
   conversation).
 * Ends on a second press (toggle), the assistant's `end_voice_mode`, the
   person saying they are done (the session hears "that's all" itself), the
-  lock, or two minutes with nothing said.
+  vault or the computer's screen being locked, or two minutes with nothing said.
+  None begins while either is locked (`screenlock.rs`; why is in
+  `docs/plans/wake-word.md`, "Never while the computer is locked").
 * **A conversation the wake word began** (`talk::wake`, `docs/plans/wake-word.md`)
   has the same card with a different hint: "Say “that's all” when you're
   done" (`card::Hint::Say`, where the key's is "Press Ctrl+Alt+A to end"),

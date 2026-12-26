@@ -47,7 +47,6 @@ const EXCEPT = {
   sidebar: {
     'components/assistant/MemoryView.svelte': 'a list inside a page, not moved yet',
     'components/calendar/CalendarNav.svelte': 'a calendar row carries its switch and a refresh',
-    'components/feed/FeedNav.svelte': 'picking sources, a row is the label of its checkbox',
     'components/files/AlbumPicker.svelte': 'rows of a chooser in a dialog, not moved yet',
     'components/files/FilesToolbar.svelte': 'rows of a chooser in a dialog, not moved yet',
     'components/files/FilesUploads.svelte': 'a heading with its own buttons, not moved yet',
@@ -233,7 +232,11 @@ for (const path of files) {
       /\bside-(row|head|new)\b/.test(text(classed)) &&
       !file.startsWith('components/ui/sidebar/')
     )
-      say('sidebar', el.start, 'a sidebar part of its own: use SideRow, SideHead or SideName')
+      say(
+        'sidebar',
+        el.start,
+        'a sidebar part of its own: use SideRow, SideHead, SidePickRow or SideName',
+      )
     for (const a of el.attributes)
       if (a.type === 'UseDirective' && a.name === 'dismissable')
         say('popover', a.start, 'a popover of its own: use Popover')

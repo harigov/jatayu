@@ -855,6 +855,7 @@ export interface Commands {
   deleteCalendar: { args: { id: CalendarId }; result: void }
   deleteCondition: { args: { id: ConditionId; removeTrackers: boolean }; result: void }
   deleteConversation: { args: { id: ConversationId }; result: void }
+  deleteConversations: { args: { ids: ConversationId[] }; result: ConversationId[] }
   deleteCustomCard: { args: { id: CustomCardId }; result: void }
   deleteDecisionModel: { args: { id: string }; result: void }
   deleteDose: { args: { id: DoseId }; result: void }
@@ -2068,6 +2069,7 @@ export const COMMAND_NAMES = {
   deleteCalendar: 'delete_calendar',
   deleteCondition: 'delete_condition',
   deleteConversation: 'delete_conversation',
+  deleteConversations: 'delete_conversations',
   deleteCustomCard: 'delete_custom_card',
   deleteDecisionModel: 'delete_decision_model',
   deleteDose: 'delete_dose',
@@ -2922,6 +2924,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_calendar',
   'delete_condition',
   'delete_conversation',
+  'delete_conversations',
   'delete_custom_card',
   'delete_decision_model',
   'delete_dose',
@@ -3741,6 +3744,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_calendar',
   'delete_condition',
   'delete_conversation',
+  'delete_conversations',
   'delete_custom_card',
   'delete_decision_model',
   'delete_dose',
@@ -4196,6 +4200,7 @@ export const CHANGE_KINDS = {
   delete_calendar: 'calendar',
   delete_condition: 'condition',
   delete_conversation: 'conversation',
+  delete_conversations: 'conversation',
   delete_custom_card: 'customCard',
   delete_decision_model: 'settings',
   delete_dose: 'dose',

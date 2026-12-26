@@ -630,7 +630,7 @@
         <SwitchRow
           label={`Answer when you say “${wake.name}”`}
           hint={wakeHint(wake)}
-          info={`Say “${wake.name}” and what you want, like “${wake.name}, type I won’t be free tomorrow”. Jatayu listens whenever no other app is using the microphone.`}
+          info={`Say “${wake.name}” and what you want, like “${wake.name}, type I won’t be free tomorrow”. Jatayu listens whenever no other app is using the microphone, and never while this computer is locked.`}
           checked={wake.enabled}
           disabled={wakeBusy}
           onchange={(on: boolean) => saveWake(on)}

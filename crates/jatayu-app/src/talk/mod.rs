@@ -1212,24 +1212,39 @@ pub fn is_talking() -> bool {
 /// was said is on it, and the vault is meant to be closed.
 pub fn on_lock_state(app: &AppHandle, locked: bool) {
     if locked {
-        let seq = {
-            let mut inner = lock();
-            inner.last = None;
-            inner.down = None;
-            let seq = inner.live.as_ref().map(|live| live.seq);
-            set_live(app, &mut inner, None);
-            seq
-        };
-        voice::stop_shell(app);
+        let mut inner = lock();
+        inner.last = None;
+        take_down(app, inner);
         drop_ready();
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move { dismiss_card(&app, seq.unwrap_or(0)) });
     } else {
         let config = load_config();
         if config.enabled && config.keep_ready {
             want_ready_after_unlock(app);
         }
     }
+}
+
+/// This computer's screen is locked ([`crate::screenlock`]): a conversation
+/// ends, whatever began it, and its card goes at once. Unlike the vault's lock
+/// it leaves everything else as it was, so a press after unlocking carries the
+/// conversation on.
+pub fn on_screen_locked(app: &AppHandle) {
+    let mut inner = lock();
+    let Some(conversation) = active_mut(&mut inner).map(|live| live.conversation) else { return };
+    inner.last = Some(conversation::Last { conversation, at: Instant::now() });
+    take_down(app, inner);
+}
+
+/// End the conversation there is, if there is one, and take its card down with
+/// it rather than say goodbye on it.
+fn take_down(app: &AppHandle, mut inner: MutexGuard<'static, Inner>) {
+    inner.down = None;
+    let seq = inner.live.as_ref().map(|live| live.seq);
+    set_live(app, &mut inner, None);
+    drop(inner);
+    voice::stop_shell(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { dismiss_card(&app, seq.unwrap_or(0)) });
 }
 
 // ---- keeping the speech models ready -------------------------------------------

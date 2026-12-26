@@ -49,6 +49,19 @@ pub(crate) fn detect() -> Box<dyn Watcher> {
     Box::new(MacOs)
 }
 
+/// See [`crate::ScreenLock`].
+pub(crate) struct Lock;
+
+impl Lock {
+    pub(crate) fn new() -> Self {
+        Self
+    }
+
+    pub(crate) fn locked(&mut self) -> Result<bool> {
+        screen_locked()
+    }
+}
+
 /// A window dictionary from the window list.
 type WindowInfo = CFDictionary<CFString, CFType>;
 
@@ -147,29 +160,34 @@ impl Watcher for MacOs {
     }
 
     fn locked(&mut self) -> Result<bool> {
-        let Some(session) = CGSessionCopyCurrentDictionary() else {
-            return Err(Error::Unavailable(String::from(
-                "this process is not in a window server session",
-            )));
-        };
-        // SAFETY: the session dictionary is keyed by `CFString`s; values
-        // are only read through checked downcasts.
-        let session: CFRetained<CFDictionary<CFString, CFType>> =
-            unsafe { CFRetained::cast_unchecked(session) };
-        let key = CFString::from_static_str(SCREEN_IS_LOCKED);
-        let Some(value) = session.get(&key) else {
-            return Ok(false);
-        };
-        let value = match value.downcast::<CFBoolean>() {
-            Ok(flag) => return Ok(flag.as_bool()),
-            Err(value) => value,
-        };
-        Ok(value
-            .downcast::<CFNumber>()
-            .ok()
-            .and_then(|number| number.as_i64())
-            .is_some_and(|number| number != 0))
+        screen_locked()
     }
+}
+
+/// What the window server's session dictionary says of the lock.
+fn screen_locked() -> Result<bool> {
+    let Some(session) = CGSessionCopyCurrentDictionary() else {
+        return Err(Error::Unavailable(String::from(
+            "this process is not in a window server session",
+        )));
+    };
+    // SAFETY: the session dictionary is keyed by `CFString`s; values
+    // are only read through checked downcasts.
+    let session: CFRetained<CFDictionary<CFString, CFType>> =
+        unsafe { CFRetained::cast_unchecked(session) };
+    let key = CFString::from_static_str(SCREEN_IS_LOCKED);
+    let Some(value) = session.get(&key) else {
+        return Ok(false);
+    };
+    let value = match value.downcast::<CFBoolean>() {
+        Ok(flag) => return Ok(flag.as_bool()),
+        Err(value) => value,
+    };
+    Ok(value
+        .downcast::<CFNumber>()
+        .ok()
+        .and_then(|number| number.as_i64())
+        .is_some_and(|number| number != 0))
 }
 
 #[cfg(test)]

@@ -11,12 +11,14 @@
 //! - **Idle**: `GetLastInputInfo` against `GetTickCount`. Both are 32-bit
 //!   millisecond counters that wrap every 49.7 days, so the difference is
 //!   taken with wrapping arithmetic.
-//! - **Locked**: while the screen is locked, the input desktop is
-//!   Winlogon's secure desktop, which this process may not open --
-//!   `OpenInputDesktop` failing, or a desktop not named `Default`, means
-//!   locked. The Windows 10/11 lock screen (`LockApp.exe`) is drawn on the
-//!   person's own desktop before the password prompt, so a foreground
-//!   `LockApp.exe` counts as locked too.
+//! - **Locked**: `WTSQuerySessionInformationW` says whether this session is
+//!   locked. When it will not say, the input desktop is looked at: while the
+//!   screen is locked that is Winlogon's secure desktop, which this process
+//!   may not open -- `OpenInputDesktop` failing, or a desktop not named
+//!   `Default`, means locked. The Windows 10/11 lock screen (`LockApp.exe`)
+//!   is drawn on the person's own desktop before the password prompt, so a
+//!   foreground `LockApp.exe` counts as locked too. Only the second choice,
+//!   since a permission prompt (UAC) takes the secure desktop as well.
 //!
 //! Every handle opened here is closed by a guard, so an early return cannot
 //! leak one.
@@ -24,6 +26,10 @@
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND};
+use windows_sys::Win32::System::RemoteDesktop::{
+    WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK,
+    WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
+};
 use windows_sys::Win32::System::StationsAndDesktops::{
     CloseDesktop, DESKTOP_READOBJECTS, GetUserObjectInformationW, HDESK, OpenInputDesktop, UOI_NAME,
 };
@@ -49,6 +55,19 @@ struct Windows;
 
 pub(crate) fn detect() -> Box<dyn Watcher> {
     Box::new(Windows)
+}
+
+/// See [`crate::ScreenLock`].
+pub(crate) struct Lock;
+
+impl Lock {
+    pub(crate) fn new() -> Self {
+        Self
+    }
+
+    pub(crate) fn locked(&mut self) -> Result<bool> {
+        Ok(screen_locked())
+    }
 }
 
 /// Closes a process handle when dropped.
@@ -186,6 +205,65 @@ fn input_desktop_name() -> Option<String> {
     Some(String::from_utf16_lossy(name.get(..end).unwrap_or(&[])))
 }
 
+/// Whether a session with these flags is locked. `None` for neither flag:
+/// Windows says "unknown" with all its bits set.
+fn locked_by_flags(flags: i32) -> Option<bool> {
+    match flags.cast_unsigned() {
+        WTS_SESSIONSTATE_LOCK => Some(true),
+        WTS_SESSIONSTATE_UNLOCK => Some(false),
+        _ => None,
+    }
+}
+
+/// What Windows says of this process's own session, or `None` when it will
+/// not say.
+fn session_locked() -> Option<bool> {
+    let mut info = std::ptr::null_mut();
+    let mut bytes = 0u32;
+    // SAFETY: this server and this process's session; `info` and `bytes` are
+    // valid places to write. On success `info` is memory to free, below.
+    let ok = unsafe {
+        WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut info,
+            &mut bytes,
+        )
+    };
+    if ok == 0 || info.is_null() {
+        return None;
+    }
+    let whole = usize::try_from(bytes).is_ok_and(|b| b >= std::mem::size_of::<WTSINFOEXW>());
+    let flags = whole.then(|| {
+        // SAFETY: `info` points to at least one `WTSINFOEXW`, checked above,
+        // copied out without assuming how it is aligned. Level 1 is the only
+        // member the union has.
+        unsafe {
+            let info = info.cast::<WTSINFOEXW>().read_unaligned();
+            (info.Level == 1).then_some(info.Data.WTSInfoExLevel1.SessionFlags)
+        }
+    });
+    // SAFETY: the call above allocated `info`; freed once, and not read again.
+    unsafe { WTSFreeMemory(info.cast()) };
+    flags.flatten().and_then(locked_by_flags)
+}
+
+/// Is the screen locked? See the module docs for what is asked.
+fn screen_locked() -> bool {
+    if let Some(locked) = session_locked() {
+        return locked;
+    }
+    match input_desktop_name() {
+        Some(name) if is_default_desktop(&name) => {}
+        _ => return true,
+    }
+    matches!(
+        foreground(),
+        Ok(Some((_, path))) if exe_names(&path).is_some_and(|(app_id, _)| app_id.eq_ignore_ascii_case(LOCK_APP))
+    )
+}
+
 impl Watcher for Windows {
     fn backend(&self) -> Backend {
         Backend::Windows
@@ -220,15 +298,7 @@ impl Watcher for Windows {
     }
 
     fn locked(&mut self) -> Result<bool> {
-        match input_desktop_name() {
-            Some(name) if is_default_desktop(&name) => {}
-            _ => return Ok(true),
-        }
-        let lock_app_in_front = matches!(
-            foreground(),
-            Ok(Some((_, path))) if exe_names(&path).is_some_and(|(app_id, _)| app_id.eq_ignore_ascii_case(LOCK_APP))
-        );
-        Ok(lock_app_in_front)
+        Ok(screen_locked())
     }
 }
 
@@ -256,6 +326,13 @@ mod tests {
         // The tick count wrapped between the last input and now.
         assert_eq!(idle_millis(1_000, u32::MAX - 999), 2_000);
         assert_eq!(idle_millis(5, 5), 0);
+    }
+
+    #[test]
+    fn a_session_is_locked_only_when_windows_says_so() {
+        assert_eq!(locked_by_flags(0), Some(true));
+        assert_eq!(locked_by_flags(1), Some(false));
+        assert_eq!(locked_by_flags(-1), None, "unknown");
     }
 
     #[test]

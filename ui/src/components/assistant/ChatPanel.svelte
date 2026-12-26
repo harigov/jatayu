@@ -33,14 +33,14 @@
   import type { ConversationSummary } from '../../lib/types'
   import AssistantCompanion from './AssistantCompanion.svelte'
   import ChatThread from './ChatThread.svelte'
+  import DeleteChats from './DeleteChats.svelte'
   import RenameConversation from './RenameConversation.svelte'
-  import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   let showHistory = $state(false)
   let renaming = $state<ConversationSummary | null>(null)
-  let pendingDelete = $state<ConversationSummary | null>(null)
+  let deleting = $state<{ remove: (threads: ConversationSummary[]) => void } | null>(null)
 
   // The Assistant's page was left with a reply still being written in a chat
   // kept at hand, and it is over now. See `agent.leave`.
@@ -50,12 +50,6 @@
 
   /** Pinned first, as they are kept at hand; then the rest, newest first. */
   const listed = $derived([...agent.pinned, ...agent.threads.filter((t) => !t.pin)])
-
-  /** A pinned chat is one somebody kept on purpose, so it is asked about. */
-  function remove(thread: ConversationSummary) {
-    if (thread.pin) pendingDelete = thread
-    else void agent.deleteThread(thread.id)
-  }
 
   // ── The bird ────────────────────────────────────────────────────────
   //
@@ -282,7 +276,8 @@
               label="Delete {thread.title || 'Untitled'}"
               size="small"
               danger
-              onclick={() => remove(thread)}
+              disabled={!agent.canDelete(thread.id)}
+              onclick={() => deleting?.remove([thread])}
             />
           </div>
         {/each}
@@ -327,21 +322,7 @@
   <RenameConversation thread={renaming} onclose={() => (renaming = null)} />
 {/if}
 
-{#if pendingDelete}
-  <ConfirmDialog
-    title="Delete this chat?"
-    detail={'“' +
-      (pendingDelete.title || 'Untitled') +
-      '” will be removed. Notes and tasks made in it stay. A chat waits in Recently deleted. The record of a routine or background run doesn’t.'}
-    confirmLabel="Delete chat"
-    onconfirm={() => {
-      const thread = pendingDelete
-      pendingDelete = null
-      if (thread) void agent.deleteThread(thread.id)
-    }}
-    oncancel={() => (pendingDelete = null)}
-  />
-{/if}
+<DeleteChats bind:this={deleting} />
 
 <style>
   .panel {

@@ -276,6 +276,11 @@ export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
   if (!el) return false
   if (el.isContentEditable) return true
+  // The box of a row just picked holds the focus, and the keys that act on what
+  // is picked are pressed next. Only where a list has such keys (`SidePickRow`):
+  // a box in a form stands among fields being filled in, where Escape would put
+  // the form away.
+  if (el.dataset?.pick !== undefined) return false
   return /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)
 }
 

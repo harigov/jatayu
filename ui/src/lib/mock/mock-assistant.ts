@@ -11,6 +11,7 @@ import type {
 } from '../types'
 import { DIGEST_MARKER } from '../assistant/dream'
 import { mockMemoryTopics } from './mock-memory-topics'
+import { mockTrashed } from './mock-trash'
 import {
   str,
   iso,
@@ -156,6 +157,7 @@ export const MOCK_ASSISTANT_COMMANDS: ReadonlySet<string> = new Set([
   'conversation_messages',
   'rename_conversation',
   'delete_conversation',
+  'delete_conversations',
   'pin_conversation',
   'unpin_conversation',
   'confirm_tool_call',
@@ -181,6 +183,25 @@ function isChat(c: Conversation): boolean {
 
 const notPinnable = () =>
   new VaultError('invalid', 'the record of a routine or a background job cannot be pinned')
+
+/** Delete a chat, keeping it with what was said in it in Recently deleted. */
+function dropChat(id: string): void {
+  const chat = conversations.find((c) => c.id === id)
+  const said = agentMessages.filter((m) => m.conversationId === id)
+  take(agentMessages, (m) => m.conversationId === id)
+  if (!chat) return
+  take(conversations, (c) => c.id === id)
+  if (!isChat(chat)) return
+  mockTrashed({ kind: 'conversation', recordId: id, title: chat.title || 'Untitled chat' }, () => {
+    conversations.push(chat)
+    agentMessages.push(...said)
+  })
+}
+
+/** Take out of `list` everything `gone` says yes to. */
+function take<T>(list: T[], gone: (one: T) => boolean): void {
+  for (let n = list.length - 1; n >= 0; n--) if (gone(list[n]!)) list.splice(n, 1)
+}
 
 /** Answers the commands above, as the service would. */
 export function mockAssistant(cmd: string, args: Record<string, unknown>): unknown {
@@ -253,13 +274,14 @@ export function mockAssistant(cmd: string, args: Record<string, unknown>): unkno
       return thread
     }
 
-    case 'delete_conversation': {
-      const i = conversations.findIndex((c) => c.id === args.id)
-      if (i >= 0) conversations.splice(i, 1)
-      for (let n = agentMessages.length - 1; n >= 0; n--) {
-        if (agentMessages[n]?.conversationId === args.id) agentMessages.splice(n, 1)
-      }
+    case 'delete_conversation':
+      dropChat(str(args.id))
       return undefined
+
+    case 'delete_conversations': {
+      const ids = [...new Set(args.ids as string[])]
+      ids.forEach(dropChat)
+      return ids
     }
 
     case 'confirm_tool_call':

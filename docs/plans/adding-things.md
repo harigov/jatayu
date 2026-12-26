@@ -308,6 +308,7 @@ question it answers:
 | One of a few, side by side | `Segmented` (a setting: `ChoiceRow`) |
 | Something open beside a list | `DetailShell`, `PaneHeader`, `ActionPane` |
 | A row in a sidebar, a group, a name being typed | `SideRow`, `SideHead`, `SideName` |
+| Picking many rows of a sidebar to act on | `SidePick`, `SidePickRow` |
 | Something that opens over the page from a button | `Popover`; to pick from a list with a filter, `SearchList` |
 | A question that stops everything | `ConfirmDialog`, `ChoiceDialog`, `Sheet` |
 | A list with nothing in it, or still loading | `EmptyState`, `Loading` |

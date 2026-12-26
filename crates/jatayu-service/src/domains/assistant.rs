@@ -71,6 +71,12 @@ pub struct ConversationRef {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ConversationRefs {
+    pub ids: Vec<ConversationId>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RenameConversation {
     pub id: ConversationId,
     pub title: String,
@@ -445,12 +451,41 @@ async fn unpin_conversation(
     svc.on_vault(move |vault| vault.unpin_conversation(args.id)).await
 }
 
+/// Delete a chat, kept in Recently deleted. Not one in use: what is said next
+/// in it would have no chat to be written in.
 async fn delete_conversation(
     svc: Arc<Service>,
     _ctx: Ctx,
     args: ConversationRef,
 ) -> CommandResult<()> {
+    if svc.chat_in_use(args.id) {
+        return Err(in_use());
+    }
     svc.on_vault(move |vault| vault.delete_conversation(args.id)).await
+}
+
+/// Delete several chats, each kept in Recently deleted. Answers those that are
+/// gone: one in use, or that could not be deleted, is not among them. An error
+/// only when none is.
+async fn delete_conversations(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ConversationRefs,
+) -> CommandResult<Vec<ConversationId>> {
+    let mut ids = args.ids;
+    let asked = ids.len();
+    ids.retain(|id| !svc.chat_in_use(*id));
+    if ids.is_empty() && asked > 0 {
+        return Err(in_use());
+    }
+    svc.on_vault(move |vault| vault.delete_conversations(&ids)).await
+}
+
+fn in_use() -> CommandError {
+    CommandError::new(
+        codes::BUSY,
+        "Jatayu is still replying or talking there. Try again when it’s done.",
+    )
 }
 
 /// Answer a confirmation the assistant is waiting on.
@@ -1017,6 +1052,15 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: ConversationRef, returns: "void",
         signature: &[("id", "ConversationId", true)],
         run: delete_conversation,
+    },
+    command! {
+        name: "delete_conversations", scope: Agent, effect: Destructive,
+        // No `ids:`, which would name what was asked for: one in use is still
+        // there, and one deleted elsewhere was gone already.
+        change: Conversation / Deleted,
+        args: ConversationRefs, returns: "ConversationId[]",
+        signature: &[("ids", "ConversationId[]", true)],
+        run: delete_conversations,
     },
     command! {
         name: "send_message", scope: Agent, effect: Write,

@@ -30,6 +30,12 @@ pub(super) async fn start_engine(
     AudioEngine::start(options, cleanup, sink).await
 }
 
+/// Whether the screen is locked, behind which no conversation begins: whoever
+/// is talking need not be the owner. See `crate::screenlock`.
+pub(super) async fn screen_locked() -> bool {
+    crate::screenlock::locked().await
+}
+
 /// A conversation the wake word began holds its first turn until this has
 /// come, so that turn is about what the window shows -- see
 /// `crate::talk::screen_shared`.

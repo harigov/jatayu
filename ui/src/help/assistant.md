@@ -6,7 +6,7 @@ app: assistant
 settings: assistant, activity, skills
 order: 1
 related: ai-models, routines, memory, privacy
-words: ai, chatbot, chat, chart, infographic, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul, pin, pinned, emoji
+words: ai, chatbot, chat, chart, infographic, delete, clear, history, bulk, select, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul, pin, pinned, emoji
 ---
 
 Assistant is where you ask Jatayu for things in your own words. It can look across your apps, answer, and make changes for you. It needs an [AI provider](help:ai-models) and **Use Assistant** turned on in [Settings → Assistant](settings:assistant).
@@ -23,12 +23,21 @@ Press **a** or **Ctrl+.** (**⌘.** on a Mac) to open the chat beside whatever y
 
 To talk instead, choose **Talk to Jatayu**. See [Voice and dictation](help:voice).
 
+## Deleting chats
+
+- To delete the open chat, choose **Delete chat** from the ⋯ over it.
+- To delete many, choose **Select chats** from the ⋯ at the top of the list. Check the ones you want, or **All**, then press **Delete chats**, the trash can beside the count. On a computer, hold **Shift** and click to check every chat between two.
+- **All** leaves out pinned chats and **From Jatayu**. Check those yourself if you want them gone.
+- **Undo** brings back everything you just deleted. After that, look in [Recently deleted](settings:trash).
+
+You can’t delete a chat while Jatayu is replying in it, or while you’re talking in it.
+
 ## Pinned chats
 
 Keep a chat for one subject, such as fitness or health, apart from your everyday chats. Pin it from the pin button over the chat, or from its menu in the list. Give it a name and an emoji. You can pin a new chat before you say anything in it.
 
 - The row of icons over the Assistant holds **Recent**, your everyday chats, then **From Jatayu** when it has written to you in the last week, then your pins. A dot means something new. On a phone, press the chat’s title.
-- Pins stay in the order you pinned them. Rename a pinned chat, change its emoji or unpin it from its menu. Deleting asks first.
+- Pins stay in the order you pinned them. Rename a pinned chat, change its emoji or unpin it from its menu. Deleting a pinned chat asks first.
 - Jatayu never writes its own messages, such as reminders or check-ins, into a pinned chat. Results of research, a watch or a project you started in one do come back to it.
 - Questions from outside the Assistant, such as the command bar, Help or a call that belongs to no chat, go to your latest everyday chat. Leaving the Assistant puts the side panel back on an everyday chat.
 - Jatayu writes to you in one chat a week, under **From Jatayu**. Pin it and it becomes yours; Jatayu starts another.
@@ -112,7 +121,7 @@ Only for accounts where you have allowed it, in [Settings → Accounts](settings
 Only once you turn it on, only on the computer you’re asking from, and never from a routine. Setup asks, and the switches are under **This computer** in [Settings → Assistant](settings:assistant). They are off until then. A computer connected to a vault elsewhere is asked about on that computer.
 
 **Where do deleted chats go?**
-To [Recently deleted](settings:trash). Notes and tasks made in the chat stay.
+To [Recently deleted](settings:trash), one or many. Notes and tasks made in the chat stay.
 
 **What is sent when I ask something?**
 See [what leaves your computer](help:privacy#what-leaves-your-computer).

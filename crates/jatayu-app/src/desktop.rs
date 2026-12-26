@@ -11,8 +11,8 @@ use crate::{MAIN_WINDOW, talk};
 use crate::{
     askcard, browserext, clipboard, commands, desk, device_speech, dictation, events, files, frame,
     health, hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, oauth_catch,
-    offers, overlay, panel, player, protocol, remote, screentime, transfer, tray, updates, voice,
-    voicetyping, wake, webview_locks, windows, writing,
+    offers, overlay, panel, player, protocol, remote, screenlock, screentime, transfer, tray,
+    updates, voice, voicetyping, wake, webview_locks, windows, writing,
 };
 
 mod os;
@@ -84,6 +84,9 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // What this computer hears and speaks with, when that is its own choice,
     // and the recogniser and voices its system came with. See `device_speech`.
     device_speech::install(&handle);
+    // Whether the screen is locked, behind which nobody talks to the
+    // assistant. See `screenlock`.
+    screenlock::install(&handle);
     // Listening for the assistant's name, when that is switched on,
     // whenever nothing else needs the microphone. See `wake`.
     wake::install(&handle);
