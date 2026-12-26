@@ -1140,7 +1140,7 @@ pub(crate) async fn queue_send(
         Ok(vault.queue_draft_send(id, not_before, origin)?)
     })
     .await?;
-    crate::notices::sending::settle_send_ask(&svc, id, NoticeState::Resolved);
+    crate::notices::sending::settle_send_ask(svc, id, NoticeState::Resolved);
     svc.notify_mail_write(op.account_id);
     Ok(draft)
 }
