@@ -5993,7 +5993,7 @@
     "id": "00000000-0000-30e5-a910-8204e705055b",
     "kind": "reading",
     "record": {
-      "createdAt": "2026-12-26T21:47:10.093258991Z",
+      "createdAt": "<stamped at write time, excluded from the fixture>",
       "id": "00000000-0000-30e5-a910-8204e705055b",
       "localDate": "2025-06-15",
       "note": "",
