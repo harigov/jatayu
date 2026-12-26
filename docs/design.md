@@ -1491,16 +1491,17 @@ the same two and one that does harm.
 how you want to sound, in your own words. That goes with every reply, draft
 and rewrite, the assistant's included, and wins over what was measured.
 
-It also learns how you answer. The examples it is shown are your replies
-beside the messages they answered, not loose sent mail, and once you have
-sent a few replies (at most once a day) the Everyday model reads your recent
-ones — each next to the message it answered and, where there were some, the
-replies that were suggested for it — and rewrites a short list of notes on
-how you reply: that you say yes in one line, that suggestions keep being cut
-in half before you send them. Those notes go with every reply, draft and
-rewrite, under your own words, which win. They are on the same page, to
-read, correct or forget, with **Learn now** beside them; switch learning off
-there and nothing more is read for it.
+It also learns how you answer. What it learns from is what you changed in a
+suggested reply, or wrote alone, beside the message it answered, not loose sent
+mail. Those lines are one of the [prompts that learn](#prompts-that-learn),
+**Replies to mail**: a night after you have changed something, a model rewrites
+its short list of lines on how you reply, that you say yes in one line, that
+suggestions keep being cut in half before you send them. The lines go with
+every reply, draft and rewrite, under your own words, which win. They are on
+**What Jatayu has learned**, in the assistant's Memory, to read, correct, undo
+or forget, one prompt at a time; switch a prompt off there and nothing more is
+read for it. Mail is read for this only where writing help is on for the
+account.
 
 The same page can let the replies, the drafts and **Write** read your calendar, so a
 reply can offer real times. It is off until you check it. The next four weeks of
@@ -3433,10 +3434,9 @@ to still exists and that what it changes has not changed since; if either
 fails it says so and closes, rather than writing something stale.
 
 What you do with them is the point. Accepted, accepted after editing,
-declined — with a one-tap reason if you like — or left to expire: the weekly
-dream reads those and writes them down as ordinary memories. A kind declined
-three times running stops being proposed, and that too is a memory you can
-strike out.
+declined — with a one-tap reason if you like — or left to expire: **What Jatayu
+suggests**, one of the [prompts that learn](#prompts-that-learn), learns from
+them what to bring you and what not to. Those left to expire are only counted.
 
 ### What it thinks it knows
 
@@ -3448,6 +3448,84 @@ lapse when it stops. Press *That's right* and one becomes **confirmed**; press
 *That’s wrong* and it is kept as something **not to assume**, so no later dream
 can learn it again. It never records a judgment about your mood, your health
 or the people in your life.
+
+## Prompts that learn
+
+Some things Jatayu makes should get better from what you do with them: the
+tasks it takes from a meeting, your replies to mail, the day's and the week's
+plan, and what it suggests unasked. Each is a **prompt that learns**. Its rules
+stay in code, and it gains a short **learned section** that a model writes from
+what you kept, changed, moved, put back or dismissed. With nothing learned, a
+prompt is what it was. Five prompts do this: tasks from meetings, replies to
+mail, planning your day, planning your week, and what Jatayu suggests. Writing
+help and dictation do not yet: what is stored says a text was used, not whether
+it was right. The design is in `docs/plans/learned-prompts.md`.
+
+### What it learns from
+
+Each time you keep, change, move, put back or dismiss something Jatayu made, or
+write something yourself with nothing made, a case is kept: what was made, what
+you did, when, and why if you said. It is kept with the version of the section
+that was in force then, so the counts show how each version did. Cases are kept
+a year, longer than the suggestions they are about, and go with the meeting or
+the mail account they came from. Counts that code makes, such as sessions
+planned and done by day and part of the day, are told beside the section as
+numbers. A model never counts them.
+
+A step the section says is not worth a task is **left in the notes**: shown under
+the meeting's note, and on the desktop's notes-ready card, with the line that left
+it out and **Make a task**. Making one is a case too, against that line. The first
+time a prompt leaves anything out, the next brief says so.
+
+### The nightly pass
+
+On any night a prompt has something new, one pass thinks it over, with that
+prompt's cases only, so that a mail cannot shape the day. It is given what the
+section is for, the section and its earlier versions, the new cases, your own
+lines, what was struck out, and how the section has done. It writes the section
+again, or leaves it. A second model that has not seen the first one's reasons
+then judges every difference, with all the recent cases, and a difference that
+fails is not made. That second model never sees a mail or a transcript. What it
+needs to judge when a line applies is given as facts and labels from a short
+list, and anything Jatayu made from other people's words is fenced. Code checks
+that each new line names real cases of your own doing, from that prompt, and
+that it carries no link, address, long number or quoted paragraph. The pass runs
+on the Large model where it may read the source, and otherwise on the model the
+feature uses.
+
+### Told, then in force
+
+Nothing a pass changes counts until you have been told: in the next brief, under
+**What I changed**, one short line for each change, what is dropped as well as
+what is new. A rewrite is one heading, with the section before and after. With no
+brief within a day, one notification says it instead, never at night, and it is
+told once on every device. Only one version waits at a time, and the prompt is not
+thought over again until it has been told. What you do takes
+effect at once: an edit, a line struck out, an undo. Your own lines come after the
+learned section and win over it. What you struck out is kept apart, and is not
+learned again.
+
+### Undo
+
+Every version is kept a year. You undo by asking the assistant, which lists the
+changes and undoes the one you name without asking again, or on **What Jatayu has learned**, in the
+assistant's Memory: each prompt's lines with why and since when, a switch for
+each prompt, and **Forget**, which clears its lines and its cases. Undoing the
+latest rewrite brings the section back as it was, less what you struck out or
+changed since. Undoing an older rewrite, or one line, strikes those lines out and
+leaves the rest. This is not the change log's undo, which deletes what was made,
+refuses after a later edit, and ends after thirty days.
+
+### Stored, and what it needs
+
+Two sealed tables, one step in the schema (schema 18): one row for each prompt,
+with its lines, what was struck out and its earlier versions; and one row for each
+case, kept a year. They are not in Memory: a lesson belongs to one prompt, and is
+told before it counts. The assistant must be on, and a case from mail is read only
+where writing help is on for that account, checked again when it is read. Locked,
+nothing runs, and it catches up on unlock. It has its own switch, and does not need
+the nightly review. A case is read only by a model allowed to read where it came
+from. With no such model, nothing is learned and everything works as it did.
 
 ## The assistant in your day
 

@@ -65,6 +65,7 @@ import { MOCK_WEB_COMMANDS, mockWeb } from './mock-web'
 import { MOCK_AGENT_COMMANDS, mockAgent } from './mock-agent'
 import { MOCK_MODEL_COMMANDS, mockModels } from './mock-models'
 import { MOCK_ASSISTANT_COMMANDS, mockAssistant } from './mock-assistant'
+import { MOCK_LEARNED_COMMANDS, mockLearned } from './mock-learned'
 import { MOCK_TRANSFER_COMMANDS, MOCK_TRANSFER_SHELL_COMMANDS, mockTransfer } from './mock-transfer'
 import { MOCK_ACCOUNT_COMMANDS, MOCK_ACCOUNT_SHELL_COMMANDS, mockAccounts } from './mock-accounts'
 import { MOCK_VOICE_COMMANDS, MOCK_VOICE_SHELL_COMMANDS, mockVoiceCommands } from './mock-voice'
@@ -106,6 +107,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_SPEAKING_COMMANDS, NONE, mockSpeaking),
   domain(MOCK_BOARD_COMMANDS, NONE, mockBoards),
   domain(MOCK_MEMORY_TOPIC_COMMANDS, NONE, mockMemoryTopicCommands),
+  domain(MOCK_LEARNED_COMMANDS, NONE, mockLearned),
   domain(MOCK_PLANS_COMMANDS, NONE, mockPlanCommands),
   domain(MOCK_NOTICE_COMMANDS, NONE, mockNotices),
   domain(MOCK_SETUP_COMMANDS, MOCK_SETUP_SHELL_COMMANDS, mockSetup),

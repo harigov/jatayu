@@ -235,6 +235,11 @@ async fn close_proposal(
         proposal.close(outcome, now);
         proposal.seen = true;
         vault.save_proposal(&proposal)?;
+        // Sent, so wanted. One that could no longer be sent says nothing
+        // about them.
+        if matches!(proposal.outcome, Outcome::Accepted { .. }) {
+            vault.learn_from_sent_suggestion(&proposal);
+        }
         Ok(proposal)
     })
     .await

@@ -337,8 +337,8 @@ async fn a_fake_clock_proves_the_sweep_without_waiting_a_week_or_backdating_anyt
     );
 
     // A day past it: the same tick closes it, and since nobody accepted it in
-    // the week it was kept for, deletes it, leaving only a trace for the
-    // weekly dream's stop list.
+    // the week it was kept for, deletes it, leaving only a trace to be
+    // counted.
     clock.set(made_at + jiff::SignedDuration::from_hours(24 * 8));
     scheduler::tick(&svc).await;
     assert!(

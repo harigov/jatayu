@@ -133,7 +133,7 @@ pub trait ProposalStore: Send + Sync {
 
     /// Delete every proposal made at or before `cutoff` that was not accepted,
     /// pending ones included, and leave a [`ProposalTrace`] of each that counts
-    /// towards the stop list, in one transaction. Returns the ids deleted.
+    /// as suggested, in one transaction. Returns the ids deleted.
     /// Traces are kept to the newest
     /// [`MAX_PROPOSAL_TRACES`](crate::proposal::MAX_PROPOSAL_TRACES).
     fn purge_proposals(&self, cutoff: Timestamp) -> Result<Vec<ProposalId>>;

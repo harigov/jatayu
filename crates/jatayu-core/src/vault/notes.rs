@@ -124,6 +124,7 @@ impl Vault {
             self.drop_file_refs(RefOwner::new(RefKind::Note, id));
         }
         self.wrote(RecordKind::Note, id);
+        self.forget_cases_of_note(id);
         Ok(())
     }
 

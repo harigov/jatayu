@@ -95,11 +95,8 @@ import {
   mockCheckDraft,
   mockDraftWithAi,
   mockImproveWriting,
-  mockLearnFromReplies,
-  mockSaveVoiceLearning,
   mockNeedsReply,
   mockSuggestReplies,
-  mockVoiceLearning,
 } from './mock-mailwrite'
 import {
   str,
@@ -3765,9 +3762,6 @@ export const MOCK_MAIL_COMMANDS: ReadonlySet<string> = new Set([
   'recategorize_mail',
   'mail_writing',
   'save_mail_writing',
-  'voice_learning',
-  'save_voice_learning',
-  'learn_from_replies',
   'mail_sorting',
   'save_mail_sorting',
   'tidy_runs',
@@ -4042,23 +4036,6 @@ export async function mockMailCommands(
     case 'save_mail_writing':
       mockSaveMailWriting(args.writing as MailWriting)
       return mockMailWriting()
-
-    case 'voice_learning':
-      return mockVoiceLearning()
-
-    case 'save_voice_learning':
-      return mockSaveVoiceLearning(str(args.notes))
-
-    case 'learn_from_replies': {
-      // `learn_now`'s second refusal: nothing it may read.
-      if (!accounts.some((a) => a.services.mail && a.mailAi?.writing)) {
-        throw new VaultError(
-          'forbidden',
-          'no account has writing help on, so there are no replies it may read; switch it on under Settings → AI features',
-        )
-      }
-      return await mockLearnFromReplies()
-    }
 
     case 'mail_sorting':
       return mailSortingView()

@@ -1,11 +1,11 @@
 ---
 title: Memory and About you
-about: What Jatayu knows about you, and how to correct or remove it.
+about: What Jatayu knows and has learned about you, and how to correct or remove it.
 group: What Jatayu does for you
 settings: memory, profile
 order: 4
 related: assistant, goals, privacy
-words: memories, remember, forget, profile, personal information, what does it know about me, facts, context, my name, birthday, location
+words: memories, remember, forget, profile, personal information, what does it know about me, facts, context, my name, birthday, location, learn, learned, learning, lessons, stop learning, your own lines
 ---
 
 Jatayu knows two kinds of thing about you. **About you** is what you type yourself. **Memory** is the short notes Jatayu keeps between chats. Both help it answer as somebody who knows you, and you can read and change all of it.
@@ -50,6 +50,23 @@ Deleting a topic with **Delete topic** keeps its memories. You choose where they
 ## Stopping new memories
 
 Turn off **Let Jatayu remember things about you** in [Settings → Assistant](settings:assistant). Jatayu saves no new memories. Memories already there are still read until you forget them.
+
+## What Jatayu has learned
+
+Some things Jatayu does get better from what you do with them: tasks from your meetings, replies to mail, the plan for your day and for your week, and what it suggests. Open [Settings → Memory](settings:memory), or **Memory** in the Assistant app, and choose **What Jatayu has learned**.
+
+Each has its own lines, with why each is there and since when.
+
+- Press a line to change it. It becomes yours, and Jatayu doesn’t rewrite it.
+- **Strike out** a line, and Jatayu doesn’t learn it again. **Bring back** is under **Struck out**.
+- Under **Your own lines**, write what you want followed. Yours win over what was learned.
+- **Earlier changes** lists what changed before, with **Undo** for one line or **Undo all**.
+- Turn off **Learn from what you do** to stop. What was learned isn’t used. Your own lines still are.
+- In the **⋯** menu, **Learn now** looks straight away, and **Forget what was learned** deletes it. Forgetting can’t be undone.
+
+Jatayu looks on the nights there is something new. Nothing it learns is used until you’ve been told, in your next brief or a notification. Ask in a chat to undo a change, or say “Always put the date first” to add a line of your own.
+
+What it learns is about how you like things done, not facts about people. What you did is sent to your AI provider for this. See [what leaves your computer](help:privacy#what-leaves-your-computer).
 
 ## Memory has a limit
 

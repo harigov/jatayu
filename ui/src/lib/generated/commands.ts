@@ -228,6 +228,10 @@ import type {
   LabResultId,
   LabTrend,
   Latest,
+  Learnable,
+  LearnedView,
+  LeftOutStep,
+  LessonId,
   LibrarySkillEntry,
   LibraryStats,
   LinkCard,
@@ -541,7 +545,6 @@ import type {
   VisitBrief,
   Voice,
   VoiceConfig,
-  VoiceLearningView,
   VoiceSample,
   VoiceprintId,
   VoiceprintInfo,
@@ -563,7 +566,7 @@ import type {
 } from '../types'
 
 /** The command surface this build of the interface was generated against. */
-export const PROTOCOL = 4
+export const PROTOCOL = 5
 
 /** What each command takes and gives back. */
 export interface Commands {
@@ -765,6 +768,7 @@ export interface Commands {
   cancelUpload: { args: { upload: string }; result: void }
   cancelVoiceModelDownload: { args: { id: string }; result: void }
   categoryCounts: { args: { mailbox: MailboxId }; result: CategoryCount[] }
+  changeLesson: { args: { prompt: Learnable; id: LessonId; text: string }; result: LearnedView }
   changePassword: { args: { current: string; next: string }; result: void }
   checkBackupDestination: { args: { destination: Destination }; result: DestinationCheck }
   checkBankLink: { args: { session: string }; result: LinkCheck }
@@ -1003,6 +1007,7 @@ export interface Commands {
   flush: { args: Record<string, never>; result: void }
   followHelpers: { args: { connection: ConnectionId }; result: string }
   forgetConsumption: { args: { id: ConsumptionId }; result: void }
+  forgetLearned: { args: { prompt: Learnable }; result: LearnedView }
   forgetMissingFiles: { args: { ids: string[] }; result: number }
   forgetOwnBrowserSite: { args: { site: string }; result: AgentSettings }
   forgetScreenItem: { args: { key: string }; result: number }
@@ -1132,8 +1137,10 @@ export interface Commands {
   }
   labTrends: { args: Record<string, never>; result: LabTrend[] }
   label: { args: { threads: ThreadId[]; label: string }; result: Op[] }
-  learnFromReplies: { args: Record<string, never>; result: VoiceLearningView }
+  learnNow: { args: { prompt: Learnable }; result: LearnedView }
+  learned: { args: Record<string, never>; result: LearnedView[] }
   leaveMeetingOut: { args: { noteId: NoteId; out: boolean }; result: MeetingSpeaking | null }
+  leftOutSteps: { args: { noteId: NoteId }; result: LeftOutStep[] }
   libraryStats: { args: Record<string, never>; result: LibraryStats }
   lintTemplate: { args: { template: Template }; result: string[] }
   listAccountCalendars: { args: { account: AccountId }; result: RemoteCalendarInfo[] }
@@ -1275,6 +1282,7 @@ export interface Commands {
   mailSorting: { args: Record<string, never>; result: MailSortingView }
   mailUnreadBadges: { args: { targets: UnreadTarget[] }; result: UnreadBadge[] }
   mailWriting: { args: Record<string, never>; result: MailWriting }
+  makeLeftOutTask: { args: { noteId: NoteId; id: number }; result: Task }
   markAllStoriesRead: { args: { sources: NewsSourceId[]; upTo: string }; result: StoryId[] }
   markEntryPlan: { args: { id: EntryId; mark: EntryPlanMark }; result: Entry }
   markJobsSeen: { args: { ids?: JobId[] }; result: void }
@@ -1478,6 +1486,7 @@ export interface Commands {
   removeEpisodeDownload: { args: { id: StoryId }; result: void }
   removeFromAlbum: { args: { id: string; files: string[] }; result: void }
   removeFromQueue: { args: { ids: QueueEntryId[] }; result: void }
+  removeOwnLine: { args: { prompt: Learnable; id: LessonId }; result: LearnedView }
   removePhoneContacts: { args: Record<string, never>; result: RemovedContacts }
   removePronunciation: { args: { word: string }; result: AgentSettings }
   removePushPhone: { args: { id?: string; endpoint?: string }; result: boolean }
@@ -1609,6 +1618,10 @@ export interface Commands {
     result: NoticeSettings
   }
   saveOwnExercise: { args: { exercise: OwnExercise }; result: OwnExercise }
+  saveOwnLine: {
+    args: { prompt: Learnable; id?: LessonId | null; text: string }
+    result: LearnedView
+  }
   savePauses: { args: { pauses: Pause[] }; result: Pause[] }
   savePlaidCredentials: {
     args: { clientId: string; secret: string; environment: PlaidEnvironment }
@@ -1645,7 +1658,6 @@ export interface Commands {
   saveTemplate: { args: { template: Template }; result: void }
   saveTracker: { args: { tracker: Tracker }; result: void }
   saveTrainingRoutine: { args: { routine: TrainingRoutine }; result: TrainingRoutine }
-  saveVoiceLearning: { args: { notes: string }; result: VoiceLearningView }
   saveWebSearch: {
     args: { engine?: SearchEngine | null; braveKey?: string | null; exaKey?: string | null }
     result: WebSearchInfo
@@ -1819,6 +1831,7 @@ export interface Commands {
   stopSend: { args: { draftId: DraftId }; result: Draft }
   stopSortingOlderMail: { args: { account?: AccountId | null }; result: MailSortingView }
   storiesForMe: { args: { query: StoryQuery; limit?: number | null }; result: ForMePage }
+  strikeLesson: { args: { prompt: Learnable; id: LessonId }; result: LearnedView }
   subscribeAccountCalendar: { args: { account: AccountId; remoteId: string }; result: CalendarInfo }
   subscribeCalendar: { args: { name: string; url: string; color: string }; result: CalendarInfo }
   suggestAddresses: { args: { prefix: string; limit?: number | null }; result: MailAddress[] }
@@ -1832,6 +1845,7 @@ export interface Commands {
   }
   summarizeStory: { args: { id: StoryId }; result: void }
   summarizeThread: { args: { id: ThreadId }; result: ThreadSummary }
+  switchLearning: { args: { prompt: Learnable; on: boolean }; result: LearnedView }
   syncAccount: { args: { id: AccountId }; result: void }
   syncBankLinks: { args: { linkId?: BankLinkId | null }; result: MoneySyncReport[] }
   syncCalendar: { args: { id: CalendarId }; result: SyncReport }
@@ -1873,6 +1887,10 @@ export interface Commands {
     result: void
   }
   undoChange: { args: { id: ChangeId }; result: AssistantChange }
+  undoLesson: {
+    args: { prompt: Learnable; version: number; change?: number | null }
+    result: LearnedView
+  }
   undoMoves: { args: { ops: OpId[] }; result: UndoneMoves }
   undoSend: { args: { draftId: DraftId }; result: Draft }
   undoTidy: { args: { run: string }; result: void }
@@ -1886,6 +1904,7 @@ export interface Commands {
   unsnooze: { args: { threads: ThreadId[] }; result: void }
   unstackFiles: { args: { ids: string[] }; result: void }
   unstar: { args: { threads: ThreadId[] }; result: Op[] }
+  unstrikeLesson: { args: { prompt: Learnable; id: LessonId }; result: LearnedView }
   unsubscribe: {
     args: { threads: ThreadId[]; senders?: string[] | null }
     result: UnsubscribeOutcome[]
@@ -1906,7 +1925,6 @@ export interface Commands {
   vaultStats: { args: Record<string, never>; result: StoreStats }
   verifyPassword: { args: { password: string }; result: void }
   videoCard: { args: { url: string }; result: LinkCard }
-  voiceLearning: { args: Record<string, never>; result: VoiceLearningView }
   voiceModels: { args: Record<string, never>; result: LocalModelInfo[] }
   voiceSample: { args: { voice?: VoiceConfig | null }; result: VoiceSample }
   vouchForSender: { args: { messageId: MailMessageId }; result: Vouched }
@@ -1994,6 +2012,7 @@ export const COMMAND_NAMES = {
   cancelUpload: 'cancel_upload',
   cancelVoiceModelDownload: 'cancel_voice_model_download',
   categoryCounts: 'category_counts',
+  changeLesson: 'change_lesson',
   changePassword: 'change_password',
   checkBackupDestination: 'check_backup_destination',
   checkBankLink: 'check_bank_link',
@@ -2156,6 +2175,7 @@ export const COMMAND_NAMES = {
   flush: 'flush',
   followHelpers: 'follow_helpers',
   forgetConsumption: 'forget_consumption',
+  forgetLearned: 'forget_learned',
   forgetMissingFiles: 'forget_missing_files',
   forgetOwnBrowserSite: 'forget_own_browser_site',
   forgetScreenItem: 'forget_screen_item',
@@ -2223,8 +2243,10 @@ export const COMMAND_NAMES = {
   keepPracticeCard: 'keep_practice_card',
   labTrends: 'lab_trends',
   label: 'label',
-  learnFromReplies: 'learn_from_replies',
+  learnNow: 'learn_now',
+  learned: 'learned',
   leaveMeetingOut: 'leave_meeting_out',
+  leftOutSteps: 'left_out_steps',
   libraryStats: 'library_stats',
   lintTemplate: 'lint_template',
   listAccountCalendars: 'list_account_calendars',
@@ -2322,6 +2344,7 @@ export const COMMAND_NAMES = {
   mailSorting: 'mail_sorting',
   mailUnreadBadges: 'mail_unread_badges',
   mailWriting: 'mail_writing',
+  makeLeftOutTask: 'make_left_out_task',
   markAllStoriesRead: 'mark_all_stories_read',
   markEntryPlan: 'mark_entry_plan',
   markJobsSeen: 'mark_jobs_seen',
@@ -2463,6 +2486,7 @@ export const COMMAND_NAMES = {
   removeEpisodeDownload: 'remove_episode_download',
   removeFromAlbum: 'remove_from_album',
   removeFromQueue: 'remove_from_queue',
+  removeOwnLine: 'remove_own_line',
   removePhoneContacts: 'remove_phone_contacts',
   removePronunciation: 'remove_pronunciation',
   removePushPhone: 'remove_push_phone',
@@ -2553,6 +2577,7 @@ export const COMMAND_NAMES = {
   saveNoteForce: 'save_note_force',
   saveNoticePrefs: 'save_notice_prefs',
   saveOwnExercise: 'save_own_exercise',
+  saveOwnLine: 'save_own_line',
   savePauses: 'save_pauses',
   savePlaidCredentials: 'save_plaid_credentials',
   savePracticeCard: 'save_practice_card',
@@ -2577,7 +2602,6 @@ export const COMMAND_NAMES = {
   saveTemplate: 'save_template',
   saveTracker: 'save_tracker',
   saveTrainingRoutine: 'save_training_routine',
-  saveVoiceLearning: 'save_voice_learning',
   saveWebSearch: 'save_web_search',
   saveWorkout: 'save_workout',
   savedSessions: 'saved_sessions',
@@ -2664,6 +2688,7 @@ export const COMMAND_NAMES = {
   stopSend: 'stop_send',
   stopSortingOlderMail: 'stop_sorting_older_mail',
   storiesForMe: 'stories_for_me',
+  strikeLesson: 'strike_lesson',
   subscribeAccountCalendar: 'subscribe_account_calendar',
   subscribeCalendar: 'subscribe_calendar',
   suggestAddresses: 'suggest_addresses',
@@ -2674,6 +2699,7 @@ export const COMMAND_NAMES = {
   suggestToday: 'suggest_today',
   summarizeStory: 'summarize_story',
   summarizeThread: 'summarize_thread',
+  switchLearning: 'switch_learning',
   syncAccount: 'sync_account',
   syncBankLinks: 'sync_bank_links',
   syncCalendar: 'sync_calendar',
@@ -2709,6 +2735,7 @@ export const COMMAND_NAMES = {
   tryPracticeCaseAgain: 'try_practice_case_again',
   unblockSenders: 'unblock_senders',
   undoChange: 'undo_change',
+  undoLesson: 'undo_lesson',
   undoMoves: 'undo_moves',
   undoSend: 'undo_send',
   undoTidy: 'undo_tidy',
@@ -2722,6 +2749,7 @@ export const COMMAND_NAMES = {
   unsnooze: 'unsnooze',
   unstackFiles: 'unstack_files',
   unstar: 'unstar',
+  unstrikeLesson: 'unstrike_lesson',
   unsubscribe: 'unsubscribe',
   unsubscribeNewsSources: 'unsubscribe_news_sources',
   unsubscribeOffer: 'unsubscribe_offer',
@@ -2736,7 +2764,6 @@ export const COMMAND_NAMES = {
   vaultStats: 'vault_stats',
   verifyPassword: 'verify_password',
   videoCard: 'video_card',
-  voiceLearning: 'voice_learning',
   voiceModels: 'voice_models',
   voiceSample: 'voice_sample',
   vouchForSender: 'vouch_for_sender',
@@ -2834,6 +2861,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'cancel_upload',
   'cancel_voice_model_download',
   'category_counts',
+  'change_lesson',
   'change_password',
   'check_backup_destination',
   'check_bank_link',
@@ -2996,6 +3024,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'flush',
   'follow_helpers',
   'forget_consumption',
+  'forget_learned',
   'forget_missing_files',
   'forget_own_browser_site',
   'forget_screen_item',
@@ -3063,8 +3092,10 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'keep_practice_card',
   'lab_trends',
   'label',
-  'learn_from_replies',
+  'learn_now',
+  'learned',
   'leave_meeting_out',
+  'left_out_steps',
   'library_stats',
   'lint_template',
   'list_account_calendars',
@@ -3162,6 +3193,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'mail_sorting',
   'mail_unread_badges',
   'mail_writing',
+  'make_left_out_task',
   'mark_all_stories_read',
   'mark_entry_plan',
   'mark_jobs_seen',
@@ -3303,6 +3335,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'remove_episode_download',
   'remove_from_album',
   'remove_from_queue',
+  'remove_own_line',
   'remove_phone_contacts',
   'remove_pronunciation',
   'remove_push_phone',
@@ -3393,6 +3426,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_note_force',
   'save_notice_prefs',
   'save_own_exercise',
+  'save_own_line',
   'save_pauses',
   'save_plaid_credentials',
   'save_practice_card',
@@ -3417,7 +3451,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_template',
   'save_tracker',
   'save_training_routine',
-  'save_voice_learning',
   'save_web_search',
   'save_workout',
   'saved_sessions',
@@ -3503,6 +3536,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'stop_send',
   'stop_sorting_older_mail',
   'stories_for_me',
+  'strike_lesson',
   'subscribe_account_calendar',
   'subscribe_calendar',
   'suggest_addresses',
@@ -3513,6 +3547,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'suggest_today',
   'summarize_story',
   'summarize_thread',
+  'switch_learning',
   'sync_account',
   'sync_bank_links',
   'sync_calendar',
@@ -3548,6 +3583,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'try_practice_case_again',
   'unblock_senders',
   'undo_change',
+  'undo_lesson',
   'undo_moves',
   'undo_send',
   'undo_tidy',
@@ -3561,6 +3597,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'unsnooze',
   'unstack_files',
   'unstar',
+  'unstrike_lesson',
   'unsubscribe',
   'unsubscribe_news_sources',
   'unsubscribe_offer',
@@ -3575,7 +3612,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'vault_stats',
   'verify_password',
   'video_card',
-  'voice_learning',
   'voice_models',
   'voice_sample',
   'vouch_for_sender',
@@ -3649,6 +3685,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'cancel_turn',
   'cancel_upload',
   'cancel_voice_model_download',
+  'change_lesson',
   'change_password',
   'check_bank_link',
   'check_connection',
@@ -3777,6 +3814,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'flush',
   'follow_helpers',
   'forget_consumption',
+  'forget_learned',
   'forget_missing_files',
   'forget_own_browser_site',
   'forget_screen_item',
@@ -3793,12 +3831,13 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'import_transactions',
   'keep_practice_card',
   'label',
-  'learn_from_replies',
+  'learn_now',
   'leave_meeting_out',
   'lock',
   'log_dose',
   'log_meditation',
   'log_reading',
+  'make_left_out_task',
   'mark_all_stories_read',
   'mark_entry_plan',
   'mark_jobs_seen',
@@ -3845,6 +3884,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'remove_episode_download',
   'remove_from_album',
   'remove_from_queue',
+  'remove_own_line',
   'remove_phone_contacts',
   'remove_pronunciation',
   'remove_push_phone',
@@ -3929,6 +3969,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_note_force',
   'save_notice_prefs',
   'save_own_exercise',
+  'save_own_line',
   'save_pauses',
   'save_plaid_credentials',
   'save_practice_card',
@@ -3953,7 +3994,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_template',
   'save_tracker',
   'save_training_routine',
-  'save_voice_learning',
   'save_web_search',
   'save_workout',
   'say_in_practice_case',
@@ -4009,10 +4049,12 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'start_sitting',
   'stop_send',
   'stop_sorting_older_mail',
+  'strike_lesson',
   'subscribe_account_calendar',
   'subscribe_calendar',
   'suggest_criteria',
   'summarize_story',
+  'switch_learning',
   'sync_account',
   'sync_bank_links',
   'sync_calendar',
@@ -4033,6 +4075,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'try_practice_case_again',
   'unblock_senders',
   'undo_change',
+  'undo_lesson',
   'undo_moves',
   'undo_send',
   'undo_tidy',
@@ -4043,6 +4086,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'unsnooze',
   'unstack_files',
   'unstar',
+  'unstrike_lesson',
   'unsubscribe',
   'unsubscribe_news_sources',
   'untrust_site',
@@ -4098,6 +4142,7 @@ export const CHANGE_KINDS = {
   cancel_job: 'job',
   cancel_speech_model_download: 'settings',
   cancel_voice_model_download: 'settings',
+  change_lesson: 'learned',
   change_password: 'settings',
   check_connection: 'settings',
   choose_phone_calendars: 'calendar',
@@ -4213,6 +4258,7 @@ export const CHANGE_KINDS = {
   finish_upload: 'file',
   follow_helpers: 'job',
   forget_consumption: 'consumption',
+  forget_learned: 'learned',
   forget_missing_files: 'file',
   forget_own_browser_site: 'settings',
   forget_screen_item: 'screenSpan',
@@ -4227,11 +4273,12 @@ export const CHANGE_KINDS = {
   import_transactions: 'txn',
   keep_practice_card: 'practiceItem',
   label: 'thread',
-  learn_from_replies: 'settings',
+  learn_now: 'learned',
   leave_meeting_out: 'transcript',
   log_dose: 'dose',
   log_meditation: 'healthSample',
   log_reading: 'reading',
+  make_left_out_task: 'task',
   mark_all_stories_read: 'story',
   mark_entry_plan: 'entry',
   mark_jobs_seen: 'job',
@@ -4271,6 +4318,7 @@ export const CHANGE_KINDS = {
   remove_episode_download: 'story',
   remove_from_album: 'album',
   remove_from_queue: 'queue',
+  remove_own_line: 'learned',
   remove_phone_contacts: 'item',
   remove_pronunciation: 'settings',
   remove_push_phone: 'notice',
@@ -4348,6 +4396,7 @@ export const CHANGE_KINDS = {
   save_note_force: 'note',
   save_notice_prefs: 'notice',
   save_own_exercise: 'settings',
+  save_own_line: 'learned',
   save_pauses: 'assistantBook',
   save_plaid_credentials: 'settings',
   save_practice_card: 'practiceItem',
@@ -4371,7 +4420,6 @@ export const CHANGE_KINDS = {
   save_template: 'template',
   save_tracker: 'tracker',
   save_training_routine: 'settings',
-  save_voice_learning: 'settings',
   save_web_search: 'settings',
   save_workout: 'workout',
   say_in_practice_case: 'practiceItem',
@@ -4422,9 +4470,11 @@ export const CHANGE_KINDS = {
   start_research: 'job',
   start_sitting: 'sitting',
   stop_send: 'draft',
+  strike_lesson: 'learned',
   subscribe_account_calendar: 'calendar',
   subscribe_calendar: 'calendar',
   suggest_criteria: 'settings',
+  switch_learning: 'learned',
   sync_bank_links: 'txn',
   sync_calendar: 'event',
   sync_due_calendars: 'event',
@@ -4440,6 +4490,7 @@ export const CHANGE_KINDS = {
   try_practice_case_again: 'practiceItem',
   unblock_senders: 'settings',
   undo_change: 'change',
+  undo_lesson: 'learned',
   undo_moves: 'thread',
   undo_send: 'draft',
   undo_tidy: 'thread',
@@ -4449,6 +4500,7 @@ export const CHANGE_KINDS = {
   unsnooze: 'thread',
   unstack_files: 'file',
   unstar: 'thread',
+  unstrike_lesson: 'learned',
   unsubscribe: 'thread',
   unsubscribe_news_sources: 'newsSource',
   untrust_site: 'settings',

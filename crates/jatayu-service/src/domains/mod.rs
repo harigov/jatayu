@@ -30,6 +30,7 @@ pub mod insights;
 pub mod jobs;
 pub mod journals;
 pub mod karma;
+pub mod learning;
 pub mod library;
 pub mod mail;
 pub mod mailcleanup;
@@ -185,6 +186,7 @@ pub fn catalog() -> &'static [&'static Command] {
             web::COMMANDS,
             weather::COMMANDS,
             assistant::COMMANDS,
+            learning::COMMANDS,
             proactive::COMMANDS,
             growth::COMMANDS,
             models::COMMANDS,

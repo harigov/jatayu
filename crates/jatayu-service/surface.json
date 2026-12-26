@@ -1738,6 +1738,36 @@
     {
       "args": [
         {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "LessonId"
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "learned",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "change_lesson",
+      "orScope": null,
+      "returns": "LearnedView",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "current",
           "required": true,
           "type": "string"
@@ -5086,6 +5116,26 @@
     {
       "args": [
         {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        }
+      ],
+      "changes": {
+        "kind": "learned",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "forget_learned",
+      "orScope": null,
+      "returns": "LearnedView",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "ids",
           "required": true,
           "type": "string[]"
@@ -6496,16 +6546,33 @@
       "streams": false
     },
     {
-      "args": [],
+      "args": [
+        {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        }
+      ],
       "changes": {
-        "kind": "settings",
+        "kind": "learned",
         "op": "updated"
       },
       "effect": "write",
-      "name": "learn_from_replies",
+      "name": "learn_now",
       "orScope": null,
-      "returns": "VoiceLearningView",
-      "scope": "mail",
+      "returns": "LearnedView",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "learned",
+      "orScope": null,
+      "returns": "LearnedView[]",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },
@@ -6530,6 +6597,23 @@
       "name": "leave_meeting_out",
       "orScope": null,
       "returns": "MeetingSpeaking | null",
+      "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "noteId",
+          "required": true,
+          "type": "NoteId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "left_out_steps",
+      "orScope": null,
+      "returns": "LeftOutStep[]",
       "scope": "meetings",
       "sensitive": false,
       "streams": false
@@ -8073,6 +8157,31 @@
       "orScope": null,
       "returns": "MailWriting",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "noteId",
+          "required": true,
+          "type": "NoteId"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "changes": {
+        "kind": "task",
+        "op": "created"
+      },
+      "effect": "write",
+      "name": "make_left_out_task",
+      "orScope": null,
+      "returns": "Task",
+      "scope": "tasks",
       "sensitive": false,
       "streams": false
     },
@@ -10807,6 +10916,31 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "LessonId"
+        }
+      ],
+      "changes": {
+        "kind": "learned",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "remove_own_line",
+      "orScope": null,
+      "returns": "LearnedView",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": {
         "kind": "item",
@@ -12732,6 +12866,36 @@
     {
       "args": [
         {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        },
+        {
+          "name": "id",
+          "required": false,
+          "type": "LessonId | null"
+        },
+        {
+          "name": "text",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "learned",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_own_line",
+      "orScope": null,
+      "returns": "LearnedView",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "pauses",
           "required": true,
           "type": "Pause[]"
@@ -13248,26 +13412,6 @@
       "orScope": null,
       "returns": "TrainingRoutine",
       "scope": "health",
-      "sensitive": false,
-      "streams": false
-    },
-    {
-      "args": [
-        {
-          "name": "notes",
-          "required": true,
-          "type": "string"
-        }
-      ],
-      "changes": {
-        "kind": "settings",
-        "op": "updated"
-      },
-      "effect": "write",
-      "name": "save_voice_learning",
-      "orScope": null,
-      "returns": "VoiceLearningView",
-      "scope": "mail",
       "sensitive": false,
       "streams": false
     },
@@ -15212,6 +15356,31 @@
     {
       "args": [
         {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "LessonId"
+        }
+      ],
+      "changes": {
+        "kind": "learned",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "strike_lesson",
+      "orScope": null,
+      "returns": "LearnedView",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "account",
           "required": true,
           "type": "AccountId"
@@ -15414,6 +15583,31 @@
       "orScope": null,
       "returns": "ThreadSummary",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        },
+        {
+          "name": "on",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "learned",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "switch_learning",
+      "orScope": null,
+      "returns": "LearnedView",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },
@@ -16069,6 +16263,36 @@
     {
       "args": [
         {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        },
+        {
+          "name": "version",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "change",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": {
+        "kind": "learned",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "undo_lesson",
+      "orScope": null,
+      "returns": "LearnedView",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "ops",
           "required": true,
           "type": "OpId[]"
@@ -16298,6 +16522,31 @@
       "orScope": null,
       "returns": "Op[]",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "prompt",
+          "required": true,
+          "type": "Learnable"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "type": "LessonId"
+        }
+      ],
+      "changes": {
+        "kind": "learned",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "unstrike_lesson",
+      "orScope": null,
+      "returns": "LearnedView",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },
@@ -16590,17 +16839,6 @@
       "args": [],
       "changes": null,
       "effect": "read",
-      "name": "voice_learning",
-      "orScope": null,
-      "returns": "VoiceLearningView",
-      "scope": "mail",
-      "sensitive": false,
-      "streams": false
-    },
-    {
-      "args": [],
-      "changes": null,
-      "effect": "read",
       "name": "voice_models",
       "orScope": null,
       "returns": "LocalModelInfo[]",
@@ -16760,5 +16998,5 @@
       "streams": false
     }
   ],
-  "protocol": 4
+  "protocol": 5
 }

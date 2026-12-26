@@ -9,6 +9,7 @@ use std::sync::Arc;
 use jatayu_core::Vault;
 use jatayu_core::agent::proactive::prompts::{DAYTIME, PLAYBOOK};
 use jatayu_core::agent::proactive::{AssistantBook, Situation};
+use jatayu_core::learning::Learnable;
 use jatayu_core::routine::DreamScope;
 use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
@@ -39,9 +40,9 @@ const YESTERDAY_CHARS: usize = 6_000;
 const HABIT_HISTORY_DAYS: i64 = 120;
 
 /// The whole first message of a daytime run of the nightly dream: the
-/// playbook, the daytime instructions with what woke it, the person's own
-/// paragraph on the routine, and the digest -- with yesterday in it -- fenced
-/// as untrusted.
+/// playbook, the daytime instructions, what was learned about the person, what
+/// woke it, their own paragraph on the routine, and the digest -- with
+/// yesterday in it -- fenced as untrusted.
 ///
 /// Blocking: it reads the vault throughout.
 pub fn daytime_prompt(service: &Arc<Service>, vault: &Vault, woke: &str, extra: &str) -> String {
@@ -55,6 +56,11 @@ pub fn daytime_prompt(service: &Arc<Service>, vault: &Vault, woke: &str, extra: 
         prompt.push_str("\n\n");
     }
     prompt.push_str(DAYTIME);
+    let learned = [Learnable::DayPlan, Learnable::Suggestions];
+    if let Some(learned) = jatayu_assistant::learned::sections(vault, &learned) {
+        prompt.push_str("\n\n");
+        prompt.push_str(&learned);
+    }
     prompt.push_str("\n\nWhat woke you: ");
     prompt.push_str(woke.trim());
     // The person's own paragraph stays outside the fence: it is theirs.
@@ -131,6 +137,12 @@ fn sections(service: &Arc<Service>, vault: &Vault, with_yesterday: bool) -> Stri
         let helping = vault.goals_digest(today).unwrap_or_default().join("\n\n");
         if !helping.trim().is_empty() {
             section(&mut out, "Goals with plans", &helping);
+        }
+        if let Some(counted) = vault.plan_numbers(today).ok().and_then(|n| n.render()) {
+            section(&mut out, "How their plans have gone", &counted);
+        }
+        if let Some(counted) = jatayu_assistant::dream::suggestion_numbers(vault, &now) {
+            section(&mut out, "What came of your suggestions", &counted);
         }
     }
     section(&mut out, "Habits", &habits(vault, &book, today));

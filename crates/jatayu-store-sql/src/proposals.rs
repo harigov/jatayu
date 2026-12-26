@@ -8,7 +8,7 @@
 use jatayu_core::error::Result;
 use jatayu_core::id::ProposalId;
 use jatayu_core::proposal::{
-    MAX_PROPOSAL_TRACES, Outcome, Proposal, ProposalState, ProposalTrace, counts_towards_stop_list,
+    MAX_PROPOSAL_TRACES, Outcome, Proposal, ProposalState, ProposalTrace, counts_as_suggested,
 };
 use jatayu_core::store::proposals::{
     ProposalQuery, ProposalStore, proposal_aad, proposal_traces_aad,
@@ -117,7 +117,7 @@ impl ProposalStore for SqlStore {
         for p in &gone {
             tx.execute("DELETE FROM proposals WHERE id = ?1", &vals![p.id.to_string()])?;
             ids.push(p.id);
-            if counts_towards_stop_list(p) {
+            if counts_as_suggested(p) {
                 traces.push(ProposalTrace::of(p));
             }
         }

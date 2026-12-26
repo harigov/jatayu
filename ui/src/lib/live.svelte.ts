@@ -39,6 +39,7 @@ import { files } from './files/files.svelte'
 import { health } from './health/health.svelte'
 import { inProgress } from './feed/inprogress.svelte'
 import { jobs } from './assistant/jobs.svelte'
+import { learned } from './assistant/learned.svelte'
 import { library } from './library/library.svelte'
 import { measures } from './trackers/measures.svelte'
 import { mail } from './mail/mail.svelte'
@@ -350,6 +351,9 @@ export const RELOAD = {
   // A card somebody wrote themselves. The pages with it: deleting one takes it
   // off them, and the assistant places one as it makes it, in the one change.
   customCards: () => Promise.all([customCards.reload(), boards.reload()]),
+  // What a prompt learned changed: a pass, a telling, or another window. Read
+  // again only once Memory's page of it has been drawn.
+  learned: () => learned.changed(),
   // Numbers worked out from meetings: the cards that draw them read their own
   // points again. Cheap where none is on screen, which is why a note or a
   // transcript moving is enough to ask -- see `targetsFor`.
@@ -614,6 +618,7 @@ export const RELOADS: Record<Routed, ReloadTarget | null> = {
   notice: 'notices',
   board: 'boards',
   customCard: 'customCards',
+  learned: 'learned',
 }
 
 /**

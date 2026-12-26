@@ -63,9 +63,17 @@ pub(super) const SWEEPS: &[(&str, Sweep)] = &[
     // What a run nobody watched put on their schedule or moved, said once the
     // run is over and it is not night. See `told`.
     ("schedule.told", schedule_told),
+    // What each prompt that learns is owed: told when a day has gone by
+    // without a brief, and thought over once a night, beside the tick. See
+    // `learning`.
+    ("learning", learning),
     // Last: started beside the tick, so nothing waits on them.
     ("mail.passes", mail_passes),
 ];
+
+fn learning<'a>(service: &'a Arc<Service>, vault: &'a Arc<Vault>) -> BoxFuture<'a, ()> {
+    Box::pin(crate::learning::sweep(service, vault))
+}
 
 fn schedule_told<'a>(service: &'a Arc<Service>, vault: &'a Arc<Vault>) -> BoxFuture<'a, ()> {
     Box::pin(crate::told::sweep(service, vault))
@@ -364,6 +372,7 @@ mod tests {
                 "meetings.watch",
                 "meetings.brief",
                 "schedule.told",
+                "learning",
                 "mail.passes",
             ]
         );

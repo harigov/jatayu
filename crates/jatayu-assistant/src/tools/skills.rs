@@ -30,14 +30,17 @@
 use serde_json::{Value, json};
 
 use super::{
-    Args, Built, Domain, Hears, Keeps, Recoverable, Tool, ToolContext, done, empty_schema, schema,
-    text,
+    Args, Built, Caller, Domain, Hears, Keeps, Recoverable, Tool, ToolContext, done, empty_schema,
+    schema, text,
 };
+use jatayu_core::Vault;
 use jatayu_core::agent::{Skill, skill_library};
 use jatayu_core::error::{Error, Result};
 use jatayu_core::id::SkillId;
+use jatayu_core::learning::Learnable;
 use jatayu_core::proposal::{Payload, ProposalKind, ProposedRecord};
 use jatayu_core::timestamped::Timestamped;
+use jiff::civil::Date;
 
 pub(super) static TOOLS: &[Tool] = &[
     Tool {
@@ -160,10 +163,33 @@ fn run_read_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let name = args.str("name")?;
     let skills = ctx.vault.skills()?;
     let skill = find_skill(&skills, name)?;
+    let mut instructions = skill.instructions.clone();
+    // What was learned about them is for their own assistant, never an agent
+    // over MCP.
+    if skill.from_library.as_deref() == Some(PLANNING_SKILL)
+        && !matches!(ctx.caller, Some(Caller::Mcp { .. }))
+    {
+        for more in week_plan_notes(ctx.vault, ctx.today) {
+            instructions.push_str("\n\n");
+            instructions.push_str(&more);
+        }
+    }
     Ok(json!({
         "name": skill.name,
-        "instructions": skill.instructions,
+        "instructions": instructions,
     }))
+}
+
+/// The ready-made skill that says how a week is planned.
+const PLANNING_SKILL: &str = "planning";
+
+/// What the planning skill is handed with: what was learned about drafting a
+/// week's plan, and how the last weeks went against what was planned, counted.
+/// Nothing while there is neither.
+fn week_plan_notes(vault: &Vault, today: Date) -> impl Iterator<Item = String> {
+    let learned = crate::learned::sections(vault, &[Learnable::WeekPlan]);
+    let numbers = vault.plan_numbers(today).ok().and_then(|n| n.render());
+    learned.into_iter().chain(numbers)
 }
 
 /// Find an enabled skill by name, case- and whitespace-insensitive since a

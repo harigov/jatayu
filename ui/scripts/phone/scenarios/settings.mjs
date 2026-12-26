@@ -72,13 +72,13 @@ const PAGES = [
   ['web', 'Web search', ['Access', 'Site shortcuts']],
   ['ai', 'AI features', ['In the apps']],
   ['assistant', 'Assistant', ['Permissions', 'Initiative', 'Computer']],
-  ['memory', 'Memory'],
+  ['memory', 'Memory', ['What Jatayu has learned']],
   ['skills', 'Skills'],
   ['routines', 'Routines'],
   ['briefs', 'Briefs', ['Evening brief', 'Weekly brief', 'Daily podcast']],
   ['connections', 'Connections', ['Other AI tools', 'Browser']],
   ['sorting', 'Mail', ['Follow-ups & automatic', 'Screener', 'Older mail', 'Pictures']],
-  ['writing', 'Mail writing', ['Checks before sending', 'What Jatayu has learned']],
+  ['writing', 'Mail writing', ['Checks before sending']],
   ['feed', 'Feed', ['Recommended', 'Player', 'Clean-up']],
   ['money', 'Money'],
   ['screentime', 'Screen time', ['Limits', 'History']],
@@ -165,6 +165,17 @@ onPage('routines-new', 'Routines', async ({ page, settle }) => {
 })
 onPage('memory-add', 'Memory', async ({ page, settle }) => {
   await press(page.getByRole('button', { name: 'Add a memory' }))
+  await settle()
+})
+// Everything folded away, opened: what changed before, and what was struck out.
+onPage('memory-learned-open', 'Memory', async ({ page, settle }) => {
+  await openSub({ page, settle }, 'What Jatayu has learned')
+  for (const fold of await page.locator('details.set-advanced summary').all()) await press(fold)
+  await settle()
+})
+onPage('memory-learned-edit', 'Memory', async ({ page, settle }) => {
+  await openSub({ page, settle }, 'What Jatayu has learned')
+  await press(page.locator('.set-row.line .words').first())
   await settle()
 })
 onPage('skills-new', 'Skills', async ({ page, settle }) => {

@@ -330,6 +330,11 @@ record_kinds! {
     /// [`crate::sitting::SavedSession`].
     SavedSession => "saved_session", "saved session", None, None,
         Export::Part("sessions");
+    /// One thing a prompt learns from -- see
+    /// [`crate::learning::LearningCase`]. What it learned is one record a
+    /// prompt, keyed by the prompt, and so has no kind here.
+    LearningCase => "learning_case", "thing learned from", None, None,
+        Export::LeftOut("evidence a prompt learns from, kept for a year; a backup carries it and what was learned");
 }
 
 /// The identity of one record type: its kind, its id type, and how an id
@@ -429,6 +434,7 @@ record_descriptors! {
     crate::board::custom::CustomCard, CustomCard, crate::id::CustomCardId, aad::boards::custom_card_aad;
     crate::sitting::Sitting, Sitting, crate::id::SittingId, aad::sittings::sitting_aad;
     crate::sitting::SavedSession, SavedSession, crate::id::SavedSessionId, aad::sittings::saved_session_aad;
+    crate::learning::LearningCase, LearningCase, crate::id::LearningCaseId, aad::learning::learning_case_aad;
 }
 
 #[cfg(test)]
@@ -524,6 +530,7 @@ mod tests {
         check::<crate::board::custom::CustomCard>(id());
         check::<crate::sitting::Sitting>(id());
         check::<crate::sitting::SavedSession>(id());
+        check::<crate::learning::LearningCase>(id());
     }
 
     #[test]
@@ -537,6 +544,8 @@ mod tests {
                 assert_eq!(kind.aad_word(), "role");
             } else if kind == RecordKind::Sitting {
                 assert_eq!(kind.not_found_noun(), "session");
+            } else if kind == RecordKind::LearningCase {
+                assert_eq!(kind.not_found_noun(), "thing learned from");
             } else if matches!(
                 kind,
                 RecordKind::PracticeTopic

@@ -13,6 +13,7 @@ use jatayu_core::brief::{BriefBook, BriefTap};
 use jatayu_core::calendar::Event;
 use jatayu_core::crypto::{AeadCipher, Cipher, NullCipher, SecretKey};
 use jatayu_core::id::{AccountId, ItemId, MailMessageId, TemplateId, ThreadId, TranscriptId};
+use jatayu_core::learning::{Act, Learnable, Learned, LearningCase};
 use jatayu_core::mail::{Address, CategorySource, Mailbox, MailboxRole, Message, MessageFlags};
 use jatayu_core::measure::{Observation, ObservationQuery, ObservedValue, Origin, Projection};
 use jatayu_core::meeting::{
@@ -454,7 +455,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 17);
+        assert_eq!(v, 18);
     }
 }
 
@@ -808,6 +809,34 @@ fn a_version_16_database_steps_up_and_gains_sessions_done_step_by_step() {
     // Opening it again is not another step.
     let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
     assert_eq!(store.saved_sessions().unwrap(), [saved]);
+}
+
+#[test]
+fn a_version_17_database_steps_up_and_gains_what_prompts_learn() {
+    // A vault made by a build before them: every table but theirs.
+    let dir = tempfile::tempdir().unwrap();
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE learned_sections; DROP TABLE learning_cases;").unwrap();
+        db.pragma_update(None, "user_version", 17i64).unwrap();
+    }
+
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    let v =
+        raw(dir.path()).pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    let learned = Learned::new(Learnable::DayPlan);
+    let at = "2026-12-26T09:00:00Z".parse().unwrap();
+    let case = LearningCase::new(Learnable::DayPlan, Act::Moved, at);
+    store.put_learned(&learned).unwrap();
+    store.put_learning_case(&case).unwrap();
+    drop(store);
+
+    // Opening it again is not another step.
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    assert_eq!(store.learned(Learnable::DayPlan).unwrap(), Some(learned));
+    assert_eq!(store.learning_cases(Learnable::DayPlan, None).unwrap(), [case]);
 }
 
 #[test]

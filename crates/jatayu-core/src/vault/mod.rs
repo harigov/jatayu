@@ -47,6 +47,7 @@ mod journal;
 mod karma;
 mod keepintouch;
 mod keys;
+mod learning;
 mod library;
 mod lifecycle;
 mod listening;
@@ -363,6 +364,8 @@ struct EditLocks {
     practice: Mutex<()>,
     /// A session under way -- see `Vault::act_on_sitting`.
     sitting: Mutex<()>,
+    /// What a prompt has learned -- see `Vault::change_learned`.
+    learned: Mutex<()>,
 }
 
 impl Vault {

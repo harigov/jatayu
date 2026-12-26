@@ -13,10 +13,11 @@ use jatayu_core::calendar::{
     AccountCalendarSource, AccountSyncCursor, Calendar, Event, EventStatus,
 };
 use jatayu_core::id::{CalendarId, EventId, MailMessageId, PackId, ThreadId};
+use jatayu_core::learning::Learnable;
 use jatayu_core::llm::{DecisionApi, DecisionConfig, LLMConfig, LLMModelConfig, ModelSettings};
 use jatayu_core::mail::{
     Address, Body, Category, CategorySource, Draft, MailWriting, Mailbox, MailboxRole, Message,
-    MessageFlags, Origin, SortMark, VoiceLearning,
+    MessageFlags, Origin, SortMark,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
@@ -820,31 +821,24 @@ async fn too_much_to_say_is_refused() {
 
 // ---- what was learned from their replies -----------------------------------
 
+fn switch_learning_off(e: &Env) {
+    e.svc
+        .get()
+        .unwrap()
+        .change_learned(Learnable::MailReplies, |l| {
+            l.off = true;
+            Ok(())
+        })
+        .unwrap();
+}
+
 #[tokio::test]
-async fn what_was_learned_reaches_the_suggestions_until_learning_is_switched_off() {
+async fn saving_mail_writing_leaves_whether_replies_are_learned_from_alone() {
     let fake = fake_model(three_replies()).await;
     let e = env(&fake.endpoint);
-    let vault = e.svc.get().unwrap();
-    let learned = VoiceLearning { notes: "- Says yes in one line.".into(), ..Default::default() };
-    vault.save_voice_learning(&learned).unwrap();
 
-    suggest(&e).await;
-    let (system, user) = fake.prompt(0);
-    assert!(system.contains("What was learned from the replies they actually sent"), "{system}");
-    assert!(system.contains("---\n- Says yes in one line.\n---"), "{system}");
-    assert!(!user.contains("Says yes in one line"), "said once, where it carries: {user}");
-
-    // Edited in Settings: the next suggestion is written from the edit.
-    e.svc
-        .call(Ctx::local(), "save_voice_learning", json!({ "notes": "- Never says sorry." }))
-        .await
-        .unwrap();
-    let before = fake.asked();
-    suggest(&e).await;
-    assert!(fake.asked() > before, "saving it throws away what was written without it");
-    assert!(fake.prompt(before).0.contains("- Never says sorry."));
-
-    e.svc
+    let saved = e
+        .svc
         .call(
             Ctx::local(),
             "save_mail_writing",
@@ -852,11 +846,8 @@ async fn what_was_learned_reaches_the_suggestions_until_learning_is_switched_off
         )
         .await
         .unwrap();
-    let before = fake.asked();
-    suggest(&e).await;
-    let (system, _) = fake.prompt(before);
-    assert!(!system.contains("Never says sorry"), "switched off, it goes: {system}");
-    assert!(!system.contains("What was learned"), "{system}");
+
+    assert_eq!(saved["learn"], true, "switched on the learned page now, not here");
 }
 
 #[tokio::test]
@@ -901,7 +892,7 @@ async fn nothing_offered_is_kept_while_learning_is_off() {
     let fake = fake_model(three_replies()).await;
     let e = env(&fake.endpoint);
     let vault = e.svc.get().unwrap();
-    vault.save_mail_writing(&MailWriting { learn: false, ..Default::default() }).unwrap();
+    switch_learning_off(&e);
 
     suggest(&e).await;
 

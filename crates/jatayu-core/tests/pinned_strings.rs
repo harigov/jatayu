@@ -568,6 +568,29 @@ fn sitting_aad_labels_are_pinned() {
     );
 }
 
+// ---- prompts that learn ------------------------------------------------------
+
+#[test]
+fn learning_aad_labels_are_pinned() {
+    use jatayu_core::learning::{Learnable, learned_aad, learning_case_aad};
+    assert_eq!(learned_aad(Learnable::MailReplies), b"jatayu.learned.v1:mailReplies".to_vec());
+    assert_eq!(
+        learning_case_aad(id::<LearningCaseId>()),
+        b"jatayu.learning_case.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+}
+
+/// The clear column a prompt's rows are filed under, part of what its section
+/// is sealed under.
+#[test]
+fn the_prompts_that_learn_are_spelled_as_stored() {
+    use jatayu_core::learning::Learnable;
+    assert_eq!(
+        Learnable::ALL.map(Learnable::as_str),
+        ["meetingSteps", "mailReplies", "dayPlan", "weekPlan", "suggestions"]
+    );
+}
+
 // ---- every typed id's KIND word -------------------------------------------
 
 /// `typed_id!`'s `KIND` is a record kind's wire spelling, and is folded
@@ -589,6 +612,8 @@ fn every_typed_id_kind_is_pinned() {
     assert_eq!(CustomCardId::KIND, "custom_card");
     assert_eq!(SittingId::KIND, "sitting");
     assert_eq!(SavedSessionId::KIND, "saved_session");
+    assert_eq!(LessonId::KIND, "lesson");
+    assert_eq!(LearningCaseId::KIND, "learning_case");
     assert_eq!(RecordingId::KIND, "recording");
     assert_eq!(TranscriptId::KIND, "transcript");
     assert_eq!(VoiceprintId::KIND, "voiceprint");

@@ -167,6 +167,7 @@ fn every_block_is_named_as_the_page_names_it() {
         ),
         (Block::Proposals { heading: None, items: Vec::new() }, "proposals"),
         (Block::Voices { heading: None, voices: Vec::new() }, "voices"),
+        (Block::LeftOut { items: Vec::new(), added: None }, "leftOut"),
         (Block::Choices { prompt: None, choices: Vec::new() }, "choices"),
         (Block::Clock { since_ms: 1_700_000_000_000, label: None }, "clock"),
         (

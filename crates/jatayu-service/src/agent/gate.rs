@@ -980,9 +980,15 @@ impl ConfirmGate {
             // -- see `reads_back_saved_words`.
             let is_saved_words =
                 reads_back_saved_words(event.tool_name, event.raw_result.output().as_json());
+            // And so does what runs did: its lines were written from whatever
+            // those runs read. What was learned alone arms nothing.
+            let is_run_changes = event.tool_name == LIST_CHANGES
+                && event.raw_result.output().as_json().is_some_and(|json| {
+                    json.get("changes").and_then(Value::as_array).is_some_and(|c| !c.is_empty())
+                });
             // The line kept in the thread says so, since it is all the thread
             // keeps of the answer -- see `thread_heard_strangers`.
-            if is_saved_words {
+            if is_saved_words || is_run_changes {
                 summary = marked_as_saved_words(&summary);
             }
             if is_mail_read
@@ -993,6 +999,7 @@ impl ConfirmGate {
                 || is_helpers_read
                 || is_mail_retold
                 || is_saved_words
+                || is_run_changes
             {
                 self.mail_read_this_turn.store(true, Ordering::Release);
             }
@@ -1820,6 +1827,7 @@ impl ConfirmGate {
             UPDATE_TASK => "A change to a task",
             ACCEPT_PROPOSAL => "A suggestion, accepted for you",
             REMEMBER_PRONUNCIATION => "How every voice says a word, from now on",
+            SAVE_MY_LINE => "A line of yours, followed from now on",
             "restore_deleted" => "Something you deleted, put back",
             "set_priority" | "add_pause" => "What matters to you, read at the start of every chat",
             "set_growth_focus" | "set_week_theme" => {
@@ -1896,6 +1904,20 @@ impl ConfirmGate {
                 // id says nothing to a person.
                 for ended in self.requests_ending(arguments) {
                     out.push(reveal_hidden(&ended));
+                }
+            }
+            SAVE_MY_LINE => {
+                let prompt = arguments
+                    .get("prompt")
+                    .and_then(Value::as_str)
+                    .and_then(jatayu_core::learning::Learnable::parse);
+                let text = arguments.get("text").and_then(Value::as_str);
+                match (prompt, text) {
+                    (Some(prompt), Some(text)) => {
+                        out.push(format!("{}: {}", prompt.spec().name, reveal_hidden(text.trim())));
+                    }
+                    // One that will be refused when it runs: as it was given.
+                    _ => out.extend(write.call(arguments)),
                 }
             }
             ACCEPT_PROPOSAL => {

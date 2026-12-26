@@ -732,6 +732,17 @@ pub(super) fn build(
     if !is_dream && !meta.unattended {
         offered.push(pronunciation_tool(vault.clone(), meta.service.pronunciations()));
     }
+    // What Jatayu changed on its own, undoing it, and a line of theirs for a
+    // prompt that learns: only in a chat somebody is having, on the same terms
+    // as the notices.
+    if notices_offered(meta) {
+        offered.extend(learning_tools(LearningHere {
+            service: meta.service.clone(),
+            vault: vault.clone(),
+            conversation: meta.conversation,
+            withheld: meta.withheld.clone(),
+        }));
+    }
     // A thread summarised as the Mail app summarises it, wherever mail is
     // offered -- not in a dream, which reads the vault rather than a model's
     // account of it.

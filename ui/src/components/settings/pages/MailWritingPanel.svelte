@@ -1,34 +1,29 @@
 <script lang="ts">
   // Settings → Mail writing: what the person has to say about how the model
-  // writes mail for them, whether it may read their calendar and their notes
-  // to do it, and what it has learned from the replies they sent -- shown, so it can be put
-  // right or forgotten, rather than kept somewhere they cannot see.
+  // writes mail for them, and whether it may read their calendar and their
+  // notes to do it. What it has learned from the replies they sent is on
+  // Memory's page of what Jatayu learned, one line away.
   //
   // Under Mail and for the same reason: it is about the mail, and it
   // is the models that read it. Also here, what every message is checked for
   // when Send is pressed -- answered in `MailCompose.svelte`. The signature is
   // not here, because that is one per account and belongs with the account.
-  // See `jatayu_core::mail::writing` and `jatayu_core::mail::learning`.
+  // See `jatayu_core::mail::writing`.
   //
-  // Three tabs, because one column of all of it was taller than the window
-  // and put the Save in the middle of the scroll, with the learned notes --
-  // saved by their own buttons -- under it. What you say, the calendar and the
-  // notes; the checks; and learning, whose switch is part of the draft and whose
-  // notes are not. The draft is this component's, so one Save at the foot of
-  // any tab saves what was changed on all three.
+  // Two tabs, because one column of all of it was taller than the window and
+  // put the Save in the middle of the scroll. What you say, the calendar and
+  // the notes; and the checks. The draft is this component's, so one Save at
+  // the foot of either tab saves what was changed on both.
 
   import { onDestroy } from 'svelte'
   import { accounts } from '../../../lib/accounts/accounts.svelte'
   import { api } from '../../../lib/api'
   import { isLoopback } from '../../../lib/assistant/agent'
-  import { errorMessage, handle, isLocked } from '../../../lib/errors'
-  import { relativeTime } from '../../../lib/format'
+  import { errorMessage } from '../../../lib/errors'
   import { models } from '../../../lib/models/models.svelte'
-  import { notify } from '../../../lib/ui/notify.svelte'
   import { settingsParts } from '../../../lib/settings/settings-map'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
-  import type { MailWriting, VoiceLearningView } from '../../../lib/types'
-  import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
+  import type { MailWriting } from '../../../lib/types'
   import Icon from '../../ui/Icon.svelte'
   import Loading from '../../ui/Loading.svelte'
   import SubTabs from '../../ui/SubTabs.svelte'
@@ -39,8 +34,6 @@
 
   /** `MAX_INSTRUCTIONS_CHARS` in `crates/jatayu-core/src/mail/writing.rs`. */
   const MAX_INSTRUCTIONS = 4_000
-  /** `MAX_NOTES_CHARS` in `crates/jatayu-core/src/mail/learning.rs`. */
-  const MAX_NOTES = 2_000
   /** `MAX_SEND_CHECKS` in `crates/jatayu-core/src/mail/writing.rs`. */
   const MAX_CHECKS = 12
   /** `MAX_SEND_CHECK_CHARS`, the same file's. */
@@ -57,23 +50,17 @@
    *  the record leaves it out, as the backend reads one. */
   type EditingCheck = { text: string; on: boolean }
 
-  /** `MailWriting` as this pane edits it: `learn` and the checks always there
-   *  to bind to, `learn` on for a record saved before it existed, as the
-   *  backend reads one. */
-  type Editing = Omit<MailWriting, 'sendChecks'> & { learn: boolean; sendChecks: EditingCheck[] }
+  /** `MailWriting` as this pane edits it: the checks always there to bind to. */
+  type Editing = Omit<MailWriting, 'sendChecks'> & { sendChecks: EditingCheck[] }
 
   function editable(writing: MailWriting): Editing {
     return {
       ...writing,
-      learn: writing.learn !== false,
       sendChecks: (writing.sendChecks ?? []).map((c) => ({ text: c.text, on: c.on !== false })),
     }
   }
 
   let draft = $state<Editing | null>(null)
-  /** Whether learning is on as saved -- what the backend goes by, whatever
-   *  the box says before Save. */
-  let savedLearn = $state(true)
   let loadError = $state<string | null>(null)
   let notice = $state<string | null>(null)
   let problem = $state<string | null>(null)
@@ -98,7 +85,6 @@
     .mailWriting()
     .then((writing) => {
       draft = editable(writing)
-      savedLearn = draft.learn
       savedKey = JSON.stringify(draft)
     })
     .catch((e: unknown) => (loadError = errorMessage(e)))
@@ -112,77 +98,6 @@
     if (!set) return false
     return [set.small ?? set.medium, set.medium].every((m) => isLoopback(m.baseUrl))
   })
-
-  // ── What it has learned ──────────────────────────────────────────────
-
-  /** As last read or saved. */
-  let learned = $state<VoiceLearningView | null>(null)
-  let learnedError = $state<string | null>(null)
-  /** The notes as they stand in the box: edited, perhaps, and not saved. */
-  let notes = $state('')
-  /** Which of the block’s two things is under way. */
-  let busy = $state<'learn' | 'forget' | null>(null)
-  /** "Forget what it learned" is asking first. */
-  let forgetting = $state(false)
-
-  void api
-    .voiceLearning()
-    .then(show)
-    .catch((e: unknown) => (learnedError = errorMessage(e)))
-
-  function show(view: VoiceLearningView) {
-    learned = view
-    notes = view.notes
-  }
-
-  /** The box says something other than what is saved. */
-  const notesEdited = $derived(learned !== null && notes.trim() !== learned.notes.trim())
-  /** Learning is on in the box; what the notes may be edited under. */
-  const learnOn = $derived(draft?.learn !== false)
-  /** And as saved, which is what a pass asked for now is refused without. */
-  const canLearn = $derived(learnOn && savedLearn)
-
-  const learnedLine = $derived.by(() => {
-    if (!learned || !learned.notes.trim()) {
-      return 'Nothing yet. Jatayu learns after you send a few replies.'
-    }
-    const parts = [`Learned from ${learned.repliesRead.toLocaleString()} of your replies`]
-    if (learned.learnedAt) parts.push(relativeTime(learned.learnedAt))
-    if (learned.edited) parts.push('edited by you')
-    return parts.join(' · ')
-  })
-
-  /** A refusal said where it is seen wherever Settings is open, the lock
-   *  screen for a vault that locked meanwhile. */
-  async function fail(title: string, e: unknown) {
-    if (isLocked(e)) await handle(e)
-    else notify.error(title, { body: errorMessage(e) })
-  }
-
-  /** A pass now, on the medium model: several seconds, and refused, saying
-   *  why, when there is no reply it may read. */
-  async function learnNow() {
-    busy = 'learn'
-    try {
-      show(await api.learnFromReplies())
-    } catch (e) {
-      await fail('Couldn’t learn from your replies', e)
-    } finally {
-      busy = null
-    }
-  }
-
-  async function forget() {
-    forgetting = false
-    busy = 'forget'
-    try {
-      show(await api.saveVoiceLearning(''))
-    } catch (e) {
-      await fail('Couldn’t forget the notes', e)
-    } finally {
-      busy = null
-    }
-  }
 
   /** Nothing here reaches a model until an account has writing help on, and
    *  that is too surprising to leave someone to find out by waiting for it. */
@@ -229,11 +144,7 @@
     saving = true
     try {
       draft = editable(await api.saveMailWriting({ ...$state.snapshot(draft), sendChecks }))
-      savedLearn = draft.learn
       savedKey = JSON.stringify(draft)
-      // The notes go with the page’s Save. With learning off they are not
-      // editable, and are left as they are.
-      if (learnOn && notesEdited) show(await api.saveVoiceLearning(notes))
       notice = 'Saved.'
       if (noticeTimer) clearTimeout(noticeTimer)
       noticeTimer = setTimeout(() => {
@@ -303,6 +214,15 @@
         onchange={(on: boolean) => draft && (draft.useNotes = on)}
       />
     </SettingsSection>
+
+    <div class="set-card set-notice">
+      <LinkRow
+        label="What Jatayu has learned about your replies"
+        tab="memory"
+        part="learned"
+        section="Replies to mail"
+      />
+    </div>
   {:else if sub === 'checks'}
     <SettingsSection
       title="Checks before sending"
@@ -373,80 +293,9 @@
         {/if}
       </div>
     </SettingsSection>
-  {:else}
-    <SettingsSection title="Your replies">
-      <SwitchRow
-        label="Learn from the replies I send"
-        hint="Your replies go to your AI provider and become short notes on your style."
-        info="Now and then your replies, what they answered and any suggestions are read, only for accounts with writing help on. How you write takes priority."
-        checked={draft.learn}
-        onchange={(on: boolean) => draft && (draft.learn = on)}
-      />
-    </SettingsSection>
-
-    <SettingsSection title="What Jatayu has learned">
-      <div class="set-pad">
-        {#if learnedError}
-          <p class="set-problem" role="alert">
-            Can’t load the notes. {learnedError}
-          </p>
-        {:else if !learned}
-          <Loading />
-        {:else}
-          <textarea
-            class="field"
-            aria-label="What Jatayu has learned"
-            rows="7"
-            maxlength={MAX_NOTES}
-            placeholder="Nothing yet."
-            disabled={!learnOn || busy !== null}
-            bind:value={notes}
-          ></textarea>
-          <p class="set-after">{learnedLine}</p>
-          <div class="set-buttons set-after">
-            <button
-              class="btn btn-sm btn-outline"
-              disabled={!canLearn || notesEdited || busy !== null}
-              title={notesEdited ? 'Save or undo your changes to the notes first' : undefined}
-              aria-busy={busy === 'learn'}
-              onclick={() => void learnNow()}
-            >
-              {busy === 'learn' ? 'Learning…' : 'Learn now'}
-            </button>
-
-            <!-- Not held back with learning off: forgetting is what somebody
-                 switching it off may well want next. -->
-            {#if learned.notes.trim()}
-              <button
-                class="btn btn-sm btn-ghost-danger forget"
-                disabled={busy !== null}
-                onclick={() => (forgetting = true)}
-              >
-                {busy === 'forget' ? 'Forgetting…' : 'Forget what Jatayu learned'}
-              </button>
-            {/if}
-          </div>
-          {#if !learnOn}
-            <p class="set-after">Learning is off, so these notes stay as they are.</p>
-          {:else if !savedLearn}
-            <p class="set-after">Save to turn learning on first.</p>
-          {/if}
-        {/if}
-      </div>
-    </SettingsSection>
   {/if}
 
-  <SaveBar dirty={dirty || (learnOn && notesEdited)} {saving} {notice} {problem} onsave={save} />
-{/if}
-
-{#if forgetting}
-  <ConfirmDialog
-    title="Forget what Jatayu learned?"
-    detail="The notes are deleted and learning starts again from recent replies. How you write stays."
-    confirmLabel="Forget"
-    onconfirm={() => void forget()}
-    oncancel={() => (forgetting = false)}
-  />
+  <SaveBar {dirty} {saving} {notice} {problem} onsave={save} />
 {/if}
 
 <style>
@@ -460,9 +309,6 @@
   }
   .set-after {
     margin-top: var(--sp-2);
-  }
-  .forget {
-    margin-left: auto;
   }
   .suggestion {
     height: auto;

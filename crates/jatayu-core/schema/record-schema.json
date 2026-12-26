@@ -8406,6 +8406,1250 @@
     "title": "LabResult",
     "type": "object"
   },
+  "Learned": {
+    "$defs": {
+      "Change": {
+        "description": "What a pass did to a line.",
+        "oneOf": [
+          {
+            "enum": [
+              "new",
+              "dropped"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "reworded",
+            "description": "One line that now says something else.",
+            "type": "string"
+          },
+          {
+            "const": "merged",
+            "description": "Several made into one.",
+            "type": "string"
+          }
+        ]
+      },
+      "KeptDraft": {
+        "description": "The first draft of something the person agrees to later, kept because the\npage it was on is written over.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "entry": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry",
+          "text",
+          "at"
+        ],
+        "type": "object"
+      },
+      "Learnable": {
+        "description": "A prompt that learns. Its spelling is the clear column its rows are filed\nunder, and part of what they are sealed under, so it never changes.",
+        "oneOf": [
+          {
+            "const": "meetingSteps",
+            "description": "The person's own steps in a meeting's notes, made into tasks.",
+            "type": "string"
+          },
+          {
+            "const": "mailReplies",
+            "description": "Replies suggested to mail, and written ahead for it.",
+            "type": "string"
+          },
+          {
+            "const": "dayPlan",
+            "description": "When the day's sessions, focus time and tasks are put.",
+            "type": "string"
+          },
+          {
+            "const": "weekPlan",
+            "description": "The first draft of a week's plan.",
+            "type": "string"
+          },
+          {
+            "const": "suggestions",
+            "description": "What is suggested to them unasked, by the nightly review and the runs\nduring the day.",
+            "type": "string"
+          }
+        ]
+      },
+      "LeftOutNews": {
+        "description": "The first time a section left something out, for the brief to say what.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "meeting": {
+            "type": "string"
+          },
+          "note": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "toldAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "meeting",
+          "note",
+          "steps",
+          "at"
+        ],
+        "type": "object"
+      },
+      "Lesson": {
+        "description": "One line a model learned.",
+        "properties": {
+          "cases": {
+            "description": "What it was learned from.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The lines it was made out of, theirs and all before them, so that a\nline can be found again after it was reworded or merged.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "description": "The rule, as the prompt reads it.",
+            "type": "string"
+          },
+          "why": {
+            "default": "",
+            "description": "Why it is there, in one sentence said to the person.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "since"
+        ],
+        "type": "object"
+      },
+      "LessonChange": {
+        "description": "One real change to a section: something is said that was not, or no longer\nis. A line put in other words that mean the same is not one.",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Lesson"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The line it is now. `None` for one dropped."
+          },
+          "before": {
+            "description": "The lines it was before.",
+            "items": {
+              "$ref": "#/$defs/Lesson"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/$defs/Change"
+          },
+          "said": {
+            "description": "What will be different, in one sentence said to the person.",
+            "type": "string"
+          },
+          "undoneAt": {
+            "description": "When they undid it.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "why": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "said"
+        ],
+        "type": "object"
+      },
+      "OwnLine": {
+        "description": "A line the person wrote. It wins over what was learned.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "insteadOf": {
+            "description": "The learned line they rewrote, when it was one.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "at"
+        ],
+        "type": "object"
+      },
+      "Struck": {
+        "description": "A learned line the person took out. Never written again, in these words or\nin others.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/$defs/StruckBy"
+          },
+          "from": {
+            "description": "The lines it was made out of, as [`Lesson::from`]: they are what it\ntakes the place of when it is brought back.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "at",
+          "by"
+        ],
+        "type": "object"
+      },
+      "StruckBy": {
+        "description": "How a line came to be struck out.",
+        "oneOf": [
+          {
+            "const": "struck",
+            "description": "Struck out on the page.",
+            "type": "string"
+          },
+          {
+            "const": "undone",
+            "description": "New in a change they undid.",
+            "type": "string"
+          },
+          {
+            "const": "changed",
+            "description": "They wrote it their own way instead.",
+            "type": "string"
+          }
+        ]
+      },
+      "TakenOut": {
+        "description": "A merged line taken out because one of the lines in it was undone. The next\npass writes the rest of it again.",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "without": {
+            "description": "What must not come back.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "without"
+        ],
+        "type": "object"
+      },
+      "Version": {
+        "description": "A section as it has been in force.",
+        "properties": {
+          "before": {
+            "default": [],
+            "description": "The section right before it took effect.",
+            "items": {
+              "$ref": "#/$defs/Lesson"
+            },
+            "type": "array"
+          },
+          "changes": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/LessonChange"
+            },
+            "type": "array"
+          },
+          "lines": {
+            "description": "The section as it left it.",
+            "items": {
+              "$ref": "#/$defs/Lesson"
+            },
+            "type": "array"
+          },
+          "madeAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "number": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "same": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "toldAt": {
+            "description": "When the person was told, which is when it took effect.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "undoneAt": {
+            "description": "When they undid the whole of it.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "number",
+          "lines",
+          "madeAt",
+          "toldAt"
+        ],
+        "type": "object"
+      },
+      "Waiting": {
+        "description": "A rewrite nobody has been told of, so not in force.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/LessonChange"
+            },
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/$defs/Lesson"
+            },
+            "type": "array"
+          },
+          "madeAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "same": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "through": {
+            "description": "The newest case it was written from.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "madeAt",
+          "lines",
+          "changes"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Everything one prompt has learned: one sealed row a prompt.",
+    "properties": {
+      "drafts": {
+        "items": {
+          "$ref": "#/$defs/KeptDraft"
+        },
+        "type": "array"
+      },
+      "lastPass": {
+        "description": "When a pass last thought it over, whatever came of it.",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "leftOut": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/LeftOutNews"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "lines": {
+        "default": [],
+        "description": "The section in force.",
+        "items": {
+          "$ref": "#/$defs/Lesson"
+        },
+        "type": "array"
+      },
+      "off": {
+        "description": "Switched off: nothing is kept or learned, and what was learned is not\nused. The person's own lines still are.",
+        "type": "boolean"
+      },
+      "own": {
+        "default": [],
+        "description": "Theirs. Apart from the versions, so no rewrite or undo touches them.",
+        "items": {
+          "$ref": "#/$defs/OwnLine"
+        },
+        "type": "array"
+      },
+      "prompt": {
+        "$ref": "#/$defs/Learnable"
+      },
+      "readThrough": {
+        "description": "The newest record its cases were read out of, for a prompt whose cases\nare read from what the vault holds: the last reply sent, for mail.",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "struck": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/Struck"
+        },
+        "type": "array"
+      },
+      "takenOut": {
+        "items": {
+          "$ref": "#/$defs/TakenOut"
+        },
+        "type": "array"
+      },
+      "through": {
+        "description": "The newest case a pass is done with: one it changed nothing for, or\nwhose change is in force.",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "version": {
+        "default": 0,
+        "description": "The number of the version in force. 0: nothing learned yet.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "versions": {
+        "default": [],
+        "description": "The versions there have been, the newest last, for a year.",
+        "items": {
+          "$ref": "#/$defs/Version"
+        },
+        "type": "array"
+      },
+      "waiting": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Waiting"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "prompt"
+    ],
+    "title": "Learned",
+    "type": "object"
+  },
+  "LearnedView": {
+    "$defs": {
+      "ChangeView": {
+        "description": "One change, as it is told.",
+        "properties": {
+          "before": {
+            "description": "The lines it was.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LineView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The line it is now, for striking it out. `None` for one dropped."
+          },
+          "said": {
+            "description": "What will be different, and why.",
+            "type": "string"
+          },
+          "undoneAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "said",
+          "before"
+        ],
+        "type": "object"
+      },
+      "Counts": {
+        "description": "How many were kept, changed and turned down. Counted by code: a number is\ntold as a number, and is never a line of a section.",
+        "properties": {
+          "changed": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dismissed": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kept": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kept",
+          "changed",
+          "dismissed"
+        ],
+        "type": "object"
+      },
+      "Learnable": {
+        "description": "A prompt that learns. Its spelling is the clear column its rows are filed\nunder, and part of what they are sealed under, so it never changes.",
+        "oneOf": [
+          {
+            "const": "meetingSteps",
+            "description": "The person's own steps in a meeting's notes, made into tasks.",
+            "type": "string"
+          },
+          {
+            "const": "mailReplies",
+            "description": "Replies suggested to mail, and written ahead for it.",
+            "type": "string"
+          },
+          {
+            "const": "dayPlan",
+            "description": "When the day's sessions, focus time and tasks are put.",
+            "type": "string"
+          },
+          {
+            "const": "weekPlan",
+            "description": "The first draft of a week's plan.",
+            "type": "string"
+          },
+          {
+            "const": "suggestions",
+            "description": "What is suggested to them unasked, by the nightly review and the runs\nduring the day.",
+            "type": "string"
+          }
+        ]
+      },
+      "LineView": {
+        "description": "A learned line, with what it takes to say where it is from.",
+        "properties": {
+          "cases": {
+            "description": "How many things they did it was learned from.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "why",
+          "since",
+          "cases"
+        ],
+        "type": "object"
+      },
+      "OwnLine": {
+        "description": "A line the person wrote. It wins over what was learned.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "insteadOf": {
+            "description": "The learned line they rewrote, when it was one.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "at"
+        ],
+        "type": "object"
+      },
+      "Struck": {
+        "description": "A learned line the person took out. Never written again, in these words or\nin others.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "$ref": "#/$defs/StruckBy"
+          },
+          "from": {
+            "description": "The lines it was made out of, as [`Lesson::from`]: they are what it\ntakes the place of when it is brought back.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "at",
+          "by"
+        ],
+        "type": "object"
+      },
+      "StruckBy": {
+        "description": "How a line came to be struck out.",
+        "oneOf": [
+          {
+            "const": "struck",
+            "description": "Struck out on the page.",
+            "type": "string"
+          },
+          {
+            "const": "undone",
+            "description": "New in a change they undid.",
+            "type": "string"
+          },
+          {
+            "const": "changed",
+            "description": "They wrote it their own way instead.",
+            "type": "string"
+          }
+        ]
+      },
+      "VersionView": {
+        "description": "An earlier change to the section, as it was told.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/ChangeView"
+            },
+            "type": "array"
+          },
+          "number": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "same": {
+            "description": "Lines only put in other words.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "toldAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "undoneAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "number",
+          "toldAt",
+          "changes",
+          "same"
+        ],
+        "type": "object"
+      },
+      "WaitingView": {
+        "description": "What a pass wrote and nobody has been told of yet.",
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/$defs/ChangeView"
+            },
+            "type": "array"
+          },
+          "madeAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "madeAt",
+          "changes"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One prompt that learns, on the page.",
+    "properties": {
+      "about": {
+        "type": "string"
+      },
+      "cannot": {
+        "description": "Why nothing is being learned, when it is switched on and cannot.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "counts": {
+        "$ref": "#/$defs/Counts",
+        "description": "What became of what was made in the last [`COUNTED_DAYS`]."
+      },
+      "lastPass": {
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "lines": {
+        "items": {
+          "$ref": "#/$defs/LineView"
+        },
+        "type": "array"
+      },
+      "name": {
+        "type": "string"
+      },
+      "on": {
+        "type": "boolean"
+      },
+      "own": {
+        "items": {
+          "$ref": "#/$defs/OwnLine"
+        },
+        "type": "array"
+      },
+      "prompt": {
+        "$ref": "#/$defs/Learnable"
+      },
+      "struck": {
+        "description": "The latest first.",
+        "items": {
+          "$ref": "#/$defs/Struck"
+        },
+        "type": "array"
+      },
+      "versions": {
+        "description": "The latest first.",
+        "items": {
+          "$ref": "#/$defs/VersionView"
+        },
+        "type": "array"
+      },
+      "waiting": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/WaitingView"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "prompt",
+      "name",
+      "about",
+      "on",
+      "lines",
+      "own",
+      "struck",
+      "versions",
+      "counts"
+    ],
+    "title": "LearnedView",
+    "type": "object"
+  },
+  "LearningCase": {
+    "$defs": {
+      "Act": {
+        "description": "What the person did with it. Always the person's own doing: a suggestion\nthat ran out of time, or that could no longer be made, is not a case.",
+        "oneOf": [
+          {
+            "const": "kept",
+            "description": "Kept as it was made.",
+            "type": "string"
+          },
+          {
+            "const": "changed",
+            "description": "Kept, once they had changed it.",
+            "type": "string"
+          },
+          {
+            "const": "dismissed",
+            "description": "Turned down.",
+            "type": "string"
+          },
+          {
+            "const": "putBack",
+            "description": "Put back as it was before Jatayu changed it.",
+            "type": "string"
+          },
+          {
+            "const": "moved",
+            "description": "Moved by hand to another time.",
+            "type": "string"
+          },
+          {
+            "const": "broughtBack",
+            "description": "Left out by a line of the section, and wanted after all.",
+            "type": "string"
+          },
+          {
+            "const": "wrote",
+            "description": "Theirs from the start: Jatayu made nothing.",
+            "type": "string"
+          }
+        ]
+      },
+      "CaseFacts": {
+        "description": "What code knows of a case, for judging when and to whom a line applies.\nNothing here is anybody's words.",
+        "properties": {
+          "circle": {
+            "description": "The circle they are in.",
+            "type": "string"
+          },
+          "contact": {
+            "description": "The card of who it was with. Told to a model as a number.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dated": {
+            "description": "Whether it was made with a date.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "group": {
+            "description": "Whether more than one other person was in it.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CaseKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minutes": {
+            "description": "How long it was planned for, in minutes.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "partOfDay": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PartOfDay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weekday": {
+            "description": "Monday is 1.",
+            "format": "int8",
+            "maximum": 127,
+            "minimum": -128,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "CaseKind": {
+        "description": "What kind of mail, step or suggestion a case is about, from this list and\nno other. The first model labels a case with one, which is how the second\ncan judge *when* a line applies without reading the mail: a word from a\nfixed list cannot carry an instruction.",
+        "enum": [
+          "accepting",
+          "declining",
+          "scheduling",
+          "thanking",
+          "followingUp",
+          "asking",
+          "answering",
+          "sending",
+          "reviewing",
+          "deciding",
+          "making",
+          "exercise",
+          "focus",
+          "errand",
+          "other"
+        ],
+        "type": "string"
+      },
+      "CaseSource": {
+        "description": "What a case came from. It is deleted with it.",
+        "oneOf": [
+          {
+            "description": "A meeting's note.",
+            "properties": {
+              "note": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "meeting",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "note"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The message they replied to, and the account it came to.",
+            "properties": {
+              "account": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "message": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "mail",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "account",
+              "message"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A plan's page in the journal of plans.",
+            "properties": {
+              "entry": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "plan",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "entry"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Learnable": {
+        "description": "A prompt that learns. Its spelling is the clear column its rows are filed\nunder, and part of what they are sealed under, so it never changes.",
+        "oneOf": [
+          {
+            "const": "meetingSteps",
+            "description": "The person's own steps in a meeting's notes, made into tasks.",
+            "type": "string"
+          },
+          {
+            "const": "mailReplies",
+            "description": "Replies suggested to mail, and written ahead for it.",
+            "type": "string"
+          },
+          {
+            "const": "dayPlan",
+            "description": "When the day's sessions, focus time and tasks are put.",
+            "type": "string"
+          },
+          {
+            "const": "weekPlan",
+            "description": "The first draft of a week's plan.",
+            "type": "string"
+          },
+          {
+            "const": "suggestions",
+            "description": "What is suggested to them unasked, by the nightly review and the runs\nduring the day.",
+            "type": "string"
+          }
+        ]
+      },
+      "PartOfDay": {
+        "description": "Which part of the day, from the hour something begins.",
+        "enum": [
+          "morning",
+          "afternoon",
+          "evening",
+          "night"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One thing Jatayu made and what the person did with it, or one they did\nalone.",
+    "properties": {
+      "act": {
+        "$ref": "#/$defs/Act"
+      },
+      "at": {
+        "description": "When they did it.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "became": {
+        "description": "What it became, or what they wrote. Empty when it was turned down, or\nkept as it was.",
+        "type": "string"
+      },
+      "facts": {
+        "$ref": "#/$defs/CaseFacts",
+        "default": {}
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "line": {
+        "description": "The line that left it out, for [`Act::BroughtBack`].",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "made": {
+        "description": "What Jatayu made. Empty when it made nothing. Written from other\npeople's words as a rule, so it is fenced wherever a model reads it.",
+        "type": "string"
+      },
+      "prompt": {
+        "$ref": "#/$defs/Learnable"
+      },
+      "source": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/CaseSource"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "version": {
+        "default": 0,
+        "description": "The version of the section it was made under. 0: before there was one.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "why": {
+        "description": "Why, if they said.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "prompt",
+      "at",
+      "act"
+    ],
+    "title": "LearningCase",
+    "type": "object"
+  },
+  "LeftOutStep": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A next step left in the notes instead of being suggested as a task. See\n[`Recording::left_out`].",
+    "properties": {
+      "at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "due": {
+        "format": "date",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "description": "Which of the recording's it is, from 1.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "line": {
+        "description": "The line that left it out.",
+        "format": "uuid",
+        "type": "string"
+      },
+      "lineText": {
+        "description": "That line's words then.",
+        "type": "string"
+      },
+      "made": {
+        "description": "The task they made of it.",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "title": {
+        "description": "The task it makes, when they press the button: worded as the others.",
+        "type": "string"
+      },
+      "words": {
+        "description": "The step as the notes put it.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "words",
+      "title",
+      "line",
+      "lineText",
+      "at"
+    ],
+    "title": "LeftOutStep",
+    "type": "object"
+  },
   "LogEntry": {
     "$defs": {
       "LogEvent": {
@@ -15044,6 +16288,24 @@
               "type"
             ],
             "type": "object"
+          },
+          {
+            "description": "A meeting's notes: one of the person's own next steps in them.",
+            "properties": {
+              "noteId": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": {
+                "const": "meeting",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "noteId"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -16400,6 +17662,10 @@
         "default": "",
         "description": "One line from the model: why this is here.",
         "type": "string"
+      },
+      "words": {
+        "description": "The words it was made from, when what it suggests is worded otherwise:\na next step as the meeting's notes put it. What tells the same step\napart from another when the notes are written again.",
+        "type": "string"
       }
     },
     "required": [
@@ -16642,6 +17908,62 @@
           "title",
           "start",
           "end"
+        ],
+        "type": "object"
+      },
+      "LeftOutStep": {
+        "description": "A next step left in the notes instead of being suggested as a task. See\n[`Recording::left_out`].",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "due": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Which of the recording's it is, from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "line": {
+            "description": "The line that left it out.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "lineText": {
+            "description": "That line's words then.",
+            "type": "string"
+          },
+          "made": {
+            "description": "The task they made of it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The task it makes, when they press the button: worded as the others.",
+            "type": "string"
+          },
+          "words": {
+            "description": "The step as the notes put it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "words",
+          "title",
+          "line",
+          "lineText",
+          "at"
         ],
         "type": "object"
       },
@@ -16912,6 +18234,13 @@
       "id": {
         "format": "uuid",
         "type": "string"
+      },
+      "leftOut": {
+        "description": "The person's own steps in the notes that were not suggested as tasks,\nbecause of a line learned from what they did with earlier ones -- see\n[`crate::learning`]. They stay in the note, and are one press from\nbeing a task.",
+        "items": {
+          "$ref": "#/$defs/LeftOutStep"
+        },
+        "type": "array"
       },
       "linkChecked": {
         "description": "Whether the pipeline has already looked for the calendar meeting a\nrecording begun without one belongs to -- so a retry does not ask\nthe model twice. Never set on a recording begun with its meeting.",

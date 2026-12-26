@@ -34,6 +34,8 @@ A timer in the app bar shows it’s recording, with **Stop** and **Discard**. Di
 
 When the meeting is over and the call goes quiet, recording stops by itself. You can turn that off in Settings. Once the note is written, the audio is deleted. The transcript stays with the note.
 
+Once Jatayu has learned what you don’t keep, some next steps aren’t suggested as tasks. The note keeps every one, and lists these under **Left in the notes**, each with why and a **Make a task** button.
+
 ## Names and templates
 
 A voice Jatayu can’t place appears as “Unknown 1”. Choose **Who is this?** to name it, and rewrite the summary if you like. **Match voices to names** in [Settings → Meetings](settings:meetings) recognizes people next time. It is off by default, and voiceprints stay in your vault.

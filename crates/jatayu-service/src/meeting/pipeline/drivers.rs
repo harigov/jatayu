@@ -810,14 +810,14 @@ pub(crate) async fn summarise_and_write_from(
     // proposals: the desktop's panel offers each one there, to accept or
     // reject, and a notice sent first would have none to offer. Only for
     // [`PROPOSALS_WAIT`], though; see there.
-    let on = {
+    let (on, today) = {
         let zone = jiff::tz::TimeZone::get(&facts.tz).unwrap_or(jiff::tz::TimeZone::UTC);
         let at = recording.event.as_ref().map_or(began, |e| e.start);
-        at.to_zoned(zone).date()
+        (at.to_zoned(zone.clone()).date(), jiff::Timestamp::now().to_zoned(zone).date())
     };
     let others: Vec<String> = facts.invitees.iter().map(|i| i.name.clone()).collect();
     let mut proposing = std::pin::pin!(super::propose::from_note(
-        vault, note_id, &body, &meeting, &others, on, &tz, events
+        vault, id, note_id, &body, &meeting, &others, on, today, &tz, events
     ));
     let proposals = within(&mut proposing, PROPOSALS_WAIT).await;
     let late = proposals.is_none();

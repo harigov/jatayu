@@ -195,12 +195,14 @@ impl Vault {
             ));
         }
         let edited_given = edited.is_some();
+        let saved = edited.clone();
 
         match self.try_accept(&proposal.payload, edited, confirm, now) {
             Ok(saved_as) => {
                 proposal.close(Outcome::Accepted { at: now, saved_as, edited: edited_given }, now);
                 proposal.seen = true;
                 self.save_proposal(&proposal)?;
+                self.learn_from_answer(&proposal, saved.as_ref());
                 Ok(proposal)
             }
             Err(text) => {
@@ -255,6 +257,7 @@ impl Vault {
         proposal.close(Outcome::Declined { at: now, reason }, now);
         proposal.seen = true;
         self.save_proposal(&proposal)?;
+        self.learn_from_answer(&proposal, None);
         Ok(proposal)
     }
 

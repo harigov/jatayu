@@ -135,6 +135,18 @@ export interface Proposal {
   state: Decision
 }
 
+/**
+ * A meeting's next step that was not suggested as a task. A press sends
+ * `make:{id}`.
+ */
+export interface LeftOutItem {
+  id: string
+  /** The step as the notes put it. */
+  words: string
+  /** Why it was left: the learned line's words. */
+  detail?: string
+}
+
 /** One person's part in a meeting. */
 export interface VoiceShare {
   name: string
@@ -223,6 +235,7 @@ export type PanelBlock =
   | { type: 'quote'; label?: string; text: string }
   | ({ type: 'list' } & PanelSection)
   | { type: 'proposals'; heading?: string; items: Proposal[] }
+  | { type: 'leftOut'; items: LeftOutItem[]; added?: string }
   | { type: 'voices'; heading?: string; voices: VoiceShare[] }
   | { type: 'choices'; prompt?: string; choices: PanelAction[] }
   | ({ type: 'input' } & PanelInput)

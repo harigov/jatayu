@@ -206,6 +206,7 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
     group: 'ai',
     sub: true,
     about: 'What Jatayu remembers about you. Edit or forget any of it.',
+    parts: [part('remembered', 'Memories'), part('learned', 'What Jatayu has learned')],
   },
   {
     id: 'skills',
@@ -264,11 +265,7 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
     group: 'apps',
     sub: true,
     about: 'Teach writing help how you write.',
-    parts: [
-      part('how', 'How you write'),
-      part('checks', 'Checks before sending'),
-      part('learned', 'What Jatayu has learned'),
-    ],
+    parts: [part('how', 'How you write'), part('checks', 'Checks before sending')],
   },
   {
     id: 'feed',
@@ -690,6 +687,13 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     'desktop',
   ),
   e('memory', null, null, 'What Jatayu remembers', 'facts forget topics'),
+  e(
+    'memory',
+    'learned',
+    null,
+    'What Jatayu has learned',
+    'learning lessons learn from my replies style meetings plans suggestions',
+  ),
   e('skills', null, null, 'Skills', 'instructions prompts'),
   e('routines', null, null, 'Routines', 'schedule automation cron recurring'),
   e('briefs', null, null, 'Morning, evening and weekly briefs', 'daily podcast summary'),
@@ -762,7 +766,6 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   e('writing', 'how', 'Your calendar', 'Calendar in mail', 'meeting times free busy reply'),
   e('writing', 'how', 'Your notes and tasks', 'Notes and tasks in mail', 'reply context private'),
   e('writing', 'checks', null, 'Checks before sending', 'attachment recipient'),
-  e('writing', 'learned', null, 'Learn from my replies', 'style notes'),
   e('feed', 'podcasts', null, 'Podcast downloads', 'episode transcribe ads'),
   e('feed', 'recommended', null, 'Recommended stories', 'rank criteria for me'),
   e('feed', 'player', null, 'Up Next and the player', 'skip back forward autoplay queue'),

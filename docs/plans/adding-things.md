@@ -99,6 +99,66 @@ A command of **this computer**, not of the vault, is a Tauri command in
 offered, in order. Read its diff: a tool in the wrong kind of turn is a
 security question, not a detail.
 
+## A prompt that learns
+
+A prompt that should get better from what the person does with its output
+does not learn on its own. It is a row in `LEARNABLES`, and the model writes a
+short learned section that goes into the prompt. The design is in
+[learned-prompts.md](learned-prompts.md). Its steps, in order:
+
+1. **A variant of `Learnable`** in `jatayu-core/src/learning/mod.rs`, and its
+   row in `LEARNABLES`: `name`, `about` (said to the person), `purpose`,
+   `never`, `evidence`, `length` and `needs` (`Needs::Assistant`, or
+   `Needs::MailWriting` for a mail account). The words are read by the model,
+   so they are written as carefully as a prompt, and may be tuned later. **The
+   spelling never changes after it ships**: the variant's `as_str()` name is
+   stored with its cases and sections, so renaming it orphans them.
+2. **Its evidence is kept once, in the vault call that does the thing**, not
+   in a sweep afterwards. Build a `LearningCase::new(prompt, act, at)` with
+   `.made(..)`, `.became(..)`, `.why(..)`, `.from(CaseSource::..)` and
+   `.facts(CaseFacts { .. })`, and pass it to `Vault::keep_case`. Set
+   `case.version` to `learned(prompt)?.version_at(when_it_was_made)`: the version
+   the section had when Jatayu made the thing, so that the counts say how that
+   version did. `keep_case` does nothing when learning is off for the prompt.
+3. **The section goes in the prompt after its fixed rules and outside the
+   fence**: `Vault::learned_section(prompt).render(labels)`. Lines Jatayu wrote
+   are its own words, not other people's, so they are not fenced. An empty
+   section renders `None`, and the prompt is then byte for byte what it was.
+4. **Code holds what no model can promise**, and already does it for every
+   prompt: each new or changed line names real cases of this prompt, and only
+   the person's own doing (`checks.rs`); no link, address, long number or
+   quoted paragraph is kept (`carries_content`); the line length is capped and
+   the spec's `length` caps the section; `needs` is checked when a case is
+   kept and again when it is read; other people's words are fenced and never
+   evidence, and a second model that has not seen the first one's reasons
+   judges every difference (`second.rs`, without the mail or the transcript);
+   a waiting version is told (`Learned::tell`) before it counts, and any of it
+   can be undone (`Learned::undo`). A gate for sending, deleting, sharing or
+   spending is code, and no line reaches it.
+5. **Counts are told as numbers from code**, never counted by a model. Use
+   `learning::counts`, or `learning::numbers` for a plan, and put the figures
+   beside the section.
+6. **Its passes** run in `jatayu-service/src/learning/`, started by one row in
+   `SWEEPS`. Say there what it does while the vault is locked: nothing, and it
+   catches up on unlock.
+7. **Tests**, in `jatayu-core/src/learning/tests.rs` and beside the prompt:
+   `every_prompt_declares_itself` (each variant has its row, and the name
+   round-trips); a case kept, with the version it was made under; an empty
+   section changes nothing, as `a_prompt_with_nothing_learned_carries_nothing`
+   holds; a learned line is followed, so that the request the prompt makes
+   carries it. A line that cites another prompt's case, or a source no longer
+   allowed, is refused.
+8. **Help and privacy**: the page for the feature says that it learns and how
+   to undo it (`ui/src/help/`, by the rule in *A page of help*). If its cases
+   leave the device, on a night or otherwise, its row goes in the table in
+   `ui/src/help/privacy.md`.
+
+**Not for this.** What can be counted is counted, and told as numbers: it is
+not learned. A fact about the person is a memory, in `Memory`, with its own
+rules. A setting they already have is a setting. And anything with no sign of
+what the person thought of it, such as a page they only looked at, has no
+evidence to learn from.
+
 ## Work in the background
 
 Nothing in the service starts a bare `tokio::spawn` loop.

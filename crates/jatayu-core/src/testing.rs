@@ -43,6 +43,8 @@ pub struct MemStore {
     sittings: Mutex<BTreeMap<crate::id::SittingId, crate::sitting::Sitting>>,
     saved_sessions: Mutex<BTreeMap<crate::id::SavedSessionId, crate::sitting::SavedSession>>,
     video_book: Mutex<crate::websearch::video_book::VideoBook>,
+    learned: Mutex<BTreeMap<crate::learning::Learnable, crate::learning::Learned>>,
+    learning_cases: Mutex<BTreeMap<crate::id::LearningCaseId, crate::learning::LearningCase>>,
 }
 
 impl MemStore {
@@ -195,6 +197,46 @@ impl JournalStore for MemStore {
             Some(_) => Ok(()),
             None => Err(Error::not_found("saved session", id)),
         }
+    }
+    fn learned(
+        &self,
+        prompt: crate::learning::Learnable,
+    ) -> Result<Option<crate::learning::Learned>> {
+        Ok(self.learned.lock().unwrap().get(&prompt).cloned())
+    }
+    fn put_learned(&self, learned: &crate::learning::Learned) -> Result<()> {
+        self.learned.lock().unwrap().insert(learned.prompt, learned.clone());
+        Ok(())
+    }
+    fn learning_cases(
+        &self,
+        prompt: crate::learning::Learnable,
+        since: Option<jiff::Timestamp>,
+    ) -> Result<Vec<crate::learning::LearningCase>> {
+        let mut all: Vec<_> = self
+            .learning_cases
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|c| c.prompt == prompt && since.is_none_or(|since| c.at >= since))
+            .cloned()
+            .collect();
+        all.sort_by_key(|c| (c.at, c.id.to_string()));
+        Ok(all)
+    }
+    fn put_learning_case(&self, case: &crate::learning::LearningCase) -> Result<()> {
+        self.learning_cases.lock().unwrap().insert(case.id, case.clone());
+        Ok(())
+    }
+    fn delete_learning_case(&self, id: crate::id::LearningCaseId) -> Result<()> {
+        self.learning_cases.lock().unwrap().remove(&id);
+        Ok(())
+    }
+    fn purge_learning_cases(&self, before: jiff::Timestamp) -> Result<u64> {
+        let mut cases = self.learning_cases.lock().unwrap();
+        let had = cases.len();
+        cases.retain(|_, c| c.at >= before);
+        Ok((had - cases.len()) as u64)
     }
     fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
         Ok(self.video_book.lock().unwrap().clone())
@@ -362,6 +404,31 @@ impl JournalStore for Handle {
     fn delete_saved_session(&self, id: crate::id::SavedSessionId) -> Result<()> {
         self.0.delete_saved_session(id)
     }
+    fn learned(
+        &self,
+        prompt: crate::learning::Learnable,
+    ) -> Result<Option<crate::learning::Learned>> {
+        self.0.learned(prompt)
+    }
+    fn put_learned(&self, learned: &crate::learning::Learned) -> Result<()> {
+        self.0.put_learned(learned)
+    }
+    fn learning_cases(
+        &self,
+        prompt: crate::learning::Learnable,
+        since: Option<jiff::Timestamp>,
+    ) -> Result<Vec<crate::learning::LearningCase>> {
+        self.0.learning_cases(prompt, since)
+    }
+    fn put_learning_case(&self, case: &crate::learning::LearningCase) -> Result<()> {
+        self.0.put_learning_case(case)
+    }
+    fn delete_learning_case(&self, id: crate::id::LearningCaseId) -> Result<()> {
+        self.0.delete_learning_case(id)
+    }
+    fn purge_learning_cases(&self, before: jiff::Timestamp) -> Result<u64> {
+        self.0.purge_learning_cases(before)
+    }
     fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
         self.0.video_book()
     }
@@ -402,6 +469,8 @@ impl StoreFactory for Arc<MemFactory> {
             sittings: Mutex::new(store.sittings.lock().unwrap().clone()),
             saved_sessions: Mutex::new(store.saved_sessions.lock().unwrap().clone()),
             video_book: Mutex::new(store.video_book.lock().unwrap().clone()),
+            learned: Mutex::new(store.learned.lock().unwrap().clone()),
+            learning_cases: Mutex::new(store.learning_cases.lock().unwrap().clone()),
         });
         g.insert(ctx.root, rebound.clone());
         Ok(Box::new(Handle(rebound, self.probe.clone())))

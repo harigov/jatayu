@@ -23,7 +23,7 @@
 //! | `timing`      | their calendar, whose clock a time is on, and what is wrong with one    |
 //! | `own_notes`   | the few of the person's notes and tasks a message is about             |
 //! | [`voice`]     | the person's own voice, gathered from the vault for a prompt           |
-//! | [`voicelearn`]| learning how the person replies, from the replies they sent            |
+//! | [`voicelearn`]| the replies the person sent, as evidence for what is learned          |
 //! | [`judge`]     | which model answers a decision question, shared by checks and follow-ups |
 //! | `address`     | showing an address to a model, and which addresses are the person's own |
 //! | `text`        | small text helpers the others share                                    |

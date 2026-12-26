@@ -118,6 +118,10 @@ pub fn bundle() -> Value {
         schema_of::<crate::sitting::SavedSession>("SavedSession"),
         schema_of::<crate::sitting::StampedAct>("StampedAct"),
         schema_of::<crate::sitting::SessionsOverview>("SessionsOverview"),
+        schema_of::<crate::learning::Learned>("Learned"),
+        schema_of::<crate::learning::LearningCase>("LearningCase"),
+        schema_of::<crate::learning::LearnedView>("LearnedView"),
+        schema_of::<crate::meeting::LeftOutStep>("LeftOutStep"),
         schema_of::<crate::practice::PracticeTopic>("PracticeTopic"),
         schema_of::<crate::practice::PracticeItem>("PracticeItem"),
     ];

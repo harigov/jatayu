@@ -200,6 +200,9 @@ impl Vault {
         })?;
         self.track_file_refs(RefOwner::new(RefKind::Entry, entry.id), entry.body.file_refs());
         self.wrote(RecordKind::Entry, entry.id);
+        if created && text.period == Period::Week {
+            self.keep_first_draft(entry.id, &entry.body.to_markdown(), entry.created_at);
+        }
         Ok((entry, created))
     }
 
@@ -237,19 +240,26 @@ impl Vault {
     /// changed since is refused as [`Error::Conflict`], because nobody has
     /// agreed to what it says now.
     pub fn agree_period_plan(&self, id: EntryId, today: Date, read: Timestamp) -> Result<Entry> {
-        self.change_plan_entry(id, Some(read), |_, _, plan| {
+        let entry = self.change_plan_entry(id, Some(read), |_, _, plan| {
             plan.agreed = Some(today);
             Ok(())
-        })
+        })?;
+        self.learn_from_agreed_plan(entry.id, &entry.body.to_markdown(), Timestamp::now());
+        Ok(entry)
     }
 
     /// Say what a page in the journal of plans is for, or how far it has got.
     pub fn mark_period_plan(&self, id: EntryId, mark: PlanMark) -> Result<Entry> {
         match mark {
-            PlanMark::Agreed(day) => self.change_plan_entry(id, None, |_, _, plan| {
-                plan.agreed = Some(day);
-                Ok(())
-            }),
+            PlanMark::Agreed(day) => {
+                let entry = self.change_plan_entry(id, None, |_, _, plan| {
+                    plan.agreed = Some(day);
+                    Ok(())
+                })?;
+                let agreed = entry.body.to_markdown();
+                self.learn_from_agreed_plan(entry.id, &agreed, Timestamp::now());
+                Ok(entry)
+            }
             PlanMark::Draft => self.change_plan_entry(id, None, |_, _, plan| {
                 plan.agreed = None;
                 plan.reviewed = None;

@@ -17,6 +17,7 @@
 use jiff::civil::Date;
 
 use super::people::Owner;
+use crate::task::Task;
 
 /// One thing somebody said they would do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +38,14 @@ pub enum ModelSay {
     Theirs,
     /// No answer worth trusting.
     Unsure,
+}
+
+/// The task a step becomes: what a suggestion made from a meeting's notes
+/// holds, and what pressing "Make a task" on one left in the notes makes.
+pub fn task_for(title: &str, due: Option<Date>) -> Task {
+    let mut task = Task::new(title);
+    task.due_date = due;
+    task
 }
 
 /// Below this, a probability is not a decision. The name rule answers instead.

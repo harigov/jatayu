@@ -48,6 +48,7 @@ import type {
   Speaker,
   SpeechConfig,
   LocalModelInfo,
+  LeftOutStep,
   Stage,
   Transcript,
   VoiceprintId,
@@ -57,7 +58,7 @@ import type { MeetingOfferAnswer, MeetingOfferPayload } from '../api'
 import { mockRaiseChange } from './mock-jobs'
 import { mockTemplate, mockTemplates } from './mock-templates'
 import { mockMeetingBrief, mockPrepareMeetingBrief } from './mock-meeting-brief'
-import { str, tasks, events } from './mock-db'
+import { str, tasks, events, seedTask } from './mock-db'
 
 // ── Small local helpers, independent of mock-db.ts's ────────────────────
 
@@ -637,6 +638,53 @@ function doneTranscript(): Transcript {
 }
 
 const transcripts = new Map<string, Transcript>([[DONE_NOTE_ID, doneTranscript()]])
+
+/** The finished meeting's steps that something learned kept from being
+ *  suggested, by note. */
+const leftOut = new Map<string, LeftOutStep[]>([
+  [
+    DONE_NOTE_ID,
+    [
+      {
+        id: 1,
+        words: 'Thank Sam for joining on short notice',
+        title: 'Thank Sam',
+        line: 'courtesies',
+        lineText: 'Leave a thank-you in the notes.',
+        at: minutesAgo(14),
+      },
+      {
+        id: 2,
+        words: 'Keep an eye on how the empty state reads',
+        title: 'Watch how the empty state reads',
+        line: 'watching',
+        lineText: 'Leave things to keep an eye on in the notes.',
+        at: minutesAgo(14),
+      },
+    ],
+  ],
+])
+
+function mockLeftOutSteps(noteId: string): LeftOutStep[] {
+  return structuredClone((leftOut.get(noteId) ?? []).filter((s) => !s.made))
+}
+
+function mockMakeLeftOutTask(noteId: string, id: number) {
+  const step = leftOut.get(noteId)?.find((s) => s.id === id && !s.made)
+  if (!step) throw new VaultError('not_found', 'That step isn’t there any more.')
+  const now = new Date().toISOString()
+  const task = seedTask({
+    title: step.title,
+    dueDate: step.due ?? undefined,
+    createdAt: now,
+    updatedAt: now,
+  })
+  tasks.push(task)
+  step.made = task.id
+  mockRaiseChange({ kind: 'task', op: 'created', id: task.id, origin: 'mock-meetings' })
+  mockRaiseChange({ kind: 'recording', op: 'updated', id: 'rec-done', origin: 'mock-meetings' })
+  return structuredClone(task)
+}
 
 let recordings: Recording[] = [
   {
@@ -1301,6 +1349,8 @@ export function mockTriggerSystemSilent(): void {
 }
 
 export const MOCK_MEETING_COMMANDS: ReadonlySet<string> = new Set([
+  'left_out_steps',
+  'make_left_out_task',
   'meeting_settings',
   'save_meeting_settings',
   'preview_meeting_template',
@@ -1376,6 +1426,12 @@ export async function mockMeetingCommands(
 
     case 'list_recordings':
       return mockListRecordings((args.query as RecordingQuery | undefined) ?? {})
+
+    case 'left_out_steps':
+      return mockLeftOutSteps(str(args.noteId))
+
+    case 'make_left_out_task':
+      return mockMakeLeftOutTask(str(args.noteId), Number(args.id))
 
     case 'get_recording':
       return mockGetRecording(str(args.id))

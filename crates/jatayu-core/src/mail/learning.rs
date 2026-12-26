@@ -1,26 +1,17 @@
-//! What writing help has learned from the replies the person actually sent.
+//! What writing help keeps about the replies it suggests: the ones offered,
+//! until the person's own reply can be read beside them, and the ones written
+//! ahead.
 //!
-//! The measured [`crate::mail::voice::VoiceProfile`] counts things -- how
-//! long, which greeting, which sign-off. It cannot see how somebody answers:
-//! that they say yes in one line, never apologise for a slow reply, turn a
-//! request for a call into a time, or that the suggestions offered to them
-//! keep being cut in half before they are sent. Those are what
-//! [`VoiceLearning::notes`] are: short rules a model writes now and then from
-//! their recent replies -- each beside the message it answered and, when
-//! there were any, the replies that were suggested for it -- and every
-//! drafting prompt carries, under what the person has said themselves in
-//! Settings → Mail writing, which wins.
-//!
-//! Learning runs in `jatayu_service::mail::voicelearn`, on the medium model,
-//! behind the same writing-help switch and acknowledgement as everything else
-//! that writes mail for them, and only while [`crate::mail::MailWriting::learn`]
-//! is on. The notes are shown in Settings → Mail writing, where they can be
-//! edited or forgotten.
+//! What is *learned* from those replies is not here any more. It is the mail
+//! prompt's section of [`crate::learning`], like every other prompt's, gathered
+//! as cases by `jatayu_service::mail::voicelearn`. The notes this record used
+//! to hold were carried over as that section's first version
+//! (`Vault::carry_over_voice_notes`), and their fields stay so that an older
+//! record still reads.
 //!
 //! Its own sealed row rather than a field of [`crate::mail::MailWriting`]:
 //! that one is the person's, saved whole from the settings pane, and a save
-//! made from a pane opened before a pass finished would put back the notes
-//! the pass had just replaced.
+//! made from a pane opened earlier would put back what had since been replaced.
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -28,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::id::{AccountId, MailMessageId, ThreadId};
 
-/// Longest [`VoiceLearning::notes`] may be. They go with every suggested
-/// reply, on the fastest model there is.
+/// Longest [`VoiceLearning::notes`] could be, when they went with every
+/// suggested reply.
 pub const MAX_NOTES_CHARS: usize = 2_000;
 /// How many [`OfferedReplies`] are kept waiting for the person's own reply.
 pub const MAX_OFFERED: usize = 40;
@@ -44,30 +35,29 @@ pub const MAX_READY: usize = 40;
 /// written from -- notes, tasks, a calendar -- moves on.
 pub const READY_DAYS: i64 = 3;
 
-/// The sealed singleton behind "What it has learned" in Settings → Mail
-/// writing.
+/// The sealed singleton of the replies offered and written ahead. Its other
+/// fields are the notes from before there was one place for what is learned:
+/// read once, to carry them over.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceLearning {
-    /// What was learned about how they reply, one rule a line. Empty until
-    /// the first pass, or after they asked for it to be forgotten.
+    /// What had been learned about how they reply, one rule a line. Emptied
+    /// once carried over.
     #[serde(default)]
     pub notes: String,
-    /// When the notes were last written, by a pass or by the person.
+    /// When the notes were last written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub learned_at: Option<Timestamp>,
-    /// How many of their replies the notes have been learned from, all told.
+    /// How many of their replies the notes were learned from.
     #[serde(default)]
     pub replies_read: u32,
-    /// The newest reply of theirs already learned from. The next pass reads
-    /// only replies sent after it. `None`: nothing yet, so the first pass
-    /// reads back a few weeks.
+    /// The newest reply of theirs the notes were learned from, carried over
+    /// as where to read on from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub learned_through: Option<Timestamp>,
-    /// The person edited the notes by hand since the last pass. The next pass
-    /// starts from their edit and keeps it unless their replies plainly say
-    /// otherwise.
+    /// The person had edited the notes by hand, so they were carried over as
+    /// lines of their own.
     #[serde(default)]
     pub edited: bool,
     /// Suggested replies offered recently, waiting for the person's own reply
@@ -123,7 +113,7 @@ pub struct ReadyReply {
 }
 
 impl VoiceLearning {
-    /// Notes the person typed: checked the way their instructions are.
+    /// The notes' length, checked the way their instructions are.
     pub fn validate(&self) -> Result<()> {
         if self.notes.chars().count() > MAX_NOTES_CHARS {
             return Err(Error::Invalid(format!(

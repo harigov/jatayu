@@ -271,24 +271,36 @@ impl Vault {
     pub fn save_task_by_owner(&self, task: &Task) -> Result<()> {
         self.writable()?;
         let mut task = task.clone();
+        let mut was = None;
         match self.with_tasks(|t| t.get_task(task.id)) {
-            Ok(stored) => apply_owner_pins(&mut task, &stored),
+            Ok(stored) => {
+                apply_owner_pins(&mut task, &stored);
+                was = Some(stored);
+            }
             Err(Error::NotFound { .. } | Error::Unsupported(_)) => {
                 task.pins = Pins::default();
             }
             Err(e) => return Err(e),
         }
-        self.save_task(&task)
+        self.save_task(&task)?;
+        if let Some(was) = was {
+            self.learn_from_moved_task(&was, &task, jiff::Timestamp::now());
+        }
+        Ok(())
     }
 
     /// [`Vault::save_task_by_owner`] for several tasks at once.
     pub fn save_tasks_by_owner(&self, tasks: &[Task]) -> Result<()> {
         self.writable()?;
         let mut adjusted = Vec::with_capacity(tasks.len());
+        let mut were = Vec::new();
         for task in tasks {
             let mut task = task.clone();
             match self.with_tasks(|t| t.get_task(task.id)) {
-                Ok(stored) => apply_owner_pins(&mut task, &stored),
+                Ok(stored) => {
+                    apply_owner_pins(&mut task, &stored);
+                    were.push((stored, adjusted.len()));
+                }
                 Err(Error::NotFound { .. } | Error::Unsupported(_)) => {
                     task.pins = Pins::default();
                 }
@@ -296,7 +308,12 @@ impl Vault {
             }
             adjusted.push(task);
         }
-        self.save_tasks(&adjusted)
+        self.save_tasks(&adjusted)?;
+        let now = jiff::Timestamp::now();
+        for (was, at) in were {
+            self.learn_from_moved_task(&was, &adjusted[at], now);
+        }
+        Ok(())
     }
 
     /// The person's save of a block: as [`Vault::save_block`], and a change
@@ -305,6 +322,7 @@ impl Vault {
     pub fn save_block_by_owner(&self, block: &TimeBlock) -> Result<()> {
         self.writable()?;
         let mut block = block.clone();
+        let mut was = None;
         match self.with_tasks(|t| t.get_block(block.id)) {
             Ok(stored) => {
                 let moved = block.start != stored.start
@@ -313,11 +331,16 @@ impl Vault {
                 // Not moved, and the pin stays as sent: that is how the owner
                 // unpins a block.
                 block.pinned = block.pinned || moved;
+                was = moved.then_some(stored);
             }
             Err(Error::NotFound { .. } | Error::Unsupported(_)) => block.pinned = false,
             Err(e) => return Err(e),
         }
-        self.save_block(&block)
+        self.save_block(&block)?;
+        if let Some(was) = was {
+            self.learn_from_moved_block(&was, &block, jiff::Timestamp::now());
+        }
+        Ok(())
     }
 
     /// Bring every block's [`BlockKind`] in line with the clock: a block

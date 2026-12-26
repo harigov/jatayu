@@ -127,6 +127,12 @@ export const meetingsApi = {
 
   listRecordings: (query: RecordingQuery = {}) => call('listRecordings', { query }),
 
+  /** A meeting note's next steps that were not suggested as tasks, and are
+   *  not tasks yet. */
+  leftOutSteps: (noteId: NoteId) => call('leftOutSteps', { noteId }),
+  /** Make one of them a task. Jatayu learns from it. */
+  makeLeftOutTask: (noteId: NoteId, id: number) => call('makeLeftOutTask', { noteId, id }),
+
   nameSpeaker: (opts: {
     noteId: NoteId
     speakerKey: number

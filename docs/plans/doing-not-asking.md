@@ -22,6 +22,12 @@ It still asks before anything that:
   memory, a skill, a routine, a task given to Jatayu to do;
 - changes what they decided: a goal's strategy, a pinned or time-sensitive item.
 
+**The exception is how Jatayu works.** A change to a prompt that learns from what
+the person does (see [learned-prompts.md](learned-prompts.md)) is not left to
+Jatayu's own time. The model writes the change, but it is told to the person before
+it takes effect, in the next brief, and it can be undone. A lesson is a change to
+what Jatayu does, and the person should hear of it first, however small it is.
+
 ## What changed
 
 - **A reminder is not a question.** Reading the calendar counts as reading other

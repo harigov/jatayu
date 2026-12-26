@@ -33,6 +33,7 @@ mod files;
 mod health;
 mod jobs;
 mod journal;
+mod learning;
 mod library;
 mod mail;
 mod meetings;
@@ -59,6 +60,7 @@ pub use calendars::run_calendar_suite;
 pub use files::run_files_suite;
 pub use health::run_health_suite;
 pub use jobs::run_job_suite;
+pub use learning::learning_round_trips;
 pub use library::run_library_suite;
 pub use mail::run_mail_suite;
 pub use meetings::run_meeting_suite;
@@ -128,6 +130,7 @@ pub fn run_all(store: &dyn JournalStore) {
     boards::custom_cards_round_trip(store);
     boards::video_book_round_trips(store);
     sittings::sittings_round_trip(store);
+    learning::learning_round_trips(store);
 
     // The task domain is optional. A backend that has one must implement all
     // of it, so this is run whenever `tasks()` answers, and skipped -- with a

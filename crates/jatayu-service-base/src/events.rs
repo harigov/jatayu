@@ -396,6 +396,9 @@ macro_rules! kinds {
                     // Never announced: nothing on screen lists writing help
                     // yet. See `domains::writing`'s command table.
                     RecordKind::WritingAssist => Err(()),
+            // Kept as things happen, and shown nowhere but as a count: what was
+            // learned from them says so itself, as `Learned`.
+            RecordKind::LearningCase => Err(()),
                 }
             }
         }
@@ -590,6 +593,12 @@ kinds! {
         /// `jatayu_service::agent::proactive`.
         // Not a record: the assistant's book is one sealed row.
         AssistantBook { scope: Agent },
+        /// What a prompt that learns has learned: its lines, the person's
+        /// own, what they struck out and its switch. See
+        /// `jatayu_core::learning`.
+        // No id and no `RecordKind`: one sealed row a prompt, named by the
+        // prompt.
+        Learned { scope: Agent },
         /// One of [`crate::supervisor::Supervisor`]'s long-lived keyed tasks --
         /// today nothing but the tests, since phase 0 registers no factories;
         /// later, one IMAP account's sync.
@@ -826,6 +835,7 @@ mod tests {
         Kind::Board,
         Kind::Settings,
         Kind::AssistantBook,
+        Kind::Learned,
         Kind::BackgroundTask,
         Kind::Trash,
         Kind::Notice,

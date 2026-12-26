@@ -6,6 +6,9 @@ import type {
   ConversationId,
   GrowthSettings,
   GrowthView,
+  Learnable,
+  LearnedView,
+  LessonId,
   MailAgentOriginKind,
   Memory,
   MemoryId,
@@ -20,6 +23,30 @@ import { call } from './transport'
 export const assistantApi = {
   /** Confirm an inferred memory, or strike it out as rejected. */
   setMemoryOrigin: (id: MemoryId, origin: MemoryOrigin) => call('setMemoryOrigin', { id, origin }),
+
+  // ── What Jatayu has learned ────────────────────────────────────────
+  //
+  // See docs/plans/learned-prompts.md. Everything that changes a prompt's
+  // section answers that prompt as it is now.
+
+  /** Every prompt that learns, in the order the page shows them. */
+  learned: (): Promise<LearnedView[]> => call('learned', {}),
+  switchLearning: (prompt: Learnable, on: boolean) => call('switchLearning', { prompt, on }),
+  /** A line of their own: a new one without an `id`, else that one changed. */
+  saveOwnLine: (prompt: Learnable, text: string, id?: LessonId) =>
+    call('saveOwnLine', { prompt, id, text }),
+  removeOwnLine: (prompt: Learnable, id: LessonId) => call('removeOwnLine', { prompt, id }),
+  /** A learned line put in their words, which makes it theirs. */
+  changeLesson: (prompt: Learnable, id: LessonId, text: string) =>
+    call('changeLesson', { prompt, id, text }),
+  strikeLesson: (prompt: Learnable, id: LessonId) => call('strikeLesson', { prompt, id }),
+  unstrikeLesson: (prompt: Learnable, id: LessonId) => call('unstrikeLesson', { prompt, id }),
+  /** An earlier change undone: the whole of it, or the one at `change`. */
+  undoLesson: (prompt: Learnable, version: number, change?: number) =>
+    call('undoLesson', { prompt, version, change }),
+  forgetLearned: (prompt: Learnable) => call('forgetLearned', { prompt }),
+  /** A pass now. Several seconds. */
+  learnNow: (prompt: Learnable) => call('learnNow', { prompt }),
 
   // ── The assistant ──────────────────────────────────────────────────
   //

@@ -385,6 +385,26 @@ async fn every_tool_the_service_builds_has_a_spec() {
     }
 }
 
+/// Undoing by asking, and saving a line of theirs, are for a chat somebody is
+/// having: never a run nobody watches.
+#[tokio::test]
+async fn an_unwatched_run_cannot_undo_or_save_a_line() {
+    let (vault, _dir) = equipped(true);
+    let settings = everything_on();
+    let ours = [LIST_CHANGES, UNDO_CHANGE, SAVE_MY_LINE];
+    for (name, turn) in kinds() {
+        let tools = offered(&vault, &settings, &turn).await;
+        let has = tools.iter().any(|t| ours.contains(&t.name.as_str()));
+        if turn.unattended || turn.job || turn.drafting.is_some() || turn.read_only {
+            assert!(!has, "{name}");
+        }
+    }
+    let chat = offered(&vault, &settings, &typed()).await;
+    for wanted in ours {
+        assert!(chat.iter().any(|t| t.name == wanted), "{wanted}");
+    }
+}
+
 #[tokio::test]
 async fn every_kind_of_turn_is_offered_what_was_written_down() {
     // A machine with a browser, whatever this one has.

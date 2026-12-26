@@ -241,6 +241,7 @@ fn made_by_label(ctx: &ToolContext<'_>, source: Option<ProposalSource>) -> Optio
         // `docs/plans/dreaming.md`'s Phase 5 -- rather than a run.
         ProposalSource::Conversation { .. } => Some("a conversation".into()),
         ProposalSource::KeepInTouch => Some("keeping in touch".into()),
+        ProposalSource::Meeting { .. } => Some("a meeting's notes".into()),
     }
 }
 

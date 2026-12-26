@@ -87,6 +87,7 @@ impl Vault {
         change.undone_at = Some(Timestamp::now());
         self.with_agent(|a| a.put_change(&change))?;
         self.wrote(RecordKind::Change, change.id);
+        self.learn_from_undo(&change, Timestamp::now());
         Ok(change)
     }
 
@@ -216,6 +217,7 @@ impl Vault {
         change.undone_at = Some(Timestamp::now());
         self.with_agent(|a| a.put_change(&change))?;
         self.wrote(RecordKind::Change, change.id);
+        self.learn_from_undo(&change, Timestamp::now());
         Ok(change)
     }
 

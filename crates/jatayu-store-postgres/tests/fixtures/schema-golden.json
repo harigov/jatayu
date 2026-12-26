@@ -2283,6 +2283,75 @@
           "CREATE UNIQUE INDEX kinds_pkey ON <schema>.kinds USING btree (id)"
         ]
       },
+      "learned_sections": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "prompt",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (prompt)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX learned_sections_pkey ON <schema>.learned_sections USING btree (prompt)"
+        ]
+      },
+      "learning_cases": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "prompt",
+            "nullable": "NO",
+            "ordinal_position": 2
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "at_us",
+            "nullable": "NO",
+            "ordinal_position": 3
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 4
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE INDEX idx_learning_cases_prompt ON <schema>.learning_cases USING btree (prompt, at_us)",
+          "CREATE UNIQUE INDEX learning_cases_pkey ON <schema>.learning_cases USING btree (id)"
+        ]
+      },
       "logs": {
         "columns": [
           {

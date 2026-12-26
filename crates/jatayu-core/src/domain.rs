@@ -326,6 +326,9 @@ impl TryFrom<RecordKind> for Domain {
             // No tools read writing help yet. The feedback pass that will is
             // why it is kept -- see `crate::writing`.
             RecordKind::WritingAssist => Err(()),
+            // No tools read what was learned: it is in the prompts, and on
+            // its own page.
+            RecordKind::LearningCase => Err(()),
         }
     }
 }

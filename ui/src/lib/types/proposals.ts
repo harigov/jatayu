@@ -1,5 +1,5 @@
 import type { Memory, Skill } from './assistant'
-import type { ConversationId, ItemId, ProposalId, RoutineRunId } from './ids'
+import type { ConversationId, ItemId, NoteId, ProposalId, RoutineRunId } from './ids'
 import type { Note } from './journal'
 import type { Item, LogEntry } from './library'
 import type { DraftId } from './mail'
@@ -77,6 +77,7 @@ export type ProposalSource =
   | { type: 'conversation'; conversationId: ConversationId }
   /** Keeping in touch's nightly pass. */
   | { type: 'keepInTouch' }
+  | { type: 'meeting'; noteId: NoteId }
 
 /** Why somebody said no. Optional, and one tap. */
 export type DeclineReason =
@@ -102,6 +103,8 @@ export interface Proposal {
   caption: string
   /** One line from the assistant: why this is here. */
   why: string
+  /** What the task it proposes was made from: a step as the notes put it. */
+  words?: string
   about?: ProposalAbout | null
   madeBy?: ProposalSource | null
   /** `YYYY-MM-DD`: the day this is drawn on, for a task or a block. */

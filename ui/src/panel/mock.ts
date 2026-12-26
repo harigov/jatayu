@@ -426,6 +426,16 @@ const SAMPLES: Record<string, () => Panel> = {
         ],
       },
       {
+        type: 'leftOut',
+        items: [
+          {
+            id: '1',
+            words: 'Thank Jake for the early numbers',
+            detail: 'You leave out courtesies',
+          },
+        ],
+      },
+      {
         type: 'voices',
         voices: [
           {
@@ -1329,6 +1339,17 @@ export function mockSource(search: string): PanelSource {
       if (!card) return
       if (action.startsWith('accept:') || action.startsWith('reject:')) return decide(card, action)
       if (action === 'acceptAll') return acceptAll(card)
+      if (action.startsWith('make:')) {
+        const made = action.slice('make:'.length)
+        return patch(id, (c) => ({
+          ...c,
+          blocks: c.blocks?.map((b) =>
+            b.type === 'leftOut'
+              ? { ...b, items: b.items.filter((i) => i.id !== made), added: 't-made' }
+              : b,
+          ),
+        }))
+      }
       if (hasCheck(card, action)) return patch(id, (c) => ticked(c, action))
       if (action === 'mute') return mute(card)
       if (action === 'undo') {

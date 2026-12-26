@@ -315,6 +315,8 @@ pub struct SchedulerMarks {
     /// until it has, so a vault just opened is looked at, and again once
     /// another run ends.
     pub(crate) told: std::sync::atomic::AtomicBool,
+    /// What `crate::learning` remembers between ticks.
+    pub(crate) learning: crate::learning::Marks,
     /// Set once `wide_look_at` has been given its "never" value, so the
     /// derived `Default` (which would say 0, a look at the epoch) is not
     /// mistaken for a recent look.
@@ -393,6 +395,7 @@ impl SchedulerMarks {
         *self.last_change_purge.lock().unwrap() = None;
         *self.last_daily_pass.lock().unwrap() = None;
         self.told.store(false, Ordering::Relaxed);
+        self.learning.reset();
     }
 
     /// Whether the daily pass has yet to run on the owner's day `today`.

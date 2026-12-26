@@ -61,6 +61,8 @@ When you connect an account, Jatayu asks **Let Jatayu work with your mail?** Wit
 
 With a Fast model set up, suggested replies are written as mail arrives, so they’re there when you open the conversation. Choose whether they use your calendar, and your notes and tasks, in [Settings → Mail writing](settings:writing).
 
+Suggested replies learn how you write from the replies you send. To see, change or stop that, open [Settings → Memory](settings:memory) and choose **What Jatayu has learned**.
+
 Jatayu never sends a reply on its own; you press **Send**. Change these in [Settings → AI features](settings:ai) and [Settings → Mail writing](settings:writing). See [what leaves your computer](help:privacy#what-leaves-your-computer).
 
 ## Questions

@@ -97,12 +97,9 @@ pub(crate) struct MailRuntime {
     follow_up_tallies: Mutex<HashMap<AccountId, crate::mail::followup::Tally>>,
     /// Held across every read-change-write of the learned voice
     /// (`jatayu_core::mail::VoiceLearning`): `suggest_replies` adds what it
-    /// offered while a learning pass may be replacing the notes, and neither
-    /// may put back a copy read before the other wrote.
+    /// offered while replies are being written ahead, and neither may put back
+    /// a copy read before the other wrote.
     voice_learning: Mutex<()>,
-    /// When the unattended learning pass last looked for replies to learn
-    /// from -- see `crate::mail::voicelearn`'s `LOOK_AGAIN`.
-    voice_learn_looked: Mutex<Option<Timestamp>>,
     /// When the tidy pass last looked at each account -- see
     /// `crate::mail::tidy`'s hourly cadence.
     tidy_looks: Mutex<HashMap<AccountId, Timestamp>>,
@@ -232,7 +229,6 @@ impl MailRuntime {
             follow_up_skips: Mutex::new(HashMap::new()),
             follow_up_tallies: Mutex::new(HashMap::new()),
             voice_learning: Mutex::new(()),
-            voice_learn_looked: Mutex::new(None),
             tidy_looks: Mutex::new(HashMap::new()),
             summary_cache: Mutex::new(HashMap::new()),
             categorize_cursor: Mutex::new(HashMap::new()),
@@ -626,14 +622,6 @@ impl MailRuntime {
         self.follow_up_tallies.lock().unwrap().insert(account, tally);
     }
 
-    pub(crate) fn voice_learn_looked(&self) -> Option<Timestamp> {
-        *self.voice_learn_looked.lock().unwrap()
-    }
-
-    pub(crate) fn set_voice_learn_looked(&self, at: Option<Timestamp>) {
-        *self.voice_learn_looked.lock().unwrap() = at;
-    }
-
     pub(crate) fn tidy_looked(&self, account: AccountId) -> Option<Timestamp> {
         self.tidy_looks.lock().unwrap_or_else(|e| e.into_inner()).get(&account).copied()
     }
@@ -734,7 +722,6 @@ impl MailRuntime {
         self.replies_ahead.clear();
         self.reply_wanted.lock().unwrap().clear();
         *self.reply_question_failed.lock().unwrap() = None;
-        *self.voice_learn_looked.lock().unwrap() = None;
     }
 
     /// Called once, by [`Service::close`](crate::service::Service::close),

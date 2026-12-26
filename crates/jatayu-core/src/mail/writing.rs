@@ -59,10 +59,10 @@ pub struct MailWriting {
     /// `None` until somebody chooses, and then it is as [`Self::notes_for`] says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_notes: Option<bool>,
-    /// Whether writing help learns from the replies they send -- see
-    /// [`crate::mail::learning`]. On from the start: it reads the same sent
-    /// mail, on the same model, under the same switch, that the voice already
-    /// reads for every suggestion.
+    /// Whether writing help learned from the replies they send, before that
+    /// was switched with the rest of what is learned
+    /// ([`crate::learning::Learned::off`]). Read once, when that was carried
+    /// over (`Vault::carry_over_voice_notes`), and otherwise kept as stored.
     #[serde(default = "yes")]
     pub learn: bool,
     /// What every message is checked for when Send is pressed, by the

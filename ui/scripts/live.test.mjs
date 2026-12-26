@@ -138,6 +138,7 @@ const KINDS = [
   'customCard',
   'sitting',
   'savedSession',
+  'learned',
 ]
 
 for (const kind of KINDS) {

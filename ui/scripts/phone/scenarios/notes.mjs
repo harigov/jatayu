@@ -377,6 +377,22 @@ const scenarios = [
     },
   },
 
+  // A meeting's note, and the steps it says were left out of the suggestions.
+  {
+    name: 'meeting-left-in-notes',
+    run: async (ctx) => {
+      // In a narrow window the list is behind its button; and the row, not the
+      // meeting of the same name in the top bar.
+      const list = ctx.page.getByRole('button', { name: 'Show the sidebar' })
+      if (desktop() && (await list.isVisible())) await openDrawer(ctx)
+      const rows = ctx.page.locator('.side-row')
+      await press(rows.filter({ hasText: 'Design sync', visible: true }).first())
+      await ctx.settle(600)
+      await press(ctx.page.getByRole('button', { name: /Left in the notes/ }).first())
+      await ctx.settle()
+    },
+  },
+
   // What the assistant proposed: a note, drawn at the top of the list.
   {
     name: 'proposal',

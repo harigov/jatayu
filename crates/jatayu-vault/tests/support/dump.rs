@@ -21,6 +21,7 @@
 #![allow(dead_code)]
 
 use jatayu_core::files::{FileFilter, FileQuery, StatusFilter};
+use jatayu_core::learning::{Learnable, Learned};
 use jatayu_core::measure::Access;
 use jatayu_core::money::TxnQuery;
 use jatayu_core::news::{ConsumedQuery, ContentRef};
@@ -462,6 +463,15 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
     rows.push(("notice_settings", "singleton".into(), value(&vault.notice_settings().unwrap())));
     rows.push(("notice_log", "singleton".into(), value(&vault.notice_log().unwrap())));
     rows.push(("video_book", "singleton".into(), value(&vault.video_book().unwrap())));
+    for prompt in Learnable::ALL {
+        let learned = vault.learned(prompt).unwrap();
+        if learned != Learned::new(prompt) {
+            rows.push(("learned", prompt.as_str().into(), value(&learned)));
+        }
+        for case in vault.learning_cases(prompt, None).unwrap() {
+            rows.push(("learning_case", case.id.to_string(), value(&case)));
+        }
+    }
     if let Some(progress) = vault.setup_progress().unwrap() {
         rows.push(("setup_progress", "singleton".into(), value(&progress)));
     }

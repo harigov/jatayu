@@ -3199,6 +3199,111 @@
           }
         }
       },
+      "learned_sections": {
+        "checks": [],
+        "columns": [
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "prompt",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "data",
+            "notnull": 1,
+            "pk": 0,
+            "type": "BLOB"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": {
+          "<pk:prompt>": {
+            "columns": [
+              {
+                "coll": "BINARY",
+                "column": "prompt",
+                "desc": 0
+              }
+            ],
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        }
+      },
+      "learning_cases": {
+        "checks": [],
+        "columns": [
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "prompt",
+            "notnull": 1,
+            "pk": 0,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "at_us",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "data",
+            "notnull": 1,
+            "pk": 0,
+            "type": "BLOB"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": {
+          "<pk:id>": {
+            "columns": [
+              {
+                "coll": "BINARY",
+                "column": "id",
+                "desc": 0
+              }
+            ],
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          },
+          "idx_learning_cases_prompt": {
+            "columns": [
+              {
+                "coll": "BINARY",
+                "column": "prompt",
+                "desc": 0
+              },
+              {
+                "coll": "BINARY",
+                "column": "at_us",
+                "desc": 0
+              }
+            ],
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          }
+        }
+      },
       "logs": {
         "checks": [],
         "columns": [
@@ -8234,5 +8339,5 @@
     "triggers": {},
     "views": {}
   },
-  "user_version": 17
+  "user_version": 18
 }

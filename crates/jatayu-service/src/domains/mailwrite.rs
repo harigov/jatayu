@@ -21,14 +21,13 @@
 use std::sync::Arc;
 
 use jatayu_core::id::{AccountId, DraftId, MailMessageId, ThreadId};
-use jatayu_core::mail::{Address, MailWriting, VoiceLearning};
+use jatayu_core::mail::{Address, MailWriting};
 use serde::{Deserialize, Serialize};
 
 use crate::command;
 use crate::ctx::Ctx;
 use crate::error::CommandResult;
 use crate::mail::check::DraftCheckReport;
-use crate::mail::voicelearn::VoiceLearningView;
 use crate::mail::write::{ImproveMode, ReplySuggestion, WrittenText};
 use crate::service::{Service, blocking};
 
@@ -154,6 +153,9 @@ pub struct SaveMailWriting {
     pub writing: MailWriting,
 }
 
+/// Saves the pane as they left it, all but `learn`: whether replies are learned
+/// from is switched on the What Jatayu has learned page now, the field is no
+/// longer read, and the stored value is left as it was.
 async fn save_mail_writing(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -163,74 +165,15 @@ async fn save_mail_writing(
     let saved = {
         let vault = vault.clone();
         blocking(move || {
-            vault.save_mail_writing(&args.writing)?;
+            let mut writing = args.writing;
+            writing.learn = vault.mail_writing()?.learn;
+            vault.save_mail_writing(&writing)?;
             Ok(vault.mail_writing()?)
         })
         .await?
     };
     crate::mail::ai::ready::forget_all(&svc, &vault).await;
     Ok(saved)
-}
-
-// ---- what was learned from their replies ----------------------------------
-
-async fn voice_learning(
-    svc: Arc<Service>,
-    _ctx: Ctx,
-    _args: Nothing,
-) -> CommandResult<VoiceLearningView> {
-    let vault = svc.require()?;
-    blocking(move || Ok(VoiceLearningView::from(&vault.voice_learning()?))).await
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SaveVoiceLearning {
-    /// The notes as the person left them. Empty forgets everything learned,
-    /// and the next pass starts again from their recent replies.
-    pub notes: String,
-}
-
-async fn save_voice_learning(
-    svc: Arc<Service>,
-    _ctx: Ctx,
-    args: SaveVoiceLearning,
-) -> CommandResult<VoiceLearningView> {
-    let vault = svc.require()?;
-    let (s, open) = (svc.clone(), vault.clone());
-    let saved = blocking(move || {
-        let _held = s.voice_learning_lock();
-        let mut learning = vault.voice_learning()?;
-        let notes = args.notes.trim().to_string();
-        if notes.is_empty() {
-            // Forgotten from now on, not rebuilt on the next tick from the
-            // same replies: the next pass learns only from what is sent after
-            // this, and only once there is enough of it.
-            learning = VoiceLearning {
-                offered: learning.offered,
-                learned_through: Some(s.now()),
-                ..VoiceLearning::default()
-            };
-        } else if notes != learning.notes {
-            learning.notes = notes;
-            learning.edited = true;
-            learning.learned_at = Some(s.now());
-        }
-        vault.save_voice_learning(&learning)?;
-        Ok(VoiceLearningView::from(&learning))
-    })
-    .await?;
-    crate::mail::ai::ready::forget_all(&svc, &open).await;
-    Ok(saved)
-}
-
-async fn learn_from_replies(
-    svc: Arc<Service>,
-    _ctx: Ctx,
-    _args: Nothing,
-) -> CommandResult<VoiceLearningView> {
-    let learning = crate::mail::voicelearn::learn_now(&svc).await?;
-    Ok(VoiceLearningView::from(&learning))
 }
 
 // ---- checks before sending ---------------------------------------------------
@@ -253,24 +196,6 @@ async fn check_draft(
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[
-    command! {
-        name: "voice_learning", scope: Mail, effect: Read,
-        args: Nothing, returns: "VoiceLearningView", signature: &[],
-        run: voice_learning,
-    },
-    command! {
-        name: "save_voice_learning", scope: Mail, effect: Write,
-        change: Settings / Updated,
-        args: SaveVoiceLearning, returns: "VoiceLearningView",
-        signature: &[("notes", "string", true)],
-        run: save_voice_learning,
-    },
-    command! {
-        name: "learn_from_replies", scope: Mail, effect: Write,
-        change: Settings / Updated,
-        args: Nothing, returns: "VoiceLearningView", signature: &[],
-        run: learn_from_replies,
-    },
     command! {
         name: "mail_writing", scope: Mail, effect: Read,
         args: Nothing, returns: "MailWriting", signature: &[],

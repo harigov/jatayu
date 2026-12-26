@@ -46,6 +46,7 @@
   import MailBlock from './blocks/MailBlock.svelte'
   import NoteBlock from './blocks/NoteBlock.svelte'
   import PeopleBlock from './blocks/PeopleBlock.svelte'
+  import LeftOutBlock from './blocks/LeftOutBlock.svelte'
   import ProposalsBlock from './blocks/ProposalsBlock.svelte'
   import QuoteBlock from './blocks/QuoteBlock.svelte'
   import TaskBlock from './blocks/TaskBlock.svelte'
@@ -500,6 +501,8 @@
               <ListBlock {block} {checkOf} {oncheck} marks={live} />
             {:else if block.type === 'proposals'}
               <ProposalsBlock {block} viewOf={proposalOf} {ondecide} />
+            {:else if block.type === 'leftOut'}
+              <LeftOutBlock {block} {locked} {onpress} />
             {:else if block.type === 'voices'}
               <VoicesBlock {block} />
             {/if}

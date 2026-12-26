@@ -3569,6 +3569,38 @@
     }
   },
   {
+    "id": "mailReplies",
+    "kind": "learned",
+    "record": {
+      "lines": [],
+      "own": [
+        {
+          "at": "2025-06-15T15:06:40Z",
+          "id": "00000000-0000-0000-0000-0000001cfde0",
+          "text": "Fixture line f4240."
+        }
+      ],
+      "prompt": "mailReplies",
+      "struck": [],
+      "version": 0,
+      "versions": []
+    }
+  },
+  {
+    "id": "00000000-0000-0000-0000-0000001cfde1",
+    "kind": "learning_case",
+    "record": {
+      "act": "moved",
+      "at": "2025-06-15T15:06:40Z",
+      "became": "Fixture block f4240, Monday 18:00 to 19:00",
+      "facts": {},
+      "id": "00000000-0000-0000-0000-0000001cfde1",
+      "made": "Fixture block f4240, Monday 07:00 to 08:00",
+      "prompt": "dayPlan",
+      "version": 0
+    }
+  },
+  {
     "id": "00000000-0000-0000-0000-00000000000c",
     "kind": "library_kind",
     "record": {
@@ -6371,6 +6403,7 @@
     "id": "2023-09-30T22:13:20Z-task",
     "kind": "proposal_trace",
     "record": {
+      "dismissed": false,
       "kind": "task",
       "madeAt": "2023-09-30T22:13:20Z"
     }

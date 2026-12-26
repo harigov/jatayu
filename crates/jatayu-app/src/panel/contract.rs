@@ -227,6 +227,15 @@ pub enum Block {
         heading: Option<String>,
         items: Vec<Proposal>,
     },
+    /// A meeting's next steps that were not suggested as tasks, folded to a
+    /// line. A press sends `make:{id}`; `openTask:{taskId}` opens the last
+    /// one made.
+    LeftOut {
+        items: Vec<LeftOut>,
+        /// The task just made from one of them, which the card says.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        added: Option<String>,
+    },
     /// Who spoke how much in a meeting, and how loud: a bar each.
     Voices {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -469,6 +478,18 @@ pub struct VoiceShare {
     /// How fast they spoke: "142 wpm".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pace: Option<String>,
+}
+
+/// One step in a [`Block::LeftOut`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOut {
+    pub id: String,
+    /// The step as the notes put it.
+    pub words: String,
+    /// Why it was left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// One thing to take or leave in a [`Block::Proposals`].

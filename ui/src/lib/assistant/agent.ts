@@ -759,6 +759,24 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
         detail: word,
       }
     }
+    // What Jatayu changed on its own, one of them taken back, and a line of
+    // theirs that a prompt which learns follows from now on.
+    case 'list_changes':
+      return {
+        text: running
+          ? 'Looking at what Jatayu changed'
+          : done
+            ? 'Looked at what Jatayu changed'
+            : 'Look at what Jatayu changed',
+        detail: null,
+      }
+    case 'undo_change':
+      return { text: running ? 'Undoing' : done ? 'Undid a change' : 'Undo a change', detail: null }
+    case 'save_my_line':
+      return {
+        text: running ? 'Saving your line' : done ? 'Saved your line' : 'Save your line',
+        detail: arg(args, 'text'),
+      }
     // The spoken conversation ends once the goodbye has been heard; the
     // thread stays.
     case 'end_voice_mode':

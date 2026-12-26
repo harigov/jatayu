@@ -12,11 +12,13 @@
 //! - [`desk`] -- what may be done with the computer, decided offline.
 //! - [`brief`] -- the digest a brief is written from, its prompt and answer.
 //! - [`dream`] -- the nightly reading of the vault.
+//! - [`learned`] -- what was learned about the person, as a prompt carries it.
 //! - [`period_numbers`] -- what happened in a period, counted.
 
 pub mod brief;
 pub mod desk;
 pub mod dream;
+pub mod learned;
 pub mod onscreen;
 pub mod period_numbers;
 pub mod prompt;

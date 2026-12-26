@@ -103,6 +103,8 @@
 //! | meal `at_us`, `created_us`, `updated_us` | that something was eaten at noon -- never what, how much, which meal it was or the photograph |
 //! | practice topic `created_us`, `updated_us` | how many things are being practised and when each was started -- never its name, its aim or its notes |
 //! | practice item `topic_id`, `kind`, `work`, `created_us`, `updated_us` | how many cards, cases, rounds of questions and chapters each topic holds, which a model still has to prepare, draw or mark, and when each was last changed (so roughly when somebody practised) -- never what is on one, what was answered, when it is due or how well it is known |
+//! | `learned_sections` (`prompt`) | which of the prompts that learn has something kept -- never a line of it |
+//! | `learning_cases` (`prompt`, `at_us`) | that somebody kept, changed or turned down something at eight, and for which prompt -- never what, what they made of it or why |
 //!
 //! Titles, bodies, tags, locations, attachments and file names are all
 //! sealed. Someone with the database learns *that* you journalled on 14 July
@@ -185,6 +187,7 @@ mod health;
 mod jobs;
 mod journals;
 mod karma;
+mod learning;
 mod library;
 pub mod mail;
 mod meetings;

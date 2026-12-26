@@ -57,16 +57,6 @@ export const mailApi = {
   /** Every unread badge the mail sidebar shows, in one call. */
   mailUnreadBadges: (targets: UnreadTarget[]) => call('mailUnreadBadges', { targets }),
 
-  // ── Mail writing: what writing help is told ──────────────────────────
-
-  /** What writing help has learned from the replies they sent. */
-  voiceLearning: () => call('voiceLearning', {}),
-  /** The notes as the person left them; empty forgets everything learned. */
-  saveVoiceLearning: (notes: string) => call('saveVoiceLearning', { notes }),
-  /** A learning pass now, on the medium model -- several seconds, and refused,
-   *  saying why, when there is nothing it may read. */
-  learnFromReplies: () => call('learnFromReplies', {}),
-
   // ── Follow-ups: the top of the Inbox ─────────────────────────────────
 
   /** Threads waiting on a reply, and threads to nudge: one account's, or

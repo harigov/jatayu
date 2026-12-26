@@ -516,19 +516,6 @@ export interface DraftCheckReport {
   model?: CheckModel | null
 }
 
-/** What writing help has learned from the replies they sent --
- *  `jatayu_service::mailvoicelearn::VoiceLearningView`. */
-export interface VoiceLearningView {
-  /** One rule a line. Empty until the first pass, or once forgotten. */
-  notes: string
-  /** When the notes were last written, by a pass or by them. */
-  learnedAt: string | null
-  /** How many of their replies it has learned from, all told. */
-  repliesRead: number
-  /** They edited the notes since the last pass. */
-  edited: boolean
-}
-
 /** An asked-for sort of older mail, while it runs. */
 export interface OlderSortView {
   accountId: AccountId

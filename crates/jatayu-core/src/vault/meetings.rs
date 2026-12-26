@@ -36,14 +36,16 @@ use super::Vault;
 use super::session::{Domain, Unlocked};
 use crate::error::{Error, Result};
 use crate::id::{NoteId, RecordingId, TranscriptId, VoiceprintId};
+use crate::learning::{Act, CaseSource, Learnable, LearningCase};
 use crate::measure::{Observation, Origin, Projection};
 use crate::meeting::parts::TranscriptPart;
 use crate::meeting::{
-    FAILED_SPOOL_DAYS, MeetingSettings, Recording, Stage, Transcript, Voiceprint, eloquence,
-    people, speaking,
+    FAILED_SPOOL_DAYS, LeftOutStep, MeetingSettings, Recording, Stage, Transcript, Voiceprint,
+    eloquence, people, speaking, steps,
 };
 use crate::record::RecordKind;
 use crate::store::meetings::{MeetingStore, RecordingQuery};
+use crate::task::Task;
 use crate::zone::system_tz;
 
 impl Vault {
@@ -124,6 +126,62 @@ impl Vault {
         self.with_meetings(|m| m.delete_recording(id))?;
         self.wrote(RecordKind::Recording, id);
         Ok(())
+    }
+
+    // ---- steps left in the notes --------------------------------------------
+
+    /// The steps of the meeting in note `note` that were left in the notes and
+    /// have no task yet, oldest first. Empty for a note that is not a
+    /// meeting's. See [`Recording::left_out`].
+    pub fn left_out_steps(&self, note: NoteId) -> Result<Vec<LeftOutStep>> {
+        if !self.supports_meetings() {
+            return Ok(Vec::new());
+        }
+        let mut left: Vec<LeftOutStep> = self
+            .recordings(&RecordingQuery::default())?
+            .into_iter()
+            .filter(|r| r.note_id == Some(note))
+            .flat_map(|r| r.left_out)
+            .filter(|s| s.made.is_none())
+            .collect();
+        // Numbered over the note as they are left out.
+        left.sort_by_key(|s| s.id);
+        Ok(left)
+    }
+
+    /// Make a task of step `id` left in note `note`, as they asked. It teaches
+    /// that the line which left it out went too far. Asked again, it answers
+    /// the task already made.
+    pub fn make_left_out_task(&self, note: NoteId, id: u32, now: Timestamp) -> Result<Task> {
+        self.writable()?;
+        let (mut recording, at) = self
+            .recordings(&RecordingQuery::default())?
+            .into_iter()
+            .filter(|r| r.note_id == Some(note))
+            .find_map(|r| r.left_out.iter().position(|s| s.id == id).map(|at| (r, at)))
+            .ok_or_else(|| Error::not_found("step", id))?;
+        let step = recording.left_out[at].clone();
+        if let Some(made) = step.made {
+            return self.task(made);
+        }
+        let mut task = steps::task_for(&step.title, step.due);
+        task.created_at = now;
+        task.updated_at = now;
+        self.save_task(&task)?;
+        recording.left_out[at].made = Some(task.id);
+        self.save_recording(&recording)?;
+
+        let mut case = LearningCase::new(Learnable::MeetingSteps, Act::BroughtBack, now)
+            .made(&step.words)
+            .became(&task.title)
+            .from(CaseSource::Meeting { note });
+        case.line = Some(step.line);
+        case.version = self.learned(Learnable::MeetingSteps).map_or(0, |l| l.version_at(step.at));
+        // The task is made whether or not there is anything to learn from it.
+        if let Err(e) = self.keep_case(case) {
+            tracing::debug!(error = %e, "could not keep the case of a step brought back");
+        }
+        self.task(task.id)
     }
 
     // ---- transcripts --------------------------------------------------------

@@ -41,7 +41,9 @@ pub mod vocab;
 pub mod words;
 
 use crate::calendar::Event;
-use crate::id::{CalendarId, NoteId, RecordingId, TemplateId, TranscriptId, VoiceprintId};
+use crate::id::{
+    CalendarId, LessonId, NoteId, RecordingId, TaskId, TemplateId, TranscriptId, VoiceprintId,
+};
 use crate::timestamped::Timestamped;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -313,7 +315,37 @@ pub struct Recording {
     /// edits in it, which a later write keeps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note_written_at: Option<Timestamp>,
+    /// The person's own steps in the notes that were not suggested as tasks,
+    /// because of a line learned from what they did with earlier ones -- see
+    /// [`crate::learning`]. They stay in the note, and are one press from
+    /// being a task.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<LeftOutStep>,
     pub updated_at: Timestamp,
+}
+
+/// A next step left in the notes instead of being suggested as a task. See
+/// [`Recording::left_out`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOutStep {
+    /// Which of the recording's it is, from 1.
+    pub id: u32,
+    /// The step as the notes put it.
+    pub words: String,
+    /// The task it makes, when they press the button: worded as the others.
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<jiff::civil::Date>,
+    /// The line that left it out.
+    pub line: LessonId,
+    /// That line's words then.
+    pub line_text: String,
+    pub at: Timestamp,
+    /// The task they made of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<TaskId>,
 }
 
 /// A line the person wrote down during a recording.
@@ -410,6 +442,7 @@ impl Recording {
             tz: String::new(),
             link_checked: false,
             note_written_at: None,
+            left_out: Vec::new(),
             updated_at: now,
         }
     }

@@ -34,6 +34,7 @@
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
+  import LeftInNotes from '../meetings/LeftInNotes.svelte'
   import TranscriptPanel from '../meetings/TranscriptPanel.svelte'
   import NoteProposalPreview from './NoteProposalPreview.svelte'
   import type {
@@ -569,6 +570,10 @@
             onwords={(n: number) => (words = n)}
             onstoring={(f: string | null) => (storing = f)}
           />
+
+          {#if note.origin === 'meeting'}
+            <LeftInNotes noteId={note.id} />
+          {/if}
 
           <TranscriptPanel noteId={note.id} onreplacebody={replaceBodyFromMarkdown} />
         </div>

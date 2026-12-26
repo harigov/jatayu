@@ -92,6 +92,7 @@ pub(crate) const FAMILIES: &[&[ServiceTool]] = &[
     super::own_tools::VOICE_SPECS,
     super::own_tools::BRIEF_SPECS,
     super::own_tools::DESK_SPECS,
+    super::own_tools::LEARNING_SPECS,
     crate::desk::tools::SPECS,
     crate::desk::screen_tools::SPECS,
     crate::tab::SPECS,

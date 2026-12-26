@@ -258,6 +258,7 @@ impl Vault {
             self.drop_file_refs(RefOwner::new(RefKind::Entry, id));
         }
         self.wrote(RecordKind::Entry, id);
+        self.forget_plan(id);
         Ok(())
     }
 }

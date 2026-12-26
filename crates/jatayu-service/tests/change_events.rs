@@ -163,15 +163,17 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use jatayu_assistant::tools::Effect;
+use jatayu_core::LessonId;
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::id::{
     AllergyId, BodyCheckinId, DoseId, FoodId, HealthEntryId, HealthSourceId, LabResultId,
-    MailMessageId, MailboxId, MealId, MedicationId, NewsSourceId, PackId, PracticeItemId, StoryId,
-    ThreadId, WorkoutId,
+    MailMessageId, MailboxId, MealId, MedicationId, NewsSourceId, NoteId, PackId, PracticeItemId,
+    StoryId, ThreadId, WorkoutId,
 };
+use jatayu_core::learning::{Change as LineChange, Learnable, Lesson, LessonChange, Rewrite};
 use jatayu_core::library::Kind;
 use jatayu_core::mail::{Address, CategorySource, Mailbox, MailboxRole, Message, MessageFlags};
-use jatayu_core::meeting::{MeetingSettings, Recording};
+use jatayu_core::meeting::{LeftOutStep, MeetingSettings, Recording, Stage};
 use jatayu_core::money::{
     AccessToken, BankLink, CategoryKind, LinkProvider, MoneyCategory, MoneyRule, PlaidEnvironment,
 };
@@ -194,6 +196,60 @@ use jatayu_service::scheduler;
 use jatayu_service::supervisor::TaskState;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
+
+/// Three lines in force for the day's plan, as version 1.
+fn seed_lessons(vault: &jatayu_core::Vault) {
+    let now = Timestamp::now();
+    let lines: Vec<Lesson> = ["Focus in the morning", "Short sessions", "Nothing after six"]
+        .into_iter()
+        .map(|text| Lesson {
+            id: LessonId::new(),
+            text: text.into(),
+            why: "You moved them.".into(),
+            since: now,
+            cases: Vec::new(),
+            from: Vec::new(),
+        })
+        .collect();
+    let changes = lines
+        .iter()
+        .map(|line| LessonChange {
+            kind: LineChange::New,
+            before: Vec::new(),
+            after: Some(line.clone()),
+            said: line.text.clone(),
+            why: line.why.clone(),
+            undone_at: None,
+        })
+        .collect();
+    vault
+        .change_learned(Learnable::DayPlan, |learned| {
+            learned.offer(Rewrite { lines, changes, same: 0 }, None, now);
+            assert!(learned.tell(now, now));
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// A meeting with one step left in its notes, and the id of its note.
+fn seed_left_out_step(vault: &jatayu_core::Vault) -> NoteId {
+    let note = NoteId::new();
+    let mut recording = Recording::new("Planning", None, jatayu_core::TemplateId::new());
+    recording.note_id = Some(note);
+    recording.stage = Stage::Done;
+    recording.left_out.push(LeftOutStep {
+        id: 1,
+        words: "Send the agenda".into(),
+        title: "Send the agenda".into(),
+        due: None,
+        line: LessonId::new(),
+        line_text: "Leave agendas in the notes".into(),
+        at: Timestamp::now(),
+        made: None,
+    });
+    vault.save_recording(&recording).unwrap();
+    note
+}
 
 fn snapshot_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("change_events.json")
@@ -438,7 +494,7 @@ const SKIPPED_COMMANDS: &[(&str, &str)] = &[
     ("suggest_criteria", "asks the Small model, which would be asked over the network"),
     ("settle_writing_assist", "needs an assist, which needs a model; announces nothing either"),
     ("sort_older_mail", "refuses without a decision model, which would be asked over the network"),
-    ("learn_from_replies", "asks the medium model; see tests/mailvoicelearn.rs"),
+    ("learn_now", "asks a model, which would be asked over the network"),
     ("stop_send", "needs a send a mail server refused that is waiting to be tried again"),
     ("start_bank_link", "asks Plaid for a Hosted Link session"),
     ("subscribe_account_calendar", "fetches a remote account's calendar over the network"),
@@ -1005,10 +1061,29 @@ async fn every_write() {
     ]);
     run(&svc, &h, "act_on_sitting", json!({ "id": sitting["id"], "acts": acts })).await;
     run(&svc, &h, "delete_saved_session", json!({ "id": session["id"] })).await;
+    // What a prompt learned, seeded as a pass leaves it once told.
+    seed_lessons(&vault);
+    let learned = call(&svc, &h, "learned", json!({})).await;
+    let day = learned.as_array().unwrap().iter().find(|v| v["prompt"] == "dayPlan").unwrap();
+    let (first, second) = (day["lines"][0]["id"].clone(), day["lines"][1]["id"].clone());
+    let added = json!({ "prompt": "dayPlan", "text": "Leave Friday afternoons clear" });
+    let view = run(&svc, &h, "save_own_line", added).await;
+    let own = view["own"][0]["id"].clone();
+    let reworded = json!({ "prompt": "dayPlan", "id": own, "text": "Keep Fridays clear" });
+    run(&svc, &h, "save_own_line", reworded).await;
+    run(&svc, &h, "remove_own_line", json!({ "prompt": "dayPlan", "id": own })).await;
+    let changed = json!({ "prompt": "dayPlan", "id": first, "text": "Focus before ten" });
+    run(&svc, &h, "change_lesson", changed).await;
+    run(&svc, &h, "strike_lesson", json!({ "prompt": "dayPlan", "id": second })).await;
+    run(&svc, &h, "unstrike_lesson", json!({ "prompt": "dayPlan", "id": second })).await;
+    run(&svc, &h, "undo_lesson", json!({ "prompt": "dayPlan", "version": 1, "change": 2 })).await;
+    run(&svc, &h, "switch_learning", json!({ "prompt": "dayPlan", "on": false })).await;
+    run(&svc, &h, "switch_learning", json!({ "prompt": "dayPlan", "on": true })).await;
+    run(&svc, &h, "forget_learned", json!({ "prompt": "dayPlan" })).await;
+    let left = seed_left_out_step(&vault);
+    run(&svc, &h, "make_left_out_task", json!({ "noteId": left, "id": 1 })).await;
     let writing = call(&svc, &h, "mail_writing", json!({})).await;
     run(&svc, &h, "save_mail_writing", json!({ "writing": writing })).await;
-    run(&svc, &h, "save_voice_learning", json!({ "notes": "- Says yes in one line." })).await;
-    run(&svc, &h, "save_voice_learning", json!({ "notes": "" })).await;
     // Forgets a sort of older mail that is not running: session state only,
     // announced by nothing.
     run(&svc, &h, "stop_sorting_older_mail", json!({})).await;

@@ -506,6 +506,8 @@ pub(super) async fn resume(
     };
 
     let mut wrote = Vec::new();
+    // What a brief said of what was learned, to take effect once it is kept.
+    let mut tellings = Vec::new();
     match run_within_budget(crate::agent::run_turn_routed(turn), &clock).await {
         Some(Ok(turned)) => {
             run.steps = turned.steps;
@@ -522,7 +524,8 @@ pub(super) async fn resume(
                     let manner = settings.await.unwrap_or_default().instructions;
                     let (extra, now) = (&routine.instructions, service.now());
                     match crate::brief::keep(*digest, &turned.text, extra, &manner, now) {
-                        Some(brief) => {
+                        Some(mut brief) => {
+                            tellings = crate::learning::tell::into_brief(vault, &mut brief).await;
                             run.finish(Outcome::Done, brief.markdown());
                             run.brief = Some(Box::new(brief));
                         }
@@ -574,7 +577,9 @@ pub(super) async fn resume(
     if news {
         run.delivered = crate::delivery::deliver(service, vault, routine, &run).await;
     }
-    save_run(vault, &run).await;
+    if save_run(vault, &run).await && run.outcome == Outcome::Done {
+        crate::learning::tell::told(service, vault, &tellings).await;
+    }
     if let Some(slot) = run.slot {
         stamp_async(vault, routine, slot).await;
     }
@@ -652,11 +657,12 @@ async fn stamp_async(vault: &Arc<Vault>, routine: &Routine, slot: jiff::Timestam
 /// connected to its transcript, finished -- and every one of those points is
 /// separated from the next by something that awaits, most of all the model
 /// turn itself, so the four saves cannot be grouped into one trip to the
-/// blocking pool the way the sweeps above group theirs.
-async fn save_run(vault: &Arc<Vault>, run: &RoutineRun) {
+/// blocking pool the way the sweeps above group theirs. Answers whether it
+/// was saved.
+async fn save_run(vault: &Arc<Vault>, run: &RoutineRun) -> bool {
     let vault = vault.clone();
     let run = run.clone();
-    let _ = blocking(move || Ok(vault.save_run(&run)?)).await;
+    blocking(move || Ok(vault.save_run(&run)?)).await.is_ok()
 }
 
 /// The change every run's write raises, naming the run, so a window can

@@ -353,6 +353,37 @@ impl JournalStore for SqlStore {
         self.remove_saved_session(id)
     }
 
+    fn learned(
+        &self,
+        prompt: jatayu_core::learning::Learnable,
+    ) -> Result<Option<jatayu_core::learning::Learned>> {
+        self.read_learned(prompt)
+    }
+
+    fn put_learned(&self, learned: &jatayu_core::learning::Learned) -> Result<()> {
+        self.write_learned(learned)
+    }
+
+    fn learning_cases(
+        &self,
+        prompt: jatayu_core::learning::Learnable,
+        since: Option<jiff::Timestamp>,
+    ) -> Result<Vec<jatayu_core::learning::LearningCase>> {
+        self.read_learning_cases(prompt, since)
+    }
+
+    fn put_learning_case(&self, case: &jatayu_core::learning::LearningCase) -> Result<()> {
+        self.write_learning_case(case)
+    }
+
+    fn delete_learning_case(&self, id: jatayu_core::id::LearningCaseId) -> Result<()> {
+        self.remove_learning_case(id)
+    }
+
+    fn purge_learning_cases(&self, before: jiff::Timestamp) -> Result<u64> {
+        self.remove_learning_cases_before(before)
+    }
+
     // ---- journals -------------------------------------------------------
 
     fn list_journals(&self) -> Result<Vec<Journal>> {

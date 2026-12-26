@@ -34,6 +34,7 @@ use jatayu_core::id::{
     RoutineRunId, StoryId, TaskId, TemplateId, ThreadId, TrackerId, TranscriptId, VoiceprintId,
 };
 use jatayu_core::job::{Job, JobStatus};
+use jatayu_core::learning::{Act, Learnable, LearningCase, OwnLine};
 use jatayu_core::library::{Item, ItemStatus, Kind, LogEntry, LogEvent};
 use jatayu_core::llm::{LLMConfig, LLMModelConfig, LLMProviderConfig, ModelSettings, ModelTier};
 use jatayu_core::mail::{
@@ -2032,6 +2033,25 @@ impl More<'_> {
                 picture: None,
             })
             .unwrap();
+
+        // ---- what a prompt learned, and one thing it learns from -----------
+        // Ids and a time of their own: taking them from the shared ones would
+        // move everything after.
+        let mut ids = Ids::new(self.base + 900_000);
+        let at = jiff::Timestamp::from_second(1_750_000_000).unwrap();
+        let own =
+            OwnLine { id: ids.next(), text: format!("Fixture line {tag}."), at, instead_of: None };
+        vault
+            .change_learned(Learnable::MailReplies, |l| {
+                l.own = vec![own];
+                Ok(())
+            })
+            .unwrap();
+        let mut case = LearningCase::new(Learnable::DayPlan, Act::Moved, at)
+            .made(format!("Fixture block {tag}, Monday 07:00 to 08:00"))
+            .became(format!("Fixture block {tag}, Monday 18:00 to 19:00"));
+        case.id = ids.next();
+        vault.update_case(&case).unwrap();
     }
 }
 

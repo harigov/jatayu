@@ -20,6 +20,7 @@ Something leaves only for a feature you use. These are all of them.
 | Ask the assistant something                                                               | Your question, the recent chat, what you told Jatayu about yourself, what’s on screen, and whatever it looks up to answer | Your AI provider                                            |
 | Allow AI for a mail account                                                               | The start of each new message to sort it, and the whole conversation to draft or summarize                                | Your AI provider                                            |
 | Let writing help use your calendar, or notes and tasks                                    | Four weeks of event times and titles, or the few notes and tasks that match the message                                   | Your AI provider                                            |
+| Have Jatayu learn from what you keep, change or dismiss (on each night something is new)  | What you did with Jatayu’s work, the words it made and when. Mail only for accounts where writing help is on              | Your AI provider                                            |
 | Get a brief                                                                               | The day’s events, tasks and anything else it covers                                                                       | Your AI provider                                            |
 | Leave an As you work helper on                                                            | The line or page it works on. Each one says what, in [AI features](settings:ai)                                           | Your AI provider                                            |
 | Ask for a walk-through, or say how you feel in a session                                  | Your words and, for how you feel, what’s left to do, weights included                                                     | Your AI provider                                            |
@@ -56,6 +57,12 @@ Something leaves only for a feature you use. These are all of them.
 Once a day the desktop app also asks GitHub whether there’s a new version. Turn that off in [Settings → General](settings:general).
 
 What a company does with what it gets is up to its own terms. With OpenRouter, Jatayu only uses providers that don’t keep your data or train on it.
+
+## What Jatayu keeps to learn from
+
+When you keep, change, move, put back or dismiss something Jatayu made, it keeps a note of it: what it made, what you did, and when. For example, a task it took from a meeting that you changed, a reply you edited before sending, a day it planned that you moved by hand, or a suggestion you turned down. That is what Jatayu learns from. The notes are kept for up to a year, encrypted in your vault. They are deleted with the meeting, the plan or the mail account they came from.
+
+Each night something new has been kept, a model reads those notes and writes a few lines on how you like things done. It goes to the model you chose for the assistant. Mail is read only for accounts where you allowed writing help. Nothing is sent on a night with nothing new. You are told of each change in your next brief before it takes effect, and you can undo it.
 
 ## Keeping everything on your computer
 
@@ -95,6 +102,7 @@ Without the password or the code, nobody can open your vault, including us. If y
 - **Turn the assistant off** in [Settings → Assistant](settings:assistant). Nothing is sent to answer you any more.
 - **Allow or stop mail**, one account at a time, in [Settings → Accounts](settings:accounts).
 - **Switch off single features** in [Settings → AI features](settings:ai). Each says what it sends.
+- **Switch off what Jatayu learns**, one prompt at a time, on the What Jatayu has learned page in the assistant’s Memory. Forget clears what it learned and its notes.
 - **Choose whether your phone’s contacts come in**, in [Settings → Accounts](settings:accounts) on the phone, under **On this phone**. They go into your vault like any other card, and nothing is written back.
 - **See what happened** in [Settings → Activity](settings:activity): what Jatayu read, changed and did on its own.
 

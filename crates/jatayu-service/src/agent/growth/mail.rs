@@ -154,7 +154,6 @@ mod tests {
             from: format!("Sam <{email}>"),
             subject: "Budget  for\nQ3".into(),
             theirs: "Can you send the\nnumbers?".into(),
-            offered: Vec::new(),
             reply: "Attached.".into(),
             sent: at(sent_at),
             sender: Address::new("Sam", email),

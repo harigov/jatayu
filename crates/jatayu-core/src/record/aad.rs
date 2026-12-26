@@ -389,3 +389,19 @@ pub mod boards {
         format!("jatayu.custom_card.v1:{id}").into_bytes()
     }
 }
+
+pub mod learning {
+    use crate::id::LearningCaseId;
+    use crate::learning::Learnable;
+
+    /// The label what one prompt has learned is sealed under: there is one
+    /// such record a prompt, so the prompt is its id.
+    pub fn learned_aad(prompt: Learnable) -> Vec<u8> {
+        format!("jatayu.learned.v1:{}", prompt.as_str()).into_bytes()
+    }
+
+    /// The label one case is sealed under.
+    pub fn learning_case_aad(id: LearningCaseId) -> Vec<u8> {
+        format!("jatayu.learning_case.v1:{id}").into_bytes()
+    }
+}

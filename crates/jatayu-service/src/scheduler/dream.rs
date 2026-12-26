@@ -3,9 +3,10 @@
 
 use super::run::{Mode, resume, run_change, skip, skip_queued, stamp};
 use crate::service::{Service, blocking};
-use jatayu_assistant::dream;
 use jatayu_assistant::tools::Drafting;
+use jatayu_assistant::{dream, learned};
 use jatayu_core::agent::proactive::Pass;
+use jatayu_core::learning::Learnable;
 use jatayu_core::proposal::{ProposalSource, max_per_run};
 use jatayu_core::routine::{DreamScope, Outcome, Routine, RoutineRun};
 use jatayu_core::{ConversationId, MemoryOrigin, MessageRole, ProposalQuery, RoutineRunId, Vault};
@@ -164,7 +165,20 @@ pub(super) async fn run_dream(
     // not write any -- the code would refuse a note, but a dream that never
     // reads the part spends nothing trying.
     let feedback = settings.growth.cadence != jatayu_core::agent::growth::Cadence::Off;
-    let prompt = dream_prompt(scope, &routine.instructions, &digest, life.as_deref(), feedback);
+    // What was learned about them, for what this dream does: the nightly one
+    // plans their day, and all of them suggest things.
+    let learned = {
+        let vault = vault.clone();
+        blocking(move || Ok(learned::sections(&vault, learns_in(scope)))).await.ok().flatten()
+    };
+    let prompt = dream_prompt(
+        scope,
+        &routine.instructions,
+        &digest,
+        life.as_deref(),
+        feedback,
+        learned.as_deref(),
+    );
 
     // Two writes run for real in every dream: the one note it may leave, and
     // its own journal, which is nobody's record but its own -- what it
@@ -226,11 +240,19 @@ pub(super) async fn run_dream(
     crate::told::look(service);
 }
 
+/// The prompts that learn which a dream of `scope` reads.
+fn learns_in(scope: DreamScope) -> &'static [Learnable] {
+    match scope {
+        DreamScope::Day => &[Learnable::DayPlan, Learnable::Suggestions],
+        DreamScope::Week | DreamScope::Month => &[Learnable::Suggestions],
+    }
+}
+
 /// A dream's first message.
 ///
 /// The contract the interface reads a dream's digest back out of a transcript
-/// by: the app's own instructions, then the person's paragraph if they added
-/// one, then the exact line `--- digest ---`, then the digest itself. Nothing
+/// by: the app's own instructions, what was learned about the person, then the
+/// person's paragraph if they added one, then the exact line `--- digest ---`, then the digest itself. Nothing
 /// else in this application may emit that line.
 ///
 /// The digest is fenced as other people's writing: it carries mail subjects,
@@ -243,6 +265,7 @@ fn dream_prompt(
     digest: &dream::Digest,
     life: Option<&str>,
     feedback: bool,
+    learned: Option<&str>,
 ) -> String {
     let mut prompt = dream::instructions(scope).to_string();
     // The nightly dream plans their day, so it reads how the assistant works
@@ -268,6 +291,11 @@ fn dream_prompt(
             prompt.push_str("\n\n");
             prompt.push_str(jatayu_core::agent::growth::prompts::MONTH);
         }
+    }
+    // After the rules and before their own paragraph, which wins over it.
+    if let Some(learned) = learned {
+        prompt.push_str("\n\n");
+        prompt.push_str(learned);
     }
     let extra = extra.trim();
     if !extra.is_empty() {
@@ -721,6 +749,7 @@ mod tests {
             &digest_with(&hostile),
             None,
             true,
+            None,
         );
 
         // The marker the interface finds the digest by is there exactly once,
@@ -743,7 +772,7 @@ mod tests {
 
     #[test]
     fn a_dream_with_no_paragraph_of_the_persons_goes_straight_to_the_digest() {
-        let prompt = dream_prompt(DreamScope::Week, "   ", &digest_with("x"), None, true);
+        let prompt = dream_prompt(DreamScope::Week, "   ", &digest_with("x"), None, true, None);
         assert!(prompt.contains("\n\n--- digest ---\n\n"));
         assert!(crate::agent::own_words(&prompt).ends_with("--- digest ---\n\n"));
     }
@@ -752,8 +781,10 @@ mod tests {
     fn a_dream_reads_how_to_give_feedback_only_while_feedback_is_on() {
         use jatayu_core::agent::growth::prompts::{MENTOR, MONTH, WEEK};
         let digest = digest_with("x");
-        let on = |scope, part: &str| dream_prompt(scope, "", &digest, None, true).contains(part);
-        let off = |scope, part: &str| dream_prompt(scope, "", &digest, None, false).contains(part);
+        let on =
+            |scope, part: &str| dream_prompt(scope, "", &digest, None, true, None).contains(part);
+        let off =
+            |scope, part: &str| dream_prompt(scope, "", &digest, None, false, None).contains(part);
         assert!(on(DreamScope::Day, MENTOR) && !off(DreamScope::Day, MENTOR));
         assert!(on(DreamScope::Week, WEEK) && !off(DreamScope::Week, WEEK));
         assert!(on(DreamScope::Month, MONTH) && !off(DreamScope::Month, MONTH));
@@ -761,5 +792,19 @@ mod tests {
 
         let kept = without_feedback(vec!["create_note", "offer_feedback", "set_week_theme"]);
         assert_eq!(kept, vec!["create_note"]);
+    }
+
+    #[test]
+    fn what_was_learned_comes_once_before_their_paragraph_and_outside_the_fence() {
+        let digest = digest_with("x");
+        let learned = "- Keep their mornings for writing.";
+        for scope in DreamScope::ALL {
+            let without = dream_prompt(scope, "Mine.", &digest, None, true, None);
+            let with = dream_prompt(scope, "Mine.", &digest, None, true, Some(learned));
+            assert_eq!(with.matches(learned).count(), 1, "{with}");
+            assert_eq!(with.replacen(&format!("\n\n{learned}"), "", 1), without);
+            assert!(with.find(learned) < with.find("Mine."));
+            assert!(with.find(learned) < with.find(UNTRUSTED_OPEN));
+        }
     }
 }

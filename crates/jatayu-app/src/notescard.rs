@@ -15,6 +15,10 @@
 //! either, where the voices could be told apart, the card says who spoke how
 //! much and how loud ([`voice_rows`]).
 //!
+//! Steps that were not suggested, because of something Jatayu learned, are
+//! listed folded under the action items, also when there are none, each to be
+//! made a task (`make_left_out_task`).
+//!
 //! A card that goes without the person having touched it hands the
 //! notification it stood in for on to the window then, as it would have gone
 //! without the panel: they may have been away, and the desktop's list is
@@ -42,7 +46,8 @@ use crate::panel::held::Cards;
 use crate::panel::settings::Route;
 use crate::panel::words::{EXPIRE, clip, expiry, sentence};
 use crate::panel::{
-    self, Action, Block, Decision, Kind, NoteCard, Owner, Panel, Proposal, Tone, VoiceShare,
+    self, Action, Block, Decision, Kind, LeftOut, NoteCard, Owner, Panel, Proposal, Tone,
+    VoiceShare,
 };
 use crate::state::AppState;
 
@@ -80,6 +85,12 @@ struct Held {
     items: Vec<Proposal>,
     /// The ones being accepted or declined right now, by proposal id.
     deciding: Vec<String>,
+    /// The steps left in the notes and not yet made tasks.
+    left: Vec<LeftOut>,
+    /// The ones being made into tasks right now.
+    making: Vec<String>,
+    /// The task last made from one of them.
+    added: Option<String>,
     /// The person has decided something on the card, or tried to.
     acted: bool,
     /// Why the last decision failed: under the title.
@@ -137,6 +148,14 @@ pub fn on_panel_action(app: &AppHandle, id: &str, action: &str, text: Option<Str
         decide(app, id, vec![proposal.to_string()], false);
         return;
     }
+    if let Some(step) = action.strip_prefix("make:") {
+        make(app, id, step.to_string());
+        return;
+    }
+    if let Some(task) = action.strip_prefix("openTask:") {
+        open_task(app, id, task);
+        return;
+    }
     match action {
         "acceptAll" => {
             let pending = CARDS.lock().get(id).map(undecided).unwrap_or_default();
@@ -188,12 +207,16 @@ async fn put_up(
             Vec::new()
         }
     };
+    let left = left_out(&session(app), &notice).await;
     let id = card_id(&notice.recording_id);
     let held = Held {
         notice,
         notification,
         items,
         deciding: Vec::new(),
+        left,
+        making: Vec::new(),
+        added: None,
         acted: false,
         trouble: None,
         seconds,
@@ -234,6 +257,41 @@ async fn action_items(
     Ok(found)
 }
 
+/// The steps left in the notes. None where the question cannot be answered --
+/// an older server does not know it -- since the note lists them too.
+async fn left_out(session: &crate::remote::Session, notice: &MeetingNotesNotice) -> Vec<LeftOut> {
+    if notice.note_id.trim().is_empty() {
+        return Vec::new();
+    }
+    let args = json!({ "noteId": notice.note_id });
+    match session.call(Ctx::window(CALLER), "left_out_steps", args).await {
+        Ok(listed) => listed
+            .as_array()
+            .map(|all| all.iter().filter_map(left_step).collect())
+            .unwrap_or_default(),
+        Err(e) => {
+            tracing::debug!(error = %e, "a notes card could not read what was left in the notes");
+            Vec::new()
+        }
+    }
+}
+
+/// One left-out step as the card shows it.
+fn left_step(step: &Value) -> Option<LeftOut> {
+    let id = step.get("id")?.as_u64()?.to_string();
+    let words = step.get("words")?.as_str()?.trim();
+    if words.is_empty() || step.get("made").is_some_and(|m| !m.is_null()) {
+        return None;
+    }
+    let detail = step
+        .get("lineText")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(|l| clip(l, DETAIL_CHARS));
+    Some(LeftOut { id, words: words.to_string(), detail })
+}
+
 /// Change the card `id` as this module holds it, and draw it again. See
 /// [`Cards::change`].
 fn change(app: &AppHandle, id: &str, edit: impl FnOnce(&mut Held)) -> bool {
@@ -264,6 +322,62 @@ fn open(app: &AppHandle, id: &str) {
         tracing::debug!(error = %e, "a notes card could not open its note");
     }
     take_down(app, id);
+}
+
+/// The new task in the main window, and the card down.
+fn open_task(app: &AppHandle, id: &str, task: &str) {
+    if let Err(e) = crate::windows::open_item(app, "task", task) {
+        tracing::debug!(error = %e, "a notes card could not open its task");
+    }
+    take_down(app, id);
+}
+
+/// Make the left-out step `step` a task. One already being made is left alone.
+fn make(app: &AppHandle, id: &str, step: String) {
+    let mut note = None;
+    change(app, id, |held| {
+        if held.left.iter().any(|s| s.id == step) && !held.making.contains(&step) {
+            held.making.push(step.clone());
+            held.trouble = None;
+            held.acted = true;
+            note = Some(held.notice.note_id.clone());
+        }
+    });
+    let (Some(note), Ok(number)) = (note, step.parse::<u32>()) else { return };
+    let (app, id) = (app.clone(), id.to_string());
+    tauri::async_runtime::spawn(async move {
+        let args = json!({ "noteId": note, "id": number });
+        let answered = session(&app).call(Ctx::window(CALLER), "make_left_out_task", args).await;
+        // As for a decision: the main window may not have heard the sink.
+        if let Ok(task) = &answered
+            && let Some(task) = task.get("id").and_then(Value::as_str)
+        {
+            for (kind, op, changed) in
+                [("task", "created", task), ("recording", "updated", note.as_str())]
+            {
+                let change = json!({
+                    "kind": kind,
+                    "op": op,
+                    "id": changed,
+                    "origin": format!("window:{CALLER}"),
+                });
+                let _ = app.emit_to(crate::windows::MAIN, crate::events::CHANGED_EVENT, change);
+            }
+        }
+        change(&app, &id, |held| {
+            held.making.retain(|s| *s != step);
+            match answered {
+                Ok(task) => {
+                    held.left.retain(|s| s.id != step);
+                    held.added = task.get("id").and_then(Value::as_str).map(str::to_string);
+                }
+                Err(e) => {
+                    tracing::debug!(error = %e, "a notes card could not make a task");
+                    held.trouble = Some(sentence(&e.message));
+                }
+            }
+        });
+    });
 }
 
 /// Accept or decline `proposals`, one after another, drawing each answer as it
@@ -386,6 +500,9 @@ fn card(held: &Held) -> Panel {
         .map(|s| clip(s, EXCERPT_CHARS));
     panel.blocks.push(Block::Note(NoteCard { title, excerpt, detail: None }));
     let open = Action::new("open", "Open notes").icon("open");
+    // Something still to read or make keeps the card as long as a note with
+    // nothing to decide.
+    let more = !held.left.is_empty() || held.added.is_some();
     if held.items.is_empty() {
         panel.actions = vec![open];
         panel.expires = Some(expiry(NOTHING_TO_DECIDE_MS));
@@ -405,7 +522,7 @@ fn card(held: &Held) -> Panel {
                 n => Some(format!("{n} added to your tasks")),
             };
             panel.actions = vec![open];
-            panel.expires = Some(expiry(SORTED_MS));
+            panel.expires = Some(expiry(if more { NOTHING_TO_DECIDE_MS } else { SORTED_MS }));
         } else {
             let all = if left == 1 { "Accept" } else { "Accept all" };
             panel.actions = vec![Action::new("acceptAll", all).primary().icon("check"), open];
@@ -418,11 +535,18 @@ fn card(held: &Held) -> Panel {
             }
         }
     }
+    if more {
+        panel.blocks.push(Block::LeftOut { items: held.left.clone(), added: held.added.clone() });
+    }
+    // Not taken down while a task is being made.
+    if !held.making.is_empty() {
+        panel.expires = None;
+    }
     let voices = voice_rows(&notice.voices);
     if !voices.is_empty() {
         panel.blocks.push(Block::Voices { heading: Some("Who spoke".into()), voices });
     }
-    panel.busy = !held.deciding.is_empty();
+    panel.busy = !held.deciding.is_empty() || !held.making.is_empty();
     if let Some(trouble) = &held.trouble {
         panel.tone = Tone::Trouble;
         panel.body = Some(trouble.clone());
@@ -638,6 +762,9 @@ mod tests {
             notification,
             items,
             deciding: Vec::new(),
+            left: Vec::new(),
+            making: Vec::new(),
+            added: None,
             acted: false,
             trouble: None,
             seconds: 120,
@@ -706,6 +833,26 @@ mod tests {
         assert_eq!(panel.expires, Some(expiry(NOTHING_TO_DECIDE_MS)));
         let Block::Note(note) = &panel.blocks[0] else { panic!() };
         assert_eq!(note.excerpt, None);
+    }
+
+    #[test]
+    fn steps_left_in_the_notes_are_listed_even_with_nothing_suggested() {
+        let step = json!({ "id": 1, "words": "Thank Sam", "lineText": "You leave out courtesies" });
+        let mut quiet = held(Vec::new());
+        quiet.left = vec![left_step(&step).unwrap()];
+        let panel = card(&quiet);
+        let Block::LeftOut { items, added } = &panel.blocks[1] else {
+            panic!("{:?}", panel.blocks)
+        };
+        assert_eq!(items[0].id, "1");
+        assert_eq!(items[0].detail.as_deref(), Some("You leave out courtesies"));
+        assert_eq!(*added, None);
+
+        quiet.making.push("1".into());
+        assert_eq!(card(&quiet).expires, None);
+
+        let made = json!({ "id": 2, "words": "Done already", "made": "t-1" });
+        assert!(left_step(&made).is_none());
     }
 
     #[test]

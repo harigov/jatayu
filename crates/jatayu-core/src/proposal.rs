@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{Memory, Skill};
 use crate::error::{Error, Result};
-use crate::id::{ConversationId, DraftId, ItemId, ProposalId, RoutineRunId};
+use crate::id::{ConversationId, DraftId, ItemId, NoteId, ProposalId, RoutineRunId};
 use crate::library::{Item, LogEntry};
 use crate::note::Note;
 use crate::record::RecordKind;
@@ -220,7 +220,8 @@ impl TryFrom<RecordKind> for ProposalKind {
             | RecordKind::PracticeItem
             | RecordKind::CustomCard
             | RecordKind::Sitting
-            | RecordKind::SavedSession => Err(()),
+            | RecordKind::SavedSession
+            | RecordKind::LearningCase => Err(()),
         }
     }
 }
@@ -521,7 +522,8 @@ impl TryFrom<RecordKind> for AboutKind {
             | RecordKind::PracticeItem
             | RecordKind::CustomCard
             | RecordKind::Sitting
-            | RecordKind::SavedSession => Err(()),
+            | RecordKind::SavedSession
+            | RecordKind::LearningCase => Err(()),
         }
     }
 }
@@ -537,6 +539,8 @@ pub enum ProposalSource {
     Conversation { conversation_id: ConversationId },
     /// Keeping in touch's nightly pass. See [`crate::keepintouch`].
     KeepInTouch,
+    /// A meeting's notes: one of the person's own next steps in them.
+    Meeting { note_id: NoteId },
 }
 
 /// Why somebody said no. Optional, and one tap: forcing a reason is how a
@@ -557,11 +561,10 @@ pub enum DeclineReason {
 
 /// What is left of a proposal nobody accepted, once it has been deleted.
 ///
-/// That it happened, and nothing of what it was. The weekly dream's stop list
-/// asks whether the last three of a kind went unaccepted, and three can span
-/// more weeks than the proposals themselves are kept for. Without these it
-/// could only ever see the week, and a proposal left to expire is deleted the
-/// moment it does, so ignoring them would teach it nothing at all.
+/// That it happened, and nothing of what it was. How many of a kind were
+/// suggested and came to nothing is counted over weeks, longer than the
+/// proposals themselves are kept for, and one left to expire is deleted the
+/// moment it does: without these, ignoring them would never be seen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -570,24 +573,35 @@ pub struct ProposalTrace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub about: Option<AboutKind>,
     pub made_at: Timestamp,
+    /// Whether they turned it down, rather than never answering. `None` for
+    /// one deleted before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dismissed: Option<bool>,
 }
 
 impl ProposalTrace {
     pub fn of(p: &Proposal) -> Self {
-        Self { kind: p.kind, about: p.about.as_ref().map(|a| a.kind), made_at: p.made_at }
+        Self {
+            kind: p.kind,
+            about: p.about.as_ref().map(|a| a.kind),
+            made_at: p.made_at,
+            dismissed: Some(matches!(p.outcome, Outcome::Declined { .. })),
+        }
     }
 }
 
 /// Whether a proposal says anything about what the dreams should propose.
 ///
 /// Keeping in touch makes its proposals in code, with its own cool-off. Ignoring
-/// three "get in touch with" tasks, or a festival's, is no reason to tell the
-/// dreams to stop proposing tasks. Known by who made it, and by the two shapes
-/// only it makes, for a proposal written before it said who.
-pub fn counts_towards_stop_list(p: &Proposal) -> bool {
+/// three "get in touch with" tasks, or a festival's, is no reason for the
+/// dreams to propose fewer tasks. Known by who made it, and by the two shapes
+/// only it makes, for a proposal written before it said who. A meeting's own
+/// steps are learned apart: see [`crate::learning`].
+pub fn counts_as_suggested(p: &Proposal) -> bool {
     p.made_by != Some(ProposalSource::KeepInTouch)
         && p.kind != ProposalKind::Log
         && p.about.as_ref().map(|a| a.kind) != Some(AboutKind::Item)
+        && !p.from_meeting()
 }
 
 /// Where a proposal stands.
@@ -699,6 +713,11 @@ pub struct Proposal {
     /// Whether anybody has looked at it. What the count on the app bar is.
     #[serde(default)]
     pub seen: bool,
+    /// The words it was made from, when what it suggests is worded otherwise:
+    /// a next step as the meeting's notes put it. What tells the same step
+    /// apart from another when the notes are written again.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub words: String,
     pub updated_at: Timestamp,
 }
 
@@ -723,8 +742,28 @@ impl Proposal {
             expires_at,
             outcome: Outcome::Pending,
             seen: false,
+            words: String::new(),
             updated_at: now,
         }
+    }
+
+    /// Whether it is a step out of a meeting's notes. Known by its shape, for
+    /// one written before a suggestion said so.
+    pub fn from_meeting(&self) -> bool {
+        match &self.made_by {
+            Some(ProposalSource::Meeting { .. }) => true,
+            Some(_) => false,
+            None => {
+                let note = self.about.as_ref().is_some_and(|a| a.kind == AboutKind::Note);
+                self.kind == ProposalKind::Task && note
+            }
+        }
+    }
+
+    /// Say what words it was made from. See [`Proposal::words`].
+    pub fn with_words(mut self, words: impl Into<String>) -> Self {
+        self.words = words.into();
+        self
     }
 
     pub fn with_why(mut self, why: impl Into<String>) -> Self {
@@ -904,7 +943,7 @@ mod tests {
     }
 
     #[test]
-    fn keeping_in_touch_says_nothing_to_the_stop_list() {
+    fn keeping_in_touch_and_meetings_say_nothing_of_what_to_propose() {
         let task = |about: Option<AboutKind>| {
             Proposal::new(
                 Payload::Create { record: ProposedRecord::Task(Box::new(Task::new("x"))) },
@@ -914,12 +953,15 @@ mod tests {
             )
             .with_about(about.map(|kind| About { kind, id: "i".into() }))
         };
-        assert!(counts_towards_stop_list(&task(None)));
-        assert!(counts_towards_stop_list(&task(Some(AboutKind::Goal))));
-        assert!(!counts_towards_stop_list(&task(Some(AboutKind::Item))));
+        assert!(counts_as_suggested(&task(None)));
+        assert!(counts_as_suggested(&task(Some(AboutKind::Goal))));
+        assert!(!counts_as_suggested(&task(Some(AboutKind::Item))));
         // A festival's task is about an event, and still not the dreams' business.
         let festival = task(Some(AboutKind::Event)).made_by(ProposalSource::KeepInTouch);
-        assert!(!counts_towards_stop_list(&festival));
+        assert!(!counts_as_suggested(&festival));
+        assert!(!counts_as_suggested(&task(Some(AboutKind::Note))));
+        let run = ProposalSource::Run { run_id: RoutineRunId::new() };
+        assert!(counts_as_suggested(&task(Some(AboutKind::Note)).made_by(run)));
     }
 
     #[test]

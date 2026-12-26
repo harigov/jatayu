@@ -18,9 +18,9 @@
 //! decision model whether a thread waits on a reply before it asks the
 //! writing model for any ([`needs_reply`]).
 //!
-//! The voice includes what [`crate::mail::voicelearn`] has learned from the
-//! replies the person sent, and [`suggest_replies`] keeps what it offered so
-//! the next pass there can see what they sent instead.
+//! The voice includes what has been learned from the replies the person sent,
+//! and [`suggest_replies`] keeps what it offered so that what they sent instead
+//! can be read beside it (`crate::mail::voicelearn`).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -825,7 +825,7 @@ pub async fn suggest_replies(
     };
 
     // Kept to be read beside what they send in this thread: the difference
-    // between the two is most of what `crate::mail::voicelearn` learns from.
+    // between the two is most of what is learned about their replies.
     // As offered, after cleaning, since that is what they were shown.
     if !replies.is_empty() {
         let offered = OfferedReplies {
@@ -1705,7 +1705,7 @@ mod tests {
         let at = |needle: &str| system.find(needle).unwrap_or_else(|| panic!("{needle}: {system}"));
         assert!(at("You write three replies") < at("## Writing as them"), "{system}");
         assert!(at("1. What they have told you") < at("2. Notes learned from the replies"));
-        assert!(at("as though they typed it themselves") < at("---\n- Says yes in one line.\n---"));
+        assert!(at("as though they typed it themselves") < at("- Says yes in one line."));
     }
 
     #[test]

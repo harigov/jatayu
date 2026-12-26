@@ -214,6 +214,8 @@ export function isEmpty(block: PanelBlock): boolean {
     case 'list':
     case 'proposals':
       return block.items.length === 0
+    case 'leftOut':
+      return block.items.length === 0 && !block.added
     case 'voices':
       return block.voices.length === 0
     case 'choices':
@@ -837,7 +839,11 @@ export function signature(card: Pick<Panel, 'id' | 'actions' | 'blocks'>): strin
   const choices = (card.blocks ?? []).flatMap((block) =>
     block.type === 'choices' ? block.choices.map((a) => `choice\u0002${a.id}\u0000${a.label}`) : [],
   )
-  return [card.id, ...actions, ...choices].join('\u0001')
+  // A step made into a task goes from its list: that answers the press too.
+  const left = (card.blocks ?? []).flatMap((block) =>
+    block.type === 'leftOut' ? block.items.map((i) => `left\u0002${i.id}`) : [],
+  )
+  return [card.id, ...actions, ...choices, ...left].join('\u0001')
 }
 
 /**

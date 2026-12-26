@@ -59,6 +59,7 @@ line below. When a later note replaces one, say so on both lines.
 | [understanding.md](understanding.md)       | Memory by topic, and judgments with their evidence. Its driven goals became [goals-and-plans.md](goals-and-plans.md) |
 | [dreaming.md](dreaming.md)                 | Thinking overnight: proposals and inferred memory                                                                    |
 | [doing-not-asking.md](doing-not-asking.md) | Scheduling and moving a person's own time without asking, then saying so; question cards that can be read            |
+| [learned-prompts.md](learned-prompts.md)   | Built 26 Dec 2026: prompts that learn from what the person keeps, changes or dismisses, told in the next brief before they count, and undone by asking |
 | [jobs.md](jobs.md)                         | Long work in the background                                                                                          |
 | [watches.md](watches.md)                   | Work that sleeps and wakes, projects, and updates on both                                                            |
 | [briefs.md](briefs.md)                     | The morning, evening and weekly briefs                                                                               |

@@ -36,6 +36,7 @@ use super::Nothing;
 use crate::command;
 use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
+use crate::events::{Change, Kind, Op};
 use crate::meeting::{live, spool, watch};
 use crate::service::{Service, blocking};
 use base64::Engine;
@@ -43,12 +44,12 @@ use jatayu_core::id::EventId;
 use jatayu_core::meeting::parts::MicHeard;
 use jatayu_core::meeting::speaking;
 use jatayu_core::meeting::{
-    MeetingSettings, Recording, RecordingNote, Stage, Track, TranscriberConfig, Transcript,
-    Voiceprint,
+    LeftOutStep, MeetingSettings, Recording, RecordingNote, Stage, Track, TranscriberConfig,
+    Transcript, Voiceprint,
 };
 use jatayu_core::speech::SpeechConfig;
 use jatayu_core::store::meetings::RecordingQuery;
-use jatayu_core::{Error, NoteId, RecordingId, TemplateId, Vault, VoiceprintId};
+use jatayu_core::{Error, NoteId, RecordingId, Task, TemplateId, Vault, VoiceprintId};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -156,6 +157,22 @@ pub struct SeparateRecording {
     /// Its own title from now on; a generic one when absent.
     #[serde(default)]
     pub title: Option<String>,
+}
+
+/// The note whose meeting's left-out steps are asked for.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOutSteps {
+    pub note_id: NoteId,
+}
+
+/// A step left in a meeting's notes, to be made a task after all.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MakeLeftOutTask {
+    pub note_id: NoteId,
+    /// The step's number in that note.
+    pub id: u32,
 }
 
 /// `meeting_now`'s answer: what the desktop shell needs to decide whether,
@@ -596,6 +613,48 @@ async fn get_transcript(
     .await
 }
 
+/// The next steps in a meeting's notes that were not suggested as tasks,
+/// because of something learned, and have not been made one since.
+async fn left_out_steps(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: LeftOutSteps,
+) -> CommandResult<Vec<LeftOutStep>> {
+    svc.on_vault(move |vault| vault.left_out_steps(args.note_id)).await
+}
+
+async fn make_left_out_task(
+    svc: Arc<Service>,
+    ctx: Ctx,
+    args: MakeLeftOutTask,
+) -> CommandResult<Task> {
+    let vault = svc.require()?;
+    let now = svc.now();
+    let (task, recording) = blocking(move || {
+        let holder = vault
+            .recordings(&RecordingQuery::default())?
+            .into_iter()
+            .find(|r| r.note_id == Some(args.note_id) && r.left_out.iter().any(|s| s.id == args.id))
+            .map(|r| r.id);
+        // Held so that two presses make one task, and so that the pipeline
+        // cannot save over the mark.
+        let lock = holder.map(spool::recording_lock);
+        let _held = lock.as_ref().map(|l| l.lock().unwrap());
+        let task = vault.make_left_out_task(args.note_id, args.id, now)?;
+        Ok((task, holder))
+    })
+    .await?;
+    // A command announces one kind of record; the recording is a second.
+    svc.events().changed(Change {
+        kind: Kind::Recording,
+        op: Op::Updated,
+        id: recording.map(|id| id.to_string()),
+        ids: Vec::new(),
+        origin: ctx.origin(),
+    });
+    Ok(task)
+}
+
 async fn list_voiceprints(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -987,6 +1046,20 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: GetTranscript, returns: "Transcript | null",
         signature: &[("noteId", "NoteId", true)],
         run: get_transcript,
+    },
+    command! {
+        name: "left_out_steps", scope: Meetings, effect: Read,
+        args: LeftOutSteps, returns: "LeftOutStep[]",
+        signature: &[("noteId", "NoteId", true)],
+        run: left_out_steps,
+    },
+    command! {
+        name: "make_left_out_task", scope: Tasks, effect: Write,
+        // No `id:`: the task's is minted in the vault.
+        change: Task / Created,
+        args: MakeLeftOutTask, returns: "Task",
+        signature: &[("noteId", "NoteId", true), ("id", "number", true)],
+        run: make_left_out_task,
     },
     command! {
         name: "list_voiceprints", scope: Meetings, effect: Read,

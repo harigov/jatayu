@@ -424,6 +424,7 @@ fn assert_declared_matches_touched(
         Kind::Settings
             | Kind::BackgroundTask
             | Kind::AssistantBook
+            | Kind::Learned
             | Kind::Trash
             | Kind::Notice
             | Kind::Board

@@ -1158,6 +1158,50 @@ pub trait JournalStore: Send + Sync {
         Err(Error::Unsupported("storing sessions"))
     }
 
+    /// What one prompt has learned -- see [`crate::learning`]. `None` for one
+    /// that has nothing yet.
+    fn learned(
+        &self,
+        prompt: crate::learning::Learnable,
+    ) -> Result<Option<crate::learning::Learned>> {
+        let _ = prompt;
+        Ok(None)
+    }
+
+    fn put_learned(&self, learned: &crate::learning::Learned) -> Result<()> {
+        let _ = learned;
+        Err(Error::Unsupported("storing what was learned"))
+    }
+
+    /// The cases kept for one prompt, oldest first; `since` for only those
+    /// from then on.
+    fn learning_cases(
+        &self,
+        prompt: crate::learning::Learnable,
+        since: Option<jiff::Timestamp>,
+    ) -> Result<Vec<crate::learning::LearningCase>> {
+        let _ = (prompt, since);
+        Ok(Vec::new())
+    }
+
+    fn put_learning_case(&self, case: &crate::learning::LearningCase) -> Result<()> {
+        let _ = case;
+        Err(Error::Unsupported("storing what was learned"))
+    }
+
+    /// Deleting one that is not there is not an error: a sweep may meet it
+    /// twice.
+    fn delete_learning_case(&self, id: crate::id::LearningCaseId) -> Result<()> {
+        let _ = id;
+        Err(Error::Unsupported("storing what was learned"))
+    }
+
+    /// Delete every case from before `before`, and say how many went.
+    fn purge_learning_cases(&self, before: jiff::Timestamp) -> Result<u64> {
+        let _ = before;
+        Ok(0)
+    }
+
     /// What a backup needs from this store, as a job to run *outside* the
     /// vault's lock -- see [`crate::backup::settings::BackupJob`].
     ///

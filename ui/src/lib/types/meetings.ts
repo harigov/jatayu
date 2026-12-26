@@ -103,7 +103,29 @@ export interface Recording {
   machine?: string | null
   /** The time zone it was recorded in. */
   tz?: string | null
+  /** The next steps not suggested as tasks, because of something learned. */
+  leftOut?: LeftOutStep[]
   updatedAt: string
+}
+
+/**
+ * A next step Jatayu did not suggest as a task, because of something it has
+ * learned. The note keeps it, and it can be made into a task from there.
+ */
+export interface LeftOutStep {
+  /** Which of the recording's it is, from 1. */
+  id: number
+  /** The step as the notes put it. */
+  words: string
+  /** The task it makes. */
+  title: string
+  due?: string | null
+  /** The learned line that left it out, and that line's words then. */
+  line: string
+  lineText: string
+  at: string
+  /** The task made of it. */
+  made?: string | null
 }
 
 export type MicHeard = { type: 'named'; name: string } | { type: 'mixed' }

@@ -292,6 +292,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 
@@ -589,6 +592,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 open
@@ -897,6 +903,9 @@ set_away
 end_away
 end_voice_mode
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 read_brief
@@ -1211,6 +1220,9 @@ set_away
 end_away
 end_voice_mode
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 read_brief
@@ -1790,6 +1802,9 @@ update_plan
 offer_choices
 ask_owner
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 open
@@ -4488,6 +4503,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 
@@ -4557,6 +4575,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 
 == routed: chat, the core ==
 overview
@@ -4608,6 +4629,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -4672,6 +4696,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -4981,6 +5008,9 @@ list_notices
 answer_notice
 end_voice_mode
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 read_brief
 type_text
 start_dictation
@@ -5382,6 +5412,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -5475,6 +5508,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -5573,6 +5609,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -5653,6 +5692,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -5731,6 +5773,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -5811,6 +5856,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -5887,6 +5935,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -5961,6 +6012,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6044,6 +6098,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6116,6 +6173,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6186,6 +6246,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6255,6 +6318,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6324,6 +6390,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6390,6 +6459,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6458,6 +6530,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6531,6 +6606,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6597,6 +6675,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6691,6 +6772,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6760,6 +6844,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6828,6 +6915,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6897,6 +6987,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -6966,6 +7059,9 @@ answer_notice
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 open
 search_site
 control_media
@@ -7262,6 +7358,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 open
@@ -7562,6 +7661,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 open
@@ -7871,6 +7973,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 
@@ -8168,6 +8273,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 open
@@ -8475,6 +8583,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 open
@@ -8773,6 +8884,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 summarize_thread
 meeting_brief
 open
@@ -9318,6 +9432,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 meeting_brief
 
 == chat, a new vault and the web on ==
@@ -9583,6 +9700,9 @@ end_away
 update_plan
 offer_choices
 remember_pronunciation
+list_changes
+undo_change
+save_my_line
 meeting_brief
 
 == definitions ==
@@ -9696,6 +9816,7 @@ list_accounts 4ef5949d58bfcbcb
 list_areas 1bbee5cc93a33781
 list_bank_accounts f757e0f68d1042c7
 list_calendars 6bb2556eeeff4150
+list_changes 5aea6d99c98e7cb5
 list_conditions c7ba7fe32ceed360
 list_deleted 2ec5082e1c5fbf1e
 list_entries 32acf98c54edd167
@@ -9816,6 +9937,7 @@ run_routine c2c7f9e169bede81 7496898b8c714252
 save_custom_card 1b0b4426acbaf16d 4a2a2d5e7aeb1bf9
 save_file 637c45d8276bf0fa 1fff18c08784dea9
 save_mail_category ae9abda56172db56 8d358c3a31ab8b73
+save_my_line 311d654c32d133b9
 save_session 00f60e72c056a6c9 cca6b53403628e2f
 save_stock e0efdef79d76cbb5 3dce0f33873ee6b0
 save_story 4fcbd4e18b9417f2 8012975cbcaef69f
@@ -9881,6 +10003,7 @@ training 45e4a2a4d28aaa1f
 trash_files adc29aaf83f68778 29ec55992f16bd04
 trash_thread 4b708c41b2ad4a26 8706251cd9b67c7e
 type_text f5b52338d83b4388
+undo_change f52e12a529f7b4b2
 unfollow_source 76e920ef52af286b ff50ea61bf7c5bb4
 unsnooze_thread 2763437cf603a91a 0b91c303bf1f83a0
 unstar_thread 06f780b2b32da27a 7cc2525eab0097ce

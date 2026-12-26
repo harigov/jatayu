@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use jatayu_assistant::brief::DigestMarkdown;
 use jatayu_core::brief::BriefKind;
 use jatayu_core::id::ThreadId;
+use jatayu_core::learning::Learnable;
 use jatayu_core::llm::{
     DecisionApi, DecisionConfig, LLMConfig, LLMModelConfig, ModelSettings, ModelSlot,
 };
@@ -37,8 +38,8 @@ use jatayu_core::routine::{Outcome, RoutineRun};
 use jatayu_core::store::tasks::TaskQuery;
 use jatayu_core::vault::Vault;
 use jatayu_core::{Period, TaskSource};
-use jatayu_service::mail::{ai, followup, voicelearn, write};
-use jatayu_service::scheduler;
+use jatayu_service::mail::{ai, followup, write};
+use jatayu_service::{Ctx, learning, scheduler};
 use jiff::SignedDuration;
 use jiff::civil::DateTime;
 use people::World;
@@ -210,10 +211,7 @@ async fn one_person(setup: &Setup, slug: &str) -> Value {
         .await
         .map(|list| list.iter().filter_map(|t| name_of(&world, t.id)).collect())
         .unwrap_or_default();
-    let learned = match voicelearn::learn_now(&world.svc).await {
-        Ok(learning) => json!({ "notes": learning.notes, "read": learning.replies_read }),
-        Err(e) => json!({ "error": e.message }),
-    };
+    let learned = learned_replies(&world).await;
     let replies = replies(&world).await;
     let nudges = nudges(&world).await;
     let summaries = summaries(&world).await;
@@ -423,6 +421,30 @@ fn tasks_from_mail(world: &World) -> Value {
         })
         .collect();
     json!(made)
+}
+
+/// A look at what they sent, and what it came to told at once, so that the
+/// replies below are written with it.
+async fn learned_replies(world: &World) -> Value {
+    if let Err(e) = learning::learn_now(&world.svc, Learnable::MailReplies).await {
+        return json!({ "error": e.message });
+    }
+    let now = jatayu_service::Service::now(&world.svc);
+    world
+        .vault
+        .change_learned(Learnable::MailReplies, |l| {
+            if let Some(made_at) = l.waiting.as_ref().map(|w| w.made_at) {
+                l.tell(made_at, now);
+            }
+            Ok(())
+        })
+        .unwrap();
+    // Saving Mail writing lets go of replies written ahead without it.
+    let writing = world.vault.mail_writing().unwrap();
+    world.svc.call(Ctx::local(), "save_mail_writing", json!({ "writing": writing })).await.unwrap();
+    let section = world.vault.learned_section(Learnable::MailReplies);
+    let read = world.vault.learning_cases(Learnable::MailReplies, None).unwrap().len();
+    json!({ "notes": section.render(false).unwrap_or_default(), "read": read })
 }
 
 /// The three replies offered for each conversation somebody waits on.

@@ -19,6 +19,7 @@ Search for the part you need: `docs/design.md` alone is over 200 KB.
 | How a feature works and why | its section of `docs/design.md` (`grep -n '^## '`) |
 | What was decided when it was built | `docs/plans/README.md`, the index of every design note by area |
 | Adding a command, tool, worker, record, model provider, outside service, platform, card or app; where a file goes and what it is called | its section of `docs/plans/adding-things.md` |
+| A prompt that learns from what the person does with its output | `docs/plans/learned-prompts.md`, then *A prompt that learns* in `docs/plans/adding-things.md` |
 | Adding or moving a setting | `docs/plans/settings.md`: which page, which control, how long the words, how it saves |
 | How anything looks: colour, type, surfaces, states, sizes, themes | `docs/plans/design-language.md` |
 | What a thing is called, or any sentence on screen | `docs/plans/words.md`: the voice, and the one word for each thing |
@@ -91,6 +92,10 @@ comes from and everywhere it is used, in the same commit.
   the host can do, never a width of your own. 44px to press, nothing on hover
   only, no keyboard raised before it is asked for, `--safe-*` at the edges.
 - Sentence case and curly quotes. An error says what happened, then what to do.
+- Anything that should get better from what the person does with it is a row in
+  `LEARNABLES` (`crates/jatayu-core/src/learning`), never a learner of its own: the
+  model decides what to learn, code keeps the evidence and what must always hold,
+  nothing takes effect until the person has been told, and any of it can be undone.
 
 **Before you write a … use …**
 
@@ -109,6 +114,7 @@ comes from and everywhere it is used, in the same commit.
 | Telling the person something unasked | the router in `crates/jatayu-service/src/notices`, with an address that opens its subject |
 | A delete | `keep_deleted` first, so it is in Recently deleted |
 | A setting for one computer only | `machine_config`; anything that follows the person is in the vault |
+| Something that should learn from what the person keeps, changes or dismisses | a row in `LEARNABLES`, `Vault::keep_case` for the evidence, `Vault::learned_section(..).render(..)` in the prompt; see *A prompt that learns* in `docs/plans/adding-things.md` |
 
 **In the same change**: the help page, `ui/src/help/privacy.md` if something new
 leaves the device, `docs/design.md`, the note in `docs/plans` and its line in

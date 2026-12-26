@@ -101,10 +101,11 @@ use jatayu_core::agent::{
     Conversation, Memory, MemoryKind, MemoryOrigin, Message, Role, skill_library,
 };
 use jatayu_core::id::{AccountId, MemoryId, MemoryTopicId};
+use jatayu_core::learning::numbers::WEEKS as COUNTED_WEEKS;
 use jatayu_core::model::{Entry, truncate_on_char_boundary};
 use jatayu_core::proposal::{
     AboutKind, DeclineReason, MAX_PENDING_PROPOSALS, Outcome, Proposal, ProposalKind,
-    ProposalTrace, counts_towards_stop_list,
+    ProposalTrace, counts_as_suggested,
 };
 use jatayu_core::purpose::Purpose;
 use jatayu_core::routine::DreamScope;
@@ -428,16 +429,7 @@ then the facts that matter, in plain sentences. It is what you read of that topi
 talk to them, so it should let you answer, advise and recommend without opening the topic. Their \
 own words win: never rewrite a summary they wrote, and never merge or retire what they told you \
 or confirmed -- write beside it.\n\n\
-6. Learn from what they did with your work. The proposal-outcomes section shows what was \
-accepted, edited, declined and left to expire, by kind and by what each was about, and the \
-digest lists what you changed that they put back. Remember what it shows about how they like to \
-be helped -- that they accept meeting follow-ups but shorten the titles, that they put back \
-anything moved to a weekend -- filed under \"Working together\".\n\n\
-7. Keep the stop list. Each stop-list candidate in the digest is already worded \"Do not \
-propose <kind> unless asked.\" Remember it exactly as worded, unless a memory or a proposal \
-waiting for an answer already says it, so that later dreams stop proposing that kind and they \
-can strike the line out if it is wrong.\n\n\
-8. Review each goal with a plan and attention at Nudge or Push. Read where it stands \
+6. Review each goal with a plan and attention at Nudge or Push. Read where it stands \
 (goal_progress) and add the week's review with review_goal: for a dated goal an honest \
 forecast against the time left -- on track, at risk, or off track -- and for an ongoing goal \
 the trend it is on; what the week showed, with its numbers, and what changes next week. Being \
@@ -449,12 +441,12 @@ think what the change does to the rest of their week and what it will make easie
 make the next week one they can actually keep. A goal whose plan has been missed for two \
 weeks running needs a conversation about whether it is still theirs: plan one. Quiet goals \
 are counted only: never write to one.\n\n\
-9. Look back on their plan. Where the digest shows a plan they agreed to for the week being \
+7. Look back on their plan. Where the digest shows a plan they agreed to for the week being \
 looked back on, compare it with what the week shows, and leave what held, what slipped and the \
 likeliest reason as a note in your own journal (write_own_journal) dated the first day of the \
 next week, for the next planning conversation. Do not write or change plans, and do not grade \
 them. With no agreed plan, skip this.\n\n\
-10. Choose the week's theme, as the week's-theme part of your instructions says: one theme for \
+8. Choose the week's theme, as the week's-theme part of your instructions says: one theme for \
 the week ahead with set_week_theme, from the week's feedback and what came of it, or none.\n\n\
 Your final message is read by them as the account of this run, and by the monthly review as the \
 only record of this week. Use the nightly review's shape: \"Noticed:\" (what held across the \
@@ -514,9 +506,8 @@ Your final message is the account of this run, in the nightly review's shape: \"
 ///
 /// Every field here is either a short rendered list -- already worded for a
 /// prompt, and already capped -- or the small number of structured records
-/// ([`Proposal`], [`Memory`]) that later code (grouping outcomes, finding a
-/// stop-list candidate, applying a confirmation) still needs to hold onto
-/// rather than read back out of prose.
+/// ([`Proposal`], [`Memory`]) that later code (grouping outcomes, applying a
+/// confirmation) still needs to hold onto rather than read back out of prose.
 #[derive(Debug, Clone, Default)]
 pub struct Digest {
     pub scope: DreamScope,
@@ -551,8 +542,7 @@ pub struct Digest {
     /// anniversary in the window. Only the monthly review fills this in.
     pub arcs: Vec<String>,
     /// Proposals made in the window, kept structured rather than rendered
-    /// directly, so [`stop_candidates`] and the outcome grouping in
-    /// [`Digest::to_markdown`] both work from the same list.
+    /// directly, for the outcome grouping in [`Digest::to_markdown`].
     pub proposals: Vec<Proposal>,
     /// Inferred memories, with their ids -- what a "Confirmed memories:"
     /// section names back.
@@ -563,10 +553,12 @@ pub struct Digest {
     /// Ambient, like [`Digest::memories`]: see [`Digest::is_empty`].
     pub waiting: Vec<String>,
     pub pending: u64,
-    /// Kinds (or kind-about-kind pairs) declined or expired three times
-    /// running, already worded as the memory sentence to write. Only the
-    /// weekly review fills this in; see [`stop_candidates`].
-    pub stop_candidates: Vec<String>,
+    /// How planned sessions and tasks went over the last weeks, counted (see
+    /// [`Vault::plan_numbers`]): [`DreamScope::Day`] only. Ambient.
+    pub plan_numbers: Option<String>,
+    /// What came of what was suggested, counted: see [`suggestion_numbers`].
+    /// Ambient.
+    pub suggestion_numbers: Option<String>,
     /// What they finished, watched, read or started in the window, from the
     /// Library, with their rating and a line of their note; on the wider
     /// scopes, the totals per shelf too.
@@ -695,12 +687,13 @@ impl Digest {
             out.push_str(&render_proposals(&self.proposals));
         }
         section(&mut out, "What you changed that they put back", &self.put_back);
-        if !self.stop_candidates.is_empty() {
-            out.push_str("## Stop-list candidates\n\n");
-            for c in &self.stop_candidates {
-                out.push_str(&format!("- {c}\n"));
+        for (title, counted) in [
+            ("How their plans have gone", &self.plan_numbers),
+            ("What came of your suggestions", &self.suggestion_numbers),
+        ] {
+            if let Some(counted) = counted {
+                out.push_str(&format!("## {title}\n\n{counted}\n\n"));
             }
-            out.push('\n');
         }
         if !self.topics.trim().is_empty() {
             out.push_str("## What you know about them, by topic\n\n");
@@ -974,24 +967,10 @@ pub fn digest(
         d.arcs = arcs_section(vault, from, to);
         d.arcs.extend(birthdays_section(vault, now.date()));
     }
-    if scope == DreamScope::Week {
-        // The stop list looks further back than this week's own outcomes --
-        // "three in a row" can span several weeks -- so it is a second,
-        // wider query rather than a filter over `d.proposals`.
-        let history = vault
-            .proposals(&ProposalQuery {
-                states: vec![
-                    jatayu_core::proposal::ProposalState::Accepted,
-                    jatayu_core::proposal::ProposalState::Declined,
-                    jatayu_core::proposal::ProposalState::Expired,
-                ],
-                limit: Some(300),
-                ..Default::default()
-            })
-            .unwrap_or_default();
-        let traces = vault.proposal_traces().unwrap_or_default();
-        d.stop_candidates = stop_candidates(&history, &traces);
+    if scope == DreamScope::Day {
+        d.plan_numbers = vault.plan_numbers(now.date()).ok().and_then(|n| n.render());
     }
+    d.suggestion_numbers = suggestion_numbers(vault, now);
 
     Ok(d)
 }
@@ -2387,75 +2366,98 @@ fn capitalise_str(s: &str) -> String {
     }
 }
 
-// ---- phase 4: the loop ----------------------------------------------------
+// ---- what came of the suggestions ------------------------------------------
 
-/// A kind (or a kind about a particular sort of thing) is proposed no more,
-/// as a memory sentence, once its most recent three proposals were each
-/// declined or left to expire. Pure and independent of a vault -- fed
-/// whatever history the caller has already read -- so the rule itself is a
-/// handful of unit tests rather than a fixture database.
+/// For each kind of suggestion over the last weeks, how many were made and what
+/// became of them: "- Tasks: 14 suggested, 6 added, 3 dismissed, 5 left
+/// unanswered". Numbers only: what they mean is for whoever reads them.
+/// `None` when nothing was suggested.
 ///
-/// Checked at two grains: the kind alone ("stop proposing blocks"), and the
-/// kind together with what it was about ("stop proposing blocks about
-/// meeting prep"), because the digest's own outcome section is grouped the
-/// same two ways. A group with fewer than three finished proposals never
-/// qualifies -- "declined once" is not "declined three times running".
-///
-/// `traces` are the proposals nobody accepted that have since been deleted --
-/// see [`ProposalTrace`]. They and `outcomes` are one history, in order of when
-/// each was made. What keeping in touch proposes is not part of it: see
-/// [`counts_towards_stop_list`].
-pub fn stop_candidates(outcomes: &[Proposal], traces: &[ProposalTrace]) -> Vec<String> {
-    // (when it was made, what it was, what it was about, went unaccepted).
-    // Traces are only ever left for proposals that count.
-    let mut history: Vec<(jiff::Timestamp, ProposalKind, Option<AboutKind>, bool)> = outcomes
-        .iter()
-        .filter(|p| counts_towards_stop_list(p))
-        .map(|p| {
-            let unaccepted =
-                matches!(p.outcome, Outcome::Declined { .. } | Outcome::Expired { .. });
-            (p.made_at, p.kind, p.about.as_ref().map(|a| a.kind), unaccepted)
-        })
-        .chain(traces.iter().map(|t| (t.made_at, t.kind, t.about, true)))
-        .collect();
-    history.sort_by_key(|(made_at, ..)| *made_at);
-
-    let mut out = Vec::new();
-    for kind in ProposalKind::ALL {
-        let group: Vec<bool> =
-            history.iter().filter(|(_, k, ..)| *k == kind).map(|(.., u)| *u).collect();
-        if trailing_stop_streak(&group) {
-            out.push(format!("Do not propose {} unless asked.", kind.as_str()));
-        }
-    }
-
-    let mut about_pairs: Vec<(ProposalKind, AboutKind)> =
-        history.iter().filter_map(|(_, k, about, _)| about.map(|a| (*k, a))).collect();
-    about_pairs.sort();
-    about_pairs.dedup();
-    for (kind, about_kind) in about_pairs {
-        let group: Vec<bool> = history
-            .iter()
-            .filter(|(_, k, about, _)| *k == kind && *about == Some(about_kind))
-            .map(|(.., u)| *u)
-            .collect();
-        if trailing_stop_streak(&group) {
-            out.push(format!(
-                "Do not propose {} about {} unless asked.",
-                kind.as_str(),
-                about_kind_str(about_kind)
-            ));
-        }
-    }
-    out
+/// What keeping in touch and a meeting's notes suggest is not counted: the one
+/// keeps its own cool-off, and the other is learned apart.
+pub fn suggestion_numbers(vault: &Vault, now: &Zoned) -> Option<String> {
+    let since = now.checked_sub(Span::new().weeks(COUNTED_WEEKS)).ok()?.timestamp();
+    let proposals = vault
+        .proposals(&ProposalQuery { made_since: Some(since), ..Default::default() })
+        .unwrap_or_default();
+    let mut traces = vault.proposal_traces().unwrap_or_default();
+    traces.retain(|t| t.made_at >= since);
+    count_suggestions(&proposals, &traces)
 }
 
-/// Whether the most recent three (or more) proposals, in chronological order,
-/// all went unaccepted -- an accepted one anywhere in the last three resets the
-/// streak, which is what makes the rule "three running" rather than "three
-/// ever".
-fn trailing_stop_streak(unaccepted_asc: &[bool]) -> bool {
-    unaccepted_asc.len() >= 3 && unaccepted_asc.iter().rev().take(3).all(|u| *u)
+#[derive(Default)]
+struct Came {
+    made: u32,
+    added: u32,
+    dismissed: u32,
+    unanswered: u32,
+    waiting: u32,
+    /// Deleted before it was kept which: not added.
+    gone: u32,
+}
+
+/// [`suggestion_numbers`] of what has already been read. `traces` are the
+/// suggestions nobody accepted that have since been deleted: see
+/// [`ProposalTrace`].
+fn count_suggestions(proposals: &[Proposal], traces: &[ProposalTrace]) -> Option<String> {
+    let mut by_kind: BTreeMap<ProposalKind, Came> = BTreeMap::new();
+    for p in proposals {
+        if !counts_as_suggested(p) {
+            continue;
+        }
+        let came = by_kind.entry(p.kind).or_default();
+        came.made += 1;
+        match p.outcome {
+            Outcome::Accepted { .. } => came.added += 1,
+            Outcome::Declined { .. } => came.dismissed += 1,
+            Outcome::Expired { .. } => came.unanswered += 1,
+            Outcome::Pending => came.waiting += 1,
+        }
+    }
+    for t in traces {
+        let came = by_kind.entry(t.kind).or_default();
+        came.made += 1;
+        match t.dismissed {
+            Some(true) => came.dismissed += 1,
+            Some(false) => came.unanswered += 1,
+            None => came.gone += 1,
+        }
+    }
+    let lines: Vec<String> = by_kind
+        .into_iter()
+        .map(|(kind, c)| {
+            let mut line = format!(
+                "- {}: {} suggested, {} added, {} dismissed, {} left unanswered",
+                kind_plural(kind),
+                c.made,
+                c.added,
+                c.dismissed,
+                c.unanswered
+            );
+            if c.waiting > 0 {
+                line.push_str(&format!(", {} still waiting", c.waiting));
+            }
+            if c.gone > 0 {
+                line.push_str(&format!(", {} dismissed or left unanswered", c.gone));
+            }
+            line
+        })
+        .collect();
+    (!lines.is_empty())
+        .then(|| format!("Counted over the last {COUNTED_WEEKS} weeks:\n{}", lines.join("\n")))
+}
+
+fn kind_plural(kind: ProposalKind) -> &'static str {
+    match kind {
+        ProposalKind::Task => "Tasks",
+        ProposalKind::Block => "Blocks of time",
+        ProposalKind::Memory => "Memories",
+        ProposalKind::Routine => "Routines",
+        ProposalKind::Note => "Notes",
+        ProposalKind::Mail => "Mail",
+        ProposalKind::Skill => "Skills",
+        ProposalKind::Log => "Catch-ups",
+    }
 }
 
 /// Read a `Confirmed memories:` section out of a run's final message. See
@@ -2641,79 +2643,57 @@ mod tests {
         assert!(md.contains("## Conversations\n\n- \"Plan the trip\" -- 2 requests\n"));
     }
 
-    // ---- stop_candidates ------------------------------------------------
+    // ---- suggestion numbers ---------------------------------------------
 
     #[test]
-    fn three_declines_running_become_a_stop_candidate() {
-        let outcomes = vec![
-            proposal(ProposalKind::Block, None, declined()),
-            proposal(ProposalKind::Block, None, expired()),
+    fn suggestions_are_counted_by_kind_and_by_what_came_of_them() {
+        let proposals = vec![
+            proposal(ProposalKind::Task, None, accepted()),
+            proposal(ProposalKind::Task, None, declined()),
+            proposal(ProposalKind::Task, Some((AboutKind::Goal, "g1")), expired()),
+            proposal(ProposalKind::Task, None, Outcome::Pending),
             proposal(ProposalKind::Block, None, declined()),
         ];
-        let candidates = stop_candidates(&outcomes, &[]);
-        assert!(candidates.contains(&"Do not propose block unless asked.".to_string()));
-    }
-
-    #[test]
-    fn two_declines_are_not_enough() {
-        let outcomes = vec![
-            proposal(ProposalKind::Block, None, declined()),
-            proposal(ProposalKind::Block, None, declined()),
-        ];
-        assert!(stop_candidates(&outcomes, &[]).is_empty());
-    }
-
-    #[test]
-    fn an_accept_among_the_last_three_resets_the_streak() {
-        let outcomes = vec![
-            proposal(ProposalKind::Block, None, declined()),
-            proposal(ProposalKind::Block, None, declined()),
-            proposal(ProposalKind::Block, None, accepted()),
-        ];
-        assert!(stop_candidates(&outcomes, &[]).is_empty());
-    }
-
-    #[test]
-    fn about_kind_forms_its_own_narrower_candidate() {
-        let outcomes: Vec<_> = (0..3)
-            .map(|_| proposal(ProposalKind::Task, Some((AboutKind::Goal, "g1")), declined()))
-            .collect();
-        let candidates = stop_candidates(&outcomes, &[]);
-        assert!(candidates.contains(&"Do not propose task about goal unless asked.".to_string()));
-    }
-
-    #[test]
-    fn a_streak_carries_on_past_the_proposals_that_were_deleted() {
-        // Two gone and one still here is three running. The week they are kept
-        // for is too short a view of a rule that can span several.
-        let trace = |seconds_before: i64| ProposalTrace {
+        let trace = |dismissed| ProposalTrace {
             kind: ProposalKind::Block,
             about: None,
-            made_at: now() - jiff::SignedDuration::from_secs(seconds_before),
+            made_at: now(),
+            dismissed,
         };
-        let here = vec![proposal(ProposalKind::Block, None, declined())];
-        let candidates = stop_candidates(&here, &[trace(2_000_000), trace(1_000_000)]);
-        assert!(candidates.contains(&"Do not propose block unless asked.".to_string()));
+        let traces = [trace(Some(true)), trace(Some(false)), trace(None)];
+        assert_eq!(
+            count_suggestions(&proposals, &traces).unwrap(),
+            "Counted over the last 6 weeks:\n\
+             - Tasks: 4 suggested, 1 added, 1 dismissed, 1 left unanswered, 1 still waiting\n\
+             - Blocks of time: 4 suggested, 0 added, 2 dismissed, 1 left unanswered, 1 dismissed \
+             or left unanswered"
+        );
+        assert_eq!(count_suggestions(&[], &[]), None);
     }
 
     #[test]
-    fn an_accept_after_the_deleted_ones_still_resets_the_streak() {
-        let trace = |seconds_before: i64| ProposalTrace {
-            kind: ProposalKind::Block,
-            about: None,
-            made_at: now() - jiff::SignedDuration::from_secs(seconds_before),
-        };
-        let here = vec![proposal(ProposalKind::Block, None, accepted())];
-        let traces = [trace(3_000_000), trace(2_000_000), trace(1_000_000)];
-        assert!(stop_candidates(&here, &traces).is_empty());
+    fn keeping_in_touch_and_meetings_are_not_counted() {
+        let person = proposal(ProposalKind::Task, Some((AboutKind::Item, "c1")), expired());
+        let mut meeting = proposal(ProposalKind::Task, None, accepted());
+        meeting.made_by =
+            Some(jatayu_core::ProposalSource::Meeting { note_id: jatayu_core::id::NoteId::new() });
+        let old_meeting = proposal(ProposalKind::Task, Some((AboutKind::Note, "n1")), declined());
+        assert_eq!(count_suggestions(&[person, meeting, old_meeting], &[]), None);
     }
 
     #[test]
-    fn ignoring_people_suggestions_does_not_stop_the_dreams_proposing_tasks() {
-        let outcomes: Vec<_> = (0..3)
-            .map(|_| proposal(ProposalKind::Task, Some((AboutKind::Item, "c1")), expired()))
-            .collect();
-        assert!(stop_candidates(&outcomes, &[]).is_empty());
+    fn counted_numbers_are_in_the_digest_and_a_quiet_night_stays_quiet() {
+        let d = Digest {
+            plan_numbers: Some("Counted: two of three".into()),
+            suggestion_numbers: Some("Counted: one of one".into()),
+            ..Digest::default()
+        };
+        assert!(d.is_empty(), "counts are not something that happened");
+        let md = d.to_markdown();
+        assert!(md.contains("## How their plans have gone\n\nCounted: two of three\n\n"));
+        assert!(md.contains("## What came of your suggestions\n\nCounted: one of one\n\n"));
+        let quiet = Digest::default().to_markdown();
+        assert!(!quiet.contains("plans have gone") && !quiet.contains("your suggestions"));
     }
 
     // ---- parse_confirmed_memory_ids --------------------------------------
@@ -2804,9 +2784,11 @@ mod tests {
         let week = instructions(DreamScope::Week);
         assert!(week.contains("three or more days"), "{week}");
         assert!(week.contains("confirm that one rather than writing it again"));
-        assert!(
-            week.contains("unless a memory or a proposal waiting for an answer already says it")
-        );
+        // What they accepted, dismissed and put back is learned elsewhere now.
+        assert!(!week.contains("Stop-list") && !week.contains("stop list"), "{week}");
+        assert!(!week.contains("Learn from what they did"), "{week}");
+        assert!(week.contains("5. Consolidate") && week.contains("6. Review each goal"));
+        assert!(week.contains("8. Choose the week's theme"), "{week}");
         let month = instructions(DreamScope::Month);
         assert!(month.contains("three or more weekly accounts"), "{month}");
         assert!(month.contains("propose and never press"));
@@ -2926,12 +2908,6 @@ mod tests {
             assert!(text.contains("the week's theme"), "{scope:?} lists what a dream writes");
             assert!(text.contains("never about who they are"), "{scope:?}");
         }
-    }
-
-    #[test]
-    fn the_weekly_prompt_asks_for_the_stop_list_sentence() {
-        let text = instructions(DreamScope::Week);
-        assert!(text.contains("Do not propose <kind> unless asked."));
     }
 
     #[test]

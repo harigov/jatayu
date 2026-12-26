@@ -68,7 +68,10 @@ pub use jatayu_service_base::blocking;
 /// 4: phone Health sends medication doses, workout routes and elevation, and
 /// the Health Auto Export push commands (`record_health_push`,
 /// `set_health_source_token`) are gone.
-pub const PROTOCOL: u32 = 4;
+///
+/// 5: `voice_learning`, `save_voice_learning` and `learn_from_replies` are gone:
+/// what writing help learned is one of the prompts `learned` lists.
+pub const PROTOCOL: u32 = 5;
 
 /// How often a calendar that is failing is tried again. The refresher looks
 /// every minute, which is right for one that works -- it is how a reminder's
@@ -431,16 +434,6 @@ impl Service {
         tally: crate::mail::followup::Tally,
     ) {
         self.mail.set_follow_up_tally(account, tally);
-    }
-
-    /// When the unattended learning pass last looked -- see
-    /// `crate::mail::voicelearn`.
-    pub(crate) fn mail_voice_learn_looked(&self) -> Option<Timestamp> {
-        self.mail.voice_learn_looked()
-    }
-
-    pub(crate) fn set_mail_voice_learn_looked(&self, at: Option<Timestamp>) {
-        self.mail.set_voice_learn_looked(at);
     }
 
     /// The per-sender reading cache the Screener's weekly look and the mail
@@ -1116,6 +1109,12 @@ impl Service {
             if let Err(e) = vault.migrate_goals_and_plans() {
                 tracing::warn!(error = %e, "could not move goals and plans onto goals");
             }
+            // What writing help had learned about their replies, in its own
+            // record, becomes the first version of what is learned for them.
+            // Once; nothing to do after that.
+            if let Err(e) = vault.carry_over_voice_notes() {
+                tracing::warn!(error = %e, "could not carry over what writing help had learned");
+            }
             // Dreams and briefs made before their current defaults -- the
             // dream at `DREAM_EFFORT`, the brief at `BRIEF_EFFORT` -- are
             // brought up to date, once each.
@@ -1752,11 +1751,6 @@ impl Service {
                 crate::mail::screener::faded_tick(&svc).await;
             }
         });
-        // Learning from sent replies asks the medium model for up to a minute,
-        // once a day: beside the passes rather than in them, so new mail is
-        // never announced late for it. It returns at once when not due.
-        let learner = self.clone();
-        self.detach_run(None, async move { crate::mail::voicelearn::learn_tick(&learner).await });
     }
 
     /// Whether a run of `routine` is going on beside the tick.

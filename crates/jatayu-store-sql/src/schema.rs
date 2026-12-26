@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 17;
+pub const SCHEMA_VERSION: i64 = 18;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -53,6 +53,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (15, video_book(d)),
         (16, phone_book(d)),
         (17, sittings(d)),
+        (18, learning(d)),
     ]
 }
 
@@ -490,6 +491,32 @@ fn sittings(d: Dialect) -> Vec<String> {
                  data       {blob} NOT NULL
              )"
         ),
+    ]
+}
+
+/// Version 18: what the prompts that learn have learned, a sealed row a
+/// prompt, and the cases they learn from -- `jatayu_core::learning`. Which
+/// prompt a row is for and when a case happened are in the clear, to read one
+/// prompt's cases in order and let go of the old ones without opening any.
+fn learning(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS learned_sections (
+                 prompt     TEXT PRIMARY KEY NOT NULL,
+                 data       {blob} NOT NULL
+             )"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS learning_cases (
+                 id         TEXT PRIMARY KEY NOT NULL,
+                 prompt     TEXT NOT NULL,
+                 at_us      {int} NOT NULL,
+                 data       {blob} NOT NULL
+             )"
+        ),
+        "CREATE INDEX IF NOT EXISTS idx_learning_cases_prompt ON learning_cases (prompt, at_us)"
+            .to_string(),
     ]
 }
 
@@ -1767,7 +1794,7 @@ fn mail_writing(d: Dialect) -> Vec<String> {
 /// `keep_in_touch` is [`jatayu_core::keepintouch::KeepInTouch`]: the settings
 /// and what a pass remembers between runs. `proposal_traces` is what is left of
 /// the proposals nobody accepted once they are deleted after a week, which is
-/// what keeps the weekly dream's stop list able to see past that week.
+/// what keeps the count of what was suggested able to see past that week.
 fn keep_in_touch(d: Dialect) -> Vec<String> {
     let (int, blob) = (d.int(), d.blob());
     ["keep_in_touch", "proposal_traces"]

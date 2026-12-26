@@ -81,6 +81,7 @@ impl Vault {
         self.writable()?;
         self.with_accounts(|a| a.delete_account(id))?;
         self.forget_offered_replies(id)?;
+        self.forget_cases_of_account(id);
         self.forget_screener_waiting(id)?;
         self.wrote(RecordKind::Account, id);
         Ok(())
@@ -102,9 +103,9 @@ impl Vault {
     /// The replies suggested for an account's mail, kept to learn from or written
     /// ahead (see [`crate::mail::learning`]), go with it: they are drawn from that
     /// account's messages and sit in a singleton no account's cascade
-    /// reaches. The notes stay. They say how the person writes, never what
-    /// any message said, and Settings → Mail writing is where they are
-    /// forgotten.
+    /// reaches. What was learned stays: it says how the person writes, never
+    /// what any message said, and the What Jatayu has learned page is where
+    /// it is forgotten.
     fn forget_offered_replies(&self, id: AccountId) -> Result<()> {
         // A backend without mail has nothing learned to forget.
         let Ok(mut learning) = self.voice_learning() else { return Ok(()) };

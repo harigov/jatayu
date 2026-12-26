@@ -1103,31 +1103,146 @@
       ]
     },
     {
+      "command": "save_own_line",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_own_line",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "remove_own_line",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "change_lesson",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "strike_lesson",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "unstrike_lesson",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "undo_lesson",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "switch_learning",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "switch_learning",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "forget_learned",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "learned",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "make_left_out_task",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "recording",
+          "op": "updated",
+          "origin": "local"
+        },
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "task",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_mail_writing",
-      "events": [
-        {
-          "idPresent": false,
-          "idsLen": 0,
-          "kind": "settings",
-          "op": "updated",
-          "origin": "local"
-        }
-      ]
-    },
-    {
-      "command": "save_voice_learning",
-      "events": [
-        {
-          "idPresent": false,
-          "idsLen": 0,
-          "kind": "settings",
-          "op": "updated",
-          "origin": "local"
-        }
-      ]
-    },
-    {
-      "command": "save_voice_learning",
       "events": [
         {
           "idPresent": false,
@@ -5147,8 +5262,8 @@
       "reason": "reads the export on a thread of its own, which raises its own changes"
     },
     {
-      "name": "learn_from_replies",
-      "reason": "asks the medium model; see tests/mailvoicelearn.rs"
+      "name": "learn_now",
+      "reason": "asks a model, which would be asked over the network"
     },
     {
       "name": "leave_meeting_out",
