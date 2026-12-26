@@ -672,6 +672,14 @@ pub struct FilesSettings {
     /// what is stored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub empty_folders: Vec<String>,
+    /// Whether the person has been asked if pictures and recordings may be
+    /// read by a model by themselves ([`FilesSettings::describe_pictures`],
+    /// [`FilesSettings::transcribe_recordings`]). A new vault starts with both
+    /// off and this `false` ([`crate::vault::Vault::save_first_settings`]),
+    /// and Files asks once. A vault from before the question carries on as it
+    /// was and is not asked.
+    #[serde(default = "yes")]
+    pub reading_asked: bool,
 }
 
 fn default_trash_days() -> u32 {
@@ -698,6 +706,7 @@ impl Default for FilesSettings {
             describe_pictures: true,
             catalogue_files: true,
             empty_folders: Vec::new(),
+            reading_asked: true,
         }
     }
 }

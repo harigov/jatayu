@@ -146,6 +146,7 @@ impl Inner {
             )?;
             // A vault with no journal is a dead end; give it one.
             vault.save_journal(&Journal::new("Journal"))?;
+            vault.save_first_settings()?;
             // Their days are theirs, not the server's: the zone of the device
             // they joined from. Best effort -- the setting can be changed.
             if let Some(zone) = timezone.filter(|z| usable_zone(z)) {

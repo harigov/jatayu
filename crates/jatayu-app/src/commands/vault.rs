@@ -59,6 +59,7 @@ pub async fn create_vault(
             let vault = jatayu_vault::create(&path, config)?;
             // A vault with no journal is a dead end; give it one.
             vault.save_journal(&Journal::new("Journal"))?;
+            vault.save_first_settings()?;
             Ok(vault)
         })
         .await?

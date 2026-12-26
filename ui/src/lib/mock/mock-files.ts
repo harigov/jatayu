@@ -1184,6 +1184,7 @@ function build(): Store {
       indexFolders: [],
       skipFolders: [],
       transcribeRecordings: true,
+      readingAsked: true,
       transcribeMusic: false,
       describePictures: true,
       catalogueFiles: true,

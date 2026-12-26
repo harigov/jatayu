@@ -79,6 +79,7 @@ pub(crate) fn init(
 
     // A vault with no journal is a dead end; give it one.
     vault.save_journal(&Journal::new("Journal"))?;
+    vault.save_first_settings()?;
 
     println!("created {} vault at {}", backend, path.display());
     if encrypted {

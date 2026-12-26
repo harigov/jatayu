@@ -159,6 +159,9 @@ export interface FilesSettings {
   /** On a server of several people, folders made but still empty: kept in
    *  the sealed settings, since no directory is made for them. Read-only. */
   emptyFolders?: string[]
+  /** Whether the person has said if pictures and recordings may be read by a
+   *  model by themselves. False only in a new vault, until Files has asked. */
+  readingAsked: boolean
 }
 
 export type FolderState =

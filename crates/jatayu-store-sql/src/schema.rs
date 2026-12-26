@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 18;
+pub const SCHEMA_VERSION: i64 = 19;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -54,6 +54,8 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (16, phone_book(d)),
         (17, sittings(d)),
         (18, learning(d)),
+        // No table: records gained fields an older build would drop on saving.
+        (19, Vec::new()),
     ]
 }
 

@@ -38,6 +38,7 @@ mod device_key;
 mod eloquence;
 mod experiments;
 mod files;
+mod first_settings;
 mod growth;
 mod header;
 mod health;
