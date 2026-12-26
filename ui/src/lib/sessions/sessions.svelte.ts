@@ -245,13 +245,11 @@ class SessionsState {
   /** Bring up the one under way. With none there is nothing to show: see
    *  `openSessions` in `go.ts`. */
   async show(): Promise<void> {
-    if (this.front) {
-      this.bring(this.front.id)
-      // Shut again while that was read, it stays shut.
-      return this.refresh()
-    }
+    const up = this.front?.id
+    if (up) this.bring(up)
     await this.refresh()
-    if (this.front && !this.expanded) this.bring(this.front.id)
+    // One that was up already and shut while that was read stays shut.
+    if (!up && this.front && !this.expanded) this.bring(this.front.id)
   }
 
   close(): void {
