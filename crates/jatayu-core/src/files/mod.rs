@@ -301,6 +301,33 @@ impl FileOrigin {
     }
 }
 
+/// Whether a file of this origin holds what somebody other than the person
+/// sent or made, so that a plain copy written for them to open is marked as
+/// from the internet ([`mark_from_internet`]). The person's own files never
+/// are: marked, their documents would open with the system's warnings.
+///
+/// The assistant's and a job's files count: a tool may have made them from
+/// what it read elsewhere, and a chat's attachments are kept with them.
+pub fn came_from_others(origin: FileOrigin) -> bool {
+    match origin {
+        FileOrigin::Mail | FileOrigin::Feed | FileOrigin::Assistant | FileOrigin::Jobs => true,
+        FileOrigin::Files
+        | FileOrigin::Found
+        | FileOrigin::Journal
+        | FileOrigin::Notes
+        | FileOrigin::Health => false,
+    }
+}
+
+/// [`jatayu_os::file::mark_from_internet`], for a file that has just been
+/// written. A disk that cannot keep the mark does not stop the file being
+/// saved.
+pub fn mark_from_internet(path: &std::path::Path) {
+    if let Err(error) = jatayu_os::file::mark_from_internet(path) {
+        tracing::debug!(%error, "could not mark a file as from the internet");
+    }
+}
+
 /// Whether a file is where the catalog says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1288,6 +1315,25 @@ mod tests {
         }
         assert_eq!(FileOrigin::parse("chat"), Some(FileOrigin::Assistant));
         assert_eq!(serde_json::from_str::<FileOrigin>("\"chat\"").unwrap(), FileOrigin::Assistant);
+    }
+
+    #[test]
+    fn only_what_came_from_somebody_else_is_marked_as_from_the_internet() {
+        let marked = [
+            (FileOrigin::Files, false),
+            (FileOrigin::Found, false),
+            (FileOrigin::Journal, false),
+            (FileOrigin::Notes, false),
+            (FileOrigin::Assistant, true),
+            (FileOrigin::Mail, true),
+            (FileOrigin::Jobs, true),
+            (FileOrigin::Health, false),
+            (FileOrigin::Feed, true),
+        ];
+        assert_eq!(marked.map(|(origin, _)| origin), FileOrigin::ALL, "every origin is named");
+        for (origin, from_others) in marked {
+            assert_eq!(came_from_others(origin), from_others, "{origin:?}");
+        }
     }
 
     #[test]

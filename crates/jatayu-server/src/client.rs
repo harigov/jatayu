@@ -134,6 +134,11 @@ pub struct Connection {
     /// connection saved before servers held several people.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub user: String,
+    /// Whether the person at this computer lets Jatayu on that one use it:
+    /// open apps, see the screen, use the mouse and keyboard. Chosen here and
+    /// kept here. Absent is never asked, which is a no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lends_desk: Option<bool>,
 }
 
 use crate::wire::{
@@ -282,6 +287,7 @@ impl RemoteClient {
             cert_pem,
             paired: jiff::Timestamp::now(),
             user: paired.user.clone().unwrap_or_default(),
+            lends_desk: None,
         };
         let token = paired.token.clone();
         Ok((Self::new(http, base, paired.token, connection), token))
@@ -1464,6 +1470,7 @@ mod tests {
             cert_pem: String::new(),
             paired: jiff::Timestamp::now(),
             user: String::new(),
+            lends_desk: None,
         };
         RemoteClient::new(reqwest::Client::new(), base, "token".into(), connection)
     }
@@ -1681,6 +1688,7 @@ mod tests {
             cert_pem: String::new(),
             paired: jiff::Timestamp::now(),
             user: String::new(),
+            lends_desk: None,
         };
         let client = RemoteClient::new(
             reqwest::Client::new(),
@@ -1722,6 +1730,7 @@ mod tests {
             cert_pem: String::new(),
             paired: jiff::Timestamp::now(),
             user: String::new(),
+            lends_desk: None,
         };
         RemoteClient::new(
             reqwest::Client::new(),

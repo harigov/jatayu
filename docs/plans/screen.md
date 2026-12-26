@@ -11,8 +11,9 @@ talking, never a routine, a background job, a chat or a phone.
 | `use_computer` | Click, drag, scroll, type, press keys, or press a control by name; then a fresh picture. |
 
 `agentSettings.seeScreen` and `useComputer` switch them off (Settings →
-Assistant). Both are on, as `desktop` is; nothing is pictured or pressed until
-they are asked for, and the desktop asks first.
+Assistant). Both are off until somebody turns them on, as `desktop` is, and a
+computer connected to a vault elsewhere has to allow it there too
+(`docs/plans/desk.md`); then nothing is pictured or pressed until asked for.
 
 ## Where things are
 
@@ -39,7 +40,10 @@ they are asked for, and the desktop asks first.
 - What sends, buys, deletes, agrees or runs something: every time. The model
   says so (`consequential`), and so do the words on the button, Enter outside
   a search field, and Delete.
-- Passwords, codes and card numbers: never typed.
+- Passwords, codes and card numbers: never typed, in any language the browser's
+  gate knows. A label that can't be read, Space outside a text field, Ctrl or
+  Cmd with Backspace, a web address the person didn't give and typing after Tab
+  ask too.
 
 A yes cannot come from the assistant's own click: while it is moving the mouse
 an "Allow" is refused (`screen::acting`).

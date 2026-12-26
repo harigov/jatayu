@@ -1,4 +1,5 @@
-//! A pairing link on demand, for `jatayu pair`.
+//! A pairing link on demand, for `jatayu pair`, and the list of paired
+//! devices, for `jatayu devices`.
 //!
 //! The desktop app makes pairing links from its sharing pane; `jatayu serve
 //! --pair` prints one as it starts. Neither helps somebody at a terminal who
@@ -10,9 +11,10 @@
 //!
 //! # What this socket can do
 //!
-//! Mint a pairing code and hand back the link, and say it is there. Nothing
-//! else: it is not the vault's router (see [`crate::serve_socket`] for that),
-//! so nothing that connects here reads or writes a record. What a code buys
+//! Mint a pairing code and hand back the link, list the paired devices and
+//! remove one, and say it is there. Nothing else: it is not the vault's router
+//! (see [`crate::serve_socket`] for that), so nothing that connects here reads
+//! or writes a record. What a code buys
 //! is the chance to *try* to pair, and since pairing asks for the vault's
 //! password ([`crate::host::Host::confirm_pairing_password`]), a code is not
 //! a way in on its own.
@@ -85,12 +87,16 @@ pub fn socket_paths(vault: &Path) -> Vec<PathBuf> {
     paths
 }
 
-/// What `jatayu pair` asks.
+/// What `jatayu pair` and `jatayu devices` ask.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Request {
     /// Is anybody there?
     Ping,
+    /// Every paired device of the one vault's owner.
+    Devices,
+    /// Unpair one, and whatever hangs off it.
+    RemoveDevice { id: String },
     /// Offer to pair, for the next five minutes, and answer with the link.
     Pair {
         /// For another desktop of the person's own -- see
@@ -173,6 +179,8 @@ mod tests {
         assert!(matches!(bare, Request::Pair { desktop: false, host: None }));
         let ping: Request = serde_json::from_str(r#"{"op":"ping"}"#).unwrap();
         assert!(matches!(ping, Request::Ping));
+        let remove: Request = serde_json::from_str(r#"{"op":"removeDevice","id":"abc"}"#).unwrap();
+        assert!(matches!(remove, Request::RemoveDevice { id } if id == "abc"));
         let written = serde_json::to_value(Request::Pair {
             desktop: false,
             host: Some("100.70.65.114:7397".into()),

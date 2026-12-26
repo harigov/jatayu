@@ -1,5 +1,5 @@
 //! The handshake, the ways in (pairing, a keyboard's token, signing in,
-//! joining) and the mail providers' callback.
+//! joining, the recovery code) and the mail providers' callback.
 
 use super::*;
 
@@ -25,6 +25,7 @@ pub(super) async fn hello(State((server, _)): Ctxt) -> Json<Hello> {
             locked: true,
             pairing: false,
             multi_user: true,
+            recovery: true,
         });
     }
     Json(Hello {
@@ -39,6 +40,12 @@ pub(super) async fn hello(State((server, _)): Ctxt) -> Json<Hello> {
             .is_some_and(|rt| rt.service.get().is_some_and(|v| v.is_unlocked())),
         pairing: server.registry.pairing_open(),
         multi_user: false,
+        // While pairing is, and only for a vault a code could be for.
+        recovery: server.registry.pairing_open()
+            && server
+                .host
+                .sole()
+                .is_some_and(|rt| rt.service.get().is_some_and(|v| v.is_encrypted())),
     })
 }
 
@@ -163,6 +170,47 @@ pub(super) async fn keyboard_token_revoke(
     }
     let revoked = server.registry.revoke_keyboard_tokens(&parent)?;
     Ok(Json(KeyboardTokenRevoked { revoked }))
+}
+
+/// `POST /v1/recover`: a new password with the recovery code, and this device
+/// paired. See [`Host::recover`], which answers for a server holding several
+/// people's vaults. On a server holding one, only while pairing is open, with
+/// the link's code as well.
+pub(super) async fn recover(
+    State((server, transport)): Ctxt,
+    Source(source): Source,
+    headers: HeaderMap,
+    Json(body): Json<RecoverRequest>,
+) -> Answer<Json<crate::wire::Enrolled>> {
+    check_protocol(&headers)?;
+    refuse_the_socket(transport)?;
+    if server.host.is_multi() {
+        return Ok(Json(server.host.recover(&body, source).await?));
+    }
+    // Taken out while the recovery code is checked, as `pair` does with the
+    // password: a wrong one leaves the link good to try again.
+    let code = body.pairing.as_deref().unwrap_or_default();
+    let mut held = HeldCode {
+        registry: &server.registry,
+        code,
+        taken: Some(server.registry.take_code(code, None)?),
+    };
+    let rt = server.host.sole();
+    let may_open = rt.as_ref().is_some_and(|rt| rt.allow_remote_unlock());
+    let recovery_code = server.host.recover_sole(&body, source, may_open).await?;
+    let taken = held.taken.take().expect("taken above and not yet spent");
+    let (token, device_id, _) =
+        server.registry.pair_taken(taken, &body.device_name, Vec::new(), None)?;
+    if body.sign_out_others
+        && let Some(rt) = rt
+        && let Err(e) = server.registry.sign_out_others(None, Some(&device_id), &rt.id)
+    {
+        tracing::warn!(error = %e.message, "could not sign the other devices out");
+    }
+    Ok(Json(crate::wire::Enrolled {
+        paired: Paired { token, device_id, protocol: PROTOCOL, user: None },
+        recovery_code,
+    }))
 }
 
 /// A pairing code taken out while its password is checked, put back when it

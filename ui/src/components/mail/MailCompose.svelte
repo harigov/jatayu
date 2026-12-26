@@ -129,7 +129,7 @@
   const underThread = $derived(placement === 'thread')
 
   /**
-   * A dream wrote this and asked to send it. Found by id rather than held as
+   * A dream, or another tool, asked to send this. Found by id rather than held as
    * a prop: the sheet reads `draft` once (see `working`, below), so a
    * proposal answered while it is open -- from the Assistant app's own
    * Proposals list, say -- has to be noticed some other way, and the pending
@@ -1429,12 +1429,11 @@
   }
 
   /**
-   * Accept the proposal: flush whatever was edited here first -- a typo
-   * fixed before sending is still the person's own change, saved through the
-   * ordinary draft autosave rather than `edited(...)`, since a `sendMail`
-   * proposal carries only the draft's id and never a record to overwrite it
-   * with -- then let `accept` hand the draft to the outbox exactly as an
-   * ordinary send would.
+   * Accept the proposal: `accept` hands the draft to the outbox exactly as an
+   * ordinary send would. It is for the message as it was suggested, and the
+   * computer refuses it for one that has changed since -- so a message the
+   * person changed here, which they have therefore read, goes by their own
+   * send instead.
    */
   async function acceptProposal() {
     const p = proposal
@@ -1442,6 +1441,10 @@
     commitTyped('to', toText)
     commitTyped('cc', ccText)
     commitTyped('bcc', bccText)
+    if (edited) {
+      await send(undefined, true)
+      return
+    }
     syncBody()
     if (!(await written())) return
     const closed = await proposals.accept(p)
@@ -1705,7 +1708,9 @@
       {/if}
       {#if proposal}
         <span class="assistant-mark proposal-mark" title={proposal.why || proposal.caption}
-          ><Icon name="sparkle" size={12} /> Jatayu suggests sending this. Check it first.</span
+          ><Icon name="sparkle" size={12} />
+          {proposal.madeBy ? 'Jatayu suggests sending this.' : 'Another tool wants to send this.'} Check
+          it first.</span
         >
       {:else if working.origin.type === 'assistant'}
         <span class="assistant-mark"

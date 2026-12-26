@@ -52,6 +52,9 @@ pub mod path {
     pub const LOGIN: &str = "/v1/login";
     /// Join a server with an invitation code, choosing one's own password.
     pub const ENROLL: &str = "/v1/enroll";
+    /// Set a new password with the recovery code, from a device that holds
+    /// nothing yet, and pair it. See [`super::RecoverRequest`].
+    pub const RECOVER: &str = "/v1/recover";
     /// Where a mail provider sends somebody back after they signed in to it
     /// from another device: the server finishes the sign-in it began.
     pub const OAUTH_CALLBACK: &str = "/v1/oauth/callback";
@@ -225,6 +228,12 @@ pub struct Hello {
     /// personal server's answer, which stays exactly what it always was.
     #[serde(default, skip_serializing_if = "is_false")]
     pub multi_user: bool,
+    /// Can a new password be set here with a recovery code ([`path::RECOVER`])?
+    /// Always on a server holding several people's vaults; on a personal one
+    /// only while a pairing code is outstanding. `false` from every server
+    /// older than this field, and left out of an answer that says no.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub recovery: bool,
 }
 
 impl Hello {
@@ -343,6 +352,84 @@ pub struct Enrolled {
     pub recovery_code: String,
 }
 
+/// A new password set with the recovery code, from a device that is not
+/// paired: what a forgotten password leaves. The device is paired as signing
+/// in would pair it, and the answer is [`Enrolled`], with the code that
+/// replaces the one used.
+///
+/// Not `Debug`: it carries a password and a recovery code, and neither goes
+/// anywhere near a log.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoverRequest {
+    /// The sign-in name, on a server holding several people's vaults.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    pub code: String,
+    /// The new password.
+    pub password: String,
+    pub device_name: String,
+    #[serde(default)]
+    pub desktop: bool,
+    /// The pairing code from the link, which a server holding one vault asks
+    /// for as well.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<String>,
+    /// This device's previous row there, as [`LoginRequest::replaces`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
+    /// Remove the person's other devices too.
+    #[serde(default)]
+    pub sign_out_others: bool,
+}
+
+/// One row of a person's own device list, as `list_my_devices` and `jatayu
+/// devices list` answer it. Never a token or its hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyDevice {
+    pub id: String,
+    pub name: String,
+    pub kind: DeviceKind,
+    pub created: jiff::Timestamp,
+    pub last_seen: jiff::Timestamp,
+    /// Quiet for so long that it has to connect again.
+    pub expired: bool,
+    /// The one asking.
+    #[serde(default)]
+    pub current: bool,
+}
+
+/// What a row of the device list is, as far as the server can tell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeviceKind {
+    /// A computer paired as a desk of theirs.
+    Computer,
+    /// A phone or computer that can open the vault.
+    Device,
+    /// The keyboard a phone set up; it goes with the phone.
+    Keyboard,
+    /// A token an AI tool speaks to the MCP endpoint with.
+    Tool,
+    /// A token that only adds records: an extension, a collector, a health
+    /// push.
+    Collector,
+}
+
+impl DeviceKind {
+    /// The words the command line prints.
+    pub fn label(self) -> &'static str {
+        match self {
+            DeviceKind::Computer => "computer",
+            DeviceKind::Device => "phone or computer",
+            DeviceKind::Keyboard => "phone keyboard",
+            DeviceKind::Tool => "AI tool",
+            DeviceKind::Collector => "extension",
+        }
+    }
+}
+
 /// How the server reaches a person while their vault is locked, as they are
 /// shown it: the topic to subscribe to in the ntfy app, the server it is on,
 /// their email address, and what the administrator has switched on, so a
@@ -413,6 +500,7 @@ mod tests {
             locked: true,
             pairing: true,
             multi_user: false,
+            recovery: false,
         };
         let wire = json!({"name":"desk","protocol":7,"minProtocol":5,"version":"1.2.0",
                           "fingerprint":"ab","locked":true,"pairing":true});
@@ -476,6 +564,7 @@ mod tests {
             locked: true,
             pairing: false,
             multi_user: true,
+            recovery: false,
         };
         assert_eq!(
             serde_json::to_value(&hello).unwrap(),

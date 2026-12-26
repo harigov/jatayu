@@ -29,6 +29,9 @@ write, is drafted for them from a short interview.
    tailnet.
 2. **Vault** -- password; storage options folded away (unchanged).
 3. **AI** -- a provider preset, then a per-slot review.
+   Then, on a desktop with its own vault, **Use this computer** -- may Jatayu
+   open things here, and see the screen and use the mouse and keyboard; both
+   unticked.
 4. **Getting to know you** -- the interview.
 5. **Accounts** -- mail and calendar; sync starts in the background.
 6. **Apps** -- which apps are on, then quick per-app steps (feed sources

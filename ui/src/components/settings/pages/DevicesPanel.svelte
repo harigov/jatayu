@@ -3,19 +3,43 @@
   // this window -- other computers and phones, a browser -- and, the other
   // direction, this window looking at a vault on another computer.
 
-  import { isWeb, mobileShell } from '../../../lib/api'
+  import { hasShell, isMock, isWeb, mobileShell } from '../../../lib/api'
+  import { LEND_HINT, lendAsk } from '../../../lib/settings/lending'
   import { servesNothing } from '../../../lib/settings/settings-shown'
   import { app } from '../../../lib/state.svelte'
   import AdminTokenSetup from '../../admin/AdminTokenSetup.svelte'
   import Connect from '../../onboarding/Connect.svelte'
   import HouseholdGuide from '../parts/HouseholdGuide.svelte'
+  import MyDevices from '../parts/MyDevices.svelte'
   import RemoteNote from '../parts/RemoteNote.svelte'
   import SharePanel from '../parts/SharePanel.svelte'
   import SettingsSection from '../SettingsSection.svelte'
+  import SwitchRow from '../SwitchRow.svelte'
   import WebAccessPanel from '../parts/WebAccessPanel.svelte'
+
+  /** The connection this window is on, where this is a computer that can be
+   *  used from there. */
+  const lending = $derived((hasShell && !mobileShell) || isMock ? app.remote : null)
 </script>
 
+{#if lending}
+  <SettingsSection title="This computer">
+    <SwitchRow
+      label="Let Jatayu on {lending.name} use this computer"
+      hint={lending.lendsDesk === undefined
+        ? lendAsk(lending.name)
+        : 'Open apps, see the screen, use the mouse and keyboard.'}
+      info={LEND_HINT}
+      checked={lending.lendsDesk === true}
+      onchange={(on: boolean) => app.setLendsDesk(lending.id, on)}
+    />
+  </SettingsSection>
+{/if}
+
 {#if servesNothing()}
+  <!-- A window on a vault served elsewhere, or a browser, is one of the
+       devices connected to it, and can see and remove them. -->
+  {#if app.remote || isWeb}<MyDevices />{/if}
   <!-- The page stays, and says why it is empty: sharing used to vanish, and
        somebody looking for web access on a phone found no trace of it. -->
   <SettingsSection title="Share on your network">

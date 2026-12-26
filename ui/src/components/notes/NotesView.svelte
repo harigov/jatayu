@@ -575,7 +575,10 @@
             <LeftInNotes noteId={note.id} />
           {/if}
 
-          <TranscriptPanel noteId={note.id} onreplacebody={editor ? replaceBodyFromMarkdown : null} />
+          <TranscriptPanel
+            noteId={note.id}
+            onreplacebody={editor ? replaceBodyFromMarkdown : null}
+          />
         </div>
       </div>
 

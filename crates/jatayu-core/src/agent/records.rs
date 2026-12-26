@@ -270,21 +270,21 @@ pub struct AgentSettings {
     /// in their browser, pause the music, turn the volume down, switch Do
     /// Not Disturb, lock the screen, copy something, set a timer. Only ever
     /// from this computer -- the window, voice mode in it, the talk key and
-    /// the wake word -- never from a chat, a routine or a job. On unless
-    /// somebody turns it off: nothing here reaches anybody, and each thing
-    /// it does is a thing they can see and undo at once. See
-    /// `docs/plans/desk.md`.
+    /// the wake word -- never from a chat, a routine or a job. Off until
+    /// somebody turns it on. See `docs/plans/desk.md`.
     #[serde(default = "desktop_default")]
     pub desktop: bool,
     /// Whether it may take a picture of the screen when somebody asks about
     /// what they are looking at. The picture goes to their model and is not
-    /// kept. Only with [`AgentSettings::desktop`]. See `docs/plans/screen.md`.
+    /// kept. Off until somebody turns it on, and only with
+    /// [`AgentSettings::desktop`]. See `docs/plans/screen.md`.
     #[serde(default = "desktop_default")]
     pub see_screen: bool,
     /// Whether it may use the mouse and keyboard, having asked: once for each
     /// application it works in, and every time before something is sent,
-    /// bought or deleted. Only with [`AgentSettings::see_screen`], since it
-    /// cannot point at what it cannot see.
+    /// bought or deleted. Off until somebody turns it on, and only with
+    /// [`AgentSettings::see_screen`], since it cannot point at what it cannot
+    /// see.
     #[serde(default = "desktop_default")]
     pub use_computer: bool,
     /// Websites somebody has added to search by name -- "search the wiki
@@ -452,9 +452,9 @@ impl Default for AgentSettings {
             park_unattended: false,
             reminders: crate::task::ReminderSettings::default(),
             quiet_hours: QuietHours::default(),
-            desktop: true,
-            see_screen: true,
-            use_computer: true,
+            desktop: false,
+            see_screen: false,
+            use_computer: false,
             search_sites: Vec::new(),
             reach_out: false,
             calls: false,
@@ -473,10 +473,10 @@ fn learn_from_journals_default() -> bool {
     true
 }
 
-/// A settings record from before the switch acts on the desktop: the
-/// switch is on unless somebody turned it off, so a missing key is on.
+/// Using a computer is something a person says yes to, so a record that says
+/// nothing about it is a no.
 fn desktop_default() -> bool {
-    true
+    false
 }
 
 /// A settings record with no `confirmWeb` key still asks. `bool`'s own

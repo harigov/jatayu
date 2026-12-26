@@ -33,6 +33,8 @@ After archiving, snoozing, trashing, blocking or marking spam you have ten secon
 
 Press **C** for a new message. Drafts save as you type. After **Send** you have five seconds to **Undo**.
 
+A message that another AI tool asked to send waits as a draft, with **Send** and **Dismiss** under it, until you choose. If the tool changes it afterwards, you are asked to look again.
+
 **Send later** offers times such as **Tomorrow morning**, or **Pick date and time…**. Waiting messages are listed under **Scheduled** in the account’s folders, where you can edit or cancel them. A message that couldn’t be sent waits in the **Outbox** with **Try now**, **Edit** and **Discard**.
 
 ## Screening new senders

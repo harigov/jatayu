@@ -182,12 +182,15 @@ pub fn run() {
             commands::reconnect_remote,
             commands::disconnect_remote,
             commands::forget_remote,
+            commands::set_lends_desk,
             // A server holding several people: signing in by name, joining
             // with an invitation, and this phone's half of the key that opens
             // the vault after the server restarts (kept in the private
             // tokens file, see `remotes`).
             commands::connect_remote_login,
             commands::enroll_remote,
+            commands::remote_can_recover,
+            commands::recover_remote,
             commands::enable_remote_unlock,
             commands::disable_remote_unlock,
             // When the server restarts: how it reaches this person while

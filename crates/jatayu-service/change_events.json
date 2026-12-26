@@ -1846,6 +1846,18 @@
       ]
     },
     {
+      "command": "set_money_currency",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "moneyCategory",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "delete_money_rule",
       "events": [
         {
@@ -3035,6 +3047,18 @@
       "events": []
     },
     {
+      "command": "carry_on_backups",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "add_connection",
       "events": [
         {
@@ -3622,6 +3646,18 @@
       ]
     },
     {
+      "command": "take_over_backups",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "rescan_files",
       "events": [
         {
@@ -3750,6 +3786,18 @@
           "idPresent": false,
           "idsLen": 0,
           "kind": "file",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "seal_origin_files",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
           "op": "updated",
           "origin": "local"
         }

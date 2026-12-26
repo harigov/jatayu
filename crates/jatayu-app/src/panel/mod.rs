@@ -421,6 +421,9 @@ pub fn on_action(app: &AppHandle, id: &str, action: &str, copied: bool, text: Op
         tracing::warn!(id, action, "an answer while the assistant was using the mouse was ignored");
         return;
     }
+    if matches!(action, "allow" | "always") {
+        crate::screen::answered_here();
+    }
     owner.pressed(app, id, action, copied, text);
 }
 

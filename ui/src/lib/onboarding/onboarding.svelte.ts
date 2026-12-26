@@ -13,7 +13,7 @@
 // setAppOff, isAppOff, saveAnswers, answers, invited, household, devices}.
 
 import { tick } from 'svelte'
-import { api, mobileShell } from '../api'
+import { api, hasShell, isMock, mobileShell } from '../api'
 import { agent } from '../assistant/agent.svelte'
 import { app } from '../state.svelte'
 import { errorMessage } from '../errors'
@@ -21,7 +21,7 @@ import { languageName } from '../locale'
 import type { InterviewAnswers, SetupProgress } from '../types'
 
 /** The screens after the vault exists, in order. */
-export type StepId = 'you' | 'apps' | 'accounts' | 'ai' | 'morning' | 'goals' | 'done'
+export type StepId = 'you' | 'apps' | 'accounts' | 'ai' | 'computer' | 'morning' | 'goals' | 'done'
 
 /**
  * Each screen, with what Home's list calls it when it was passed over, and how
@@ -46,6 +46,12 @@ export const STEPS: { id: StepId; todo: string; about: string; minutes: number }
     todo: 'Connect an AI provider',
     about: 'So Jatayu can answer, sort and write.',
     minutes: 3,
+  },
+  {
+    id: 'computer',
+    todo: 'Let Jatayu use this computer',
+    about: 'Open apps, see the screen, use the mouse and keyboard.',
+    minutes: 1,
   },
   { id: 'morning', todo: 'Set up your morning brief', about: 'Your day on one page.', minutes: 1 },
   {
@@ -172,14 +178,15 @@ class Onboarding {
 
   /** `STEPS` as this person is shown them: Accounts while Mail or the Calendar
    *  is one of their apps, or on a phone, whose contacts are offered there;
-   *  the brief once there is something to write it, and what matters while
-   *  there is somewhere to keep a goal. */
+   *  the computer's and the brief once there is an assistant, and what
+   *  matters while there is somewhere to keep a goal. */
   get shown(): typeof STEPS {
     const mail = this.wantsMail
     const calendar = this.wantsCalendar
     const contacts = this.offersContacts
     return STEPS.filter((s) => {
       if (s.id === 'accounts') return mail || calendar || contacts
+      if (s.id === 'computer') return this.offersComputer
       if (s.id === 'morning') return agent.ready
       if (s.id === 'goals') return app.canShow('todo')
       return true
@@ -189,6 +196,13 @@ class Onboarding {
       if (calendar) return { ...s, todo: 'Add your calendar' }
       return { ...s, todo: 'Add your contacts', about: 'The people on this phone.', minutes: 1 }
     })
+  }
+
+  /** The desktop app on a vault of its own, with an assistant that could use
+   *  the computer. */
+  get offersComputer(): boolean {
+    const desktop = (hasShell && !mobileShell) || isMock
+    return desktop && app.boot?.local !== false && !app.remote && agent.ready
   }
 
   /** The phone app has the phone's contacts to offer, on a vault that has a

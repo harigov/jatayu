@@ -149,8 +149,9 @@ pub(super) async fn desk_socket(
     }))
 }
 
-/// Who a long-lived socket belongs to, for [`disallowed`] to keep checking.
-enum Holder {
+/// Who a long-lived socket or stream belongs to, for [`disallowed`] to keep
+/// checking.
+pub(super) enum Holder {
     /// A paired device, by its id: it holds the socket while it is paired.
     Device(String),
     /// A browser on web access, by its session's id: while it is signed in.
@@ -160,7 +161,7 @@ enum Holder {
 }
 
 impl Holder {
-    fn of(transport: Transport, ctx: &Ctx, headers: &HeaderMap) -> Self {
+    pub(super) fn of(transport: Transport, ctx: &Ctx, headers: &HeaderMap) -> Self {
         if transport == Transport::Web
             && let Some(id) = header_str(headers, crate::web::routes::SESSION_HEADER)
         {
@@ -173,14 +174,15 @@ impl Holder {
     }
 }
 
-/// Finishes when a voice session stops being allowed: its device revoked, its
+/// Finishes when a voice session, or a stream of answers or events, stops
+/// being allowed: its device revoked, its
 /// browser signed out (or its sign-in run out), sharing switched off, or --
 /// on a shared server -- its person switched off or removed (`rt.stop`). The
 /// token was looked at once, before the upgrade, and a session lasts as long
 /// as somebody keeps talking -- so the device is looked for again every few
 /// seconds. A browser's sign-in ends after an hour unused; talking is use,
 /// so a session keeps it alive while it runs.
-async fn disallowed(server: Arc<Server>, holder: Holder, rt: Arc<UserRuntime>) {
+pub(super) async fn disallowed(server: Arc<Server>, holder: Holder, rt: Arc<UserRuntime>) {
     let mut closing = server.closing.subscribe();
     // Subscribed to while `rt` is held, so the sender outlives the wait: a
     // sender that went away would end the session as if it had been stopped.

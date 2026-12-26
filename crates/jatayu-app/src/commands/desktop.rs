@@ -77,16 +77,17 @@ pub(super) fn forgotten(_app: &tauri::AppHandle, _id: &str) {}
 /// Nothing: see [`forgotten`].
 pub(super) async fn after_forget(_app: &tauri::AppHandle) {}
 
-/// The assistant's own click is not the person's yes.
+/// The assistant's own click is not the person's yes. One that is theirs is
+/// noted: see `screen::answered_here`.
 pub(super) fn refuse_own_click(name: &str, args: &Value) -> CommandResult<()> {
-    if name == "confirm_tool_call"
-        && args.get("approved").and_then(Value::as_bool) == Some(true)
-        && crate::screen::acting()
-    {
-        return Err(CommandError::new(
-            "invalid",
-            "Jatayu was using the mouse just then. Press it again.",
-        ));
+    if name == "confirm_tool_call" && args.get("approved").and_then(Value::as_bool) == Some(true) {
+        if crate::screen::acting() {
+            return Err(CommandError::new(
+                "invalid",
+                "Jatayu was using the mouse just then. Press it again.",
+            ));
+        }
+        crate::screen::answered_here();
     }
     Ok(())
 }

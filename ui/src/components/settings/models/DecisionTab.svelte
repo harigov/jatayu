@@ -8,6 +8,7 @@
     endpointOf,
   } from '../../../lib/accounts/accounts'
   import { isLoopback } from '../../../lib/assistant/agent'
+  import { HOME_NETWORK_NOTE, isHomeHttp } from '../../../lib/models/address'
   import { humanBytes } from '../../../lib/format'
   import { namesAt, type ModelsDraft } from '../../../lib/models/models-draft.svelte'
   import { models } from '../../../lib/models/models.svelte'
@@ -139,7 +140,9 @@
       label="Where it runs"
       hint={here
         ? `Runs on this ${device}, so your mail goes nowhere.`
-        : 'Mail being sorted is sent to this provider.'}
+        : isHomeHttp(decision.url)
+          ? HOME_NETWORK_NOTE
+          : 'Mail being sorted is sent to this provider.'}
       value={where}
       options={[
         ...(models.localDecisions || here ? [{ value: 'local', label: `On this ${device}` }] : []),
@@ -187,6 +190,7 @@
     {:else}
       {@const endpoint = decisionEndpointOf(decision) ?? ''}
       {@const local = isLoopback(decision.url)}
+      {@const home = isHomeHttp(decision.url)}
       {@const keyed = models.hasKeyAt(endpoint)}
       <NameRow
         id="model-decision"
@@ -203,7 +207,11 @@
         address={endpoint}
         stored={keyed}
         storedNote={`For ${decisionProviderLabel(decision)}${decision.api === 'llm' ? ', shared with your language models' : ''}`}
-        placeholder={local ? `Not needed for a model on this ${device}` : 'Paste your API key'}
+        placeholder={local
+          ? `Not needed for a model on this ${device}`
+          : home
+            ? 'Only if your server asks for one'
+            : 'Paste your API key'}
         removable={models.settings?.decision != null &&
           decisionEndpointOf(models.settings.decision) === endpoint}
       />

@@ -58,6 +58,8 @@ Jatayu stops and shows a card before it:
 
 Searching never asks, and neither does opening an address you typed or a search result.
 
+Other AI tools you connect have their own choice about sending mail; see [letting other AI tools use Jatayu](help:connections#letting-other-ai-tools-use-jatayu).
+
 In the browser’s side panel, once it has read something of yours, the extension asks before it does anything on a site but look at it. It asks once for each site in a chat.
 
 Your own time is different. Jatayu schedules and moves your tasks, reminders, time blocks and events with nobody else in them without asking, then tells you what is when. If you’d rather have another time, say so. What it scheduled or moved on its own, such as overnight, comes as one notification, and each change has **Undo** in [What Jatayu did](settings:activity).
@@ -107,7 +109,7 @@ To turn it all off, switch off **Use Assistant**. **As you work** helpers have t
 Only for accounts where you have allowed it, in [Settings → Accounts](settings:accounts).
 
 **Can it control my computer?**
-Only on the computer you’re asking from, and never from a routine. The switches are under **Computer** in [Settings → Assistant](settings:assistant).
+Only once you turn it on, only on the computer you’re asking from, and never from a routine. Setup asks, and the switches are under **This computer** in [Settings → Assistant](settings:assistant). They are off until then. A computer connected to a vault elsewhere is asked about on that computer.
 
 **Where do deleted chats go?**
 To [Recently deleted](settings:trash). Notes and tasks made in the chat stay.

@@ -90,10 +90,7 @@ const schema = getSchema([
 ])
 
 const written = JSON.parse(
-  readFileSync(
-    new URL('../../crates/jatayu-core/schema/shapes.json', import.meta.url),
-    'utf8',
-  ),
+  readFileSync(new URL('../../crates/jatayu-core/schema/shapes.json', import.meta.url), 'utf8'),
 )
 const why =
   'the editor’s names changed: update crates/jatayu-core/src/editor_names.rs, ' +

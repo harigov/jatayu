@@ -114,9 +114,10 @@ pub async fn summarize_thread(
 
     // Checked here as well as at the request, so a cached answer is never
     // handed out for an account that has not agreed to summaries.
-    let models =
-        vault.model_settings().map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
-    mail_ai_allowed(&account, &models.acknowledgement_name(), MailAiFeature::Summaries)
+    let asked = vault
+        .mail_acknowledgement(ModelTier::Medium)
+        .map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
+    mail_ai_allowed(&account, &asked, MailAiFeature::Summaries)
         .map_err(|r| refused(&account, MailAiFeature::Summaries, r))?;
 
     // A cached answer costs nothing -- not a model call, and not a token
@@ -464,9 +465,10 @@ pub async fn listen_pieces(
 
     // Checked before the cache, as a summary's is: a cached briefing is
     // never handed out for an account that has not agreed to summaries.
-    let models =
-        vault.model_settings().map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
-    mail_ai_allowed(&account, &models.acknowledgement_name(), MailAiFeature::Summaries)
+    let asked = vault
+        .mail_acknowledgement(ModelTier::Medium)
+        .map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
+    mail_ai_allowed(&account, &asked, MailAiFeature::Summaries)
         .map_err(|r| refused(&account, MailAiFeature::Summaries, r))?;
 
     // Free, so before the rate limiter: reopening a thread to hear it again

@@ -112,7 +112,7 @@ pub fn address_for_key(key: Option<&str>, domain: Option<&str>) -> Option<String
     match prefix {
         "notice" if !id.is_empty() => return Some(format!("/?notice={}", encode(id))),
         "mail" => return item("mail", "message:", id),
-        "mail-send" => return item("mail", "draft:", id),
+        "mail-send" | "mail-ask" => return item("mail", "draft:", id),
         // A deadline found in a mail is a task by the time it is told.
         "mail-deadline" | "reminder" | "deadline" => return item("todo", "", id),
         // The calendar's id, then a uid that may hold colons of its own.

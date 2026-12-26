@@ -1,5 +1,6 @@
-//! Signing in to a server holding several people's vaults, joining one, and
-//! letting this device unlock the vault after the server restarts.
+//! Signing in to a server holding several people's vaults, joining one,
+//! getting back in with a recovery code, and letting this device unlock the
+//! vault after the server restarts.
 //!
 //! Signing in and joining do what pairing does, in the same order and for the
 //! same reason: the certificate is fetched and compared with the fingerprint
@@ -14,8 +15,8 @@ use super::{
 use crate::pairing::Invite;
 use crate::wake::ChannelOutcome;
 use crate::wire::{
-    ContactView, EnrollRequest, Enrolled, Hello, LoginRequest, Paired, SetContact, path,
-    protocol_headers,
+    ContactView, EnrollRequest, Enrolled, Hello, LoginRequest, Paired, RecoverRequest, SetContact,
+    path, protocol_headers,
 };
 use jatayu_core::VaultStatus;
 use jatayu_service::Ctx;
@@ -38,13 +39,27 @@ struct Reached {
     hello: Hello,
 }
 
+/// [`reach_any`], refusing a server that does not hold several people: what
+/// signing in and joining need.
+async fn reach(invite: &Invite) -> CommandResult<Reached> {
+    let reached = reach_any(invite).await?;
+    if !reached.hello.multi_user {
+        return Err(CommandError::new(
+            "invalid",
+            "that computer holds one person's vault and is joined with a pairing code, not a \
+             name and password.",
+        ));
+    }
+    Ok(reached)
+}
+
 /// Fetch the certificate `invite` names and pin it, or -- for a link with
 /// no fingerprint -- leave the server to the ordinary check; then ask it who
-/// it is and refuse one that does not hold several people.
+/// it is.
 ///
 /// The three steps of [`RemoteClient::pair`], in its order: nothing is sent
 /// to a server whose certificate is not the one that was carried over.
-async fn reach(invite: &Invite) -> CommandResult<Reached> {
+async fn reach_any(invite: &Invite) -> CommandResult<Reached> {
     let pinned = !invite.fingerprint.is_empty();
     let cert_pem = if pinned {
         let cert_pem = fetch_certificate(&invite.host).await?;
@@ -80,13 +95,6 @@ async fn reach(invite: &Invite) -> CommandResult<Reached> {
         }
     })?;
     check_protocol(&hello)?;
-    if !hello.multi_user {
-        return Err(CommandError::new(
-            "invalid",
-            "that computer holds one person's vault and is joined with a pairing code, not a \
-             name and password.",
-        ));
-    }
     Ok(Reached { http, base, cert_pem, pinned, hello })
 }
 
@@ -109,6 +117,7 @@ impl Reached {
             // The server's word for who this is, falling back to what was
             // typed (a server that did not say).
             user: paired.user.clone().unwrap_or_else(|| user.to_string()),
+            lends_desk: None,
         }
     }
 }
@@ -182,6 +191,48 @@ impl RemoteClient {
                 .await
                 .map_err(transport)?;
         let connection = reached.connection(invite, &enrolled.paired, "");
+        let token = enrolled.paired.token.clone();
+        let client = Self::new(reached.http, reached.base, enrolled.paired.token, connection);
+        Ok((client, token, enrolled.recovery_code))
+    }
+
+    /// Whether the computer `invite` names takes a new password set with the
+    /// recovery code, as things stand.
+    pub async fn can_recover(invite: &Invite) -> CommandResult<bool> {
+        Ok(reach_any(invite).await?.hello.recovery)
+    }
+
+    /// Set a new password with the recovery code on the server `invite`
+    /// names, and get this device a token. `request` is sent as it stands,
+    /// but for the name, put in the form the server keeps, and the link's
+    /// pairing code, sent only where there is one vault to pair with.
+    /// Answers the client, the token to keep, and the recovery code that
+    /// replaces the one used.
+    pub async fn recover(
+        invite: &Invite,
+        mut request: RecoverRequest,
+    ) -> CommandResult<(Self, String, String)> {
+        let reached = reach_any(invite).await?;
+        request.user = request
+            .user
+            .take()
+            .filter(|_| reached.hello.multi_user)
+            .map(|user| user.trim().to_lowercase());
+        request.pairing =
+            (!reached.hello.multi_user && !invite.code.is_empty()).then(|| invite.code.clone());
+        let enrolled: Enrolled =
+            protocol_headers(reached.http.post(format!("{}{}", reached.base, path::RECOVER)))
+                .json(&request)
+                .send()
+                .await
+                .map_err(transport)?
+                .error_for_body()
+                .await?
+                .json()
+                .await
+                .map_err(transport)?;
+        let user = request.user.as_deref().unwrap_or_default();
+        let connection = reached.connection(invite, &enrolled.paired, user);
         let token = enrolled.paired.token.clone();
         let client = Self::new(reached.http, reached.base, enrolled.paired.token, connection);
         Ok((client, token, enrolled.recovery_code))
@@ -277,6 +328,7 @@ mod tests {
                 locked: true,
                 pairing: false,
                 multi_user: true,
+                recovery: true,
             },
         }
     }

@@ -291,6 +291,11 @@ export interface Connection {
    * own.
    */
   user?: string
+  /**
+   * Whether the person at this computer lets Jatayu on that one use it.
+   * Absent: never asked, which is a no.
+   */
+  lendsDesk?: boolean
 }
 
 /**
@@ -318,4 +323,20 @@ export interface Enrolled extends Connected {
  */
 export interface RecoveryIssued {
   code: string
+}
+
+/** What a paired device is, as the list of your own names it. */
+export type MyDeviceKind = 'computer' | 'device' | 'keyboard' | 'tool' | 'collector'
+
+/** One of your own paired devices, as `list_my_devices` answers it. */
+export interface MyDevice {
+  id: string
+  name: string
+  kind: MyDeviceKind
+  created: string
+  lastSeen: string
+  /** Unused for long enough that it has to be connected again. */
+  expired: boolean
+  /** The one asking. */
+  current: boolean
 }

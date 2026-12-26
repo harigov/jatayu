@@ -1,7 +1,7 @@
 <script lang="ts">
   import { mobileShell } from '../../../lib/api'
   import { imageEndpointOf, imageProviderLabel } from '../../../lib/accounts/accounts'
-  import { isLoopback } from '../../../lib/assistant/agent'
+  import { HOME_NETWORK_NOTE, isHomeHttp, needsNoKey } from '../../../lib/models/address'
   import { humanBytes } from '../../../lib/format'
   import { namesAt, sharedNote, type ModelsDraft } from '../../../lib/models/models-draft.svelte'
   import { models } from '../../../lib/models/models.svelte'
@@ -89,16 +89,19 @@
     {@const keyed = endpoint != null && models.hasKeyAt(endpoint)}
     {@const shared = form.cardsAt(endpoint, 'Image')}
     {@const needsKey =
-      g.type !== 'local' && (g.type !== 'compatible' || (!!endpoint && !isLoopback(endpoint)))}
+      g.type !== 'local' && (g.type !== 'compatible' || (!!endpoint && !needsNoKey(endpoint)))}
+    {@const home = g.type === 'compatible' && isHomeHttp(endpoint)}
     <ChoiceRow
       label="Image model"
       hint={g.type === 'local'
         ? `Runs on this ${device}, so your description stays here.`
         : needsKey
           ? `Your description is sent to ${imageProviderLabel(g)}, which sends back the picture.`
-          : endpoint
-            ? `Your description stays on this ${device}, because the server runs here.`
-            : null}
+          : home
+            ? HOME_NETWORK_NOTE
+            : endpoint
+              ? `Your description stays on this ${device}, because the server runs here.`
+              : null}
       value={g.type === 'local' ? g.model : g.type}
       options={IMAGE_CHOICES.map((c) => ({ value: c.kind, label: c.label }))}
       onchange={(v: ImageChoice) => chooseImage(v)}

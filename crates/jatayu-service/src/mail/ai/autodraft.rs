@@ -124,7 +124,7 @@ pub async fn auto_draft_tick(service: &Arc<Service>) {
     let acknowledgement = match &small {
         Some(small) => small.acknowledgement.clone(),
         None => match vault.model_settings() {
-            Ok(models) => models.acknowledgement_name(),
+            Ok(models) => vault.acknowledgement_to_ask(&models),
             Err(_) => return,
         },
     };

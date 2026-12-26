@@ -2,6 +2,7 @@
   import { mobileShell } from '../../../lib/api'
   import { endpointOf, KNOWN_LLM_ENDPOINTS, providerLabel } from '../../../lib/accounts/accounts'
   import { isLoopback } from '../../../lib/assistant/agent'
+  import { HOME_NETWORK_NOTE, isHomeHttp } from '../../../lib/models/address'
   import { CARDS, type Card, type LangTier } from '../../../lib/models/language-cards'
   import {
     atOpenRouter,
@@ -208,6 +209,7 @@
     {/if}
     {#if config}
       {@const local = isLoopback(config.baseUrl)}
+      {@const home = isHomeHttp(config.baseUrl)}
       {@const keyed = models.hasKey(config)}
       {@const shared = sharing(card)}
       {@const url = config.baseUrl ?? ''}
@@ -215,7 +217,9 @@
         label="Provider"
         hint={local
           ? `Runs on this ${device}, so nothing is sent.`
-          : 'What you ask is sent to this provider.'}
+          : home
+            ? HOME_NETWORK_NOTE
+            : 'What you ask is sent to this provider.'}
         value={url}
         options={providersFor(url)}
         onchange={(v: string) => (config.baseUrl = v || null)}
@@ -234,12 +238,16 @@
         {form}
         card={card.tier}
         address={url}
-        hint={!keyed && !local && shared.length
+        hint={!keyed && !local && !home && shared.length
           ? `One key serves ${card.title} and ${shared.join(' and ')}.`
           : null}
         stored={keyed}
         storedNote={sharedNote(providerLabel(config.baseUrl), shared)}
-        placeholder={local ? `Not needed for a model on this ${device}` : 'sk-…'}
+        placeholder={local
+          ? `Not needed for a model on this ${device}`
+          : home
+            ? 'Only if your server asks for one'
+            : 'sk-…'}
         removable={savedEndpoint(card.tier) === endpointOf(config.baseUrl)}
       />
     {/if}

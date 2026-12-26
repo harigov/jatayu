@@ -10,6 +10,7 @@
   import AppsStep from './AppsStep.svelte'
   import AiStep from './AiStep.svelte'
   import AccountsStep from './AccountsStep.svelte'
+  import ComputerStep from './ComputerStep.svelte'
   import MorningStep from './MorningStep.svelte'
   import GoalsStep from './GoalsStep.svelte'
   import ReadyStep from './ReadyStep.svelte'
@@ -22,6 +23,7 @@
     apps: AppsStep,
     ai: AiStep,
     accounts: AccountsStep,
+    computer: ComputerStep,
     morning: MorningStep,
     goals: GoalsStep,
     done: ReadyStep,

@@ -27,9 +27,10 @@ export function lastDueDay(med: Medication): string | null {
   const terms = med.terms ?? []
   if (terms.length > 0) {
     let running = terms.length
-    while (running > 0 && terms[running - 1].status !== 'active') running--
-    if (running === terms.length) return med.stopped ?? null
-    const before = addDays(terms[running].from, -1)
+    while (running > 0 && terms[running - 1]?.status !== 'active') running--
+    const ended = terms[running]
+    if (!ended) return med.stopped ?? null
+    const before = addDays(ended.from, -1)
     return med.stopped && med.stopped < before ? med.stopped : before
   }
   const changed = isoDate(new Date(med.updatedAt))

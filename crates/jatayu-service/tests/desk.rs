@@ -92,7 +92,7 @@ impl Desk for Notebook {
 }
 
 /// A vault with an assistant pointed at `endpoint`, acting on the desktop or
-/// not as `desktop` says.
+/// not as `desktop` says, with the screen and the mouse allowed.
 fn service(endpoint: &str, desktop: bool) -> (Arc<Service>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let config = jatayu_core::VaultConfig {
@@ -109,6 +109,8 @@ fn service(endpoint: &str, desktop: bool) -> (Arc<Service>, tempfile::TempDir) {
         enabled: true,
         timezone: Some("UTC".into()),
         desktop,
+        see_screen: true,
+        use_computer: true,
         ..Default::default()
     };
     vault.save_agent_settings(&settings).unwrap();

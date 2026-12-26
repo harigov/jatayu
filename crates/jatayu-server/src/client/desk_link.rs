@@ -8,6 +8,12 @@
 //! typist the app would use on its own computer -- so a request from the other
 //! end is exactly a request from this one.
 //!
+//! What reads or works the computer itself -- apps, links, files, the screen,
+//! the mouse and keyboard, the typist -- is done only while the person at this
+//! desktop allows it ([`DeskOffer::lent`]), and is refused here otherwise,
+//! whatever the other end believes it was told. Their panel, a timer ringing
+//! and Jatayu's own window go on either way.
+//!
 //! It is kept up until told to stop. A connection that drops is reopened with
 //! a growing wait (a second, up to half a minute); a server that does not know
 //! the route -- an older one -- or does not take this device as a desk simply
@@ -41,6 +47,9 @@ pub struct DeskOffer {
     pub asker: Option<Arc<dyn DeskAsker>>,
     pub typist: Option<TypistGetter>,
     pub presence: Option<Arc<dyn Presence>>,
+    /// Whether the person at this desktop lets the other end use it, looked at
+    /// as each thing is asked, so that a no takes effect at once.
+    pub lent: Arc<dyn Fn() -> bool + Send + Sync>,
 }
 
 /// How long to wait before the first retry, and the longest wait between two.
@@ -72,6 +81,11 @@ const NOT_WEB: &str = "Only web addresses can be opened.";
 /// Why an application that is not listed is not launched.
 const NOT_LISTED: &str = "That application isn't installed.";
 
+/// What the other end is told of anything that would use a computer whose
+/// person has not allowed it.
+const NOT_LENT: &str = "Your computer hasn’t allowed Jatayu to use it. To allow it, open Jatayu on \
+                        that computer and go to Settings → Devices.";
+
 /// Whether `url` is an `http` or `https` address and nothing a desktop would
 /// take for a command. The desktop's own desk checks this too
 /// (`jatayu_app::desk::policy`); a request arriving over the link is held to
@@ -100,6 +114,8 @@ enum Ended {
     NotOffered,
     /// It was open (`accepted`) or never got that far, and ended.
     Dropped { accepted: bool },
+    /// Ended from this side to say hello again, at once.
+    Changed,
 }
 
 impl RemoteClient {
@@ -126,6 +142,7 @@ impl RemoteClient {
                     _ = stop.wait_for(|stopped| *stopped) => return,
                 };
                 let wait = match ended {
+                    Ended::Changed => Duration::ZERO,
                     Ended::NotOffered => NOT_OFFERED_WAIT,
                     Ended::Dropped { accepted } => {
                         if accepted && began.elapsed() >= WORKED_FOR {
@@ -175,6 +192,7 @@ impl RemoteClient {
 /// What the desktop said about itself, to find what changed.
 #[derive(Debug, Clone, PartialEq)]
 struct Snapshot {
+    lent: bool,
     abilities: Abilities,
     asks_wanted: bool,
     focused_app: Option<String>,
@@ -182,12 +200,22 @@ struct Snapshot {
 }
 
 impl Snapshot {
+    /// A desktop that is not lent says it can show Jatayu's own window and
+    /// nothing else, and names no application it has in front.
     fn take(offer: &DeskOffer) -> Self {
+        let lent = (offer.lent)();
+        let can = offer.desk.abilities();
+        let presence = offer.presence.as_ref().map(|presence| presence.desk());
         Snapshot {
-            abilities: offer.desk.abilities(),
+            lent,
+            abilities: if lent {
+                can
+            } else {
+                Abilities { sections: can.sections, ..Abilities::default() }
+            },
             asks_wanted: offer.asker.as_ref().is_some_and(|asker| asker.wanted()),
-            focused_app: typist_of(offer).and_then(|typist| typist.focused_app()),
-            presence: offer.presence.as_ref().map(|presence| presence.desk()),
+            focused_app: typist_of(offer).filter(|_| lent).and_then(|typist| typist.focused_app()),
+            presence: presence.map(|now| if lent { now } else { DeskNow { app: None, ..now } }),
         }
     }
 
@@ -197,7 +225,7 @@ impl Snapshot {
             min_protocol: Some(jatayu_service::MIN_PROTOCOL),
             version: Some(env!("CARGO_PKG_VERSION").to_string()),
             abilities: self.abilities.clone(),
-            typist: offer.typist.is_some(),
+            typist: self.lent && offer.typist.is_some(),
             asks_wanted: self.asks_wanted,
             focused_app: self.focused_app.clone(),
             presence: self.presence.clone(),
@@ -326,6 +354,14 @@ async fn run_session(
             }
             _ = look.tick() => {
                 let now = Snapshot::take(offer);
+                // Whether there is a typist is said in the hello and nowhere
+                // else, so a change of mind is a new hello.
+                if now.lent != known.lent {
+                    if !now.lent {
+                        offer.desk.stop_acting();
+                    }
+                    break Ended::Changed;
+                }
                 if let Some(update) = now.since(&known) {
                     let _ = out.send(text(&update));
                 }
@@ -363,6 +399,27 @@ fn wanting(offer: &DeskOffer) -> Option<Arc<dyn DeskAsker>> {
     offer.asker.clone().filter(|asker| asker.wanted())
 }
 
+/// Whether `call` reads or works the computer, rather than Jatayu's own window
+/// on it.
+fn uses_the_computer(call: &DeskCall) -> bool {
+    match call {
+        DeskCall::ShowSection { .. } | DeskCall::StopActing => false,
+        DeskCall::OpenUrl { .. }
+        | DeskCall::OpenFile { .. }
+        | DeskCall::Apps
+        | DeskCall::Launch { .. }
+        | DeskCall::Media { .. }
+        | DeskCall::Volume { .. }
+        | DeskCall::Setting { .. }
+        | DeskCall::LockScreen
+        | DeskCall::Copy { .. }
+        | DeskCall::See { .. }
+        | DeskCall::Act { .. }
+        | DeskCall::TypeText { .. }
+        | DeskCall::SelectedText => true,
+    }
+}
+
 /// Do what was asked with this desktop's own desk or typist, and say how it
 /// went.
 async fn answer(offer: &DeskOffer, call: DeskCall) -> DeskResult {
@@ -373,6 +430,9 @@ async fn answer(offer: &DeskOffer, call: DeskCall) -> DeskResult {
         result.map(|v| serde_json::to_value(v).unwrap_or(Value::Null))
     }
 
+    if uses_the_computer(&call) && !(offer.lent)() {
+        return DeskResult::Err { message: NOT_LENT.to_string() };
+    }
     let desk = &offer.desk;
     let result = match call {
         DeskCall::OpenUrl { url } if !is_web_address(&url) => Err(NOT_WEB.to_string()),
@@ -543,6 +603,7 @@ mod tests {
                     as Arc<dyn Fn() -> Option<Arc<dyn Typist>> + Send + Sync>
             }),
             presence: None,
+            lent: Arc::new(|| true),
         }
     }
 
@@ -666,6 +727,37 @@ mod tests {
             DeskResult::Err { message } => assert_eq!(message, NO_TYPIST),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn a_desktop_that_has_not_allowed_it_is_not_used_and_says_so() {
+        let mut held_back = offer(Arc::new(StubDesk::default()), true, true);
+        held_back.lent = Arc::new(|| false);
+        for call in [
+            DeskCall::Volume { change: VolumeChange::Status },
+            DeskCall::OpenUrl { url: "https://example.com".into() },
+            DeskCall::LockScreen,
+            DeskCall::See { area: None },
+            DeskCall::TypeText { text: "x".into() },
+            DeskCall::SelectedText,
+        ] {
+            match answer(&held_back, call).await {
+                DeskResult::Err { message } => assert_eq!(message, NOT_LENT),
+                other => panic!("{other:?}"),
+            }
+        }
+        // Jatayu's own window is still the desk's to show.
+        let section = DeskCall::ShowSection { section: "notes".into() };
+        match answer(&held_back, section).await {
+            DeskResult::Err { message } => assert_eq!(message, "Not here."),
+            other => panic!("{other:?}"),
+        }
+
+        let said = Snapshot::take(&held_back);
+        assert_eq!(said.abilities, Abilities::default());
+        assert_eq!(said.focused_app, None);
+        assert!(said.asks_wanted, "their panel is still asked");
+        assert!(matches!(said.hello(&held_back), DeskClient::Hello { typist: false, .. }));
     }
 
     #[test]

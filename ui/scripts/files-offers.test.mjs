@@ -46,15 +46,15 @@ assert.equal(
 assert.deepEqual(readingOffer({ pictures: openAi, recordings: null }, both, 'this computer'), {
   pictures: true,
   recordings: false,
-  body: 'OpenAI would read each one in your Files folder, once. Sealed files are never sent by themselves.',
+  body: 'OpenAI would read each one in your Files folder, once. Encrypted files are never sent by themselves.',
 })
 assert.equal(
   readingOffer({ pictures: here, recordings: here }, both, 'this computer').body,
-  'This computer would read each one in your Files folder, once. Sealed files are never sent by themselves.',
+  'This computer would read each one in your Files folder, once. Encrypted files are never sent by themselves.',
 )
 assert.equal(
   readingOffer({ pictures: openAi, recordings: here }, both, 'this computer').body,
-  'OpenAI would read each picture in your Files folder and this computer each recording, once. Sealed files are never sent by themselves.',
+  'OpenAI would read each picture in your Files folder and this computer each recording, once. Encrypted files are never sent by themselves.',
 )
 
 await close()

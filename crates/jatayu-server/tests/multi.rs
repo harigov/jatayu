@@ -328,7 +328,7 @@ async fn a_shared_server_says_nothing_of_any_vault_before_somebody_signs_in() {
         hello,
         json!({"name":"Shared","protocol":PROTOCOL,"minProtocol":jatayu_service::MIN_PROTOCOL,
                "version":env!("CARGO_PKG_VERSION"),"fingerprint":"","locked":true,
-               "pairing":false,"multiUser":true})
+               "pairing":false,"multiUser":true,"recovery":true})
     );
 }
 
@@ -552,6 +552,134 @@ async fn a_device_can_unlock_the_vault_with_its_own_key_until_it_is_taken_away()
     let (status, answer) = call(&w.server, token, "unlock_device", json!({"deviceKey": key})).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
     assert_eq!(answer["code"], "no_device_key");
+}
+
+#[tokio::test]
+async fn a_person_neither_lists_nor_removes_anothers_device() {
+    let w = world().await;
+    let (status, hers) = call(&w.server, &w.ada.token, "list_my_devices", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{hers}");
+    assert_eq!(hers.as_array().unwrap().len(), 1, "{hers}");
+    assert_eq!(hers[0]["name"], "Ada's laptop");
+    assert_eq!(hers[0]["current"], true);
+
+    let (_, his) = call(&w.server, &w.bob.token, "list_my_devices", Value::Null).await;
+    let id = his[0]["id"].as_str().unwrap();
+    let (_, answer) = call(&w.server, &w.ada.token, "remove_my_device", json!({"id": id})).await;
+    assert_eq!(answer["code"], "not_found", "{answer}");
+    let (status, _) = call(&w.server, &w.bob.token, "list_journals", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_removed_devices_stream_ends() {
+    let w = world().await;
+    let (phone, id) =
+        w.host.registry().issue_for(&w.ada.id, "Ada's phone", vec![Scope::All], false).unwrap();
+    let mut stream = events(&w.server, &phone).await;
+
+    let (status, answer) =
+        call(&w.server, &w.ada.token, "remove_my_device", json!({"id": id})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+
+    let ended = tokio::time::timeout(Duration::from_secs(20), async {
+        while stream.next().await.is_some() {}
+    })
+    .await;
+    assert!(ended.is_ok(), "the stream outlived its device");
+}
+
+#[tokio::test]
+async fn a_new_password_ends_what_other_devices_kept_to_open_the_vault() {
+    let w = world().await;
+    let (phone, _) =
+        w.host.registry().issue_for(&w.ada.id, "Ada's phone", vec![Scope::All], false).unwrap();
+    let (mine, theirs) = ("ab".repeat(32), "cd".repeat(32));
+    for (token, key) in [(&w.ada.token, &mine), (&phone, &theirs)] {
+        let (status, answer) = call(
+            &w.server,
+            token,
+            "enable_device_unlock",
+            json!({"password": w.ada.password, "deviceKey": key}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+    }
+
+    let (status, answer) = call(
+        &w.server,
+        &w.ada.token,
+        "change_password",
+        json!({"current": w.ada.password, "next": "a password ada chose later"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    call(&w.server, &w.ada.token, "lock", Value::Null).await;
+
+    let (_, answer) = call(&w.server, &phone, "unlock_device", json!({"deviceKey": theirs})).await;
+    assert_eq!(answer["code"], "no_device_key", "{answer}");
+    let (status, answer) =
+        call(&w.server, &w.ada.token, "unlock_device", json!({"deviceKey": mine})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+}
+
+/// A wrong code, a vault with no recovery code and a name nobody has read the
+/// same, and lock out at the same attempt as a wrong password does.
+#[tokio::test]
+async fn a_wrong_recovery_code_is_throttled_like_a_wrong_password() {
+    let w = world().await;
+    let (status, answer) =
+        call(&w.server, &w.ada.token, "set_recovery_code", json!({"password": w.ada.password}))
+            .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+
+    let body = |user: &str| {
+        json!({"user": user, "code": "0000-0000-0000-0000-0000-0000-0000-0000",
+               "password": "a password chosen again", "deviceName": "Phone"})
+    };
+    let mut answers = Vec::new();
+    for name in ["ada", "bob", "nobody-at-all"] {
+        let mut said = Vec::new();
+        for _ in 0..6 {
+            let (status, answer, _) =
+                send(&w.server, "POST", "/v1/recover", None, body(name)).await;
+            said.push((status, answer["code"].clone(), answer["message"].clone()));
+        }
+        assert_eq!(said[0].1, "bad_password", "{name}: {said:?}");
+        assert_eq!(said[5].1, "too_many_attempts", "{name}: {said:?}");
+        answers.push(said[0].clone());
+    }
+    assert!(answers.windows(2).all(|pair| pair[0] == pair[1]), "{answers:?}");
+}
+
+#[tokio::test]
+async fn the_recovery_code_sets_a_password_and_pairs_the_device() {
+    let w = world().await;
+    let (_, made) =
+        call(&w.server, &w.ada.token, "set_recovery_code", json!({"password": w.ada.password}))
+            .await;
+    let code = made["code"].as_str().unwrap();
+
+    let (status, answer, _) = send(
+        &w.server,
+        "POST",
+        "/v1/recover",
+        None,
+        json!({"user": "Ada", "code": code, "password": "a password chosen again",
+               "deviceName": "Ada's new phone"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["user"], "ada");
+    assert_ne!(answer["recoveryCode"], made["code"]);
+
+    // The new token works, and nobody was signed out unasked.
+    let token = answer["token"].as_str().unwrap();
+    for token in [token, w.ada.token.as_str()] {
+        let (status, rows) = call(&w.server, token, "list_my_devices", Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{rows}");
+        assert_eq!(rows.as_array().unwrap().len(), 2, "{rows}");
+    }
 }
 
 /// The other half of the promise: with a shared server in the process, one

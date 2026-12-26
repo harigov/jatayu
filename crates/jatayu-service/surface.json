@@ -1719,6 +1719,20 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "carry_on_backups",
+      "orScope": null,
+      "returns": "BackupView",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "mailbox",
@@ -8828,6 +8842,17 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "money_currency",
+      "orScope": null,
+      "returns": "string | null",
+      "scope": "money",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "from",
@@ -13674,6 +13699,26 @@
     {
       "args": [
         {
+          "name": "origins",
+          "required": true,
+          "type": "FileOrigin[]"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "seal_origin_files",
+      "orScope": null,
+      "returns": "FilesStatus",
+      "scope": "files",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "query",
           "required": true,
           "type": "string"
@@ -14489,6 +14534,26 @@
       "orScope": null,
       "returns": "ModelSettingsView",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "currency",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "moneyCategory",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "set_money_currency",
+      "orScope": null,
+      "returns": "void",
+      "scope": "money",
       "sensitive": false,
       "streams": false
     },
@@ -15716,6 +15781,20 @@
       "orScope": null,
       "returns": "MailSyncProgress[]",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "take_over_backups",
+      "orScope": null,
+      "returns": "BackupView",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },

@@ -1417,6 +1417,16 @@ mod personal_stays_personal_tests {
     }
 
     #[tokio::test]
+    async fn a_personal_server_takes_a_recovery_code_only_while_pairing_is_open() {
+        let (server, _dir) = server();
+        let app = router(server, Transport::Network);
+        let body = json!({"code": "0000", "password": "a password chosen again",
+                          "deviceName": "Phone"});
+        let (_, answer) = send(app, "POST", "/v1/recover", body).await;
+        assert_eq!(answer["code"], "bad_code", "{answer}");
+    }
+
+    #[tokio::test]
     async fn the_device_unlock_calls_are_not_commands_on_a_personal_server() {
         let (server, _dir) = server();
         let (token, _) = server.registry.issue("Laptop", vec![Scope::All], false).unwrap();

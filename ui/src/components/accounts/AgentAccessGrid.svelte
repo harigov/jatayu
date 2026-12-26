@@ -14,7 +14,13 @@
   // the account (or the account-to-be), this only draws it and reports what
   // changed.
 
-  import { PERMISSIONS } from '../../lib/accounts/accounts'
+  import {
+    PERMISSIONS,
+    TOOL_SENDING,
+    toolSending,
+    withToolSending,
+    type AccessSwitch,
+  } from '../../lib/accounts/accounts'
   import type { AgentCallerKind, AgentMailAccess } from '../../lib/types'
   import InfoTip from '../ui/InfoTip.svelte'
 
@@ -45,7 +51,9 @@
     onacknowledge: (ack: boolean) => void
   } = $props()
 
-  function toggle(caller: AgentCallerKind, key: keyof AgentMailAccess, checked: boolean) {
+  const uid = $props.id()
+
+  function toggle(caller: AgentCallerKind, key: AccessSwitch, checked: boolean) {
     const current = caller === 'assistant' ? assistantAccess : mcpAccess
     onchange(caller, { ...current, [key]: checked })
   }
@@ -77,19 +85,42 @@
         {disabled}
         onchange={(e) => toggle('assistant', p.key, e.currentTarget.checked)}
       />
-      <input
-        type="checkbox"
-        aria-label="Let other tools {p.label.toLowerCase()}"
-        checked={mcpAccess[p.key]}
-        {disabled}
-        onchange={(e) => toggle('mcp', p.key, e.currentTarget.checked)}
-      />
+      {#if p.key === 'send'}
+        <!-- A choice of three, below: a box cannot say whether to ask. -->
+        <span></span>
+      {:else}
+        <input
+          type="checkbox"
+          aria-label="Let other tools {p.label.toLowerCase()}"
+          checked={mcpAccess[p.key]}
+          {disabled}
+          onchange={(e) => toggle('mcp', p.key, e.currentTarget.checked)}
+        />
+      {/if}
     </div>
   {/each}
 
-  <p class="hint send-hint">
-    Sending is always confirmed in chat. No setting sends without asking.
-  </p>
+  <div class="sending" role="radiogroup" aria-labelledby="{uid}-sending">
+    <span class="label" id="{uid}-sending">Send, for other tools</span>
+    {#each TOOL_SENDING as choice (choice.value)}
+      <label class="check-row" class:disabled>
+        <input
+          type="radio"
+          name="{uid}-sending"
+          value={choice.value}
+          checked={toolSending(mcpAccess) === choice.value}
+          {disabled}
+          onchange={() => onchange('mcp', withToolSending(mcpAccess, choice.value))}
+        />
+        <span>
+          {choice.label}
+          {#if choice.note}<small>{choice.note}</small>{/if}
+        </span>
+      </label>
+    {/each}
+  </div>
+
+  <p class="hint">Jatayu itself always asks before it sends.</p>
 
   <label class="ack">
     <input
@@ -101,7 +132,7 @@
     <span> I understand. Jatayu can’t use this account’s mail until this is checked. </span>
   </label>
   {#if ackUnavailable}
-    <p class="hint send-hint">{ackUnavailable}</p>
+    <p class="hint">{ackUnavailable}</p>
   {/if}
 </div>
 
@@ -160,6 +191,20 @@
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
     color: var(--fg-subtle);
+  }
+
+  .sending {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    font-size: var(--text-sm);
+  }
+  .sending .label {
+    font-weight: 600;
+  }
+  :global(:root[data-phone]) .sending .check-row {
+    min-height: 44px;
   }
 
   .ack {

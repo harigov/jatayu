@@ -161,6 +161,13 @@ pub enum Command {
         /// when none is saved yet; the page can change it.
         #[arg(long, value_name = "HOST", env = "JATAYU_PUBLIC_ADDRESS")]
         public_address: Option<String>,
+        /// With `--multi-user`: the address of a reverse proxy in front of
+        /// this server, or several with commas between. From these, and no
+        /// others, the last address in `X-Forwarded-For` is taken as who is
+        /// calling, so that wrong passwords are counted against that person
+        /// and not against the proxy.
+        #[arg(long, value_name = "ADDR", env = "JATAYU_TRUSTED_PROXY", value_delimiter = ',')]
+        trusted_proxy: Vec<String>,
     },
     /// Let another program's model use this vault, over stdio.
     ///
@@ -222,6 +229,14 @@ pub enum Command {
         #[arg(long)]
         link_only: bool,
     },
+    /// The devices paired with a vault being served, and removing one.
+    ///
+    /// Asks whatever is serving the vault -- the desktop app with sharing on,
+    /// or `jatayu serve` -- and opens no vault itself. With `--user`, one
+    /// person's devices on a server holding several people's vaults, found by
+    /// `--root`.
+    #[command(subcommand)]
+    Devices(DevicesCmd),
     /// The people on a server holding several people's vaults.
     ///
     /// Talks to the running server over the administrator's socket when there
@@ -431,6 +446,28 @@ pub struct LocationArgs {
 }
 
 #[derive(Subcommand, Debug)]
+pub enum DevicesCmd {
+    /// Each paired device: its name, what it is, when it was last used and
+    /// its id.
+    List {
+        /// On a server holding several people's vaults, the person whose
+        /// devices these are, by their sign-in name.
+        #[arg(long, value_name = "NAME")]
+        user: Option<String>,
+    },
+    /// Unpair a device, and the keyboard it set up. It has to be connected
+    /// again.
+    Remove {
+        /// The device's name, or its id from `devices list`.
+        device: String,
+        /// On a server holding several people's vaults, the person whose
+        /// device this is, by their sign-in name.
+        #[arg(long, value_name = "NAME")]
+        user: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 pub enum BackupsCmd {
     /// Where backups go, how often, and how the last one went.
     Status,
@@ -553,9 +590,10 @@ pub enum UsersCmd {
         /// `HOST:PORT`. Defaults to this machine's first network address.
         #[arg(long, value_name = "HOST")]
         host: Option<String>,
-        /// The port the server answers on, when `--host` names none.
-        #[arg(long, default_value_t = jatayu_server::DEFAULT_PORT)]
-        port: u16,
+        /// The port the server answers on, when `--host` names none. Without
+        /// it, 7397, or 443 for a `--host` given with `--no-tls`.
+        #[arg(long)]
+        port: Option<u16>,
         /// The server answers without TLS (a reverse proxy holds the
         /// certificate): the link then pins nothing.
         #[arg(long)]

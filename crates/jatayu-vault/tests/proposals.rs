@@ -563,7 +563,7 @@ fn accepting_a_mail_proposal_is_refused_here() {
     let vault = vault(dir.path());
 
     let proposal = Proposal::new(
-        Payload::SendMail { draft_id: jatayu_core::DraftId::new() },
+        Payload::SendMail { draft_id: jatayu_core::DraftId::new(), fingerprint: String::new() },
         "Send mail",
         now(),
         "UTC",
@@ -651,7 +651,7 @@ fn declining_a_send_mail_proposal_leaves_the_draft_alone() {
     let vault = vault(dir.path());
 
     let proposal = Proposal::new(
-        Payload::SendMail { draft_id: jatayu_core::DraftId::new() },
+        Payload::SendMail { draft_id: jatayu_core::DraftId::new(), fingerprint: String::new() },
         "Send mail",
         now(),
         "UTC",

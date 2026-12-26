@@ -19,7 +19,10 @@
   import { isoDate } from '../../lib/time'
   import { keysLabel } from '../../lib/ui/keys'
   import { isPairingLink, parseEnrollLink } from '../../lib/onboarding/pairing'
+  import { LEND_HINT, LEND_LABEL, lendAsk } from '../../lib/settings/lending'
   import Icon from '../ui/Icon.svelte'
+  import RecoveryCodeField from '../shell/RecoveryCodeField.svelte'
+  import { latest } from '../../lib/store/latest'
   import SettingsSection from '../settings/SettingsSection.svelte'
 
   /** Drawn in Settings → Devices rather than on the setup screen: a
@@ -36,9 +39,10 @@
    * name, or lets an invited person join. The app cannot tell which it is
    * dialling until it has dialled, and a link to either looks the same, so the
    * two other ways are offered as plain links under the field rather than
-   * guessed at.
+   * guessed at. A forgotten password is a fourth, reached from the password
+   * field of the first two.
    */
-  let way = $state<'pair' | 'login' | 'join'>('pair')
+  let way = $state<'pair' | 'login' | 'join' | 'recover'>('pair')
   let user = $state('')
   let password = $state('')
   let repeat = $state('')
@@ -49,14 +53,17 @@
    *  required here: a vault made without a password asks for none, and the
    *  other computer says so when one is missing. */
   let vaultPassword = $state('')
-  /** This computer is a desk of theirs: the assistant may use its screen and
-   *  keys while they sit at it. On for the desktop app, which is one; off for
-   *  a phone. */
-  let desk = $state(hasShell && !mobileShell)
+  /** Their yes to Jatayu on that computer using this one. Off until
+   *  they check it. */
+  let desk = $state(false)
+
+  /** This is the desktop app, or the mock standing in for it: a phone has no
+   *  screen or keys to lend. */
+  const computer = (hasShell && !mobileShell) || isMock
 
   // Servers found nearby. Asking is a few seconds of looking, so it starts
   // when the screen opens and the list fills in; it never connects by itself.
-  const canFind = (hasShell && !mobileShell) || isMock
+  const canFind = computer
   let looking = $state(canFind)
   let found = $state<FoundServer[]>([])
   /** The found server picked, and the code shown on that computer for it. */
@@ -169,6 +176,74 @@
     way = next
     password = ''
     repeat = ''
+    recovery = ''
+  }
+
+  // A new password with the recovery code, for somebody who has no paired
+  // device to do it from. Offered only when the computer the link names says
+  // it takes one, as it stands.
+  let canRecover = $state(false)
+  let recovery = $state('')
+  /** The way it was reached from: there is a name to give on a shared server,
+   *  and a one-time code already in the link otherwise. */
+  let cameFrom = $state<'pair' | 'login'>('pair')
+  let signOutOthers = $state(false)
+  /** The link to ask about. A found server's is asked about once a code is
+   *  being typed (it takes one only while pairing is open), not per key. */
+  const asked = $derived(
+    picked ? (code.trim() ? foundServerLink(picked, 'code') : '') : ready ? link.trim() : '',
+  )
+  const asking = latest()
+  $effect(() => {
+    const target = asked
+    const token = asking.next()
+    canRecover = false
+    if (!target) return
+    void api
+      .remoteCanRecover(target)
+      .then((can) => {
+        if (asking.isCurrent(token)) canRecover = can
+      })
+      .catch(() => {})
+  })
+
+  const recoverReady = $derived(
+    (cameFrom === 'login' ? ready && user.trim().length > 0 : pairReady) &&
+      recovery.trim().length > 0 &&
+      password.length >= 8 &&
+      password === repeat,
+  )
+
+  function forgot() {
+    cameFrom = way === 'login' ? 'login' : 'pair'
+    // Where several people share a server, a forgotten password is a reason
+    // to start every other device again; on your own computer it rarely is.
+    signOutOthers = cameFrom === 'login'
+    way = 'recover'
+    password = ''
+    repeat = ''
+    recovery = ''
+  }
+
+  async function recover() {
+    if (!recoverReady || busy) return
+    busy = true
+    try {
+      await app.recoverRemote(
+        cameFrom === 'login' ? link.trim() : pairLink,
+        cameFrom === 'login' ? user.trim() : '',
+        recovery.trim(),
+        password,
+        desk,
+        signOutOthers,
+      )
+    } finally {
+      password = ''
+      repeat = ''
+      recovery = ''
+      vaultPassword = ''
+      busy = false
+    }
   }
 
   async function signIn() {
@@ -200,7 +275,7 @@
     if (!pairReady || busy) return
     busy = true
     try {
-      await app.connectRemote(pairLink, vaultPassword)
+      await app.connectRemote(pairLink, vaultPassword, desk)
     } finally {
       vaultPassword = ''
       busy = false
@@ -216,6 +291,19 @@
     }
   }
 </script>
+
+<!-- `more` is what the way in adds to the words beside the box. -->
+{#snippet lend(more: string = '')}
+  {#if computer}
+    <label class="check-row">
+      <input type="checkbox" bind:checked={desk} disabled={busy} />
+      <span>
+        <b>{LEND_LABEL}</b>
+        <small>{LEND_HINT} {more}</small>
+      </span>
+    </label>
+  {/if}
+{/snippet}
 
 {#snippet body()}
   {#if inSettings}
@@ -249,6 +337,30 @@
             disabled={busy}
             title="Remove this computer. You’ll need a new link to connect again.">Remove</button
           >
+          {#if computer && connection.lendsDesk === undefined}
+            <div class="lending">
+              <p class="lead">{lendAsk(connection.name)}</p>
+              <button
+                type="button"
+                class="linkish"
+                onclick={() => app.setLendsDesk(connection.id, true)}>Allow</button
+              >
+              <button
+                type="button"
+                class="linkish"
+                onclick={() => app.setLendsDesk(connection.id, false)}>Keep off</button
+              >
+            </div>
+          {:else if computer}
+            <label class="check-row lending">
+              <input
+                type="checkbox"
+                checked={connection.lendsDesk}
+                onchange={(e) => app.setLendsDesk(connection.id, e.currentTarget.checked)}
+              />
+              <span>{LEND_LABEL}</span>
+            </label>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -359,6 +471,10 @@
         onkeydown={(e) => e.key === 'Enter' && connect()}
       />
     </label>
+    {@render forgotten()}
+    {@render lend(
+      'With a code, this needs a link made by “Connect a computer Jatayu can use…” over there.',
+    )}
     <button class="primary" onclick={connect} disabled={!pairReady || busy}>
       {busy ? 'Connecting…' : 'Connect'}
     </button>
@@ -399,13 +515,8 @@
           disabled={busy}
         />
       </label>
-      <label class="check-row">
-        <input type="checkbox" bind:checked={desk} />
-        <span>
-          <b>Let Jatayu use this computer</b>
-          <small>Its screen and keyboard, only while you’re here and ask it to.</small>
-        </span>
-      </label>
+      {@render forgotten()}
+      {@render lend()}
       <button class="primary" type="submit" disabled={!loginReady || busy}>
         {busy ? 'Signing in…' : 'Sign in'}
       </button>
@@ -417,6 +528,60 @@
         <button type="button" class="linkish" onclick={() => choose('join')}>
           join with an invitation</button
         >.
+      </p>
+    </form>
+  {:else if way === 'recover'}
+    <form
+      class="way"
+      onsubmit={(e) => {
+        e.preventDefault()
+        void recover()
+      }}
+    >
+      <h3>Set a new password</h3>
+      <p class="lead">
+        Use the recovery code you wrote down. It is sent with the new password to the computer that
+        holds your vault, and you get a new code in its place.
+      </p>
+      {#if cameFrom === 'login'}
+        <label class="linkfield">
+          <span>Your name on the server</span>
+          <input
+            type="text"
+            bind:value={user}
+            autocomplete="username"
+            spellcheck="false"
+            autocapitalize="none"
+            disabled={busy}
+          />
+        </label>
+      {/if}
+      <RecoveryCodeField bind:value={recovery} disabled={busy} />
+      <label class="linkfield">
+        <span>New password</span>
+        <input type="password" bind:value={password} autocomplete="new-password" disabled={busy} />
+      </label>
+      <label class="linkfield">
+        <span>New password again</span>
+        <input type="password" bind:value={repeat} autocomplete="new-password" disabled={busy} />
+      </label>
+      <p class="lead">
+        {#if joinProblem}{joinProblem}{:else}At least 8 characters.{/if}
+        Your other devices will need it to open your vault after that computer restarts.
+      </p>
+      <label class="check-row">
+        <input type="checkbox" bind:checked={signOutOthers} />
+        <span>
+          <b>Sign out other devices</b>
+          <small>Every other phone, computer and browser of yours has to connect again.</small>
+        </span>
+      </label>
+      {@render lend()}
+      <button class="primary" type="submit" disabled={!recoverReady || busy}>
+        {busy ? 'Setting…' : 'Set password and connect'}
+      </button>
+      <p class="ways">
+        <button type="button" class="linkish" onclick={() => choose(cameFrom)}>Back</button>
       </p>
     </form>
   {:else}
@@ -452,13 +617,7 @@
         It opens what’s yours, and the server never sees it. If you forget it, the recovery code you get
         next is the only other way in.
       </p>
-      <label class="check-row">
-        <input type="checkbox" bind:checked={desk} />
-        <span>
-          <b>Let Jatayu use this computer</b>
-          <small>Its screen and keyboard, only while you’re here and ask it to.</small>
-        </span>
-      </label>
+      {@render lend()}
       <button class="primary" type="submit" disabled={!joinReady || busy}>
         {busy ? 'Joining…' : 'Join'}
       </button>
@@ -472,6 +631,16 @@
         >.
       </p>
     </form>
+  {/if}
+{/snippet}
+
+{#snippet forgotten()}
+  {#if canRecover}
+    <p class="ways">
+      <button type="button" class="linkish forgot" onclick={forgot} disabled={busy}
+        >Forgot your password?</button
+      >
+    </p>
   {/if}
 {/snippet}
 
@@ -567,8 +736,20 @@
 
   .known li {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
+  }
+
+  /* Under the row it is about. */
+  .lending {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    padding-bottom: var(--sp-2);
+    font-size: var(--text-sm);
   }
 
   .row {
@@ -730,6 +911,9 @@
   :global([data-phone]) .connect {
     max-width: none;
   }
+  :global([data-phone]) .forgot {
+    min-height: 44px;
+  }
   :global([data-phone]) .linkfield input {
     min-height: 48px;
     font-size: max(var(--text-md), 1em);
@@ -742,6 +926,9 @@
   }
   :global([data-phone]) .row {
     min-height: 56px;
+  }
+  :global([data-phone]) .lending .linkish {
+    min-height: 44px;
   }
   :global([data-phone]) .forget {
     min-width: 64px;

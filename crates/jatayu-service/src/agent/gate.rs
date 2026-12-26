@@ -663,7 +663,9 @@ impl ConfirmGate {
         arguments: Value,
     ) -> ToolCallAction {
         use crate::desk::screen_tools::{CONTROL, Verdict, judge};
-        match judge(&self.service.screens, self.conversation, &arguments) {
+        // Taken out, so that no lock is held while the person is asked.
+        let given = self.provenance.lock().unwrap().clone();
+        match judge(&self.service.screens, self.conversation, &arguments, &given) {
             Verdict::Run => {
                 (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
                 ToolCallAction::Run

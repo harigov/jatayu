@@ -66,7 +66,10 @@
 //! turns the question off, it takes only a draft id -- a model cannot
 //! compose and send in one call -- and an unattended routine run refuses it
 //! outright, the same way [`create_routine`](super::routines) refuses to
-//! make more of itself with nobody watching.
+//! make more of itself with nobody watching. An MCP client has no chat to ask
+//! in, so unless its account lets it send without asking, `send_draft`
+//! suggests the send for the person to approve, and what has no draft to show
+//! them -- an invitation, an answer to one, an unsubscribe -- is refused.
 //!
 //! # Writes go through the outbox like anybody else's
 //!
@@ -96,7 +99,9 @@ use jatayu_core::mail::{
 };
 use jatayu_core::mailsearch::MailQuery;
 use jatayu_core::markup::strip_tags;
-use jatayu_core::proposal::{Payload, ProposalKind};
+use jatayu_core::proposal::{Outcome, Payload, Proposal, ProposalKind, send_fingerprint};
+use jatayu_core::store::proposals::ProposalQuery;
+use jatayu_core::text::one_line_ellipsized;
 use jatayu_core::timestamped::Timestamped;
 use jatayu_core::zone::zone_of;
 
@@ -584,8 +589,11 @@ pub(super) static TOOLS: &[Tool] = &[
                 &["draft_id"]
             ),
             "Send a draft that already exists. Takes only its id \u{2014} this never composes \
-             and sends in one call. Always confirmed before it happens, and queued through a \
-             short undo window even once confirmed. Never available on a scheduled run.",
+             and sends in one call. In Jatayu\u{2019}s chat the person confirms it first, and it \
+             is never available on a scheduled run. Another tool connected over MCP sends \
+             without asking only where the account lets it; otherwise the answer says the \
+             message was not sent, and it waits for the person to approve it in Jatayu. A send \
+             is queued through a short undo window.",
             run_send_draft,
             Some(describe_send_draft),
             Some(build_send_draft)
@@ -624,8 +632,9 @@ pub(super) static TOOLS: &[Tool] = &[
             ),
             "Answer a calendar invitation carried in a message: accept, tentatively accept or \
              decline. Sends a reply to the organiser and updates the event's own state in the \
-             thread. Reaches somebody outside the vault exactly as send_draft does, so it is \
-             always confirmed before it happens and is never available on a scheduled run.",
+             thread. It reaches somebody outside the vault: in Jatayu\u{2019}s chat the person \
+             confirms it first, and it is never available on a scheduled run. Another tool \
+             connected over MCP may answer only where the account lets it send without asking.",
             run_respond_to_invite,
             Some(describe_respond_to_invite)
         )
@@ -1015,17 +1024,18 @@ fn require_permission(
 }
 
 /// Refuse an MCP client the right to make a calendar's server email people
-/// for it, unless the account's owner let that client send.
+/// for it, unless the account's owner let that client send without asking.
 ///
 /// An invitation, a change to a guest list and a cancellation are mail sent
 /// in the person's name by the calendar's server, so the switch that governs
 /// `send_draft` governs them too: an MCP token that was only allowed to read
-/// and organise must not be able to invite, or cancel on, anybody. Only the
-/// client is held to it, as in [`require_permission`] -- the person acting
-/// directly and the confirmed chat assistant are asked a different way -- and
-/// without that function's check that the account has mail switched on,
-/// because a calendar account may have none. `pub(super)` for
-/// [`super::calendar`].
+/// and organise must not be able to invite, or cancel on, anybody. And there
+/// is no draft of one to show the person first, so a client that has to ask
+/// may not do it at all. Only the client is held to it, as in
+/// [`require_permission`] -- the person acting directly and the confirmed
+/// chat assistant are asked a different way -- and without that function's
+/// check that the account has mail switched on, because a calendar account
+/// may have none. `pub(super)` for [`super::calendar`].
 pub(super) fn require_send_for_invitations(
     ctx: &ToolContext<'_>,
     account: &Account,
@@ -1035,16 +1045,31 @@ pub(super) fn require_send_for_invitations(
         return Ok(());
     }
     if account.access_for(AgentCaller::Mcp).permits(Permission::Send) {
-        return Ok(());
+        return require_unasked_send(ctx, account, tool);
     }
     Err(Error::Invalid(format!(
         "{tool}: this reaches guests by email, and {addr} has {switch} switched off for \
-         {who}. Turn it on in Settings \u{2192} Accounts \u{2192} {addr} \u{2192} What \
-         agents may do, or leave the guests out.",
+         {who}. Choose Send without asking in Settings \u{2192} Accounts \u{2192} {addr} \
+         \u{2192} AI access, or leave the guests out.",
         addr = account.address,
         switch = permission_word(Permission::Send),
         who = who_word(AgentCaller::Mcp),
     )))
+}
+
+/// What sends mail with no draft to look at first -- an invitation, an answer
+/// to one, an unsubscribe -- is an MCP client's to do only where it may send
+/// without asking.
+fn require_unasked_send(ctx: &ToolContext<'_>, account: &Account, tool: &str) -> Result<()> {
+    if matches!(ctx.caller.as_ref(), Some(Caller::Mcp { .. }))
+        && !account.access_for(AgentCaller::Mcp).send_unasked
+    {
+        return Err(Error::Invalid(format!(
+            "{tool}: Do this in Jatayu, or let this tool send without asking in Settings \
+             \u{2192} Accounts."
+        )));
+    }
+    Ok(())
 }
 
 /// Whether this call's caller may use `permission` on `account` -- exactly
@@ -1640,6 +1665,7 @@ fn run_list_accounts(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
                     remove: true,
                     archive: true,
                     send: true,
+                    send_unasked: true,
                 },
                 Some(agent) => a.access_for(agent),
             };
@@ -2324,6 +2350,9 @@ fn run_send_draft(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
     let origin = origin_of(ctx);
     enqueue_gate(ctx, &origin)?;
+    if matches!(origin, Origin::Mcp { .. }) && !account.mcp_access.send_unasked {
+        return ask_to_send(ctx, &draft);
+    }
     let not_before = jiff::Timestamp::now() + jatayu_core::mail::undo_send_delay(None);
     let (draft, _op) = ctx.vault.queue_draft_send(draft_id, not_before, origin.clone())?;
     after_write(ctx, account.id);
@@ -2339,20 +2368,65 @@ fn run_send_draft(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             map.insert("thread_id".into(), json!(thread_id.to_string()));
         }
         // See the module docs and `docs/plans/mail.md`'s MCP section: MCP
-        // has no confirmation UI of its own, so an account that allows MCP
-        // to send is the whole of that consent, and the undo window is what
-        // still stands between that and an irreversible send.
+        // has no confirmation UI of its own, so an account that lets it send
+        // without asking is the whole of that consent, and the undo window is
+        // what still stands between that and an irreversible send.
         if matches!(origin, Origin::Mcp { .. }) {
             map.insert(
                 "note".into(),
                 json!(
-                    "queued through the undo window because this account allows MCP to send; \
-                     it will actually leave once that window passes"
+                    "queued through the undo window because this account lets MCP send without \
+                     asking; it will actually leave once that window passes"
                 ),
             );
         }
     }
     Ok(out)
+}
+
+/// The suggestion to send `draft` as it stands.
+fn send_suggestion(draft: &Draft) -> Built {
+    let subject = one_line_ellipsized(&draft.subject, 200);
+    let subject = if subject.is_empty() { "(no subject)" } else { subject.as_str() };
+    Built {
+        payload: Payload::SendMail { draft_id: draft.id, fingerprint: send_fingerprint(draft) },
+        caption: format!("Send draft: {subject}"),
+        about: None,
+    }
+}
+
+/// What `send_draft` does for an MCP client that has to ask: the send is
+/// suggested, and the call is answered at once. A draft has one suggestion
+/// waiting: asking again adds nothing, and asking after the draft has changed
+/// replaces what was suggested.
+fn ask_to_send(ctx: &ToolContext<'_>, draft: &Draft) -> Result<Value> {
+    let fingerprint = send_fingerprint(draft);
+    let now = jiff::Timestamp::now();
+    let mut waiting = false;
+    for mut old in ctx.vault.proposals(&ProposalQuery::pending_of(ProposalKind::Mail))? {
+        let same = match &old.payload {
+            Payload::SendMail { draft_id, fingerprint: was } if *draft_id == draft.id => {
+                *was == fingerprint
+            }
+            _ => continue,
+        };
+        if same && old.expires_at > now {
+            waiting = true;
+        } else {
+            old.close(Outcome::Expired { at: now }, now);
+            ctx.vault.save_proposal(&old)?;
+        }
+    }
+    if !waiting {
+        let built = send_suggestion(draft);
+        let suggestion = Proposal::new(built.payload, built.caption, now, ctx.tz)
+            .with_why("Another tool asked to send this.");
+        ctx.vault.save_proposal(&suggestion)?;
+    }
+    Ok(json!({
+        "action": "proposed",
+        "note": "Not sent. The person has to approve it in Jatayu.",
+    }))
 }
 
 /// Build the `SendMail` proposal `send_draft` makes instead of sending, while
@@ -2372,13 +2446,7 @@ fn build_send_draft(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Built> {
     if draft.to.is_empty() && draft.cc.is_empty() && draft.bcc.is_empty() {
         return Err(Error::Invalid("send_draft: this draft has no recipients yet.".into()));
     }
-    let subject =
-        if draft.subject.trim().is_empty() { "(no subject)" } else { draft.subject.trim() };
-    Ok(Built {
-        payload: Payload::SendMail { draft_id },
-        caption: format!("Send draft: {subject}"),
-        about: None,
-    })
+    Ok(send_suggestion(&draft))
 }
 
 /// The two tools that write a brand new [`Draft`], rather than changing or
@@ -2424,13 +2492,7 @@ pub(super) fn run_drafting_write(
         .and_then(Value::as_str)
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| Error::Invalid("could not read back the draft just written".into()))?;
-    let subject = out.get("name").and_then(Value::as_str).unwrap_or("(no subject)").to_string();
-
-    let built = Built {
-        payload: Payload::SendMail { draft_id },
-        caption: format!("Send draft: {subject}"),
-        about: None,
-    };
+    let built = send_suggestion(&ctx.vault.draft(draft_id)?);
     let proposal = match super::propose(ctx, drafting, args, built) {
         Ok(proposal) => proposal,
         Err(e) => {
@@ -2688,6 +2750,7 @@ fn run_respond_to_invite(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value
     let message = ctx.vault.mail_message(message_id)?;
     let account = ctx.vault.account(message.account_id)?;
     require_permission(ctx, &account, Permission::Send, "respond_to_invite")?;
+    require_unasked_send(ctx, &account, "respond_to_invite")?;
     let invite = message.invite.clone().ok_or_else(|| {
         Error::Invalid("respond_to_invite: this message carries no calendar invitation.".into())
     })?;
@@ -3385,6 +3448,7 @@ fn run_screen_sender(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     // unsubscribe), so it needs what sending needs.
     if unsubscribe {
         require_permission(ctx, &account, Permission::Send, "screen_sender")?;
+        require_unasked_send(ctx, &account, "screen_sender")?;
     }
     let category = match args.opt_str("category") {
         Some(wanted) => {

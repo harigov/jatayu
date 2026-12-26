@@ -21,7 +21,10 @@ export function stillPlain(count: number, where: 'journal' | 'notes'): string {
 
 /** What is in Recently deleted and not encrypted, and how long it stays. */
 export function trashedPlain(count: number, trashDays: number): string {
-  const are = count === 1 ? '1 file that isn’t encrypted is' : `${count.toLocaleString()} files that aren’t encrypted are`
+  const are =
+    count === 1
+      ? '1 file that isn’t encrypted is'
+      : `${count.toLocaleString()} files that aren’t encrypted are`
   const until =
     trashDays > 0
       ? `deleted for good within ${trashDays === 1 ? '1 day' : `${trashDays} days`}`
@@ -83,6 +86,6 @@ export function readingOffer(
   return {
     pictures: pictures !== null,
     recordings: recordings !== null,
-    body: `${who.charAt(0).toUpperCase()}${who.slice(1)} Sealed files are never sent by themselves.`,
+    body: `${who.charAt(0).toUpperCase()}${who.slice(1)} Encrypted files are never sent by themselves.`,
   }
 }

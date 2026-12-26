@@ -135,7 +135,8 @@
 
   /** What opens the copy just restored, kept while this screen says what
    *  could not be put back as it was. */
-  let opener: { typed: string | null; recovery: { code: string; next: string } | null } | null = null
+  let opener: { typed: string | null; recovery: { code: string; next: string } | null } | null =
+    null
   const result = $derived(restores.ready?.report)
   const leftOut = $derived(result?.skipped ?? [])
   const renamed = $derived(result?.renamed ?? [])

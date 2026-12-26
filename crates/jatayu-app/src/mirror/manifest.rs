@@ -209,6 +209,7 @@ mod tests {
             cert_pem: String::new(),
             paired: jiff::Timestamp::UNIX_EPOCH,
             user: user.into(),
+            lends_desk: None,
         }
     }
 

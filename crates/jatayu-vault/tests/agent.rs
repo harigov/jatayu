@@ -569,6 +569,30 @@ fn moving_a_model_clears_the_mail_acknowledgements() {
     assert_eq!(vault.account(account.id).unwrap().assistant_provider_acknowledged, None);
 }
 
+/// On a server of several people somebody may have agreed to the server's
+/// models alone. Changing a model of their own leaves that as it is.
+#[test]
+fn changing_ones_own_model_keeps_consent_to_the_servers_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let servers = jatayu_core::llm::server_acknowledgement("https://ai.example.com/v1");
+    let mut account =
+        jatayu_core::Account::new(jatayu_core::account::Provider::Custom, "me@example.com");
+    account.assistant_provider_acknowledged = Some(servers.clone());
+    vault.save_account(&account).unwrap();
+
+    let mut models = vault.model_settings().unwrap();
+    models.small = Some(LLMConfig {
+        connection: LLMProviderConfig {
+            base_url: Some("http://localhost:11434/v1".into()),
+            ..Default::default()
+        },
+        ..LLMConfig::small()
+    });
+    vault.save_model_settings(&models).unwrap();
+    assert_eq!(vault.account(account.id).unwrap().assistant_provider_acknowledged, Some(servers));
+}
+
 /// Taking an endpoint away -- here, moving the decision model from a
 /// provider to this computer -- keeps an acknowledgement given for the
 /// longer list, moved to the shorter one: mail now goes to fewer places, not

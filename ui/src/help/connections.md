@@ -58,6 +58,11 @@ On a computer, the **Other AI tools** tab lets a tool such as Claude Desktop or 
 3. Choose **Create access key…**.
 4. Copy the address and the key into the tool. The key is shown once.
 
+A tool can draft mail, and sends it only where you allow. In [Settings → Accounts](settings:accounts), open the account’s **AI access** and, under **Send, for other tools**, choose **Ask me first** or **Send without asking**.
+
+- **Ask me first**: Jatayu tells you about each message. Open the draft, read it and press **Send**. Invitations, changes to events with guests, answers to invitations and unsubscribing are refused; do those in Jatayu.
+- **Send without asking**: mail and invitations leave in your name without a question.
+
 What a tool reads is shared with it and its provider. Deleting is off unless you turn on **Let it delete things**. Before turning it on, you can open **Advanced** to see **Answer on**. Keep it at **This computer only** unless you know the network is safe.
 
 ## Adding the browser extension

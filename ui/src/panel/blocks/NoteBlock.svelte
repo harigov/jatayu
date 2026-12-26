@@ -22,7 +22,9 @@
   <span class="mark"><Symbol name="note" size={18} /></span>
   <span class="words">
     {#if titled}<span class="title">{block.title}</span>{/if}
-    {#if block.excerpt}<div class="excerpt"><Markdown text={block.excerpt} compact hosts={false} /></div>{/if}
+    {#if block.excerpt}<div class="excerpt">
+        <Markdown text={block.excerpt} compact hosts={false} />
+      </div>{/if}
     {#if block.detail}<span class="detail">{block.detail}</span>{/if}
   </span>
 </div>

@@ -178,18 +178,18 @@ export interface AgentSettings {
    * open links, apps and files, search a website in the browser, control
    * what is playing and the volume, switch Do Not Disturb, dark mode and
    * Night Light, lock the screen, copy, and set timers. Never from a chat, a
-   * routine or a job. Absent is on.
+   * routine or a job. Absent is off.
    */
   desktop?: boolean
   /**
    * Whether the assistant may take a picture of this computer's screen and
    * send it to the model when asked about what is on it. The picture is not
-   * kept. Only while `desktop` is on. Absent is on.
+   * kept. Only while `desktop` is on. Absent is off.
    */
   seeScreen?: boolean
   /**
    * Whether the assistant may use the mouse and keyboard in the person's
-   * apps. Only while `desktop` and `seeScreen` are on. Absent is on.
+   * apps. Only while `desktop` and `seeScreen` are on. Absent is off.
    */
   useComputer?: boolean
   /**

@@ -1949,8 +1949,8 @@ function cashFlow(end: string, months: number): CashFlowMonth[] {
 
 function netWorth(from: string, to: string): NetWorthPoint[] {
   const currency = counted()
-  const counted = accounts.filter((a) => !a.hidden && a.currency === currency)
-  const ids = new Set(counted.map((a) => a.id))
+  const shown = accounts.filter((a) => !a.hidden && a.currency === currency)
+  const ids = new Set(shown.map((a) => a.id))
   const snaps = snapshots
     .filter((s) => ids.has(s.accountId) && s.day <= to)
     .sort((a, b) => a.day.localeCompare(b.day))
@@ -1959,7 +1959,7 @@ function netWorth(from: string, to: string): NetWorthPoint[] {
   for (const day of days) {
     let assets = 0
     let liabilities = 0
-    for (const a of counted) {
+    for (const a of shown) {
       // Carried forward: the account's last known balance on or before the day.
       let known: Snapshot | undefined
       for (const s of snaps) {
@@ -1974,7 +1974,7 @@ function netWorth(from: string, to: string): NetWorthPoint[] {
   }
   let assets = mockStockWorth(to, currency)
   let liabilities = 0
-  for (const a of counted) {
+  for (const a of shown) {
     if (a.balance === null || a.balance === undefined) continue
     if (isLiability(a.kind)) liabilities += a.balance
     else assets += a.balance

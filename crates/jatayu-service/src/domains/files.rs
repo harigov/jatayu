@@ -994,7 +994,8 @@ async fn remove_from_album(svc: Arc<Service>, ctx: Ctx, args: AlbumFiles) -> Com
 }
 
 /// Keep a mail attachment as a file. Reads mail, so wants `Mail` as well as
-/// `Files`.
+/// `Files`. Where it goes to the folder as a plain file, it is marked as from
+/// the internet, its sender having chosen what is in it.
 async fn save_mail_part_to_files(
     svc: Arc<Service>,
     ctx: Ctx,
@@ -1008,7 +1009,12 @@ async fn save_mail_part_to_files(
             let part = mailview::part(&vault, args.message_id, &args.part)?;
             let name = attachment_name(part.filename.as_deref());
             let options = import_options(args.dir, Some(FileOrigin::Mail), None);
-            Ok(vault.import_bytes(&part.bytes, &name, &options)?)
+            let entry = vault.import_bytes(&part.bytes, &name, &options)?;
+            // A sealed one has no path, and is marked when a copy is written.
+            if let Ok(path) = vault.plain_path(entry.id) {
+                jatayu_core::files::mark_from_internet(&path);
+            }
+            Ok(entry)
         })
         .await?
     };

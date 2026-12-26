@@ -37,6 +37,7 @@ use jatayu_core::mail::{
     DraftState, InviteMethod, Mailbox, MailboxRole, Message, Op, OpKind, OpState, OpTarget, Origin,
     Thread, UNDO_SEND_MAX_SECONDS, draft_of_copy, undo_send_delay,
 };
+use jatayu_core::notice::NoticeState;
 use jatayu_core::store::mail::{
     CategoryCount, ThreadFilter, ThreadPage, UnreadBadge, UnreadTarget,
 };
@@ -881,6 +882,7 @@ async fn discard_draft(svc: Arc<Service>, _ctx: Ctx, args: DraftRef) -> CommandR
         Err(e) => Err(e.into()),
     })
     .await?;
+    svc.settle_send_ask(args.id, NoticeState::Withdrawn);
     if let Some(op) = op {
         svc.notify_outbox(op.account_id);
     }
@@ -1095,7 +1097,9 @@ pub struct SendDraft {
 }
 
 async fn send_draft(svc: Arc<Service>, _ctx: Ctx, args: SendDraft) -> CommandResult<Draft> {
-    queue_send(&svc, args.id, args.delay_seconds, args.send_at).await
+    let draft = queue_send(&svc, args.id, args.delay_seconds, args.send_at).await?;
+    crate::domains::proposals::sent_by_hand(&svc, &draft).await;
+    Ok(draft)
 }
 
 /// Queue a draft to send: the shared tail of a person's own "send" in the
@@ -1107,6 +1111,9 @@ async fn send_draft(svc: Arc<Service>, _ctx: Ctx, args: SendDraft) -> CommandRes
 /// refuses a draft that is not [`jatayu_core::mail::DraftState::Editing`]
 /// -- already sent, already queued, or discarded -- with the same message
 /// either caller reports.
+///
+/// The send is checked against the person's limit, being theirs to decide,
+/// and logged as another tool's where that is who wrote the draft.
 pub(crate) async fn queue_send(
     svc: &Arc<Service>,
     id: DraftId,
@@ -1126,9 +1133,14 @@ pub(crate) async fn queue_send(
             ));
         }
         let not_before = send_at.unwrap_or_else(|| now + undo_send_delay(delay_seconds));
+        let origin = match draft.origin {
+            Origin::Mcp { .. } => draft.origin,
+            _ => origin,
+        };
         Ok(vault.queue_draft_send(id, not_before, origin)?)
     })
     .await?;
+    svc.settle_send_ask(id, NoticeState::Resolved);
     svc.notify_mail_write(op.account_id);
     Ok(draft)
 }

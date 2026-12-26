@@ -34,6 +34,7 @@
 //! minute.
 
 mod multi;
+mod own;
 pub use multi::Authenticated;
 
 use crate::host::{Host, UserRuntime};
@@ -377,6 +378,9 @@ pub struct Registry {
     /// more and never less. Dropped when the device is revoked. See
     /// [`Registry::record_proof`].
     proofs: Mutex<HashMap<String, jiff::Timestamp>>,
+    /// Where signed-in browsers are held, by each listener that answers
+    /// them. See [`Registry::sign_out_others`].
+    browsers: Mutex<Vec<std::sync::Weak<crate::web::session::Sessions>>>,
 }
 
 /// May a token actually be granted this scope?
@@ -450,6 +454,7 @@ impl Registry {
             unlock_waiting: Mutex::new(std::collections::HashSet::new()),
             last_seen_write_pending: AtomicBool::new(false),
             proofs: Mutex::new(HashMap::new()),
+            browsers: Mutex::new(Vec::new()),
         })
     }
 

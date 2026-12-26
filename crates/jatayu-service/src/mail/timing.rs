@@ -502,7 +502,7 @@ fn read_calendar(vault: &Vault, now: Timestamp, zone: &TimeZone) -> Option<Calen
     // Having this account's mail read is agreeing to that, not to what is on
     // every other account's calendar. Those still have to be kept clear of, so
     // the times go and the titles stay here.
-    let ack = vault.model_settings().ok()?.acknowledgement_name();
+    let ack = vault.acknowledgement_to_ask(&vault.model_settings().ok()?);
     let accounts = vault.accounts().unwrap_or_default();
     let agreed = |id: AccountId| {
         accounts

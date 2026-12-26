@@ -351,6 +351,9 @@ impl Inner {
     /// The address devices dial, with the port: the saved public address, or
     /// the one this server listens on.
     pub(super) fn link_address(&self) -> String {
+        if let Some(address) = self.proxied_address() {
+            return crate::server_settings::with_port(&address, 443);
+        }
         let saved = self.settings.read().unwrap_or_else(|e| e.into_inner()).public_address.clone();
         match saved {
             Some(address) => crate::server_settings::with_port(&address, self.listen.port()),
@@ -358,8 +361,22 @@ impl Inner {
         }
     }
 
+    /// The saved public address when a reverse proxy answers at it: the
+    /// server has no certificate of its own and the address names no port,
+    /// so it is https, on https's own port.
+    fn proxied_address(&self) -> Option<String> {
+        if !self.no_tls {
+            return None;
+        }
+        let saved = self.settings.read().unwrap_or_else(|e| e.into_inner()).public_address.clone();
+        saved.filter(|a| crate::server_settings::with_port(a, 443) != *a)
+    }
+
     /// Where the administrator's page is, for the log.
     pub(super) fn page_address(&self) -> String {
+        if let Some(address) = self.proxied_address() {
+            return format!("https://{address}/");
+        }
         format!("{}://{}/", if self.no_tls { "http" } else { "https" }, self.link_address())
     }
 

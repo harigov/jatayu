@@ -8,9 +8,33 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 impl Pairing {
+    /// Devices are asked about by person on a server holding several people's,
+    /// over that server's own socket.
+    fn one_persons(&self) -> Result<(), String> {
+        if self.server.host.is_multi() {
+            return Err("this server holds several people's vaults: run `jatayu devices` with \
+                        --user <name> and its --root"
+                .into());
+        }
+        Ok(())
+    }
+
     fn answer(&self, request: Request) -> Result<Value, String> {
         match request {
             Request::Ping => Ok(json!({ "name": self.server.name })),
+            Request::Devices => {
+                self.one_persons()?;
+                let devices = self.server.registry.my_devices(None, None);
+                serde_json::to_value(devices).map_err(|e| e.to_string())
+            }
+            Request::RemoveDevice { id } => {
+                self.one_persons()?;
+                match self.server.registry.remove_own(None, &id) {
+                    Ok(true) => Ok(Value::Null),
+                    Ok(false) => Err("there is no such device".into()),
+                    Err(e) => Err(e.message),
+                }
+            }
             Request::Pair { desktop, host } => {
                 if self.server.host.is_multi() {
                     return Err("this server holds several people's vaults: run `jatayu pair \

@@ -10,6 +10,7 @@ mod admin_backups;
 mod app;
 mod args;
 mod backups;
+mod devices;
 mod format;
 mod mcp_pipe;
 mod pair;

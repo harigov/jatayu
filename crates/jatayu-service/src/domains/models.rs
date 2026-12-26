@@ -42,11 +42,11 @@ pub struct ModelSettingsView {
     /// endpoint, so this is what draws "a key is stored" beside each of them
     /// -- and the key itself never leaves the vault.
     pub keyed: Vec<String>,
-    /// [`ModelSettings::acknowledgement_name`]: what an account's mail
-    /// acknowledgement must say for its mail to reach these models. Sent
+    /// What a tick stores in an account so that its mail may reach the models
+    /// ([`Vault::acknowledgement_to_ask`]): every endpoint they run on, and on
+    /// a server of several people the server's, marked as the server's. Sent
     /// rather than worked out again in the interface, so the string a tick
-    /// stores and the string the gate compares are made in one place. Never
-    /// the speech model's endpoint, which carries no mail.
+    /// stores and the string the gate compares are made in one place.
     pub acknowledgement: String,
     /// Whether this copy of Jatayu can run a decision model itself --
     /// built with the `decisions` feature, as the desktop app and the
@@ -71,7 +71,7 @@ pub struct ModelSettingsView {
 /// vault. Keys are never in the answer, only which endpoints have one.
 pub fn model_settings_view(vault: &Vault) -> jatayu_core::Result<ModelSettingsView> {
     let (settings, keyed) = vault.model_settings_and_keyed()?;
-    let acknowledgement = settings.acknowledgement_name();
+    let acknowledgement = vault.acknowledgement_to_ask(&settings);
     let local_decisions = cfg!(feature = "decisions");
     let local_speech = cfg!(feature = "speech");
     let local_voice = cfg!(feature = "speech");

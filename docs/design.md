@@ -184,7 +184,7 @@ with Back, the quiet way past, and one filled button. Nothing from Settings is
 drawn inside it.
 
 **Order**: password, recovery code, name and town, apps, mail and calendar, AI
-provider, morning brief, what matters now. Mail comes before the provider so
+provider, using this computer, morning brief, what matters now. Mail comes before the provider so
 that the question "may Jatayu work with this mail?" can be asked with both names
 in it: whose mail, and who it is sent to. Every step after the recovery code can
 be passed over, closing the app resumes where it stopped (`setup` in the vault
@@ -228,6 +228,15 @@ and the assistant is on from then. Choosing another one starts from the
 settings from before the first, or the first would keep whatever the second
 can't do; and only once the new one has answered, so a mistyped key leaves
 things as they were.
+
+**Using the computer is asked, not assumed.** Opening apps, links and files,
+and seeing the screen and using the mouse and keyboard, are off until somebody
+turns them on. With a provider connected, the desktop app on a vault of its own
+asks, with two boxes left unticked (`ComputerStep`). A vault on another
+computer is asked about on the computer it would use: connecting has a box, the
+connection's row changes it, and the answer is kept and enforced there
+(`Connection::lends_desk`), whatever the server believes. The panel, a timer
+ringing and Jatayu's own window work either way.
 
 **Get more from Jatayu**, on Home, holds what was passed over and a few things
 for the first week, each only while it would do something (`more.ts`). It goes
@@ -1191,6 +1200,25 @@ own under the cache directory, and are deleted when the vault locks, when it is
 opened and when Jatayu closes. A process deletes its own, those of processes
 that have gone, and any more than a day old.
 
+### Files from somebody else
+
+A plain file Jatayu writes from what somebody else sent or made carries the
+mark a browser puts on a download: the `Zone.Identifier` stream on Windows, the
+`com.apple.quarantine` attribute on macOS, nothing elsewhere
+(`jatayu_os::file::mark_from_internet`). Which files is decided by origin in one
+place (`came_from_others`): Mail, the Feed, the assistant and jobs, never what
+was found in the folder or added in Files, the journal, notes or Health. It is
+written when an attachment is saved, to a place the person chooses or into the
+files folder, and when a file of those origins is exported, copied out to be
+opened, or moved from the vault back to the folder. The mark leaves the file's
+contents and modified time alone, so neither the reconciler nor the mirror takes
+it for an edit, and a disk that cannot keep it does not stop the save.
+
+"Open" refuses what would run rather than be shown: programs, scripts,
+installers, shortcuts, web pages, documents with macros, disk images, and files
+that have the system act on what is written in them, by the last extension of
+the name and then by the first bytes. **Show in folder** is left for those.
+
 ## Accounts
 
 An **account** is a vault-level record for a mailbox provider you sign in
@@ -1232,8 +1260,25 @@ its **AI access** tab: read, draft, edit, remove — to Trash, never permanently
 columns — the chat assistant and other AI tools connected over MCP — because
 the two can disagree about the same account. **Reading, drafting, editing,
 removing and archiving are on by default for both.** **Sending is off for
-both**, and turning it on for MCP still routes every send through the same
-undo window a person's own send goes through — it is queued, not fired.
+both.** For the assistant, on means it may send after a yes in the chat. For
+other tools it is a choice of three: **Off**, **Ask me first** (what a box
+ticked before there was a choice reads as) and **Send without asking**
+(`AgentMailAccess::send_unasked`). A send that does leave goes through the
+same undo window a person's own send goes through — it is queued, not fired.
+
+Under **Ask me first**, `send_draft` from a tool sends nothing and does not
+wait: it makes the same `SendMail` suggestion a dream makes, raises one notice
+whose tap opens the draft, and answers that the message was not sent. The
+suggestion keeps a fingerprint of the recipients, subject, body and
+attachments, and accepting refuses a draft that has changed since. Sending the
+draft from the composer by hand answers the suggestion, as edited where the
+draft has changed. It is
+approved in the composer, where all of those are on screen: its row under
+**Needs you** opens the draft and has no one-tap yes, and the notice has no
+answers to press or say. The send is logged as the tool's where the tool wrote
+the draft. What has no draft to show — creating, changing or deleting an event
+with guests, answering an invitation, unsubscribing — is refused to a tool
+that has to ask.
 
 The chat assistant needs one thing more before any of this applies: a box,
 **I understand**, checked once per account, under a sentence naming the model
@@ -3297,7 +3342,8 @@ message, mark things read, label, move, snooze and archive — each the same
 kind of write a person's own action is, recorded against the same undo window
 and shown on the conversation as its doing. **Sending, answering a calendar
 invitation, and putting an event with guests on a calendar are always
-confirmed in chat** — there is no setting that sends without asking, and the
+confirmed in chat** — no setting turns that question off (other tools over MCP
+have their own choice, see [What AI may do](#what-ai-may-do)), and the
 confirmation card names the recipients, the subject and the first lines of the
 body before anything leaves. A scheduled routine can read, triage and draft
 exactly the same way, and is refused outright the moment it tries to send:
@@ -3365,6 +3411,17 @@ to a host it was not stored for. A key no model points at any more is
 forgotten when the models are saved. The keys and the addresses are sealed
 like everything else.
 
+An address starts with `https://`. `http://` is taken for this computer and
+for the home network: a private or link-local address (10/8, 172.16/12,
+192.168/16, fc00::/7, fe80::/10, 100.64/10), a name with no dot, or one
+ending in `.local`, `.lan`, `.home.arpa` or `.internal`
+(`is_home_network_http`). Such a model needs no key, is sent none unless one
+is set, and the page says it is sent without encryption. It is not on this
+computer, so it counts as somewhere else wherever that decides what may
+leave the device (`is_loopback`). On a server of several people, a person's
+address on the server's network is refused unless the administrator lists it,
+like any other address they give it.
+
 OpenRouter can also be connected by signing in, which fills the empty models.
 Its bot check may refuse the sheet a phone app opens, so once sign-in has been
 pressed there are two other ways: sign in with your own browser and paste the
@@ -3389,6 +3446,15 @@ configured endpoint mail can reach — the assistant's tools on Everyday, a
 research job's on Deep, sorting on Fast or the Sorting model. The speech
 model is never in it, since no mail goes there. Moving any of the others to
 a new address clears it, visibly, until it is given again.
+
+On a server of several people the acknowledgement takes in the server's
+endpoints for whatever somebody left to it, each marked as the server's
+(`server:`), and the consent sheet says so ("your server’s AI, at
+api.openai.com"). A model's work may read an account's mail when every
+endpoint it is asked under is one that was agreed to: a person's own models
+under their own endpoints, the server's under the server's. So it lapses
+when the administrator moves a model, and changing a model of one's own
+leaves an acknowledgement of the server's alone.
 
 #### What it is for
 
@@ -3873,6 +3939,12 @@ secret is sent, and costs nobody their code.
   typing a password and an excellent denial of service to hand a stranger, so
   attempts run one at a time server-wide and a device that keeps guessing is
   turned away.
+- **Behind a proxy, the caller is who a named proxy says.** A household server
+  counts wrong names, passwords, codes and tokens against the address they come
+  from. `--trusted-proxy` (`JATAYU_TRUSTED_PROXY`) names the proxies, and only
+  from those is the last hop of `X-Forwarded-For` that address; it is off
+  unless set. The passphrase page counts apart from tokens, and a valid
+  administrator's token is admitted while its address is held.
 - **A device token is hashed at rest** and expires after a month unused. It is
   a bearer credential to an unlocked vault, so on a client it goes in the
   operating system's keychain — and where there is none, connecting is refused
@@ -3888,6 +3960,26 @@ secret is sent, and costs nobody their code.
   earlier write, offering "keep mine" for something already saved. Writes
   carry a request id, and a repeat is answered from the record, including one
   that is still running.
+
+### A lost device, and a forgotten password
+
+A person sees and removes their own devices from any of them: a remote or web
+window lists them under Settings → Devices (`list_my_devices`,
+`remove_my_device`, answered by the router, only ever the caller's own, and
+never to a token narrower than the whole vault), and `jatayu devices` does the
+same beside `jatayu pair`, over the same control socket. A device that is
+removed loses its event stream, its sockets and its running answers within
+seconds. Changing the password on a server, or setting one with the recovery
+code, clears what every other device kept to open the vault after a restart,
+and offers to sign the others out; MCP tokens and tokens that only add records
+are left, since neither opens anything.
+
+With the password forgotten and no paired device at hand, `/v1/recover` takes
+the recovery code and a new password, pairs the device as signing in would and
+answers the replacement code. It is throttled and timed as sign-in is, a wrong
+name, a missing code and a wrong one read the same, and on a server holding
+one vault it takes the pairing code too, so it is open only while pairing is.
+`hello` says whether a server takes it (`recovery`).
 
 ### The trade, stated where somebody turns it on
 
@@ -4034,12 +4126,13 @@ verbs. The same catalogue — with the same
 descriptions, the same schemas and the same rules — is served over the
 [Model Context Protocol](https://modelcontextprotocol.io), so Claude Code,
 Claude Desktop, an OpenAI agent or anything else that speaks MCP can read a
-day, add a task, write a note, or, once an account allows it, search, read
-and draft mail.
+day, add a task, write a note, or, once an account allows it, search, read,
+draft and send mail.
 
 Mail's tools are on this list by the same per-account switches
 [Accounts](#accounts) describes — reading, drafting, editing, removing and
-archiving on by default, sending off — checked per call against the account
+archiving on by default, sending off, and asked about first unless the account
+says otherwise — checked per call against the account
 a request names, so an MCP client can be read-only on a work account and
 fully open on a personal one, and the switch it tripped is named in the
 refusal.

@@ -23,6 +23,9 @@ const {
   mailNotifyForChoice,
   withChosen,
   MAIL_NOTIFY_CHOICES,
+  TOOL_SENDING,
+  toolSending,
+  withToolSending,
 } = accounts
 
 // ── signInArgs ────────────────────────────────────────────────────────
@@ -113,6 +116,23 @@ assert.deepEqual(diffAccess(DEFAULT_AGENT_ACCESS, NO_AGENT_ACCESS), [
   'archive',
 ])
 assert.ok(!accessEqual(DEFAULT_AGENT_ACCESS, NO_AGENT_ACCESS))
+
+// ── what other tools may do about sending ────────────────────────────────
+
+assert.deepEqual(
+  TOOL_SENDING.map((c) => c.label),
+  ['Off', 'Ask me first', 'Send without asking'],
+)
+assert.equal(toolSending(DEFAULT_AGENT_ACCESS), 'off')
+assert.equal(
+  toolSending({ ...DEFAULT_AGENT_ACCESS, send: true }),
+  'ask',
+  'a box ticked before there was a choice asks first',
+)
+for (const choice of TOOL_SENDING) {
+  assert.equal(toolSending(withToolSending(DEFAULT_AGENT_ACCESS, choice.value)), choice.value)
+}
+assert.equal(withToolSending(DEFAULT_AGENT_ACCESS, 'off').send, false)
 
 // ── providerLabel ─────────────────────────────────────────────────────
 

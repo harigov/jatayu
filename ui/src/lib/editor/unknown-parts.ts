@@ -146,7 +146,7 @@ export interface Opened {
 export function openDocument(schema: Schema, body: unknown): Opened {
   // No document at all is an empty one, as the editor takes it.
   if (!body || typeof body !== 'object') return { content: body, whole: true }
-  const stored = withoutEmptyText(body as Stored)
+  const stored = withoutEmptyText(body)
   if (!unknownParts(schema, stored)) {
     try {
       return { content: schema.nodeFromJSON(stored), whole: true }

@@ -563,8 +563,10 @@
                            bracket that comes back was written by that module. The
                            same argument the rail makes, with the same tests behind it
                            in `scripts/markdown.test.mjs`. -->
-                        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                        <div class="said">{@html renderMarkdown(run.summary, { linkHosts: true })}</div>
+                        <div class="said">
+                          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+                          {@html renderMarkdown(run.summary, { linkHosts: true })}
+                        </div>
                       {/if}
 
                       {#if run.delivered?.length}

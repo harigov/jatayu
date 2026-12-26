@@ -61,6 +61,10 @@ For language:
 
 For speech, voice, pictures and sorting, turn on the model on its tab, choose the option that runs on this computer, and download it there. Speech also needs the **Speech kit** download. The built-in voice speaks English only.
 
+### On another computer at home
+
+Put its address under **Server address**, such as `http://192.168.1.20:11434/v1` or `http://nas.local:11434/v1`. No API key is needed unless that server asks for one. Over `http://`, what you send is not encrypted on the way, so this works only for addresses on your home network; anywhere else needs `https://`. On a household server, ask the administrator to allow the address.
+
 ## When credit runs out
 
 With OpenRouter, a chat says “Your OpenRouter account has no credit” and offers **Open Models**. Chats, briefs, routines and other AI help stop working until you add credit. Your apps keep working.
@@ -82,6 +86,9 @@ Jatayu has no server in between. Your computer sends it to the provider you chos
 
 **I changed provider and mail stopped sorting. Why?**
 Each account asks you to check **I understand** again. Find it in [Settings → Accounts](settings:accounts).
+
+**I use my server’s AI. Where does my mail go?**
+To the addresses your administrator set, and the box you check for each account names them as your server’s AI. If the administrator moves a model, Jatayu asks you again.
 
 **The provider says it doesn’t have this model.**
 Check the **Model name** against the provider’s own list.

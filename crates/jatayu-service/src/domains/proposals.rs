@@ -11,8 +11,10 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
 use jatayu_core::id::DraftId;
+use jatayu_core::mail::Draft;
+use jatayu_core::notice::NoticeState;
 use jatayu_core::proposal::{
-    DeclineReason, Outcome, Payload, Proposal, ProposalKind, ProposedRecord,
+    DeclineReason, Outcome, Payload, Proposal, ProposalKind, ProposedRecord, send_fingerprint,
 };
 use jatayu_core::store::proposals::ProposalQuery;
 use jatayu_core::{ProposalId, Vault};
@@ -103,7 +105,9 @@ async fn accept_proposal(svc: Arc<Service>, ctx: Ctx, args: Accept) -> CommandRe
     }
 
     let accepted = match proposal.payload {
-        Payload::SendMail { draft_id } => accept_mail_proposal(&svc, &vault, id, draft_id).await?,
+        Payload::SendMail { draft_id, fingerprint } => {
+            accept_mail_proposal(&svc, &vault, id, draft_id, fingerprint).await?
+        }
         _ => {
             let now = svc.now();
             blocking(move || Ok(vault.accept_proposal(id, args.edited, args.confirm, now)?)).await?
@@ -182,17 +186,23 @@ fn change_for_accept(proposal: &Proposal) -> Option<(Kind, Op, String)> {
 ///
 /// A draft that is gone, sent, or discarded answers `Err` from
 /// [`crate::domains::mail::queue_send`] -- [`jatayu_core::Vault::queue_draft_send`]'s
-/// own checks -- and closes the proposal `Declined { Other }` with that
-/// same message, rather than leave it pending over something that can no
-/// longer happen.
+/// own checks -- and one changed since it was suggested answers `Err` from
+/// [`as_suggested`]. Either closes the proposal `Declined { Other }` with
+/// that same message, rather than leave it pending over something that can
+/// no longer happen.
 async fn accept_mail_proposal(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
     id: ProposalId,
     draft_id: DraftId,
+    fingerprint: String,
 ) -> CommandResult<Proposal> {
     let now = svc.now();
-    match crate::domains::mail::queue_send(svc, draft_id, None, None).await {
+    let sent = match as_suggested(vault, draft_id, fingerprint).await {
+        Ok(()) => crate::domains::mail::queue_send(svc, draft_id, None, None).await,
+        Err(changed) => Err(changed),
+    };
+    match sent {
         Ok(draft) => {
             close_proposal(
                 vault,
@@ -218,6 +228,28 @@ async fn accept_mail_proposal(
     }
 }
 
+/// Refuse a draft that no longer says, or goes to, what was suggested. An
+/// empty `fingerprint` is a suggestion saved without one, and a draft that
+/// is gone is the send's own to refuse.
+async fn as_suggested(
+    vault: &Arc<Vault>,
+    draft_id: DraftId,
+    fingerprint: String,
+) -> CommandResult<()> {
+    if fingerprint.is_empty() {
+        return Ok(());
+    }
+    let vault = vault.clone();
+    blocking(move || match vault.draft(draft_id) {
+        Ok(draft) if send_fingerprint(&draft) != fingerprint => Err(CommandError::new(
+            codes::INVALID,
+            "This draft was changed after it was suggested. Look at it, then send it.",
+        )),
+        _ => Ok(()),
+    })
+    .await
+}
+
 /// Close a proposal with a decided [`Outcome`], from the service rather than
 /// through [`jatayu_core::Vault::accept_proposal`] or
 /// [`jatayu_core::Vault::decline_proposal`] -- both of which insist on
@@ -230,24 +262,70 @@ async fn close_proposal(
     now: Timestamp,
 ) -> CommandResult<Proposal> {
     let vault = vault.clone();
-    blocking(move || {
-        let mut proposal = vault.proposal(id)?;
-        proposal.close(outcome, now);
-        proposal.seen = true;
-        vault.save_proposal(&proposal)?;
-        // Sent, so wanted. One that could no longer be sent says nothing
-        // about them.
-        if matches!(proposal.outcome, Outcome::Accepted { .. }) {
-            vault.learn_from_sent_suggestion(&proposal);
+    blocking(move || closed(&vault, id, outcome, now)).await
+}
+
+fn closed(
+    vault: &Vault,
+    id: ProposalId,
+    outcome: Outcome,
+    now: Timestamp,
+) -> CommandResult<Proposal> {
+    let mut proposal = vault.proposal(id)?;
+    proposal.close(outcome, now);
+    proposal.seen = true;
+    vault.save_proposal(&proposal)?;
+    // Sent, so wanted. One that could no longer be sent says nothing about
+    // them.
+    if matches!(proposal.outcome, Outcome::Accepted { .. }) {
+        vault.learn_from_sent_suggestion(&proposal);
+    }
+    Ok(proposal)
+}
+
+/// A draft the person sends themselves answers the suggestion to send it: it
+/// was wanted, and edited where it no longer reads as it was suggested. Best
+/// effort: the message goes either way, and the sweep closes what is left.
+pub(crate) async fn sent_by_hand(svc: &Arc<Service>, draft: &Draft) {
+    let Ok(vault) = svc.require() else { return };
+    let now = svc.now();
+    let draft = draft.clone();
+    let answered = blocking(move || {
+        let mut answered = false;
+        for proposal in vault.proposals(&ProposalQuery::pending_of(ProposalKind::Mail))? {
+            let Payload::SendMail { draft_id, fingerprint } = &proposal.payload else { continue };
+            if *draft_id != draft.id {
+                continue;
+            }
+            let edited = !fingerprint.is_empty() && *fingerprint != send_fingerprint(&draft);
+            let outcome = Outcome::Accepted { at: now, saved_as: draft.id.to_string(), edited };
+            closed(&vault, proposal.id, outcome, now)?;
+            answered = true;
         }
-        Ok(proposal)
+        Ok(answered)
     })
-    .await
+    .await;
+    match answered {
+        Ok(true) => svc.events().changed(Change {
+            kind: Kind::Proposal,
+            op: Op::Updated,
+            id: None,
+            ids: Vec::new(),
+            origin: None,
+        }),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(error = %e, "could not close the suggestion to send a sent draft"),
+    }
 }
 
 async fn decline_proposal(svc: Arc<Service>, _ctx: Ctx, args: Decline) -> CommandResult<Proposal> {
     let now = svc.now();
-    svc.on_vault(move |vault| vault.decline_proposal(args.id, args.reason, now)).await
+    let declined =
+        svc.on_vault(move |vault| vault.decline_proposal(args.id, args.reason, now)).await?;
+    if let Payload::SendMail { draft_id, .. } = &declined.payload {
+        svc.settle_send_ask(*draft_id, NoticeState::Withdrawn);
+    }
+    Ok(declined)
 }
 
 async fn mark_proposals_seen(

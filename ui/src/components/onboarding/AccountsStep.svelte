@@ -9,7 +9,6 @@
   // (`phone-calendars.svelte.ts`). A phone offers its contacts here too, and
   // only those when neither mail nor the calendar was chosen.
   import { accounts } from '../../lib/accounts/accounts.svelte'
-  import { providersLabel, staysHere } from '../../lib/accounts/accounts'
   import { Mailbox, WHO } from '../../lib/accounts/mailbox.svelte'
   import { calendar } from '../../lib/calendar/calendar.svelte'
   import { DEFAULT_COLORS } from '../../lib/colors'
@@ -70,8 +69,8 @@
 
   const list = $derived(accounts.list.filter((a) => a.id !== box.id || box.stage === 'connected'))
   const ends = $derived({ onback: () => box.back(), at, of, error: box.error })
-  const sentTo = $derived(providersLabel(models.settings))
-  const local = $derived(staysHere(models.settings))
+  const sentTo = $derived(models.sentTo)
+  const local = $derived(models.staysHere)
   /** A calendar of theirs that only its address can bring. */
   const owed = $derived(
     wantsCalendar &&

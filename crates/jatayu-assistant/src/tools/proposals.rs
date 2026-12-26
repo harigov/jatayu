@@ -323,7 +323,7 @@ fn payload_json(payload: &Payload) -> Result<Value> {
             "current_as_of": expected_updated_at.to_string(),
         }),
         Payload::Delete { kind, id } => json!({ "kind": kind.as_str(), "id": id }),
-        Payload::SendMail { draft_id } => json!({ "draft_id": draft_id.to_string() }),
+        Payload::SendMail { draft_id, .. } => json!({ "draft_id": draft_id.to_string() }),
     })
 }
 
@@ -551,6 +551,7 @@ mod tests {
     fn a_mail_send_is_refused_in_the_conversation() {
         let err = refuse_if_not_acceptable_in_conversation(&Payload::SendMail {
             draft_id: jatayu_core::id::DraftId::new(),
+            fingerprint: String::new(),
         })
         .unwrap_err()
         .to_string();

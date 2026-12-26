@@ -14,7 +14,8 @@ use crate::error::{Error, Result};
 use crate::imagegen::{ImageAccess, ImageConfig};
 use crate::llm::{
     DecisionAccess, LLMConfig, MODEL_KEYS_OWNER_ID, MODEL_KEYS_OWNER_KIND, ModelAccess, ModelKeys,
-    ModelSettings, ModelSlot, ModelSources, ModelTier, server_acknowledgement,
+    ModelSettings, ModelSlot, ModelSources, ModelTier, SERVER_ACK_PREFIX, SharedModels,
+    server_acknowledgement,
 };
 use crate::speech::{SpeechAccess, SpeechConfig, VoiceAccess, VoiceConfig};
 use crate::store::JournalStore;
@@ -75,7 +76,9 @@ impl Vault {
     /// new one instead of being cleared out from under the mail features
     /// that rely on it. The speech, voice and image models count for both
     /// rules: what they are sent can be a person's words, so one moved to a
-    /// new address clears the tick like a tier does.
+    /// new address clears the tick like a tier does. An acknowledgement that
+    /// names only a server's endpoints is left as it is: nothing it names
+    /// changed.
     pub fn save_model_settings(&self, settings: &ModelSettings) -> Result<()> {
         self.writable()?;
         // Any save from this build has seen the reasoning default, so the
@@ -97,8 +100,15 @@ impl Vault {
         if before != after && self.supports_accounts() {
             for mut account in self.accounts()? {
                 let Some(ack) = account.assistant_provider_acknowledged.take() else { continue };
+                let of_a_server =
+                    ack.split(", ").filter(|e| e.starts_with(SERVER_ACK_PREFIX)).count();
+                if of_a_server == ack.split(", ").count() {
+                    continue;
+                }
                 if fewer && ack == before {
                     account.assistant_provider_acknowledged = Some(after.clone());
+                } else if fewer && of_a_server > 0 {
+                    account.assistant_provider_acknowledged = Some(ack);
                 }
                 self.save_account(&account)?;
             }
@@ -184,10 +194,10 @@ impl Vault {
     ///
     /// On a server holding several people's vaults, a tier the person has
     /// not set is answered by the server's models ([`SharedModels`]) with
-    /// the server's key, and its acknowledgement says so
-    /// ([`server_acknowledgement`]). Large unset follows Medium, as it
-    /// always does: the server answers for it only if Medium is the
-    /// server's too.
+    /// the server's key, and its acknowledgement names the server's endpoints
+    /// ([`server_acknowledgement`]); one they set names their own. Large unset
+    /// follows Medium, as it always does: the server answers for it only if
+    /// Medium is the server's too.
     pub fn model_access(&self, tier: ModelTier) -> Result<ModelAccess> {
         let shared = self.shared_models();
         let own = self.read(|u| {
@@ -195,13 +205,20 @@ impl Vault {
             if shared.is_some() && serves_tier(&models.settings, tier) {
                 return Ok(None);
             }
-            self.own_model_access(&models, tier).map(Some)
+            let mut access = self.own_model_access(&models, tier)?;
+            if shared.is_some() {
+                access.acknowledgement = own_in_use(&models.settings);
+            }
+            Ok(Some(access))
         })?;
         match (own, shared) {
             (Some(access), _) => Ok(access),
             (None, Some(shared)) => {
                 let mut access = shared.model_access(tier)?;
-                access.acknowledgement = server_acknowledgement(&access.acknowledgement);
+                access.acknowledgement = self.server_access_acknowledgement(
+                    shared.as_ref(),
+                    Some(access.config.endpoint()),
+                )?;
                 Ok(access)
             }
             (None, None) => Err(no_server_models()),
@@ -235,13 +252,20 @@ impl Vault {
             {
                 return Ok(None);
             }
-            own_voice_mode_access(&models).map(Some)
+            let mut access = own_voice_mode_access(&models)?;
+            if shared.is_some() {
+                access.acknowledgement = own_in_use(&models.settings);
+            }
+            Ok(Some(access))
         })?;
         match (own, shared) {
             (Some(access), _) => Ok(access),
             (None, Some(shared)) => {
                 let mut access = shared.voice_mode_access()?;
-                access.acknowledgement = server_acknowledgement(&access.acknowledgement);
+                access.acknowledgement = self.server_access_acknowledgement(
+                    shared.as_ref(),
+                    Some(access.config.endpoint()),
+                )?;
                 Ok(access)
             }
             (None, None) => Err(no_server_models()),
@@ -266,13 +290,18 @@ impl Vault {
             if shared.is_some() && models.settings.decision_unset() {
                 return Ok(None);
             }
-            Self::own_decision_access(&models).map(Some)
+            let mut access = Self::own_decision_access(&models)?;
+            if shared.is_some() {
+                access.acknowledgement = own_in_use(&models.settings);
+            }
+            Ok(Some(access))
         })?;
         match (own, shared) {
             (Some(access), _) => Ok(access),
             (None, Some(shared)) => {
                 let mut access = shared.decision_access()?;
-                access.acknowledgement = server_acknowledgement(&access.acknowledgement);
+                access.acknowledgement =
+                    self.server_access_acknowledgement(shared.as_ref(), access.config.endpoint())?;
                 Ok(access)
             }
             (None, None) => Err(no_server_models()),
@@ -455,8 +484,52 @@ impl Vault {
             .into_iter()
             .filter(|slot| own.is_unset(*slot) && served_by(&server, *slot, &own))
             .collect();
-        let acknowledgement = Some(server_acknowledgement(&server.acknowledgement_name()));
+        let acknowledgement = Some(joined(server_in_use(&own, &server)));
         Ok(ModelSources { shared: true, slots, settings: Some(server), acknowledgement })
+    }
+
+    /// What somebody is asked to agree to before mail is read: every endpoint
+    /// their models run on. `own` is this vault's settings. On a personal
+    /// installation that is [`ModelSettings::acknowledgement_name`]; on a
+    /// server of several people it takes in the server's, marked as the
+    /// server's, for the slots they left to it.
+    pub fn acknowledgement_to_ask(&self, own: &ModelSettings) -> String {
+        let Some(shared) = self.shared_models() else { return own.acknowledgement_name() };
+        // A server's vault that cannot be read just now has nothing to add,
+        // and Settings still opens.
+        let Ok(server) = shared.model_settings() else { return own.acknowledgement_name() };
+        let mut named = own_endpoints(own);
+        named.extend(server_in_use(own, &server));
+        joined(named)
+    }
+
+    /// The acknowledgement `tier`'s work will be asked under, without opening
+    /// a key: what a feature checks before it spends anything, ahead of
+    /// [`Vault::model_access`].
+    pub fn mail_acknowledgement(&self, tier: ModelTier) -> Result<String> {
+        let own = self.model_settings()?;
+        let Some(shared) = self.shared_models() else { return Ok(own.acknowledgement_name()) };
+        if !serves_tier(&own, tier) {
+            return Ok(own_in_use(&own));
+        }
+        let server = shared.model_settings()?;
+        let mut named = server_in_use(&own, &server);
+        named.extend(server.resolve(tier).map(|(_, c)| server_acknowledgement(c.endpoint())));
+        Ok(joined(named))
+    }
+
+    /// What a request to a server's model at `endpoint` is made under: the
+    /// server's endpoints this person's models run on, so that moving any of
+    /// them asks again.
+    fn server_access_acknowledgement(
+        &self,
+        shared: &dyn SharedModels,
+        endpoint: Option<&str>,
+    ) -> Result<String> {
+        let own = self.model_settings()?;
+        let mut named = server_in_use(&own, &shared.model_settings()?);
+        named.extend(endpoint.map(server_acknowledgement));
+        Ok(joined(named))
     }
 
     /// The speech model as chosen, and whether a key is stored for where it
@@ -568,6 +641,39 @@ fn served_by(server: &ModelSettings, slot: ModelSlot, own: &ModelSettings) -> bo
         ModelSlot::Voice => !server.voice_unset(),
         ModelSlot::Image => !server.image_unset(),
     }
+}
+
+/// The endpoints this person's own cards point at, leaving out the slots
+/// nobody set.
+fn own_endpoints(own: &ModelSettings) -> Vec<String> {
+    ModelSlot::ALL
+        .into_iter()
+        .filter(|slot| !own.is_unset(*slot))
+        .filter_map(|slot| own.endpoint_of(slot).map(str::to_string))
+        .collect()
+}
+
+/// [`own_endpoints`] as an acknowledgement names them.
+fn own_in_use(own: &ModelSettings) -> String {
+    joined(own_endpoints(own))
+}
+
+/// The server's endpoints for the slots this person left to it, marked as the
+/// server's.
+fn server_in_use(own: &ModelSettings, server: &ModelSettings) -> Vec<String> {
+    ModelSlot::ALL
+        .into_iter()
+        .filter(|slot| own.is_unset(*slot) && served_by(server, *slot, own))
+        .filter_map(|slot| server.endpoint_of(slot).map(server_acknowledgement))
+        .collect()
+}
+
+/// Endpoints as an acknowledgement spells them: each once, in order, joined as
+/// [`ModelSettings::acknowledgement_name`] joins them.
+fn joined(mut named: Vec<String>) -> String {
+    named.sort_unstable();
+    named.dedup();
+    named.join(", ")
 }
 
 /// The models and their keys, as one read sees them.
@@ -751,7 +857,7 @@ mod tests {
     use super::*;
     use crate::crypto::KdfParams;
     use crate::imagegen::ImageAccess;
-    use crate::llm::{LLMConfig, SharedModels};
+    use crate::llm::{LLMConfig, SharedModels, acknowledgement_covers};
     use crate::speech::{SpeechAccess, VoiceAccess};
     use crate::vault::VaultConfig;
     use std::sync::Arc;
@@ -826,7 +932,7 @@ mod tests {
 
         let small = v.model_access(ModelTier::Small).unwrap();
         assert_eq!(small.key.as_deref(), Some("the-servers-key"));
-        assert_eq!(small.acknowledgement, "server:api.example.com");
+        assert_eq!(small.acknowledgement, "server:https://api.openai.com/v1");
         // Medium is at its default, so it is the server's to answer for too.
         assert!(message(v.model_access(ModelTier::Medium)).contains("the server's other tiers"));
         assert!(message(v.decision_access()).contains("the server's decision model"));
@@ -843,6 +949,72 @@ mod tests {
         assert_eq!(sources.acknowledgement.as_deref(), Some("server:https://api.openai.com/v1"));
         // The person's own settings are still only theirs.
         assert!(v.model_settings().unwrap().small.is_none());
+    }
+
+    /// A server whose one model is wherever the test last put it.
+    struct Movable(std::sync::RwLock<String>);
+
+    impl Movable {
+        fn medium(&self) -> LLMConfig {
+            let mut config = LLMConfig::medium();
+            config.connection.base_url = Some(self.0.read().unwrap().clone());
+            config
+        }
+    }
+
+    impl SharedModels for Movable {
+        fn model_access(&self, tier: ModelTier) -> Result<ModelAccess> {
+            Ok(ModelAccess {
+                tier,
+                config: self.medium(),
+                key: Some("the-servers-key".into()),
+                acknowledgement: String::new(),
+                meter: None,
+            })
+        }
+        fn decision_access(&self) -> Result<DecisionAccess> {
+            Err(Error::Invalid("no decision model".into()))
+        }
+        fn speech_access(&self) -> Result<SpeechAccess> {
+            Err(Error::Invalid("no speech model".into()))
+        }
+        fn voice_access(&self) -> Result<VoiceAccess> {
+            Err(Error::Invalid("no voice".into()))
+        }
+        fn image_access(&self) -> Result<ImageAccess> {
+            Err(Error::Invalid("no picture model".into()))
+        }
+        fn model_settings(&self) -> Result<ModelSettings> {
+            Ok(ModelSettings { medium: self.medium(), ..ModelSettings::default() })
+        }
+    }
+
+    #[test]
+    fn what_a_member_agrees_to_takes_in_the_servers_models_until_one_moves() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = vault(dir.path());
+        let server = Arc::new(Movable(std::sync::RwLock::new("https://ai.example.com/v1".into())));
+        v.set_shared_models(Some(server.clone()));
+        let mut own = ModelSettings::default();
+        let mut small = LLMConfig::small();
+        small.connection.base_url = Some("http://127.0.0.1:11434/v1".into());
+        own.small = Some(small);
+        v.save_model_settings(&own).unwrap();
+
+        let asked = v.acknowledgement_to_ask(&v.model_settings().unwrap());
+        assert_eq!(asked, "http://127.0.0.1:11434/v1, server:https://ai.example.com/v1");
+        let theirs = v.model_access(ModelTier::Small).unwrap().acknowledgement;
+        let servers = v.model_access(ModelTier::Medium).unwrap().acknowledgement;
+        assert!(acknowledgement_covers(&asked, &theirs));
+        assert!(acknowledgement_covers(&asked, &servers));
+        assert_eq!(v.mail_acknowledgement(ModelTier::Small).unwrap(), theirs);
+        assert_eq!(v.mail_acknowledgement(ModelTier::Medium).unwrap(), servers);
+
+        *server.0.write().unwrap() = "https://elsewhere.example.com/v1".into();
+        let moved = v.model_access(ModelTier::Medium).unwrap().acknowledgement;
+        assert!(!acknowledgement_covers(&asked, &moved));
+        let kept = v.model_access(ModelTier::Small).unwrap().acknowledgement;
+        assert!(acknowledgement_covers(&asked, &kept));
     }
 
     #[test]

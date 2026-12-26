@@ -182,6 +182,18 @@ pub(crate) fn apply(
                 "folder": layout.user(&record.id).root.display().to_string(),
             }))
         }
+        "devices" => {
+            let record = person(text(op, "handle")?)?;
+            let devices = registry.my_devices(Some(&record.id), None);
+            serde_json::to_value(devices).map_err(|e| e.to_string())
+        }
+        "removeDevice" => {
+            let record = person(text(op, "handle")?)?;
+            if !registry.remove_own(Some(&record.id), text(op, "id")?).map_err(|e| e.message)? {
+                return Err("there is no such device".into());
+            }
+            Ok(Value::Null)
+        }
         "token" => {
             let name = op.get("name").and_then(Value::as_str).unwrap_or("command line");
             let (token, device_id) = registry.issue_admin(name).map_err(|e| e.message)?;
@@ -243,7 +255,7 @@ pub(crate) fn ask_server(socket: &Path, request: &Value) -> Option<Result<Value>
 }
 
 /// Run one verb: on the server when it is up, on the files when it is not.
-fn run(layout: &ServerLayout, op: Value) -> Result<Value> {
+pub(crate) fn run(layout: &ServerLayout, op: Value) -> Result<Value> {
     if let Some(answer) = ask_server(&control_socket(layout), &op) {
         return answer;
     }
@@ -563,20 +575,24 @@ pub(crate) fn users(cli: &Cli, cmd: &UsersCmd) -> Result<()> {
                      nothing. Start the server once and run this again for a link that does."
                 );
             }
+            // A named host with no certificate of the server's own is a proxy's,
+            // which answers on https's port.
+            let proxied = *no_tls && host.is_some();
+            let port = port.unwrap_or(if proxied { 443 } else { jatayu_server::DEFAULT_PORT });
             let host = match host {
-                Some(host) => host_with_port(host, *port),
+                Some(host) => host_with_port(host, port),
                 None => match jatayu_server::addresses::advertisable_for(
-                    std::net::SocketAddr::from(([0, 0, 0, 0], *port)),
+                    std::net::SocketAddr::from(([0, 0, 0, 0], port)),
                 )
                 .first()
                 {
-                    Some(ip) => host_with_port(&ip.to_string(), *port),
+                    Some(ip) => host_with_port(&ip.to_string(), port),
                     None => {
                         eprintln!(
                             "warning: could not find this machine's address; pass --host to \
                              name the one clients reach it at"
                         );
-                        host_with_port("127.0.0.1", *port)
+                        host_with_port("127.0.0.1", port)
                     }
                 },
             };

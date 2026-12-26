@@ -97,8 +97,8 @@
   </div>
   {#snippet under()}
     {#if records}
-      Screen time keeps which apps you use on this computer, and their window titles, in your
-      vault.<br />
+      Screen time keeps which apps you use on this computer, and their window titles, in your vault.<br
+      />
     {/if}
     Home, your journal and the Assistant are always there.
   {/snippet}

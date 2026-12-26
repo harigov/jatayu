@@ -211,7 +211,7 @@
       BUILT_IN_SEARCH_SITES,
     )}. Add more, or reuse a name to replace one, such as Amazon for amazon.in."
   >
-    {#if !(settings.desktop ?? true)}
+    {#if !(settings.desktop ?? false)}
       <LinkRow
         label="Site shortcuts are off"
         hint="Turn on “Let Jatayu act on this computer” in Assistant."

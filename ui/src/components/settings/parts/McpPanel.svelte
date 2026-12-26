@@ -190,7 +190,7 @@
     <SwitchRow
       label="Let other AI tools use this vault"
       hint="What a tool reads is shared with it and its provider."
-      info="Tools like Claude Desktop can read your day, add tasks or write notes through MCP, a common standard. Nothing is available while the vault is locked."
+      info="Tools like Claude Desktop can read your day, add tasks or write notes through MCP, a common standard, and send mail where an account’s AI access allows it. Nothing is available while the vault is locked."
       checked={mcp.running}
       disabled={busy}
       onchange={toggle}

@@ -67,6 +67,11 @@ fn open(
     key: Option<String>,
     marks: CacheMarks,
 ) -> Result<Client, String> {
+    // On a server holding several people, the check every other model request
+    // makes: an address on the server's own network is refused unless the
+    // administrator lists it. One written as a number never reaches the
+    // resolver that would otherwise keep it out.
+    crate::http::model_client(conn.endpoint()).map_err(|e| e.message)?;
     match conn.provider {
         // Chat Completions, not the Responses API. Rig's default OpenAI
         // client speaks the newer Responses API, but the whole point of the

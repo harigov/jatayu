@@ -655,7 +655,8 @@ What changes outside the tool file, and why each is here rather than later:
   confirmation card names the recipients, the subject and the first lines
   of the body, through `describe`. It is always confirmed in chat — there
   is no setting that sends without asking — and the
-  `every_tool_that_deletes_says_so` test gains a sibling for it.
+  `every_tool_that_deletes_says_so` test gains a sibling for it. (Other tools
+  over MCP have their own choice since: see "MCP" below.)
 - **Unattended runs never send.** A routine may triage and draft ("each
   morning, draft replies to anything from school"); `send_draft` in a
   routine run is refused the way `create_routine` already is
@@ -997,8 +998,11 @@ use.
 - **Encrypted mail (PGP, S/MIME).**
 - **Mail in the CLI.** It covers journals only, and this does not change
   that. The assistant and MCP are in, as phase 5.
-- **Sending without confirmation**, from the assistant, from a routine, or
-  from MCP. No setting offers it.
+- **Sending without confirmation**, from the assistant or from a routine.
+  No setting offers it. For another tool over MCP an account offers it as a
+  choice, "Send without asking", which is never the default: with send on, a
+  tool's `send_draft` otherwise makes a `SendMail` suggestion that is approved
+  in the composer, and invitations and answers to them are refused.
 - **Tools that open attachments or fetch a message's links.** A model reads
   the text of mail and the names of attachments, nothing more.
 
@@ -1015,7 +1019,7 @@ use.
 | Microsoft 365 tenants block the app or IMAP | Surfaced as the server's own message on the account, with the admin step named. |
 | Sanitiser misses something | `ammonia`'s allow-list, a frame without scripts, a CSP inside the frame, no network from the webview. Three walls. |
 | Mail sent to a remote model | Off until turned on, with the provider named and re-asked when it changes; local embeddings as the alternative. |
-| A message tells the assistant to forward mail somewhere | `send_draft` takes only a draft id, is always confirmed in chat with recipients shown, is refused on unattended runs, and is off for MCP unless an account turns it on. The hostile corpus tests each. |
+| A message tells the assistant to forward mail somewhere | `send_draft` takes only a draft id, is always confirmed in chat with recipients shown, is refused on unattended runs, and is off for MCP unless an account turns it on, then asked about first unless the account says to send without asking. The hostile corpus tests each. |
 | Mail content leaves through `web_search` | Once mail has been read in a turn, a search asks first and shows its query. |
 | An MCP client connected before mail existed can now read it | By decision, MCP starts on. Adding an account says so in the add-account sheet, beside the switches that turn it off, and Settings → Sharing lists what each MCP client did through `origin`. |
 | The assistant floods the outbox | Ops from `Assistant` and `Mcp` are rate-limited per turn and per minute; exceeding it is an error the model reads. |

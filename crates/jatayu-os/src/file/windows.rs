@@ -36,6 +36,18 @@ pub fn identity(_meta: &Metadata) -> u64 {
     0
 }
 
+/// The `Zone.Identifier` stream beside the file's contents, where zone 3 is
+/// the internet.
+pub fn mark_from_internet(path: &Path) -> io::Result<()> {
+    // Writing a stream moves the file's modified time, which is one of the
+    // things a folder of files is compared by, so it is put back.
+    let modified = std::fs::metadata(path)?.modified()?;
+    let mut stream = path.as_os_str().to_os_string();
+    stream.push(":Zone.Identifier");
+    std::fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n")?;
+    OpenOptions::new().write(true).open(path)?.set_modified(modified)
+}
+
 pub fn refuses_character(c: char) -> bool {
     super::WINDOWS_REFUSES.contains(&c)
 }

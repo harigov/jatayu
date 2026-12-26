@@ -399,11 +399,14 @@ pub fn run() {
             commands::connect_remote,
             commands::connect_remote_login,
             commands::enroll_remote,
+            commands::remote_can_recover,
+            commands::recover_remote,
             commands::enable_remote_unlock,
             commands::disable_remote_unlock,
             commands::reconnect_remote,
             commands::disconnect_remote,
             commands::forget_remote,
+            commands::set_lends_desk,
             // When the server restarts: how it reaches this person while their
             // vault is locked. The server answers these itself.
             commands::get_wake_contact,

@@ -17,6 +17,7 @@
   import { admin } from '../../lib/admin/admin.svelte'
   import { EDITABLE_TIERS, endpointsChanged, slotSummary, withTiers } from '../../lib/admin/admin'
   import { KNOWN_LLM_ENDPOINTS, endpointOf, providerLabel } from '../../lib/accounts/accounts'
+  import { HOME_NETWORK_NOTE, isHomeHttp } from '../../lib/models/address'
   import type { AdminLangTier } from '../../lib/admin/admin'
   import type { LLMConfig, ModelSlot } from '../../lib/types'
   import Loading from '../ui/Loading.svelte'
@@ -281,6 +282,7 @@
           </div>
           <p class="hint">
             At {providerLabel(config.baseUrl)}. Models at the same address share one API key.
+            {#if isHomeHttp(config.baseUrl)}{HOME_NETWORK_NOTE}{/if}
           </p>
         {:else if card.tier === 'large'}
           <p class="hint">Research runs on the Everyday model.</p>

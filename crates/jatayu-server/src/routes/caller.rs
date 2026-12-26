@@ -5,19 +5,21 @@ use super::*;
 use crate::wire::{Gap, caller_gap};
 
 /// Where a request came from, when the listener knows: the address of the
-/// peer of a TLS connection, which is what throttles are keyed by. `None`
+/// peer of a connection, or what a trusted proxy says it was
+/// ([`Host::client_address`]), which is what throttles are keyed by. `None`
 /// over the socket, in a test that calls the router directly, and for
 /// anything else that never had one.
 pub(super) struct Source(pub(super) Option<std::net::IpAddr>);
 
-impl<S: Send + Sync> FromRequestParts<S> for Source {
+impl FromRequestParts<(Arc<Server>, Transport)> for Source {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
-        _: &S,
+        (server, _): &(Arc<Server>, Transport),
     ) -> Result<Self, Self::Rejection> {
-        Ok(Source(parts.extensions.get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip())))
+        let peer = parts.extensions.get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip());
+        Ok(Source(server.host.client_address(peer, &parts.headers)))
     }
 }
 

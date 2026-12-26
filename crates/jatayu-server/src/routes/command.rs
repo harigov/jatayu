@@ -45,6 +45,14 @@ pub(super) async fn call(
         return Ok(Json(answer).into_response());
     }
 
+    // The person's own device list is the registry's, which no service
+    // reaches either: listed, and removed from, on a server of one person or
+    // of several. See `crate::auth::Registry::my_devices`.
+    if matches!(name.as_str(), "list_my_devices" | "remove_my_device" | "sign_out_other_devices") {
+        let answer = own_devices(&server, &rt, user, &ctx, &name, args)?;
+        return Ok(Json(answer).into_response());
+    }
+
     // Deriving a key is the one thing whose *cost* is the attack. Each
     // attempt burns 64 MiB of Argon2 by design, so they run one at a time and
     // a device that keeps guessing is turned away. See `auth`.
@@ -97,6 +105,17 @@ pub(super) async fn call(
         // only one that succeeded is a proof.
         if outcome.is_ok() {
             server.registry.record_proof(&caller);
+        }
+        // A new password, on a shared server: what the other devices kept to
+        // open the vault with goes, so each asks for it once. The password is
+        // changed by now, so a list that would not be written is said to the
+        // log and not to the person.
+        if outcome.is_ok()
+            && matches!(name.as_str(), "change_password" | "reset_password_with_recovery")
+            && let Some(user) = user
+            && let Err(e) = server.registry.clear_other_unlocks(Some(&user), caller.device_id())
+        {
+            tracing::warn!(error = %e.message, "could not clear what other devices kept to unlock");
         }
         return Ok(Json(outcome?).into_response());
     }
@@ -231,6 +250,61 @@ async fn device_unlock(
     }
 }
 
+/// `list_my_devices`, `remove_my_device` and `sign_out_other_devices`: what a
+/// person does with their own devices from any of them.
+///
+/// Only ever the caller's own -- everything paired on a server of one person,
+/// the rows naming them on a shared one. Asked by a device or a browser signed
+/// in to the whole vault: never a token with a narrower scope (an extension, a
+/// keyboard) or one minted for an MCP client.
+fn own_devices(
+    server: &Arc<Server>,
+    rt: &Arc<UserRuntime>,
+    user: Option<jatayu_core::id::UserId>,
+    ctx: &Ctx,
+    name: &str,
+    args: Value,
+) -> Result<Value, CommandError> {
+    use jatayu_service::error::codes;
+
+    let signed_in = match &ctx.caller {
+        Caller::Device(id) | Caller::Desktop(id) => !jatayu_assistant::tools::is_mcp_device_id(id),
+        Caller::Socket => true,
+        _ => false,
+    };
+    if !signed_in || !ctx.holds(Scope::All) {
+        return Err(CommandError::new(
+            codes::FORBIDDEN,
+            "only a device signed in to the whole vault may see or remove your devices",
+        ));
+    }
+    let current = ctx.caller.device_id();
+    let internal = |e: serde_json::Error| CommandError::new(codes::INTERNAL, e.to_string());
+
+    match name {
+        "list_my_devices" => {
+            serde_json::to_value(server.registry.my_devices(user.as_ref(), current))
+                .map_err(internal)
+        }
+        "remove_my_device" => {
+            #[derive(Deserialize)]
+            struct Remove {
+                id: String,
+            }
+            let Remove { id } = serde_json::from_value(args)
+                .map_err(|e| CommandError::new(codes::INVALID, format!("{name}: {e}")))?;
+            if !server.registry.remove_own(user.as_ref(), &id)? {
+                return Err(CommandError::new(codes::NOT_FOUND, "that device is not on your list"));
+            }
+            Ok(Value::Null)
+        }
+        _ => {
+            let removed = server.registry.sign_out_others(user.as_ref(), current, &rt.id)?;
+            Ok(json!({ "removed": removed }))
+        }
+    }
+}
+
 /// Does a failure with `code` count as a wrong guess at what `secret` says a
 /// key was derived from? See [`Secret`].
 pub(super) fn is_a_guess(secret: Secret, code: &str) -> bool {
@@ -253,7 +327,9 @@ pub(super) fn is_a_guess(secret: Secret, code: &str) -> bool {
 /// value and sometimes with a stream would oblige every client to look at the
 /// content type before it knew how to read the body.
 pub(super) async fn stream(
+    State((server, transport)): Ctxt,
     Path(name): Path<String>,
+    headers: HeaderMap,
     Api(Authed { ctx, rt, .. }): Api,
     body: axum::body::Body,
 ) -> Answer<Response> {
@@ -280,6 +356,7 @@ pub(super) async fn stream(
     // to keep a stream tidy.
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let service = rt.service.clone();
+    let holder = Holder::of(transport, &ctx, &headers);
     tokio::spawn(async move {
         let sender = tx.clone();
         let sink: jatayu_service::agent::Sink = Arc::new(move |event| {
@@ -299,6 +376,9 @@ pub(super) async fn stream(
         line.push(b'\n');
         Some((Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(line)), rx))
     });
+    // A turn outlasts the request that proved who asked for it: what it says
+    // stops reaching a device that has been removed.
+    let lines = futures::StreamExt::take_until(lines, disallowed(server, holder, rt));
 
     Response::builder()
         .status(StatusCode::OK)

@@ -25,12 +25,13 @@ use jatayu_assistant::tools::{self, Caller, Effect, ToolContext};
 use jatayu_core::account::{Account, AgentCaller, AgentMailAccess, Provider};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::mail::{
-    Address, AttendeeResponse, Body, Category, CategoryNotify, CategorySource, Invite,
+    Address, AttendeeResponse, Body, Category, CategoryNotify, CategorySource, DraftState, Invite,
     InviteAttendee, InviteMethod, Mailbox, MailboxRole, Message, MessageFlags, Origin, SortedBy,
 };
 use jatayu_core::packstore::PackRef;
+use jatayu_core::proposal::ProposalKind;
 use jatayu_core::store::mail::IngestMessage;
-use jatayu_core::{ConversationId, Vault};
+use jatayu_core::{ConversationId, ProposalQuery, Vault};
 use support::{TODAY, vault};
 
 // ---- fixtures -------------------------------------------------------------
@@ -526,11 +527,63 @@ fn send_draft_is_refused_for_an_account_with_send_off_and_permitted_once_it_is_o
 
     let mut allowed = account.clone();
     allowed.mcp_access.send = true;
+    allowed.mcp_access.send_unasked = true;
     v.save_account(&allowed).unwrap();
     let out = tools::dispatch(&ctx, "send_draft", &serde_json::json!({ "draft_id": draft_id }))
         .expect("send is now permitted");
     assert_eq!(out["action"], "queued to send");
     assert!(out["note"].as_str().unwrap_or_default().contains("undo window"));
+}
+
+#[test]
+fn mcp_asked_about_first_has_its_send_suggested_and_not_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mut account = seed_account(&v, true);
+    account.mcp_access.send = true;
+    v.save_account(&account).unwrap();
+    let ctx = ctx(&v, Some(Caller::Mcp { client: "claude".into() }), None);
+
+    let drafted = tools::dispatch(
+        &ctx,
+        "draft_message",
+        &serde_json::json!({
+            "account_id": account.id.to_string(),
+            "to": ["friend@example.com"],
+            "subject": "hello",
+            "body_html": "<p>hi</p>",
+        }),
+    )
+    .unwrap();
+    let draft_id = drafted["id"].as_str().unwrap().to_string();
+    let send = serde_json::json!({ "draft_id": draft_id });
+    let waiting = || v.proposals(&ProposalQuery::pending_of(ProposalKind::Mail)).unwrap();
+
+    let out = tools::dispatch(&ctx, "send_draft", &send).unwrap();
+    assert_eq!(
+        out,
+        serde_json::json!({
+            "action": "proposed",
+            "note": "Not sent. The person has to approve it in Jatayu.",
+        })
+    );
+    assert!(matches!(v.draft(draft_id.parse().unwrap()).unwrap().state, DraftState::Editing));
+    let first = waiting();
+    assert_eq!(first.len(), 1);
+
+    tools::dispatch(&ctx, "send_draft", &send).unwrap();
+    assert_eq!(waiting()[0].id, first[0].id, "asking again adds nothing");
+
+    tools::dispatch(
+        &ctx,
+        "update_draft",
+        &serde_json::json!({ "draft_id": draft_id, "subject": "hello again" }),
+    )
+    .unwrap();
+    tools::dispatch(&ctx, "send_draft", &send).unwrap();
+    let after = waiting();
+    assert_eq!(after.len(), 1, "a changed draft replaces what was suggested");
+    assert_ne!(after[0].id, first[0].id);
 }
 
 /// Finding 4: the confirmation card `send_draft` shows before it is queued
@@ -693,6 +746,16 @@ fn respond_to_invite_is_refused_for_an_account_with_send_off_and_permitted_once_
 
     let mut allowed = account.clone();
     allowed.mcp_access.send = true;
+    v.save_account(&allowed).unwrap();
+    let err = tools::dispatch(
+        &ctx,
+        "respond_to_invite",
+        &serde_json::json!({ "message_id": message_id.to_string(), "response": "accepted" }),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("Do this in Jatayu"), "asked first: {err}");
+
+    allowed.mcp_access.send_unasked = true;
     v.save_account(&allowed).unwrap();
     let out = tools::dispatch(
         &ctx,

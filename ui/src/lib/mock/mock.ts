@@ -15,6 +15,7 @@ import type {
   GlanceStat,
   Bootstrap,
   Connection,
+  MyDevice,
   VaultStatus,
   OnScreen,
   Shown,
@@ -241,6 +242,29 @@ function mockConnection(user: string): Connection {
     user,
   }
 }
+
+/** The devices a remote or web window lists under Settings → Devices, the
+ *  first of them this one. */
+const mockDevice = (
+  id: string,
+  name: string,
+  kind: MyDevice['kind'],
+  daysAgo: number,
+): MyDevice => ({
+  id,
+  name,
+  kind,
+  created: new Date(Date.now() - (daysAgo + 40) * 86_400_000).toISOString(),
+  lastSeen: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
+  expired: daysAgo > 30,
+  current: false,
+})
+let mockDevices: MyDevice[] = [
+  { ...mockDevice('mock-shared', 'This laptop', 'computer', 0), current: true },
+  mockDevice('mock-phone', 'Pixel 9', 'device', 1),
+  mockDevice('mock-keyboard', 'Pixel 9 keyboard', 'keyboard', 3),
+  mockDevice('mock-old', 'Old tablet', 'device', 45),
+]
 
 /** Where the mock's vault is, and the ones a restore took the place of. */
 const MOCK_PATH = '/Users/you/Library/Application Support/Jatayu'
@@ -610,6 +634,39 @@ export const mockInvoke = async <T>(
         connection: mockConnection('you'),
         recoveryCode: mockRecoveryCode(),
       } as T
+
+    case 'remote_can_recover':
+      return MOCK_MULTI_USER as T
+
+    case 'recover_remote':
+      if (!MOCK_MULTI_USER) throw new VaultError('unsupported', 'no server in the mock')
+      if (typeof args.password === 'string') mockPassword = args.password
+      unlocked = true
+      mockRecoverySet = true
+      return {
+        status: status(),
+        connection: mockConnection(typeof args.user === 'string' && args.user ? args.user : 'you'),
+        recoveryCode: mockRecoveryCode(),
+      } as T
+
+    case 'list_my_devices':
+      return mockDevices as T
+
+    case 'remove_my_device': {
+      const gone = mockDevices.find((d) => d.id === args.id)
+      if (!gone) throw new VaultError('not_found', 'that device is not paired any more')
+      mockDevices = mockDevices.filter((d) => d !== gone)
+      return undefined as T
+    }
+
+    case 'sign_out_other_devices': {
+      const removed = mockDevices.filter((d) => !d.current).length
+      mockDevices = mockDevices.filter((d) => d.current)
+      return { removed } as T
+    }
+
+    case 'set_lends_desk':
+      return undefined as T
 
     case 'enable_remote_unlock':
       if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')

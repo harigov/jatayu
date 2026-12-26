@@ -48,9 +48,11 @@ On the computer that has the vault, make a link as above. On the second computer
 
 That window then shows the other computer’s Jatayu. Its own vault is kept, but closed to other devices meanwhile. To come back, press **Ctrl+K** (**⌘K** on a Mac) and choose **Stop using the other computer**.
 
+Jatayu on the other computer can’t open apps here, see this screen or use the mouse and keyboard unless you check **Let Jatayu on that computer use this one** as you connect. You can change it later in [Settings → Devices](settings:devices). Each time it looks at your screen, the picture goes to that computer and its AI provider.
+
 To also keep your files on the second computer, turn on **Keep a copy of my files on this computer** in [Settings → Files](settings:files) there. Those copies aren’t encrypted.
 
-**Connect a computer Jatayu can use…** is a different thing: it lets Jatayu use that computer’s screen and keyboard while you’re there.
+**Connect a computer Jatayu can use…** makes the link for a computer you want Jatayu to work: its questions appear on that screen, and you allow the rest there. A link from **Add a phone or computer…** never lets it be used.
 
 ## Opening it in a browser
 
@@ -66,6 +68,14 @@ Locking the vault signs every browser out. Windows and the Mac App Store version
 ## Removing a device
 
 Under **Connected devices** in [Settings → Devices](settings:devices), press **Remove**. It can no longer open your vault until you give it a new link. A device that hasn’t been used for a month has to be connected again.
+
+You can do this from any of your devices: the computer with the vault, another computer, a phone or a browser. On the device you’re using, the button says **Sign out**. A phone’s Jatayu keyboard is removed along with the phone. In a terminal on the computer serving the vault, `jatayu devices list` shows them and `jatayu devices remove` followed by a name removes one; on a household server, add `--user` and the person’s sign-in name.
+
+Lost a device? Remove it, then change your password in [Settings → Security](settings:vault). If you change it from a connected device or a browser, check **Sign out other devices** to remove everything else at the same time.
+
+## If you forget your password
+
+The lock screen’s **Forgot your password?** takes your recovery code and a new password. If no connected device is at hand, connect a new one: paste the link, press **Forgot your password?** under the password box, and enter the recovery code. On your own computer the link has to be a new one, from **Add a phone or computer…**. Without the password or the recovery code, the vault can’t be opened.
 
 ## Unlocking from a phone
 

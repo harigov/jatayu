@@ -162,8 +162,9 @@ pub async fn save_mail_part(
     Ok(true)
 }
 
-/// Write `bytes` to `path` by way of a neighbouring file, so a full disk cannot
-/// leave half an attachment where somebody expects a whole one.
+/// Write `bytes`, which somebody else sent, to `path` by way of a neighbouring
+/// file, so a full disk cannot leave half an attachment where somebody expects
+/// a whole one. It is marked as from the internet before it takes its name.
 ///
 /// The neighbour's name owes nothing to the file's. A file name here comes from a
 /// stranger, and one built from it could be somebody's own `report.part`, or the
@@ -178,6 +179,7 @@ fn write_beside(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
         file.write_all(bytes)?;
         file.sync_all()?;
         drop(file);
+        jatayu_core::files::mark_from_internet(&temp);
         std::fs::rename(&temp, path)
     })();
     if written.is_err() {

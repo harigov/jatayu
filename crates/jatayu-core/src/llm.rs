@@ -118,14 +118,15 @@ impl Provider {
 
     /// Whether a key is required to talk to `base_url`.
     ///
-    /// False for a loopback address, which is how a local model is reached.
+    /// False for a loopback address, which is how a local model is reached,
+    /// and for a model on the home network ([`is_home_network_http`]).
     /// Ollama and LM Studio accept — and ignore — any key, so demanding one
     /// before the settings pane will save would be a made-up requirement
     /// that stops the most private configuration this app offers from being
     /// the easiest to set up.
     pub fn needs_key(&self, base_url: Option<&str>) -> bool {
         match base_url {
-            Some(url) => !is_loopback(url),
+            Some(url) => !is_loopback(url) && !is_home_network_http(url),
             None => true,
         }
     }
@@ -186,6 +187,43 @@ fn loopback_host(host: &str) -> bool {
             octets.clone().count() == 3
                 && octets.into_iter().all(|o| !o.is_empty() && o.parse::<u8>().is_ok())
         })
+}
+
+/// Whether `url` is plain HTTP to another computer on the person's own
+/// network: a private or link-local address, or a name only that network
+/// answers. Judged from how it is written, as [`is_loopback`] is; nothing is
+/// looked up. Such a model is not on this computer, and is not treated as one
+/// where that decides what may leave the device.
+pub fn is_home_network_http(url: &str) -> bool {
+    let url = url.trim();
+    if !url.starts_with("http://") || is_loopback(url) {
+        return false;
+    }
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    match parsed.host() {
+        Some(url::Host::Domain(name)) => {
+            let name = name.to_ascii_lowercase();
+            !name.contains('.')
+                || [".local", ".lan", ".home.arpa", ".internal"]
+                    .iter()
+                    .any(|ending| name.ends_with(ending))
+        }
+        Some(url::Host::Ipv4(ip)) => is_home_ipv4(ip),
+        Some(url::Host::Ipv6(ip)) => match ip.to_ipv4_mapped() {
+            Some(ip) => is_home_ipv4(ip),
+            // fc00::/7 and fe80::/10.
+            None => ip.segments()[0] & 0xfe00 == 0xfc00 || ip.segments()[0] & 0xffc0 == 0xfe80,
+        },
+        None => false,
+    }
+}
+
+/// 10/8, 172.16/12, 192.168/16, and 100.64/10, which a tailnet hands out.
+fn is_home_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    let [first, second, ..] = ip.octets();
+    ip.is_private() || (first == 100 && (64..128).contains(&second))
 }
 
 /// Where a model is: a wire protocol and an address.
@@ -271,14 +309,16 @@ impl LLMProviderConfig {
                 return Err(Error::Invalid("the address can’t contain spaces".into()));
             }
             // Plain HTTP carries the key in the clear. Fine to this machine,
-            // where there is no network to read it off, and not fine to
-            // anywhere else -- and the mistake it catches is a real one:
-            // pasting a company gateway's address without its scheme and
-            // having something helpfully prepend the wrong one.
-            if url.starts_with("http://") && !is_loopback(url) {
+            // where there is no network to read it off, and to one on the
+            // home network, which needs no key and where the settings say
+            // that nothing is encrypted; not to anywhere else -- and the
+            // mistake it catches is a real one: pasting a company gateway's
+            // address without its scheme and having something helpfully
+            // prepend the wrong one.
+            if url.starts_with("http://") && !is_loopback(url) && !is_home_network_http(url) {
                 return Err(Error::Invalid(
                     "use an https:// address. With http:// your API key is sent unencrypted, so that is \
-                     only for a model on this computer"
+                     only for a model on this computer or your home network"
                         .into(),
                 ));
             }
@@ -1366,16 +1406,37 @@ pub trait SharedModels: Send + Sync {
     }
 }
 
-/// What an acknowledgement of the server's models starts with. Mail's
-/// acknowledgement is the endpoint list somebody agreed to; one served by the
-/// server is this prefix and the server's list, so it matches only while the
-/// administrator has not changed the server's models -- consent lapses with
-/// them, and never matches a person's own list by accident.
+/// What an acknowledgement calls a server's endpoint: this, then the address.
+/// Mail's acknowledgement is the endpoints somebody agreed to, joined with
+/// ", ". A server's are marked, so consent to them never matches a person's own
+/// by accident, and lapses when the administrator moves a model.
 pub const SERVER_ACK_PREFIX: &str = "server:";
 
-/// `ack` as the server's: [`SERVER_ACK_PREFIX`] before it.
+/// `ack` as the server's: every endpoint it names marked with
+/// [`SERVER_ACK_PREFIX`].
 pub fn server_acknowledgement(ack: &str) -> String {
-    format!("{SERVER_ACK_PREFIX}{ack}")
+    ack.split(", ")
+        .map(|endpoint| format!("{SERVER_ACK_PREFIX}{endpoint}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Whether `agreed` names every endpoint `asked` does: somebody who agreed to
+/// more has agreed to less.
+pub fn acknowledgement_covers(agreed: &str, asked: &str) -> bool {
+    !asked.is_empty()
+        && asked.split(", ").all(|wanted| agreed.split(", ").any(|given| given == wanted))
+}
+
+/// `ack` as it is said to a person, a server's endpoints called the server's.
+pub fn acknowledgement_in_words(ack: &str) -> String {
+    ack.split(", ")
+        .map(|named| match named.strip_prefix(SERVER_ACK_PREFIX) {
+            Some(endpoint) => format!("your server’s {endpoint}"),
+            None => named.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Which of a person's model slots the server answers for, and what the
@@ -1392,8 +1453,8 @@ pub struct ModelSources {
     /// The server's settings, for drawing what those slots are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<ModelSettings>,
-    /// The acknowledgement mail consent to the server's models is stored
-    /// under: [`server_acknowledgement`] of the server's own.
+    /// The server's endpoints this person's models run on, as an
+    /// acknowledgement names them ([`server_acknowledgement`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acknowledgement: Option<String>,
 }
@@ -1429,6 +1490,26 @@ mod tests {
         let own = ModelSettings::default().acknowledgement_name();
         assert_ne!(server_acknowledgement(&own), own);
         assert!(server_acknowledgement(&own).starts_with(SERVER_ACK_PREFIX));
+    }
+
+    #[test]
+    fn what_was_agreed_to_covers_any_part_of_it_and_nothing_more() {
+        let agreed = "http://localhost:11434, server:https://ai.example.com/v1";
+        assert!(acknowledgement_covers(agreed, agreed));
+        assert!(acknowledgement_covers(agreed, "http://localhost:11434"));
+        assert!(acknowledgement_covers(agreed, "server:https://ai.example.com/v1"));
+        // The same address as a person's own is another agreement.
+        assert!(!acknowledgement_covers(agreed, "https://ai.example.com/v1"));
+        assert!(!acknowledgement_covers(agreed, "server:https://ai.example.com"));
+        assert!(!acknowledgement_covers(agreed, ""));
+        assert_eq!(
+            server_acknowledgement("https://a.example.com, https://b.example.com"),
+            "server:https://a.example.com, server:https://b.example.com"
+        );
+        assert_eq!(
+            acknowledgement_in_words(agreed),
+            "http://localhost:11434, your server’s https://ai.example.com/v1"
+        );
     }
 
     #[test]
@@ -1497,13 +1578,59 @@ mod tests {
     }
 
     #[test]
+    fn a_model_on_the_home_network_may_be_reached_over_http_and_needs_no_key() {
+        for url in [
+            "http://10.0.0.7:11434/v1",
+            "http://172.16.0.1",
+            "http://172.31.255.254:8000",
+            "http://192.168.1.5:11434",
+            "http://100.100.20.3:1234/v1",
+            "http://[fd00::5]:11434",
+            "http://[fe80::1]",
+            "http://[::ffff:192.168.1.5]",
+            "http://ollama:11434/v1",
+            "http://nas.local/v1",
+            "http://Box.LAN",
+            "http://pi.home.arpa",
+            "http://models.internal:8080",
+        ] {
+            let cfg = LLMProviderConfig { base_url: Some(url.into()), ..Default::default() };
+            assert!(is_home_network_http(url), "{url}");
+            cfg.validate().unwrap();
+            assert!(!cfg.needs_key(), "{url} is sent none unless one is set");
+            assert!(!cfg.is_local(), "{url} is not this computer");
+        }
+        for url in [
+            "http://gateway.example.com/v1",
+            "http://8.8.8.8",
+            "http://172.32.0.1",
+            "http://100.128.0.1",
+            "http://192.169.1.1",
+            "http://[2001:db8::1]",
+            "http://[::ffff:8.8.8.8]",
+            "http://nas.local.example.com",
+            "http://evillan.example",
+            "http://192.168.1.5.example.com",
+            "http://192.168.1.5@example.com/",
+            "http://example.com\\@192.168.1.5.example.org/",
+        ] {
+            let cfg = LLMProviderConfig { base_url: Some(url.into()), ..Default::default() };
+            assert!(!is_home_network_http(url), "{url}");
+            assert!(cfg.validate().is_err(), "{url}");
+        }
+        // Over https it is like any other address, and asks for its key.
+        assert!(!is_home_network_http("https://192.168.1.5"));
+        assert!(Provider::OpenAi.needs_key(Some("https://192.168.1.5")));
+    }
+
+    #[test]
     fn an_untouched_speech_card_does_not_hold_up_a_save() {
         use crate::speech::{SpeechConfig, TranscriberConfig};
-        // Saved under looser rules: plain http to the local network, which
-        // today's rules refuse.
+        // Saved under looser rules: plain http to another network's computer,
+        // which today's rules refuse.
         let stored = ModelSettings {
             speech: Some(SpeechConfig::new(TranscriberConfig::Compatible {
-                base_url: "http://192.168.1.5:8000/v1".into(),
+                base_url: "http://speech.example.com/v1".into(),
                 model: "whisper".into(),
             })),
             ..ModelSettings::default()
@@ -1514,7 +1641,7 @@ mod tests {
         next.validate_changed_from(&stored).unwrap();
         // Changed, it is checked.
         next.speech = Some(SpeechConfig::new(TranscriberConfig::Compatible {
-            base_url: "http://192.168.1.6:8000/v1".into(),
+            base_url: "http://speech.example.org/v1".into(),
             model: "whisper".into(),
         }));
         assert!(next.validate_changed_from(&stored).is_err());

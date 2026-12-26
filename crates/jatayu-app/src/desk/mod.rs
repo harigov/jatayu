@@ -124,6 +124,15 @@ impl AppDesk {
         let screen = crate::screen::Screen::new(app.clone());
         Self { app, abilities, screen }
     }
+
+    /// This desk as another computer's assistant works it: what that computer
+    /// says the person has just answered is not taken on its word. See
+    /// [`crate::screen`].
+    pub fn lent(app: AppHandle) -> Self {
+        let mut desk = Self::new(app);
+        desk.screen = desk.screen.lent();
+        desk
+    }
 }
 
 impl Desk for AppDesk {

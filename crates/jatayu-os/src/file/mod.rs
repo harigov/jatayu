@@ -1,5 +1,5 @@
 //! Files and folders: who may read them, whether they can be run, what they
-//! may be called.
+//! may be called, where they came from.
 //!
 //! "Owner-only" is `0600` for a file and `0700` for a folder. On Windows a
 //! file in the user's own profile is already closed to other users by the
@@ -89,6 +89,16 @@ pub fn refuses_name(name: &str) -> Option<&'static str> {
     platform::refuses_name(name)
 }
 
+/// Record on the file at `path` that it came from the internet, as a browser
+/// does for a download, so that the system takes its usual care when it is
+/// opened. Windows and macOS keep such a record; elsewhere nothing is done.
+/// The file's size, contents and modified time stay as they were, so nothing
+/// that compares them takes this for an edit. An error where the disk cannot
+/// keep the record.
+pub fn mark_from_internet(path: &Path) -> io::Result<()> {
+    platform::mark_from_internet(path)
+}
+
 /// The user's own cache folder, when the environment says where it is.
 pub fn user_cache() -> Option<PathBuf> {
     let absolute = |dir: PathBuf| dir.is_absolute().then_some(dir);
@@ -119,6 +129,21 @@ mod tests {
         for name in ["a.jpg", "a b", ".hidden", "Holiday-2026_b (1).jpg"] {
             assert_eq!(windows_refuses(name), None, "{name:?}");
         }
+    }
+
+    #[test]
+    fn marking_a_file_leaves_its_contents_and_time_as_they_were() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("invoice.pdf");
+        std::fs::write(&path, "x").unwrap();
+        let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        OpenOptions::new().write(true).open(&path).unwrap().set_modified(then).unwrap();
+
+        mark_from_internet(&path).unwrap();
+
+        let meta = std::fs::metadata(&path).unwrap();
+        assert_eq!((meta.len(), meta.modified().unwrap()), (1, then));
+        assert_eq!(std::fs::read(&path).unwrap(), b"x");
     }
 
     #[test]

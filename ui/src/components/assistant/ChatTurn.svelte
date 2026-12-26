@@ -270,8 +270,10 @@
       <div class="news">
         {#if said}<p class="from">{said[1]}</p>{/if}
         <!-- Safe by the same construction as the reply below. -->
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <div class="md" use:chips>{@html renderMarkdown(said?.[2] ?? first, { linkHosts: true })}</div>
+        <div class="md" use:chips>
+          <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+          {@html renderMarkdown(said?.[2] ?? first, { linkHosts: true })}
+        </div>
         {#if detail}
           <details>
             <summary>Details</summary>

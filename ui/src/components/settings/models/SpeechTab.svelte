@@ -1,6 +1,6 @@
 <script lang="ts">
   import { speechEndpointOf, speechProviderLabel } from '../../../lib/accounts/accounts'
-  import { isLoopback } from '../../../lib/assistant/agent'
+  import { HOME_NETWORK_NOTE, isHomeHttp, needsNoKey } from '../../../lib/models/address'
   import { humanBytes } from '../../../lib/format'
   import { LOCAL_RECOGNISERS } from '../../../lib/meetings/meetings-format'
   import {
@@ -113,7 +113,8 @@
     {@const needsKey =
       t.type === 'openAi' ||
       t.type === 'google' ||
-      (t.type === 'compatible' && !!endpoint && !isLoopback(endpoint))}
+      (t.type === 'compatible' && !!endpoint && !needsNoKey(endpoint))}
+    {@const home = t.type === 'compatible' && isHomeHttp(endpoint)}
 
     <SpeechKitRow {form} />
 
@@ -123,9 +124,11 @@
         ? 'Runs on this computer, so a call never leaves it.'
         : needsKey
           ? `Audio from calls and voice typing is sent to ${speechProviderLabel(t)}.`
-          : endpoint
-            ? 'Audio stays on this computer, because the server runs here.'
-            : null}
+          : home
+            ? HOME_NETWORK_NOTE
+            : endpoint
+              ? 'Audio stays on this computer, because the server runs here.'
+              : null}
       value={t.type}
       options={[
         ...(models.localSpeech || t.type === 'local'
@@ -206,7 +209,11 @@
           : null}
         stored={keyed}
         storedNote={sharedNote(speechProviderLabel(t), shared)}
-        placeholder={needsKey ? 'Paste your API key' : 'Not needed for a server on this computer'}
+        placeholder={needsKey
+          ? 'Paste your API key'
+          : home
+            ? 'Only if your server asks for one'
+            : 'Not needed for a server on this computer'}
         removable={savedSpeechEndpoint === endpoint}
       />
     {/if}

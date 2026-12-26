@@ -357,11 +357,25 @@ pub struct AgentMailAccess {
     pub remove: bool,
     pub archive: bool,
     pub send: bool,
+    /// With [`send`](AgentMailAccess::send) on, what another tool sends leaves
+    /// without the person approving it; off, it is suggested and waits for
+    /// them. It is read for [`Account::mcp_access`] only: Jatayu itself asks in
+    /// the chat whatever this says.
+    #[serde(default)]
+    pub send_unasked: bool,
 }
 
 impl Default for AgentMailAccess {
     fn default() -> Self {
-        Self { read: true, draft: true, edit: true, remove: true, archive: true, send: false }
+        Self {
+            read: true,
+            draft: true,
+            edit: true,
+            remove: true,
+            archive: true,
+            send: false,
+            send_unasked: false,
+        }
     }
 }
 
@@ -369,7 +383,15 @@ impl AgentMailAccess {
     /// Every switch off. What a work account looks like for a caller nobody
     /// has decided to trust yet.
     pub fn none() -> Self {
-        Self { read: false, draft: false, edit: false, remove: false, archive: false, send: false }
+        Self {
+            read: false,
+            draft: false,
+            edit: false,
+            remove: false,
+            archive: false,
+            send: false,
+            send_unasked: false,
+        }
     }
 
     /// Does this caller's access cover `permission`?
@@ -748,16 +770,18 @@ impl Account {
     /// Has this account's owner told the assistant it may reach its mail,
     /// for the LLM provider actually configured right now?
     ///
-    /// A plain string comparison against
-    /// [`Account::assistant_provider_acknowledged`], on purpose: what
-    /// `provider` names is
-    /// [`crate::llm::ModelSettings::acknowledgement_name`]'s call, not
-    /// this one's, and this method exists precisely so that call is made in
-    /// one place. `provider` empty never matches anything a person could
-    /// have acknowledged, which is what a caller with nothing configured
-    /// yet should get.
+    /// Whether every endpoint `provider` names is among those
+    /// [`Account::assistant_provider_acknowledged`] does
+    /// ([`crate::llm::acknowledgement_covers`]), on purpose: what `provider`
+    /// names is the model access's call, not this one's, and this method
+    /// exists precisely so that the comparison is made in one place.
+    /// `provider` empty never matches anything a person could have
+    /// acknowledged, which is what a caller with nothing configured yet
+    /// should get.
     pub fn assistant_acknowledged_for(&self, provider: &str) -> bool {
-        !provider.is_empty() && self.assistant_provider_acknowledged.as_deref() == Some(provider)
+        self.assistant_provider_acknowledged
+            .as_deref()
+            .is_some_and(|agreed| crate::llm::acknowledgement_covers(agreed, provider))
     }
 
     /// How long this account's sync task waits between full passes when
@@ -1126,6 +1150,17 @@ mod tests {
         let access = AgentMailAccess::default();
         assert!(access.read && access.draft && access.edit && access.remove && access.archive);
         assert!(!access.send, "sending must be an opt-in, per the settled decision");
+    }
+
+    #[test]
+    fn access_saved_before_there_was_a_choice_asks_before_sending() {
+        let access: AgentMailAccess = serde_json::from_str(
+            r#"{"read":true,"draft":true,"edit":true,"remove":true,"archive":true,"send":true}"#,
+        )
+        .unwrap();
+        assert!(access.send);
+        assert!(!access.send_unasked);
+        assert!(!AgentMailAccess::default().send_unasked);
     }
 
     #[test]

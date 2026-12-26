@@ -19,9 +19,9 @@
 //! address: behind a container's port mapping every browser may look like the
 //! gateway.
 //!
-//! Wrong passphrases are counted per address with the administrator's own
-//! lockout ([`Host::admin_turned_away`]) and answered after a fixed wait, so
-//! neither the count nor the time says how close a guess was.
+//! Wrong passphrases are counted per address, apart from the administrator's
+//! tokens, and answered after a fixed wait, so neither the count nor the time
+//! says how close a guess was.
 //!
 //! # What a session may do
 //!
@@ -162,6 +162,9 @@ struct Site {
     deriving: tokio::sync::Semaphore,
 }
 
+/// The port a reverse proxy serves https on when an address names none.
+const HTTPS_PORT: u16 = 443;
+
 /// How long a passphrase check waits its turn before it is turned away.
 const DERIVE_QUEUE: Duration = Duration::from_secs(30);
 
@@ -203,16 +206,14 @@ pub fn router(host: Arc<Host>, fingerprint: String) -> Option<Router> {
 /// What a request asked, read once: who from, what it said, and its body.
 struct Asked {
     peer: Option<SocketAddr>,
+    /// Whom it is counted against: see [`Host::client_address`].
+    source: Option<IpAddr>,
     headers: HeaderMap,
     host: String,
     body: axum::body::Bytes,
 }
 
 impl Asked {
-    fn source(&self) -> Option<IpAddr> {
-        self.peer.map(|p| p.ip())
-    }
-
     fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, Response> {
         serde_json::from_slice(&self.body).map_err(|_| {
             refuse(StatusCode::BAD_REQUEST, codes::INVALID, "That was not understood.")
@@ -257,7 +258,7 @@ fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 /// Read a write: its origin checked, its body taken.
-async fn take(req: Request) -> Result<Asked, Response> {
+async fn take(server: &Host, req: Request) -> Result<Asked, Response> {
     let (parts, body) = req.into_parts();
     let host = host_of(&parts.headers, &parts.uri);
     if !same_origin(&parts.headers, &host) {
@@ -268,10 +269,11 @@ async fn take(req: Request) -> Result<Asked, Response> {
         ));
     }
     let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0);
+    let source = server.client_address(peer.map(|p| p.ip()), &parts.headers);
     let body = axum::body::to_bytes(body, MAX_BODY).await.map_err(|_| {
         refuse(StatusCode::PAYLOAD_TOO_LARGE, codes::TOO_LARGE, "That was too large.")
     })?;
-    Ok(Asked { peer, headers: parts.headers, host, body })
+    Ok(Asked { peer, source, headers: parts.headers, host, body })
 }
 
 /// Wait out [`FAILURE_FLOOR`] (and a little jitter), counted from `started`.
@@ -361,17 +363,17 @@ impl Site {
         let _turn = self.turn().await?;
         // Asked after the wait, so the guesses queued behind a wrong one
         // see it counted.
-        if self.host.admin_turned_away(source) {
+        if self.host.page_turned_away(source) {
             return Err(too_many());
         }
         let outcome = admin_of(&self.host).map_err(failure)?.prove_passphrase(passphrase).await;
         match outcome {
             Ok(()) => {
-                self.host.admin_ok(source);
+                self.host.page_ok(source);
                 Ok(())
             }
             Err(e) if is_wrong(&e) => {
-                self.host.admin_failed(source);
+                self.host.page_failed(source);
                 pad_failure(started).await;
                 Err(wrong_passphrase())
             }
@@ -447,7 +449,7 @@ struct SetupBody {
 /// printed, make its system vault under a passphrase, and sign in.
 async fn setup(State(site): State<Arc<Site>>, req: Request) -> Response {
     let outcome: Result<Response, Refusal> = async {
-        let asked = take(req).await?;
+        let asked = take(&site.host, req).await?;
         let body: SetupBody = asked.json()?;
         let admin = admin_of(&site.host)?;
         if !admin.needs_setup() {
@@ -465,18 +467,18 @@ async fn setup(State(site): State<Arc<Site>>, req: Request) -> Response {
             )
             .into());
         }
-        let source = asked.source();
+        let source = asked.source;
         let started = Instant::now();
         let _turn = site.turn().await?;
-        if site.host.admin_turned_away(source) {
+        if site.host.page_turned_away(source) {
             return Err(too_many().into());
         }
         match admin.create_system_vault(body.setup_code.trim(), &body.passphrase).await {
-            Ok(()) => site.host.admin_ok(source),
+            Ok(()) => site.host.page_ok(source),
             Err(e) => {
                 // A wrong setup code is a guess at a secret like any other.
                 if is_wrong(&e) || e.code == "bad_code" || e.code == codes::FORBIDDEN {
-                    site.host.admin_failed(source);
+                    site.host.page_failed(source);
                     pad_failure(started).await;
                 }
                 return Err(e.into());
@@ -507,9 +509,9 @@ struct SignInBody {
 /// `POST /v1/admin/site/sign-in`: the passphrase, once.
 async fn sign_in(State(site): State<Arc<Site>>, req: Request) -> Response {
     let outcome: Result<Response, Refusal> = async {
-        let asked = take(req).await?;
+        let asked = take(&site.host, req).await?;
         let body: SignInBody = asked.json()?;
-        site.prove(asked.source(), &body.passphrase).await?;
+        site.prove(asked.source, &body.passphrase).await?;
         Ok(site.signed_in())
     }
     .await;
@@ -519,7 +521,7 @@ async fn sign_in(State(site): State<Arc<Site>>, req: Request) -> Response {
 /// `POST /v1/admin/site/sign-out`.
 async fn sign_out(State(site): State<Arc<Site>>, req: Request) -> Response {
     let outcome: Result<Response, Refusal> = async {
-        let asked = take(req).await?;
+        let asked = take(&site.host, req).await?;
         site.authorised(&asked.headers)?;
         if let Some(cookie) = cookie_value(&asked.headers, site.cookie_name()) {
             site.sessions.close(cookie);
@@ -547,7 +549,7 @@ struct OpBody {
 /// into the routes the shell's operations name.
 async fn op(State(site): State<Arc<Site>>, req: Request) -> Response {
     let outcome: Result<Response, Refusal> = async {
-        let asked = take(req).await?;
+        let asked = take(&site.host, req).await?;
         site.authorised(&asked.headers)?;
         let body: OpBody = asked.json()?;
         let op = body.op;
@@ -560,7 +562,7 @@ async fn op(State(site): State<Arc<Site>>, req: Request) -> Response {
                 )
                 .into());
             };
-            site.prove(asked.source(), passphrase).await?;
+            site.prove(asked.source, passphrase).await?;
         }
         let (method, path, payload) =
             op.route().map_err(|e| refuse(StatusCode::BAD_REQUEST, codes::INVALID, &e))?;
@@ -607,8 +609,10 @@ async fn op(State(site): State<Arc<Site>>, req: Request) -> Response {
 /// administrator saved, else the one this page was reached by, with the
 /// certificate a device is to pin. An address with no port takes the port
 /// this page was reached on, as the command line's invitations take the
-/// listening one. The server cannot know its own public address -- in a
-/// container it sees only its own -- so what the directory made is replaced.
+/// listening one; with no certificate of the server's own a reverse proxy
+/// answers, so it takes https's. The server cannot know its own public
+/// address -- in a container it sees only its own -- so what the directory
+/// made is replaced.
 fn word_invitation(site: &Site, op: &AdminOp, reached_by: &str, answer: &mut Value) {
     let typed = match op {
         AdminOp::Invite { host, .. } | AdminOp::Reinvite { host, .. } => host.as_deref(),
@@ -623,7 +627,8 @@ fn word_invitation(site: &Site, op: &AdminOp, reached_by: &str, answer: &mut Val
         .or_else(|| public_address(&site.host))
         .or_else(|| Some(reached_by.to_string()).filter(|h| !h.is_empty()));
     let Some(mut address) = address else { return };
-    if let Some(port) = port_of(reached_by)
+    let serving = if site.tls { port_of(reached_by) } else { Some(HTTPS_PORT) };
+    if let Some(port) = serving
         && port_of(&address).is_none()
     {
         address = crate::addresses::with_port(&address, port);

@@ -40,6 +40,7 @@ use crate::agent::{Memory, Skill};
 use crate::error::{Error, Result};
 use crate::id::{ConversationId, DraftId, ItemId, NoteId, ProposalId, RoutineRunId};
 use crate::library::{Item, LogEntry};
+use crate::mail::Draft;
 use crate::note::Note;
 use crate::record::RecordKind;
 use crate::routine::{DreamScope, Routine};
@@ -358,9 +359,17 @@ pub enum Payload {
     Replace { record: ProposedRecord, expected_updated_at: Timestamp },
     /// Remove a record. `id` is the record's own id, as a string.
     Delete { kind: ProposalKind, id: String },
-    /// Send a mail draft the assistant already wrote. The draft is its own
+    /// Send a mail draft that is already written. The draft is its own
     /// record, with its own origin; this only points at it.
-    SendMail { draft_id: DraftId },
+    SendMail {
+        draft_id: DraftId,
+        /// [`send_fingerprint`] of the draft as it was when this was
+        /// suggested: accepting refuses a draft that says or goes anywhere
+        /// else by then. Empty on a suggestion saved without one, which is
+        /// accepted unchecked.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        fingerprint: String,
+    },
 }
 
 impl Payload {
@@ -403,6 +412,21 @@ impl Payload {
             Payload::SendMail { .. } => Ok(()),
         }
     }
+}
+
+/// Whom a draft goes to and what it says -- `to`, `cc`, `bcc`, subject, body
+/// and attachments -- as one short string. See [`Payload::SendMail`].
+pub fn send_fingerprint(draft: &Draft) -> String {
+    let said = serde_json::to_vec(&(
+        &draft.to,
+        &draft.cc,
+        &draft.bcc,
+        &draft.subject,
+        &draft.body_html,
+        &draft.attachments,
+    ))
+    .expect("a draft’s fields serialise");
+    blake3::hash(&said).to_hex().to_string()
 }
 
 /// What a proposal was reacting to, if anything.
@@ -923,11 +947,45 @@ mod tests {
             Payload::Create { record: ProposedRecord::Note(Note::new("n")) },
             Payload::Create { record: ProposedRecord::Skill(Skill::new("s")) },
             Payload::Delete { kind: ProposalKind::Task, id: "x".into() },
-            Payload::SendMail { draft_id: DraftId::new() },
+            Payload::SendMail { draft_id: DraftId::new(), fingerprint: String::new() },
         ];
         for payload in cases {
             assert_eq!(expiry_for(&payload, now(), "UTC"), week, "{payload:?}");
         }
+    }
+
+    #[test]
+    fn a_send_fingerprint_moves_with_what_the_message_says_and_where_it_goes() {
+        use crate::mail::{Address, Origin};
+        let mut draft = Draft::new(crate::id::AccountId::new(), "me@example.com", Origin::Person);
+        draft.to = vec![Address::new("Sam", "sam@example.com")];
+        draft.subject = "Lunch".into();
+        draft.body_html = "<p>Friday?</p>".into();
+        let before = send_fingerprint(&draft);
+
+        let mut touched = draft.clone();
+        touched.updated_at += SignedDuration::from_secs(60);
+        assert_eq!(send_fingerprint(&touched), before, "saving it again changes nothing");
+
+        let changes: [fn(&mut Draft); 4] = [
+            |d| d.bcc = vec![Address::new("", "else@example.com")],
+            |d| d.subject.push('!'),
+            |d| d.body_html = "<p>Saturday?</p>".into(),
+            |d| d.to.clear(),
+        ];
+        for change in changes {
+            let mut other = draft.clone();
+            change(&mut other);
+            assert_ne!(send_fingerprint(&other), before);
+        }
+    }
+
+    #[test]
+    fn a_send_suggested_without_a_fingerprint_still_reads() {
+        let id = DraftId::new();
+        let old = serde_json::json!({ "type": "sendMail", "draftId": id });
+        let read: Payload = serde_json::from_value(old).unwrap();
+        assert_eq!(read, Payload::SendMail { draft_id: id, fingerprint: String::new() });
     }
 
     #[test]

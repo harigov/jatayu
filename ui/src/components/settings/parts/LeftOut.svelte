@@ -5,10 +5,8 @@
   import { sentence } from '../../../lib/settings/backup'
   import type { RenamedFile, RestoredProblem } from '../../../lib/types'
 
-  let {
-    skipped = [],
-    renamed = [],
-  }: { skipped?: RestoredProblem[]; renamed?: RenamedFile[] } = $props()
+  let { skipped = [], renamed = [] }: { skipped?: RestoredProblem[]; renamed?: RenamedFile[] } =
+    $props()
 </script>
 
 {#if skipped.length > 0}

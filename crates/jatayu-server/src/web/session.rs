@@ -388,6 +388,21 @@ impl Sessions {
         });
     }
 
+    /// Sign out every browser of `user`'s but the session `keep`; answers how
+    /// many were.
+    pub fn close_others(&self, user: &UserId, keep: Option<&str>) -> usize {
+        let mut closed = 0;
+        self.by_cookie.lock().unwrap().retain(|_, s| {
+            let kept = s.user != *user || keep == Some(s.id.as_str());
+            if !kept {
+                s.end();
+                closed += 1;
+            }
+            kept
+        });
+        closed
+    }
+
     /// How many of `user`'s are open right now.
     pub fn count_user(&self, user: &UserId) -> usize {
         let now = Instant::now();

@@ -68,7 +68,11 @@ impl Inner {
         let host = host
             .map(str::trim)
             .filter(|h| !h.is_empty())
-            .map(|h| crate::users::host_with_port(h, self.listen.port()))
+            // With no certificate of its own, a proxy answers, on https's port.
+            .map(|h| {
+                let port = if self.no_tls { 443 } else { self.listen.port() };
+                crate::users::host_with_port(h, port)
+            })
             .unwrap_or_else(|| self.link_address());
         let invitation =
             jatayu_server::pairing::invitation(&host, &fingerprint, &code, SERVER_NAME);

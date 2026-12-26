@@ -1,6 +1,6 @@
 <script lang="ts">
   import { voiceEndpointOf, voiceProviderLabel } from '../../../lib/accounts/accounts'
-  import { isLoopback } from '../../../lib/assistant/agent'
+  import { HOME_NETWORK_NOTE, isHomeHttp, needsNoKey } from '../../../lib/models/address'
   import { agent } from '../../../lib/assistant/agent.svelte'
   import { humanBytes } from '../../../lib/format'
   import { GOOGLE_VOICES, LOCAL_VOICES } from '../../../lib/models/local-voices'
@@ -135,7 +135,8 @@
     {@const needsKey =
       t.type === 'openAi' ||
       t.type === 'google' ||
-      (t.type === 'compatible' && !!endpoint && !isLoopback(endpoint))}
+      (t.type === 'compatible' && !!endpoint && !needsNoKey(endpoint))}
+    {@const home = t.type === 'compatible' && isHomeHttp(endpoint)}
 
     <LinkRow
       label="Speech model"
@@ -149,9 +150,11 @@
         ? 'Runs on this computer, so nothing Jatayu says is sent anywhere.'
         : needsKey
           ? `What Jatayu says is sent to ${voiceProviderLabel(t)}, a sentence at a time.`
-          : endpoint
-            ? 'What Jatayu says stays on this computer, because the server runs here.'
-            : null}
+          : home
+            ? HOME_NETWORK_NOTE
+            : endpoint
+              ? 'What Jatayu says stays on this computer, because the server runs here.'
+              : null}
       value={t.type}
       options={[
         ...(models.localVoice || t.type === 'local'
@@ -267,7 +270,11 @@
           : null}
         stored={keyed}
         storedNote={sharedNote(voiceProviderLabel(t), shared)}
-        placeholder={needsKey ? 'Paste your API key' : 'Not needed for a server on this computer'}
+        placeholder={needsKey
+          ? 'Paste your API key'
+          : home
+            ? 'Only if your server asks for one'
+            : 'Not needed for a server on this computer'}
         removable={savedVoiceEndpoint === endpoint}
       />
     {/if}

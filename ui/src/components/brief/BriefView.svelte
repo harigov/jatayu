@@ -664,7 +664,9 @@
                 <!-- eslint-disable svelte/no-at-html-tags -->
                 <div class="prose text">
                   {#if listed}
-                    {#if listed.before}{@html renderMarkdown(listed.before, { linkHosts: true })}{/if}
+                    {#if listed.before}{@html renderMarkdown(listed.before, {
+                        linkHosts: true,
+                      })}{/if}
                     <svelte:element
                       this={listed.ordered ? 'ol' : 'ul'}
                       class="entries"

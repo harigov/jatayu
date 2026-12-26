@@ -319,8 +319,7 @@ export function shapeFromProfile(
       : null
   let bodyFatPct: number | null = null
   if (checkinFat !== null) {
-    bodyFatPct =
-      readFat !== null && isNewer(readings?.bodyFatAt, fatAt) ? readFat : checkinFat
+    bodyFatPct = readFat !== null && isNewer(readings?.bodyFatAt, fatAt) ? readFat : checkinFat
   } else if (readFat !== null) {
     bodyFatPct = readFat
   }

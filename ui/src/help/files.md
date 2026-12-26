@@ -33,6 +33,12 @@ Encrypted files leave your Files folder, so other apps and sync tools can’t se
 
 A file you added from Files or from a chat stays where it is when you attach it to an entry or a note, even if that app’s own files are encrypted. Files Jatayu makes are ordinary files unless **Assistant** or **Background work** is on. Files already in **Recently deleted** are not encrypted; they are deleted for good when their time there is up.
 
+## Files from other people
+
+On Windows and macOS, Jatayu marks some files as downloaded from the internet, so your computer takes its usual care when you open them. Windows may show an Office document in Protected View. It marks a mail attachment you save, and a copy of a file from Mail, the Feed, a chat with Jatayu, a routine or background work: when you export it, open it while it is encrypted, or choose **Store as a plain file**. Files you added in Files, the journal, notes or Health, and files found in your folder, are not marked.
+
+Jatayu won’t open a program, script, web page, shortcut or disk image for you. Choose **Show in folder** and open it yourself.
+
 ## Photos and albums
 
 **Photos** shows pictures and videos by the date they were taken. Narrow them by year, person, place, tag or camera. **Albums** group pictures without moving them, so deleting an album keeps the pictures. Press **A** to add the selected pictures to an album.
