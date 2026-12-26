@@ -359,7 +359,8 @@ names and a device's name reach the model as untrusted text.
 | `lookup_barcode` | read | | `code` | `FoodHit \| null` |
 | `list_meals` | read | | `from`, `to` (instants) | `Meal[]` |
 | `save_meal` / `delete_meal` | write / destructive | meal/* | `meal` / `id` | `Meal` / void |
-| `estimate_meal_photo` | read | | `photo: FileId` | `MealItem[]` |
+| `estimate_meal` | read | | `words`, `photo?`, `change`, `items` | `MealEstimate` |
+| `estimate_meal_photo` | read | | `photo: FileId` | `MealItem[]`; kept for older copies of the app |
 | `meal_response` | read | | `id` | `MealResponse` |
 | `health_visit_brief` | read | | `conditionId?`, `since`, `tz` | `VisitBrief` |
 

@@ -239,7 +239,7 @@
 {/snippet}
 
 <div class="meds scroll">
-  <div class="page page-column narrow">
+  <div class="page page-column" class:narrow={phone.on}>
     <!-- Due today -->
     {#if due.length > 0}
       <section class="card page-card" aria-labelledby="med-due">
@@ -248,9 +248,13 @@
         </h2>
         <ul class="dues">
           {#each due as d (rowKey(d))}
+            {@const med = health.medications.find((m) => m.id === d.medicationId)}
             <li class="due">
               <span class="due-time">{formatInstantTime(d.dueAt)}</span>
               <span class="due-name">{d.name}</span>
+              <span class="due-what">
+                {med ? [med.strength, doseText(med)].filter(Boolean).join(' · ') : ''}
+              </span>
               {#if d.dose}
                 <span class="due-done">
                   <Icon name={d.dose.status === 'skipped' ? 'minus' : 'tick'} size={13} />
@@ -336,70 +340,72 @@
       {/if}
     </section>
 
-    <!-- Timing notes -->
-    {#if alerts.length > 0}
-      <section class="card page-card" aria-labelledby="med-alerts">
-        <h2 class="eyebrow" id="med-alerts">Timing slips</h2>
-        <ul class="notes">
-          {#each alerts as a (a.medicationId + a.at + a.message)}
-            <li>
-              <Icon name="info" size={14} />
-              <span class="note-text">
-                {a.message}
-                <span class="note-when">
-                  {nameOf(a.medicationId)} · {friendlyDate(isoDate(new Date(a.at)))}, {formatInstantTime(
-                    a.at,
-                  )}
-                </span>
-              </span>
-            </li>
-          {/each}
-        </ul>
-        <p class="foot">
-          Noticed after the fact, not alarms. Set your timing rules with your doctor. Not medical
-          advice.
-        </p>
-      </section>
-    {/if}
-
-    <!-- History -->
-    <section class="card page-card" aria-labelledby="med-history">
-      <h2 class="eyebrow" id="med-history">The last 30 days</h2>
-      {#if history.length === 0}
-        <p class="quiet">No doses logged in the last 30 days.</p>
-      {:else}
-        {#each shownHistory as group (group.day)}
-          <div class="day">
-            <h3 class="day-name">{friendlyDate(group.day)}</h3>
-            <ul class="doses">
-              {#each group.doses as d (d.id)}
-                <li class="dose">
-                  <span class="dose-time">{formatInstantTime(d.at)}</span>
-                  <span class="dose-name">{nameOf(d.medicationId)}</span>
-                  <span class="dose-status" class:off={d.status !== 'taken'}>
-                    {DOSE_WORDS[d.status]}
+    <div class="pair">
+      <!-- Timing notes -->
+      {#if alerts.length > 0}
+        <section class="card page-card" aria-labelledby="med-alerts">
+          <h2 class="eyebrow" id="med-alerts">Timing slips</h2>
+          <ul class="notes">
+            {#each alerts as a (a.medicationId + a.at + a.message)}
+              <li>
+                <Icon name="info" size={14} />
+                <span class="note-text">
+                  {a.message}
+                  <span class="note-when">
+                    {nameOf(a.medicationId)} · {friendlyDate(isoDate(new Date(a.at)))}, {formatInstantTime(
+                      a.at,
+                    )}
                   </span>
-                  {#if d.note}<span class="dose-note">{d.note}</span>{/if}
-                  <span class="grow"></span>
-                  <IconButton
-                    icon="trash"
-                    size="small"
-                    danger
-                    label="Delete this {nameOf(d.medicationId)} entry"
-                    onclick={() => (deleting = d)}
-                  />
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/each}
-        {#if history.length > 7}
-          <button class="btn btn-sm toggle" onclick={() => (allHistory = !allHistory)}>
-            {allHistory ? 'Show fewer days' : `Show all ${history.length} days`}
-          </button>
-        {/if}
+                </span>
+              </li>
+            {/each}
+          </ul>
+          <p class="foot">
+            Noticed after the fact, not alarms. Set your timing rules with your doctor. Not medical
+            advice.
+          </p>
+        </section>
       {/if}
-    </section>
+
+      <!-- History -->
+      <section class="card page-card" aria-labelledby="med-history">
+        <h2 class="eyebrow" id="med-history">The last 30 days</h2>
+        {#if history.length === 0}
+          <p class="quiet">No doses logged in the last 30 days.</p>
+        {:else}
+          {#each shownHistory as group (group.day)}
+            <div class="day">
+              <h3 class="day-name">{friendlyDate(group.day)}</h3>
+              <ul class="doses page-narrow">
+                {#each group.doses as d (d.id)}
+                  <li class="dose">
+                    <span class="dose-time">{formatInstantTime(d.at)}</span>
+                    <span class="dose-name">{nameOf(d.medicationId)}</span>
+                    <span class="dose-status" class:off={d.status !== 'taken'}>
+                      {DOSE_WORDS[d.status]}
+                    </span>
+                    {#if d.note}<span class="dose-note">{d.note}</span>{/if}
+                    <span class="grow"></span>
+                    <IconButton
+                      icon="trash"
+                      size="small"
+                      danger
+                      label="Delete this {nameOf(d.medicationId)} entry"
+                      onclick={() => (deleting = d)}
+                    />
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/each}
+          {#if history.length > 7}
+            <button class="btn btn-sm toggle" onclick={() => (allHistory = !allHistory)}>
+              {allHistory ? 'Show fewer days' : `Show all ${history.length} days`}
+            </button>
+          {/if}
+        {/if}
+      </section>
+    </div>
 
     <HealthAllergies />
   </div>
@@ -601,10 +607,54 @@
     color: var(--danger);
     font-weight: 500;
   }
-  @media (max-width: 640px) {
+  /* Across the whole column a name at one end and its button at the other are
+     too far apart to read as one row, so the middle holds the facts: the
+     schedule beside the name, and what a dose is beside what is due. */
+  .list,
+  .dues {
+    container-type: inline-size;
+  }
+  .due-what {
+    display: none;
+  }
+  @container (min-width: 52rem) {
+    .med-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      column-gap: var(--sp-4);
+      align-content: center;
+      align-items: baseline;
+    }
+    .med-sub {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .chips {
+      grid-column: 1 / -1;
+    }
+    .due-name {
+      flex: 0 1 18rem;
+    }
+    .due-what {
+      display: block;
+      flex: 0 1 20rem;
+      min-width: 0;
+      font-size: var(--text-sm);
+      color: var(--fg-subtle);
+    }
+  }
+  @container (max-width: 40rem) {
     .med {
       grid-template-columns: minmax(0, 1fr);
     }
+  }
+
+  /* Side by side where there is room for both; one alone takes the column. */
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+    align-items: start;
+    gap: var(--sp-4);
   }
 
   /* Timing notes */
@@ -694,6 +744,10 @@
   /* ── A phone ────────────────────────────────────────────────────────
      Time, name, Taken and the ⋯ on one line; what a finger has to hit is a
      finger's size, and nothing waits for a hover. */
+  :global([data-phone]) .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
   :global([data-phone]) .due {
     gap: var(--sp-1) var(--sp-2);
   }

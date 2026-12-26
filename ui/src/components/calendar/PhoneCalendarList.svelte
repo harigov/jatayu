@@ -8,14 +8,22 @@
   let { picker }: { picker: PhoneCalendarPicker } = $props()
 
   const groups = $derived(byAccount(picker.status?.calendars ?? []))
+
+  /** Back from the iPhone's settings, where access may have been allowed. */
+  function returned() {
+    if (document.visibilityState === 'visible' && picker.status?.access === 'denied')
+      void picker.load()
+  }
 </script>
+
+<svelte:document onvisibilitychange={returned} />
 
 {#if picker.status?.access === 'denied'}
   <p class="hint">
     This iPhone isn’t sharing its calendars with Jatayu. To change that, open Jatayu’s page in the
     iPhone’s settings, tap Calendars and choose Full Access.
   </p>
-  <button type="button" class="btn btn-outline" onclick={() => void api.keyboardOpenSettings()}>
+  <button type="button" class="btn btn-outline" onclick={() => void api.openAppSettings()}>
     Open iPhone settings
   </button>
 {:else if picker.status?.access === 'granted'}

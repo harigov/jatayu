@@ -157,8 +157,8 @@
      pane's own margins on any laptop, so a title stands in the same place in
      every app; only on a big monitor do title, buttons and content move in
      together. What is read down rather than looked across -- a form, a setting,
-     a list of names and values -- stops at the narrow one, from the same left
-     edge. Prose keeps `--measure`. */
+     a list of names and values -- stops at the narrow one. Either stands in
+     the middle of its pane, and so does a page of writing, at `--measure`. */
   --page-w: 76rem;
   --page-narrow: 46rem;
   /* The space either side of a title row and what is under it. A page that is

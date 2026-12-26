@@ -336,3 +336,10 @@ pub async fn phone_pick_folder(app: AppHandle) -> CommandResult<jatayu_phone::Pi
 pub async fn keyboard_open_settings(app: AppHandle) -> CommandResult<()> {
     app.phone().keyboard_open_settings().await.map_err(native_error)
 }
+
+/// Open this app's own page in the phone's settings, for a permission that was
+/// refused: contacts, calendars.
+#[tauri::command]
+pub async fn open_app_settings(app: AppHandle) -> CommandResult<()> {
+    app.phone().open_app_settings().await.map_err(native_error)
+}

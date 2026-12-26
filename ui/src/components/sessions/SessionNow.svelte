@@ -12,7 +12,9 @@
     progressWords,
     stepTitle,
   } from '../../lib/sessions/sessions'
+  import { openSessionsPage } from '../../lib/sessions/go'
   import { sessions } from '../../lib/sessions/sessions.svelte'
+  import { app } from '../../lib/state.svelte'
   import type { Sitting } from '../../lib/types'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu } from '../../lib/ui/menu'
@@ -28,11 +30,14 @@
     sitting,
     onchange,
     onfinish,
+    onback,
     onclose,
   }: {
     sitting: Sitting
     onchange: (intent: Intent) => void
     onfinish: () => void
+    /** To the list, where it is in the pane. */
+    onback?: () => void
     onclose: () => void
   } = $props()
 
@@ -94,7 +99,12 @@
           icon: 'star',
           run: () => void sessions.keep(sitting),
         },
-        { label: 'All sessions', icon: 'list', run: () => void sessions.showList() },
+        // With Tasks put away there is no page of them.
+        app.canShow('todo') && {
+          label: 'All sessions',
+          icon: 'list',
+          run: () => void openSessionsPage(),
+        },
         SEP,
         !clock && { label: 'Finish early', icon: 'flag', run: onfinish },
         { label: 'Throw away', icon: 'trash', danger: true, run: () => (dropping = true) },
@@ -109,7 +119,7 @@
   }
 </script>
 
-<SessionHead title={sitting.name} {sub} away {onclose}>
+<SessionHead title={sitting.name} {sub} {onback} away {onclose}>
   <IconButton icon="more" label="More" menu data-menu-trigger onclick={more} />
 </SessionHead>
 

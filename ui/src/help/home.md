@@ -58,7 +58,7 @@ To change one, right-click it, or press and hold it, and choose **Edit card…**
 
 ## Logging a habit
 
-Press **Log a habit** in the bar, or **C**, and type what you did: “swim 60min”, “mood 7/10”, “floss”. A line under the field says what will be saved before you press **Enter**. A new name starts a new tracker. On the **Today’s habits** card, one tap checks off a yes or no habit.
+Press **Log** in the bar, or **C**. With Health on, choose **Log a habit…** (or [**Log a meal**](help:health#logging-meals-and-mood)). Then type what you did: “swim 60min”, “mood 7/10”, “floss”. A line under the field says what will be saved before you press **Enter**. A new name starts a new tracker. On the **Today’s habits** card, one tap checks off a yes or no habit.
 
 ## Looking at other weeks
 

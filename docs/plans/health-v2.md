@@ -462,7 +462,8 @@ below the day's meals:
 - Daily figures follow `settings.nutrition.dailyValues ?? automatic`.
 - Empty state: no meals → "Log a meal to see vitamins and minerals."
 
-**Meal editor** (`HealthMealEditor.svelte`):
+**Meal editor** (`HealthMealEditor.svelte`; replaced by the sheet in
+[within-reach.md](within-reach.md), which keeps these under each food):
 - Under each item with a `reference`: a quiet line "Vitamins and minerals:
   like USDA's “Dal”", with **Change** and **Remove**.
 - **Change** opens a small picker (an input prefilled with the item's name,

@@ -101,8 +101,8 @@
 </script>
 
 <div class="cats scroll">
-  <div class="page page-column narrow">
-    <p class="lead">
+  <div class="page page-column">
+    <p class="lead page-narrow">
       Each app or site has one category. Charts stack them in this order, first at the bottom.
     </p>
 
@@ -111,7 +111,7 @@
         {#snippet note()}Add one below.{/snippet}
       </EmptyState>
     {:else}
-      <ol class="rows">
+      <ol class="rows page-narrow">
         {#each categories as c, i (c.id)}
           {@const uid = `${uidBase}-${i}`}
           <li class="row">
@@ -191,7 +191,7 @@
     {/if}
 
     <form
-      class="new"
+      class="new page-narrow"
       onsubmit={(e) => {
         e.preventDefault()
         void add()

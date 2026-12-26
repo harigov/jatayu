@@ -96,6 +96,8 @@ export type Scope =
    */
   | { kind: 'goals' }
   | { kind: 'experiments' }
+  /** What can be gone through step by step. Selects no tasks: see `SessionsPane`. */
+  | { kind: 'sessions' }
   /**
    * One goal, and the projects filed under it.
    *
@@ -420,6 +422,7 @@ class TodoState {
       case 'goals':
       case 'goal':
       case 'experiments':
+      case 'sessions':
         // Nothing. Neither goal pane draws a task list, and asking for two
         // thousand tasks to throw them away would be a query per switch to
         // a pane that never reads the answer.
@@ -460,11 +463,9 @@ class TodoState {
     return this.scope.kind === 'goal' ? this.scope.id : null
   }
 
-  /** Is the pane a list of tasks at all? Neither goal pane is. */
+  /** Is the pane a list of tasks at all? Neither goal pane is, nor sessions. */
   get showingTasks(): boolean {
-    return (
-      this.scope.kind !== 'goals' && this.scope.kind !== 'goal' && this.scope.kind !== 'experiments'
-    )
+    return !['goals', 'goal', 'experiments', 'sessions'].includes(this.scope.kind)
   }
 
   /** Can this scope be shown as a board? */
@@ -670,8 +671,9 @@ class TodoState {
         within: seen('goal', goal?.id, goal?.title ?? ''),
       }
     }
+    if (this.scope.kind === 'sessions') return { view: 'sessions, today’s and the saved ones' }
     const scope: Record<
-      Exclude<Scope['kind'], 'project' | 'goals' | 'goal' | 'experiments'>,
+      Exclude<Scope['kind'], 'project' | 'goals' | 'goal' | 'experiments' | 'sessions'>,
       string
     > = {
       today: 'Today',
@@ -1577,6 +1579,7 @@ class TodoState {
         return { kind: 'project', id: this.scope.id }
       case 'goal':
       case 'experiments':
+      case 'sessions':
         // These panes draw no task list, so no ghost lands on them.
         return { kind: 'goals' }
       default:

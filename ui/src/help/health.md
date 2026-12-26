@@ -20,7 +20,7 @@ Most of this starts in [Settings → Health](settings:health), under **Sources**
 - **From your phone:** in the Jatayu phone app, choose **Connect Apple Health** or **Connect Health Connect**. It sends the last thirty days, then what’s new while you use the app. An iPhone can also send in the background, and it fills in your date of birth, sex and height if you left them empty. What you later delete on the phone stays in Jatayu.
 - **Your iPhone history:** in Apple’s Health app, tap your picture, then **Export All Health Data**. Back here, press **Choose export.zip…**. Importing twice adds nothing twice.
 - **A FreeStyle Libre sensor:** choose **Connect FreeStyle Libre** and sign in to LibreLinkUp. It only holds about twelve hours, so bring older readings in with **Import a LibreView export**.
-- **By hand:** in Health, open **Vitals** and choose **Add a reading** for weight, blood pressure, glucose, measurements and the like.
+- **By hand:** in Health, open **Vitals** and choose **Add a reading** (or, on **Overview**, **Add**, then **Add a reading**) for weight, blood pressure, glucose, measurements and the like.
 
 When two devices count the same steps, only one counts. Change which under **Preferred device**. Pausing a source stops new data, and deleting it keeps what it brought.
 
@@ -40,7 +40,15 @@ On the body card, **Add photos** opens a body check-in. Your AI provider estimat
 
 ## Logging meals and mood
 
-In **Nutrition**, choose **Log a meal**. Search for a food, look up a barcode, make your own, or start **From a photo**. Amounts guessed from a photo are marked as estimates until you check them.
+Choose **Log a meal**: on the **Eaten today** card here or on [Home](help:home), under **Add** on **Overview**, under **Log** on Home, in **Nutrition**, or by typing it in the bar at the top from anywhere.
+
+1. Under **What did you eat?**, type it, such as “tandoori pizza, 2 slices”, or add a photo: **Take a photo** or **Choose a photo** on a phone; on a computer, paste, drop or **Add a photo**. A meal under **Usual and recent** takes one press, with **Undo**. Beside a photo, typing still finds your own foods and the food search.
+2. Check the foods. Change an amount with **−** and **+**, pick another food where Jatayu isn’t sure, or say what’s wrong under **Fix or add anything…**. **Add a food** offers your past meals too, and pressing one adds its foods to the list. You can add a photo here as well, then choose **Add the foods in it** if you want them on the list.
+3. Press **Save**. You can save at any step, without waiting.
+
+A meal saved with no foods yet is left out of the day’s totals until you choose **Fill in the foods** in **Nutrition**. For packaged food, choose **Look up a barcode** and type the number under it. Meal, day and time are guessed; press that line to change them. Open a logged meal to change or delete it.
+
+With no AI set up, you search for foods, or save your words and add the calories later. If no model you chose can look at photos, the photo is kept and the estimate is made from your words, so say what you ate.
 
 In **Mind**, log a mood, meditation or an ache. Two short questionnaires for depression and anxiety are off until you turn them on.
 
@@ -58,7 +66,7 @@ Under **Records**, add a PDF or picture, then choose **Read results**. Nothing i
 
 Jatayu answers questions about your health data. It logs what you tell it, such as a meal, dose, reading, lab result, workout sets or mood, without asking first. It can’t change your medications or conditions.
 
-Photos of meals, labels and your body, and your documents, go to your AI provider only when you ask for them to be read. So does the data behind a visit summary, and what Jatayu reads to answer you. [What leaves your computer](help:privacy) has the list.
+What you type or photograph to log a meal goes to your AI provider to be estimated, and the sheet names it. A model that runs on this computer keeps the photo here. Photos of labels and your body, and your documents, go to your AI provider only when you ask for them to be read. So does the data behind a visit summary, and what Jatayu reads to answer you. [What leaves your computer](help:privacy) has the list.
 
 ## Questions
 

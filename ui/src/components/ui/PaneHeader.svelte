@@ -65,10 +65,10 @@
   header.top {
     justify-content: space-between;
     height: var(--header-h);
-    padding: 0 var(--page-end, var(--page-pad)) 0 var(--page-pad);
+    padding: 0 var(--page-pad);
   }
   div.top {
     min-height: var(--header-h);
-    padding: var(--sp-2) var(--page-end, var(--page-pad)) var(--sp-1) var(--page-pad);
+    padding: var(--sp-2) var(--page-pad) var(--sp-1);
   }
 </style>

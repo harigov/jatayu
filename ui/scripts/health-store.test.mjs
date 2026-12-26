@@ -740,7 +740,10 @@ assert.deepEqual(health.editingMeal.items, [])
   )
 
   const oats = health.foods.find((f) => f.name.startsWith('Oatmeal'))
-  const first = await health.estimatePhoto(new File(['one'], 'first-plate.jpg'))
+  // As the meal sheet does: the picture is put in Files, and the meal names it.
+  const upload = async (name) =>
+    (await addFiles([new File([name], name)], { origin: 'health', encrypted: true }))[0].id
+  const first = { photo: await upload('first-plate.jpg') }
   const meal = await health.saveMeal({
     ...newMeal(),
     name: 'Photographed',
@@ -752,7 +755,7 @@ assert.deepEqual(health.editingMeal.items, [])
   assert.equal((await api.getFile(first.photo)).uses[0].owner.kind, 'meal')
 
   // A photo the saved meal no longer has goes to the Files trash.
-  const second = await health.estimatePhoto(new File(['two'], 'second-plate.jpg'))
+  const second = { photo: await upload('second-plate.jpg') }
   const swapped = await health.saveMeal({ ...meal, photo: second.photo })
   assert.equal((await api.getFile(first.photo)).file.status.state, 'trashed', 'the old one')
   assert.equal((await api.getFile(second.photo)).file.status.state, 'present', 'not the new')
@@ -790,38 +793,55 @@ assert.deepEqual(health.editingMeal.items, [])
   assert.ok(health.question)
   await health.question.run()
   assert.ok(!health.foods.some((f) => f.id === saved.id))
+}
 
-  const photo = await health.estimatePhoto(new File(['x'], 'plate.jpg', { type: 'image/jpeg' }))
-  assert.equal(photo.items.length, 3)
-  assert.ok(
-    photo.items.every((i) => i.estimated === true),
-    'every item is a guess',
-  )
-  assert.ok(photo.photo)
-  // The photo is a file in Files, sealed as Health's, and is handed back by id.
-  const kept = (await api.getFile(photo.photo)).file
-  assert.equal(kept.origin, 'health')
-  assert.equal(kept.storage.kind, 'sealed')
-  assert.equal(kept.name, 'plate.jpg')
-  assert.equal(kept.status.state, 'present')
+// ── what the meal sheet reads ────────────────────────────────────────
 
-  // A picture the model cannot read is not kept: it goes to the Files trash
-  // and the editor is told nothing was read.
-  const estimate = api.estimateMealPhoto
-  api.estimateMealPhoto = async () => {
-    throw new Error('the model is not answering')
+// The sheet has doses of its own: on Today no pane reads any.
+health.setView('today')
+{
+  const taken = async (at) =>
+    (
+      await api.listDoses(
+        new Date(at.getTime() - 1000).toISOString(),
+        new Date(at.getTime() + 1000).toISOString(),
+      )
+    ).filter((d) => d.medicationId === 'med-calcium')
+  // Now, and further back than the month of meals the sheet reads.
+  for (const at of [new Date(), new Date(Date.now() - 40 * 86_400_000)]) {
+    const meal = { ...newMeal(), at: at.toISOString(), offsetMin: -at.getTimezoneOffset() }
+    health.openMeal(meal)
+    await until('the sheet’s doses are read', () => health.mealDosesDay !== '')
+    await Promise.all([
+      health.toggleMealDose('med-calcium', meal.at),
+      health.toggleMealDose('med-calcium', meal.at),
+    ])
+    assert.equal((await taken(at)).length, 1, 'two quick presses log one')
+    assert.ok(health.mealDose('med-calcium', meal.at), 'and it shows as taken')
+
+    health.openMeal(meal)
+    await until('they are read again', () => health.mealDosesDay !== '')
+    assert.ok(health.mealDose('med-calcium', meal.at), 'still taken when opened again')
+
+    await health.toggleMealDose('med-calcium', meal.at)
+    assert.equal(health.mealDose('med-calcium', meal.at), undefined)
+    assert.equal((await taken(at)).length, 0, 'and taken back')
   }
-  assert.equal(await health.estimatePhoto(new File(['y'], 'blurred.jpg')), null)
-  api.estimateMealPhoto = estimate
-  assert.deepEqual(
-    (await trashedHealthFiles()).map((f) => f.name).filter((n) => n === 'blurred.jpg'),
-    ['blurred.jpg'],
-    'the picture went to the trash',
-  )
-  assert.ok(
-    notify.toasts.some((t) => t.title === 'Couldn’t read the photo'),
-    'and it was said',
-  )
+  health.editingMeal = null
+}
+
+// A food starred shows at once on any pane, and is put back if it is refused.
+{
+  const [food] = health.foods
+  const starred = health.saveFood({ ...food, favorite: !food.favorite })
+  assert.equal(health.foods.find((f) => f.id === food.id).favorite, !food.favorite, 'at once')
+  await starred
+  assert.equal(health.foods.find((f) => f.id === food.id).favorite, !food.favorite)
+
+  const refused = health.saveFood({ ...food, name: '  ' })
+  assert.equal(health.foods.find((f) => f.id === food.id).name, '')
+  assert.equal(await refused, null)
+  assert.equal(health.foods.find((f) => f.id === food.id).name, food.name, 'put back')
 }
 
 // ── medications ──────────────────────────────────────────────────────
@@ -2058,6 +2078,13 @@ assert.equal(health.editingMeal, null)
 assert.equal(health.readingOpen, false)
 assert.equal(health.anchor, today, 'it comes back on today')
 assert.equal(health.view, 'records', 'but on the same pane, which is chrome')
+assert.equal(health.mealDoses.length, 0)
+
+// A meal sheet opened before Health was reads which units things are said in.
+health.openMeal(newMeal())
+await until('the sheet’s catalogue is read', () => health.catalog.length > 0)
+assert.match(health.display('dietary_carbs', 45), /^45\sg$/)
+health.editingMeal = null
 await health.flush()
 
 await close()

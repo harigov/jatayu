@@ -260,10 +260,10 @@
       }}
       ondrop={onDrop}
     >
-      <div class="page-column narrow docs-page">
+      <div class="page-column docs-page" class:narrow={phone.on}>
         {#if adding}
           <form
-            class="add page-card"
+            class="add page-card page-narrow"
             onsubmit={(e) => {
               e.preventDefault()
               void submit()
@@ -370,8 +370,13 @@
                     <span class="doc-main">
                       <span class="doc-title">{doc.title || 'Untitled document'}</span>
                       <span class="doc-meta">
-                        {docKindName(doc.kind)} · {dateText(doc.date)}{#if doc.provider}&nbsp;·
-                          {doc.provider}{/if}
+                        <span class="m-kind">{docKindName(doc.kind)}</span>
+                        <span class="m-dot">·</span>
+                        <span class="m-date">{dateText(doc.date)}</span>
+                        {#if doc.provider}
+                          <span class="m-dot">·</span>
+                          <span class="m-who">{doc.provider}</span>
+                        {/if}
                       </span>
                     </span>
                     {#if review > 0}
@@ -495,6 +500,50 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
+  }
+  /* With room, provider, kind and date stand in columns down the list, and a
+     place is kept for the status so that a row with one lines up too. */
+  .docs {
+    container-type: inline-size;
+  }
+  @container (min-width: 52rem) {
+    .doc {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) 11rem;
+    }
+    .doc-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 10rem 7rem;
+      align-items: baseline;
+      column-gap: var(--sp-4);
+    }
+    .doc-meta {
+      display: contents;
+    }
+    .m-dot {
+      display: none;
+    }
+    .doc-title,
+    .m-who,
+    .m-kind,
+    .m-date {
+      grid-row: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .doc-title {
+      grid-column: 1;
+    }
+    .m-who {
+      grid-column: 2;
+    }
+    .m-kind {
+      grid-column: 3;
+    }
+    .m-date {
+      grid-column: 4;
+    }
   }
   /* Dashed: a place to drop something. */
   .drop {

@@ -1066,11 +1066,32 @@ export interface Meal {
   updatedAt: string
 }
 
+/** What a meal comes to, worked out from what was said and shown. */
+export interface MealEstimate {
+  /** The meal in a few words, or empty. */
+  name: string
+  /** With no food in the picture, what it is of. */
+  saw: string
+  /** Which model answered. */
+  by: string
+  items: MealGuess[]
+  /** The photo couldn't be looked at, so this is from the words alone. */
+  unseen?: boolean
+}
+
+export interface MealGuess {
+  item: MealItem
+  /** What else it could be, the likeliest first, for the same portion. */
+  choices: MealItem[]
+}
+
 export interface NutritionDay {
   date: string
   logged: Nutrients
   imported: Nutrients
   meals: number
+  /** Of those, the ones with no foods yet, which `logged` leaves out. */
+  unfilled: number
   items: number
   itemsWithMicros: number
   supplements: Nutrients

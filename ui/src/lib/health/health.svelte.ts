@@ -25,6 +25,7 @@
 //      never a value, a medication's name or a diagnosis in words. And
 //      nothing in here writes a value, a name or a document's text to a log.
 
+import { SvelteSet } from 'svelte/reactivity'
 import { api, fileUrl } from '../api'
 import { addFiles } from '../files/files'
 import { figureRuns, type FigureRun } from '../ui/figure'
@@ -59,6 +60,7 @@ import {
   unitFor,
   type LoggedExercise,
 } from './health'
+import { mealDay, mealMoment } from './meals'
 import { notify } from '../ui/notify.svelte'
 import { seen, type Seen, type Showing } from '../shell/onscreen'
 import { phoneSync } from '../phone/phonesync.svelte'
@@ -116,7 +118,6 @@ import type {
   ManualReading,
   Meal,
   MealId,
-  MealItem,
   MealResponse,
   Medication,
   MindSummary,
@@ -408,8 +409,19 @@ class HealthState {
   // `create` opens one of these on the pane that is showing; the editors
   // are components that read them. A save of the same record closes it.
 
-  /** The meal the Nutrition pane's editor has open, if any. */
+  /** The meal the sheet has open, if any. */
   editingMeal = $state<Meal | null>(null)
+  /** It is in the vault already, and not one being logged. */
+  editingStored = $state(false)
+  /** The last month's meals, for the ones to offer again. Read as the sheet opens. */
+  recentMeals = $state.raw<Meal[]>([])
+  /** The doses of the days round the sheet's meal. Its own, since `doses` holds
+   *  only what the pane on screen reads. */
+  mealDoses = $state<Dose[]>([])
+  /** The day `mealDoses` was read round; empty until it has been. */
+  mealDosesDay = $state('')
+  /** The supplements whose chip in the sheet is being seen to. */
+  mealDosing = new SvelteSet<MedicationId>()
   /** The medication the Medications pane's editor has open, if any. */
   editingMedication = $state<Medication | null>(null)
   /** Whether the dialog that types in one reading is open. */
@@ -432,6 +444,7 @@ class HealthState {
   #workoutGen = latest()
   #importGen = latest()
   #checkinsGen = latest()
+  #mealDosesGen = latest()
   /** The Dashboard's day read for a card while another pane is on screen. */
   #dashboardGen = latest()
   /** The one `ensureDashboard` in flight, which every card mounting shares. */
@@ -724,6 +737,7 @@ class HealthState {
       this.#importGen,
       this.#checkinsGen,
       this.#dashboardGen,
+      this.#mealDosesGen,
     ]) {
       gen.next()
     }
@@ -780,6 +794,10 @@ class HealthState {
     this.latest = []
     this.glucose = null
     this.meals = []
+    this.recentMeals = []
+    this.mealDoses = []
+    this.mealDosesDay = ''
+    this.mealDosing.clear()
     this.nutrition = []
     this.foods = []
     this.medications = []
@@ -832,7 +850,8 @@ class HealthState {
    *  medication on Medications, a reading elsewhere. */
   create(): void {
     if (this.view === 'nutrition') {
-      this.editingMeal = newMeal()
+      const { at, slot } = mealMoment(new Date(), this.date)
+      this.openMeal({ ...newMeal(at), slot })
     } else if (this.view === 'training') {
       void this.startSession()
     } else if (this.view === 'medications') {
@@ -1501,7 +1520,10 @@ class HealthState {
       )
       if (due) due.dose = dose
     }
+    this.mealDoses = [...this.mealDoses, dose]
     const saved = await this.#save('Couldn’t save the dose', () => api.logDose(dose))
+    // What the vault answered, in place of what was drawn; nothing after a lock.
+    this.mealDoses = this.mealDoses.flatMap((d) => (d.id !== dose.id ? [d] : saved ? [saved] : []))
     // A refusal reads the screen back as the vault has it.
     if (saved === null) await this.#loadPane(true)
     return saved
@@ -1514,8 +1536,58 @@ class HealthState {
       for (const due of list) if (due.dose?.id === id) due.dose = null
     }
     this.doses = this.doses.filter((d) => d.id !== id)
+    const held = this.mealDoses.find((d) => d.id === id)
+    this.mealDoses = this.mealDoses.filter((d) => d.id !== id)
     const done = await this.#drop('Couldn’t delete the dose', () => api.deleteDose(id))
-    if (!done) await this.#loadPane(true)
+    if (!done) {
+      if (held && app.screen === 'main') this.mealDoses = [...this.mealDoses, held]
+      await this.#loadPane(true)
+    }
+  }
+
+  /** Read the doses round `day`, the day of the sheet's meal. */
+  async loadMealDoses(day: string): Promise<void> {
+    if (!app.supportsHealth || !day) return
+    const token = this.#mealDosesGen.next()
+    this.mealDosesDay = ''
+    // A day each side, for a meal eaten in another time zone.
+    const span = dayInstants(addDays(day, -1), addDays(day, 1))
+    try {
+      const doses = await api.listDoses(span.from, span.to)
+      if (!this.#mealDosesGen.isCurrent(token)) return
+      this.mealDoses = doses
+      this.mealDosesDay = day
+    } catch (e) {
+      if (isLocked(e)) await handle(e)
+      else await quietly(e)
+    }
+  }
+
+  /** The dose of `medicationId` taken at `at`, among the sheet's. By instant, not
+   *  by string: the vault writes `…:00Z` where the browser wrote `…:00.000Z`. */
+  mealDose(medicationId: MedicationId, at: string): Dose | undefined {
+    const when = Date.parse(at)
+    return this.mealDoses.find(
+      (d) =>
+        d.medicationId === medicationId &&
+        !d.hidden &&
+        d.status === 'taken' &&
+        Date.parse(d.at) === when,
+    )
+  }
+
+  /** A supplement's chip in the sheet: log its dose at the meal's time, or take
+   *  it back. One press at a time, so that two can't log two. */
+  async toggleMealDose(medicationId: MedicationId, at: string): Promise<void> {
+    if (this.mealDosing.has(medicationId)) return
+    this.mealDosing.add(medicationId)
+    try {
+      const dose = this.mealDose(medicationId, at)
+      if (dose) await this.deleteDose(dose)
+      else await this.logDose(medicationId, { at })
+    } finally {
+      this.mealDosing.delete(medicationId)
+    }
   }
 
   async saveAllergy(allergy: Allergy): Promise<Allergy | null> {
@@ -1780,7 +1852,21 @@ class HealthState {
     if (!app.supportsHealth) return null
     const plain = { ...$state.snapshot(food), updatedAt: new Date().toISOString() }
     plain.name = plain.name.trim()
-    return this.#save('Couldn’t save the food', () => api.saveFood(plain))
+    // On screen at once, since only Nutrition reads the foods again, and put back
+    // if the vault refuses.
+    const was = this.foods.find((f) => f.id === plain.id)
+    this.#putFood(plain.id, plain)
+    const saved = await this.#save('Couldn’t save the food', () => api.saveFood(plain))
+    if (app.screen === 'main') this.#putFood(plain.id, saved ?? was)
+    return saved
+  }
+
+  /** Have `food` where the food `id` is in the list, or take that one out. */
+  #putFood(id: string, food: Food | undefined): void {
+    const rest = this.foods.filter((f) => f.id !== id)
+    const at = this.foods.findIndex((f) => f.id === id)
+    if (food) rest.splice(at < 0 ? rest.length : at, 0, food)
+    this.foods = rest
   }
 
   deleteFood(food: Food): void {
@@ -1819,25 +1905,49 @@ class HealthState {
     )
   }
 
-  /** Add the photo to Files (sealed, as Health's) and ask the model what is
-   *  on the plate. If it cannot say, the photo is not kept: the editor is
-   *  told nothing was read and never learns the photo's id. */
-  async estimatePhoto(file: File): Promise<{ photo: FileId; items: MealItem[] } | null> {
-    if (!app.supportsHealth) return null
-    return this.#save(
-      'Couldn’t read the photo',
-      async () => {
-        const [entry] = await addFiles([file], { origin: 'health', encrypted: true })
-        if (!entry) throw new Error('Couldn’t add the picture.')
-        try {
-          return { photo: entry.id, items: await api.estimateMealPhoto(entry.id) }
-        } catch (e) {
-          await this.discardFiles([entry.id])
-          throw e
-        }
-      },
-      'none',
-    )
+  /** Take back a meal that was logged a moment ago. Asks nothing: this is an Undo. */
+  async dropMeal(id: MealId): Promise<void> {
+    await this.#drop('Couldn’t delete the meal', () => api.deleteMeal(id))
+  }
+
+  /** Open a meal: to be logged, or one in the vault, from any app. The sheet is
+   *  `MealHost`'s, and what it offers is read as it opens. */
+  openMeal(meal: Meal, stored = false): void {
+    if (!app.supportsHealth) return
+    this.editingStored = stored
+    this.editingMeal = $state.snapshot(meal)
+    void this.#loadForMeal()
+  }
+
+  /** What the sheet offers besides the meal: the units and targets, their foods,
+   *  the last month of meals, and the supplements that go with one, with the
+   *  doses round the meal's day. */
+  async #loadForMeal(): Promise<void> {
+    const today = todayIso()
+    const span = dayInstants(addDays(today, -30), today)
+    try {
+      const [settings, foods, recent, medications, micros, catalog] = await Promise.all([
+        this.settings ?? api.healthSettings(),
+        api.listFoods(''),
+        api.listMeals(span.from, span.to),
+        api.listMedications(),
+        this.micros.length > 0 ? this.micros : api.nutrientCatalog(),
+        // Which units "45 g" is said in, when Health has not been opened yet.
+        this.catalog.length > 0 ? this.catalog : api.healthCatalog(),
+        this.editingMeal ? this.loadMealDoses(mealDay(this.editingMeal)) : undefined,
+      ])
+      if (!this.editingMeal) return
+      this.settings ??= settings
+      this.foods = foods
+      this.recentMeals = recent
+      this.medications = medications
+      if (this.micros.length === 0) this.micros = micros
+      if (this.catalog.length === 0) this.catalog = catalog
+    } catch (e) {
+      // The sheet works without them: what is typed can still be saved.
+      if (isLocked(e)) await handle(e)
+      else await quietly(e)
+    }
   }
 
   /** Read a supplement label from its photo. The picture is sealed in Files
@@ -2758,13 +2868,16 @@ class HealthState {
         return
       }
       case 'conditions': {
-        const [conditions, templates] = await Promise.all([
+        // Each says how many medications go with it.
+        const [conditions, templates, medications] = await Promise.all([
           api.listConditions(),
           api.conditionTemplates(),
+          api.listMedications(),
         ])
         if (!isCurrent()) return
         this.conditions = conditions
         this.templates = templates
+        this.medications = medications
         const open = conditions.find((c) => c.id === this.conditionId)
         if (!open) {
           // Closed, or deleted elsewhere.

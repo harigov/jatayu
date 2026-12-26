@@ -88,6 +88,16 @@ const showBoard = async (ctx) => {
 
 const openGoals = (ctx) => goTo(ctx, /^All goals/)
 
+const openSessions = (ctx) => goTo(ctx, /^Sessions/)
+
+/** A session opened from its row, by the heading it is under. */
+const openSession = async (ctx, under, at = 0) => {
+  await openSessions(ctx)
+  const group = ctx.page.locator('section', { has: ctx.page.getByRole('heading', { name: under }) })
+  await press(group.locator('.look').nth(at))
+  await ctx.settle(600)
+}
+
 const scenarios = [
   // The app as it opens: today's list.
   { name: 'home' },
@@ -374,6 +384,44 @@ const scenarios = [
     run: async (ctx) => {
       await openProject(ctx)
       await press(ctx.page.getByRole('button', { name: 'Add a subtask' }).first())
+      await ctx.settle()
+    },
+  },
+
+  // Sessions: the page of them, one looked at, one changed, one under way.
+  { name: 'sessions', run: openSessions },
+  { name: 'session', run: (ctx) => openSession(ctx, 'Today', 1) },
+  { name: 'session-saved', run: (ctx) => openSession(ctx, 'Saved') },
+  {
+    name: 'session-step',
+    run: async (ctx) => {
+      await openSession(ctx, 'Saved')
+      await press(ctx.page.getByText('Look back over the calendar').first())
+      await ctx.settle()
+    },
+  },
+  {
+    name: 'session-new',
+    run: async (ctx) => {
+      await openSessions(ctx)
+      await bar(ctx.page, 'new-session', 'New session')
+      await ctx.settle(600)
+    },
+  },
+  {
+    name: 'session-now',
+    run: async (ctx) => {
+      await openSessions(ctx)
+      await press(ctx.page.getByRole('button', { name: 'Start', exact: true }).nth(1))
+      await ctx.settle(800)
+    },
+  },
+  {
+    name: 'session-back',
+    run: async (ctx) => {
+      if (desktop()) return
+      await openSession(ctx, 'Saved')
+      await back(ctx.page)
       await ctx.settle()
     },
   },

@@ -10,6 +10,7 @@
 import { api, mobileShell } from '../api'
 import { calendar } from '../calendar/calendar.svelte'
 import { errorMessage } from '../errors'
+import { onboarding } from '../onboarding/onboarding.svelte'
 import type { CalendarInfo, PhoneCalendarChoice, PhoneCalendars } from '../types'
 import { notify } from '../ui/notify.svelte'
 
@@ -46,6 +47,8 @@ export class PhoneCalendarPicker {
   checked = $state<string[]>([])
   busy = $state(false)
   error = $state<string | null>(null)
+  /** Calendar was off, and choosing calendars turned it on: the row says so. */
+  turnedOnCalendar = $state(false)
 
   /** This phone has calendars to offer. */
   get available(): boolean {
@@ -78,6 +81,13 @@ export class PhoneCalendarPicker {
    *  and is said without holding anybody up. */
   async save(): Promise<boolean> {
     const saved = await this.run(() => api.phoneCalendarsChoose($state.snapshot(this.checked)))
+    if (saved && this.chosen > 0 && onboarding.isAppOff('calendar')) {
+      // Kept already: an app that stays off is not a choice that was lost.
+      await onboarding.setAppOff('calendar', false).then(
+        () => (this.turnedOnCalendar = true),
+        () => {},
+      )
+    }
     if (saved) await calendar.refresh()
     if (saved && this.status?.lastError)
       notify.warn('Not every calendar was sent', { body: this.status.lastError })

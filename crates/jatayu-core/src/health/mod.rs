@@ -2327,6 +2327,40 @@ pub struct Meal {
     pub updated_at: Timestamp,
 }
 
+/// What a model makes of a meal told in words, shown in a photo, or both: the
+/// foods, to look over and save. Nothing of it is kept but the items saved.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct MealEstimate {
+    /// The meal in a few words, as somebody would write it in a diary.
+    #[serde(default)]
+    pub name: String,
+    /// What the photo shows when it is no food: "a laptop on a desk".
+    #[serde(default)]
+    pub saw: String,
+    /// The model that answered.
+    #[serde(default)]
+    pub by: String,
+    #[serde(default)]
+    pub items: Vec<MealGuess>,
+    /// The photo couldn't be looked at, so this is from the words alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
+}
+
+/// One food of a [`MealEstimate`], and what else it could be.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct MealGuess {
+    pub item: MealItem,
+    /// Other foods it might well be, the likeliest first, each with its own
+    /// numbers, to take the place of `item`. Empty when there is no doubt.
+    #[serde(default)]
+    pub choices: Vec<MealItem>,
+}
+
 /// A day's eating against the targets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -2339,6 +2373,10 @@ pub struct NutritionDay {
     /// already priority-merged against what was logged here.
     pub imported: Nutrients,
     pub meals: u32,
+    /// Of those, the ones whose foods are still to be filled in: a photograph, or a
+    /// few words. They count for nothing in `logged`, which is then not the whole day.
+    #[serde(default)]
+    pub unfilled: u32,
     /// Items in the day's meals.
     #[serde(default)]
     pub items: u32,

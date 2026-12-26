@@ -95,6 +95,8 @@ const ACTIVE_AT = 'jatayu.activeAt'
 
 /** The computer a phone was last looking at, by its connection's id. */
 const LAST_REMOTE = 'jatayu.lastRemote'
+/** The connection a phone was just paired with, until it has been welcomed. */
+const PAIRED_NOW = 'jatayu.phone-paired'
 
 function activeElsewhere(): number {
   try {
@@ -173,6 +175,8 @@ const sectionPref = pref<Section | null>('jatayu.section', parseSection, null)
 
 class AppState {
   screen = $state<Screen>('loading')
+  /** The connection this phone was just paired with and not yet welcomed to. */
+  pairedNow = $state<string | null>(null)
   boot = $state<Bootstrap | null>(null)
 
   /**
@@ -511,6 +515,7 @@ class AppState {
       this.opensItself = boot.opensItself
       this.noteTrustsLogin(boot.trustsLogin)
       this.error = null
+      if (mobileShell) this.pairedNow = localStorage.getItem(PAIRED_NOW)
       // A phone is always looking at a computer's vault (`mobile.rs`), and
       // goes back to the one it last looked at, as a desktop window opens
       // the vault it last had open -- unless it was just told to stop, when
@@ -566,7 +571,9 @@ class AppState {
   async connectRemote(link: string, password: string) {
     this.screen = 'loading'
     try {
-      await this.afterConnect(await api.connectRemote(link, password))
+      const connected = await api.connectRemote(link, password)
+      this.#paired(connected)
+      await this.afterConnect(connected)
     } catch (e) {
       this.failedRemote = { id: null }
       this.fail(e)
@@ -581,7 +588,9 @@ class AppState {
   async connectRemoteLogin(link: string, user: string, password: string, desktop: boolean) {
     this.screen = 'loading'
     try {
-      await this.afterConnect(await api.connectRemoteLogin(link, user, password, desktop))
+      const connected = await api.connectRemoteLogin(link, user, password, desktop)
+      this.#paired(connected)
+      await this.afterConnect(connected)
     } catch (e) {
       this.failedRemote = { id: null }
       this.fail(e)
@@ -600,6 +609,7 @@ class AppState {
       const { recoveryCode, ...connected } = await api.enrollRemote(link, code, password, desktop)
       // Only once the server has made the person: a failed join must not
       // leave the next vault opened -- an old one, perhaps -- marked new.
+      // Setup comes next, and offers what is on the phone (`PhoneWelcome`).
       this.#joined = true
       await this.afterConnect(connected, recoveryCode)
     } catch (e) {
@@ -608,6 +618,20 @@ class AppState {
       this.fail(e)
       this.screen = 'error'
     }
+  }
+
+  /** A phone was just joined to a vault elsewhere: it is welcomed there once
+   *  (`PhoneWelcome`), even if the app is shut before it is. */
+  #paired({ connection }: Connected) {
+    if (!mobileShell) return
+    this.pairedNow = connection.id
+    localStorage.setItem(PAIRED_NOW, connection.id)
+  }
+
+  /** It has been, or there was nothing to show. */
+  welcomed() {
+    this.pairedNow = null
+    localStorage.removeItem(PAIRED_NOW)
   }
 
   /**

@@ -12,6 +12,7 @@ const {
   MOST_READINGS,
   ateAnything,
   hasActivity,
+  hasFood,
   hasGlucose,
   healthPanelHasContent,
   otherDay,
@@ -19,6 +20,8 @@ const {
   readingLatest,
   sleepStrip,
   stageTotals,
+  uncounted,
+  uncountedLine,
 } = hp
 
 const groupOf = (m) =>
@@ -36,7 +39,7 @@ const day = (over = {}) => ({
   sleep: null,
   latest: [],
   dosesDue: [],
-  nutrition: { meals: 0, logged: {}, imported: {} },
+  nutrition: { meals: 0, unfilled: 0, logged: {}, imported: {} },
   workouts: [],
   glucose: null,
   alerts: [],
@@ -100,7 +103,13 @@ check('the card shows a handful', MOST_READINGS, 8)
 
 // ── food and glucose ────────────────────────────────────────────────────
 
-check('a logged meal is food', ateAnything(day({ nutrition: { meals: 1 } }), 0), true)
+const waiting = day({ nutrition: { meals: 1, unfilled: 1 } })
+check('a logged meal is food', ateAnything(day({ nutrition: { meals: 1, unfilled: 0 } }), 0), true)
+check('a meal with no foods yet is not counted as eaten', ateAnything(waiting, 0), false)
+check('but it was written down', hasFood(waiting, 0), true)
+check('it is counted as waiting', uncounted(waiting), 1)
+check('one meal waiting', uncountedLine(1), '1 meal isn’t counted yet')
+check('two meals waiting', uncountedLine(2), '2 meals aren’t counted yet')
 check('imported calories are food', ateAnything(day(), 300), true)
 check('nothing logged is not food', ateAnything(day(), 0), false)
 check('no readings, no glucose', hasGlucose(day({ glucose: { readings: 0 } })), false)
@@ -108,7 +117,10 @@ check('readings make a glucose card', hasGlucose(day({ glucose: { readings: 12 }
 
 // ── which cards have content ────────────────────────────────────────────
 
-const has = (type, d, dash = null, kcal = 0) => healthPanelHasContent(type, d, dash, kcal, groupOf)
+// The day above is today's, unless a check says it is a later one now.
+const has = (type, d, dash = null, kcal = 0, today = '2026-12-18') =>
+  healthPanelHasContent(type, d, dash, kcal, groupOf, today)
+const past = (type, d, kcal = 0) => has(type, d, null, kcal, '2026-12-19')
 const dash = { trends: [], insights: [] }
 
 check('with no day nothing has content', has('healthGlance', null), false)
@@ -123,14 +135,20 @@ check('an empty day hides activity', has('healthActivity', day()), false)
 check('a night shows sleep', has('healthSleep', day({ sleep: night })), true)
 check('readings show vitals', has('healthVitals', day({ latest })), true)
 check('no readings hides vitals', has('healthVitals', day()), false)
-check('food needs food', has('healthFood', day({ nutrition: { meals: 0 } })), false)
-check('calories show food', has('healthFood', day(), null, 200), true)
+check('food is there today before the first meal', has('healthFood', day()), true)
+check('another day’s food needs food', past('healthFood', day()), false)
+check('calories show food', past('healthFood', day(), 200), true)
+check('a meal waiting for its foods shows food', past('healthFood', waiting), true)
 check('alerts show timing', has('healthTiming', day({ alerts: [{}] })), true)
 check('labs due show labs', has('healthLabs', day({ labsDue: [{}] })), true)
 check('workouts show workouts', has('healthWorkouts', day({ workouts: [{}] })), true)
 ok(
   'an empty day has no day cards',
-  DAY_PANELS.every((t) => !has(t, day())),
+  DAY_PANELS.every((t) => !past(t, day())),
+)
+ok(
+  'an empty today has only the food card',
+  DAY_PANELS.every((t) => has(t, day()) === (t === 'healthFood')),
 )
 
 // ── which day ───────────────────────────────────────────────────────────

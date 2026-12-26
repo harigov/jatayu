@@ -1136,6 +1136,12 @@ class PhonePlugin: Plugin {
   /// This app's page in Settings, where the keyboard and Full Access are
   /// enabled.
   @objc public func keyboardOpenSettings(_ invoke: Invoke) throws {
+    try openAppSettings(invoke)
+  }
+
+  /// This app's page in Settings, where a permission that was refused is
+  /// allowed.
+  @objc public func openAppSettings(_ invoke: Invoke) throws {
     DispatchQueue.main.async {
       if let url = URL(string: UIApplication.openSettingsURLString) {
         UIApplication.shared.open(url)

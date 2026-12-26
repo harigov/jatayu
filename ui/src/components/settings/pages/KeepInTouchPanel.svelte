@@ -4,19 +4,16 @@
   // How often each circle wants a catch-up, how many people a week to be
   // reminded of, how far ahead of a birthday or a festival, and whether the
   // journal is read for who you talked to. People themselves are cards on the
-  // Contacts shelf; this is the rules, the way to bring in the contacts on a
-  // phone, and the way to say who of all those matters. Each is saved as it is
-  // changed. See docs/plans/keep-in-touch.md and docs/plans/phone-contacts.md.
+  // Contacts shelf; this is the rules, and the way to say who of all those
+  // matters. A phone's contacts are brought in from Settings → Accounts. Each
+  // is saved as it is changed. See docs/plans/keep-in-touch.md.
 
   import { onDestroy } from 'svelte'
-  import { api, mobileShell } from '../../../lib/api'
-  import { friendlyDate, plural, relativeTime } from '../../../lib/format'
+  import { api } from '../../../lib/api'
+  import { friendlyDate, plural } from '../../../lib/format'
   import { isContactShelf, unchosen } from '../../../lib/library/keepintouch'
-  import { PhoneContacts } from '../../../lib/phone/phone-contacts.svelte'
-  import { phoneSync } from '../../../lib/phone/phonesync.svelte'
   import { app, handle } from '../../../lib/state.svelte'
   import PeoplePicker from '../../library/PeoplePicker.svelte'
-  import ChoiceDialog from '../../ui/ChoiceDialog.svelte'
   import Loading from '../../ui/Loading.svelte'
   import ActionRow from '../ActionRow.svelte'
   import NumberRow from '../NumberRow.svelte'
@@ -97,36 +94,6 @@
     }
   }
 
-  // ── The contacts on this phone ──────────────────────────────────────
-  const contacts = new PhoneContacts()
-  const iphone = $derived(phoneSync.status?.platform === 'ios')
-  /** Turning it off is waiting to hear what happens to the cards. */
-  let stopping = $state(false)
-  if (mobileShell) {
-    void contacts.load()
-    void phoneSync.load()
-  }
-
-  /** Back from the phone's settings, where access may have changed. */
-  function returned() {
-    if (document.visibilityState === 'visible') void contacts.load()
-  }
-
-  async function addContacts(on: boolean) {
-    if (on) {
-      if (await contacts.turnOn()) await countUnchosen()
-    } else if ((contacts.status?.count ?? 0) > 0) {
-      stopping = true
-    } else {
-      await contacts.turnOff(false)
-    }
-  }
-
-  async function stopAdding(remove: boolean) {
-    stopping = false
-    if (await contacts.turnOff(remove)) await countUnchosen()
-  }
-
   // ── Who matters ─────────────────────────────────────────────────────
   let toChoose = $state(0)
   let picking = $state(false)
@@ -157,8 +124,6 @@
   }
 </script>
 
-<svelte:document onvisibilitychange={returned} />
-
 {#if !draft || !status}
   <Loading centred />
 {:else}
@@ -183,52 +148,6 @@
       />
     {/if}
   </SettingsSection>
-
-  {#if contacts.available}
-    {@const phoneStatus = contacts.status}
-    <SettingsSection title="Contacts on this phone">
-      <SwitchRow
-        label="Add them to Contacts"
-        hint="Saved in your vault. Nothing is written back to the phone."
-        checked={phoneStatus?.on ?? false}
-        disabled={contacts.busy}
-        onchange={addContacts}
-      />
-      {#if phoneStatus?.access === 'denied'}
-        {#if iphone}
-          <p class="set-pad">
-            This iPhone isn’t sharing its contacts with Jatayu. To change that, open Jatayu’s page
-            in the iPhone’s settings, tap Contacts and allow access.
-          </p>
-          <div class="set-pad">
-            <button
-              type="button"
-              class="btn btn-outline"
-              onclick={() => void api.keyboardOpenSettings()}
-            >
-              Open iPhone settings
-            </button>
-          </div>
-        {:else}
-          <p class="set-pad">
-            This phone isn’t sharing its contacts with Jatayu. To change that, open the phone’s
-            settings, then Apps, Jatayu, Permissions, Contacts, and choose Allow.
-          </p>
-        {/if}
-      {:else if phoneStatus?.on}
-        {#if phoneStatus.access === 'limited'}
-          <p class="set-pad">Only the people you chose on this iPhone are added.</p>
-        {/if}
-        <p class="set-pad">
-          {plural(phoneStatus.count, 'contact')} from this phone.
-          {#if phoneStatus.lastAt}Last checked {relativeTime(phoneStatus.lastAt)}.{/if}
-        </p>
-      {/if}
-      {#if contacts.error ?? phoneStatus?.lastError}
-        <p class="set-pad set-problem" role="alert">{contacts.error ?? phoneStatus?.lastError}</p>
-      {/if}
-    </SettingsSection>
-  {/if}
 
   <SettingsSection
     title="How often"
@@ -298,18 +217,6 @@
     />
     {#if notice}<p class="set-pad" class:set-problem={failed} role="status">{notice}</p>{/if}
   </SettingsSection>
-{/if}
-
-{#if stopping}
-  <ChoiceDialog
-    title="Stop adding contacts from this phone?"
-    detail="Removing takes out only the ones you haven’t touched. They go to Recently deleted."
-    options={[
-      { label: 'Keep them', run: () => stopAdding(false) },
-      { label: 'Remove them', danger: true, run: () => stopAdding(true) },
-    ]}
-    oncancel={() => (stopping = false)}
-  />
 {/if}
 
 {#if picking}

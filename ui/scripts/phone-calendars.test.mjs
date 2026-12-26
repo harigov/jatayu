@@ -27,13 +27,14 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [{ PhoneCalendarPicker, firstChoice, byAccount }, { Mailbox }, { api }],
+  modules: [{ PhoneCalendarPicker, firstChoice, byAccount }, { Mailbox }, { api }, { onboarding }],
   close,
 } = await load(
   [
     '/src/lib/phone/phone-calendars.svelte.ts',
     '/src/lib/accounts/mailbox.svelte.ts',
     '/src/lib/api.ts',
+    '/src/lib/onboarding/onboarding.svelte.ts',
   ],
   { svelte: true },
 )
@@ -160,6 +161,17 @@ const fromPhone = async () =>
   assert.equal(await picker.save(), false)
   assert.match(picker.error, /refused/i)
   Object.assign(api, real)
+}
+
+// Calendars chosen with Calendar turned off turn it on, or there would be
+// nowhere to see them.
+{
+  const picker = new PhoneCalendarPicker()
+  await picker.load()
+  await onboarding.setAppOff('calendar', true)
+  assert.equal(await picker.save(), true)
+  assert.equal(onboarding.isAppOff('calendar'), false)
+  assert.equal(picker.turnedOnCalendar, true)
 }
 
 await close()

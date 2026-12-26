@@ -116,6 +116,12 @@ assert.equal(first('web search').tab, 'web')
 assert.equal(first('dark mode').tab, 'appearance')
 assert.equal(first('api key').tab, 'models')
 assert.equal(first('face id').tab, 'vault')
+for (const tab of ['accounts', 'keepintouch'])
+  assert.ok(
+    searchSettings('contacts').some((e) => e.tab === tab),
+    tab,
+  )
+assert.equal(first('address book').tab, 'accounts')
 assert.equal(first('im away').tab, 'notices')
 assert.equal(first('push to talk').part, 'typing')
 assert.ok(searchSettings('mcp').some((e) => e.part === 'agents'))

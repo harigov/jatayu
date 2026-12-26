@@ -71,6 +71,10 @@ export const phoneApi = {
   keyboardClear: () => invoke<void>('keyboard_clear'),
   keyboardOpenSettings: () => invoke<void>('keyboard_open_settings'),
 
+  /** This app's own page in the phone's settings, where a permission that was
+   *  refused is allowed. Only on the phone app. */
+  openAppSettings: () => invoke<void>('open_app_settings'),
+
   // ── This phone's notifications ─────────────────────────────────────
   //
   // Only on the phone app (`mobileShell`). Each answers the whole state.

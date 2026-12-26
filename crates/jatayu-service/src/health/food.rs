@@ -55,6 +55,11 @@ const MAX_ANSWER_BYTES: usize = 4 * 1024 * 1024;
 /// Central each.
 const MAX_HITS: usize = 20;
 
+/// Which of FoodData Central's foods are searched: ingredients, dishes as they
+/// are eaten (`Survey (FNDDS)`: "Pizza, cheese, from restaurant"), and packaged
+/// products.
+const SEARCHED: &str = "Foundation,SR Legacy,Survey (FNDDS),Branded";
+
 /// The longest a search is, in characters: more is not a food's name.
 const MAX_QUERY_CHARS: usize = 200;
 const MAX_NAME_CHARS: usize = 200;
@@ -147,7 +152,7 @@ pub async fn search(
         return Ok(merge(own, Vec::new()));
     }
     let key = fdc_key(&vault).await?;
-    match usda_search(&query, "Foundation,SR Legacy,Branded", MAX_HITS, &key, svc.now()).await {
+    match usda_search(&query, SEARCHED, MAX_HITS, &key, svc.now()).await {
         Ok(foods) => Ok(merge(own, foods)),
         Err(e) if !own.is_empty() => {
             tracing::warn!(code = %e.code, "health: food search: FoodData Central did not answer");
@@ -1010,7 +1015,7 @@ mod tests {
             [
                 ("query", "mac & cheese"),
                 ("pageSize", size),
-                ("dataType", "Foundation,SR Legacy,Branded"),
+                ("dataType", SEARCHED),
                 ("api_key", "DEMO_KEY"),
             ],
         )
@@ -1019,6 +1024,6 @@ mod tests {
         let pairs: Vec<(String, String)> =
             url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
         assert_eq!(pairs[0], ("query".to_string(), "mac & cheese".to_string()));
-        assert_eq!(pairs[2].1, "Foundation,SR Legacy,Branded");
+        assert_eq!(pairs[2].1, SEARCHED);
     }
 }

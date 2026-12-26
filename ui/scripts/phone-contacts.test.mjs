@@ -3,6 +3,7 @@
 // it off keeps the cards unless asked, and who is offered to be given a circle.
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { load, stubBrowser } from './harness.mjs'
 
 stubBrowser({
@@ -27,10 +28,22 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [{ PhoneContacts }, { unchosen, personLine, personMatches, circleOptions }, { api }],
+  modules: [
+    { PhoneContacts, phoneContacts },
+    { unchosen, personLine, personMatches, circleOptions },
+    { api },
+    { app },
+    { onboarding },
+  ],
   close,
 } = await load(
-  ['/src/lib/phone/phone-contacts.svelte.ts', '/src/lib/library/keepintouch.ts', '/src/lib/api.ts'],
+  [
+    '/src/lib/phone/phone-contacts.svelte.ts',
+    '/src/lib/library/keepintouch.ts',
+    '/src/lib/api.ts',
+    '/src/lib/state.svelte.ts',
+    '/src/lib/onboarding/onboarding.svelte.ts',
+  ],
   { svelte: true },
 )
 
@@ -92,6 +105,38 @@ const before = (await people()).length
   await contacts.load()
   assert.match(contacts.error, /refused/i)
   Object.assign(api, real)
+}
+
+// Asking for them turns Library on, where they go, and says so; and setup on a
+// phone has the accounts screen for them alone.
+{
+  app.status = await api.status()
+  app.setup = { done: [], skipped: [], appsOff: ['library', 'mail', 'calendar'] }
+  const step = onboarding.shown.find((s) => s.id === 'accounts')
+  assert.equal(step?.todo, 'Add your contacts')
+  await phoneContacts.load()
+  assert.equal(await phoneContacts.turnOn(), true)
+  assert.equal(onboarding.isAppOff('library'), false)
+  assert.equal(phoneContacts.turnedOnLibrary, true)
+}
+
+// A shelf made again is the one a vault is given: the same fields, in the same
+// order, as `contacts_kind` in Rust.
+{
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const rust = read('../../crates/jatayu-core/src/library.rs')
+  const body = (name) => rust.slice(rust.indexOf(`fn ${name}()`)).split('\n}\n')[0]
+  const labelsIn = (code) => [...code.matchAll(/FieldDef::new\([^,]+, "([^"]+)"/g)].map((m) => m[1])
+  const seeded = body('contacts_kind')
+    .split('\n')
+    .flatMap((line) => {
+      const helper = /^\s+(\w+_field)\(\),$/.exec(line)?.[1]
+      return labelsIn(helper ? body(helper) : line)
+    })
+  const here = read('../src/lib/phone/phone-contacts.svelte.ts')
+  const again = [...here.matchAll(/^\s+field\('\w+', '([^']+)'/gm)].map((m) => m[1])
+  assert.equal(seeded.length, 12)
+  assert.deepEqual(again, seeded)
 }
 
 // Who is offered a circle: nobody who has one, or days, or was given up on.

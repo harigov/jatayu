@@ -1404,6 +1404,20 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject())
   }
 
+  /** This app's page in the system's settings, where a permission that was
+   *  refused is allowed. */
+  @Command
+  fun openAppSettings(invoke: Invoke) {
+    try {
+      activity.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", activity.packageName, null)),
+      )
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("Could not open the phone’s settings: ${describe(e)}")
+    }
+  }
+
   @Command
   fun keyboardOpenSettings(invoke: Invoke) {
     try {

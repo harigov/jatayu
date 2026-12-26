@@ -93,6 +93,8 @@
   import MeetingOfferBanner from './components/meetings/MeetingOfferBanner.svelte'
   import PhoneNotifyOffer from './components/shell/PhoneNotifyOffer.svelte'
   import PhoneStrip from './components/player/PhoneStrip.svelte'
+  import MealHost from './components/health/MealHost.svelte'
+  import PhoneWelcome from './components/onboarding/PhoneWelcome.svelte'
   import PlayerHost from './components/player/PlayerHost.svelte'
   import SessionHost from './components/sessions/SessionHost.svelte'
   import TopBar from './components/shell/TopBar.svelte'
@@ -842,6 +844,10 @@
     <PlayerHost />
     <!-- After the player's, so its pane is the one on top. -->
     <SessionHost />
+    <!-- A meal is logged from any app, so its sheet is nobody's in particular. -->
+    <MealHost />
+    <!-- Once, on a phone that has just been joined to a vault on a computer. -->
+    <PhoneWelcome />
 
     <!-- Over everything, and outside the pane switch: the shortcut sheet is
          the window's, not any one app's. Settings used to be drawn here

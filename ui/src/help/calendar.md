@@ -16,7 +16,7 @@ Press **+** (**Add a calendar**) beside **Calendars** in the sidebar.
 
 **The calendars on your iPhone (read-only)**
 
-Do this in the Jatayu app on the iPhone. Setup offers it, and so does **Add a calendar**, under **This iPhone**. Allow it when the iPhone asks, then check the calendars you want. Jatayu shows their events but can’t change them. The iPhone sends what changed while you use the app, and at times in the background. If you said no before, allow it in the iPhone’s Settings, under **Apps**, **Jatayu**.
+Do this in the Jatayu app on the iPhone. Setup offers it, and so do **Add a calendar**, under **This iPhone**, and [Settings → Accounts](settings:accounts), under **On this phone**. Allow it when the iPhone asks, then check the calendars you want. Jatayu shows their events but can’t change them. The iPhone sends what changed while you use the app, and at times in the background. If you said no before, allow it in the iPhone’s Settings, under **Apps**, **Jatayu**.
 
 **Google, by its private address (read-only)**
 

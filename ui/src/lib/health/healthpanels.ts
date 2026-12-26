@@ -7,7 +7,7 @@
 // would need the Health store (which group a metric is in) comes in as a
 // function.
 
-import { minutesBetween } from '../time'
+import { minutesBetween, todayIso } from '../time'
 import type {
   ActivityDay,
   HealthDashboard,
@@ -93,9 +93,27 @@ export function readingLatest(
   })
 }
 
-/** Whether anything was eaten: a meal logged, or calories imported. */
+/** The day's meals that have no foods yet, so no total includes them. */
+export function uncounted(day: HealthDay | null | undefined): number {
+  // Absent from a computer on an older version.
+  return day?.nutrition.unfilled ?? 0
+}
+
+/** What is said beside a day's totals when a meal is missing from them. */
+export function uncountedLine(meals: number): string {
+  return meals === 1 ? '1 meal isn’t counted yet' : `${meals} meals aren’t counted yet`
+}
+
+/** Whether the totals have anything in them: a meal with its foods, or
+ *  calories imported. A meal still waiting for its foods adds nothing. */
 export function ateAnything(day: HealthDay | null | undefined, kcal: number): boolean {
-  return !!day && (day.nutrition.meals > 0 || kcal > 0)
+  return !!day && (day.nutrition.meals - uncounted(day) > 0 || kcal > 0)
+}
+
+/** Whether food was written down at all, counted yet or not: what makes a day
+ *  not an empty one. */
+export function hasFood(day: HealthDay | null | undefined, kcal: number): boolean {
+  return ateAnything(day, kcal) || uncounted(day) > 0
 }
 
 /** Whether the day has a glucose report worth a card. */
@@ -108,7 +126,8 @@ export function hasGlucose(day: HealthDay | null | undefined): boolean {
  * with nothing hidden, as it always has, rather than a grid of empty boxes.
  * The ones that are always something -- the strip, the body, the trends and
  * the insights (which say why they are empty) -- are shown while the day is
- * there at all.
+ * there at all. Food is there on today too, eaten or not: its card is where
+ * the first meal is logged from.
  *
  * `eatenKcal` is what the day's food adds up to (logged and imported), and
  * `groupOf` says which group a metric belongs to.
@@ -119,6 +138,7 @@ export function healthPanelHasContent(
   dashboard: HealthDashboard | null | undefined,
   eatenKcal: number,
   groupOf: (metric: Latest['metric']) => string | undefined,
+  today: string = todayIso(),
 ): boolean {
   if (!day) return false
   switch (type) {
@@ -137,7 +157,7 @@ export function healthPanelHasContent(
     case 'healthVitals':
       return readingLatest(day.latest, groupOf).length > 0
     case 'healthFood':
-      return ateAnything(day, eatenKcal)
+      return day.date === today || hasFood(day, eatenKcal)
     case 'healthGlucose':
       return hasGlucose(day)
     case 'healthTiming':

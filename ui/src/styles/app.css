@@ -1287,10 +1287,11 @@ kbd {
 .column-page {
   --page-pad: max(var(--sp-4), calc((100% - var(--page-w)) / 2));
 }
-/* Over a narrow column the title row ends where the column does, so that its
-   buttons stand over what they are for. */
-.column-page:has(.page-column.narrow) {
-  --page-end: max(var(--page-pad), calc(100% - var(--page-pad) - var(--page-narrow)));
+/* A narrow column stands in the middle like the wide one, and its title row
+   with it: `--page-pad` and `--page-side` are both worked out from `--page-w`.
+   Not on a phone, where every page is the width of the screen. */
+:root:not([data-phone]) .column-page:has(.page-column.narrow) {
+  --page-w: var(--page-narrow);
 }
 
 /* The column itself: its cards one under another. Put `page-column` beside the
@@ -1308,13 +1309,45 @@ kbd {
   flex-direction: column;
   gap: var(--sp-4);
 }
-.page-column.narrow > :not(.sr-only) {
+/* In the wide column, what is read down rather than looked across: a form opened
+   in the page, a list whose buttons must stay near their names. */
+.page-narrow {
+  max-width: var(--page-narrow);
+}
+/* A phone on its side is wider than the narrow column is meant to be. */
+[data-phone] .page-column.narrow > :not(.sr-only) {
   width: 100%;
   max-width: var(--page-narrow);
 }
 [data-phone] .page-column {
   padding-inline: var(--sp-3);
   gap: var(--sp-3);
+}
+
+/* A page of writing: `writing-page` on what holds the title row, the tools, the
+   writing and the foot, and `writing-column` on the writing, straight inside its
+   `.scroll`. The words are `--measure` wide in the middle of the pane, and all
+   four share its two edges. The room left over is padding, not margin, so that a
+   press beside the words still lands on the page. On a phone the writing is the
+   width of the screen, and its component says its own padding. */
+:root:not([data-phone]) .writing-page {
+  --page-pad: max(var(--sp-4), calc((100% - var(--measure)) / 2));
+}
+:root:not([data-phone]) .scroll:has(> .writing-column) {
+  scrollbar-gutter: stable;
+}
+:root:not([data-phone]) .writing-column {
+  --write-side: max(var(--sp-4), calc((100% + var(--scrollbar-w) - var(--measure)) / 2));
+  max-width: none;
+  padding-left: var(--write-side);
+  padding-right: calc(var(--write-side) - var(--scrollbar-w));
+}
+/* A tool's mark stands on the edge, not its button's. */
+:root:not([data-phone]) .writing-page > .bar {
+  padding-left: max(var(--sp-3), calc(var(--page-pad) - var(--sp-2)));
+}
+:root:not([data-phone]) .writing-page > :is(.status, .conflict) {
+  padding-inline: var(--page-pad);
 }
 
 .page-card {

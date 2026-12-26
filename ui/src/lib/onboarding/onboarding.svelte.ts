@@ -13,7 +13,7 @@
 // setAppOff, isAppOff, saveAnswers, answers, invited, household, devices}.
 
 import { tick } from 'svelte'
-import { api } from '../api'
+import { api, mobileShell } from '../api'
 import { agent } from '../assistant/agent.svelte'
 import { app } from '../state.svelte'
 import { errorMessage } from '../errors'
@@ -171,21 +171,30 @@ class Onboarding {
   }
 
   /** `STEPS` as this person is shown them: Accounts while Mail or the Calendar
-   *  is one of their apps, the brief once there is something to write it, and
-   *  what matters while there is somewhere to keep a goal. */
+   *  is one of their apps, or on a phone, whose contacts are offered there;
+   *  the brief once there is something to write it, and what matters while
+   *  there is somewhere to keep a goal. */
   get shown(): typeof STEPS {
     const mail = this.wantsMail
     const calendar = this.wantsCalendar
+    const contacts = this.offersContacts
     return STEPS.filter((s) => {
-      if (s.id === 'accounts') return mail || calendar
+      if (s.id === 'accounts') return mail || calendar || contacts
       if (s.id === 'morning') return agent.ready
       if (s.id === 'goals') return app.canShow('todo')
       return true
-    }).map((s) =>
-      s.id !== 'accounts' || (mail && calendar)
-        ? s
-        : { ...s, todo: mail ? 'Add your mail' : 'Add your calendar' },
-    )
+    }).map((s) => {
+      if (s.id !== 'accounts' || (mail && calendar)) return s
+      if (mail) return { ...s, todo: 'Add your mail' }
+      if (calendar) return { ...s, todo: 'Add your calendar' }
+      return { ...s, todo: 'Add your contacts', about: 'The people on this phone.', minutes: 1 }
+    })
+  }
+
+  /** The phone app has the phone's contacts to offer, on a vault that has a
+   *  Library to put them in. */
+  get offersContacts(): boolean {
+    return mobileShell && app.supportsLibrary
   }
 
   /** Mail is one of their apps, on a vault that has mail. */

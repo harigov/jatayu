@@ -714,8 +714,23 @@ export function mockSessions(cmd: string, args: Record<string, unknown>): unknow
       const next = wire(args.session as SavedSession)
       next.name = next.name.trim()
       if (!next.name) throw new VaultError('invalid', 'a saved session needs a name')
-      next.steps = next.steps.filter((s) => s.what.trim() || s.rest)
-      if (next.steps.length === 0) throw new VaultError('invalid', 'a session needs a step')
+      // Trimmed as the vault trims (`check_steps`), so that a screen that takes
+      // its own save back is seen here too.
+      next.steps = next.steps
+        .map((s) => {
+          const rest = !!s.rest && !!s.seconds
+          return {
+            ...s,
+            what: s.what.trim() || (rest ? 'Rest' : ''),
+            how: s.how?.trim() || undefined,
+            rest: rest || undefined,
+            ask: rest ? undefined : s.ask,
+          }
+        })
+        .filter((s) => s.what)
+      if (!next.steps.some((s) => !s.rest)) {
+        throw new VaultError('invalid', 'a session needs a step')
+      }
       next.updatedAt = new Date().toISOString()
       const at = db().saved.findIndex((s) => s.id === next.id)
       if (at >= 0) db().saved[at] = next

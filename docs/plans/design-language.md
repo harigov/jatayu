@@ -139,8 +139,9 @@ window 900 pixels wide as well as in a large one.
 
 ### Edges
 
-A page has two edges, and everything on it stands on them: the title, what is
-under it, and the last button of the row.
+A page stands in the middle of its pane, whatever its width, and everything on
+it stands on the same two edges: the title and the last button of its row, what
+is under them, and the foot.
 
 - **One column.** A page of cards, or a list with nothing beside it, is
   `--page-w` (76rem) wide: on a laptop that is the pane less its margins, and on
@@ -148,11 +149,19 @@ under it, and the last button of the row.
   element that holds them all is a `column-page`, and the content in it a
   `page-column` (`app.css`). No component says a width of its own.
 - **One narrower one**, `narrow` (46rem), for settings, forms and lists of names
-  and values. It starts on the same left edge, never in the middle: a title
-  must not jump on the way from Home to Settings. The buttons of its title row
-  end where it does (`--page-end`).
+  and values, in the middle too. The title row follows it, because
+  `column-page` takes the narrow width when its column does.
+- **Within one app a title does not move from tab to tab**, so the tabs share a
+  width. In the wide column a form opened in the page stops at `--page-narrow`,
+  and a row keeps its buttons near its name: give the middle to facts, in
+  columns, or bound the row.
+- **Writing** (a journal entry, a note) is a column of `--measure` in the middle
+  of what is left of its pane once a side column is open: a `writing-column` in a
+  `writing-page` (`app.css`). The row over it, the formatting bar and the word
+  count stand on the same edges.
 - **A page that fills its pane** -- a calendar, a wall of covers, a list beside
   what is open -- takes neither, and starts 16 pixels in, under its title.
+- **A phone** has none of this: every page is the width of the screen.
 - **Row text stands under its heading.** A row's padding hangs outside the text's
   edge (`.hung-rows`), and never past the page's margin: a page does not scroll
   sideways.

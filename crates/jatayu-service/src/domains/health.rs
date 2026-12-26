@@ -68,7 +68,7 @@ use crate::ctx::{Caller, Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Kind, Op};
 use crate::health::connectors;
-use crate::health::{body, brief, extract, food, import, label, photo};
+use crate::health::{body, brief, extract, food, import, label, meal};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::error::Error;
@@ -83,11 +83,11 @@ use jatayu_core::health::{
     DueDose, ExerciseSession, Food, FoodHit, GlucoseReport, HealthBatch, HealthConnect,
     HealthDashboard, HealthDay, HealthDocument, HealthEntry, HealthIngestReport, HealthKeys,
     HealthKeysInfo, HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest,
-    MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication,
-    Metric, MindSummary, NutritionDay, OwnExercise, Readiness, RuleAlert, SamplePoint, SeriesQuery,
-    SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice, TemplateInfo,
-    TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout, WorkoutDetail,
-    WorkoutZones,
+    MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading, Meal, MealEstimate, MealItem, MealResponse,
+    Medication, Metric, MindSummary, NutritionDay, OwnExercise, Readiness, RuleAlert, SamplePoint,
+    SeriesQuery, SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice,
+    TemplateInfo, TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout,
+    WorkoutDetail, WorkoutZones,
 };
 use jatayu_core::id::{
     AllergyId, BodyCheckinId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
@@ -591,6 +591,23 @@ pub struct Meditation {
     pub minutes: f64,
     #[serde(default)]
     pub at: Option<Timestamp>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EstimateMeal {
+    /// What was eaten, in the person's words.
+    #[serde(default)]
+    pub words: String,
+    /// A photo of it, in the files catalog.
+    #[serde(default)]
+    pub photo: Option<FileId>,
+    /// What they say is wrong with `items`.
+    #[serde(default)]
+    pub change: String,
+    /// The list as it stands, when there is one.
+    #[serde(default)]
+    pub items: Vec<MealItem>,
 }
 
 #[derive(Deserialize)]
@@ -1839,15 +1856,28 @@ async fn delete_meal(svc: Arc<Service>, _ctx: Ctx, args: Ref<MealId>) -> Command
     svc.on_vault(move |vault| vault.delete_meal(args.id)).await
 }
 
-/// The foods and portions a picture of a plate shows, as the medium model
-/// guesses them -- every item marked `estimated`.
+/// A meal worked out from words, a photo or both, and again from what was said
+/// to be wrong with it. Every item is marked `estimated`; nothing is saved.
+async fn estimate_meal(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: EstimateMeal,
+) -> CommandResult<MealEstimate> {
+    let vault = svc.require_unlocked()?;
+    let EstimateMeal { words, photo, change, items } = args;
+    meal::estimate(vault, meal::Ask { words, photo, change, items }).await
+}
+
+/// The foods of a photographed plate, as an app from before `estimate_meal`
+/// asks for them.
 async fn estimate_meal_photo(
     svc: Arc<Service>,
     _ctx: Ctx,
     args: Photo,
 ) -> CommandResult<Vec<MealItem>> {
     let vault = svc.require_unlocked()?;
-    photo::estimate(&svc, vault, args.photo).await
+    let ask = meal::Ask { photo: Some(args.photo), ..meal::Ask::default() };
+    Ok(meal::estimate(vault, ask).await?.items.into_iter().map(|g| g.item).collect())
 }
 
 /// The supplement's name, brand, serving and what one serving holds, read
@@ -1858,7 +1888,7 @@ async fn read_supplement_label(
     args: Photo,
 ) -> CommandResult<SupplementLabel> {
     let vault = svc.require_unlocked()?;
-    label::read(&svc, vault, args.photo).await
+    label::read(vault, args.photo).await
 }
 
 async fn meal_response(
@@ -2737,6 +2767,13 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: Ref<MealId>, returns: "void",
         signature: &[("id", "MealId", true)],
         run: delete_meal,
+    },
+    command! {
+        name: "estimate_meal", scope: Health, effect: Read,
+        args: EstimateMeal, returns: "MealEstimate",
+        signature: &[("words", "string", false), ("photo", "FileId | null", false),
+            ("change", "string", false), ("items", "MealItem[]", false)],
+        run: estimate_meal,
     },
     command! {
         name: "estimate_meal_photo", scope: Health, effect: Read,

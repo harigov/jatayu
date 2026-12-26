@@ -239,7 +239,7 @@ export const APPS: Record<Section, AppModule> = {
     symbol: 'compass',
     supported: (app) => app.supportsOverview,
     accent: () => CONSTANT_ACCENT,
-    create: (d) => (d.overview.wantsLog = true),
+    create: (d) => (d.overview.wantsLog = 'ask'),
     onScreen: (d) => d.overview.showing,
     search: () => null,
   },

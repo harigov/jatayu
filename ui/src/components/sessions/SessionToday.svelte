@@ -3,7 +3,7 @@
   // once. What is saved stays as it is.
 
   import { act } from '../../lib/sessions/sitting'
-  import { easedWords } from '../../lib/sessions/sessions'
+  import { easedWords, type TodayDraft, type TodayPreset } from '../../lib/sessions/sessions'
   import { sessions } from '../../lib/sessions/sessions.svelte'
   import { health } from '../../lib/health/health.svelte'
   import type { Sitting, TodayChange, TodayExercise } from '../../lib/types'
@@ -28,8 +28,6 @@
     oncancel: () => void
     onclose: () => void
   } = $props()
-
-  type Preset = 'planned' | 'lighter' | 'fewer' | 'short'
 
   /** The exercises as they are now, with what their sets still to come ask. */
   function exercisesOf(s: Sitting): TodayExercise[] {
@@ -59,15 +57,27 @@
     return items
   }
 
-  // Read once: the list being changed stays put while the clock runs on.
+  function fresh(): TodayDraft {
+    const s = $state.snapshot(sitting)
+    return {
+      sitting: s.id,
+      preset: s.exercises?.some((e) => e.eased) ? null : 'planned',
+      exercises: exercisesOf(s),
+      items: itemsOf(s),
+      adding: '',
+      feel: '',
+      said: '',
+    }
+  }
+
+  // Read once: the list being changed stays put while the clock runs on. The
+  // store keeps it, for when the pane turns into the column in Tasks.
   // svelte-ignore state_referenced_locally
-  let exercises = $state(exercisesOf($state.snapshot(sitting)))
-  // svelte-ignore state_referenced_locally
-  let items = $state(itemsOf($state.snapshot(sitting)))
+  const started = sessions.draft?.sitting !== sitting.id
+  if (started) sessions.draft = fresh()
+  const draft = sessions.draft!
   // svelte-ignore state_referenced_locally
   const workout = !!sitting.exercises?.length
-  // svelte-ignore state_referenced_locally
-  let preset = $state<Preset | null>(sitting.exercises?.some((e) => e.eased) ? null : 'planned')
 
   const presets = workout
     ? [
@@ -89,10 +99,10 @@
     return less === undefined ? kg : health.weightKg(less)
   }
 
-  function choose(to: Preset) {
-    preset = to
+  function choose(to: TodayPreset) {
+    draft.preset = to
     if (workout) {
-      exercises = exercisesOf($state.snapshot(sitting)).map((now) => {
+      draft.exercises = exercisesOf($state.snapshot(sitting)).map((now) => {
         const plan = sitting.exercises?.find((e) => e.id === now.id)?.planned
         if (!plan) return now
         const { sets, ...amount } = plan
@@ -104,22 +114,22 @@
       })
       return
     }
-    items = itemsOf($state.snapshot(sitting))
+    draft.items = itemsOf($state.snapshot(sitting))
     if (to !== 'short') return
     const half = (s: TodayItem['step']) =>
       s.seconds ? { ...s, seconds: Math.max(Math.round(s.seconds / 2), 1) } : s
-    items = items.map((i) => ({ step: half(i.step), rest: i.rest && half(i.rest) }))
+    draft.items = draft.items.map((i) => ({ step: half(i.step), rest: i.rest && half(i.rest) }))
   }
 
   // svelte-ignore state_referenced_locally
-  if (intent?.type === 'short') choose(workout ? 'fewer' : 'short')
+  if (started && intent?.type === 'short') choose(workout ? 'fewer' : 'short')
 
   const change = $derived<TodayChange>(
     workout
-      ? { exercises }
-      : { steps: items.flatMap((i) => (i.rest ? [i.step, i.rest] : [i.step])) },
+      ? { exercises: draft.exercises }
+      : { steps: draft.items.flatMap((i) => (i.rest ? [i.step, i.rest] : [i.step])) },
   )
-  const empty = $derived(workout ? !exercises.length : !items.length)
+  const empty = $derived(workout ? !draft.exercises.length : !draft.items.length)
 
   /** What using it would mean for next time, in the words the pane says. */
   const note = $derived.by(() => {
@@ -135,20 +145,19 @@
     return `A lighter day never counts as a miss. ${next}`
   })
 
-  let feel = $state('')
   let asking = $state(false)
-  let said = $state('')
 
   async function suggest() {
-    if (!feel.trim() || asking) return
+    const feel = draft.feel.trim()
+    if (!feel || asking) return
     asking = true
-    const got = await sessions.suggest(feel.trim(), sitting.id)
+    const got = await sessions.suggest(feel, sitting.id)
     asking = false
     if (!got) return
-    said = got.words
-    preset = null
-    if (got.change.exercises) exercises = got.change.exercises
-    if (got.change.steps) items = got.change.steps.map((step) => ({ step }))
+    draft.said = got.words
+    draft.preset = null
+    if (got.change.exercises) draft.exercises = got.change.exercises
+    if (got.change.steps) draft.items = got.change.steps.map((step) => ({ step }))
   }
 </script>
 
@@ -161,15 +170,25 @@
 
 <div class="body scroll">
   <Segmented
-    value={preset}
+    value={draft.preset}
     options={presets}
-    onchange={(p: Preset | null) => p && choose(p)}
+    onchange={(p: TodayPreset | null) => p && choose(p)}
     label="Today"
   />
   {#if workout}
-    <TodayExercises {sitting} bind:exercises {intent} onedit={() => (preset = null)} />
+    <TodayExercises
+      {sitting}
+      bind:exercises={draft.exercises}
+      {intent}
+      onedit={() => (draft.preset = null)}
+    />
   {:else}
-    <TodaySteps bind:items {intent} onedit={() => (preset = null)} />
+    <TodaySteps
+      bind:items={draft.items}
+      bind:what={draft.adding}
+      {intent}
+      onedit={() => (draft.preset = null)}
+    />
   {/if}
   <form
     class="feel"
@@ -180,13 +199,13 @@
   >
     <Icon name="sparkle" size={16} />
     <input
-      bind:value={feel}
+      bind:value={draft.feel}
       disabled={asking}
       placeholder="Or say how you feel: “slept badly, knees sore”"
       aria-label="Say how you feel"
     />
   </form>
-  {#if said}<p class="said" role="status">{said}</p>{/if}
+  {#if draft.said}<p class="said" role="status">{draft.said}</p>{/if}
 </div>
 
 <footer>
