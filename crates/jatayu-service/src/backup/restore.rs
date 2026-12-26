@@ -141,7 +141,8 @@ pub struct RestoreReport {
     #[serde(default)]
     pub skipped: Vec<RestoredProblem>,
     /// Files put back under another name, this computer not taking the one
-    /// they had, or there under it already. Their records follow when the vault is first unlocked.
+    /// they had, or there under it already. Their records follow when the
+    /// vault is first unlocked.
     #[serde(default)]
     pub renamed: Vec<RenamedFile>,
 }

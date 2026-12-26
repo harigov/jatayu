@@ -48,7 +48,7 @@
 pub mod channels;
 pub mod relay;
 pub mod run;
-mod sending;
+pub(crate) mod sending;
 pub mod sink;
 pub mod situation;
 pub mod tools;

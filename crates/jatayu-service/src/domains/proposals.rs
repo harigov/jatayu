@@ -323,7 +323,7 @@ async fn decline_proposal(svc: Arc<Service>, _ctx: Ctx, args: Decline) -> Comman
     let declined =
         svc.on_vault(move |vault| vault.decline_proposal(args.id, args.reason, now)).await?;
     if let Payload::SendMail { draft_id, .. } = &declined.payload {
-        svc.settle_send_ask(*draft_id, NoticeState::Withdrawn);
+        crate::notices::sending::settle_send_ask(&svc, *draft_id, NoticeState::Withdrawn);
     }
     Ok(declined)
 }

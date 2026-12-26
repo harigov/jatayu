@@ -33,36 +33,34 @@ fn words(draft: &Draft) -> String {
     )
 }
 
-impl Service {
-    /// Ask about sending `draft`. Asked again with nothing new to say, the
-    /// open notice stands and nobody is told twice.
-    pub(crate) fn ask_about_send(&self, draft: &Draft) {
-        let key = key(draft.id);
-        let now = self.now();
-        let mut notice = Notice::new(
-            "questions",
-            "Another tool wants to send mail",
-            words(draft),
-            Urgency::High,
-            now,
-        )
-        .with_key(key.clone())
-        .with_domain(Some("mail"));
-        // As long as the suggestion it asks about.
-        notice.expires_at = Some(now + SignedDuration::from_hours(24 * PROPOSAL_DAYS));
-        let asked = self.notices_now().iter().any(|open| {
-            open.state == NoticeState::Open
-                && open.key.as_deref() == Some(key.as_str())
-                && open.text == notice.text
-        });
-        if !asked {
-            self.notice(notice);
-        }
+/// Ask about sending `draft`. Asked again with nothing new to say, the
+/// open notice stands and nobody is told twice.
+pub(crate) fn ask_about_send(svc: &Service, draft: &Draft) {
+    let key = key(draft.id);
+    let now = svc.now();
+    let mut notice = Notice::new(
+        "questions",
+        "Another tool wants to send mail",
+        words(draft),
+        Urgency::High,
+        now,
+    )
+    .with_key(key.clone())
+    .with_domain(Some("mail"));
+    // As long as the suggestion it asks about.
+    notice.expires_at = Some(now + SignedDuration::from_hours(24 * PROPOSAL_DAYS));
+    let asked = svc.notices_now().iter().any(|open| {
+        open.state == NoticeState::Open
+            && open.key.as_deref() == Some(key.as_str())
+            && open.text == notice.text
+    });
+    if !asked {
+        svc.notice(notice);
     }
+}
 
-    /// The send of `draft` is decided, one way or the other: what asked about
-    /// it is over.
-    pub(crate) fn settle_send_ask(&self, draft: DraftId, state: NoticeState) {
-        self.settle_notice(&key(draft), state, "");
-    }
+/// The send of `draft` is decided, one way or the other: what asked about
+/// it is over.
+pub(crate) fn settle_send_ask(svc: &Service, draft: DraftId, state: NoticeState) {
+    svc.settle_notice(&key(draft), state, "");
 }

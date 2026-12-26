@@ -882,7 +882,7 @@ async fn discard_draft(svc: Arc<Service>, _ctx: Ctx, args: DraftRef) -> CommandR
         Err(e) => Err(e.into()),
     })
     .await?;
-    svc.settle_send_ask(args.id, NoticeState::Withdrawn);
+    crate::notices::sending::settle_send_ask(&svc, args.id, NoticeState::Withdrawn);
     if let Some(op) = op {
         svc.notify_outbox(op.account_id);
     }
@@ -1140,7 +1140,7 @@ pub(crate) async fn queue_send(
         Ok(vault.queue_draft_send(id, not_before, origin)?)
     })
     .await?;
-    svc.settle_send_ask(id, NoticeState::Resolved);
+    crate::notices::sending::settle_send_ask(&svc, id, NoticeState::Resolved);
     svc.notify_mail_write(op.account_id);
     Ok(draft)
 }

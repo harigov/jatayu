@@ -449,7 +449,7 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
             let id: Option<jatayu_core::id::DraftId> =
                 args.arguments["draft_id"].as_str().and_then(|id| id.trim().parse().ok());
             if let Some(draft) = id.and_then(|id| vault.draft(id).ok()) {
-                svc.ask_about_send(&draft);
+                crate::notices::sending::ask_about_send(&svc, &draft);
             }
         }
         // See `change_of_direct_call`'s own doc: this is `run_tool`'s

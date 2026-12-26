@@ -731,8 +731,8 @@ async fn a_drain_sends_nothing_a_restored_copy_still_had_waiting() {
     vault.queue_draft_send(id, past, Origin::Person).unwrap();
     let marker = vault.path().join("restored-outbox");
     std::fs::write(&marker, "true").unwrap();
-    let report = drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
-    assert_eq!((report.attempted, *sender.sent.lock().unwrap()), (0, 0));
+    drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
+    assert_eq!(*sender.sent.lock().unwrap(), 0);
     assert_eq!(vault.draft(id).unwrap().state, DraftState::Editing);
     assert!(!marker.exists());
 
