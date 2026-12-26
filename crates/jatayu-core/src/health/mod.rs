@@ -2344,6 +2344,9 @@ pub struct MealEstimate {
     pub by: String,
     #[serde(default)]
     pub items: Vec<MealGuess>,
+    /// The photo couldn't be looked at, so this is from the words alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unseen: bool,
 }
 
 /// One food of a [`MealEstimate`], and what else it could be.

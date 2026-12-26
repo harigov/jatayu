@@ -768,8 +768,8 @@ export const ACTIONS: Row[] = [
     keywords: ['session', 'workout', 'focus', 'checklist', 'timer', 'start'],
     icon: 'list',
     whileTyping: true,
-    // With Tasks put away there is no page of them, only the one under way.
-    when: () => anywhere() && (app.canShow('todo') || sessions.front !== null),
+    // With Tasks put away they are listed in the pane.
+    when: () => anywhere(),
     run: () => void openSessions(),
   },
   {

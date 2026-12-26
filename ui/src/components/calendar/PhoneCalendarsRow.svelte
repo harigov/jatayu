@@ -24,7 +24,7 @@
 
   const said = $derived(
     picker.chosen > 0
-      ? `${plural(picker.chosen, 'calendar')} added.`
+      ? `${plural(picker.chosen, 'calendar')} added.${picker.turnedOnCalendar ? ' Calendar is now on.' : ''}`
       : 'Jatayu shows their events and never changes them.',
   )
 

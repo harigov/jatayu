@@ -8,6 +8,7 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import { lookOf } from '../../lib/sessions/sessions'
   import { sessions } from '../../lib/sessions/sessions.svelte'
+  import { app } from '../../lib/state.svelte'
   import { daysApart, isoDate, todayIso } from '../../lib/time'
   import type { SavedStep, SessionLook } from '../../lib/types'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
@@ -19,12 +20,26 @@
   import SessionHead from './SessionHead.svelte'
   import { durationWords } from './unit'
 
-  let { onclose }: { onclose: () => void } = $props()
+  let {
+    onback,
+    onclose,
+  }: {
+    /** To the list, where it is in the pane. */
+    onback?: () => void
+    onclose: () => void
+  } = $props()
+
+  /** A line at the top with the way out, or back to the list. */
+  const headed = $derived(phone.on || !!onback)
 
   const LOOKS: SessionLook[] = ['windDown', 'focus', 'review', 'checklist', 'other']
   const MOST_ROUNDS = 20
 
   const saved = $derived(sessions.editing)
+  /** It is under way itself: there is nothing to start, or to change for today. */
+  const going = $derived(
+    sessions.open.find((s) => s.from.type === 'saved' && s.from.id === saved?.id)?.id,
+  )
   const looks = $derived(saved && !LOOKS.includes(saved.look) ? [...LOOKS, saved.look] : LOOKS)
   const rounds = $derived(
     Array.from({ length: Math.max(MOST_ROUNDS, saved?.rounds ?? 1) }, (_, i) => i + 1),
@@ -209,8 +224,10 @@
     if (!one) return []
     const items: MenuItem[] = []
     if (sessions.startable) {
-      items.push({ label: 'Change today…', icon: 'hourglass', run: () => void sessions.adjust() })
-      if (sessions.stored) {
+      if (!going) {
+        items.push({ label: 'Change today…', icon: 'hourglass', run: () => void sessions.adjust() })
+      }
+      if (sessions.stored && app.canShow('todo')) {
         items.push({
           label: 'Add to tasks',
           icon: 'plus',
@@ -226,17 +243,19 @@
         run: () => void sessions.remove(one.id),
       })
     } else if (!sessions.startable) {
-      items.push({ label: 'Discard', icon: 'trash', danger: true, run: onclose })
+      items.push({ label: 'Discard', icon: 'trash', danger: true, run: onback ?? onclose })
     }
     return items
   }
 
   const spec = $derived<ActionPaneSpec>({
-    // A phone's way out is in the line at the top.
-    back: phone.on ? undefined : { label: 'Close', run: onclose },
-    main: sessions.startable
-      ? { id: 'start', label: 'Start', icon: 'play', disabled: starting, run: () => void start() }
-      : null,
+    // Otherwise the way out is in the line at the top.
+    back: headed ? undefined : { label: 'Close', run: onclose },
+    main: going
+      ? { id: 'start', label: 'Go on', icon: 'play', run: () => sessions.bring(going) }
+      : sessions.startable
+        ? { id: 'start', label: 'Start', icon: 'play', disabled: starting, run: () => void start() }
+        : null,
     actions: [],
     more,
   })
@@ -244,11 +263,10 @@
 
 {#if saved}
   <div class="saved" role="presentation" bind:this={root} {onkeydown}>
+    {#if headed}
+      <SessionHead title={sessions.stored ? 'Session' : 'New session'} {onback} {onclose} />
+    {/if}
     <DetailShell {spec} label="Actions for this session">
-      {#if phone.on}
-        <SessionHead title={sessions.stored ? 'Session' : 'New session'} {onclose} />
-      {/if}
-
       <div class="scroll body">
         <input
           class="title"
@@ -362,7 +380,7 @@
                       type="number"
                       min="0"
                       step="0.5"
-                      value={step.seconds ? step.seconds / 60 : ''}
+                      value={step.seconds ? Math.round((step.seconds / 60) * 100) / 100 : ''}
                       oninput={(e) => minutes(at, e.currentTarget.value)}
                     />
                   </label>
@@ -424,7 +442,7 @@
         <button type="button" class="add" data-add onclick={addAtEnd}>
           <Icon name="plus" size={14} />Add a step
         </button>
-        {#if sessions.startable}
+        {#if sessions.startable && !going}
           <p class="note">Changes here are for every time. For today only, use Change today…</p>
         {/if}
       </div>

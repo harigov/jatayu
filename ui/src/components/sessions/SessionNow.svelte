@@ -30,11 +30,14 @@
     sitting,
     onchange,
     onfinish,
+    onback,
     onclose,
   }: {
     sitting: Sitting
     onchange: (intent: Intent) => void
     onfinish: () => void
+    /** To the list, where it is in the pane. */
+    onback?: () => void
     onclose: () => void
   } = $props()
 
@@ -116,7 +119,7 @@
   }
 </script>
 
-<SessionHead title={sitting.name} {sub} away {onclose}>
+<SessionHead title={sitting.name} {sub} {onback} away {onclose}>
   <IconButton icon="more" label="More" menu data-menu-trigger onclick={more} />
 </SessionHead>
 

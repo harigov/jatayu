@@ -4,16 +4,15 @@
   // Before anything is typed it offers what is usual at this time of day; while
   // typing, their own meals and foods come first, then asking Jatayu, then the
   // food tables. Enter takes the lit row, and rows that arrive late go at the
-  // end, so none moves from under an Enter. Brought back over the list
+  // end, so none moves from under an Enter. With a photo, Enter estimates it
+  // unless a row was chosen with the arrows. Brought back over the list
   // (`draft.adding`), it adds to the list instead.
 
-  import { providersLabel, staysHere } from '../../lib/accounts/accounts'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { health } from '../../lib/health/health.svelte'
   import { sumNutrients } from '../../lib/health/health'
   import type { MealDraft } from '../../lib/health/meal-draft.svelte'
   import { ownMatches, usualFoods, usualMeals } from '../../lib/health/meals'
-  import { models } from '../../lib/models/models.svelte'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import type { Food, FoodHit, Meal } from '../../lib/types'
   import { focusOnMount } from '../../lib/ui/focus'
@@ -46,14 +45,26 @@
   const text = $derived(draft.adding ? extra : draft.words)
   const typed = $derived(text.trim())
   const looking = $derived(draft.stage === 'looking')
-  /** A picture is enough, so nothing is offered beside it. */
+  /** A picture is enough to estimate from. Foods are still found beside it, for
+   *  somebody with nobody to ask. */
   const pictured = $derived(!draft.adding && !!draft.picture)
+  /** Enter estimates the photo, so no row is lit until the arrows choose one. */
+  const estimates = $derived(pictured && draft.canEstimate)
 
   // ── what is offered ──────────────────────────────────────────────────
 
-  const meals = $derived(usualMeals(health.recentMeals, draft.slot, Infinity))
-  // One press writes a new meal over this one, so only a new one is offered them.
-  const usual = $derived(draft.adding || draft.stored ? [] : meals.slice(0, 5))
+  // Logging one again writes a new meal over this one, so only a new one with no
+  // photo to lose is offered that. Added to a list, any but this one will do.
+  const meals = $derived(
+    draft.adding || (!draft.stored && !pictured)
+      ? usualMeals(
+          health.recentMeals.filter((m) => m.id !== draft.base.id),
+          draft.slot,
+          Infinity,
+        )
+      : [],
+  )
+  const usual = $derived(meals.slice(0, 5))
   const foods = $derived(usualFoods(health.foods))
 
   type Row =
@@ -67,29 +78,32 @@
   let ticket = 0
 
   const rows = $derived.by((): Row[] => {
-    if (!typed || pictured || looking) return []
-    const mine = draft.adding || draft.stored ? [] : ownMatches(meals, typed, 3)
+    if (!typed || looking) return []
+    const mine = ownMatches(meals, typed, 3)
     const own = ownMatches(health.foods, typed)
     const shown = new Set(own.map((f) => f.id))
     const out: Row[] = [
       ...mine.map((meal): Row => ({ kind: 'meal', key: `m${meal.id}`, meal })),
       ...own.map((food): Row => ({ kind: 'food', key: `f${food.id}`, food })),
     ]
-    // Without AI there is nothing to add the words to a list with.
-    if (draft.canEstimate || !draft.adding) out.push({ kind: 'say', key: 'say' })
+    // Without AI there is nothing to add the words to a list with, and beside a
+    // photo "Estimate the foods" is this row.
+    if (!pictured && (draft.canEstimate || !draft.adding)) out.push({ kind: 'say', key: 'say' })
     hits.forEach((hit, i) => {
       if (!shown.has(hit.food.id)) out.push({ kind: 'hit', key: `h${i}${hit.food.id}`, hit })
     })
     return out
   })
 
-  /** The row Enter takes. */
-  let at = $state(0)
+  /** The row the arrows chose, if they have. */
+  let chosen = $state<number | null>(null)
+  /** The row Enter takes, or -1 where it estimates instead. */
+  const at = $derived(chosen ?? (estimates ? -1 : 0))
 
   // Debounced: a search goes out when the person pauses, and only the last
   // one to be asked is allowed to land.
   $effect(() => {
-    const q = pictured || looking ? '' : typed
+    const q = looking ? '' : typed
     hits = []
     searching = q.length >= 2
     if (q.length < 2) return
@@ -108,7 +122,7 @@
   })
 
   function write(value: string) {
-    at = 0
+    chosen = null
     draft.problem = ''
     if (draft.adding) extra = value
     else draft.words = value
@@ -145,8 +159,13 @@
     draft.addFood(food)
   }
 
+  /** A meal had before: logged as it was, or its foods added to the list. */
   async function again(meal: Meal) {
-    if (await draft.logAgain(meal)) onlogged()
+    if (draft.adding) {
+      form = null
+      extra = ''
+      draft.addMeal(meal)
+    } else if (await draft.logAgain(meal)) onlogged()
   }
 
   function say() {
@@ -171,30 +190,24 @@
     if (e.isComposing || looking || draft.revising) return
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
-      const row = rows[at] ?? rows[0]
+      const row = rows[at] ?? (estimates ? undefined : rows[0])
       if (row) take(row)
-      else if (pictured) {
-        if (draft.canEstimate) void draft.look()
-        else onsave()
-      }
+      else if (estimates) void draft.look()
+      else if (pictured) onsave()
     } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length > 0) {
       e.preventDefault()
       const by = e.key === 'ArrowDown' ? 1 : -1
-      at = (at + by + rows.length) % rows.length
-      document.getElementById(`${uid}-${at}`)?.scrollIntoView({ block: 'nearest' })
+      const from = at < 0 && by < 0 ? 0 : at
+      chosen = (from + by + rows.length) % rows.length
+      document.getElementById(`${uid}-${chosen}`)?.scrollIntoView({ block: 'nearest' })
     }
   }
 
   // ── a photo, a barcode, a food of one's own ──────────────────────────
 
-  let camera = $state<HTMLInputElement | null>(null)
-  let library = $state<HTMLInputElement | null>(null)
-
-  function chosen(e: Event & { currentTarget: HTMLInputElement }) {
-    const file = e.currentTarget.files?.[0]
-    e.currentTarget.value = ''
-    if (file) void draft.show(file)
-  }
+  // Typed by what is called on it: `ReturnType<typeof Component>` reads as
+  // `any` to the linter.
+  let photos = $state<{ pick: (from: 'camera' | 'library') => void }>()
 
   let form = $state<'barcode' | 'make' | null>(null)
 
@@ -205,11 +218,6 @@
 
   // ── where it goes ────────────────────────────────────────────────────
 
-  const sends = $derived(
-    staysHere(models.settings)
-      ? 'Stays on this computer.'
-      : `Jatayu sends this to ${providersLabel(models.settings)}.`,
-  )
   const unset = $derived(agent.supported && !!agent.settings && !draft.canEstimate)
 
   function setUp() {
@@ -236,10 +244,10 @@
 <div class="ask">
   {#if !draft.adding && phone.on && !looking}
     <div class="photos">
-      <button type="button" class="btn btn-outline" onclick={() => camera?.click()}>
+      <button type="button" class="btn btn-outline" onclick={() => photos?.pick('camera')}>
         <Icon name="scan" size={15} /> Take a photo
       </button>
-      <button type="button" class="btn btn-outline" onclick={() => library?.click()}>
+      <button type="button" class="btn btn-outline" onclick={() => photos?.pick('library')}>
         <Icon name="image" size={15} /> Choose a photo
       </button>
     </div>
@@ -255,7 +263,7 @@
     value={text}
     readonly={looking}
     aria-controls={rows.length > 0 ? `${uid}-rows` : undefined}
-    aria-activedescendant={rows.length > 0 ? `${uid}-${at}` : undefined}
+    aria-activedescendant={rows.length > 0 && at >= 0 ? `${uid}-${at}` : undefined}
     autocomplete="off"
     oninput={(e) => write(e.currentTarget.value)}
     {onkeydown}
@@ -265,20 +273,16 @@
   {#if draft.problem}<p class="error" role="alert">{draft.problem}</p>{/if}
 
   {#if !draft.adding}
-    <input class="hidden" type="file" accept="image/*" bind:this={library} onchange={chosen} />
-    <input
-      class="hidden"
-      type="file"
-      accept="image/*"
-      capture="environment"
-      bind:this={camera}
-      onchange={chosen}
-    />
-    <MealPicture {draft} fixed={looking} />
+    <MealPicture bind:this={photos} {draft} fixed={looking} />
     {#if !phone.on && !looking}
       <div class="attach">
-        <button type="button" class="btn btn-outline btn-sm" onclick={() => library?.click()}>
-          <Icon name="image" size={14} /> Add a photo
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          onclick={() => photos?.pick('library')}
+        >
+          <Icon name="image" size={14} />
+          {pictured ? 'Choose another photo' : 'Add a photo'}
         </button>
         <span class="quiet">You can also paste or drop a picture.</span>
       </div>
@@ -289,91 +293,98 @@
     <Loading label={draft.picture ? 'Looking at your meal…' : 'Estimating…'} />
   {:else if draft.revising}
     <Loading label="Estimating…" />
-  {:else if pictured}
-    {#if draft.canEstimate}
-      <button type="button" class="btn btn-outline estimate" onclick={() => void draft.look()}>
+  {:else}
+    {#if estimates}
+      <button type="button" class="btn btn-primary estimate" onclick={() => void draft.look()}>
         Estimate the foods
       </button>
     {/if}
-  {:else if typed}
-    <div id="{uid}-rows" class="rows" role="listbox" aria-label="What to add">
-      {#each rows as row, i (row.key)}
-        <button
-          type="button"
-          id="{uid}-{i}"
-          class={['row', { on: i === at }]}
-          role="option"
-          aria-selected={i === at}
-          tabindex="-1"
-          disabled={picking || draft.saving}
-          onmousedown={(e) => e.preventDefault()}
-          onclick={() => take(row)}
-        >
-          {#if row.kind === 'meal'}
-            <span class="name">{row.meal.name}</span>
-            <span class="sub">Log again, {energy(row.meal)}</span>
-          {:else if row.kind === 'food'}
-            <span class="name">{row.food.name}</span>
-            <span class="sub">{portion(row.food)}</span>
-          {:else if row.kind === 'hit'}
-            <span class="name">
-              {row.hit.food.name}{row.hit.food.brand ? ` (${row.hit.food.brand})` : ''}
-            </span>
-            <span class="sub">
-              {ORIGINS[row.hit.origin] ?? row.hit.origin} · Per 100 g: {health.display(
-                'dietary_energy',
-                row.hit.food.per100g.kcal,
-              )}
-            </span>
-          {:else if draft.canEstimate}
-            <span class="name">Add “{typed}”</span>
-            <span class="sub">Jatayu estimates the foods and calories</span>
-          {:else}
-            <span class="name">Save “{typed}”</span>
-            <span class="sub">Add the foods and calories later</span>
-          {/if}
-        </button>
-      {/each}
-    </div>
-    {#if searching}<Loading label="Searching foods…" />{/if}
-  {:else if usual.length > 0 || foods.length > 0}
-    <h3 class="eyebrow">Usual and recent</h3>
-    <ul class="rows">
-      {#each usual as meal (meal.id)}
-        <li>
+    {#if typed}
+      <div id="{uid}-rows" class="rows" role="listbox" aria-label="What to add">
+        {#each rows as row, i (row.key)}
           <button
             type="button"
-            class="row"
-            aria-label="Log {meal.name} again"
-            disabled={draft.saving}
-            onclick={() => void again(meal)}
+            id="{uid}-{i}"
+            class={['row', { on: i === at }]}
+            role="option"
+            aria-selected={i === at}
+            tabindex="-1"
+            disabled={picking || draft.saving}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => take(row)}
           >
-            <span class="name">{meal.name}</span>
-            <span class="sub">
-              {energy(meal)} · {meal.items.map((i) => i.name).join(', ')}
-            </span>
+            {#if row.kind === 'meal'}
+              <span class="name">{row.meal.name}</span>
+              <span class="sub">
+                {draft.adding ? 'Add its foods' : 'Log again'}, {energy(row.meal)}
+              </span>
+            {:else if row.kind === 'food'}
+              <span class="name">{row.food.name}</span>
+              <span class="sub">{portion(row.food)}</span>
+            {:else if row.kind === 'hit'}
+              <span class="name">
+                {row.hit.food.name}{row.hit.food.brand ? ` (${row.hit.food.brand})` : ''}
+              </span>
+              <span class="sub">
+                {ORIGINS[row.hit.origin] ?? row.hit.origin} · Per 100 g: {health.display(
+                  'dietary_energy',
+                  row.hit.food.per100g.kcal,
+                )}
+              </span>
+            {:else if draft.canEstimate}
+              <span class="name">Add “{typed}”</span>
+              <span class="sub">Jatayu estimates the foods and calories</span>
+            {:else}
+              <span class="name">Save “{typed}”</span>
+              <span class="sub">Add the foods and calories later</span>
+            {/if}
           </button>
-        </li>
-      {/each}
-      {#each foods as food (food.id)}
-        <li class="food">
-          <button type="button" class="row" disabled={picking} onclick={() => void pick(food)}>
-            <span class="name">{food.name}</span>
-            <span class="sub">{portion(food)}</span>
-          </button>
-          <IconButton
-            icon="star"
-            size="small"
-            filled={food.favorite}
-            on={food.favorite}
-            label={food.favorite ? `Unstar ${food.name}` : `Star ${food.name}`}
-            onclick={() => star(food)}
-          />
-        </li>
-      {/each}
-    </ul>
-  {:else}
-    <p class="quiet">Meals and foods you have often will appear here.</p>
+        {/each}
+      </div>
+      {#if searching}<Loading label="Searching foods…" />{/if}
+    {:else if !pictured}
+      {#if usual.length > 0 || foods.length > 0}
+        <h3 class="eyebrow">Usual and recent</h3>
+        <ul class="rows">
+          {#each usual as meal (meal.id)}
+            <li>
+              <button
+                type="button"
+                class="row"
+                aria-label={draft.adding
+                  ? `Add the foods of ${meal.name}`
+                  : `Log ${meal.name} again`}
+                disabled={draft.saving}
+                onclick={() => void again(meal)}
+              >
+                <span class="name">{meal.name}</span>
+                <span class="sub">
+                  {energy(meal)} · {meal.items.map((i) => i.name).join(', ')}
+                </span>
+              </button>
+            </li>
+          {/each}
+          {#each foods as food (food.id)}
+            <li class="food">
+              <button type="button" class="row" disabled={picking} onclick={() => void pick(food)}>
+                <span class="name">{food.name}</span>
+                <span class="sub">{portion(food)}</span>
+              </button>
+              <IconButton
+                icon="star"
+                size="small"
+                filled={food.favorite}
+                on={food.favorite}
+                label={food.favorite ? `Unstar ${food.name}` : `Star ${food.name}`}
+                onclick={() => star(food)}
+              />
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="quiet">Meals and foods you have often will appear here.</p>
+      {/if}
+    {/if}
   {/if}
 
   {#if !looking}
@@ -387,7 +398,7 @@
         {/if}
       {/if}
       <p class="quiet">
-        {draft.canEstimate ? sends : ''} Food searches go to USDA and Open Food Facts.
+        {draft.canEstimate ? draft.sends : ''} Food searches go to USDA and Open Food Facts.
       </p>
     </div>
 
@@ -421,9 +432,6 @@
   textarea {
     flex: none;
     max-height: 30dvh;
-  }
-  .hidden {
-    display: none;
   }
   .error,
   .quiet {

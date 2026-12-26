@@ -21,6 +21,7 @@ const NO_SHELF: &str = "There’s no Contacts shelf in your Library, so this was
 #[tauri::command]
 pub async fn phone_contacts(app: AppHandle) -> CommandResult<PhoneContactsStatus> {
     let access = access(&app).await?;
+    adopt_pairing(&app).await;
     Ok(status(&app, access))
 }
 
@@ -31,6 +32,7 @@ pub async fn phone_contacts_allow(app: AppHandle) -> CommandResult<PhoneContacts
     let access = ask(&app, None, |app| async move { app.phone().contacts_allow().await })
         .await
         .map_err(native_error)?;
+    adopt_pairing(&app).await;
     Ok(status(&app, access))
 }
 
@@ -82,6 +84,17 @@ pub async fn phone_contacts_keep(
     }
     super::background::reschedule(&app).await;
     Ok(status(&app, access))
+}
+
+/// Start over for a computer newly paired with, so that the switch and count of
+/// the one before are not shown for it. Not beside a sync, which does this
+/// itself.
+async fn adopt_pairing(app: &AppHandle) {
+    let holder = sync::holder(app);
+    let Some(server) = holder.id() else { return };
+    let shell = app.state::<Shell>();
+    let Some(_not_beside_a_sync) = shell.try_hold_sync() else { return };
+    sync::adopt(app, &shell, &holder, &server).await;
 }
 
 /// The sync's step for contacts, when they are on: send them if any changed,

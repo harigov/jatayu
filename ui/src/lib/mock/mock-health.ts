@@ -4974,8 +4974,9 @@ function guessed(
 
 /**
  * A model standing in: a pizza it is unsure of, whatever else is said as one
- * food, and a plate for a photo. "laptop" is a picture with no food in it, and
- * "fail" is a provider that can't be reached, so that each can be looked at.
+ * food, and a plate for a photo. "laptop" is a picture with no food in it,
+ * "fail" is a provider that can't be reached, and "unseen" beside a photo is a
+ * setup where nothing chosen can see, so that each can be looked at.
  */
 function estimateMeal(
   words: string,
@@ -6125,15 +6126,17 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       if (gone.photo) mockFilesReleased([gone.photo], { kind: 'meal', id: gone.id })
       return undefined
     }
-    case 'estimate_meal':
-      return wire(
-        estimateMeal(
-          str(args.words),
-          strOrNull(args.photo ?? null),
-          str(args.change ?? ''),
-          (args.items as MealItem[] | undefined) ?? [],
-        ),
+    case 'estimate_meal': {
+      const words = str(args.words)
+      const photo = strOrNull(args.photo ?? null)
+      const found = estimateMeal(
+        words,
+        photo,
+        str(args.change ?? ''),
+        (args.items as MealItem[] | undefined) ?? [],
       )
+      return wire(photo && /\bunseen\b/i.test(words) ? { ...found, unseen: true } : found)
+    }
     case 'estimate_meal_photo':
       return wire(estimateMeal('', str(args.photo), '', []).items.map((g) => g.item))
     case 'read_supplement_label':

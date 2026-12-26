@@ -16,12 +16,18 @@
   let {
     from,
     sitting,
+    onback,
     onclose,
   }: {
     from: SittingFrom
     sitting: Sitting
+    /** To the list, where it is in the pane. */
+    onback?: () => void
     onclose: () => void
   } = $props()
+
+  /** A line at the top with the name and the way out, or back to the list. */
+  const headed = $derived(phone.on || !!onback)
 
   let starting = $state(false)
 
@@ -51,9 +57,9 @@
   }
 
   const spec = $derived<ActionPaneSpec>({
-    // A phone's way out is in the line at the top.
-    back: phone.on ? undefined : { label: 'Close', run: onclose },
-    title: sitting.name,
+    // Otherwise the way out is in the line at the top.
+    back: headed ? undefined : { label: 'Close', run: onclose },
+    title: headed ? undefined : sitting.name,
     main: {
       id: 'start',
       label: 'Start',
@@ -66,8 +72,8 @@
   })
 </script>
 
+{#if headed}<SessionHead title={sitting.name} {onback} {onclose} />{/if}
 <DetailShell {spec} label="Actions for this session">
-  {#if phone.on}<SessionHead title={sitting.name} {onclose} />{/if}
   <div class="body scroll">
     <SessionSteps {sitting} why />
   </div>

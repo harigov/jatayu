@@ -37,6 +37,9 @@
 
   onDestroy(() => draft.dispose())
 
+  /** A photo waits to be estimated, which is then the thing to press. */
+  const toEstimate = $derived(draft.stage === 'ask' && !!draft.picture && draft.canEstimate)
+
   function close() {
     if (health.editingMeal?.id === draft.base.id) health.editingMeal = null
   }
@@ -143,7 +146,7 @@
       >
       <button
         type="button"
-        class="btn btn-primary"
+        class={['btn', toEstimate ? 'btn-outline' : 'btn-primary']}
         disabled={!draft.savable || draft.saving}
         onclick={() => void save()}
       >

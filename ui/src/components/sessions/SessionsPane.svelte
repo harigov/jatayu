@@ -1,12 +1,14 @@
 <script lang="ts">
   // The page of sessions in Tasks: what is under way, today's, the saved ones,
   // the ready-made ones, and a field to write a new one. What a row opens goes
-  // in the column beside it.
+  // in the column beside it. With Tasks put away it is the list in the pane,
+  // and what a row opens takes its place.
 
   import { onMount } from 'svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import { lookOf, progressWords, rowWords, sameFrom } from '../../lib/sessions/sessions'
   import { sessions } from '../../lib/sessions/sessions.svelte'
+  import { app } from '../../lib/state.svelte'
   import { todayIso } from '../../lib/time'
   import type { Sitting, Startable } from '../../lib/types'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
@@ -18,6 +20,14 @@
   import ListBar from '../ui/ListBar.svelte'
   import Loading from '../ui/Loading.svelte'
   import { addToTasks, editInHealth } from './actions'
+  import SessionHead from './SessionHead.svelte'
+
+  let {
+    onclose,
+  }: {
+    /** Given in the pane, which has a line of its own at the top. */
+    onclose?: () => void
+  } = $props()
 
   const overview = $derived(sessions.overview)
 
@@ -35,7 +45,9 @@
     },
   })
 
-  inTopBar(() => toTopBar(spec))
+  // In the pane, the top bar is still the app's beside it.
+  // svelte-ignore state_referenced_locally
+  if (!onclose) inTopBar(() => toTopBar(spec))
 
   let text = $state('')
   let drawing = $state(false)
@@ -74,9 +86,15 @@
       ...(sitting || row.done
         ? []
         : [{ label: 'Start', icon: 'play' as const, run: () => void sessions.start(from) }]),
-      { label: 'Open', icon: 'list', run: () => press(row) },
+      sitting
+        ? { label: 'Go on', icon: 'play', run: () => sessions.bring(sitting) }
+        : { label: 'Open', icon: 'list', run: () => press(row) },
     ]
-    if (from.type === 'saved' || from.type === 'workout') {
+    // The row of one under way brings that, so this is the way to what is saved.
+    if (sitting && from.type === 'saved') {
+      items.push({ label: 'Edit', icon: 'pencil', run: () => void sessions.openSaved(from.id) })
+    }
+    if ((from.type === 'saved' || from.type === 'workout') && app.canShow('todo')) {
       items.push({ label: 'Add to tasks', icon: 'plus', run: () => void addToTasks(name, from) })
     }
     if (from.type === 'workout') {
@@ -116,7 +134,8 @@
             </button>
             {#if row.sitting}
               {@const id = row.sitting}
-              <button class="btn btn-outline btn-sm" onclick={() => sessions.bring(id)}>Open</button
+              <button class="btn btn-outline btn-sm" onclick={() => sessions.bring(id)}
+                >Go on</button
               >
             {:else if today && row.done}
               <span class="done"><Icon name="tick" size={14} />Done</span>
@@ -156,12 +175,18 @@
     >
       {@render what(sitting, progressWords(sitting))}
     </button>
-    <button class="btn btn-outline btn-sm" onclick={() => sessions.bring(sitting.id)}>Open</button>
+    <button class="btn btn-outline btn-sm" onclick={() => sessions.bring(sitting.id)}>Go on</button>
   </li>
 {/snippet}
 
 <div class="pane column-page">
-  <ListBar {spec} />
+  {#if onclose}
+    <SessionHead title="Sessions" {onclose}>
+      <IconButton icon="plus" label="New session" onclick={() => void sessions.startNew()} />
+    </SessionHead>
+  {:else}
+    <ListBar {spec} />
+  {/if}
 
   <div class="scroll list">
     <div class="page-column shelves" class:tight={phone.on}>
@@ -217,6 +242,7 @@
     display: flex;
     flex: 1;
     min-width: 0;
+    min-height: 0;
     flex-direction: column;
   }
   .list {

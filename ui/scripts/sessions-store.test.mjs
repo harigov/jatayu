@@ -34,7 +34,15 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [sessionsModule, stateModule, apiModule, typesModule, pressModule, notifyModule],
+  modules: [
+    sessionsModule,
+    stateModule,
+    apiModule,
+    typesModule,
+    pressModule,
+    notifyModule,
+    goModule,
+  ],
   close,
 } = await load(
   [
@@ -44,6 +52,7 @@ const {
     '/src/lib/types.ts',
     '/src/lib/sessions/press.ts',
     '/src/lib/ui/notify.svelte.ts',
+    '/src/lib/sessions/go.ts',
   ],
   { svelte: true },
 )
@@ -53,6 +62,7 @@ const { pillPress } = pressModule
 const { api } = apiModule
 const { VaultError } = typesModule
 const { notify } = notifyModule
+const { openSessionsPage } = goModule
 
 const UNSENT = 'jatayu.sessions.unsent'
 const unsent = () => JSON.parse(stored.get(UNSENT) ?? '[]')
@@ -271,6 +281,129 @@ assert.ok(!sessions.overview.saved.some((r) => r.from.id === fresh))
 await sessions.openSaved(fresh)
 assert.equal(sessions.editing, null, 'one that was deleted is not opened')
 
+// ── the vault trims what it keeps, and the screen is left alone ─────
+
+const inVault = async (id) => (await api.savedSessions()).find((s) => s.id === id)
+const whats = (s) => s.steps.map((step) => step.what)
+await sessions.startNew()
+const one = sessions.editing.id
+sessions.change((s) => {
+  s.name = 'Evenings '
+  s.look = 'windDown'
+  s.rounds = 2
+  s.steps[0].what = 'Breathe '
+})
+await until('kept the first time', () => sessions.stored)
+await sessions.refresh()
+assert.equal(sessions.editing.name, 'Evenings ', 'our own save is no change')
+assert.deepEqual(whats(sessions.editing), ['Breathe '])
+assert.deepEqual(whats(await inVault(one)), ['Breathe'])
+
+sessions.change((s) => void s.steps.push({ what: '' }))
+await settled()
+await sessions.refresh()
+assert.deepEqual(whats(sessions.editing), ['Breathe ', ''], 'a blank step stays')
+
+// Typed while a save is on its way: the vault has it, and has not answered.
+const save = api.saveSavedSession
+let answer
+api.saveSavedSession = async (session) => {
+  const held = await save(session)
+  await new Promise((r) => (answer = r))
+  return held
+}
+sessions.change((s) => (s.steps[1].what = 'Stretch'))
+await until('sent', () => answer)
+await sessions.refresh()
+assert.deepEqual(whats(sessions.editing), ['Breathe ', 'Stretch'])
+sessions.change((s) => (s.steps[1].what = 'Stretch out '))
+api.saveSavedSession = save
+answer()
+await settled()
+await sessions.refresh()
+assert.deepEqual(whats(sessions.editing), ['Breathe ', 'Stretch out '])
+assert.deepEqual(whats(await inVault(one)), ['Breathe', 'Stretch out'], 'the later one is kept')
+
+// Changed on another device, with nothing unsaved here.
+const theirs = await inVault(one)
+await save({ ...theirs, rounds: 3, steps: [...theirs.steps, { what: 'From the phone' }] })
+await sessions.refresh()
+await until('arrived', () => sessions.editing.rounds === 3)
+assert.deepEqual(whats(sessions.editing), ['Breathe', 'Stretch out', 'From the phone'])
+assert.equal(sessions.editing.look, 'windDown')
+assert.equal(sessions.editing.id, one)
+
+// ── a step taken out comes back, whatever is open by then ───────────
+
+const undo = () => notify.toasts.find((t) => t.key === 'session-step-gone').action.run()
+sessions.removeStep(0)
+sessions.close()
+undo()
+await settled()
+assert.deepEqual(whats(await inVault(one)), ['Breathe', 'Stretch out', 'From the phone'])
+assert.equal(sessions.expanded, false, 'and nothing is opened for it')
+
+await sessions.openSaved(one)
+sessions.removeStep(2)
+sessions.change((s) => void s.steps.splice(0, 1))
+await sessions.startNew()
+undo()
+await settled()
+assert.deepEqual(
+  whats(await inVault(one)),
+  ['Stretch out', 'From the phone'],
+  'at the end of a list that is shorter now',
+)
+assert.equal(sessions.stored, false, 'the other one stays open')
+
+await sessions.openSaved(one)
+sessions.removeStep(0)
+sessions.close()
+await sessions.openSaved(one)
+undo()
+assert.deepEqual(whats(sessions.editing), ['Stretch out', 'From the phone'], 'on the screen')
+await settled()
+
+// With no name the removal can't be kept, so there is nothing to put back.
+sessions.change((s) => (s.name = ''))
+sessions.removeStep(0)
+sessions.close()
+undo()
+await settled()
+assert.deepEqual(whats(await inVault(one)), ['Stretch out', 'From the phone'], 'not twice')
+await sessions.remove(one)
+
+// ── changing today and finishing outlast the screen that draws them ──
+
+sessions.bring(workout)
+sessions.changeToday({ type: 'add' })
+assert.equal(sessions.place, 'today')
+assert.equal(sessions.changing.id, workout)
+sessions.draft = { sitting: workout, adding: 'Stretch' }
+sessions.backFromToday()
+assert.equal(sessions.place, 'now')
+assert.equal(sessions.changing, null)
+assert.equal(sessions.draft, null)
+sessions.finishing = workout
+sessions.bring(workout)
+assert.equal(sessions.finishing, workout, 'the same one stays as it was')
+sessions.changeToday(null)
+sessions.draft = { sitting: workout, adding: 'Stretch' }
+sessions.close()
+assert.equal(sessions.finishing, null)
+assert.equal(sessions.changing, null)
+assert.equal(sessions.draft, null)
+
+// ── with Tasks put away the pane lists them ─────────────────────────
+
+const setup = app.setup
+app.setup = { done: [], skipped: [], finished: true, ...setup, appsOff: ['todo'] }
+await openSessionsPage()
+assert.ok(sessions.expanded)
+assert.equal(sessions.place, 'list')
+sessions.close()
+app.setup = setup
+
 // ── a task ticked is another list for today ─────────────────────────
 
 let reads = 0
@@ -293,8 +426,14 @@ await tick()
 assert.equal(sessions.waiting, 1)
 await sessions.openSaved(sessions.overview.saved[0].from.id)
 assert.ok(sessions.editing)
+sessions.changing = { intent: null, id: workout }
+sessions.draft = { sitting: workout, adding: 'Words of mine' }
+sessions.finishing = workout
 await app.lock()
 assert.equal(sessions.editing, null)
+assert.equal(sessions.changing, null)
+assert.equal(sessions.draft, null)
+assert.equal(sessions.finishing, null)
 assert.equal(sessions.open.length, 0)
 assert.equal(sessions.front, null)
 assert.equal(sessions.overview, null)

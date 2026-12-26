@@ -1075,6 +1075,8 @@ export interface MealEstimate {
   /** Which model answered. */
   by: string
   items: MealGuess[]
+  /** The photo couldn't be looked at, so this is from the words alone. */
+  unseen?: boolean
 }
 
 export interface MealGuess {

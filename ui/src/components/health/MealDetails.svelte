@@ -2,6 +2,7 @@
   // What few people change about a meal: its name and note, the supplements
   // taken with it, and each food's own numbers and vitamins.
 
+  import { untrack } from 'svelte'
   import { health } from '../../lib/health/health.svelte'
   import {
     applyFoodReference,
@@ -11,7 +12,7 @@
   } from '../../lib/health/health'
   import type { MealDraft, MealLine } from '../../lib/health/meal-draft.svelte'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
-  import type { Dose, FoodMatch, Medication, Nutrients } from '../../lib/types'
+  import type { FoodMatch, Nutrients } from '../../lib/types'
   import { focusOnMount } from '../../lib/ui/focus'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -117,30 +118,13 @@
   )
   const whenIso = $derived(draft.when?.toISOString() ?? null)
 
-  function takenDose(med: Medication): Dose | undefined {
-    if (!whenIso) return undefined
-    // By instant, not by string: the vault writes `…:00Z` where the browser
-    // wrote `…:00.000Z`.
-    const at = Date.parse(whenIso)
-    return health.doses.find(
-      (d) =>
-        d.medicationId === med.id && !d.hidden && d.status === 'taken' && Date.parse(d.at) === at,
-    )
-  }
-
-  let supplementBusy = $state<string | null>(null)
-
-  async function toggle(med: Medication) {
-    if (!whenIso) return
-    const dose = takenDose(med)
-    supplementBusy = med.id
-    try {
-      if (dose) await health.deleteDose(dose)
-      else await health.logDose(med.id, { at: whenIso })
-    } finally {
-      supplementBusy = null
-    }
-  }
+  // Moved to another day in the sheet, it is that day's doses that count.
+  $effect(() => {
+    const day = draft.date
+    untrack(() => {
+      if (day && day !== health.mealDosesDay) void health.loadMealDoses(day)
+    })
+  })
 </script>
 
 <div class="details">
@@ -174,13 +158,16 @@
       <h3 class="eyebrow">Supplements taken</h3>
       <div class="chips" role="group" aria-label="Supplements taken">
         {#each supplements as med (med.id)}
-          {@const dose = takenDose(med)}
+          {@const dose = whenIso ? health.mealDose(med.id, whenIso) : undefined}
+          <!-- Not before the day's doses are read: a second would be logged. -->
           <button
             type="button"
             class="btn btn-outline btn-sm"
             aria-pressed={!!dose}
-            disabled={!whenIso || supplementBusy === med.id}
-            onclick={() => void toggle(med)}
+            disabled={!whenIso ||
+              health.mealDosesDay !== draft.date ||
+              health.mealDosing.has(med.id)}
+            onclick={() => whenIso && void health.toggleMealDose(med.id, whenIso)}
           >
             {#if dose}<Icon name="check" size={13} />{/if}
             {med.name}

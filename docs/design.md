@@ -1971,7 +1971,8 @@ any model is asked. **Save** works at every step, so a meal may have no foods
 yet: it is filled in later, and the day says how many meals aren't counted
 beside its totals. A picture is asked of the Everyday model, then the Fast and
 the Deep one, passing over any known not to see; if the first of those is on
-this computer, the picture is never sent elsewhere. With no AI set up the box
+this computer, the picture is never sent elsewhere. When none can see, the
+foods are estimated from the words alone, and the sheet says so. With no AI set up the box
 is the food search (yours first, then USDA FoodData Central, survey dishes
 included; barcodes through Open Food Facts). Nutrition shows what glucose did
 after a meal.
@@ -2023,6 +2024,7 @@ a time: starting another stops it, and Done with a clock is Stop.
 
 **Where one starts.** **Sessions** is a page in Tasks, like Goals: what is
 under way, today's, the saved ones and the ready-made ones, with *Walk me through…* at the top, **Start a clock** and +.
+With Tasks turned off the pane over the right edge lists them instead.
 `Ctrl/Cmd Shift L` opens what is under way where you are, or with nothing under
 way that page. A task, a goal's session, a time
 block, an event named exactly like something saved and a saved workout have

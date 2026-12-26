@@ -14,9 +14,12 @@ import type {
   SessionsOverview,
   Sitting,
   SittingFrom,
+  SittingId,
   Startable,
   Step,
   TimeBlock,
+  TodayExercise,
+  TodayStep,
 } from '../types'
 import { overAt, same, second } from './sitting'
 
@@ -237,6 +240,32 @@ export function easedWords(s: Sitting, unit: WeightUnitWords): string {
   return planned === undefined
     ? 'Lighter today. Next time is as planned.'
     : `Lighter today. Next time starts from ${weightWords(planned, unit)} again.`
+}
+
+// ── Changing today ──────────────────────────────────────────────────────
+
+/** What somebody came to "Change today" to do; `null` for no one thing. */
+export type Intent = { type: 'swap'; exercise: number } | { type: 'add' } | { type: 'short' } | null
+
+/** A step and the break after it, which goes where the step goes. */
+export interface TodayItem {
+  step: TodayStep
+  rest?: TodayStep
+}
+
+export type TodayPreset = 'planned' | 'lighter' | 'fewer' | 'short'
+
+/** What is on the change screen for one sitting, not used yet. */
+export interface TodayDraft {
+  sitting: SittingId
+  preset: TodayPreset | null
+  exercises: TodayExercise[]
+  items: TodayItem[]
+  /** A step being typed, to be added. */
+  adding: string
+  /** How somebody says they feel, and what came back. */
+  feel: string
+  said: string
 }
 
 // ── What is started from where ──────────────────────────────────────────

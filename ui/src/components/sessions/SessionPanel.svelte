@@ -4,6 +4,7 @@
 
   import { lookOf } from '../../lib/sessions/sessions'
   import { sessions } from '../../lib/sessions/sessions.svelte'
+  import { app } from '../../lib/state.svelte'
   import { quietly } from '../../lib/ui/focus'
   import SessionBody from './SessionBody.svelte'
 
@@ -20,18 +21,30 @@
     if (e.key !== 'Escape' || (e.target as Element).closest('.sheet')) return
     e.preventDefault()
     e.stopPropagation()
-    close()
+    // With Tasks put away the list is in here: one session goes back to it.
+    if (!app.canShow('todo') && sessions.place !== 'list') void sessions.showList()
+    else close()
   }
 
   /** The pane takes the keyboard, unless a field in it has asked for it: a
    *  frame later than `focusOnMount`, so that one wins. */
-  function focusUnlessTaken(node: HTMLElement) {
-    let id = requestAnimationFrame(() => {
+  function focusUnlessTaken(node: HTMLElement, _place: string) {
+    let id = 0
+    function soon(wanted: () => boolean) {
+      cancelAnimationFrame(id)
       id = requestAnimationFrame(() => {
-        if (!node.contains(document.activeElement)) quietly(node)
+        id = requestAnimationFrame(() => {
+          if (wanted()) quietly(node)
+        })
       })
-    })
-    return { destroy: () => cancelAnimationFrame(id) }
+    }
+    soon(() => !node.contains(document.activeElement))
+    return {
+      // Another screen takes away what had the keyboard, and Escape is heard
+      // only from in here.
+      update: () => soon(() => document.activeElement === document.body),
+      destroy: () => cancelAnimationFrame(id),
+    }
   }
 
   const front = $derived(sessions.front)
@@ -41,7 +54,7 @@
   class="panel frost"
   aria-label="Session"
   tabindex="-1"
-  use:focusUnlessTaken
+  use:focusUnlessTaken={sessions.place}
   {onkeydown}
   style:--app={front ? lookOf(front.look).color : undefined}
 >

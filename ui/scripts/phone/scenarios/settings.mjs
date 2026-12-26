@@ -32,6 +32,11 @@ async function showSidebar({ page, settle }) {
 /** A page of Settings by the name on its row. */
 async function openPage(ctx, label) {
   await openSettings(ctx)
+  await turnTo(ctx, label)
+}
+
+/** Another page, from the list of them. */
+async function turnTo(ctx, label) {
   const row = ctx.page
     .locator('nav[aria-label="Settings sections"] .tab')
     .filter({ has: ctx.page.locator('.side-text', { hasText: new RegExp(`^${label}$`) }) })
@@ -182,7 +187,9 @@ onPage('accounts-contacts-on', 'Accounts', async (at) => {
 onPage('keepintouch-choose', 'Accounts', async (at) => {
   if (desktop()) return
   await contactsOn(at)
-  await openPage(at, 'Keeping in touch')
+  await back(at.page)
+  await at.settle()
+  await turnTo(at, 'Keeping in touch')
   await press(at.page.getByRole('button', { name: 'Choose…' }))
   await at.settle()
 })

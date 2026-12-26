@@ -102,7 +102,7 @@ pub(crate) async fn ask(
     let mut first_local = None;
     let mut not_set_up = None;
     let mut unread = None;
-    for tier in tiers {
+    for (place, tier) in tiers.iter().enumerate() {
         let access = {
             let (vault, tier) = (vault.clone(), *tier);
             blocking(move || {
@@ -114,7 +114,7 @@ pub(crate) async fn ask(
             Ok(access) => access,
             Err(e) => {
                 // Nothing to ask until a model is chosen, as when none can see.
-                not_set_up.get_or_insert(CommandError::new(codes::UNSUPPORTED, e.message));
+                not_set_up.get_or_insert((place, CommandError::new(codes::UNSUPPORTED, e.message)));
                 continue;
             }
         };
@@ -151,10 +151,19 @@ pub(crate) async fn ask(
             Err(e) => return Err(e),
         }
     }
-    let not_set_up = not_set_up.filter(|_| asked.is_empty());
-    Err(unread
-        .or(not_set_up)
-        .unwrap_or_else(|| CommandError::new(codes::UNSUPPORTED, NO_SEEING_MODEL)))
+    Err(why_not(unread, not_set_up, !asked.is_empty()))
+}
+
+/// Why no model answered. `not_set_up` is the first tier that could not be
+/// asked, by its place in the order. The first choice's own error is said even
+/// when another was asked and could not see, and any tier's when none was asked.
+fn why_not(
+    unread: Option<CommandError>,
+    not_set_up: Option<(usize, CommandError)>,
+    asked: bool,
+) -> CommandError {
+    let not_set_up = not_set_up.filter(|(place, _)| *place == 0 || !asked).map(|(_, e)| e);
+    unread.or(not_set_up).unwrap_or_else(|| CommandError::new(codes::UNSUPPORTED, NO_SEEING_MODEL))
 }
 
 /// Whether a model that is `local` or not may be shown a picture that is to be
@@ -176,6 +185,18 @@ mod tests {
         assert!(refused_within(&key, now));
         assert!(refused_within(&key, now + REFUSAL_LASTS - Duration::from_secs(1)));
         assert!(!refused_within(&key, now + REFUSAL_LASTS));
+    }
+
+    #[test]
+    fn the_first_choice_that_could_not_be_asked_says_why() {
+        let no_key = || CommandError::new(codes::UNSUPPORTED, "no key");
+        assert_eq!(why_not(None, Some((0, no_key())), true).message, "no key");
+        assert_eq!(why_not(None, Some((0, no_key())), false).message, "no key");
+        assert_eq!(why_not(None, Some((2, no_key())), false).message, "no key");
+        assert_eq!(why_not(None, Some((2, no_key())), true).message, NO_SEEING_MODEL);
+        assert_eq!(why_not(None, None, true).message, NO_SEEING_MODEL);
+        let unread = CommandError::new(codes::QUICK, "no answer");
+        assert_eq!(why_not(Some(unread), Some((0, no_key())), true).message, "no answer");
     }
 
     #[test]

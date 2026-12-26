@@ -33,7 +33,8 @@ buttons, its content and its foot share the same two edges.*
     days* side by side where there is room for both.
   - Conditions: cards in a grid whose cards keep a sensible width, so one condition isn't a banner.
   - Records: rows, with provider, kind and date in line.
-  - Practice is narrow on every page, so it stays so, in the middle, its reading pages included.
+  - Practice is narrow, so it stays so, in the middle, its reading pages included. A decision under way
+    is the one wide page: the situation stands beside its questions.
 - **Writing** (a journal entry, a note, a proposed note) is a column of `--measure` in the middle of
   what is left of its pane once a side column is open. The row over it, the formatting bar and the
   word count stand on the same edges.
@@ -53,7 +54,8 @@ controls a step.
 - **A session opens in the column on the right**, as a task does, anywhere in Tasks: from the Sessions
   page, and from Start on a task in Today. Over it is one row: its name, **Start**, and a ⋯. In any
   other app there is no such column, and it opens in the pane over the right edge, which now holds one
-  session and never the list. On a phone it is a page of its own.
+  session and not the list. Only with Tasks turned off, where there is no page of them, is the list in
+  the pane. On a phone it is a page of its own.
 - **The column belongs to whatever was pressed last.** Pressing a task gives it the column, and the pill
   in the top bar keeps the session, with its step and its time. Pressing the pill brings it back.
 - **Looking at a saved session and changing it are one screen.** Its steps are a list to read. The name
@@ -65,6 +67,7 @@ controls a step.
   for this time only, and is what a session under way offers. The two are never on one screen.
 - A workout's steps are Health's: it is shown, and its ⋯ has **Edit in Health**. A ready-made or written-out
   one is shown with **Save to do again**.
+- One under way says **Go on** in its row, and its ⋯ has **Edit** for what is saved.
 - **The shortcut and the pill**: something under way opens where you are; nothing under way goes to the
   Sessions page.
 - Escape shuts an open step, then the column. A session deleted on another device while it is open shuts
@@ -104,14 +107,16 @@ recognised was an empty list.
      **Paneer pizza**. One press swaps it, with its numbers.
    - Under the list, *Fix or add anything…*: "it was paneer, and only one slice". It is estimated again from the words, the
      photo and what is on the list, which stays on screen, and what you corrected by hand is kept.
-   - **Add a food** searches, for those who want the label.
+   - **Add a food** searches, for those who want the label, and offers the usual meals, whose foods it adds.
+   - A photo can be added here too. **Add the foods in it** has Jatayu look at it; without that it is kept with the meal.
    - Meal, day and time are one line, guessed from the clock, or from when the photo was taken: **Dinner · Today, 7:40 PM**.
      Pressing it opens the fields. Name, note, supplements, and each food's numbers and vitamins are under **Details**.
    - A meal logged earlier opens here, with **Delete** in its ⋯.
 
 **There is always an answer.** The model is told to give its best guess with the alternatives, never an empty list for
 food. If the picture isn't food: "That looks like a laptop on a desk, not food. Try another photo, or say what you ate."
-If no model can see pictures, the photo is kept, and the box asks for words. With no signal the meal is saved as it stands.
+If no model can see pictures, the photo is kept, and the foods are estimated from the words, which *Check* says; with
+no words, the box asks for them. With no signal the meal is saved as it stands.
 
 **A meal with no foods yet** is one row in Nutrition with **Fill in the foods**, and the day says "1 meal isn’t counted
 yet" beside its totals, there and on *Eaten today*, so that 433 of 2,000 calories is never read as the whole day.
@@ -127,7 +132,7 @@ model for now, since what they do on a refusal is deliberate.
 - *Log a meal* in the command bar, from anywhere.
 - The assistant could already log a meal from words or a photo in a chat.
 
-**Contract.** `estimate_meal { words, photo, change, items }` answers `{ name, saw, by, items: [{ item, choices }] }`.
+**Contract.** `estimate_meal { words, photo, change, items }` answers `{ name, saw, by, unseen, items: [{ item, choices }] }`.
 `estimate_meal_photo` stays for older apps, answered by the same code. FoodData Central's survey foods (dishes as they are
 eaten) are added to the search, for people with no AI.
 

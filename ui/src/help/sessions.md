@@ -9,6 +9,8 @@ words: workout, gym, sets, reps, rest timer, stopwatch, focus, pomodoro, wind do
 
 A session is something you go through step by step. You do it, and Jatayu keeps what’s next, the clock, the count and what you did. **Sessions** is a page in [Tasks](help:tasks): choose it in the sidebar, or press **Ctrl+Shift+L** (**⌘⇧L** on a Mac). With something under way, the keys open that instead.
 
+With Tasks turned off there’s no page. Press the keys, or choose **Open Sessions** in the [bar](help:search-and-shortcuts), and the same list opens in a pane at the right edge, or as a page of its own on a phone. **Back** takes you from a session to the list.
+
 ## Starting one
 
 The page lists what’s under way, **Today**’s sessions, your **Saved** ones and **Ready-made** ones: **5×5 strength**, **Focus** (4 × 25 minutes, with breaks), **Wind down**, **Weekly review** and **Leave for a trip**. Press a name, then **Start**. A ready-made one is saved as you start it, so you can change it.
@@ -78,7 +80,7 @@ Subtasks are the exception: each is checked as you do it. **Throw away** logs no
 - Or type in **Walk me through…**, press **Enter**, then **Save to do again**. Your words go to your AI provider.
 - A workout is saved in [Health](help:health): finish one under **Start workout**, then press **Save for next time**. To change it, use the pencil under **Saved workouts**, or **Edit in Health** in the session’s **⋯** menu.
 
-To change a saved session, open it. Press the name to rename it, or a step to set how it’s done, its minutes, a break or a question. Drag steps to move them, open one and press **Move up** or **Move down**, or press **Alt** and an arrow key. Changes are saved as you go, and **Undo** brings back what you took out.
+To change a saved session, open it. Press the name to rename it, or a step to set how it’s done, its minutes, a break or a question. Drag steps to move them, open one and press **Move up** or **Move down**, or press **Alt** and an arrow key. Changes are saved as you go, and **Undo** brings back what you took out. A press on one that’s under way takes you to your step. To change what’s saved, choose **Edit** in its **⋯** menu.
 
 To repeat one, open its **⋯** menu and choose **Add to tasks**. Then give that task a day and **Repeat**.
 

@@ -34,7 +34,16 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [meals, helpers, draftModule, stateModule, apiModule, agentModule, healthModule],
+  modules: [
+    meals,
+    helpers,
+    draftModule,
+    stateModule,
+    apiModule,
+    agentModule,
+    healthModule,
+    typesModule,
+  ],
   close,
 } = await load(
   [
@@ -45,6 +54,7 @@ const {
     '/src/lib/api.ts',
     '/src/lib/assistant/agent.svelte.ts',
     '/src/lib/health/health.svelte.ts',
+    '/src/lib/types.ts',
   ],
   { svelte: true },
 )
@@ -67,6 +77,7 @@ const { app } = stateModule
 const { api } = apiModule
 const { agent } = agentModule
 const { health } = healthModule
+const { VaultError } = typesModule
 
 // ── the rules ────────────────────────────────────────────────────────
 
@@ -309,6 +320,140 @@ let filled
   assert.equal(await trashed('unsaved.jpg'), false)
   draft.dispose()
   await until('it is trashed', () => trashed('unsaved.jpg'))
+}
+
+// A photo still on its way when the sheet closes does not stay in Files.
+{
+  const draft = sitting()
+  await draft.show(new File(['x'], 'left.jpg', { type: 'image/jpeg' }))
+  const going = draft.look()
+  draft.dispose()
+  await going
+  await until('it is trashed', () => trashed('left.jpg'))
+}
+
+// One saved as the sheet closes keeps its photo.
+{
+  const draft = sitting()
+  await draft.show(new File(['x'], 'kept.jpg', { type: 'image/jpeg' }))
+  const saving = draft.save()
+  draft.dispose()
+  assert.equal(await saving, true)
+  let kept
+  await until('the foods are filled in', async () => {
+    kept = await mealOf(draft.base.id)
+    return !!kept && kept.items.length > 0
+  })
+  assert.ok(kept.photo)
+  assert.equal((await api.getFile(kept.photo)).file.status.state, 'present')
+}
+
+// A photo put beside a list changes nothing else, and its foods can be added.
+{
+  const draft = sitting('two eggs')
+  await draft.look()
+  const count = draft.lines.length
+  const at = [draft.date, draft.time, draft.slot]
+  await draft.show(new File(['x'], 'beside.jpg', { type: 'image/jpeg' }))
+  assert.equal(draft.lines.length, count)
+  assert.equal(draft.picture.unread, true, 'its foods are on offer')
+
+  const real = api.estimateMeal
+  api.estimateMeal = async () => {
+    throw new VaultError('network', 'Couldn’t reach OpenRouter.')
+  }
+  await draft.lookAtPicture()
+  api.estimateMeal = real
+  assert.match(draft.problem, /OpenRouter/)
+  assert.equal(draft.revising, false)
+  assert.equal(draft.picture.unread, true, 'still on offer after a failure')
+
+  await draft.lookAtPicture()
+  assert.ok(draft.lines.length > count)
+  assert.equal(draft.picture.unread, false)
+  assert.equal(draft.problem, '')
+  assert.deepEqual([draft.date, draft.time, draft.slot], at)
+  assert.equal(await draft.save(), true)
+  draft.dispose()
+  assert.ok((await mealOf(draft.base.id)).photo, 'and it is kept with the meal')
+}
+
+// The photo's foods, once estimated, are not offered again.
+{
+  const draft = sitting()
+  await draft.show(new File(['x'], 'plate.jpg', { type: 'image/jpeg' }))
+  await draft.look()
+  assert.equal(draft.picture.unread, false)
+  draft.dispose()
+}
+
+// An answer from the words alone says so, until one that isn't.
+{
+  const draft = sitting('unseen soup')
+  await draft.show(new File(['x'], 'soup.jpg', { type: 'image/jpeg' }))
+  await draft.look()
+  assert.equal(draft.stage, 'check')
+  assert.equal(draft.unseen, true)
+  assert.equal(await draft.lookAlso('an apple'), true)
+  assert.equal(draft.unseen, false)
+  draft.dispose()
+}
+
+// A computer on the release before has nothing to ask.
+{
+  const real = api.estimateMeal
+  api.estimateMeal = async () => {
+    throw new VaultError('unknown_command', 'unknown command estimate_meal')
+  }
+  const update = 'Update Jatayu on your computer to have it estimate meals.'
+  const draft = sitting('soup')
+  await draft.look()
+  assert.equal(draft.problem, update)
+  draft.problem = ''
+  assert.equal(await draft.lookAlso('bread'), false)
+  assert.equal(draft.problem, update)
+  draft.dispose()
+  api.estimateMeal = real
+}
+
+// A meal deleted elsewhere while it is open is not brought back without a word.
+{
+  const draft = new MealDraft(filled, true)
+  await api.deleteMeal(filled.id)
+  assert.equal(await draft.save(), false)
+  assert.equal(draft.problem, 'This meal was deleted on another device. Save again to keep it.')
+  assert.equal(await mealOf(filled.id), undefined)
+  assert.equal(await draft.save(), true)
+  assert.ok(await mealOf(filled.id), 'a second press keeps it')
+  draft.dispose()
+}
+
+// Not being able to look doesn't stop the save.
+{
+  const draft = new MealDraft(filled, true)
+  const real = api.listMeals
+  api.listMeals = async () => {
+    api.listMeals = real
+    throw new VaultError('network', 'Couldn’t reach your computer.')
+  }
+  assert.equal(await draft.save(), true)
+  draft.dispose()
+}
+
+// A meal had before, added to a list, is its foods copied.
+{
+  const draft = sitting()
+  draft.adding = true
+  draft.addMeal(filled)
+  draft.addMeal(filled)
+  assert.equal(draft.adding, false)
+  assert.equal(draft.stage, 'check')
+  assert.equal(draft.lines.length, filled.items.length * 2)
+  assert.equal(new Set(draft.lines.map((l) => l.key)).size, draft.lines.length)
+  const amount = filled.items[0].amount
+  draft.setAmount(draft.lines[0].key, amount + 3)
+  assert.equal(filled.items[0].amount, amount, 'the meal had before is as it was')
+  draft.dispose()
 }
 
 await close()

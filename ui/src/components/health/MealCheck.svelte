@@ -109,6 +109,10 @@
     />
   {/if}
 
+  {#if draft.unseen}
+    <p class="quiet">No model you chose can look at photos, so this is from your words.</p>
+  {/if}
+
   <ul class={['lines', { waiting: draft.revising }]} inert={draft.revising}>
     {#each draft.lines as line (line.key)}
       {@const item = line.item}
@@ -219,7 +223,7 @@
     {/each}
   </ul>
 
-  <button type="button" class="btn btn-outline btn-sm start" onclick={() => (draft.adding = true)}>
+  <button type="button" class="btn btn-outline btn-sm add" onclick={() => (draft.adding = true)}>
     <Icon name="plus" size={14} /> Add a food
   </button>
 
@@ -308,7 +312,7 @@
     </div>
   {/if}
 
-  <MealPicture {draft} />
+  <MealPicture {draft} offer />
 
   <MealDetails {draft} />
 
@@ -417,7 +421,10 @@
     align-items: center;
     gap: var(--sp-2);
   }
-  /* Its words stand on the sheet's edge, not its button's. */
+  .add {
+    align-self: flex-start;
+  }
+  /* A plain button's words, not its unseen edge, stand on the column's. */
   .start {
     align-self: flex-start;
     margin-left: calc(-1 * var(--sp-3));

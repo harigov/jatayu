@@ -10,18 +10,22 @@
 //   2. **Nothing said or shown is lost to a failure.** An estimate that fails puts back
 //      the words and the photo, with why.
 //   3. A photo is put in Files (sealed, as Health's) when it is first needed. One
-//      added in this sitting that the meal is not saved with goes to the Files trash;
-//      one the meal already had is the vault's to deal with.
+//      added in this sitting that the meal is not saved with goes to the Files trash,
+//      though it was still on its way when the sheet closed; one the meal already had
+//      is the vault's to deal with.
 //   4. An answer that comes after Cancel, or after another question, is nobody's.
 
+import { providersLabel, staysHere } from '../accounts/accounts'
 import { api } from '../api'
 import { agent } from '../assistant/agent.svelte'
 import { errorMessage } from '../errors'
 import { addFiles } from '../files/files'
 import { asJpeg } from '../files/heic'
+import { models } from '../models/models.svelte'
 import { handle, isLocked } from '../state.svelte'
 import { latest } from '../store/latest'
 import { isoDate } from '../time'
+import { VaultError } from '../types'
 import type { FileEntry, FileId, Food, Meal, MealEstimate, MealItem, MealSlot } from '../types'
 import { notify } from '../ui/notify.svelte'
 import { itemFor, slotAt, slotName, sumNutrients } from './health'
@@ -36,6 +40,9 @@ import {
   withUnit,
   wordsOf,
 } from './meals'
+
+/** For a computer on the release before, which has no estimate to ask for. */
+const OLD_COMPUTER = 'Update Jatayu on your computer to have it estimate meals.'
 
 /** A food on the list, and what else it could be. */
 export interface MealLine {
@@ -54,6 +61,8 @@ interface Picture {
   /** To draw a chosen one with. */
   url: string
   id: FileId | null
+  /** Chosen in this sitting, and its foods are not on the list. */
+  unread: boolean
 }
 
 export class MealDraft {
@@ -73,6 +82,8 @@ export class MealDraft {
   lines = $state<MealLine[]>([])
   /** Which model answered. */
   by = $state('')
+  /** No model that was chosen can see, so the last answer is from the words. */
+  unseen = $state(false)
   /** What went wrong, said where it happened. */
   problem = $state('')
 
@@ -100,6 +111,10 @@ export class MealDraft {
   #named = false
   /** Files added in this sitting: the only ones it may put in the trash. */
   #added: FileId[] = []
+  /** The sheet has gone. */
+  #gone = false
+  /** They have been told it was deleted elsewhere, and are saving it anyway. */
+  #keep = false
   #going: Promise<MealEstimate> | null = null
   #uploading: Promise<FileId | null> | null = null
   #asks = latest()
@@ -112,7 +127,9 @@ export class MealDraft {
     this.time = at.slice(11, 16)
     this.slot = meal.slot
     this.note = meal.note
-    this.picture = meal.photo ? { key: 0, file: null, url: '', id: meal.photo } : null
+    this.picture = meal.photo
+      ? { key: 0, file: null, url: '', id: meal.photo, unread: false }
+      : null
     // A moment that is not now was chosen (a day gone by, a named meal), so a
     // photo doesn't move it.
     if (!stored && Math.abs(Date.parse(meal.at) - Date.now()) > 5 * 60_000) this.#timed = true
@@ -142,6 +159,13 @@ export class MealDraft {
   /** Whether an estimate can be asked for at all. */
   get canEstimate(): boolean {
     return agent.ready
+  }
+
+  /** Where an estimate goes, said beside what asks for one. */
+  get sends(): string {
+    return staysHere(models.settings)
+      ? 'Stays on this computer.'
+      : `Jatayu sends this to ${providersLabel(models.settings)}.`
   }
 
   /** Something to save: foods, or what was said and shown. */
@@ -187,11 +211,13 @@ export class MealDraft {
     if (this.saving) return
     this.removePicture()
     this.problem = ''
+    // Put beside a list, a photo changes nothing else, the time included.
+    if (this.stage === 'check') this.#timed = true
     const key = ++this.#pictures
     // Some phones' own format is one that no browser here can draw.
     const jpeg = asJpeg(file)
     this.#jpeg = jpeg
-    this.picture = { key, file, url: URL.createObjectURL(file), id: null }
+    this.picture = { key, file, url: URL.createObjectURL(file), id: null, unread: true }
     const drawn = await jpeg
     const { picture } = this
     if (drawn === file || picture?.key !== key) return
@@ -233,8 +259,9 @@ export class MealDraft {
     if (!file || this.picture?.key !== key) return null
     const [entry] = await addFiles([file], { origin: 'health', encrypted: true })
     if (!entry) throw new Error('Couldn’t add the photo. Check your connection and try again.')
-    if (this.picture?.key !== key) {
-      // Taken off, or replaced, while it was on its way.
+    // A save under way still wants it, though the sheet has gone.
+    if (this.picture?.key !== key || (this.#gone && !this.saving)) {
+      // Taken off, replaced or left behind while it was on its way.
       void health.discardFiles([entry.id])
       return null
     }
@@ -279,12 +306,13 @@ export class MealDraft {
       }
       this.lines = found.items.map((g) => this.#line(g.item, g.choices))
       this.#told(found)
+      this.#read()
       this.stage = 'check'
     } catch (e) {
       if (!this.#asks.isCurrent(token)) return
       this.stage = 'ask'
       if (isLocked(e)) await handle(e)
-      else this.problem = errorMessage(e)
+      else this.problem = why(e)
     } finally {
       if (this.#going === going) this.#going = null
     }
@@ -320,7 +348,7 @@ export class MealDraft {
     } catch (e) {
       if (!this.#asks.isCurrent(token)) return
       if (isLocked(e)) await handle(e)
-      else this.problem = errorMessage(e)
+      else this.problem = why(e)
     } finally {
       if (this.#asks.isCurrent(token)) this.revising = false
     }
@@ -340,20 +368,55 @@ export class MealDraft {
       }
       this.lines.push(...found.items.map((g) => this.#line(g.item, g.choices)))
       this.by ||= found.by
+      this.unseen = !!found.unseen
       this.adding = false
       return true
     } catch (e) {
       if (!this.#asks.isCurrent(token)) return false
       if (isLocked(e)) await handle(e)
-      else this.problem = errorMessage(e)
+      else this.problem = why(e)
       return false
     } finally {
       if (this.#asks.isCurrent(token)) this.revising = false
     }
   }
 
+  /** Add the foods in a photo put beside a list that was made without it. */
+  async lookAtPicture(): Promise<void> {
+    if (!this.picture || this.revising) return
+    const token = this.#asks.next()
+    this.revising = true
+    this.problem = ''
+    try {
+      const photo = await this.#pictureId()
+      if (!this.#asks.isCurrent(token)) return
+      const found = await api.estimateMeal('', photo, '', [])
+      if (!this.#asks.isCurrent(token)) return
+      if (found.items.length === 0) {
+        this.problem = nothingFound(found, true)
+        return
+      }
+      this.lines.push(...found.items.map((g) => this.#line(g.item, g.choices)))
+      this.by ||= found.by
+      this.unseen = !!found.unseen
+      this.#read()
+    } catch (e) {
+      if (!this.#asks.isCurrent(token)) return
+      if (isLocked(e)) await handle(e)
+      else this.problem = why(e)
+    } finally {
+      if (this.#asks.isCurrent(token)) this.revising = false
+    }
+  }
+
+  /** The picture's foods are on the list now. */
+  #read(): void {
+    if (this.picture) this.picture = { ...this.picture, unread: false }
+  }
+
   #told(found: MealEstimate): void {
     this.by = found.by
+    this.unseen = !!found.unseen
     if (!this.#named && found.name) this.name = found.name
   }
 
@@ -383,6 +446,14 @@ export class MealDraft {
     }
     this.#picked = [...this.#picked.filter((f) => f.id !== food.id), food]
     this.lines.push(this.#line(item))
+    this.problem = ''
+    this.adding = false
+    this.stage = 'check'
+  }
+
+  /** The foods of a meal had before, added to the list as copies. */
+  addMeal(meal: Meal): void {
+    this.lines.push(...$state.snapshot(meal.items).map((item) => this.#line(item)))
     this.problem = ''
     this.adding = false
     this.stage = 'check'
@@ -450,6 +521,11 @@ export class MealDraft {
     this.saving = true
     this.problem = ''
     try {
+      if (this.stored && !this.#keep && (await this.#deleted())) {
+        this.#keep = true
+        this.problem = 'This meal was deleted on another device. Save again to keep it.'
+        return false
+      }
       // A list emptied by hand is not one to ask about again.
       const known = this.lines.length > 0 || this.stage === 'check'
       const going = known ? null : (this.#going ?? this.#begin())
@@ -476,6 +552,18 @@ export class MealDraft {
       return false
     } finally {
       this.saving = false
+      // Closed while it was being saved: what the meal didn't take is nobody's.
+      if (this.#gone) this.#discard()
+    }
+  }
+
+  /** Whether the meal this opened on has since been deleted. Not being able to
+   *  look says nothing, and doesn't stop the save. */
+  async #deleted(): Promise<boolean> {
+    try {
+      return !(await storedMeal(this.base))
+    } catch {
+      return false
     }
   }
 
@@ -533,16 +621,39 @@ export class MealDraft {
 
   /** The sheet has gone. What was added to Files and is on no meal goes too. */
   dispose(): void {
+    this.#gone = true
     this.#asks.next()
     if (this.picture?.url) URL.revokeObjectURL(this.picture.url)
+    this.#discard()
+  }
+
+  #discard(): void {
     const stray = this.#added
     this.#added = []
     if (stray.length > 0) void health.discardFiles(stray)
   }
 }
 
+/** Why an estimate failed, in words to show. */
+function why(e: unknown): string {
+  return e instanceof VaultError && e.code === 'unknown_command' ? OLD_COMPUTER : errorMessage(e)
+}
+
+/** The meal as the vault has it now, or `undefined` once it has been deleted.
+ *  Looked for a month each way, since its day can be changed elsewhere. */
+async function storedMeal(meal: Meal): Promise<Meal | undefined> {
+  const at = Date.parse(meal.at)
+  const month = 31 * 86_400_000
+  const meals = await api.listMeals(
+    new Date(at - month).toISOString(),
+    new Date(at + month).toISOString(),
+  )
+  return meals.find((m) => m.id === meal.id)
+}
+
 /** What to say when there was no food in it. */
-function nothingFound({ saw }: MealEstimate, shown: boolean): string {
+function nothingFound({ saw, unseen }: MealEstimate, shown: boolean): string {
+  if (shown && unseen) return 'No model you chose can look at photos. Say what you ate.'
   if (!shown) return 'Jatayu found no food in that. Say what you ate.'
   return saw
     ? `That looks like ${saw}, not food. Try another photo, or say what you ate.`
@@ -561,9 +672,7 @@ export async function fillIn(meal: Meal, going: Promise<MealEstimate>): Promise<
       notify.warn(nothingFound(found, !!meal.photo), later)
       return
     }
-    const now = (
-      await api.listMeals(meal.at, new Date(Date.parse(meal.at) + 1000).toISOString())
-    ).find((m) => m.id === meal.id)
+    const now = await storedMeal(meal)
     // Open again, it is being seen to by hand.
     if (!now || now.items.length > 0 || health.editingMeal?.id === meal.id) return
     const said = saidAs(wordsOf(now))
@@ -581,6 +690,9 @@ export async function fillIn(meal: Meal, going: Promise<MealEstimate>): Promise<
     })
   } catch (e) {
     if (isLocked(e)) await handle(e)
-    else notify.warn(`Couldn’t fill in the foods of “${meal.name}”`, later)
+    else {
+      const old = e instanceof VaultError && e.code === 'unknown_command'
+      notify.warn(old ? OLD_COMPUTER : `Couldn’t fill in the foods of “${meal.name}”`, later)
+    }
   }
 }

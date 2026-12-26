@@ -42,13 +42,13 @@ On the body card, **Add photos** opens a body check-in. Your AI provider estimat
 
 Choose **Log a meal**: on the **Eaten today** card here or on [Home](help:home), under **Add** on **Overview**, under **Log** on Home, in **Nutrition**, or by typing it in the bar at the top from anywhere.
 
-1. Under **What did you eat?**, type it, such as “tandoori pizza, 2 slices”, or add a photo: **Take a photo** or **Choose a photo** on a phone; on a computer, paste, drop or **Add a photo**. A meal under **Usual and recent** takes one press, with **Undo**.
-2. Check the foods. Change an amount with **−** and **+**, pick another food where Jatayu isn’t sure, or say what’s wrong under **Fix or add anything…**.
+1. Under **What did you eat?**, type it, such as “tandoori pizza, 2 slices”, or add a photo: **Take a photo** or **Choose a photo** on a phone; on a computer, paste, drop or **Add a photo**. A meal under **Usual and recent** takes one press, with **Undo**. Beside a photo, typing still finds your own foods and the food search.
+2. Check the foods. Change an amount with **−** and **+**, pick another food where Jatayu isn’t sure, or say what’s wrong under **Fix or add anything…**. **Add a food** offers your past meals too, and pressing one adds its foods to the list. You can add a photo here as well, then choose **Add the foods in it** if you want them on the list.
 3. Press **Save**. You can save at any step, without waiting.
 
 A meal saved with no foods yet is left out of the day’s totals until you choose **Fill in the foods** in **Nutrition**. For packaged food, choose **Look up a barcode** and type the number under it. Meal, day and time are guessed; press that line to change them. Open a logged meal to change or delete it.
 
-With no AI set up, you search for foods, or save your words and add the calories later. If no model can see pictures, the photo is kept and you describe the meal in words.
+With no AI set up, you search for foods, or save your words and add the calories later. If no model you chose can look at photos, the photo is kept and the estimate is made from your words, so say what you ate.
 
 In **Mind**, log a mood, meditation or an ache. Two short questionnaires for depression and anxiety are off until you turn them on.
 

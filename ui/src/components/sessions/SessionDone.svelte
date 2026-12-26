@@ -10,11 +10,14 @@
   let {
     sitting,
     oncarryon,
+    onback,
     onclose,
   }: {
     sitting: Sitting
     /** Back to the steps, for one finished early. */
     oncarryon: () => void
+    /** To the list, where it is in the pane. */
+    onback?: () => void
     onclose: () => void
   } = $props()
 
@@ -38,7 +41,7 @@
   }
 </script>
 
-<SessionHead title={sitting.name} away {onclose} />
+<SessionHead title={sitting.name} {onback} away {onclose} />
 
 <div class="body scroll">
   <h3 class="eyebrow" id="session-effort">How hard was it?</h3>

@@ -9,15 +9,16 @@
 
   let {
     items = $bindable(),
+    what = $bindable(),
     intent,
     onedit,
   }: {
     items: TodayItem[]
+    /** The step being typed. */
+    what: string
     intent: Intent
     onedit: () => void
   } = $props()
-
-  let what = $state('')
 
   function move(at: number, by: number) {
     const [item] = items.splice(at, 1)

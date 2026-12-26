@@ -370,11 +370,13 @@
                     <span class="doc-main">
                       <span class="doc-title">{doc.title || 'Untitled document'}</span>
                       <span class="doc-meta">
-                        <span class="m-kind">{docKindName(doc.kind)}</span><span class="m-dot"
-                          >{' · '}</span
-                        ><span class="m-date">{dateText(doc.date)}</span>{#if doc.provider}<span
-                            class="m-dot">{' · '}</span
-                          ><span class="m-who">{doc.provider}</span>{/if}
+                        <span class="m-kind">{docKindName(doc.kind)}</span>
+                        <span class="m-dot">·</span>
+                        <span class="m-date">{dateText(doc.date)}</span>
+                        {#if doc.provider}
+                          <span class="m-dot">·</span>
+                          <span class="m-who">{doc.provider}</span>
+                        {/if}
                       </span>
                     </span>
                     {#if review > 0}

@@ -49,14 +49,13 @@
     onclose()
   }}
 >
-  <label class="field-label" for="food-code">Barcode</label>
+  <label class="field-label" for="food-code">The number under the barcode</label>
   <div class="row">
     <input
       id="food-code"
       class="field"
       bind:value={code}
       inputmode="numeric"
-      placeholder="The number under the bars"
       autocomplete="off"
       use:focusOnMount={!phone.on}
     />

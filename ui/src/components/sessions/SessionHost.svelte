@@ -14,6 +14,13 @@
     () => phone.on && sessions.expanded,
     () => sessions.close(),
   )
+  // With Tasks put away the list is in the pane, and back goes from one session
+  // to it before it closes.
+  closesOnBack(
+    () => phone.on && sessions.expanded && sessions.place !== 'list' && !app.canShow('todo'),
+    () => void sessions.showList(),
+    { step: true },
+  )
 
   // The two panes stand in the same place: opening one puts the other away.
   // The column in Tasks stands elsewhere, and stays.

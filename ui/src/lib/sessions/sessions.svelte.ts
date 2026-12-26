@@ -15,7 +15,8 @@
 //   4. What the vault holds goes at the lock.
 //   5. A saved session is kept as it is changed (`change`): there is no Save.
 //      What is typed here is what is shown; the vault's copy is taken only
-//      while nothing here is still to be kept.
+//      while nothing here is still to be kept, and only when it was changed
+//      somewhere else.
 
 import { untrack } from 'svelte'
 import { api, mobileShell } from '../api'
@@ -34,6 +35,7 @@ import {
   type Did,
   type SavedSession,
   type SavedSessionId,
+  type SavedStep,
   type SessionsOverview,
   type Sitting,
   type SittingFrom,
@@ -44,7 +46,7 @@ import {
   type TodayChange,
 } from '../types'
 import type { ChangeKind } from '../types/changes'
-import { amountWords, sameFrom, stepPlace } from './sessions'
+import { amountWords, sameFrom, stepPlace, type Intent, type TodayDraft } from './sessions'
 import { act, isOpen, same, settle } from './sitting'
 
 const UNSENT = 'jatayu.sessions.unsent'
@@ -120,14 +122,23 @@ function alike({ name, look, rounds, steps }: SavedSession): Partial<SavedSessio
   return { name, look, rounds: rounds || 1, steps: plain(steps) }
 }
 
+/** How many of `steps` read as `step` does, once the vault has trimmed them. */
+function countLike(steps: SavedStep[], step: SavedStep): number {
+  const read = (s: SavedStep) =>
+    JSON.stringify([s.what.trim(), s.how?.trim() ?? '', s.seconds ?? 0, !!s.rest])
+  const wanted = read(step)
+  return steps.filter((s) => read(s) === wanted).length
+}
+
 class SessionsState {
   /** One session is on screen: in the column on the right in Tasks
    *  (`docked`), in the pane over the right edge in any other app, and as a
    *  page of its own on a phone. */
   expanded = $state(false)
   /** Which screen of it: under way, looked at before Start, being changed for
-   *  today only, or the saved one itself. */
-  place = $state<'now' | 'ready' | 'today' | 'saved'>('now')
+   *  today only, or the saved one itself. `list` is all of them, in the pane,
+   *  where Tasks can't show its page of them. */
+  place = $state<'list' | 'now' | 'ready' | 'today' | 'saved'>('now')
   /** Under way, with everything pressed here already applied. */
   open = $state.raw<Sitting[]>([])
   /** The same without what may yet be refused: a press that cannot wait. */
@@ -143,6 +154,14 @@ class SessionsState {
   stored = $state(false)
   /** Presses not sent yet. */
   waiting = $state(0)
+  // These three are here, and not in the screens that draw them, so that they
+  // are still there when the pane turns into the column in Tasks.
+  /** "Change today" asked for on this one under way, not on one looked at. */
+  changing = $state.raw<{ intent: Intent; id: SittingId } | null>(null)
+  /** What is on the change screen and not used yet. */
+  draft = $state<TodayDraft | null>(null)
+  /** The one being finished early. */
+  finishing = $state<SittingId | null>(null)
 
   #chosen = $state<SittingId | null>(null)
   /** What was typed or stepped to before Done, with the step it is for, so
@@ -169,6 +188,11 @@ class SessionsState {
   /** What was changed in the saved one and not kept yet. */
   #unkept = false
   #keeping: ReturnType<typeof setTimeout> | null = null
+  /** The open one as the vault was last seen to have it. */
+  #seen: SavedSession | null = null
+  /** The saves of saved sessions, sent one after another. */
+  #saves: Promise<unknown> = Promise.resolve()
+  #saving = 0
   #audio: AudioContext | null = null
 
   constructor() {
@@ -230,10 +254,23 @@ class SessionsState {
     this.#looks.next()
     this.expanded = false
     this.ready = null
+    this.finishing = null
     this.#putAway()
   }
 
+  /** All of them, in the pane: see `openSessionsPage` in `go.ts`. */
+  async showList(): Promise<void> {
+    this.#looks.next()
+    this.ready = null
+    this.finishing = null
+    this.#putAway()
+    this.place = 'list'
+    this.expanded = true
+    await this.refresh()
+  }
+
   bring(id: SittingId): void {
+    if (this.finishing !== id) this.finishing = null
     this.#chosen = id
     this.ready = null
     this.#putAway()
@@ -248,6 +285,7 @@ class SessionsState {
     if (going) return this.bring(going.id)
     if (from.type === 'saved') return this.openSaved(from.id)
     if (await this.#preview(from)) {
+      this.finishing = null
       this.#putAway()
       this.place = 'ready'
       this.expanded = true
@@ -264,10 +302,30 @@ class SessionsState {
     if (this.ready) this.place = 'today'
   }
 
+  /** Change for today what is left of the one in front. */
+  changeToday(intent: Intent): void {
+    const front = this.front
+    if (!front) return
+    this.#leaveToday()
+    this.changing = { intent, id: front.id }
+    this.place = 'today'
+  }
+
   /** Back from there to the page it was asked for on. */
   backFromToday(): void {
+    const underWay = this.changing !== null
+    this.#leaveToday()
+    if (underWay) {
+      this.place = 'now'
+      return
+    }
     if (this.editing) this.ready = null
     this.place = this.editing ? 'saved' : this.ready ? 'ready' : 'now'
+  }
+
+  #leaveToday(): void {
+    this.changing = null
+    this.draft = null
   }
 
   async #preview(from: SittingFrom): Promise<boolean> {
@@ -450,6 +508,8 @@ class SessionsState {
     if (this.editing?.id === id && this.place === 'saved') return
     const token = this.#looks.next()
     try {
+      // A change to it may still be on its way.
+      await this.#saves
       const saved = (await api.savedSessions()).find((s) => s.id === id)
       if (!this.#looks.isCurrent(token)) return
       if (!saved) return void notify.warn('This session was deleted.', { key: 'session-gone' })
@@ -473,7 +533,9 @@ class SessionsState {
   }
 
   #edit(saved: SavedSession, stored: boolean): void {
+    this.finishing = null
     this.#putAway()
+    this.#seen = stored ? plain(saved) : null
     this.editing = plain(saved)
     this.stored = stored
     this.ready = null
@@ -497,10 +559,12 @@ class SessionsState {
 
   /** Take a step out, with the way back. */
   removeStep(at: number): void {
-    const id = this.editing?.id
-    const step = this.editing?.steps[at]
-    if (!step) return
+    const { editing } = this
+    const step = editing?.steps[at]
+    if (!editing || !step) return
+    const { id } = editing
     const gone = plain(step)
+    const had = countLike(editing.steps, gone)
     this.change((s) => void s.steps.splice(at, 1))
     if (!gone.what.trim()) return
     notify.info(`Removed “${gone.what.trim()}”.`, {
@@ -508,11 +572,33 @@ class SessionsState {
       timeout: 10_000,
       action: {
         label: 'Undo',
-        run: () => {
-          if (this.editing?.id === id) this.change((s) => void s.steps.splice(at, 0, gone))
-        },
+        run: () => void this.#putBack(id, at, gone, had),
       },
     })
+  }
+
+  /** Put a step taken out back where it was, or at the end of a list that is
+   *  shorter now, whether or not its session is still open. `had` is how many
+   *  read as it did: with as many again, nothing is missing. */
+  async #putBack(id: SavedSessionId, at: number, step: SavedStep, had: number): Promise<void> {
+    const missing = (s: SavedSession) => countLike(s.steps, step) < had
+    const insert = (s: SavedSession) => void s.steps.splice(at, 0, plain(step))
+    const onScreen = () => {
+      if (this.editing && missing(this.editing)) this.change(insert)
+    }
+    if (this.editing?.id === id) return onScreen()
+    const done = await this.#write(async () => {
+      // The removal may still be on its way.
+      await this.#saves
+      const saved = (await api.savedSessions()).find((s) => s.id === id)
+      if (this.editing?.id === id) return onScreen()
+      if (!saved) return void notify.warn('This session was deleted.', { key: 'session-gone' })
+      // A removal that could not be kept left it where it was.
+      if (!missing(saved)) return
+      insert(saved)
+      await this.#save(saved)
+    })
+    if (done) await this.refresh()
   }
 
   /** Delete one, with the way back. One under way goes on. */
@@ -521,6 +607,8 @@ class SessionsState {
     if (open && this.#unkept) await this.#keepNow()
     let gone: SavedSession | undefined
     const done = await this.#write(async () => {
+      // So that Undo brings back the last of what was typed.
+      await this.#saves
       gone = (await api.savedSessions()).find((s) => s.id === id)
       await api.deleteSavedSession(id)
     })
@@ -555,7 +643,11 @@ class SessionsState {
     const saved = toKeep(editing)
     if (!saved) return false
     this.#unkept = false
-    const kept = await this.#write(() => api.saveSavedSession(saved))
+    const kept = await this.#write(async () => {
+      const answer = await this.#save(saved)
+      // As the vault has it, trimmed: what a later reading is held against.
+      if (this.editing?.id === saved.id) this.#seen = answer
+    })
     if (this.editing?.id === saved.id) {
       if (kept) this.stored = true
       else this.#unkept = true
@@ -564,36 +656,54 @@ class SessionsState {
     return kept
   }
 
-  /** Put the saved one away, keeping what was changed in it. */
+  /** One at a time, so that an older copy never lands on a newer one. */
+  #save(saved: SavedSession): Promise<SavedSession> {
+    this.#saving++
+    const going = this.#saves.then(() => api.saveSavedSession(saved))
+    this.#saves = going.catch(() => {}).finally(() => this.#saving--)
+    return going
+  }
+
+  /** Put away the change screen and the saved one, keeping what was changed in
+   *  that one. */
   #putAway(): void {
     if (this.editing && this.#unkept) void this.#keepNow()
     this.#forget()
+    this.#leaveToday()
   }
 
   #forget(): void {
     if (this.#keeping) clearTimeout(this.#keeping)
     this.#keeping = null
     this.#unkept = false
+    this.#seen = null
     this.editing = null
     this.stored = false
   }
 
   /** The one that is open may have been changed or deleted on another device.
-   *  What is still to be kept here wins. */
+   *  The vault trims what it keeps, so its copy is held against the one last
+   *  seen there, not against the screen: our own save is no change. What is
+   *  still to be kept here wins. */
   async #reread(): Promise<void> {
     const { editing } = this
-    if (!editing || !this.stored || this.#unkept) return
+    const seen = this.#seen
+    if (!editing || !seen || this.#saving > 0) return
     const now = (await api.savedSessions()).find((s) => s.id === editing.id)
-    if (this.editing?.id !== editing.id || this.#unkept) return
+    // Another is open, or this one was saved while it was being read.
+    if (this.editing?.id !== editing.id || this.#seen !== seen || this.#saving > 0) return
+    // When it was last done is the vault's to say: a save must not undo it.
+    if (now) this.editing.lastDone = now.lastDone
+    if (this.#unkept) return
     if (!now) {
       this.#forget()
       this.close()
       notify.info(`“${editing.name}” was deleted on another device.`, { key: 'session-gone' })
       return
     }
-    // A step still blank here is not in the vault's copy, and is no change.
-    const mine = toKeep(editing)
-    if (!mine || !same(alike(now), alike(mine))) this.editing = plain(now)
+    if (same(alike(now), alike(seen))) return
+    this.#seen = now
+    this.editing = plain(now)
   }
 
   /** Whether this is a list written for once, and not saved yet. */
@@ -848,7 +958,9 @@ class SessionsState {
     this.#sure = []
     this.overview = null
     this.ready = null
+    this.finishing = null
     this.#forget()
+    this.#leaveToday()
     this.expanded = false
     this.place = 'now'
     this.loading = false
