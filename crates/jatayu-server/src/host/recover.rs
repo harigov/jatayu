@@ -52,6 +52,9 @@ impl Host {
             tokio::time::sleep(backoff).await;
         }
         let gate = self.registry.unlock_gate(&caller).await?;
+        // The code is used up before the device is paired, and its answer
+        // carries the only copy of the next one. Asked whoever was named.
+        self.registry.can_pair()?;
         let section = Instant::now();
         let pad = self.sign_in_pad();
         let Some(entry) = entry.filter(|_| {
@@ -167,6 +170,8 @@ impl Host {
         }
         let caller = Caller::Device(format!("recover:{}", source_label(source)));
         let gate = self.registry.unlock_gate(&caller).await?;
+        // As above: the route pairs the device once the code is used up.
+        self.registry.can_pair()?;
         let ctx = Ctx {
             caller,
             scopes: vec![Scope::All],

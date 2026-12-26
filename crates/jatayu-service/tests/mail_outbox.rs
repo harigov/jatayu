@@ -713,6 +713,35 @@ async fn undo_send_works_inside_the_window_and_refuses_past_it() {
     assert_eq!(d["state"]["type"].as_str(), Some("queued"), "past the window, the send stands");
 }
 
+/// A restored vault's outbox is as old as the copy: a drain sets it aside
+/// before it sends anything, whether or not the unlock managed to.
+#[tokio::test]
+async fn a_drain_sends_nothing_a_restored_copy_still_had_waiting() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let vault = svc.get().unwrap();
+    let mut session = FakeSession::default();
+    let sender = FakeSender::default();
+    let mut draft = call(&svc, "new_draft", json!({ "account": account })).await;
+    draft["to"] = json!([{ "name": "", "email": "bob@example.com" }]);
+    call(&svc, "save_draft", json!({ "draft": draft.clone() })).await;
+    let id: DraftId = draft["id"].as_str().unwrap().parse().unwrap();
+    let past = Timestamp::now() - SignedDuration::from_secs(1);
+
+    vault.queue_draft_send(id, past, Origin::Person).unwrap();
+    let marker = vault.path().join("restored-outbox");
+    std::fs::write(&marker, "true").unwrap();
+    let report = drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
+    assert_eq!((report.attempted, *sender.sent.lock().unwrap()), (0, 0));
+    assert_eq!(vault.draft(id).unwrap().state, DraftState::Editing);
+    assert!(!marker.exists());
+
+    // Sent again on purpose, it goes.
+    vault.queue_draft_send(id, past, Origin::Person).unwrap();
+    drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
+    assert_eq!(*sender.sent.lock().unwrap(), 1);
+}
+
 /// Finding 4's other half: `save_draft` -- what the compose window's own
 /// save goes through, `Origin::Person` always -- clears
 /// `Draft::recipients_changed_by`, even when this particular save never

@@ -158,7 +158,13 @@ fn all_rows(vault: &Vault) -> Vec<(&'static str, String, Value)> {
         rows.push(("tracker", tr.id.to_string(), redact_updated_at(value(&tr))));
     }
     for r in vault.readings(&Access::everything(), &ReadingQuery::default()).unwrap() {
-        rows.push(("reading", r.id.to_string(), redact_updated_at(value(&r))));
+        let mut row = redact_updated_at(value(&r));
+        // One an unlock copied across from Health is stamped then, and has an
+        // id of its own making rather than one of the fixture's.
+        if !r.id.to_string().starts_with("00000000-0000-0000-") {
+            row["createdAt"] = REDACTED.into();
+        }
+        rows.push(("reading", r.id.to_string(), row));
     }
 
     for area in vault.areas().unwrap() {

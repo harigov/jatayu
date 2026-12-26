@@ -95,7 +95,11 @@ class Folders(private val context: Context) {
   @Synchronized
   fun list(uri: String, prefix: String): List<Pair<String, Long?>> = reach {
     val sizes = HashMap<String, Long>()
-    relist(Uri.parse(uri), sizes).keys.filter { it.startsWith(prefix) }.map { it to sizes[it] }
+    val names = relist(Uri.parse(uri), sizes).keys.filter { it.startsWith(prefix) }
+    // Some providers answer 0 or -1 for a length they do not know. An empty
+    // file is only empty where others have a length.
+    val told = sizes.values.any { it > 0 }
+    names.map { name -> name to sizes[name]?.takeIf { told && it >= 0 } }
   }
 
   /** Remove the file called `name`; no error when there is none. */

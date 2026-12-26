@@ -682,6 +682,30 @@ async fn the_recovery_code_sets_a_password_and_pairs_the_device() {
     }
 }
 
+/// The code is good once and its answer carries the next one, so it is not
+/// used up where the device could not be written down.
+#[tokio::test]
+async fn a_recovery_code_is_not_used_up_when_the_device_cannot_be_kept() {
+    let w = world().await;
+    let (_, made) =
+        call(&w.server, &w.ada.token, "set_recovery_code", json!({"password": w.ada.password}))
+            .await;
+    let body = json!({"user": "ada", "code": made["code"], "password": "a password chosen again",
+                      "deviceName": "Phone"});
+    // A folder where the list should be: nothing can be renamed over it.
+    let list = w._dir.path().join("devices.json");
+    let kept = list.with_extension("kept");
+    std::fs::rename(&list, &kept).unwrap();
+    std::fs::create_dir(&list).unwrap();
+    let (status, answer, _) = send(&w.server, "POST", "/v1/recover", None, body.clone()).await;
+    assert_ne!(status, StatusCode::OK, "{answer}");
+
+    std::fs::remove_dir(&list).unwrap();
+    std::fs::rename(&kept, &list).unwrap();
+    let (status, answer, _) = send(&w.server, "POST", "/v1/recover", None, body).await;
+    assert_eq!(status, StatusCode::OK, "the same code still works: {answer}");
+}
+
 /// The other half of the promise: with a shared server in the process, one
 /// vault's server answers what it always did, byte for byte.
 #[tokio::test]

@@ -10,7 +10,8 @@
         "edit": true,
         "read": true,
         "remove": true,
-        "send": false
+        "send": false,
+        "sendUnasked": false
       },
       "auth": {
         "type": "password",
@@ -37,7 +38,8 @@
         "edit": true,
         "read": true,
         "remove": true,
-        "send": false
+        "send": false,
+        "sendUnasked": false
       },
       "provider": "custom",
       "services": {
@@ -67,7 +69,8 @@
         "edit": true,
         "read": true,
         "remove": true,
-        "send": false
+        "send": false,
+        "sendUnasked": false
       },
       "attachmentCapBytes": 1000000,
       "auth": {
@@ -106,7 +109,8 @@
         "edit": true,
         "read": true,
         "remove": true,
-        "send": false
+        "send": false,
+        "sendUnasked": false
       },
       "provider": "google",
       "services": {
@@ -138,7 +142,8 @@
         "edit": true,
         "read": true,
         "remove": true,
-        "send": false
+        "send": false,
+        "sendUnasked": false
       },
       "auth": {
         "type": "password",
@@ -165,7 +170,8 @@
         "edit": true,
         "read": true,
         "remove": true,
-        "send": false
+        "send": false,
+        "sendUnasked": false
       },
       "provider": "custom",
       "services": {
@@ -195,7 +201,8 @@
         "edit": true,
         "read": true,
         "remove": true,
-        "send": false
+        "send": false,
+        "sendUnasked": false
       },
       "attachmentCapBytes": 1000000,
       "auth": {
@@ -234,7 +241,8 @@
         "edit": true,
         "read": true,
         "remove": true,
-        "send": false
+        "send": false,
+        "sendUnasked": false
       },
       "provider": "google",
       "services": {
@@ -305,7 +313,7 @@
         "companion": {},
         "confirmDestructive": true,
         "confirmWeb": true,
-        "desktop": true,
+        "desktop": false,
         "dreaming": false,
         "enabled": true,
         "growth": {
@@ -347,8 +355,8 @@
           "assistants": "phone",
           "yours": "desktop"
         },
-        "seeScreen": true,
-        "useComputer": true,
+        "seeScreen": false,
+        "useComputer": false,
         "web": false
       }
     }
@@ -551,6 +559,7 @@
         "bytes": 3456,
         "files": 12,
         "filesFolderUnavailable": true,
+        "oldest": "2027-01-15T08:03:32Z",
         "removedChunks": 2,
         "removedSnapshots": 1,
         "seconds": 1.5,
@@ -2085,6 +2094,7 @@
         "Fixtures f4240"
       ],
       "namePlaces": true,
+      "readingAsked": true,
       "skipFolders": [],
       "transcribeMusic": false,
       "transcribeRecordings": true,

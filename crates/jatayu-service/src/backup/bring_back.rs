@@ -20,7 +20,7 @@
 
 use jatayu_core::backup::{BackupKeys, SnapshotInfo, vault_identity};
 use jatayu_core::id::{DraftId, OpId};
-use jatayu_core::mail::{DraftState, OpKind, OpState, OpTarget};
+use jatayu_core::mail::{DraftState, Op, OpKind, OpState, OpTarget};
 use jatayu_core::vault::{HEADER_BACKUP_FILENAME, HEADER_FILENAME, SLOT_RECOVERY, Vault};
 use jiff::Timestamp;
 use serde::Serialize;
@@ -92,58 +92,93 @@ pub(super) fn leave_for_first_unlock(
 }
 
 /// Set aside what a restored vault still had waiting for the mail server,
-/// which is as old as the copy it came from, and say so. Before any account's
-/// task may send or delete.
-pub(crate) fn settle_outbox(svc: &Service, vault: &Vault) {
+/// which is as old as the copy it came from, and say so. Asked before any
+/// account's task is started and again by every drain of the outbox: until it
+/// answers true, nothing may be sent or deleted.
+pub(crate) fn settle_outbox(svc: &Service, vault: &Vault) -> bool {
     let marker = vault.path().join(OUTBOX);
     if !marker.exists() {
-        return;
+        return true;
     }
-    match hold_back(vault) {
-        Ok(waiting) => {
-            let _ = std::fs::remove_file(&marker);
-            if waiting > 0 {
-                svc.events().notify(set_aside_notice(waiting));
-            }
-        }
+    let held = hold_back(vault).unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "restore: could not read what was waiting to be sent");
+        HeldBack { drafts: 0, all: false }
+    });
+    if held.drafts > 0 {
+        svc.events().notify(set_aside_notice(held.drafts));
+    }
+    if !held.all {
+        return false;
+    }
+    match std::fs::remove_file(&marker) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
         Err(e) => {
-            tracing::warn!(error = %e, "restore: could not set aside what was waiting to be sent");
+            tracing::warn!(error = %e, "restore: could not clear the note about waiting mail");
+            false
         }
     }
+}
+
+/// What [`hold_back`] did.
+#[derive(Debug, PartialEq, Eq)]
+struct HeldBack {
+    /// How many mails went back to Drafts.
+    drafts: usize,
+    /// Whether nothing is left that would be sent or deleted.
+    all: bool,
 }
 
 /// A mail waiting to be sent may have gone since the copy was made: it goes
 /// back to Drafts for the person to decide. A delete or a move to Trash is
 /// dropped and the conversation is where it was. Everything else still goes.
-/// Answers how many mails went back.
-fn hold_back(vault: &Vault) -> jatayu_core::Result<usize> {
-    let mut waiting = 0;
+/// One that cannot be stopped does not keep the others from being.
+fn hold_back(vault: &Vault) -> jatayu_core::Result<HeldBack> {
+    let mut held = HeldBack { drafts: 0, all: true };
     for account in vault.accounts()? {
         let mut ops = vault.in_flight_ops(account.id)?;
         ops.extend(vault.due_ops(account.id, Timestamp::MAX, u32::MAX)?);
-        for mut op in ops {
+        for op in ops {
             if !matches!(op.kind, OpKind::Send | OpKind::Trash | OpKind::DeleteForever { .. }) {
                 continue;
             }
-            if let OpTarget::Draft(draft) = op.target
-                && matches!(op.kind, OpKind::Send)
-                && back_to_drafts(vault, draft, op.id)?
-            {
-                waiting += 1;
-            }
-            if matches!(op.state, OpState::InFlight) {
-                op.transition_to(OpState::Pending)?;
-            }
-            op.transition_to(OpState::Cancelled)?;
-            vault.update_op(&op)?;
-            if let OpTarget::Thread(thread) = op.target
-                && let Err(e) = vault.revert_thread_op(thread, &op.kind)
-            {
-                tracing::warn!(error = %e, "restore: could not put a conversation back");
+            match set_aside(vault, op) {
+                Ok(true) => held.drafts += 1,
+                Ok(false) => {}
+                Err(e) => {
+                    tracing::warn!(error = %e, "restore: could not set aside what was waiting");
+                    held.all = false;
+                }
             }
         }
     }
-    Ok(waiting)
+    Ok(held)
+}
+
+/// Stop `op`, and put back what it was about to change: whether that was a
+/// mail that is now in Drafts. Only a failure to stop it is an error; what
+/// could not be put back is not worth sending it for.
+fn set_aside(vault: &Vault, mut op: Op) -> jatayu_core::Result<bool> {
+    let drafted = match op.target {
+        OpTarget::Draft(draft) if matches!(op.kind, OpKind::Send) => {
+            back_to_drafts(vault, draft, op.id).unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "restore: could not put a mail back in Drafts");
+                false
+            })
+        }
+        _ => false,
+    };
+    if matches!(op.state, OpState::InFlight) {
+        op.transition_to(OpState::Pending)?;
+    }
+    op.transition_to(OpState::Cancelled)?;
+    vault.update_op(&op)?;
+    if let OpTarget::Thread(thread) = op.target
+        && let Err(e) = vault.revert_thread_op(thread, &op.kind)
+    {
+        tracing::warn!(error = %e, "restore: could not put a conversation back");
+    }
+    Ok(drafted)
 }
 
 /// Make the draft `op` was to send one being written again, as for a send
@@ -164,17 +199,19 @@ fn back_to_drafts(vault: &Vault, id: DraftId, op: OpId) -> jatayu_core::Result<b
     if !moved {
         return Ok(false);
     }
+    // It is in Drafts by now, whatever becomes of these.
+    let undone = |what: jatayu_core::Result<()>| match what {
+        Ok(()) | Err(jatayu_core::Error::NotFound { .. }) => {}
+        Err(e) => tracing::warn!(error = %e, "restore: could not undo what a mail had marked"),
+    };
     if let Some(asked) = draft.unsubscribes {
-        vault.forget_unsubscribe_asked(asked)?;
+        undone(vault.forget_unsubscribe_asked(asked));
     }
     // Only an answer to an invitation carries a calendar part.
     if draft.calendar_part.is_some()
         && let Some(invitation) = draft.in_reply_to
     {
-        match vault.revert_invite_response(invitation) {
-            Ok(()) | Err(jatayu_core::Error::NotFound { .. }) => {}
-            Err(e) => return Err(e),
-        }
+        undone(vault.revert_invite_response(invitation));
     }
     Ok(true)
 }
@@ -425,7 +462,7 @@ fn new_folder(parent: &Path, name: &str) -> PathBuf {
 mod tests {
     use super::*;
     use jatayu_core::account::Provider;
-    use jatayu_core::mail::{Draft, Op, Origin};
+    use jatayu_core::mail::{Draft, Origin};
 
     #[test]
     fn backups_wait_only_while_something_left_out_is_unseen() {
@@ -464,11 +501,11 @@ mod tests {
         vault.enqueue_op(&trash).unwrap();
         vault.enqueue_op(&read).unwrap();
 
-        assert_eq!(hold_back(&vault).unwrap(), 1);
+        assert_eq!(hold_back(&vault).unwrap(), HeldBack { drafts: 1, all: true });
         assert_eq!(vault.draft(draft.id).unwrap().state, DraftState::Editing);
         assert_eq!(vault.op(send.id).unwrap().state, OpState::Cancelled);
         assert_eq!(vault.op(trash.id).unwrap().state, OpState::Cancelled);
         assert_eq!(vault.op(read.id).unwrap().state, OpState::Pending);
-        assert_eq!(hold_back(&vault).unwrap(), 0);
+        assert_eq!(hold_back(&vault).unwrap(), HeldBack { drafts: 0, all: true });
     }
 }

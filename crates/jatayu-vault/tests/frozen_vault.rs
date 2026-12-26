@@ -110,13 +110,11 @@ fn run(name: &str, password: Option<&str>) {
 
 fn run_1_0(name: &str, password: Option<&str>) {
     let fixture = fixtures_1_0_dir().join(name);
-    if !fixture.is_dir() {
-        eprintln!(
-            "skipping: no fixture at {}; fixture_writer.rs says how to write it",
-            fixture.display()
-        );
-        return;
-    }
+    assert!(
+        fixture.is_dir(),
+        "no fixture at {}; see fixture_writer.rs to build one",
+        fixture.display()
+    );
 
     let work = tempfile::tempdir().unwrap();
     jatayu_core::fsutil::copy_tree(&fixture, work.path()).unwrap();

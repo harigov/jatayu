@@ -281,11 +281,17 @@ fn plan(
 /// for this installation, beside the manifests it keeps, and one kept in the
 /// vault's folder for this copy of it. Another computer, and a copy restored
 /// from a backup, are somebody else, and are asked before they write where
-/// another has been (see [`super::repo::claim`]). `None` when neither can be
+/// another has been (see [`super::repo::claim`]). `None` when either cannot be
 /// kept, which claims nothing.
 pub fn writer_id(vault: &Vault) -> Option<String> {
-    let machine = jatayu_vault::data_dir().join("backup-cache").join("writer");
-    let ids = kept_id(&machine).and_then(|m| Ok((m, kept_id(&vault.path().join(WRITER_FILE))?)));
+    writer_of(&jatayu_vault::data_dir().join("backup-cache").join("writer"), vault.path())
+}
+
+fn writer_of(machine: &Path, vault_dir: &Path) -> Option<String> {
+    // The vault's own first: having none is what makes a backup due at once
+    // ([`is_due`]), so it is there after one try whatever becomes of the
+    // other.
+    let ids = kept_id(&vault_dir.join(WRITER_FILE)).and_then(|c| Ok((kept_id(machine)?, c)));
     match ids {
         Ok((machine, copy)) => Some(format!("{machine}.{copy}")),
         Err(e) => {
@@ -450,4 +456,24 @@ fn falling_behind(slot: &super::BackupSlot, vault: &Vault, since: Timestamp) -> 
     let every = slot.settings(vault).map(|s| s.every_hours).unwrap_or(24);
     let span = SignedDuration::from_hours(i64::from(every)).max(SignedDuration::from_hours(1));
     Timestamp::now().duration_since(since) >= span
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_vault_has_its_own_writer_id_even_where_the_computers_cannot_be_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = dir.path().join("vault");
+        // A file where the folder should be: nothing can be made in it.
+        let blocked = dir.path().join("cache");
+        std::fs::write(&blocked, "").unwrap();
+        assert_eq!(writer_of(&blocked.join("writer"), &vault), None);
+        assert!(vault.join(WRITER_FILE).exists());
+
+        let machine = dir.path().join("data").join("writer");
+        let id = writer_of(&machine, &vault).unwrap();
+        assert_eq!(writer_of(&machine, &vault), Some(id));
+    }
 }

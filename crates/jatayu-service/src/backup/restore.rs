@@ -141,7 +141,7 @@ pub struct RestoreReport {
     #[serde(default)]
     pub skipped: Vec<RestoredProblem>,
     /// Files put back under another name, this computer not taking the one
-    /// they had. Their records follow when the vault is first unlocked.
+    /// they had, or there under it already. Their records follow when the vault is first unlocked.
     #[serde(default)]
     pub renamed: Vec<RenamedFile>,
 }
@@ -281,12 +281,18 @@ pub async fn restore_opened(
                 skip(&mut report, from, "it is not a name a file can have", None);
                 continue;
             };
-            if within(&stage.root, &to)?.symlink_metadata().is_ok() {
+            let there = within(&stage.root, &to)?.symlink_metadata().is_ok();
+            if to != *from {
+                renamed.insert(to.clone(), from.to_string());
+            }
+            if there {
                 kept += 1;
-            } else {
+                // Under its other name since an earlier restore: this copy's
+                // record of it has yet to follow.
                 if to != *from {
-                    renamed.insert(to.clone(), from.to_string());
+                    report.renamed.push(RenamedFile { from: from.to_string(), to });
                 }
+            } else {
                 missing.push(FileEntry { path: to, ..(*file).clone() });
             }
         }
@@ -598,11 +604,14 @@ impl Stage {
         let mut placed = Vec::new();
         for file in files {
             let dest = within(&self.root, &file.path)?;
+            let from = renamed.get(&file.path);
+            let moved =
+                || from.map(|from| RenamedFile { from: from.clone(), to: file.path.clone() });
             if dest.symlink_metadata().is_ok() {
                 report.files_folder_kept += 1;
+                report.renamed.extend(moved());
                 continue;
             }
-            let from = renamed.get(&file.path);
             match place(&within(&self.dir, &file.path)?, &dest) {
                 Ok(()) => {}
                 Err(e) if this_file_only(&e) => {
@@ -619,9 +628,7 @@ impl Stage {
             placed.push(dest);
             report.files_folder_restored += 1;
             report.files_folder_bytes += file.size;
-            if let Some(from) = from {
-                report.renamed.push(RenamedFile { from: from.clone(), to: file.path.clone() });
-            }
+            report.renamed.extend(moved());
         }
         jatayu_core::files::disk::Folder::new(&self.root).set_up()?;
         report.files_folder = Some(self.root.display().to_string());

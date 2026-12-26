@@ -495,6 +495,12 @@ impl Registry {
         .map_err(|e| CommandError::new("io", e.to_string()))
     }
 
+    /// Fail now if a device could not be written down: asked before something
+    /// that cannot be done twice, and ends in pairing one.
+    pub(crate) fn can_pair(&self) -> CommandResult<()> {
+        self.save_locked(&lock(&self.devices))
+    }
+
     pub fn devices(&self) -> Vec<DeviceInfo> {
         let now = jiff::Timestamp::now();
         // The personal installation's own devices: a row naming a person or

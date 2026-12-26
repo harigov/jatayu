@@ -1467,7 +1467,11 @@ class MoneyState {
         api.listBankAccounts(),
         api.listMoneyCategories(),
         api.listMoneyRules(),
-        api.moneyCurrency(),
+        // An older computer keeps none, and must not lose the rest for it.
+        api.moneyCurrency().catch((e: unknown) => {
+          if (e instanceof VaultError && e.code === 'unknown_command') return null
+          throw e
+        }),
       ])
       if (!this.#basicsGen.isCurrent(token)) return
       this.links = links

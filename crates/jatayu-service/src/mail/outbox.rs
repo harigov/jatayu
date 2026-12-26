@@ -197,16 +197,22 @@ where
 {
     let vault = svc.require()?;
     let now = svc.now();
-    let mut ops = blocking({
-        let vault = vault.clone();
+    let ops = blocking({
+        let (svc, vault) = (svc.clone(), vault.clone());
         move || {
-            Ok(match which {
+            // A restored vault's outbox may have gone out since the copy was
+            // made: nothing leaves until that has been set aside.
+            if !crate::backup::bring_back::settle_outbox(&svc, &vault) {
+                return Ok(None);
+            }
+            Ok(Some(match which {
                 Due::All => vault.due_ops(account, now, DRAIN_BATCH)?,
                 Due::Sends => vault.due_unthreaded_ops(account, now, DRAIN_BATCH)?,
-            })
+            }))
         }
     })
     .await?;
+    let Some(mut ops) = ops else { return Ok(DrainReport::default()) };
 
     let mut report = DrainReport { pending: ops.len() as u32 == DRAIN_BATCH, ..Default::default() };
     if matches!(which, Due::Sends) {
