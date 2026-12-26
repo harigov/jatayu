@@ -203,8 +203,15 @@
   .sending .label {
     font-weight: 600;
   }
+  .sending .check-row > input {
+    margin-top: 0;
+  }
+  :global(:root[data-phone]) .sending {
+    gap: 0;
+  }
   :global(:root[data-phone]) .sending .check-row {
     min-height: 44px;
+    padding-block: 10px;
   }
 
   .ack {

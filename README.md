@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/a8d50b7c-cfbe-44e7-a051-aed9b2603351
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb"><img src="docs/assets/download-linux.svg" alt="Download for Linux (.deb)" height="60"></a>
 </p>
 <p align="center"><sub>
-  macOS 12+ on Apple silicon · Windows x64, also as an
+  macOS 12+ on Apple silicon · Windows x64 (alpha), also as an
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi">.msi</a> ·
   Linux x86_64 with glibc 2.38+, also as an
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm">.rpm</a> or
@@ -30,7 +30,7 @@ Jatayu keeps your journal, notes, tasks, mail, calendar, library, feeds,
 money, screen time, files, health and practice in one place, on your own
 computer. An assistant works across all of it: in every app it opens beside
 what you are looking at, and it writes morning, evening and weekly briefs. It
-is a desktop app for macOS, Windows and Linux, built from a Rust core, a
+is a desktop app for macOS, Windows (alpha) and Linux, built from a Rust core, a
 [Tauri 2](https://tauri.app) shell and a Svelte interface.
 
 - **Private and encrypted.** The vault is sealed under a key that only your
@@ -46,13 +46,16 @@ is a desktop app for macOS, Windows and Linux, built from a Rust core, a
 > **Status: beta.** Expect rough edges, and expect things to change between
 > releases. **Back up your vault**
 > before you rely on it, with Settings → Backup (see
-> [Backups and restore](#backups-and-restore)).
+> [Backups and restore](#backups-and-restore)). The Windows app is alpha, and
+> the iPhone and Android apps are coming soon.
 
 This README is for people who want to **self-host** Jatayu or **work on it**.
 If you only want to use it, start with the project website (its source is in
 [`site/`](site/)). For *why* things are built the way they are, read
 [`docs/design.md`](docs/design.md) and the per-feature notes in
 [`docs/plans/`](docs/plans/). Jatayu is MIT-licensed: see [Licence](#licence).
+The project's [privacy policy](https://getjatayu.app/privacy/) and
+[terms](https://getjatayu.app/terms/) are on the website.
 
 **Words used here:**
 
@@ -131,7 +134,7 @@ it by name is trained on that word.
 - **Meeting notes** are desktop only. When a calendar call with other
   attendees starts, the app asks before recording. It transcribes locally or
   with your provider and deletes the audio once the note is written.
-- **From elsewhere:** the iPhone and Android apps, with notifications and
+- **From elsewhere:** the iPhone and Android apps (coming soon), with notifications and
   voice calls ([From your phone and by email](#from-your-phone-and-by-email)),
   and MCP connections to services such as Slack, Linear or GitHub
   ([MCP](#mcp-agents-in-and-connections-out)).
@@ -148,7 +151,7 @@ by hand; the version is in each release's title.
 | Platform | Download | Notes |
 |---|---|---|
 | macOS 12 or later, **Apple silicon only** | [`.dmg`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_aarch64.dmg) | No Intel build |
-| Windows, **x64 only** | [`-setup.exe`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe) · [`.msi`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi) | Downloads WebView2 during install if it is missing |
+| Windows (alpha), **x64 only** | [`-setup.exe`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe) · [`.msi`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi) | Downloads WebView2 during install if it is missing |
 | Linux, **x86_64 only**, glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39 or newer) | [`.deb`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb) · [`.rpm`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm) · [`.AppImage`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.AppImage) | Needs the runtime libraries below |
 
 Each release carries every installer twice, with the same bytes: under the
@@ -156,8 +159,8 @@ name these links use, and under a name with the version in it. If a link
 fails, take the installer from the Releases page or build from source (see
 [Building](#building)).
 
-There are no ARM builds for Linux or Windows, and the phone apps are not
-released (see [Phones](#phones)). On Linux, the `.deb` depends on
+There are no ARM builds for Linux or Windows, and the phone apps are coming
+soon: they are not released yet (see [Phones](#phones)). On Linux, the `.deb` depends on
 `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libayatana-appindicator3-1`,
 `libvulkan1`, PipeWire (`libpipewire-0.3-0`) and ALSA (`libasound2`). The
 `.rpm` depends on `webkit2gtk4.1`, `gtk3`, `vulkan-loader`, `pipewire-libs`
@@ -899,8 +902,8 @@ vault and sent only to the endpoint they were saved for.
 
 ### From your phone and by email
 
-The iPhone and Android apps are the way the assistant reaches you away from
-the computer. They ring for a call from a routine or a job, show
+The iPhone and Android apps (coming soon) are the way the assistant reaches
+you away from the computer. They ring for a call from a routine or a job, show
 notifications, and open the assistant in the conversation that answers.
 Notifications and calls go through a [push relay](docs/relay.md). A build
 without one can use a key of your own from Apple, entered in Settings →
@@ -1026,7 +1029,8 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
   - the `vault.json` header (name, backend, KDF parameters, salt, wrapped key,
     lock timers);
   - the clear index columns that queries need: dates, statuses, ids, tracker
-    values, mail flags and sizes, money transaction days;
+    values, the category each conversation is sorted into, mail flags and
+    sizes, money transaction days;
   - the Files folder, which is plain files by design. Health files, and every
     file on a household server, are sealed;
   - exports, and decrypted copies of open files in the cache, which are
@@ -1035,9 +1039,10 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
 - **What a model provider sees:** the system prompt (your profile, memories,
   skills), the recent part of the conversation (at most 80 messages and
   60,000 characters), what is on screen, and tool results. Mail access is
-  switched per account; the assistant always asks before sending, and
-  routines can draft but never send. A fully local setup is possible, with a
-  loopback LLM and downloaded speech, voice and sorting models.
+  switched per account; the assistant always asks before sending, another AI
+  tool you connect asks too unless you choose Send without asking for an
+  account, and routines can draft but never send. A fully local setup is
+  possible, with a loopback LLM and downloaded speech, voice and sorting models.
 
 ### Ports and environment variables
 
@@ -1392,7 +1397,7 @@ service uses it.
 
 The Android (8.0 or newer) and iOS (16 or newer) apps are always remote
 clients of a computer that holds the vault. They are built from
-`crates/jatayu-app` and `ui/` and are not released. Android has been checked
+`crates/jatayu-app` and `ui/` and are not released yet. Android has been checked
 only on the emulator and iOS only in the simulator. For example, for an
 Android phone:
 

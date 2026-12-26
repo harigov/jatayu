@@ -310,7 +310,7 @@
 </script>
 
 {#if view?.held}
-  <RestoreHeld files={view.held} />
+  <div class="held"><RestoreHeld files={view.held} /></div>
 {/if}
 
 {#if !view && backup.error}
@@ -663,6 +663,9 @@
 {/if}
 
 <style>
+  .held {
+    margin-bottom: var(--sp-8);
+  }
   .mono {
     font-family: var(--font-mono);
   }

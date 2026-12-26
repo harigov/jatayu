@@ -34,10 +34,11 @@
   <SettingRow
     label="Backups are waiting"
     hint="New copies won’t hold these files, and older copies are deleted in time. If you need one, restore an older copy first."
-  >
+  />
+  <div class="set-pad">
     <button type="button" class="btn btn-outline" disabled={busy} onclick={() => void carryOn()}
       >Carry on backing up</button
     >
-  </SettingRow>
+  </div>
   {#if problem}<p class="set-pad set-problem">{problem}</p>{/if}
 </SettingsSection>

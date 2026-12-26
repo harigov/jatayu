@@ -59,11 +59,11 @@
 
   /** This is the desktop app, or the mock standing in for it: a phone has no
    *  screen or keys to lend. */
-  const computer = (hasShell && !mobileShell) || isMock
+  const computer = (hasShell && !mobileShell) || (isMock && app.can('runPrograms'))
 
   // Servers found nearby. Asking is a few seconds of looking, so it starts
   // when the screen opens and the list fills in; it never connects by itself.
-  const canFind = computer
+  const canFind = (hasShell && !mobileShell) || isMock
   let looking = $state(canFind)
   let found = $state<FoundServer[]>([])
   /** The found server picked, and the code shown on that computer for it. */

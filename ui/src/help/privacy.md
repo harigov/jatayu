@@ -12,51 +12,124 @@ Your vault is the encrypted place on your computer where Jatayu keeps everything
 
 ## What leaves your computer
 
-Something leaves only for a feature you use. These are all of them.
+Something leaves only for a feature you use or switch on. The lists below say what is sent, when, to whom and how to stop it.
 
-| When you                                                                                  | This is sent                                                                                                              | To                                                          |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Add a mail or calendar account                                                            | Your mail and events, as with any mail app                                                                                | Your mail or calendar provider                              |
-| Ask the assistant something                                                               | Your question, the recent chat, what you told Jatayu about yourself, what’s on screen, and whatever it looks up to answer | Your AI provider                                            |
-| Allow AI for a mail account                                                               | The start of each new message to sort it, and the whole conversation to draft or summarize                                | Your AI provider                                            |
-| Let writing help use your calendar, or notes and tasks                                    | Four weeks of event times and titles, or the few notes and tasks that match the message                                   | Your AI provider                                            |
-| Have Jatayu learn from what you keep, change or dismiss (on each night something is new)  | What you did with Jatayu’s work, the words it made and when. Mail only for accounts where writing help is on              | Your AI provider                                            |
-| Get a brief                                                                               | The day’s events, tasks and anything else it covers                                                                       | Your AI provider                                            |
-| Leave an As you work helper on                                                            | The line or page it works on. Each one says what, in [AI features](settings:ai)                                           | Your AI provider                                            |
-| Ask for a walk-through, or say how you feel in a session                                  | Your words and, for how you feel, what’s left to do, weights included                                                     | Your AI provider                                            |
-| Record a meeting or dictate, with a provider for speech                                   | The sound, with silence cut out                                                                                           | Your speech provider                                        |
-| Have a meeting written up                                                                 | The transcript                                                                                                            | Your AI provider                                            |
-| Rewrite text, or have dictation cleaned up, in another program or with the phone keyboard | The words, the program’s name and, on a phone, the text around them                                                       | Your AI provider                                            |
-| Listen, with a provider for voice                                                         | The words to read aloud                                                                                                   | Your voice provider                                         |
-| Ask for a picture to be made                                                              | Your description                                                                                                          | Your image provider                                         |
-| Log a meal in your own words or with a photo                                              | The words, the photo and, when you correct it, the foods listed                                                           | Your AI provider                                            |
-| Add a photo of a label or yourself in Health                                              | The photo                                                                                                                 | Your AI provider                                            |
-| See the weather                                                                           | The name of your town                                                                                                     | Open-Meteo                                                  |
-| Ask for a place or directions                                                             | The place, and where you start from                                                                                       | OpenStreetMap services, Transitous                          |
-| Search the web, or let Jatayu search                                                      | The words of the search                                                                                                   | DuckDuckGo, or Brave Search or Exa if you chose one         |
-| Have Jatayu read a web page                                                               | A request for the page, as a browser makes. From your own browser, only if you say yes: signed in if you are              | That site                                                   |
-| Have Jatayu look for a video                                                              | The words of the search                                                                                                   | YouTube                                                     |
-| Get a link or a video shown in a chat                                                     | A request for the page and its picture, as a browser makes. The title too, if the site gives no picture                   | That site or YouTube. For a title, Bing or Wikimedia        |
-| Link to a YouTube video in a note, task, event or goal                                    | The video’s address, once, for its name and picture                                                                       | YouTube                                                     |
-| Play a video in a chat, or where you linked to it                                         | A request for the video, as a browser makes. Jatayu’s website isn’t told which video                                      | YouTube, through Jatayu’s website                           |
-| Look up a book, film, song or game                                                        | Its title                                                                                                                 | Open Library, TVmaze, iTunes, MusicBrainz, Steam, Wikipedia |
-| Name the places in your photos (off until you turn it on)                                 | Where the photo was taken                                                                                                 | OpenStreetMap                                               |
-| Look up food                                                                              | The words or the barcode                                                                                                  | USDA FoodData Central, Open Food Facts                      |
-| Follow a site or podcast                                                                  | A request for its page, as a browser makes                                                                                | That site                                                   |
-| Show a message’s pictures                                                                 | A request for each picture                                                                                                | The sender’s site                                           |
-| Let known companies show pictures                                                         | The company’s web address, once, to ask whether it’s a real company                                                       | Your AI provider                                            |
-| Connect a glucose sensor account                                                          | Your sign-in                                                                                                              | Abbott’s LibreView                                          |
-| Connect a bank                                                                            | Your sign-in, typed on Plaid’s own page                                                                                   | Plaid                                                       |
-| Follow a stock                                                                            | Its symbol, never how much you own                                                                                        | Twelve Data, and the SEC for company results                |
-| Watch one of Jatayu’s videos                                                              | A request for the video, as a browser makes                                                                               | Jatayu’s website, on GitHub                                 |
-| Get notifications on your phone                                                           | The notification, encrypted so only your phone can read it                                                                | Jatayu’s relay, then Apple or Google                        |
-| Download a model to this computer                                                         | A request for the file                                                                                                    | GitHub, Hugging Face                                        |
-| Turn on backup                                                                            | An encrypted copy of your vault                                                                                           | The storage you chose                                       |
-| Use a connection, such as Slack                                                           | What the assistant asks it for                                                                                            | That service                                                |
+What a company does with what it gets is up to its own terms. With OpenRouter, Jatayu asks it to use only providers that say they do not collect your data. Speech through OpenRouter doesn’t carry that request, so there your OpenRouter account’s own settings apply.
 
-Once a day the desktop app also asks GitHub whether there’s a new version. Turn that off in [Settings → General](settings:general).
+## Mail and calendars
 
-What a company does with what it gets is up to its own terms. With OpenRouter, Jatayu only uses providers that don’t keep your data or train on it.
+To stop these, remove the account in [Settings → Accounts](settings:accounts), or leave the button or switch alone.
+
+| When you                                             | What is sent                                                 | To                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------ |
+| Add a mail or calendar account                       | Your sign-in, mail and events, as with any mail app          | Your provider                                    |
+| Send a message or an invitation                      | What you send. Notices emailed to you go the same way        | The people it’s for, through your provider       |
+| Subscribe to a calendar by its address               | A request for the calendar                                   | That site                                        |
+| Press **Unsubscribe** on a mailing list              | A request, or a message, to take you off the list            | The sender                                       |
+| Show a message’s pictures                            | A request for each one, so the sender can tell you opened it | The sender’s site                                |
+| Turn on **Show pictures from established companies** | The company’s web address, once, to ask if it’s well known   | Your AI provider. Its pictures then load from it |
+
+## Asking Jatayu
+
+These go to the AI provider you chose in [Settings → Models](settings:models). On a household server that may be the one the administrator set up. Turn the assistant off in [Settings → Assistant](settings:assistant), or mail help off one account at a time in [Settings → Accounts](settings:accounts).
+
+| When you                                               | What is sent                                                                                                                                                |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ask the assistant something                            | Your question, the recent chat, what you told Jatayu about yourself, what’s on screen, and what it looks up to answer, such as notes, mail, health or money |
+| Allow AI for a mail account                            | The start of each new message to sort it, and the whole conversation to draft or summarize                                                                  |
+| Let writing help use your calendar, or notes and tasks | Four weeks of event times and titles, or the few notes and tasks that match                                                                                 |
+| Get a brief                                            | The day’s events, tasks and anything else it covers                                                                                                         |
+| Let Jatayu review your day, or run a routine or a job  | What it reads to do the work                                                                                                                                |
+| Let it see your screen (off until you turn it on)      | A picture of the screen each time it looks                                                                                                                  |
+| Ask in your browser’s side panel                       | The page, and the notes or mail it reads to answer                                                                                                          |
+
+## Single AI features
+
+These go to your AI provider too. Switch each one off where you turned it on, mostly in [Settings → AI features](settings:ai).
+
+| When you                                                                         | What is sent                                                          |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Leave an **As you work** helper on                                               | The line or page it works on. Each one says what                      |
+| File new tasks and projects                                                      | Their words, and your areas, goals and projects                       |
+| Walk through a session, or say how you feel                                      | Your words and, for how you feel, what’s left to do, weights included |
+| Have a meeting written up                                                        | The transcript                                                        |
+| Rewrite text, or clean up dictation, in another program or on the phone keyboard | The words, the program’s name and, on a phone, the text around them   |
+| Log a meal, or add a photo or report in Health                                   | The words, the photo or the file                                      |
+| Use Practice, or read the journal for who you talked to                          | The text you practice from and your answers, or your entries          |
+| Let the Feed sort or sum up stories, or find topics and ads                      | Story and episode text                                                |
+| Turn on **Describe pictures** in Files                                           | Each picture                                                          |
+
+## Speech, voice and pictures
+
+Choose these providers in [Settings → Models](settings:models). Speech recognized on this computer or by your phone sends nothing.
+
+| When you                                                | What is sent                                                                                                                 | To                   |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Record a meeting or dictate, with a provider for speech | The sound, silence cut out, and names and topics to spell right, such as yours, people you’re about to see and your own list | Your speech provider |
+| Transcribe episodes, recordings or videos               | The sound                                                                                                                    | Your speech provider |
+| Listen or talk, with a provider for voice               | The words to read aloud                                                                                                      | Your voice provider  |
+| Ask for a picture to be made                            | Your description                                                                                                             | Your image provider  |
+
+## The web, weather and places
+
+Turn off **Let Jatayu use the web** in [Settings → Web search](settings:web) to stop the assistant’s searches, pages, weather and places.
+
+| When you                                         | What is sent                                                                                                    | To                                 |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Search the web, or let Jatayu search             | The words of the search                                                                                         | DuckDuckGo, or Brave Search or Exa |
+| Have Jatayu find pictures or videos              | The words of the search                                                                                         | Bing, Wikimedia, YouTube           |
+| Have Jatayu read or use a web page               | A request, as a browser makes, and what it types. In your own browser only if you say yes, signed in if you are | That site                          |
+| Get a brief before a meeting, with web search on | The name of an organization, from a guest’s address, that you have nothing on                                   | Your search engine                 |
+| See the weather or air quality                   | Your town’s name and position                                                                                   | Open-Meteo                         |
+| Ask for a place or directions                    | The place, and where you start from                                                                             | OpenStreetMap services, Transitous |
+
+## Sites, videos and links
+
+Unfollow the site, or leave the link out, and nothing more is asked for.
+
+| When you                                               | What is sent                                                            | To                                                   |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- | ---------------------------------------------------- |
+| Follow a site or podcast, read it or play it           | A request for its pages, pictures and episodes                          | That site or publisher                               |
+| Search for a podcast or feed, or see the charts        | The words of the search                                                 | Apple, Feedly                                        |
+| Read Hacker News lists                                 | A request for the list                                                  | Algolia’s Hacker News search                         |
+| Get a link or video shown in a chat                    | A request for the page and its picture. The title, if it has no picture | That site or YouTube. For a title, Bing or Wikimedia |
+| Link to a YouTube video in a note, task, event or goal | Its address, once, for the name and picture                             | YouTube                                              |
+| Play a video in a chat or a link                       | A request for the video. Jatayu’s website isn’t told which              | YouTube, through Jatayu’s website                    |
+
+## Money, health and look-ups
+
+Disconnect the account, remove the stock or leave the switch off to stop these.
+
+| When you                                                  | What is sent                                                                                    | To                                                          |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Connect a bank                                            | Your sign-in, typed on Plaid’s own page                                                         | Plaid                                                       |
+| Follow a stock                                            | Its symbol, never how much you own. For company results, the email address you gave for the SEC | Twelve Data, the SEC                                        |
+| Connect a glucose sensor account                          | Your sign-in, then readings are fetched every so often                                          | Abbott’s LibreView                                          |
+| Look up food                                              | The words or the barcode                                                                        | USDA FoodData Central, Open Food Facts                      |
+| Look up a book, film, song or game                        | Its title                                                                                       | Open Library, TVmaze, iTunes, MusicBrainz, Steam, Wikipedia |
+| Add a paper to Library, with web search on                | Its DOI or title                                                                                | Crossref                                                    |
+| Name the places in your photos (off until you turn it on) | Where each was taken                                                                            | OpenStreetMap                                               |
+| Download a model to this computer                         | A request for the file                                                                          | GitHub, Hugging Face                                        |
+
+## Your devices and other tools
+
+Remove a device in [Settings → Devices](settings:devices), a service or tool in [Settings → Connections](settings:connections), and backup in [Settings → Backup](settings:backup).
+
+| When you                                                                        | What is sent                                                         | To                                       |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------- |
+| Use a phone, browser or second computer, or paste a link to connect one         | What you see, type and share from it                                 | Your own computer or server              |
+| Choose a new password with a recovery code on a device that isn’t connected yet | The code and the new password                                        | The computer that holds your vault       |
+| Accept new devices                                                              | Its name and versions, even before pairing                           | Anything that reaches it on your network |
+| Let Jatayu on a connected computer use this one (off until you allow it)        | Pictures of this screen                                              | That computer and its AI provider        |
+| Connect another AI tool                                                         | What it reads                                                        | That tool and its provider               |
+| Use a connection, such as Slack. Some download their program first              | What the assistant asks it for                                       | That service                             |
+| Turn on backup                                                                  | An encrypted copy of your vault, and a random name for this computer | The storage you chose                    |
+
+## What reaches the Jatayu project
+
+Once a day the desktop app asks GitHub whether there’s a new version. Turn that off with **Look for new versions** in [Settings → General](settings:general). Watching one of Jatayu’s videos asks its website, on GitHub, for the file, as a browser does.
+
+A notification for the phone app is encrypted so only your phone can read it, and Jatayu’s relay passes it to Apple or Google. The relay runs on Google Cloud, which may keep request logs with network addresses for up to 30 days. The relay itself writes none and cannot read a message. Notifications in a browser go through the browser maker’s own service, encrypted too. If you give an iPhone your own Apple key instead, Apple can read a notification’s text. The Android app uses Google’s code scanner and messaging, which may report their own use to Google.
 
 ## What Jatayu keeps to learn from
 
@@ -66,22 +139,29 @@ Each night something new has been kept, a model reads those notes and writes a f
 
 ## Keeping everything on your computer
 
-Run the AI on your own computer and nothing you ask or write goes to a provider. You need a model for language, and one for speech if you dictate or record meetings. See [AI providers and models](help:ai-models#models-on-your-own-computer).
+Run the AI on your own computer and nothing you ask or write goes to a provider. You need a model for language, and one for speech if you dictate or record meetings. A model server elsewhere on your home network at an `http://` address gets your words unencrypted. See [AI providers and models](help:ai-models#models-on-your-own-computer).
 
 ## What is encrypted
 
-Everything you write or bring in is encrypted with a key that only your password or recovery code opens. Somebody who copies the vault sees no words, names or titles.
+What you write and bring into Jatayu is encrypted with a key that only your password or recovery code opens. Somebody who copies the vault can’t read it.
 
-Some things have to stay readable for Jatayu to be fast. They show that something happened, not what it was:
+Some things stay readable so Jatayu can be fast:
 
-- dates and times, and whether something is done, read or starred
+- dates and times, and whether something is done, read, starred or rated
+- the kind of mail each conversation was sorted into, such as receipts or codes, whether it has an invitation or attachments, and message sizes
 - the numbers you log for a tracker, but not the tracker’s name
-- the dates of transactions, but not amounts or names
+- the dates of transactions and balances, but not amounts or names
+- the size and kind of files, and where they came from, such as Health
+- when your computer was in use and when meetings were recorded, but not which apps or what was said
+- your vault’s name
 
-Two things aren’t encrypted, on purpose:
+Some files aren’t encrypted:
 
-- **Your Files folder.** It’s an ordinary folder, so other apps can use it. Health documents are always encrypted, and you can choose others in [Settings → Files](settings:files).
-- **Exports.** They’re plain files, so any app can open them.
+- **Your Files folder.** It’s an ordinary folder, so other apps can use it, and file names and what’s in most files can be read there. Chat attachments and documents Jatayu writes are in it. In a new vault with a password, photos and files you add in your journal and notes are encrypted. In an older one they are ordinary files until you turn encryption on in [Settings → Files](settings:files) and press **Encrypt them**, and backups made before still hold them. Health documents are always encrypted.
+- **Copies.** Exports, files opened in another program and Files copied to a second computer are plain. Reading or playing an encrypted file makes a temporary copy that is deleted afterwards.
+- **After a restore that left files out,** their names stay readable until you choose **Carry on backing up**.
+
+On a phone, Android’s own backup and phone-to-phone copy leave Jatayu out.
 
 ## If you forget your password
 
@@ -103,7 +183,8 @@ Without the password or the code, nobody can open your vault, including us. If y
 - **Allow or stop mail**, one account at a time, in [Settings → Accounts](settings:accounts).
 - **Switch off single features** in [Settings → AI features](settings:ai). Each says what it sends.
 - **Switch off what Jatayu learns**, one prompt at a time, on the What Jatayu has learned page in the assistant’s Memory. Forget clears what it learned and its notes.
+- **This computer.** Opening apps, seeing the screen and using the mouse and keyboard are off until you turn them on, and screen time is recorded only after you say so.
 - **Choose whether your phone’s contacts come in**, in [Settings → Accounts](settings:accounts) on the phone, under **On this phone**. They go into your vault like any other card, and nothing is written back.
 - **See what happened** in [Settings → Activity](settings:activity): what Jatayu read, changed and did on its own.
 
-Jatayu always asks before it sends a message for you. Money, once connected, can only be read: Jatayu can’t move any.
+Jatayu itself always asks before it sends. Another AI tool you connect asks too, unless you choose **Send without asking** for an account; then mail and invitations leave in your name without a question. After reading something of yours, Jatayu also asks before it clicks or types on a web page, and opens only a few links before asking. Money, once connected, can only be read: Jatayu can’t move any.

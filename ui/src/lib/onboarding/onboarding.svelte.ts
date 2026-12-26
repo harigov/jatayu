@@ -202,7 +202,9 @@ class Onboarding {
    *  the computer. */
   get offersComputer(): boolean {
     const desktop = (hasShell && !mobileShell) || isMock
-    return desktop && app.boot?.local !== false && !app.remote && agent.ready
+    return (
+      desktop && app.can('runPrograms') && app.boot?.local !== false && !app.remote && agent.ready
+    )
   }
 
   /** The phone app has the phone's contacts to offer, on a vault that has a

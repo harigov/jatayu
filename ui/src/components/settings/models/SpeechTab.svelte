@@ -245,7 +245,7 @@
         <TextRow
           label="Server address"
           hint="A server that works like OpenAI’s transcription."
-          info="For example whisper.cpp’s server, Speaches, or OpenRouter."
+          info="For example whisper.cpp’s server, Speaches, or OpenRouter. Through OpenRouter, Jatayu can’t ask for providers that don’t collect your data."
           value={t.baseUrl}
           placeholder="http://localhost:8000/v1"
           oninput={(v: string) => (t.baseUrl = v.trim())}

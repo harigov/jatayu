@@ -272,8 +272,11 @@ still would have been a request. The two window policies (`tauri.conf.json`,
 `web/routes.rs`) let sound and pictures come from that one site, and a test
 holds them to it. See `docs/plans/videos.md`.
 
-`privacy.md` has the only list of what leaves the computer, and says it is
-complete. Anything that sends something somewhere new adds its row there.
+`privacy.md` has the list of what leaves the computer, grouped by kind: what is
+sent, when, to whom and how to stop it. Anything that sends something
+somewhere new adds its row there, and the website's privacy policy
+(`site/privacy/`) changes with it when the new thing is of a kind it does not
+name.
 
 ## The calendar
 
@@ -4334,6 +4337,16 @@ so it is sealed along with the calendar's name, and only `calendar_id`, the
 two date columns and the start instant are in the clear. The file says that
 you have three calendars and which days have something on them.
 
+Mail says more than that. Beside each message are its date, its flags, its
+size, whether it has attachments and which tab it is filed under, and
+`thread_sort` holds **the category each conversation is sorted into**, since a
+list is filtered by it. The built-in ones have words for ids (`needs-you`,
+`people`, `receipts`, `calendar`, `codes`, `pitches`), so the file says which
+conversations are receipts or sign-in codes. A category somebody made has a
+random id, and its name is sealed. Which conversations hold an invitation, and
+which the Screener is holding, are clear too. Senders, subjects and bodies are
+sealed.
+
 The library makes the same trade, and the *names of the shelves themselves*
 are sealed: a database that said "Books" and "Movies" would be telling
 somebody what sort of person keeps it. What is clear is what an index scan
@@ -4353,7 +4366,8 @@ so the column cannot be checked against a list of known addresses. The file
 says that somebody follows twenty-three sources and read forty stories on
 Tuesday, and never what any of them were.
 
-The readings table goes furthest of all: the **value** is a clear column too.
+The readings table goes furthest of all: the **value** of every tracked number
+is a clear column too.
 That is the trade the whole tracking domain is built on — a year of readings
 is thousands of rows whose entire purpose is to be summed, averaged and
 counted, and sealing the number would make every chart a full decrypt of the
@@ -4377,6 +4391,14 @@ exists, and that a run started at seven this morning and nobody has read it —
 which is what the count on the app bar and the log under each routine are
 ordered by. Sealed: what the routine is for, and every word the assistant said
 about it.
+
+Other tables keep the same kind of thing clear: when a meeting was recorded and
+how far it has got; when a stretch of screen time began and ended, never the
+app or the title; what kind of work the assistant prepared, for which day, and
+what became of it; and, for the Files folder, each file's size, kind, dates,
+rating and which app it came from. The folder itself is plain files, but for
+what is sealed in it: Health documents, the journal and note files of a vault
+made with a password, and whatever else its owner chose.
 
 The **profile** is the one table in the whole schema with *nothing* in the
 clear. There is no index to build over a single row, and what is in it — a

@@ -21,7 +21,8 @@
 //
 // `?files=remote` in the address makes this a window that cannot import by
 // path (so everything uploads, in chunks); `?files=unset` is a vault whose
-// folder was never set up; `?files=unavailable` is one whose drive is gone.
+// folder was never set up; `?files=unavailable` is one whose drive is gone;
+// `?files=asking` one that has not said whether pictures may be read.
 //
 // Deterministic: ids, hashes and exposures come from a PRNG seeded by the
 // file's name, and every date is a fixed one, so the same file always looks
@@ -1189,7 +1190,7 @@ function build(): Store {
       indexFolders: [],
       skipFolders: [],
       transcribeRecordings: true,
-      readingAsked: true,
+      readingAsked: flavour() !== 'asking',
       transcribeMusic: false,
       describePictures: true,
       catalogueFiles: true,

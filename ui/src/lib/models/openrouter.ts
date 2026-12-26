@@ -31,7 +31,7 @@ export const OPENROUTER_KEYS_URL = 'https://openrouter.ai/keys'
 
 /** Why Jatayu never offers or accepts these: said wherever OpenRouter is. */
 export const OPENROUTER_PRIVACY =
-  'OpenRouter is one account for many AI providers. Jatayu only uses ones that don’t keep or train on your data.'
+  'OpenRouter is one account for many AI providers. Jatayu asks it to use only ones that say they don’t collect your data.'
 
 /** Whether this shell can catch the redirect (the desktop and phone apps can; a browser can't). */
 export async function canConnectOpenRouter(): Promise<boolean> {

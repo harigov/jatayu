@@ -87,3 +87,9 @@
     </span>
   </label>
 </Stage>
+
+<style>
+  .check-row + .check-row {
+    margin-top: var(--sp-4);
+  }
+</style>

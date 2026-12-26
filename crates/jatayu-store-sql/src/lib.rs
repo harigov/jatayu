@@ -56,6 +56,9 @@
 //! | `message_mailboxes` (`message_id`, `mailbox_id`, `uid`) | that a message is filed in a mailbox, and at what uid -- the address a `FETCH` or `STORE` actually names |
 //! | thread `account_id`, `last_date_us`, `unread`, `category`, `snoozed_until_us` | how many messages a thread has and how many are unread, never its subject or who is in it |
 //! | `thread_mailboxes` (`thread_id`, `mailbox_id`, `last_date_us`, `unread`, `starred`, `has_attachments`) | the same two numbers, per mailbox -- what an inbox actually pages over -- and whether anything in the thread is starred or has an attachment, which `mail_messages` already says |
+//! | `thread_sort` `thread_id`, `account_id`, `category_id` | which category each conversation is sorted into. The built-in ids are words (`receipts`, `codes`, `pitches`), so this says which conversations are receipts or sign-in codes; a category somebody made has a random id and a sealed name |
+//! | `thread_invite` `thread_id`, `account_id` | which conversations carry an invitation -- never to what or from whom |
+//! | `screener_held` `thread_id`, `account_id`, `held_us` | which conversations the Screener is holding, and since when -- never from whom |
 //! | `hidden_thread_mailboxes` (`thread_id`, `mailbox_id`) | which `(thread, mailbox)` pairs an optimistic archive, trash or move has asked to have hidden from that mailbox's list ahead of the server confirming it -- a marker, not a copy of `message_mailboxes`, which is untouched until the op actually runs |
 //! | `bodies` (`message_id`) | that a body exists for a message -- nothing about it; the sanitised HTML, the text and every part's filename are sealed |
 //! | draft `account_id`, `in_reply_to`, `state`, `origin`, `updated_us` | how many messages are being written, which is a reply to which, and by whom (the *kind* of writer only) -- never a word of one |
@@ -103,6 +106,10 @@
 //! | meal `at_us`, `created_us`, `updated_us` | that something was eaten at noon -- never what, how much, which meal it was or the photograph |
 //! | practice topic `created_us`, `updated_us` | how many things are being practised and when each was started -- never its name, its aim or its notes |
 //! | practice item `topic_id`, `kind`, `work`, `created_us`, `updated_us` | how many cards, cases, rounds of questions and chapters each topic holds, which a model still has to prepare, draw or mark, and when each was last changed (so roughly when somebody practised) -- never what is on one, what was answered, when it is due or how well it is known |
+//! | recording `stage`, `calendar_id`, `started_us` | when each meeting was recorded, from which calendar, and how far its note has got -- never its title or a word said |
+//! | observation `app`, `local_date`, `at_us` | that something was measured on a day, such as a transcript -- never a number |
+//! | proposal `kind`, `target_date`, `made_us`, `expires_us`, `outcome`, `seen` | what kind of work the assistant prepared, for which day, and what became of it -- never what it says |
+//! | sitting `started_us`, `open` | when a session was begun and whether one is under way -- never of what |
 //! | `learned_sections` (`prompt`) | which of the prompts that learn has something kept -- never a line of it |
 //! | `learning_cases` (`prompt`, `at_us`) | that somebody kept, changed or turned down something at eight, and for which prompt -- never what, what they made of it or why |
 //!

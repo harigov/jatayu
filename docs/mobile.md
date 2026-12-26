@@ -21,8 +21,8 @@ already did (`crates/jatayu-app/src/remote.rs`).
 
 **Its own vault.** The service runs inside the app, and the vault lives in
 the app's data folder. The models come from one OpenRouter account, connected
-in one tap. Every request to OpenRouter asks it to use only providers that do
-not keep or train on what they are sent, and there is no switch for that.
+in one tap. Every request to OpenRouter but speech asks it to use only providers
+that say they do not collect your data, and there is no switch for that.
 Mail is added with an app password (Gmail, iCloud, Yahoo) for now. A site
 that refuses a plain request is opened out of sight in the phone's own web view
 and read (iOS 17 or later; `docs/plans/phone-own-vault.md`). Background

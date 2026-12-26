@@ -12,7 +12,7 @@ Assistant runs on an AI model: either at a company you choose and pay directly, 
 
 ## Choosing a provider
 
-- **OpenRouter** is the quickest. Choose **Connect OpenRouter**, sign in in your browser and add a few dollars of credit. There is no key to copy. Jatayu only uses OpenRouter providers that don’t keep your data or train on it.
+- **OpenRouter** is the quickest. Choose **Connect OpenRouter**, sign in in your browser and add a few dollars of credit. There is no key to copy. Jatayu asks OpenRouter to use only providers that say they do not collect your data. Speech through OpenRouter doesn’t carry that request.
 - **OpenAI**, **Google** and **Anthropic** need an API key. Anthropic can’t do speech or pictures.
 - **Ollama** and **LM Studio** run models on your computer.
 - Another server that works like OpenAI’s: enter its **Server address**, under **Advanced**.

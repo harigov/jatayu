@@ -165,14 +165,15 @@ textarea::-webkit-resizer {
   inset: 3.5px;
   border-radius: 50%;
 }
-:where(input[type='checkbox']:not(.switch), input[type='radio']):is(:checked, :indeterminate) {
+/* A radio with none of its group chosen is `:indeterminate` too, so only a
+   checkbox is drawn for it: else every choice looks chosen. */
+:where(input[type='checkbox']:not(.switch)):is(:checked, :indeterminate),
+:where(input[type='radio']):checked {
   border-color: var(--accent);
   background: var(--accent);
 }
-:where(input[type='checkbox']:not(.switch), input[type='radio']):is(
-    :checked,
-    :indeterminate
-  )::after {
+:where(input[type='checkbox']:not(.switch)):is(:checked, :indeterminate)::after,
+:where(input[type='radio']):checked::after {
   opacity: 1;
 }
 /* Some of them. */

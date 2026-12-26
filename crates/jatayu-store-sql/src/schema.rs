@@ -1795,10 +1795,10 @@ fn writing_help(d: Dialect) -> Vec<String> {
 /// One singleton, in the shape `mail_remote_image_settings` and
 /// `mail_contacts` already are (`mail`): one row, pinned by a `CHECK`, holding
 /// one sealed record, nothing in the clear -- not even how many categories
-/// there are. Which category a thread was sorted into is sealed inside the
-/// thread's own record rather than a column here or on `threads`: it is
-/// what a row draws, never what a list is filtered by, and the tab a thread
-/// is filed under is already the clear `category` it has always had.
+/// there are. Which category a thread was sorted into is not here: it is in
+/// the thread's own record and, since a list is filtered by it, in the clear
+/// in `thread_sort`. The built-in categories' ids are words (`receipts`,
+/// `codes`), so that column says what kind of mail a thread is.
 fn mail_sorting(d: Dialect) -> Vec<String> {
     let (blob, int) = (d.blob(), d.int());
     vec![format!(
